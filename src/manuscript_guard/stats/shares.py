@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 
+from manuscript_guard.said import say
 from manuscript_guard.text.tables import Table, TableCell
 
 _SPACES = "\N{NO-BREAK SPACE}\N{THIN SPACE}\N{NARROW NO-BREAK SPACE} "
@@ -214,19 +215,17 @@ def described(share: Share) -> str:
     assert share.over is not None
     places = _places(share.percent)
     exact = Fraction(100 * share.count, share.over) if share.over else None
-    gives = "no share" if exact is None else f"{float(exact):.{places + 1}f}%"
-    said = (
-        f"n (%) {share.printed}: {share.count} of {share.over} is {gives}, "
-        f"not {share.percent}"
-    )
+    gives = say("no share") if exact is None else f"{float(exact):.{places + 1}f}%"
+    said = say("n (%) {share}: {count} of {over} is {gives}, not {percent}", share=share.printed,
+               count=share.count, over=share.over, gives=gives, percent=share.percent)  # fmt: skip
     fits = _denominators(share.count, share.percent)
     if fits is not None:
         low, high = fits
-        said += f"; {share.percent}% is {share.count} of {low}" + (
-            f" to {high}" if high != low else ""
-        )
+        said = say("{said}; {percent}% is {count} of {low}" if high == low else
+                   "{said}; {percent}% is {count} of {low} to {high}", said=said,
+                   percent=share.percent, count=share.count, low=low, high=high)  # fmt: skip
     if share.uncertain:
-        said += f" (uncertain: {share.uncertain})"
+        return say("{said} (uncertain: {why})", said=said, why=share.uncertain)
     return said
 
 
@@ -395,17 +394,25 @@ def _about_100(percents: list[str]) -> bool:
     return abs(total - 100) <= sum(_half(p) for p in percents)
 
 
+#: Why the denominator a share is held to may not be its own.
+_NOTED_ROW = say("the row's label carries a footnote marker, and a note may give it another "
+                 "denominator")  # fmt: skip
+_ROW_WITH_N = say("the row's label names an n of its own")
+_NOTED_CELL = say("the cell carries a footnote marker, and a note may give it another "
+                  "denominator")  # fmt: skip
+_NOTED_GROUP = say("the label of the rows it falls under carries a footnote marker or an n of "
+                   "its own")  # fmt: skip
+
+
 def _uncertain(row: _Row, cell: TableCell) -> str | None:
     if _NOTE.search(row.label):
-        return "the row's label carries a footnote marker, and a note may give it another " \
-            "denominator"  # fmt: skip
+        return _NOTED_ROW
     if _N.search(row.label):
-        return "the row's label names an n of its own"
+        return _ROW_WITH_N
     if _clean(cell.text)[1]:
-        return "the cell carries a footnote marker, and a note may give it another denominator"
+        return _NOTED_CELL
     if _NOTE.search(row.group) or _N.search(row.group):
-        return "the label of the rows it falls under carries a footnote marker or an n of " \
-            "its own"  # fmt: skip
+        return _NOTED_GROUP
     return None
 
 

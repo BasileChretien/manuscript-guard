@@ -41,6 +41,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
+from manuscript_guard.said import say
 
 GATE = "G4"
 PLACEHOLDER = "statement-placeholder"
@@ -335,33 +336,36 @@ def notes(text: str, place, data_heading: str | None = None) -> list[Finding]:
         first = seen.get(_copy_of(statement))
         if first is not None:
             out.append(_finding(
-                TWICE, f"the {name} is printed twice, the same words both times; the first is "
-                f"at {place(first.start)[2]}", "keep one of them, where the journal asks for "
-                "the statement", statement.kind, path, line))  # fmt: skip
+                TWICE, say("the {statement} is printed twice, the same words both times; the "
+                           "first is at {place}", statement=name, place=place(first.start)[2]),
+                "keep one of them, where the journal asks for the statement", statement.kind,
+                path, line))  # fmt: skip
             continue
         seen[_copy_of(statement)] = statement
         if _placeholder(statement.text):
             out.append(_finding(
-                PLACEHOLDER, f"the {name} says only that it is still to come: "
-                f"{' '.join(statement.text.split())!r}", _WRITE_IT, statement.kind, path,
-                line))  # fmt: skip
+                PLACEHOLDER, say("the {statement} says only that it is still to come: {text}",
+                                 statement=name, text=repr(" ".join(statement.text.split()))),
+                _WRITE_IT, statement.kind, path, line))  # fmt: skip
             continue
         sentences = _sentences(statement.text)
         for sentence, _at in sentences:
             if _still_to_come(sentence):
                 out.append(_finding(
-                    PLACEHOLDER, f"the {name} says part of it is still to come: "
-                    f"{' '.join(sentence.split())!r}", _WRITE_IT, statement.kind,
+                    PLACEHOLDER, say("the {statement} says part of it is still to come: {text}",
+                                     statement=name, text=repr(" ".join(sentence.split()))),
+                    _WRITE_IT, statement.kind,
                     *_where(text, sentence, statement.start, place)))  # fmt: skip
         promised = next((sentence for sentence, _at in sentences if _promises(sentence)
                          and not _ON_REQUEST.search(sentence)), None)  # fmt: skip
         if _deposits(statement.kind) and promised is not None and not _identified(
                 statement.text):
             out.append(_finding(
-                PROMISED, f"the {name} promises a deposit and names nothing to find it by: "
-                f"{' '.join(promised.split())!r}", "deposit the data and the code before the "
-                "paper is sent and give the DOI or the accession number, or say where and how "
-                "they can be had now", statement.kind,
+                PROMISED, say("the {statement} promises a deposit and names nothing to find it "
+                              "by: {text}", statement=name,
+                              text=repr(" ".join(promised.split()))),
+                "deposit the data and the code before the paper is sent and give the DOI or the "
+                "accession number, or say where and how they can be had now", statement.kind,
                 *_where(text, promised, statement.start, place)))
     return out
 

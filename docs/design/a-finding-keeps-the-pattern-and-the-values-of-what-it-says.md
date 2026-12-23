@@ -116,7 +116,7 @@ conference, "high" a picture's height and an interval's upper end. Such a patter
 senses of each beside the patterns (`senses`), and `--json` gives the `sense` beside the
 `pattern`. A pattern with one meaning has none, and the English is unchanged. The tool refuses a
 pattern given with a sense in one place and without in another. **Rejected: a sense for every
-pattern**, which would be written 3,700 times for two that need it.
+pattern**, which would be written 3,900 times for two that need it.
 
 ## What verifies it
 

@@ -3967,7 +3967,11 @@ _A_SYMBOL_ANSWERED = (
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
 #: The parts read apart from each other, as a finding names them.
-_PART_SAID = {ABSTRACT: say("abstract"), BODY: say("main text"), SUPPLEMENT: say("supplement")}
+_PART_SAID = {
+    ABSTRACT: say("abstract", "a part of the paper"),
+    BODY: say("main text"),
+    SUPPLEMENT: say("supplement"),
+}
 #: Where a definition stands that comes before another on its line.
 _EARLIER = say("earlier on the same line")
 #: How the question is answered: by the author, form by form.

@@ -459,7 +459,7 @@ def _check_freshness(document: dict, path: Path) -> Report:
 
 #: What each limit counts, and whether it counts words.
 _LIMIT_LABELS = {
-    "abstract_words": (say("abstract"), True),
+    "abstract_words": (say("abstract", "a part of the paper"), True),
     "main_text_words": (say("main text"), True),
     "total_words": (say("abstract and main text"), True),
     "figures": (say("figures"), False),

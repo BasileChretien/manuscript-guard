@@ -68,6 +68,7 @@ from manuscript_guard.literature.sources import (
     stored_files,
 )
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, stage_index
+from manuscript_guard.said import Said, in_turn, say
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.latex.printed import QUOTE_CLOSE, QUOTE_OPEN
 from manuscript_guard.text.masking import blank_comments, fenced_blocks, front_matter_end, mask
@@ -256,13 +257,23 @@ SET_APART = "set apart"
 _COUNTED_AS = {CONCLUSION: DISCUSSION}
 
 _SHOWN = {
-    METHODS: "the Methods",
-    INTRODUCTION: "the Introduction",
-    RESULTS: "the Results",
-    DISCUSSION: "the Discussion",
-    CONCLUSION: "the Conclusions",
-    ABSTRACT: "the abstract",
-    UNNAMED: "a part of the paper no heading names",
+    METHODS: say("the Methods"),
+    INTRODUCTION: say("the Introduction"),
+    RESULTS: say("the Results"),
+    DISCUSSION: say("the Discussion"),
+    CONCLUSION: say("the Conclusions"),
+    ABSTRACT: say("the abstract"),
+    UNNAMED: say("a part of the paper no heading names"),
+}
+#: The kinds of earlier output `related.yaml` may give, as a finding names them.
+_KIND_SAID = {
+    "abstract": say("abstract", "a contribution to a conference"),
+    "preprint": say("preprint"),
+    "article": say("article"),
+    "protocol": say("protocol"),
+    "thesis": say("thesis"),
+    "report": say("report"),
+    "other": say("other"),
 }
 
 
@@ -698,12 +709,13 @@ def _kept(found) -> list[tuple[Path, Recycled]]:
     return sorted(kept, key=lambda pair: (pair[1].start, pair[1].end))
 
 
-def _where(copy: Path, source: str, at: int) -> str:
+def _where(copy: Path, source: str, at: int) -> Said:
     """Where a copy has a passage: its page for a PDF, which is the PDF's own count and not
     the number printed on the page, and its line otherwise."""
     if copy.suffix.lower() in PDF_SUFFIXES:
-        return f"page {source.count(chr(12), 0, at) + 1} of {copy.name}"
-    return f"line {source.count(chr(10), 0, at) + 1} of {copy.name}"
+        page = source.count(chr(12), 0, at) + 1
+        return say("page {page} of {file}", page=page, file=copy.name)
+    return say("line {line} of {file}", line=source.count(chr(10), 0, at) + 1, file=copy.name)
 
 
 def _finding(
@@ -715,79 +727,115 @@ def _finding(
     due: bool,
     policy: str | None,
 ) -> Finding:
-    lines = (
-        f"line {passage.first_line}"
+    repeats = say(
+        "line {first} repeat {words} words of @{key} ({place})"
         if passage.first_line == passage.last_line
-        else f"lines {passage.first_line}-{passage.last_line}"
+        else "lines {first}-{last} repeat {words} words of @{key} ({place})",
+        first=passage.first_line,
+        last=passage.last_line,
+        words=passage.shared,
+        key=key,
+        place=_where(copy, source, passage.source_at),
     )
-    where = _where(copy, source, passage.source_at)
-    said = f"{lines} repeat {passage.shared} words of @{key} ({where})"
     shown = _shown(passage.excerpt)
-    journal = f" The journal's policy: {_shown(policy)}." if policy else ""
     unquoted = passage.shared - passage.quoted
     if unquoted < SHARED:
         return Finding(
             gate=GATE,
             code="recycled-quotation",
             severity=INFO,
-            message=f"{said}, in quotation marks: {shown}",
+            message=say(
+                "{repeats}, in quotation marks: {passage}", repeats=repeats, passage=shown
+            ),
             path=path,
             line=passage.first_line,
-            hint="a quotation is not recycled text; a similarity check still shows it, so "
-            f"cite @{key} where it is quoted",
+            hint=say(
+                "a quotation is not recycled text; a similarity check still shows it, so cite "
+                "@{key} where it is quoted",
+                key=key,
+            ),
         )
     if passage.kind == METHODS and passage.cited:
         return Finding(
             gate=GATE,
             code="recycled-methods-cited",
             severity=INFO,
-            message=f"{said}, in the Methods, which cite it there: {shown}",
+            message=say(
+                "{repeats}, in the Methods, which cite it there: {passage}",
+                repeats=repeats,
+                passage=shown,
+            ),
             path=path,
             line=passage.first_line,
-            hint="a standard description may be reused in the Methods when the earlier paper is "
-            "cited (TRRP 2021; COPE); say so in the covering letter, since the journal's "
-            "similarity check will show it." + journal,
+            hint=_advice(passage, key, policy),
         )
     if passage.kind == STATEMENT:
         return Finding(
             gate=GATE,
             code="recycled-statement",
             severity=INFO,
-            message=f"{said}, in a statement the journal asks for: {shown}",
+            message=say(
+                "{repeats}, in a statement the journal asks for: {passage}",
+                repeats=repeats,
+                passage=shown,
+            ),
             path=path,
             line=passage.first_line,
             hint="a funding, ethics or competing-interests statement is often the same from one "
             "paper to the next, and the journal's similarity check will show it; keep it if it "
             "is still true of this paper",
         )
+    advice = _advice(passage, key, policy)
     return Finding(
         gate=GATE,
         code="recycled-text",
         severity=WARN if due else INFO,
-        message=f"{said}, in {_SHOWN.get(passage.kind, _SHOWN[UNNAMED])}: {shown}",
+        message=say(
+            "{repeats}, in {part}: {passage}",
+            repeats=repeats,
+            part=_SHOWN.get(passage.kind, _SHOWN[UNNAMED]),
+            passage=shown,
+        ),
         path=path,
         line=passage.first_line,
-        hint=_advice(passage, key) + journal + ("" if due else " A warning from internal-review."),
+        hint=advice if due else say("{advice} A warning from internal-review.", advice=advice),
     )
 
 
-def _advice(passage: Recycled, key: str) -> str:
+def _advice(passage: Recycled, key: str, policy: str | None) -> Said:
+    """What the norms say of a passage, with what the journal's profile says of recycled text
+    where it says any."""
+    norms = _norms(passage, key)
+    if not policy:
+        return norms
+    return say("{advice} The journal's policy: {policy}.", advice=norms, policy=_shown(policy))
+
+
+def _norms(passage: Recycled, key: str) -> Said:
     """What the norms say of a passage, by where it stands."""
+    if passage.kind == METHODS and passage.cited:
+        return say(
+            "a standard description may be reused in the Methods when the earlier paper is "
+            "cited (TRRP 2021; COPE); say so in the covering letter, since the journal's "
+            "similarity check will show it."
+        )
     if passage.kind == METHODS:
-        return (
-            f"a standard description may be reused in the Methods when the earlier paper is "
-            f"cited (TRRP 2021; COPE): cite @{key} in this paragraph and say so in the "
-            f"covering letter, or write it afresh"
+        return say(
+            "a standard description may be reused in the Methods when the earlier paper is "
+            "cited (TRRP 2021; COPE): cite @{key} in this paragraph and say so in the "
+            "covering letter, or write it afresh",
+            key=key,
         )
     if passage.kind in (RESULTS, DISCUSSION, CONCLUSION, ABSTRACT):
-        return (
+        return say(
             "overlap with an earlier paper in the results, discussion or conclusions is "
             "unlikely to be acceptable (COPE), and the abstract is this paper's own: write it "
             "afresh"
         )
-    return (
-        f"whether background may be reused is the journal's to say (TRRP 2021): write it "
-        f"afresh, or cite @{key} and say so in the covering letter"
+    return say(
+        "whether background may be reused is the journal's to say (TRRP 2021): write it "
+        "afresh, or cite @{key} and say so in the covering letter",
+        key=key,
     )
 
 
@@ -797,14 +845,24 @@ def _repeats_a_version(
     """One note for an earlier version of this paper, however much of it is repeated."""
     path, copy, first = found[0]
     shared = sum(passage.shared for _path, _copy, passage in found)
-    passages = "1 passage" if len(found) == 1 else f"{len(found)} passages"
     return Finding(
         gate=GATE,
         code="recycled-earlier-version",
         severity=INFO,
-        message=f"{passages}, {shared} words in all, repeat the {output.kind} @{output.citekey}, "
-        f"an earlier output of this study: the first at {path.name}:{first.first_line} "
-        f"({_where(copy, texts[copy], first.source_at)})",
+        message=say(
+            "{count} passage, {words} words in all, repeat the {kind} @{key}, an earlier output "
+            "of this study: the first at {file}:{line} ({place})"
+            if len(found) == 1
+            else "{count} passages, {words} words in all, repeat the {kind} @{key}, an earlier "
+            "output of this study: the first at {file}:{line} ({place})",
+            count=len(found),
+            words=shared,
+            kind=_KIND_SAID.get(output.kind, output.kind),
+            key=output.citekey,
+            file=path.name,
+            line=first.first_line,
+            place=_where(copy, texts[copy], first.source_at),
+        ),
         path=listed,
         line=output.line,
         hint="a paper may repeat its own study's preprint, abstract, protocol or thesis where it "
@@ -818,25 +876,30 @@ def _not_compared(
 ) -> Finding:
     key = output.citekey
     if key is None:
-        why = "it has no citation key to name its stored copy by"
-        hint = "give it its citekey from references.bib, and store your own copy under it"
+        why = say("it has no citation key to name its stored copy by")
+        hint = say("give it its citekey from references.bib, and store your own copy under it")
     elif elsewhere:
         # A copy recorded, kept out of git and not on this computer, as in CI.
-        why = (f"its copy {', '.join(elsewhere)} is recorded in literature/sources.yaml, kept "
-               "out of git, and is not on this computer")  # fmt: skip
-        hint = "on the computer that holds the copies, `check` compares the manuscript with it"
+        why = say("its copy {copies} is recorded in literature/sources.yaml, kept out of git, "
+                  "and is not on this computer", copies=elsewhere)  # fmt: skip
+        hint = say("on the computer that holds the copies, `check` compares the manuscript with it")
     else:
-        why = "; ".join(unread) if unread else f"no copy is stored as literature/sources/{key}.*"
-        hint = (
-            f"store your own copy as literature/sources/{key}.pdf (or .txt, .html): it is "
-            "read on this machine and sent nowhere"
+        why = in_turn(unread) if unread else say(
+            "no copy is stored as literature/sources/{key}.*", key=key)  # fmt: skip
+        hint = say(
+            "store your own copy as literature/sources/{key}.pdf (or .txt, .html): it is "
+            "read on this machine and sent nowhere",
+            key=key,
         )
     return Finding(
         gate=GATE,
         code="earlier-output-not-compared",
         severity=INFO,
-        message=f"the earlier output {output.name} was not compared with the manuscript's "
-        f"text: {why}",
+        message=say(
+            "the earlier output {output} was not compared with the manuscript's text: {why}",
+            output=output.name,
+            why=why,
+        ),
         path=listed,
         line=output.line,
         hint=hint,

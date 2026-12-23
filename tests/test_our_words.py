@@ -254,6 +254,7 @@ def test_a_sense_stands_beside_the_pattern_and_the_english_is_the_same() -> None
 def test_the_list_has_each_sense_of_a_pattern_and_only_of_one_with_two() -> None:
     senses = json.loads(tool().TARGET.read_text(encoding="utf-8"))["senses"]
     assert senses["high"] == ["a picture's height", "an interval's upper end"]
+    assert senses["abstract"] == ["a contribution to a conference", "a part of the paper"]
     assert all(len(said) > 1 for said in senses.values())
     assert senses == listed().senses()
 

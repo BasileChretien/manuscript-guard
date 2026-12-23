@@ -29,6 +29,7 @@ from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.gates.figure_source import check_figure_source
 from manuscript_guard.paths import FIGURE_SCRIPT_SUFFIXES
 from manuscript_guard.render import same_render
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.tokens import find_atoms
 
 GATE = "G3"
@@ -106,8 +107,12 @@ def check_figures(project: Project, results: Results) -> Report:
                         gate=GATE,
                         code="figure-render-unproven",
                         severity=WARN,
-                        message=f"{path.name} is not checked because {siblings[0].name} exists, "
-                        f"but nothing shows the two were rendered together",
+                        message=say(
+                            "{file} is not checked because {name} exists, "
+                            "but nothing shows the two were rendered together",
+                            file=path.name,
+                            name=siblings[0].name,
+                        ),
                         path=path,
                         hint=_record_hint(path, siblings[0], project.root),
                     )
@@ -119,7 +124,10 @@ def check_figures(project: Project, results: Results) -> Report:
                     gate=GATE,
                     code="figure-not-inspectable",
                     severity=WARN,
-                    message=f"{path.name} has no text layer, so its numbers cannot be checked",
+                    message=say(
+                        "{file} has no text layer, so its numbers cannot be checked",
+                        file=path.name,
+                    ),
                     path=path,
                     hint="export SVG or PDF alongside it if the figure carries numeric annotations",
                 )
@@ -137,7 +145,7 @@ def check_figures(project: Project, results: Results) -> Report:
                     gate=GATE,
                     code="figure-unreadable",
                     severity=WARN,
-                    message=f"could not read a text layer from {path.name}",
+                    message=say("could not read a text layer from {file}", file=path.name),
                     path=path,
                     hint="install poppler's pdftotext to inspect PDF figures",
                 )
@@ -163,12 +171,19 @@ def check_figures(project: Project, results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-no-text-layer",
-                    message=f"{path.name} is a {suffix} but contains no text at all, so "
-                    f"nothing in it was checked",
+                    message=say(
+                        "{file} is a {suffix} but contains no text at all, so "
+                        "nothing in it was checked",
+                        file=path.name,
+                        suffix=suffix,
+                    ),
                     path=path,
-                    hint=f"{_text_layer_hint(path)}; for a figure that genuinely has no "
-                    "text, declare it in "
-                    f"{path.stem}.guard.yaml under `no_text` with a reason",
+                    hint=say(
+                        "{how}; for a figure that genuinely has no text, declare it in "
+                        "{stem}.guard.yaml under `no_text` with a reason",
+                        how=_text_layer_hint(path),
+                        stem=path.stem,
+                    ),
                 )
             )
         for atom in _unbound(atoms, allowed, declared, classifier, scan):
@@ -176,7 +191,11 @@ def check_figures(project: Project, results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-number-unbound",
-                    message=f"{atom.text!r} appears in {path.name} but matches no results value",
+                    message=say(
+                        "{text} appears in {file} but matches no results value",
+                        text=repr(atom.text),
+                        file=path.name,
+                    ),
                     path=path,
                     context=atom.line_text.strip()[:160],
                     hint=_unbound_hint(atom.text, path.stem),
@@ -207,12 +226,15 @@ def check_figures(project: Project, results: Results) -> Report:
                 # drawing them from somewhere nothing downstream can check.
                 severity=FAIL if (draws_numbers or unknown) else WARN,
                 message=(
-                    f"{script.name} prints numbers but never reads the results file"
+                    say("{file} prints numbers but never reads the results file", file=script.name)
                     if draws_numbers
-                    else f"{script.name} never reads the results file, and its output could "
-                    f"not be read to see whether that matters"
+                    else say(
+                        "{file} never reads the results file, and its output could "
+                        "not be read to see whether that matters",
+                        file=script.name,
+                    )
                     if unknown
-                    else f"{script.name} never reads the results file"
+                    else say("{file} never reads the results file", file=script.name)
                 ),
                 path=script,
                 hint="take every annotated value from results/ so the figure cannot go stale",
@@ -261,26 +283,36 @@ def _drawn_by(figure: Path) -> tuple[str | None, Path | None]:
     return languages.pop(), scripts[0] if len(scripts) == 1 else None
 
 
+def _shown(path: Path, root: Path) -> str:
+    """A path as `_record_hint` names it: from the project's root, or by its name outside it.
+    Apart from the hint, since `tools/finding_patterns.py` reads every return of a function,
+    a nested one's too, as what the hint can be."""
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.name
+
+
 def _record_hint(raster: Path, vector: Path, root: Path) -> str:
     """How the script that drew `raster` records that it drew `vector` in the same run: the
     call in its own language, or both where its language is not known. R's is named with
     the paths from the project's root, as `mg_emitter()` takes its script's."""
     language, script = _drawn_by(raster)
-
-    def shown(path: Path) -> str:
-        try:
-            return path.relative_to(root).as_posix()
-        except ValueError:
-            return path.name
-
-    called = shown(script) if script is not None else shown(raster.with_suffix(".R"))
+    called = _shown(script, root) if script is not None else _shown(raster.with_suffix(".R"), root)
     python = "manuscript_guard.render.record(__file__, *outputs)"
-    r = f'mg_record("{called}", "{shown(vector)}", "{shown(raster)}")'
-    either = f"call {python} at the end of a Python figure script, or {r} at the end of an R one"
-    said = {"python": f"call {python} at the end of the figure script",
-            "r": f"call {r}, of the manuscriptguard R package, at the end of the figure "
-                 "script"}.get(language or "", either)  # fmt: skip
-    return f"{said}, so the pairing is recorded rather than assumed from the filename"
+    r = f'mg_record("{called}", "{_shown(vector, root)}", "{_shown(raster, root)}")'
+    either = say(
+        "call {python} at the end of a Python figure script, or {r} at the end of an R one",
+        python=python,
+        r=r,
+    )
+    said = {"python": say("call {python} at the end of the figure script", python=python),
+            "r": say(
+                "call {r}, of the manuscriptguard R package, at the end of the figure script", r=r
+            )}.get(language or "", either)  # fmt: skip
+    return say(
+        "{said}, so the pairing is recorded rather than assumed from the filename", said=said
+    )
 
 
 def _text_layer_hint(figure: Path) -> str:
@@ -288,11 +320,16 @@ def _text_layer_hint(figure: Path) -> str:
     R a device that writes text (Basile, 2026-12-10, "svglite, else pdf()"): base R's svg()
     draws it as outlines, svglite writes it as text, and ggsave() uses svglite for an .svg
     where it is installed; else pdf() or cairo_pdf(), which keep a text layer."""
-    python = "matplotlib draws text as outlines unless you set rcParams['svg.fonttype'] = 'none'"
-    r = ("R's svg() device draws text as outlines: draw the SVG with svglite::svglite(), which "
-         "ggsave() uses for .svg where svglite is installed, or else a PDF with pdf() or "
-         "cairo_pdf(), which keep a text layer")  # fmt: skip
-    return {"python": python, "r": r}.get(_drawn_by(figure)[0] or "", f"{python}; {r}")
+    python = say(
+        "matplotlib draws text as outlines unless you set rcParams['svg.fonttype'] = 'none'"
+    )
+    r = say(
+        "R's svg() device draws text as outlines: draw the SVG with svglite::svglite(), which "
+        "ggsave() uses for .svg where svglite is installed, or else a PDF with pdf() or "
+        "cairo_pdf(), which keep a text layer"
+    )  # fmt: skip
+    both = say("{python}; {r}", python=python, r=r)
+    return {"python": python, "r": r}.get(_drawn_by(figure)[0] or "", both)
 
 
 def _unbound(atoms, allowed: set[str], declared: frozenset[str], classifier, scan) -> list:
@@ -318,13 +355,21 @@ def _unbound_hint(drawn: str, stem: str) -> str:
     import unicodedata
 
     others = sorted({c for c in drawn if c != "-" and _signed(c) == "-"})
-    spelt = "".join(f"; the figure's text has U+{ord(c):04X} {unicodedata.name(c)} where the "
-                    f"declaration has the hyphen" for c in others)  # fmt: skip
-    return (
-        "draw the annotation from results rather than typing it and re-render; if it is an "
-        f'axis tick or scale label, declare it in {stem}.guard.yaml as `value: "{_signed(drawn)}"` '
-        f"with a reason{spelt}"
-    )
+    spelt = [say(
+        "the figure's text has U+{code} {name} where the declaration has the hyphen",
+        code=format(ord(c), "04X"),
+        name=unicodedata.name(c),
+    ) for c in others]  # fmt: skip
+    return in_turn([
+        say(
+            "draw the annotation from results rather than typing it and re-render; if it is an "
+            'axis tick or scale label, declare it in {stem}.guard.yaml as `value: "{signed}"` '
+            "with a reason",
+            stem=stem,
+            signed=_signed(drawn),
+        ),
+        *spelt,
+    ])  # fmt: skip
 
 
 def _sidecar_allowlist(figure: Path) -> frozenset[str]:

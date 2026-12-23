@@ -164,7 +164,9 @@ name any finding, marked or not.
 
 ## What comes after
 
-Each of these is a pull request of its own, none of them started:
+Each of these is a pull request of its own, none of them started. The first, and the second
+but for its including rules, are designed in DESIGN.md, "A review's flow diagram is counted from
+its records":
 
 1. **A search log the tool reads** (`literature/searches.yaml`): each query with its source, date,
    limits and count. A topic no query names is reported, and `nothing_found` names its queries by

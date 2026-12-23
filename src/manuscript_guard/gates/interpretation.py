@@ -41,6 +41,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.gates.reported import GATE, Walk, supplement_part, supplement_parts
+from manuscript_guard.said import say
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.placeholders import ANCHOR_NAMESPACE, parse
 from manuscript_guard.text.sections import scannable, split_sections
@@ -386,15 +387,20 @@ def check_interpretation(project: Project) -> Report:
         shown = _shown(project, path)
         report = report.with_findings(Finding(
             gate=GATE, code=CODE, severity=INFO, path=path, line=bare[0].line,
-            message=f"{len(bare)} of the {len(ones)} sentences of the Results and the "
-            "Discussion here that hold a word of the claim ladder "
-            f"{'rests' if len(bare) == 1 else 'rest'} on neither a result nor a citation: "
-            "the paper's interpretation, which no gate checks",
+            message=say("{count} of the {total} sentences of the Results and the Discussion here "
+                        "that hold a word of the claim ladder rests on neither a result nor a "
+                        "citation: the paper's interpretation, which no gate checks"
+                        if len(bare) == 1 else
+                        "{count} of the {total} sentences of the Results and the Discussion here "
+                        "that hold a word of the claim ladder rest on neither a result nor a "
+                        "citation: the paper's interpretation, which no gate checks",
+                        count=len(bare), total=len(ones)),
             context=bare[0].sentence[:160],
-            hint=f"`manuscript-guard explain {shown}` lists them; a reader of the review "
-            "panel can be sent the list and asked whether each follows from the results the "
-            "paper reports (the review-panel skill's interpretation remit). Many such "
-            "sentences are right, and nothing needs changing for this note",
+            hint=say("`manuscript-guard explain {file}` lists them; a reader of the review "
+                     "panel can be sent the list and asked whether each follows from the results "
+                     "the paper reports (the review-panel skill's interpretation remit). Many "
+                     "such sentences are right, and nothing needs changing for this note",
+                     file=shown),
         ))  # fmt: skip
     if paper.headed and not paper.argues and paper.first is not None:
         report = report.with_findings(_unread(paper.first))

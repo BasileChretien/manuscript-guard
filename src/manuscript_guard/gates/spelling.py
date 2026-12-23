@@ -66,7 +66,8 @@ from pathlib import Path
 
 from manuscript_guard.corrections import Edit
 from manuscript_guard.findings import WARN, Finding, Report
-from manuscript_guard.gates.vocabulary import Passage, context, own_words
+from manuscript_guard.gates.vocabulary import Passage, context, how_often, own_words
+from manuscript_guard.said import ored, say
 from manuscript_guard.text.masking import NUL
 
 GATE = "G14"
@@ -74,7 +75,7 @@ DATA = Path(__file__).parent.parent / "data" / "spelling_variants.tsv"
 
 BRITISH = "en-GB"
 AMERICAN = "en-US"
-_NAMES = {BRITISH: "British", AMERICAN: "American"}
+_NAMES = {BRITISH: say("British"), AMERICAN: say("American")}
 #: The kinds of row that are each usage's own.
 _KINDS = {BRITISH: ("gb", "ise"), AMERICAN: ("us",)}
 
@@ -176,8 +177,12 @@ def _in_an_identifier(text: str, start: int, end: int) -> bool:
     return after in ("_", ".") and beyond.isalnum()
 
 
-def _times(count: int) -> str:
-    return "once" if count == 1 else f"{count} times"
+#: What to do with one word in the other English.
+_RESPELL = say(
+    "respell it, or list that one word under `language: accepted_spellings:` in paper.yaml if "
+    "it is this field's spelling or a word of a name. This is its first use; the count is of "
+    "the whole manuscript"
+)
 
 
 def _most_used(counts: dict[str, int], limit: int) -> list[str]:
@@ -424,78 +429,111 @@ def judge_spelling(
     other = sum(times.values())
     theirs, ours = _NAMES[other_variant], _NAMES[variant]
     if declared:
-        english = f"this paper is in {ours} English"
+        english = say("this paper is in {ours} English", ours=ours)
     elif how == _LEVEL:
-        english = (
-            f"paper.yaml declares no English, and the paper has as many words in {ours} "
-            f"spelling as in {theirs}, {own} of each, the first in {ours}"
+        english = say(
+            "paper.yaml declares no English, and the paper has as many words in {ours} "
+            "spelling as in {theirs}, {count} of each, the first in {ours}",
+            ours=ours,
+            theirs=theirs,
+            count=own,
         )
     elif how == _ONE_WORD:
         different = _different_words(spelt, _TOWARD_THE_THREE[variant])
-        apart = (" apart from -ise forms of words both Englishes write with -ize"
-                 if british and any(kind == "ise" for *_, kind in spelt) else "")  # fmt: skip
-        english = (
-            f"paper.yaml declares no English, and the paper has {own} words in {ours} "
-            f"spelling, {different} different ones{apart}, to this one word in {theirs}"
+        english = say(
+            "paper.yaml declares no English, and the paper has {count} words in {ours} "
+            "spelling, {different} different ones apart from -ise forms of words both "
+            "Englishes write with -ize, to this one word in {theirs}"
+            if british and any(kind == "ise" for *_, kind in spelt)
+            else "paper.yaml declares no English, and the paper has {count} words in {ours} "
+            "spelling, {different} different ones, to this one word in {theirs}",
+            count=own,
+            ours=ours,
+            different=different,
+            theirs=theirs,
         )
     else:
-        english = (
-            f"paper.yaml declares no English, and the paper has {own} words in {ours} "
-            f"spelling to {other} in {theirs}"
+        english = say(
+            "paper.yaml declares no English, and the paper has {count} words in {ours} "
+            "spelling to {other} in {theirs}",
+            count=own,
+            ours=ours,
+            other=other,
+            theirs=theirs,
         )
 
     # Declaring none, there is no setting to be told of, even where one word of the other
     # English is used more often than the paper's own.
     if _not_as_declared(declared, len(times), other, own):
         listed = _most_used(times, LISTED)
-        respell = ", ".join(
-            f"{word} ({words[word][1].replace('/', ' or ')}, {_times(times[word])})"
+        respell = [
+            say(
+                "{word} ({instead}, {times})",
+                word=word,
+                instead=ored(words[word][1].split("/")),
+                times=how_often(times[word]),
+            )
             for word in listed
-        )
-        more = f", and {len(times) - len(listed)} more" if len(times) > len(listed) else ""
+        ]
         findings.append(
             Finding(
                 gate=GATE,
                 code="spelling-not-as-declared",
                 severity=WARN,
-                message=(
-                    f"{other} words are in {theirs} spelling ({len(times)} different ones) "
-                    f"and {own} in {ours}; paper.yaml says english_variant: {variant}"
+                message=say(
+                    "{count} words are in {theirs} spelling ({different} different ones) and "
+                    "{own} in {ours}; paper.yaml says english_variant: {variant}",
+                    count=other,
+                    theirs=theirs,
+                    different=len(times),
+                    own=own,
+                    ours=ours,
+                    variant=variant,
                 ),
                 path=paper,
-                hint=(
-                    f"if the paper is in {theirs} English, set english_variant: "
-                    f"{other_variant}. If it is not, respell them, the most used first: "
-                    f"{respell}{more}. Once they are the fewer, each is reported where it "
-                    "stands"
+                hint=say(
+                    "if the paper is in {theirs} English, set english_variant: {variant}. If it "
+                    "is not, respell them, the most used first: {words}, and {more} more. Once "
+                    "they are the fewer, each is reported where it stands"
+                    if len(times) > len(listed)
+                    else "if the paper is in {theirs} English, set english_variant: {variant}. "
+                    "If it is not, respell them, the most used first: {words}. Once they are "
+                    "the fewer, each is reported where it stands",
+                    theirs=theirs,
+                    variant=other_variant,
+                    words=respell,
+                    more=len(times) - len(listed),
                 ),
                 subject=variant,
             )
         )
     else:
         for key, (passage, offset) in first.items():
-            instead = " or ".join(repr(form) for form in words[key][1].split("/"))
+            instead = ored([repr(form) for form in words[key][1].split("/")])
             findings.append(
                 Finding(
                     gate=GATE,
                     code="spelling-variant",
                     severity=WARN,
-                    message=(
-                        f"{key!r} is the {theirs} spelling of {instead}, used "
-                        f"{_times(times[key])}; {english}"
+                    message=say(
+                        "{word} is the {theirs} spelling of {instead}, used {times}; {english}",
+                        word=repr(key),
+                        theirs=theirs,
+                        instead=instead,
+                        times=how_often(times[key]),
+                        english=english,
                     ),
                     path=passage.path,
                     line=passage.line_of(offset),
                     context=context(passage.text, offset, len(key)),
-                    hint="respell it, or list that one word under `language: "
-                    "accepted_spellings:` in paper.yaml if it is this field's spelling or a "
-                    "word of a name. This is its first use; the count is of the whole "
-                    "manuscript"
-                    + (
-                        ""
-                        if declared
-                        else f". If the paper is in {theirs} English, set english_variant: "
-                        f"{other_variant} in paper.yaml"
+                    hint=_RESPELL
+                    if declared
+                    else say(
+                        "{respell}. If the paper is in {theirs} English, set english_variant: "
+                        "{variant} in paper.yaml",
+                        respell=_RESPELL,
+                        theirs=theirs,
+                        variant=other_variant,
                     ),
                     subject=key,
                     at=offset,
@@ -511,7 +549,7 @@ def judge_spelling(
             fewer = "ise" if with_s < with_z else "ize"
         _, offset, passage, key = ending_first[fewer]
         quoted = {
-            ending: ", ".join(repr(word) for word in _most_used(endings[ending], EXAMPLES))
+            ending: [repr(word) for word in _most_used(endings[ending], EXAMPLES)]
             for ending in endings
         }
         findings.append(
@@ -519,16 +557,26 @@ def judge_spelling(
                 gate=GATE,
                 code="spelling-mixed",
                 severity=WARN,
-                message=(
-                    f"both endings are used: -ise {_times(with_s)} ({quoted['ise']}) and "
-                    f"-ize {_times(with_z)} ({quoted['ize']})"
+                message=say(
+                    "both endings are used: -ise {s_times} ({s_words}) and -ize {z_times} "
+                    "({z_words})",
+                    s_times=how_often(with_s),
+                    s_words=quoted["ise"],
+                    z_times=how_often(with_z),
+                    z_words=quoted["ize"],
                 ),
                 path=passage.path,
                 line=passage.line_of(offset),
                 context=context(passage.text, offset, len(key)),
-                hint="British spelling takes either ending and a paper takes one; Oxford "
-                f"spelling is -ize. This is the first word in -{fewer}, the ending used "
-                "less" + (", or the later one, since they are level" * (with_s == with_z)),
+                hint=say(
+                    "British spelling takes either ending and a paper takes one; Oxford "
+                    "spelling is -ize. This is the first word in {ending}, the ending used "
+                    "less, or the later one, since they are level"
+                    if with_s == with_z
+                    else "British spelling takes either ending and a paper takes one; Oxford "
+                    "spelling is -ize. This is the first word in {ending}, the ending used less",
+                    ending=f"-{fewer}",
+                ),
                 # Both endings: which is used less changes with a count, the finding not.
                 subject="-ise/-ize",
                 at=offset,

@@ -4,12 +4,12 @@ make it again from `--json` alone."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from said_again import again, sentence, told
 
 from manuscript_guard.contracts.results import Results, Table
 from manuscript_guard.contracts.values import Value
@@ -19,34 +19,6 @@ from manuscript_guard.gates.relations import check_relations
 from manuscript_guard.gates.reported import Stated, _claim_message
 from manuscript_guard.gates.software import judge_software
 from manuscript_guard.gates.software_methods import judge_named
-from manuscript_guard.said import PLACE, made_of
-
-
-def again(made: Any) -> str:
-    """A sentence made again from what `--json` gives of it, as a front end makes it: one
-    replacement in the pattern, a value that is a sentence made in its turn, a list said with
-    commas."""
-    if isinstance(made, list):
-        return ", ".join(map(again, made))
-    if not isinstance(made, dict):
-        return str(made)
-
-    def put(found) -> str:
-        return found[0][0] if found[1] is None else again(made["values"][found[1]])
-
-    return PLACE.sub(put, made["pattern"])
-
-
-def told(said: str | None) -> dict[str, Any]:
-    """What `--json` gives of a sentence, which says the whole of it."""
-    made = json.loads(json.dumps(made_of(said)))
-    assert made is not None and again(made) == said, said
-    return made
-
-
-def sentence(pattern: str) -> dict[str, Any]:
-    """Words with no value in them, as `--json` gives them inside a sentence."""
-    return {"pattern": pattern, "values": {}}
 
 
 def _value(key: str, value: object, display: str | None = None, **more: Any) -> Value:

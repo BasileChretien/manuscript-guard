@@ -13,7 +13,8 @@ A message or a hint is what is given as one to `Finding` or `Question`, or to a 
 function that takes a `code` and a `message` (an item of the audit's report, a gate's own
 helper), or to a class made from one of these, each the one its own file defines or imports
 with `from` under that name or another (one called through a module imported whole is read by
-its name alone), or what `dataclasses.replace` puts in the place of a finding's own, read through a
+its name alone), or what `dataclasses.replace` puts in the place of a finding's own, or the
+sentence of one of the audit's notes on what it read (`keys.Notice`), read through a
 conditional, an `or`, a name bound in the function or the module, a dictionary's values and
 what a helper returns. One made any other way, as an f-string, has no pattern: it is counted in
 `tests/data/findings_left.json` by its file. This command lowers those counts and never raises
@@ -39,6 +40,9 @@ LEFT = REPO / "tests" / "data" / "findings_left.json"
 PARTS = ("message", "hint")
 #: The functions that take a finding's message or hint and no `code` with it.
 ALSO = frozenset({"_note", "_skip_block", "_unresolved"})
+#: The class of the audit's notes on what it read, which become its report's findings: the
+#: sentence is what it is given first, and what the note is about, its subject, is no part of it.
+NOTES: dict[str, dict[str, int | None]] = {"Notice": {"said": 0}}
 #: What hands back the sentence it is given with its values reworded alone (`said.reworded`).
 REWORDS = frozenset({"reworded", "spell"})
 #: What `dataclasses.replace` takes, by name alone: a finding made again with other words.
@@ -127,6 +131,8 @@ def _module(path: Path, codes) -> Module:
             rest = getattr(getattr(node, "args", None), "kwarg", None) is not None
             made.takes[node.name] = {part: names.index(part) if part in names else None
                                      for part in PARTS if part in every or rest}  # fmt: skip
+        elif node.name in NOTES:
+            made.takes[node.name] = NOTES[node.name]
         if not isinstance(node, ast.ClassDef):
             made.returns.setdefault(node.name, []).extend(
                 (one.value, node) for one in ast.walk(node)

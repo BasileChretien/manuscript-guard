@@ -109,16 +109,18 @@ def unreadable_said(path: Path) -> str | None:
         read_text(path)
     except (OSError, UnreadableText) as exc:
         said = str(exc).removeprefix(f"{path.name}: ")  # the error names the file itself
-        return f"{path.as_posix()} could not be read, so it was not audited: {said}"
+        return say("{file} could not be read, so it was not audited: {why}",
+                   file=path.as_posix(), why=said)  # fmt: skip
     return None
 
 
 def set_aside(papers: list[Path], found: dict[Path, Path],
               named: list[Path]) -> dict[Path, tuple[str, str]]:  # fmt: skip
     """Each Markdown or text file of a folder given that stands in the folder of a LaTeX
-    paper among `papers`, or in one under it, which is not read as a paper, with what the
-    note that names it under "Passed over" says and the file it is about, its subject: the
-    caller makes the `Notice` where it adds it (`tests/test_finding_keys_source.py`). An
+    paper among `papers`, or in one under it, which is not read as a paper, with that paper
+    and the file, each named from the folder given: what the note that names it under "Passed
+    over" says (`aside_said`) and is about, its subject. The caller makes the `Notice` where it
+    adds it (`tests/test_finding_keys_source.py`). An
     arXiv bundle keeps its data and its readme as text beside the source, and the robustness
     sweep of 2026-11-21 found a 908 KB data transcript audited as a paper, 141,923 numbers
     classified in most of a 120 s budget (Basile, 2026-11-22). `found` gives each file found
@@ -137,10 +139,14 @@ def set_aside(papers: list[Path], found: dict[Path, Path],
             continue
         home = _home(path, given, homes)
         if home is not None:
-            aside[path] = (f"{path.as_posix()}: it is in the folder of the LaTeX paper "
-                           f"{_shown(home, given)}, so it was not read as a paper; name it to "
-                           "audit it", _shown(path, given))  # fmt: skip
+            aside[path] = (_shown(home, given), _shown(path, given))
     return aside
+
+
+def aside_said(path: Path, paper: str) -> str:
+    """The note on a text file that stands in the folder of the LaTeX paper `paper`."""
+    return say("{file}: it is in the folder of the LaTeX paper {paper}, so it was not read as a "
+               "paper; name it to audit it", file=path.as_posix(), paper=paper)  # fmt: skip
 
 
 def _sets_aside(path: Path) -> bool:
@@ -192,7 +198,7 @@ def read_latex(entries: list[Path], found: list[Path] = ()) -> LatexRead:
     classed: set[Path] = set()
     folders: dict[Path, tuple[dict, dict, dict, frozenset, str | None]] = {}
     decoded: dict[tuple[Path, str], tuple[dict, dict, dict, frozenset, str | None]] = {}
-    unfollowed: dict[Path, list[str]] = {}
+    unfollowed: dict[Path, str] = {}
     inside: dict[Path, list[str]] = {}
     for entry in entries:
         folder = entry.parent
@@ -224,8 +230,9 @@ def read_latex(entries: list[Path], found: list[Path] = ()) -> LatexRead:
             seen.add(path)
             read.files.append(_file(path, source))
             read.not_audited += [
-                Notice(f"{path.name}: lines {source.text.count(chr(10), 0, start) + 1}-"
-                       f"{source.text.count(chr(10), 0, end) + 1}, read as the reference list",
+                Notice(say("{file}: lines {first}-{last}, read as the reference list",
+                           file=path.name, first=source.text.count("\n", 0, start) + 1,
+                           last=source.text.count("\n", 0, end) + 1),
                        f"{Path(source.path).as_posix()} reference list {at}")
                 for at, (start, end) in enumerate(source.reading.references, 1)
             ]
@@ -277,40 +284,40 @@ def _passed_over(path: Path, folders: dict, classed: set[Path], unfollowed: dict
     inner = max(holding, key=lambda folder: len(folder.parts), default=None)
     shown = path.name if inner is None else path.relative_to(inner).as_posix()
     if path in classed:
-        said = (f"{path.as_posix()}: a class or a package the paper loads inputs it, so it is "
-                "theirs and not the paper's text, and was not read")  # fmt: skip
-    elif (unread := unreadable_said(path)) is not None:
+        said = say("{file}: a class or a package the paper loads inputs it, so it is theirs and "
+                   "not the paper's text, and was not read", file=path.as_posix())  # fmt: skip
+    elif unreadable_said(path) is not None:
         # In an entry's folder it is named already, as what could not be read there.
         if holding:
             return []
-        said = unread
+        said = unreadable_said(path)
     elif stopped_in := unfollowed.get(path):
         # The file that inputs it may do so past where its reading stopped (round 1 of
         # #637: the advice was to input it, which the paper did).
-        said = (f"{path.as_posix()}: no file the audit read inputs it, so it was not read; "
-                f"{', and '.join(dict.fromkeys(stopped_in))}, and what a file inputs past "
-                "where it stopped is not followed")  # fmt: skip
+        said = say("{file}: no file the audit read inputs it, so it was not read; {stopped}, "
+                   "and what a file inputs past where it stopped is not followed",
+                   file=path.as_posix(), stopped=stopped_in)  # fmt: skip
     elif blocks := inside.get(path):
         # The paper inputs it, from a block no check reads (round 1 of #674: the advice
         # was to input it, which the paper did).
-        said = (f"{path.as_posix()}: it is input only from inside a block the reader skipped "
-                f"({', '.join(dict.fromkeys(blocks))}), so it was not read; input it outside "
-                "the block, or name it")  # fmt: skip
+        said = say("{file}: it is input only from inside a block the reader skipped ({blocks}), "
+                   "so it was not read; input it outside the block, or name it",
+                   file=path.as_posix(), blocks=list(dict.fromkeys(blocks)))  # fmt: skip
     else:
-        said = (f"{path.as_posix()}: no entry inputs it, so it was not read; name it, or "
-                "\\input it from the paper's main file")  # fmt: skip
+        said = say("{file}: no entry inputs it, so it was not read; name it, or \\input it from "
+                   "the paper's main file", file=path.as_posix())  # fmt: skip
     return [Notice(said, shown)]
 
 
-def _unfollowed(document: Document, files: dict, entry: str, folder: Path) -> dict:
+def _unfollowed(document: Document, files: dict, entry: str, folder: Path) -> dict[Path, str]:
     """Each file the inputs past where a file of `document` stopped reach, through the files
     they input, by its path, with where that file stopped: the inputs as the reader records
     them, a braceless `\\input` and an `\\import` among them, not one in a comment (round 3
     of #637: typed inputs in the stopped file alone were looked for). BUILD reads them by
     the same rule (`past_stops`)."""
     texts = {source.path: source.text for source in document.sources}
-    return {folder / target: [f"{path} was not read past line "
-                              f"{texts[path].count(chr(10), 0, stop.offset) + 1}"]
+    return {folder / target: say("{file} was not read past line {line}", file=path,
+                                 line=texts[path].count("\n", 0, stop.offset) + 1)
             for target, (path, stop) in past_stops(document, files, entry).items()}  # fmt: skip
 
 
@@ -321,7 +328,8 @@ def _inside_blocks(document: Document, files: dict, entry: str,
     followed none of them (round 1 of #674). BUILD reads them by the same rule
     (`inside_blocks`)."""
     texts = {source.path: source.text for source in document.sources}
-    return {folder / target: [f"{path}, {_lines(texts[path], block)}" for path, block in named]
+    return {folder / target: [say("{file}, {lines}", file=path, lines=_lines(texts[path], block))
+                              for path, block in named]
             for target, named in inside_blocks(document, files, entry).items()}  # fmt: skip
 
 

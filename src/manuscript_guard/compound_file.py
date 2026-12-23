@@ -23,6 +23,8 @@ import struct
 from collections.abc import Callable
 from pathlib import Path
 
+from manuscript_guard.said import say
+
 #: The first eight bytes of a compound file ([MS-CFB] 2.2, the header signature).
 SIGNATURE = bytes.fromhex("d0cf11e0a1b11ae1")
 #: The most sectors of the directory read: 4096 entries of 128 bytes at the smaller size.
@@ -40,11 +42,13 @@ _ENTRY = 128
 #: What a compound file is, by a stream at its root, in the order looked for: what it is
 #: called, the program to open it in, and what to save it as.
 KINDS = (
-    ("worddocument", "a Word 97-2003 document (.doc)", "Word", "a Word document (.docx)"),
-    ("workbook", "an Excel 97-2003 workbook (.xls)", "Excel", "an Excel workbook (.xlsx)"),
-    ("book", "an Excel 97-2003 workbook (.xls)", "Excel", "an Excel workbook (.xlsx)"),
-    ("powerpoint document", "a PowerPoint 97-2003 presentation (.ppt)", "PowerPoint",
-     "a PowerPoint presentation (.pptx)"),
+    ("worddocument", say("a Word 97-2003 document (.doc)"), "Word",
+     say("a Word document (.docx)")),
+    ("workbook", say("an Excel 97-2003 workbook (.xls)"), "Excel",
+     say("an Excel workbook (.xlsx)")),
+    ("book", say("an Excel 97-2003 workbook (.xls)"), "Excel", say("an Excel workbook (.xlsx)")),
+    ("powerpoint document", say("a PowerPoint 97-2003 presentation (.ppt)"), "PowerPoint",
+     say("a PowerPoint presentation (.pptx)")),
 )  # fmt: skip
 #: The stream an Office file of the current format is kept in once it has a password.
 ENCRYPTED = "encryptedpackage"

@@ -26,13 +26,14 @@ from manuscript_guard.contracts._schema import ContractError, read_structured, v
 from manuscript_guard.filed_comments import SUPPLEMENTARY, made_on
 from manuscript_guard.filed_comments import _digest as digest_of
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.shown import one_line
 
 GATE = "G11"
 #: How much of a comment a finding shows.
 SHOWN = 120
 #: What is shown of a comment with no words: a picture alone, or an empty comment.
-NO_WORDS = "(no words: a picture, or nothing Word keeps as text)"
+NO_WORDS = say("(no words: a picture, or nothing Word keeps as text)")
 
 
 def _answered(finding: dict) -> bool:
@@ -62,8 +63,12 @@ def check_comments(project, *, submission: bool = False) -> Report:
                     gate=GATE,
                     code="comments-altered",
                     severity=severity,
-                    message=f"{_who(path, document)}: the comments record has been changed "
-                    "since it was filed",
+                    message=say(
+                        "{commenter} ({record}): the comments record has been changed since it "
+                        "was filed",
+                        commenter=_commenter(document),
+                        record=path.parent.name,
+                    ),
                     path=path,
                     hint="the seal covers what the commenter wrote: each finding's words, "
                     "place and replies, and the findings themselves. Put them back as they "
@@ -97,7 +102,10 @@ def _read(path: Path) -> tuple[dict | None, Report]:
             Finding(
                 gate=GATE,
                 code="comments-unreadable",
-                message=f"{path.parent.name}/{path.name} cannot be read as a comments record",
+                message=say(
+                    "{file} cannot be read as a comments record",
+                    file=f"{path.parent.name}/{path.name}",
+                ),
                 path=path,
                 hint="while it cannot be parsed none of its comments is counted, its "
                 "unanswered ones included. It must be UTF-8 YAML; a value that holds a colon "
@@ -110,8 +118,8 @@ def _read(path: Path) -> tuple[dict | None, Report]:
     return document, schema_report
 
 
-def _who(path: Path, document: dict) -> str:
-    return f"{one_line(str(document['commenter']), 60)} ({path.parent.name})"
+def _commenter(document: dict) -> str:
+    return one_line(str(document["commenter"]), 60)
 
 
 class _Places:
@@ -141,13 +149,13 @@ class _Places:
                 self._read = []
         return self._read
 
-    def of(self, finding: dict, supplementary: bool) -> str:
-        """" in manuscript/main.md, line 34" for the paragraph the comment was made on, in
-        the comment's own document (the paper or its supplement). The paragraph its
-        identifier names, where it still has the digest filed with the comment; else the
+    def of(self, finding: dict, supplementary: bool) -> tuple[str, int] | None:
+        """The file and the line of the paragraph the comment was made on, in the comment's
+        own document (the paper or its supplement). The paragraph its identifier names,
+        where it still has the digest filed with the comment; else the
         one paragraph with that digest, where only one has it; else, where the commented
         words stand once in the document's body, the paragraph its identifier names if they
-        are in it, or the line they are on. Empty where none of these holds: two paragraphs
+        are in it, or the line they are on. None where none of these holds: two paragraphs
         that read the same, or words that stand twice, are not guessed between."""
         files = [entry for entry in self._files() if entry[3] == supplementary]
         paragraphs = {name: (path, raw, text, start) for path, raw, _body, _supp, tagged in files
@@ -165,18 +173,18 @@ class _Places:
         found = [(path, raw, at) for path, raw, body, _supp, _tagged in files
                  for at in _plain_finds(raw, anchored, body)] if anchored else []  # fmt: skip
         if len(found) != 1:
-            return ""
+            return None
         path, raw, at = found[0]
         if named and named[0] == path and named[3] <= at < named[3] + len(named[2]):
             return self._line(path, raw, named[3])
         return self._line(path, raw, at)
 
-    def _line(self, path: Path, raw: str, start: int) -> str:
+    def _line(self, path: Path, raw: str, start: int) -> tuple[str, int]:
         try:
             shown = path.relative_to(self.project.root).as_posix()
         except ValueError:
             shown = path.name
-        return f" in {shown}, line {raw.count(chr(10), 0, start) + 1}"
+        return shown, raw.count(chr(10), 0, start) + 1
 
 
 def _plain(text: str) -> str:
@@ -198,27 +206,38 @@ def _unanswered(path: Path, document: dict, finding: dict, passages, severity: s
     # `passages` is a frozenset where the manuscript could not be read, and says nothing.
     known = isinstance(passages, set)
     if known and finding.get("paragraph_sha256") and finding["paragraph_sha256"] not in passages:
-        notes.append("the paragraph has changed since")
+        notes.append(say("the paragraph has changed since"))
     if finding.get("unmatched"):
-        notes.append("made on a paragraph not matched to the source when it was filed")
+        notes.append(say("made on a paragraph not matched to the source when it was filed"))
     if finding.get("resolved_in_word"):
-        notes.append("resolved in Word")
+        notes.append(say("resolved in Word"))
     if from_page(str(finding.get("key") or "")):
-        notes.append("made on the checker page")
+        notes.append(say("made on the checker page"))
     anchored = finding.get("anchored") or ""
     # Where it is, as the author finds it: a file and a line, or the words it was made on.
     # The paragraph's identifier, `mg-p-main3f2a1c-34`, is found in no file the author opens.
     plain = _plain(anchored)
-    at = f', at the words "{one_line(plain, 60)}"' if plain else ""
-    supplementary = document.get("document") == SUPPLEMENTARY
-    on = made_on(finding["block"]) + (places.of(finding, supplementary) or at)
-    said = f"  [{'; '.join(notes)}]" if notes else ""
-    words = one_line(finding["finding"], SHOWN) or NO_WORDS
+    on = made_on(finding["block"])
+    place = places.of(finding, document.get("document") == SUPPLEMENTARY)
+    if place:
+        on = say("{block} in {file}, line {line}", block=on, file=place[0], line=place[1])
+    elif plain:
+        on = say('{block}, at the words "{words}"', block=on, words=one_line(plain, 60))
     return Finding(
         gate=GATE,
         code="comment-unanswered",
         severity=severity,
-        message=f"{_who(path, document)} {finding['id']}, {on}: {words}{said}",
+        message=say(
+            "{commenter} ({record}) {comment}, {place}: {words}  [{notes}]"
+            if notes
+            else "{commenter} ({record}) {comment}, {place}: {words}",
+            commenter=_commenter(document),
+            record=path.parent.name,
+            comment=finding["id"],
+            place=on,
+            words=one_line(finding["finding"], SHOWN) or NO_WORDS,
+            notes=in_turn(notes),
+        ),
         path=path,
         context=f"made on: {one_line(anchored, 140)}" if anchored else None,
         hint="answer it in this record: what was done in `resolution` (with `resolved_on`), "

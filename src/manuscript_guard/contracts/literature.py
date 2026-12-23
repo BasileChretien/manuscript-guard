@@ -22,6 +22,7 @@ from manuscript_guard.contracts.values import (
     derive_display,
 )
 from manuscript_guard.findings import Finding, Report, merge_all
+from manuscript_guard.said import say
 
 LEDGER_FILE = "ledger.yaml"
 ATTESTED_FILE = "attested.yaml"
@@ -63,7 +64,7 @@ def _add(
                     Finding(
                         gate="G0",
                         code="duplicate-key",
-                        message=f"literature key {key!r} is defined twice",
+                        message=say("literature key {key} is defined twice", key=repr(key)),
                         path=path,
                         context=f"also defined in {owner[key].name}",
                         hint="a key may live in the ledger or in attested.yaml, not both",

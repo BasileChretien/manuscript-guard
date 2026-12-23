@@ -99,9 +99,9 @@ the first run stays on file.
 
 - **The tool runs PubMed, Europe PMC and OpenAlex** and keeps every record. It asks for the
   count first, and takes the whole set or nothing. On 2026-12-23 PubMed's search gave no more
-  than the first 9,999 records of a query, and OpenAlex asked for its free key past the first
-  page of a long answer. A search over what a source gives is refused, and the message says to
-  split it by year or to export it by hand.
+  than the first 9,999 records of a query, and OpenAlex's help said that its free key is needed
+  past the first page of a long answer. A search over what a source gives is refused, and the
+  message says to split it by year or to export it by hand.
 - **Crossref runs no search.** Its search matches citation strings, so a topic finds little
   there (DESIGN.md, "A reference is proposed from a registry, and chosen by the author"). It
   gives the missing identifier of a record another source brought.
@@ -136,7 +136,7 @@ two years. A preprint and the article it became are two reports, not duplicates,
 in `search`.
 
 **Rejected: a score with a threshold**, which links more by itself and cannot say why.
-**Rejected: a person's yes for every pair.** A search of five databases gives thousands of
+**Rejected: a person's yes for every pair.** A search of five databases can give thousands of
 exact pairs, and a yes given thousands of times is not read.
 
 Several reports of one study are a different thing. They are read apart and share a `study`
@@ -158,11 +158,13 @@ readers:
   first-pass: {model: provider/model, instructions: selection/first-pass.md}
 titles: {each: 2, by: [ada, first-pass]}
 full_text: {each: 2, by: [ada, ben]}
+extraction: {each: 1, by: [ada]}
 disagreements: discussed, then decided by Cara Example
 ```
 
 - **Each reader has a file.** A row is a record, the stage (`title` or `full-text`), the
   decision, the reason and the date. A change of mind is a further row, and the first stays.
+  The file is written by `selection take`, which refuses a date or an id a spreadsheet rewrote.
 - At the title stage a reader says include, exclude or unsure. Unsure goes on to the full
   text, as include does. A record leaves when everyone who had to read it excluded it. A
   reason is optional, since only the number is reported.
@@ -182,32 +184,48 @@ disagreements: discussed, then decided by Cara Example
 
 ### Whether a model may be a reader
 
-**Open: question 1.** Proposed: yes, at the title stage, as one of the two. A person reads every
-record as well, a person settles each disagreement, and both readers of the full text are
-people. The model is named as `provider/model`, the form G4's AI-use check already reads, so
-the paper has to name it. The counts say how often it agreed with the person, and how many of
-the reports finally included it had excluded.
+**Chosen: yes, beside a person** (Basile, 2026-12-23). At the title stage a model may be one of
+the two, and never the only one. A person reads every record as well, a person settles each
+disagreement, and everyone who reads the full text is a person. The model is named as
+`provider/model`, the form G4's AI-use check already reads, so the paper has to name it. The
+counts say how often it agreed with the person, and how many of the reports finally included it
+had excluded.
+
+**Rejected: a model on the full texts too.** It would let one person finish a review alone, and
+Cochrane asks for two people there. **Rejected: a model's opinion shown and never counted**,
+the safest and the most work. **Rejected: a model that excludes alone**, whose mistakes nobody
+would see.
 
 The engine calls no model for this. An agent, or the app's assistant, reads a sheet and gives
 it back, and `selection take` treats it as it treats anyone's.
 
 ### Whether one person is enough
 
-**Open: question 2.** Proposed: `check` holds the records to the number the review declares, one
-or two at each stage. PRISMA asks authors to say how many screened, and does not ask for two.
-One person alone on the full text is a warning at every stage of the paper, since Cochrane
-asks for two people there.
+**Chosen: what the review declares** (Basile, 2026-12-23). The review says one reader or two for
+each stage, and `check` holds the records to it. PRISMA asks authors to say how many screened,
+and does not ask for two. One person alone on the full text is a warning at every stage of the
+paper and never a failure, since Cochrane asks for two people there and a student working
+alone still has to be able to submit.
+
+**Rejected: two on the full texts, or two at both stages, as a failure at submission.** Either
+would stop a person who works alone and says so.
 
 ### Whether a rule may remove records nobody reads
 
-**Open: question 3.** Proposed: yes, signed and sampled. A rule is a list of words looked for in
+**Chosen: yes, signed and sampled** (Basile, 2026-12-23). A rule is a list of words looked for in
 the title and the abstract. A person signs it. The records it removes are listed with the
-rule, and counted in PRISMA's box for automation tools. A person reads a sample of them, drawn
-at random, before the rule counts, and how many of the sample it was wrong about is a value
-the paper can bind.
+rule, and counted in PRISMA's box for automation tools. Before the rule counts, a person reads
+a sample of them drawn at random: 100, or all of them where there are fewer, unless the review
+asks for more. A record wrongly removed goes back to be read, and the person changes the rule or
+signs it again knowing the number, which is a value the paper can bind.
+
+**Rejected: signed with no sample**, since nothing would measure how often a rule is wrong.
+**Rejected: rules that only sort the records**, which lose nothing and leave a person to read
+every one of ten thousand.
 
 Each rule is held to `topics.yaml`. A removing rule that holds a topic's own word is reported,
-with the records it alone removed. This is what lost a topic in the review that page tells of.
+with the records it alone removed. That is how one topic was half lost in the review that page
+tells of.
 
 ## What is taken from each study quotes its source
 
@@ -229,10 +247,15 @@ by a key somebody chose. An extraction is a table of studies by items, with gaps
 **Rejected: a spreadsheet with a column of quotes.** A quotation runs over lines and holds
 commas and quote marks, and spreadsheets change dates and numbers on opening.
 
-**Open: question 4**, what a person must confirm when a model extracted the value. The quote
-check shows that the words are in the source. It cannot show that they are the right words.
-Proposed: a person confirms every value the paper prints or the analysis reads, and one
-unconfirmed fails at submission. A value nobody uses can wait.
+**Chosen: a person confirms every value used** (Basile, 2026-12-23). The quote check shows that
+the words are in the source. It cannot show that they are the right words: a true quotation can
+be of the other group, or of another time. So where a model extracted a value, a person
+confirms it if the paper prints it or the analysis reads it, and one left unconfirmed fails at
+submission. A value nobody uses can wait.
+
+**Rejected: every value extracted, used or not**, which is more to confirm for no gain to the
+paper. **Rejected: a random sample**, which leaves wrong values in the analysis. **Rejected: the
+quote check alone.**
 
 ## How each count is worked out
 
@@ -259,8 +282,10 @@ of the diagram are written as flows, which G8 holds to their arithmetic.
 
 Two rules keep the arithmetic exact. A report found while reading another enters as a record
 of a citation search, so one record always leads to one report. A record found both in a
-database and another way is counted in the database's column; the template's second column has
-no box for it, so it is a value of its own, `selection.other.already_found`.
+database and another way is counted in the database's column. The template's second column has
+no box for it, nor for a record left out on its title, so each is a value of its own,
+`selection.other.already_found` and `selection.other.excluded_titles`, to be said under the
+diagram.
 
 The readers' agreement is written too, at each stage: how many records they disagreed on, and
 Cohen's kappa.
@@ -303,6 +328,7 @@ failure at submission. What is false fails from drafting.
 | a rule unsigned, unsampled, or holding a topic's word | `selection-rule-…` | at submission |
 | an item neither extracted nor said to be not reported | `extraction-missing` | at submission |
 | a value a model took, used and not confirmed | `extraction-unconfirmed` | at submission |
+| one person alone on the full texts | `selection-one-reader` | never, a warning |
 | the newest run of a search over 12 months old | `search-old` | never, a warning |
 | decisions made under criteria changed since | `selection-criteria-changed` | never, a warning |
 | a systematic review that keeps no such records | `selection-not-kept` | never, a warning |
@@ -332,12 +358,27 @@ These go to Known gaps with the code that has them.
 - The tool's own searches do not come back the same: registries add, correct and withdraw
   records. A second run says what is new, not what the first one missed.
 - A pair neither linked nor proposed stays two records, and is screened twice.
+- A sample with no mistake in it does not clear a rule. None wrong in 100 still allows about 3
+  in 100 of what the rule removed.
 - A strategy is held to the topics by their words. Whether it is a good strategy is for the
   person who checks it.
 - "Two reviewers independently screened" in the Methods is words, and no gate compares it with
   the readers declared.
 - An updated review's box for the studies of the version before it is a value from the ledger,
   quoted from that version.
+
+## Basile's answers of 2026-12-23
+
+Each was put to him in a question box with the recommended option first, and he chose that
+option each time. In the words of the option he chose:
+
+1. May an AI model be one of the two readers of titles and abstracts? "Yes, beside a person".
+2. How many readers should `check` ask for? "What the review declares".
+3. May a word rule remove records that nobody then reads? "Yes, signed and sampled".
+4. What must a person confirm of the values a model extracted? "Every value used".
+
+The other choices on this page were settled without him, each where a rule of the project or
+the practice of the field already gave the answer.
 
 ## Not in this design
 

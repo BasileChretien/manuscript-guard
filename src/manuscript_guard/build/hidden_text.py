@@ -25,6 +25,7 @@ from manuscript_guard.hidden import TO_A_MODEL, Hidden, read_hidden
 from manuscript_guard.hidden.screen import described
 from manuscript_guard.hidden.words import printable
 from manuscript_guard.safexml import UnsafeDocument
+from manuscript_guard.said import reworded, say
 
 GATE = "BUILD"
 HIDES = "document-hides-text"
@@ -62,8 +63,9 @@ def check_hidden_text(path: Path) -> Report:
         reading = read_hidden(path)
     except UnsafeDocument as exc:
         unread = Finding(gate=GATE, code=UNREAD, severity=FAIL, path=path,
-                         message=printable(f"{path.name} could not be read for hidden "
-                                           f"text: {exc}"),
+                         message=reworded(say("{file} could not be read for hidden text: "
+                                              "{error}", file=path.name, error=str(exc)),
+                                          printable),
                          hint="rebuild it; a document that cannot be read is not sent")  # fmt: skip
         return Report((unread,))
     findings: list[Finding] = []
@@ -76,12 +78,13 @@ def check_hidden_text(path: Path) -> Report:
             findings.append(finding)
     for (code, severity), count in said.items():
         if count > SHOWN:
-            more = f"and {count - SHOWN} more places like these"
+            more = say("and {count} more places like these", count=count - SHOWN)
             findings.append(Finding(gate=GATE, code=code, severity=severity, path=path,
                                     message=more))  # fmt: skip
     findings += [
         Finding(gate=GATE, code=UNREAD, severity=FAIL, path=path,
-                message=f"{path.name}: a part was not read for hidden text: {why}",
+                message=say("{file}: a part was not read for hidden text: {why}",
+                            file=path.name, why=why),
                 hint="a document that cannot be read whole is not sent")
         for why in reading.unread
     ]  # fmt: skip

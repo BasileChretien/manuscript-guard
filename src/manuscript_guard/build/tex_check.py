@@ -33,8 +33,10 @@ from manuscript_guard.build.document import (
     does_nothing,
     kinds_of,
 )
+from manuscript_guard.build.reading import tex_said
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.said import say
 
 #: TeX in the text that the Word writer leaves out. It fails from `drafting` on
 #: (`policy.BINDS_AT`).
@@ -76,15 +78,14 @@ def findings_of(
     kinds = kinds_of(lost)
     findings = []
     for piece, times in list(kinds.items())[:_KINDS_NAMED]:
-        more = f", and {times - 1} more like it" if times > 1 else ""
-        said, remedy = reading.tex_said(piece, read, built, more)
+        said, remedy = tex_said(piece, read, built, like=times - 1)
         found = reading.located(piece, read, built)
         path, line = (None, None) if found is None else (files[found[0]], found[1])
         findings.append(
             Finding(
                 gate=GATE,
                 code=CODE,
-                message=f"pandoc reads {said}",
+                message=said,
                 path=path,
                 line=line,
                 hint=remedy,
@@ -97,10 +98,10 @@ def findings_of(
                 code=CODE,
                 # It has no file, so a report puts it before the twenty: it points at
                 # nothing above it.
-                message=(
-                    f"pandoc reads {len(kinds) - _KINDS_NAMED} more kinds of TeX in the "
-                    "text than the twenty named, and the Word writer leaves each out of the "
-                    "document"
+                message=say(
+                    "pandoc reads {count} more kinds of TeX in the text than the twenty named, "
+                    "and the Word writer leaves each out of the document",
+                    count=len(kinds) - _KINDS_NAMED,
                 ),
                 hint="each is named once the twenty that are named are put right",
             )
@@ -110,7 +111,7 @@ def findings_of(
 
 def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Report:
     """One document's TeX, from one run of pandoc on the text the build would hand it."""
-    which = "the supplement" if supplementary else "the manuscript"
+    which = say("the supplement") if supplementary else say("the manuscript")
     try:
         # As the build of a document that was sent writes it: TeX in the title and a
         # letter an escape takes are findings of their own and stop nothing here.
@@ -126,9 +127,13 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
         return Report(
             (
                 _note(
-                    f"pandoc had not read {which} after {READ_SECONDS:g} s, so TeX in it is "
-                    "not judged here: the build judges it, and waits for pandoc as long as "
-                    "it takes"
+                    say(
+                        "pandoc had not read {document} after {seconds} s, so TeX in it is not "
+                        "judged here: the build judges it, and waits for pandoc as long as it "
+                        "takes",
+                        document=which,
+                        seconds=f"{READ_SECONDS:g}",
+                    )
                 ),
             )
         )
@@ -139,9 +144,14 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
         return Report(
             (
                 _note(
-                    f"pandoc could not be run on {which}, or its answer could not be read "
-                    f"({type(error).__name__}: {error}), so TeX in it is not judged here: "
-                    "the build needs pandoc too"
+                    say(
+                        "pandoc could not be run on {document}, or its answer could not be read "
+                        "({kind}: {error}), so TeX in it is not judged here: the build needs "
+                        "pandoc too",
+                        document=which,
+                        kind=type(error).__name__,
+                        error=str(error),
+                    )
                 ),
             )
         )
@@ -151,8 +161,12 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
         return Report(
             (
                 _note(
-                    f"{which} is nested too deep for pandoc's reading of it to be walked, so "
-                    "TeX in it is not judged here: the build refuses a document nested so deep"
+                    say(
+                        "{document} is nested too deep for pandoc's reading of it to be walked, "
+                        "so TeX in it is not judged here: the build refuses a document nested so "
+                        "deep",
+                        document=which,
+                    )
                 ),
             )
         )
@@ -160,8 +174,11 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
         return Report(
             (
                 _note(
-                    f"pandoc could not read {which}, so TeX in it is not judged here: the "
-                    "build says what pandoc says of it"
+                    say(
+                        "pandoc could not read {document}, so TeX in it is not judged here: the "
+                        "build says what pandoc says of it",
+                        document=which,
+                    )
                 ),
             )
         )

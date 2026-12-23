@@ -13,16 +13,8 @@
  "auditing/spreads.py": 3,
  "auditing/statements.py": 4,
  "auditing/unsorted.py": 1,
- "build/assemble.py": 10,
- "build/blinding.py": 5,
- "build/document.py": 11,
- "build/hidden_text.py": 5,
- "build/latex_check.py": 1,
- "build/latex_out.py": 1,
- "build/latex_values.py": 3,
- "build/tex_check.py": 7,
+ "build/document.py": 1,
  "claims.py": 1,
- "cli_build.py": 1,
  "communicate/brief.py": 2,
  "communicate/graphical.py": 16,
  "communicate/lifecycle.py": 2,
@@ -120,6 +112,5 @@
  "sent/__init__.py": 4,
  "sign_offs.py": 4,
  "vault/records.py": 2,
- "vault/release.py": 1,
- "verify.py": 10
+ "vault/release.py": 1
 }

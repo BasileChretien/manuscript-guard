@@ -21,8 +21,9 @@ later.
   works it kept, sealed (`currency/records.py`). It keeps ten works, enough for one claim. A
   review keeps every record.
 - Topics. `literature/topics.yaml` lists what the paper means to cover (`gates/topics.py`).
-  Its page names a search log and the screening rules held to the topics as what comes next, and
-  both are taken in here.
+  Its page names what comes next. The search log is taken in here, and so are screening rules
+  held to the topics. One part of the second is left out: a topic that no including rule
+  matches. A rule here only removes, and what no rule removes is read by somebody.
 - Quotes. The ledger holds a value to its quotation and the quotation to the stored source,
   and `record value` refuses an entry G7 would fail.
 - Flows. `em.flow` records a flow's stages and exclusions as results, and G8 holds their
@@ -55,11 +56,12 @@ literature/
   searches/<search>-<n>.yaml          one run of a search, sealed (the tool)
   searches/exports/                   what each run brought, as it came; out of git
   selection.yaml                      criteria, readers, rules (people)
-  selection/records.csv               every record of every run, one a row (the tool)
+  selection/records.csv               each record of each search, with the runs that brought it
   selection/duplicates.csv            which records are one, who or what says so
+  selection/removed.csv               what each rule removed, the sample, what a person said of it
   selection/readers/<reader>.csv      one reader's decisions
   selection/settled.csv               how each disagreement ended (a person)
-  selection/reports.csv               for each report: its key, its study, whether it was had
+  selection/reports.csv               each report: its id, key and study, whether it was had
   extraction/<report>.<reader>.yaml   what one reader took from one report, each value quoted
 results/selection.json                the counts, written by the tool
 ```
@@ -72,9 +74,15 @@ co-author cannot open. The app may keep one as a cache, for a queue or a search 
 it can be made again from these files.
 
 The exports hold abstracts, which are the publishers' text. They stay out of git by default,
-as the works store of `references` does, and each run's record keeps their digests. The table
-of records holds bibliographic facts only (identifiers, title, authors, year, journal) and is
-committed. A clone without the exports can work out every count, and cannot screen.
+as the works store of `references` does, and each run's record keeps their digests and that of
+the rows it gave. The table of records holds bibliographic facts only (identifiers, title,
+authors, year, journal) and is committed. A clone without the exports can work out every count,
+and cannot screen.
+
+Searches, readers, reasons, rules and the items to extract have ids of lowercase letters,
+digits and underscores, because they become parts of a result's key. A citation key may hold
+capitals and hyphens. So `reports.csv` gives each report an id of that form, made from its key,
+and refuses two that come out the same.
 
 The command is `selection`, PRISMA's word. `review` is the panel's here, and `screen` reads a
 document for hidden text. A search is filed with `record search`, beside `record value`, because
@@ -100,7 +108,9 @@ searches:
 A run is a file of its own: the strategy as sent, the day, how many records the source said
 it had, the files that came with their digests, and how many records were read from them. The
 same strategy run again is the next run of the same search, so an update has its own date and
-the first run stays on file.
+the first run stays on file. A record the second run brings again, known by the source's own
+number for it, is the row already there. Where a source gives no number it is a new row, and is
+linked as a duplicate like any other.
 
 - **The tool runs PubMed, Europe PMC and OpenAlex** and keeps every record. It asks for the
   count first, and takes the whole set or nothing. On 2026-12-23 PubMed's search gave no more
@@ -116,8 +126,9 @@ the first run stays on file.
   it exported (RIS, PubMed's format, or CSV with its columns named). The tool cannot run these
   again. A person can, from what is written.
 - **The count on the screen is held to the file.** Databases limit how many records one
-  export may hold, and a file cut short is easy to miss. A run whose files hold fewer records
-  than the source said it had is `search-count-mismatch`.
+  export may hold, and a file cut short is easy to miss. A run whose files hold more records
+  or fewer than the source said it had is `search-count-mismatch`, unless the person who filed
+  it says why, by name. A database that drops duplicates as it exports is one such reason.
 
 `topics.yaml` then names its searches by id, and a topic no strategy names is reported. The
 records of `references` stay as they are: they answer one claim, and keep ten works.
@@ -125,12 +136,12 @@ records of `references` stay as they are: they answer one claim, and keep ten wo
 ## Duplicates are linked, and nothing is deleted
 
 Every record stays in the table. `duplicates.csv` says which are the same report, a pair a
-row, with the rule or the person that says so. Undoing a merge is a row that says the pair is
-`apart`, signed by a person, and it outranks a rule. The counts follow, since they are worked
-out from the rows each time. A record that comes back this way has been read by nobody, and is
-listed as still to be read.
+row, with the rule or the person that says so. Records joined by such rows are a group, and a
+group is one report. Undoing a merge is a row that says the pair is `apart`, signed by a
+person. It outranks a rule's row, and of two that people signed on one pair the later stands.
+The counts follow, since they are worked out from the rows each time.
 
-The tool links two records by itself in two cases:
+The tool links two records by itself in two cases, when a run's records are added:
 
 1. They have the same DOI or the same PMID, no other identifier says otherwise, and their
    titles agree. The title is asked for because one DOI can cover a set of abstracts.
@@ -148,6 +159,22 @@ exact pairs, and a yes given thousands of times is not read.
 Several reports of one study are a different thing. They are read apart and share a `study`
 in `reports.csv`.
 
+A link can be made or undone after its records were read:
+
+- A reading stays with the record it was made on, and a group has the readings of all its
+  records. A record split off keeps its own, and waits to be read only where it has too few.
+- A group whose records were decided differently is a disagreement, settled as any other is.
+- What a person settled names the records it was settled for. It covers their readings while
+  they are in one group, until a later line names the same records or more. If the link is
+  undone, it no longer holds.
+- Two records signed apart are never in one group, by any chain of links. A person who splits a
+  group says which records go to which side, and the tool writes a row for each pair across the
+  two. A rule makes no link that would join them again, and puts the pair to a person. Where
+  rows written by hand still join them, no count is worked out until a person says which row is
+  wrong (`selection-links-contradict`).
+
+A link made and then undone, with nothing read in between, gives back the counts there were.
+
 ## Two readers, and what each decided
 
 `selection.yaml` holds the reasons for exclusion in the order they are asked, the readers, and
@@ -161,8 +188,8 @@ criteria:
 readers:
   ada: {person: Ada Example}
   ben: {person: Ben Example}
-  first-pass: {model: provider/model, instructions: selection/first-pass.md}
-titles: {each: 2, by: [ada, first-pass]}
+  first_pass: {model: provider/model, instructions: selection/first_pass.md}
+titles: {each: 2, by: [ada, first_pass]}
 full_text: {each: 2, by: [ada, ben]}
 extraction: {each: 1, by: [ada]}
 disagreements: discussed, then decided by Cara Example
@@ -172,11 +199,12 @@ disagreements: discussed, then decided by Cara Example
   decision, the reason and the date. A change of mind is a further row, and the first stays.
   The file is written by `selection take`, which refuses a date or an id a spreadsheet rewrote.
 - At the title stage a reader says include, exclude or unsure. Unsure goes on to the full
-  text, as include does. A record leaves when everyone who had to read it excluded it. A
-  reason is optional, since only the number is reported.
+  text, as include does, so those two are no disagreement. Exclude against either of them is
+  one. A record leaves in two cases: it has the readings declared and all of them exclude it,
+  or a person settled it as excluded. A reason is optional, since only the number is reported.
 - At the full text a reader says include, exclude, awaiting (more information is needed)
   or ongoing. An exclusion names one reason, the first criterion the report fails. Two readers
-  who exclude for different reasons disagree.
+  whose decisions differ disagree, and so do two who exclude for different reasons.
 - **A disagreement is settled by a person**, in `settled.csv`: the decision, the reason, whether
   by discussion or by a third reader, who and when. The readers' own rows are left alone, so
   that agreement is counted on what each said first.
@@ -192,10 +220,12 @@ disagreements: discussed, then decided by Cara Example
 
 **Chosen: yes, beside a person** (Basile, 2026-12-23). At the title stage a model may be one of
 the two, and never the only one. A person reads every record as well, a person settles each
-disagreement, and everyone who reads the full text is a person. The model is named as
-`provider/model`, the form G4's AI-use check already reads, so the paper has to name it. The
-counts say how often it agreed with the person, and how many of the reports finally included it
-had excluded.
+disagreement, and everyone who reads the full text is a person. The counts say how often the
+model agreed with the person, and how many of the reports finally included it had excluded.
+
+The model is named as `provider/model`, and the paper has to name it. G4's AI-use check knows
+that form, but reads a closed list of records, and neither `selection.yaml` nor an extraction
+file is in it. It is taught the first with the selection and the second with the extraction.
 
 **Rejected: a model on the full texts too.** It would let one person finish a review alone, and
 Cochrane asks for two people there. **Rejected: a model's opinion shown and never counted**,
@@ -237,13 +267,21 @@ a sample of them drawn at random: 100, or all of them where there are fewer, unl
 asks for more. A record wrongly removed goes back to be read, and the person changes the rule or
 signs it again knowing the number, which is a value the paper can bind.
 
+`removed.csv` keeps in git what each rule removed, a row for each record and rule: whether the
+sample drew it, who read it, and whether it stays out or goes back. A clone without the
+abstracts counts from that list. With them, `check` runs the rule again and compares. The sample
+is drawn from the digests of the rule and of its list, so that `check` can draw the same one. A
+rule removes only what no reader had decided on, and a group only where it removed every record
+in it. Reading the sample is not a reading of the title stage.
+
 **Rejected: signed with no sample**, since nothing would measure how often a rule is wrong.
 **Rejected: rules that only sort the records**, which lose nothing and leave a person to read
 every one of ten thousand.
 
-Each rule is held to `topics.yaml`. A removing rule that holds a topic's own word is reported,
-with the records it alone removed. That is how one topic was half lost in the review that page
-tells of.
+Each rule is held to `topics.yaml`. One that holds a topic's own word is reported, with the
+records it alone removed, since that is how one topic was half lost in the review that page
+tells of. It passes once a person has read all of those, or has written beside the rule why it
+stands, with their name: a review of lithium may well remove "lithium battery".
 
 ## What is taken from each study quotes its source
 
@@ -253,9 +291,10 @@ G7 with the ledger's own rules and codes: the quotation is in the source, and th
 the quotation. An item the report does not give is written `not_reported`, with who looked, so
 that a blank is never read as "not reported".
 
-The values join the `lit.` names, as `lit.extracted.<report>.<item>`. The manuscript binds them
-and the analysis reads them with `em.literature`, as it reads the ledger's. A second function
-in both emitters, `em.extracted(<item>)`, gives one item for every study, for a meta-analysis.
+The values join the `lit.` names, as `lit.extracted.<report>.<item>`, by the report's id. The
+manuscript binds them and the analysis reads them with `em.literature`, as it reads the
+ledger's. A second function in both emitters, `em.extracted(<item>)`, gives one item for every
+study, for a meta-analysis.
 
 Where two people extract apart, each has a file, and an item they give differently is named
 until a person settles it.
@@ -269,7 +308,8 @@ commas and quote marks, and spreadsheets change dates and numbers on opening.
 the words are in the source. It cannot show that they are the right words: a true quotation can
 be of the other group, or of another time. So where a model extracted a value, a person
 confirms it if the paper prints it or the analysis reads it, and one left unconfirmed fails at
-submission. A value nobody uses can wait.
+submission. A value nobody uses can wait. G2 warns of a `lit.` value that nothing quotes or
+reads, and passes over these.
 
 **Rejected: every value extracted, used or not**, which is more to confirm for no gain to the
 paper. **Rejected: a random sample**, which leaves wrong values in the analysis. **Rejected: the
@@ -278,41 +318,104 @@ quote check alone.**
 ## How each count is worked out
 
 `selection counts` reads the records and writes `results/selection.json`. Each count is a
-result with a name, bound as any other (`{{results.selection.screened}}`), and the two columns
-of the diagram are written as flows, which G8 holds to their arithmetic.
+result with a name, bound as any other (`{{results.selection.screened}}`). The commands that
+change the records write it again, so only an edit by hand leaves it out of date.
 
 | Value | PRISMA's box | Worked out as |
 |---|---|---|
-| `selection.from.<search>` | records identified, by source | the distinct records its runs brought; one that comes back in a later run of the same search counts once |
-| `selection.databases`, `selection.registers` | records identified | the sums of those, by kind |
-| `selection.duplicates` | duplicate records removed | records less groups of linked records |
-| `selection.by_rule` | ineligible by automation tools | groups a signed rule removed |
+| `selection.from.<search>` | records identified, by source | the rows of that search; one brought again by a later run is one row |
+| `selection.databases`, `selection.registers` | records identified | the sums of those, by kind; `selection.identified` is the two together |
+| `selection.duplicates` | duplicate records removed | the rows of this column less its groups |
+| `selection.by_rule` | ineligible by automation tools | groups a signed rule removed and no person sent back |
 | `selection.screened` | records screened | the groups left |
-| `selection.excluded_titles` | records excluded | those excluded at the title stage, as settled |
-| `selection.sought` | reports sought for retrieval | screened less excluded |
+| `selection.excluded_titles` | records excluded | those that left at the title stage |
+| `selection.sought` | reports sought for retrieval | those that go on |
 | `selection.not_retrieved` | reports not retrieved | reports a person says could not be had |
 | `selection.assessed` | reports assessed | sought less not retrieved |
 | `selection.excluded.<reason>` | reports excluded, by reason | those excluded on the full text, by their one reason |
 | `selection.awaiting`, `selection.ongoing` | (said beside the diagram) | reports with that decision |
+| `selection.titles_unread`, `selection.titles_unsettled`, `selection.full_text_unread`, `selection.full_text_unsettled` | none | what still waits to be read, or settled, at that stage |
+| `selection.included` | none | reports included from this column |
 | `selection.other.…` | the second column | the same, for websites, organisations, citation searching and contacts |
-| `selection.reports` | reports of included studies | reports included, of both columns |
-| `selection.studies` | studies included | the distinct studies of those reports |
+| `selection.other.already_found` | none | the rows of the second column whose group has a record of the first |
+| `selection.reports` | reports of included studies | those included from both columns |
+| `selection.studies` | studies included | the distinct studies of those reports; one with no study named is its own |
 
-Two rules keep the arithmetic exact. A report found while reading another enters as a record
-of a citation search, so one record always leads to one report. A record found both in a
-database and another way is counted in the database's column. The template's second column has
-no box for it, nor for a record left out on its title, so each is a value of its own,
-`selection.other.already_found` and `selection.other.excluded_titles`, to be said under the
+A group is in the first column if a database or a register brought any of its records. A
+report found while reading another enters as a record of a citation search, so a group always
+leads to one report. The template has no box for what the second column had already found, for
+its duplicates, its rules or the titles it left out. Each is a value, to be said under the
 diagram.
 
-The readers' agreement is written too, at each stage: how many records they disagreed on, and
-Cohen's kappa.
+Each column is a flow, which G8 holds to its arithmetic: identified, screened, sought,
+assessed, included. The boxes are asked in the diagram's order, and a group takes the first
+that fits, so it is never in two and never in none. Everything that leaves at a step is among
+its exclusions, with what still waits there. At the last step that is the reasons, awaiting,
+ongoing, unread and unsettled. So the arithmetic holds at every moment of the work, and work
+that is only unfinished fails nothing in G8. `selection-unread` and `selection-unsettled` ask
+for it at submission, when those counts have to be 0. Awaiting and ongoing may stay.
+
+Every value of the file is written `quoted: false`. G2 fails from drafting each quoted result
+that no text binds, and a review that draws its counts in a figure would fail once for each.
+The text can bind them all the same, and `selection-not-reported` asks that they are printed
+somewhere.
+
+The readers' agreement is written too, at each stage and for each two readers: how many groups
+both read, on how many they differed, and Cohen's kappa where it is defined. It is counted on
+what each said first, at the title stage as exclude against the rest, and at the full text on
+the decision without its reason.
+
+### A worked example
+
+An invented review, with two readers at each stage. Its counts were worked out by hand, and it is
+the test of the pull request that counts. `pubmed` brought P1 to P6, and three months later the
+same six and P7. `embase` brought E1 to E5, and a citation search C1 to C4. A rule removed P4, E3
+and E4, and a person read all three, since there are fewer than 100.
+
+| Group | What happened | Where it ends |
+|---|---|---|
+| P1, E1 | linked by their DOI; include from both readers, at both stages | included |
+| P2, C1 | linked by their DOI, across the columns; include and unsure, then include from both | included, and C1 was already found |
+| P3, E2 | read before they were linked: P3 went on and E2 was excluded; a person linked them, and settled that the report goes on; both then excluded it for its design | excluded, design |
+| P4 | removed by the rule, and left out by the person who read it | removed by a rule |
+| E3 | the same | removed by a rule |
+| E4 | removed by the rule and sent back; both send it on; one of the two has read its full text | full text unread |
+| P5 | exclude from both | excluded on its title |
+| P6 | exclude and include, settled as excluded | excluded on its title |
+| P7 | goes on; awaiting from both | awaiting |
+| E5 | goes on, and could not be had | not retrieved |
+| C2 | exclude from both | excluded on its title |
+| C3, C4 | linked by their DOI; include from both, at both stages; another report of the study in P1 | included |
+
+| Step | Databases | Other ways |
+|---|---|---|
+| identified | 7 + 5 = 12 | 4 |
+| leave before reading | 2 duplicates, 2 by a rule | 1 already found, 1 duplicate |
+| screened | 8 | 2 |
+| leave on their title | 2 | 1 |
+| sought | 6 | 1 |
+| not retrieved | 1 | 0 |
+| assessed | 5 | 1 |
+| leave on the full text | 1 for its design, 1 awaiting, 1 unread | 0 |
+| included | 2 | 1 |
+
+That is 3 reports of 2 studies. G8 finds nothing wrong. At submission `selection-unread` fails,
+for E4.
+
+If a person now signs P3 and E2 apart, what was settled for the two no longer holds. There is 1
+duplicate, 9 are screened, 3 leave on their title and 6 are still sought, as if the two had
+never been linked.
+
+### The file the counts are in
 
 **Chosen: a results file the tool writes.** Every number of a paper comes from a file a machine
-wrote, a figure's script may read nothing else, and G8 already reads flows there. The file
-names no script, since none made it; it names the records with their digests, as a harvested
-one names its output. `check` works the counts out again from the records at each run and
-compares, so a count that is out of date fails whatever the digests say.
+wrote, a figure's script may read nothing else, and G8 already reads flows there. No script made
+this one. The schema asks every results file for its script (`generated_by`), a harvested one
+too, and G1 fails from analysis where that script is not there. So the file has a form of
+provenance of its own, which says that the tool counted it and lists the records it counted. The
+schema, G1 and every other reader of `generated_by` learn that form in the same pull request:
+`verify`, `impact`, the links to the code, the package and the deposit among them. In place of
+G1's digests, `check` works the counts out again from the records at each run and compares.
 
 **Rejected: a namespace of its own**, `{{selection.screened}}`, worked out as the paper is
 read. It could never be out of date, but figures and G8 could not read it, and a count in the
@@ -337,14 +440,15 @@ failure at submission. What is false fails from drafting.
 | a run of a search changed since it was sealed | `search-record-edited` | from drafting |
 | the table of records is not what the runs brought | `selection-record-edited` | from drafting |
 | a model named where only a person may decide | `selection-not-human` | from drafting |
+| rows that join two records signed apart | `selection-links-contradict` | from drafting |
 | the counts are not what the records give | `selection-counts-stale` | from analysis, as G1's do |
-| an export holds fewer records than the source said | `search-count-mismatch` | at submission |
+| an export holds more records or fewer than the source said, and nobody says why | `search-count-mismatch` | at submission |
 | records with fewer readings than declared | `selection-unread` | at submission |
 | a disagreement nobody settled | `selection-unsettled` | at submission |
 | a report excluded with no reason | `selection-reason-missing` | at submission |
 | the counts are in neither the text nor a figure | `selection-not-reported` | at submission |
 | an included report the paper does not cite | `selection-included-uncited` | at submission |
-| a rule unsigned, unsampled, or holding a topic's word | `selection-rule-…` | at submission |
+| a rule unsigned or unsampled, or holding a topic's word and not yet answered for | `selection-rule-…` | at submission |
 | an item neither extracted nor said to be not reported | `extraction-missing` | at submission |
 | a value a model took, used and not confirmed | `extraction-unconfirmed` | at submission |
 | one person alone on the full texts | `selection-one-reader` | never, a warning |
@@ -355,9 +459,10 @@ failure at submission. What is false fails from drafting.
 The last follows Basile's answer on topics: a review is asked for the record, and a team that
 screens elsewhere is not stopped.
 
-The write hook puts to the person an agent's edit of `settled.csv`, of a reader's file that is a
-person's, of a pair said to be apart, of a rule's signature, of a confirmation and of a record
-let through to a model. The MCP server gets no tool that does any of these.
+The write hook puts to the person an agent's edit of `settled.csv`, of `reports.csv`, of a
+reader's file that is a person's, of a pair said to be apart, of a rule's signature or of what
+was said of its sample, of a confirmation, and of a record let through to a model. The MCP
+server gets no tool that does any of these.
 
 ## What leaves the machine
 
@@ -371,7 +476,8 @@ These go to Known gaps with the code that has them.
 
 - That two readers worked apart is what they declare. The sheets hide each other's decisions;
   the files are in one folder.
-- A person's name is not proof that a person read anything.
+- A person's name is not proof that a person read anything. An agent can give back a person's
+  sheet, and `selection take` cannot tell who filled it in.
 - `screen` finds the ways of hiding text that it knows. An abstract that passes it may still
   hold another.
 - A search run by hand is as true as the person who filed it. The tool can count the file and
@@ -424,18 +530,21 @@ the practice of the field already gave the answer.
 ## The order of the pull requests
 
 1. The search log, by hand: `searches.yaml`, `record search`, a run and its sealed record, the
-   readers of RIS, PubMed's format and CSV, the counts held to the files, and topics that name
-   their searches by id. In G7, with `search-record-edited` and `search-count-mismatch`. It
-   needs nothing of what follows, and serves any paper that lists its topics.
+   readers of RIS, PubMed's format and CSV into the rows that 3 keeps, the counts held to the
+   files, and topics that name their searches by id. In G7, with `search-record-edited` and
+   `search-count-mismatch`. It needs nothing of what follows, and serves any paper that lists
+   its topics.
 2. The tool's own searches: PubMed, Europe PMC and OpenAlex in full, a run again, and
    Crossref for a missing identifier.
 3. Records and duplicates: the table, the two rules, the pairs put to a person, `apart`.
-4. Selection: criteria, readers, sheets, decisions, settling, and G17.
-5. The counts: `results/selection.json`, the flows, and a small invented review in the tests
-   whose counts were worked out by hand. The stage is done here, and the app's workspace can
-   start.
-6. Rules that remove, held to the topics, with their sample.
-7. Extraction, with `em.extracted` in Python and R.
+4. Selection: criteria, readers, sheets, decisions, settling, and G17. G4 reads the models of
+   `selection.yaml`.
+5. The counts: `results/selection.json`, the form of provenance it needs in the schema, G1 and
+   the other readers of `generated_by`, the two flows, and the worked example as a test, its
+   `removed.csv` written by hand until 6 makes one. The stage is done here, and the app's
+   workspace can start.
+6. Rules that remove, held to the topics, with `removed.csv` and their sample.
+7. Extraction, with `em.extracted` in Python and R. G4 reads the models of its files.
 8. Decisions made elsewhere: ASReview's and Rayyan's exports and any CSV with its columns
    named, and a sheet written as RIS for those tools.
 9. Tables for the supplement: the strategies as run (PRISMA item 7), and the reports excluded
@@ -443,8 +552,9 @@ the practice of the field already gave the answer.
 
 1 to 5 follow one another. After 5, the rest can be built side by side. Each brings its part of
 a skill, its entry in `docs/features.yaml`, its failures in `tests/test_corruption.py`, and what
-it draws in `tests/generated.py`. The property that matters most is drawn from 3 on: every
-record ends in exactly one box, and a merge undone gives back the counts there were before it.
+it draws in `tests/generated.py`. Two properties matter most, and are drawn from 3 on as far as
+the code then goes: every record ends in exactly one box, and a link undone gives back the
+counts there were before it.
 
 ## When it is built
 

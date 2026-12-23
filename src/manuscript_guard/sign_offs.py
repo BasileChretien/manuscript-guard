@@ -32,6 +32,7 @@ from manuscript_guard.approvals import NoSuchAuthor, find_author, name_of
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
+from manuscript_guard.said import say
 
 DIRECTORY = f"{APPROVALS}/sign-offs"
 SCHEMA = "manuscript-guard/sign-off/1"
@@ -40,11 +41,11 @@ SCHEMA = "manuscript-guard/sign-off/1"
 #: corresponding author is one too, named not under `roles:` but by `corresponding: true` on
 #: one author (`CORRESPONDING`).
 ROLES = {
-    "statistician": "the statistician",
-    "data_custodian": "the data custodian",
-    "ethics_lead": "the person responsible for ethics approval",
-    "corresponding_author": "the corresponding author",
-    "author": "an author",
+    "statistician": say("the statistician"),
+    "data_custodian": say("the data custodian"),
+    "ethics_lead": say("the person responsible for ethics approval"),
+    "corresponding_author": say("the corresponding author"),
+    "author": say("an author"),
 }
 CORRESPONDING = "corresponding_author"
 #: The role of a finding any author signs off: `holder` names nobody for it, and the person is
@@ -189,32 +190,34 @@ def settle(project: Project, signable: Signable) -> tuple[Finding, ...]:
     try:
         person = holder(project, signable.role)
     except NoSuchAuthor as exc:
-        return _waiting(signable, f"`roles: {signable.role}` in authors.yaml: {exc}")
+        return _waiting(signable, say("`roles: {role}` in authors.yaml: {why}",
+                                      role=signable.role, why=str(exc)))  # fmt: skip
     if person is None:
-        named = "mark one author `corresponding: true`" if signable.role == CORRESPONDING \
-            else f"name {role} under `roles:`"  # fmt: skip
-        return _waiting(
-            signable,
-            f"{named} in authors.yaml; if they judge it acceptable, they sign it off with "
-            f"{command_for(signable.id, '<them>')}",
-        )
+        return _waiting(signable, say(
+            "mark one author `corresponding: true` in authors.yaml; if they judge it acceptable, "
+            "they sign it off with {command}" if signable.role == CORRESPONDING else
+            "name {role} under `roles:` in authors.yaml; if they judge it acceptable, they sign it "
+            "off with {command}", role=role,
+            command=command_for(signable.id, "<them>")))  # fmt: skip
     command = command_for(signable.id, f'"{person.name}"')
     path = path_of(project, signable.id)
     if not path.is_file():
         return _waiting(
-            signable, f"{person.name}, {role}, signs it off with {command} if they judge it "
-            "acceptable"
+            signable, say("{person}, {role}, signs it off with {command} if they judge it "
+                          "acceptable", person=person.name, role=role, command=command)
         )  # fmt: skip
     record, unread = _record(path, signable)
     if record is None:
         return unread
     if record["finding"] != signable.id or record["role"] != signable.role:
-        return _waiting(signable, f"{path.name} signs another finding; {person.name} runs "
-                        f"{command}")  # fmt: skip
+        return _waiting(signable, say("{file} signs another finding; {person} runs {command}",
+                                      file=path.name, person=person.name,
+                                      command=command))  # fmt: skip
     if not _signed_by(record, person):
         return _waiting(
-            signable, f"{path.name} was signed by {record['person']}, who is not {role}; "
-            f"{person.name} signs it off with {command}"
+            signable, say("{file} was signed by {signer}, who is not {role}; {person} signs it off "
+                          "with {command}", file=path.name, signer=str(record["person"]),
+                          role=role, person=person.name, command=command)
         )  # fmt: skip
     return _standing(signable, record, person, command)
 
@@ -225,21 +228,25 @@ def _settled_by_an_author(project: Project, signable: Signable) -> tuple[Finding
     command = command_for(signable.id, "<author>")
     path = path_of(project, signable.id)
     if not path.is_file():
-        return _waiting(signable, f"any author signs it off with {command} if they judge it "
-                        "acceptable")  # fmt: skip
+        return _waiting(signable, say("any author signs it off with {command} if they judge it "
+                                      "acceptable", command=command))  # fmt: skip
     record, unread = _record(path, signable)
     if record is None:
         return unread
     if record["finding"] != signable.id or record["role"] != signable.role:
-        return _waiting(signable, f"{path.name} signs another finding; an author runs {command}")
+        return _waiting(signable, say("{file} signs another finding; an author runs {command}",
+                                      file=path.name, command=command))  # fmt: skip
     person = _author_of(project, record)
     if person is None or not _signed_by(record, person):
         # True whether nobody has the name, two authors share it, or the ORCID iD is now
         # another author's (round 2 of 2c).
-        named = "that name and ORCID iD" if record.get("orcid") else "that name"
         return _waiting(
-            signable, f"{path.name} was signed by {record['person']}, and authors.yaml lists "
-            f"no one author of {named}; an author signs it off with {command}"
+            signable, say("{file} was signed by {signer}, and authors.yaml lists no one author of "
+                          "that name and ORCID iD; an author signs it off with {command}"
+                          if record.get("orcid") else
+                          "{file} was signed by {signer}, and authors.yaml lists no one author of "
+                          "that name; an author signs it off with {command}", file=path.name,
+                          signer=str(record["person"]), command=command)
         )  # fmt: skip
     # By the ORCID iD where there is one: `sign` refuses a name two authors share.
     who = str(person.orcid) if person.orcid else f'"{person.name}"'
@@ -265,12 +272,15 @@ def _record(path: Path, signable: Signable) -> tuple[dict | None, tuple[Finding,
     except ContractError as exc:
         # Round 1 of #304: raised, it stopped G15, and every finding of the gate went with it.
         unread = Finding(gate="G0", code="schema-violation", message=str(exc), path=path)
-        return None, (unread, *_waiting(signable, f"{path.name} is not a sign-off it can read"))
+        return None, (unread, *_waiting(signable, _not_read(path)))
     checked = validate(record, "sign-off", path)
     if not checked.ok:
-        return None, checked.findings + _waiting(
-            signable, f"{path.name} is not a sign-off it can read")  # fmt: skip
+        return None, checked.findings + _waiting(signable, _not_read(path))
     return record, ()
+
+
+def _not_read(path: Path) -> str:
+    return say("{file} is not a sign-off it can read", file=path.name)
 
 
 def _signed_by(record: dict, person: Holder) -> bool:
@@ -287,23 +297,26 @@ def _standing(signable: Signable, record: dict, person: Holder,
     untaken = dict(signable.earlier).get(record["signed_sha256"])
     if record["signed_sha256"] != signable.digest and untaken:
         return _waiting(
-            signable, f"{person.name} signed it off on {record['signed_on']}, and the "
-            f"signature did not take its {untaken}; if it still stands, they sign it again "
-            f"with {command}"
+            signable, say("{person} signed it off on {date}, and the signature did not take its "
+                          "{what}; if it still stands, they sign it again with {command}",
+                          person=person.name, date=str(record["signed_on"]), what=untaken,
+                          command=command)
         )  # fmt: skip
     if record["signed_sha256"] != signable.digest:
         return _waiting(
-            signable, f"{person.name} signed it off on {record['signed_on']}, and it has "
-            f"changed since; if it still stands, they sign it again with {command}"
+            signable, say("{person} signed it off on {date}, and it has changed since; if it still "
+                          "stands, they sign it again with {command}", person=person.name,
+                          date=str(record["signed_on"]), command=command)
         )  # fmt: skip
     note = record.get("note")
     return tuple(
         replace(
             finding,
             severity=INFO,
-            message=f"{finding.message}; signed off by {person.name}, {role}, on "
-            f"{record['signed_on']}",
-            hint=f"they said: {note}" if note else None,
+            message=say("{finding}; signed off by {person}, {role}, on {date}",
+                        finding=finding.message, person=person.name, role=role,
+                        date=str(record["signed_on"])),
+            hint=say("they said: {note}", note=str(note)) if note else None,
         )
         for finding in signable.findings
     )
@@ -311,6 +324,7 @@ def _standing(signable: Signable, record: dict, person: Holder,
 
 def _waiting(signable: Signable, why: str) -> tuple[Finding, ...]:
     return tuple(
-        replace(finding, hint=f"{finding.hint}; or {why}" if finding.hint else why)
+        replace(finding, hint=say("{hint}; or {why}", hint=finding.hint, why=why)
+                if finding.hint else why)  # fmt: skip
         for finding in signable.findings
     )

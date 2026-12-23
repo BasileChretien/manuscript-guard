@@ -90,9 +90,27 @@ search's id, and say the same way which search found nothing:
 ```
 
 A topic is held to the strategy as it ran. Words added to the list since then count once the
-search is run again and filed. `kidney adj2 injur*` names the topic "kidney injury", since both
-words stand beside the operator, and so do `NEAR/2`, `N2`, `W/2`, `PRE/2` and `NEXT`. `kidney AND
-injury` does not, nor does PubMed's `"injury kidney"[tiab:~2]`: give that topic the search's id.
+search is run again and filed.
+
+A topic of several words is also named by words a strategy asks for near each other: `kidney adj2
+injur*` names the topic "kidney injury", and so does `NEAR/2`, `N2`, `W/2`, `PRE/2` or `NEXT` in its
+place. Only the plain form is read. On each side of the operator stand the topic's words and no
+others, or one group of alternatives joined by OR: `(kidney or renal) adj2 (injur* or failure)`.
+Any other form names no topic of several words, though the search may look for it:
+
+| Not read as "kidney injury" | Why |
+| --- | --- |
+| `kidney AND injury` | the words may stand far apart |
+| `acute kidney adj2 injur*` | a further word on one side |
+| `(acute or chronic) kidney adj2 injur*` | a word beside the group |
+| `(kidney or (renal or nephr*)) adj2 injur*` | a group within a group |
+| `kidney adj2 (injur* not stone*)` | AND or NOT within a group |
+| `acute adj2 kidney adj2 injur*` | a second operator |
+| `"injury kidney"[tiab:~2]` | PubMed's own way of asking |
+
+Give that topic the search's id. For `acute kidney adj2 injur*` you can also add "acute kidney
+injury" to the topic's `terms`, which that query does name. A word cut short is read by itself, in
+these forms too, as `lith*` is for lithium: `kidney*` names the topic wherever it stands.
 
 A search on the list that has not been run is not reported, and neither is a strategy that is a
 poor one: ask a librarian to read it, and name them in `checked_by`. The other limits are under

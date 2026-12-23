@@ -9812,30 +9812,58 @@ def test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short(text
                 assert query_names(f"{other} {short} AND kidney", (word,)) is alone, short
 
 
-@holds(40, texts())
+#: How a query may write one side of an operator that asks for two near each other, `{}` being the
+#: words of a topic on that side and `~` an operator: the plain forms, which are read, and others.
+_PLAIN_SIDES = ("{}", "({})", "({} or kidney).ti,ab.", "(kidney OR {})", "(liver or {} or kidney)")
+_OTHER_SIDES = (
+    "acute {}", "{} acute", "acute ({} or kidney)", "({} or kidney) acute", "(kidney or acute {})",
+    "((kidney or {}))", "(kidney or ({} or liver))", "((kidney or liver or {}) acute)",
+    "(kidney not {})", "({} not kidney)", "(kidney not (liver or {} or acute))",
+    "(kidney and {})", "(kidney ~ {})", "((kidney or {}) ~ liver)", "kidney ~ {}", "{} ~ kidney",
+)  # fmt: skip
+
+
+@holds(20, texts())
 def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(text: str) -> None:
-    """In either order, in a group or not, by each database's operator, whatever the other lines
-    ask. Words joined any other way, or near a third and not each other, or parted from the
-    operator by the word they belong to, name no topic."""
+    """In either order, each side its words alone or one group of them joined by OR, after a line's
+    number or a field's name, by each database's operator, whatever the other lines ask. In any
+    other form, and joined any other way, they name no topic of several words."""
     from readings import TOPIC_WORDS
 
     from manuscript_guard.literature.topics import query_names
+
+    operators = itertools.cycle(("adj", "ADJ3", "NEAR", "near/3", "NEXT/1", "N3", "W/2", "PRE/1"))
+
+    def asked(side: str, other: str, first: str, last: str) -> list[str]:
+        """The topic's words on these two sides of an operator, in either order."""
+        near = next(operators)
+        one, two = (form.replace("~", near).format(said)
+                    for form, said in ((side, first), (other, last)))  # fmt: skip
+        return [f"{one} {near} {two}", f"{two} {near} {one}"]
 
     for word in TOPIC_WORDS:
         *opening, last = word.replace("-", " ").split()
         if not opening:
             continue
-        first, alone = " ".join(opening), query_names(text, (word,))
-        for near in ("adj", "ADJ3", "NEAR", "near/3", "NEXT/1", "N3", "W/2", "PRE/1"):
-            for asked in (f"{first} {near} {last}", f"({last} or kidney) {near} ({first}).ti,ab.",
-                          f"acute {first} {near} (kidney or ({last}))",
-                          f"1. kidney AND (liver or ({first} {near} {last}))"):  # fmt: skip
-                assert query_names(f"{asked}\n{text}", (word,)), (asked, word)
-            for asked in (f"{first} AND {last}", f"({first} or {last}) {near} kidney",
-                          f"{first} stone {near} liver {last}",
-                          f"{first} {near} kidney OR {last} {near} liver",
-                          f"{first} {near} kidney\n{last} {near} liver"):  # fmt: skip
-                assert query_names(f"{asked}\n{text}", (word,)) is alone, (asked, word)
+        first = " ".join(opening)
+        plain = [one for sides in itertools.product(_PLAIN_SIDES, repeat=2)
+                 for one in asked(*sides, first, last)]  # fmt: skip
+        plain += [f"{before}{one}" for form in ("{}", "({} or kidney)")
+                  for before in ("1. ", "#1 ", "12\t", "TI ", "TS=", "lithium AND ", "1. liver or ")
+                  for one in asked(form, "{}", first, last)[:1]]  # fmt: skip
+        for one in plain:
+            assert query_names(one, (word,)), (one, word)
+        assert query_names(f"{plain[0]}\n{text}", (word,)), (text, word)
+        others = [one for form, side in zip(_OTHER_SIDES, itertools.cycle(_PLAIN_SIDES))
+                  for sides in ((form, side), (side, form))
+                  for one in asked(*sides, first, last)]  # fmt: skip
+        others += [f"{first} AND {last}", f"({first} or {last}) adj3 kidney",
+                   f"{first} stone adj3 liver {last}", f"{first} near/3 kidney OR {last} N3 liver",
+                   f"{first} adj3 kidney\n{last} adj3 liver"]  # fmt: skip
+        # Of all of them in one strategy, each on a line of its own, none names it.
+        strategy = "\nkidney\n".join([*others, text])
+        assert query_names(strategy, (word,)) is query_names(f"kidney\n{text}", (word,)), (
+            [one for one in others if query_names(one, (word,))], word)
 
 
 @holds(40, search_exports())
@@ -39302,17 +39330,41 @@ BROKEN = {
            ("words asked for near each other name nothing",
             _topics_with("_near", lambda topics: lambda query: iter(()))),
            ("words joined by AND are near each other",
-            _topics_with("_near", lambda topics: lambda query: iter([re.split(
-                r"(?i)\b(?:and|adj\d*|(?:near|next)(?:/\d+)?|pre/\d+|w/\d+|n\d+)\b", query)]))),
-           ("a term may stand apart in one operand",
-            _topics_with("_shared_out", lambda topics: lambda words, operands: (
-                len(operands) > 1 and all(any(topics._holds(one, (word,)) for one in operands)
-                                          for word in words)))),
-           ("a word of an operand counts wherever it stands",
-            _topics_with("_alternatives", lambda topics: lambda operand: [
-                [word] for word in re.findall(r"[^\W\d_]+[*$]?", operand)])),
-           ("a group holds one alternative",
-            _topics_with("_GROUP", lambda topics: re.compile(r"(?!)()()"))),
+            _topics_with("_JOINT", lambda topics: re.compile(
+                topics._JOINT.pattern.replace("<near>", "<near>and|", 1), re.IGNORECASE))),
+           ("a side may hold other words before the topic's",
+            _topics_with("_is_asked", lambda topics: lambda side, run: any(
+                len(said) >= len(run) and all(map(topics._is_word, said[-len(run):], run))
+                for said in side))),
+           ("a side may hold other words after the topic's",
+            _topics_with("_is_asked", lambda topics: lambda side, run: any(
+                len(said) >= len(run) and all(map(topics._is_word, said, run))
+                for said in side))),
+           ("one side may hold the whole of a topic's words",
+            _topics_with("_shared_out", lambda topics: lambda words, sides: all(
+                any(topics._is_asked(side, [word]) for side in sides) for word in words))),
+           ("the sides stand in the topic's order alone",
+            _topics_with("_shared_out", lambda topics: lambda words, sides: any(
+                topics._is_asked(sides[0], words[:cut]) and topics._is_asked(sides[1], words[cut:])
+                for cut in range(1, len(words))))),
+           *((case, _topics_with("_FORM", lambda _topics, form=form: re.compile(form)))
+             for case, form in (
+                 ("a word may stand beside a group",
+                  r"(?<!n)(w|\(w(?:ow)*\))n(w|\(w(?:ow)*\))(?!n)"),
+                 ("another operator may stand beside a side",
+                  r"(?<![w)])(w|\(w(?:ow)*\))n(?=(w|\(w(?:ow)*\))(?![w(]))"),
+                 ("what NOT takes out of a group is asked for",
+                  r"(?<![w)n])(w|\(w(?:[oa]w)*\))n(w|\(w(?:[oa]w)*\))(?![w(n])"),
+                 ("a group within a group is read",
+                  r"(?<![w)n])(w|\([wo()]*\))n(w|\([wo()]*\))(?![w(n])"),
+                 ("a group holds one alternative",
+                  r"(?<![w)n])(w|\(w\))n(w|\(w\))(?![w(n])"),
+                 ("a group is not read", r"(?<![w)n])(w)n(w)(?![w(n])"),
+             )),
+           ("a field's name is one of the words",
+            _topics_with("_FIELD_BEFORE", lambda topics: re.compile(r"(?!)"))),
+           ("the number of a line is one of its words",
+            _topics_with("_LINE_NUMBER", lambda topics: re.compile(r"(?!)"))),
        )},
     **{case: (broken, test_every_record_of_an_export_is_read_once_with_its_fields)
        for case, broken in (

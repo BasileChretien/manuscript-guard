@@ -1154,15 +1154,23 @@ def test_a_query_that_could_not_find_it_does_not_name_it(query: str) -> None:
 @pytest.mark.parametrize(("query", "word"), [
     ("(kidney or renal) adj2 (injur* or failure)", "kidney injury"),
     ("(kidney or renal) adj2 (injur* or failure)", "renal failure"),
+    ("((kidney or renal) adj2 (injur* or failure)).ti,ab.", "kidney injury"),
+    ("(kidney or renal).ti,ab. adj2 injur*.ti,ab.", "kidney injury"),
     ("acute kidney adj injur*", "acute kidney injury"),
-    ("acute NEAR/2 kidney NEAR/2 injur*", "acute kidney injury"),
+    ("acut* kidn* adj2 injur$3", "acute kidney injury"),
     ("lithium AND (drug* adj3 (kidney adj2 injur*))", "kidney injury"),
     ('"kidney injury" NEXT acute', "acute kidney injury"),
     ('("head and neck" N3 cancer*) OR lithium', "head and neck cancer"),
-    ("kidney PRE/1 injury", "kidney injury"), ("acute kidney adj2 injur*", "kidney injury"),
-    ("(acute kidney or (renal or nephr*)).ti,ab. adj2 injur*.ti,ab.", "kidney injury"),
-    ("(kidney or (renal or nephr*)) adj2 injur*", "renal injury"),
-    ("injury adj2 (kidney or liver)", "kidney injury"),
+    ("kidney PRE/1 injury", "kidney injury"), ("injury adj2 (kidney or liver)", "kidney injury"),
+    ("Alzheimer's adj2 disease*", "Alzheimer disease"),
+    ("Crohn\N{RIGHT SINGLE QUOTATION MARK}s adj2 disease", "Crohn's disease"),
+    ("anti-inflammatory adj2 (drug* or agent*)", "anti-inflammatory drug"),
+    # The number of a line of the strategy, and a field's name before the words or their group.
+    ("1. exp lithium/\n2. kidney adj2 injur*.ti,ab.\n3. 1 and 2", "kidney injury"),
+    ("#2 kidney NEAR/3 injur*", "kidney injury"), ("2\tkidney adj2 injur*", "kidney injury"),
+    ("TI (kidney or renal) N3 injur*", "kidney injury"),
+    ("TI heart N3 failure OR AB kidney N3 injur*", "kidney injury"),
+    ("TS=(kidney OR renal) NEAR/3 injur*", "renal injury"),
 ])  # fmt: skip
 def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(
     query: str, word: str
@@ -1181,14 +1189,52 @@ def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(
     ("kidney adj2", "kidney injury"), ("adj2 injury) kidney", "kidney injury"),
     # A word of each phrase, and the two are of different things.
     ("heart failure adj3 kidney disease", "heart disease"),
+    ("kidney disease adj3 heart failure", "heart disease"),
     ("breast cancer NEAR/3 lung metastas*", "breast metastases"),
     ("kidney stone adj3 liver injury", "kidney injury"),
+    ("kidney,stone adj2 injury", "kidney injury"),
+    ("not-for-profit adj2 hospital*", "for-profit hospital"),
+    ("heart TI adj2 failure", "heart failure"),
+    # A word beside the group.
     ("(heart or lung) transplant adj3 failure", "heart failure"),
+    ("(heart or lung or liver) transplant* adj3 failure", "lung failure"),
     ("((heart or lung) transplant or graft) adj3 failure", "heart failure"),
+    # Another operator beside it, or in the group.
+    ("heart adj failure adj3 kidney adj disease", "heart disease"),
+    ("((heart or lung or liver) adj2 transplant*) adj3 failure", "lung failure"),
+    # What NOT takes out, and what AND adds.
     ("kidney adj2 (disease not injury)", "kidney injury"),
+    ("kidney adj2 (disease not (stone or injury or cancer))", "kidney injury"),
+    ("(kidney and heart) adj2 injury", "kidney injury"),
 ])  # fmt: skip
 def test_words_asked_for_apart_name_no_topic(query: str, word: str) -> None:
     assert not query_names(query, (word,))
+
+
+@pytest.mark.parametrize(("query", "word"), [
+    ("acute kidney adj2 injur*", "kidney injury"), ("injur* adj3 acute kidney", "kidney injury"),
+    ("(acute or chronic) kidney adj2 injur*", "kidney injury"),
+    ("((acute or chronic) adj2 kidney) adj3 injur*", "kidney injury"),
+    ("acute NEAR/2 kidney NEAR/2 injur*", "acute kidney injury"),
+    ("(kidney or (renal or nephr*)) adj2 injur*", "kidney injury"),
+    ("(kidney adj2 injur*).ti, ab. adj3 lithium", "lithium kidney injury"),
+    ("kidney adj2 injur*.ti,ab. (1,234)", "kidney injury"),
+    ("colo?r adj2 vision", "color vision"),
+])  # fmt: skip
+def test_a_topic_asked_for_in_any_but_the_plain_form_is_not_seen(query: str, word: str) -> None:
+    """Each of these does look for the topic, and it is not read: the forms that do not are told
+    from these by one word. The topic then names the search by its id."""
+    assert not query_names(query, (word,))
+
+
+def test_an_operator_that_keeps_the_order_names_a_topic_in_either() -> None:
+    for near in ("NEXT", "PRE/2"):
+        assert query_names(f"injury {near} kidney", ("kidney injury",))
+
+
+def test_a_first_word_cut_short_names_the_whole_topic() -> None:
+    assert query_names("kidney* AND stone*", ("kidney injury",))
+    assert not query_names("kidney AND stone*", ("kidney injury",))
 
 
 def test_what_says_nothing() -> None:

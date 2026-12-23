@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from manuscript_guard.contracts import load_project
 from manuscript_guard.gates.searches import check_searches
 from manuscript_guard.gates.topics import check_topics
 from manuscript_guard.literature.exports import COLUMNS
+from manuscript_guard.literature.topics import query_names
 
 ADA = "Ada Example"
 #: What makes the paper a review, and what leaves it one of any other kind.
@@ -526,6 +528,7 @@ def _asked_for(root: Path, strategy: str) -> list[str]:
 
 @pytest.mark.parametrize("strategy", [
     "1. exp lithium/\n2. (kidney adj2 injur*).ti,ab.\n3. 1 and 2\n",
+    "1. exp lithium/\n2. kidney adj2 injur*.ti,ab.\n3. 1 and 2\n",
     "('kidney' NEAR/3 injur*):ti,ab", "TI ( injur* N3 kidney* )", "kidney W/2 injury",
 ])  # fmt: skip
 def test_a_strategy_names_a_topic_by_words_it_asks_for_near_each_other(
@@ -536,7 +539,14 @@ def test_a_strategy_names_a_topic_by_words_it_asks_for_near_each_other(
 
 
 def test_a_topic_whose_words_a_strategy_asks_for_apart_names_the_search(root: Path) -> None:
-    assert _asked_for(root, "kidney AND injury") == ["ppi"]
+    """The rows of the table on the page, and the way out it gives for one of them."""
+    page = (Path(__file__).parents[1] / "docs/searches.md").read_text(encoding="utf-8")
+    table = page.split('| Not read as "kidney injury" |')[1].split("\n\n")[0]
+    rows = re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)
+    assert len(rows) == 7
+    for strategy in rows:
+        assert _asked_for(root, strategy) == ["ppi"], strategy
+    assert query_names("acute kidney adj2 injur*", ("acute kidney injury",))
     assert _asked_for(root, '"injury kidney"[Title/Abstract:~2]') == ["ppi"]
     assert _asked_for(root, "1. kidney.ti.\n2. injur*.ti.\n3. 1 adj2 2\n") == ["ppi"]
 

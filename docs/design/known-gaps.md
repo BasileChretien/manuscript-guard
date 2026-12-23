@@ -17184,6 +17184,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     for two near each other, `[tiab:~2]`, name no topic of several words, which then names the
     search by its id. Pinned by
     `tests/test_search_log.py::test_a_topic_whose_words_a_strategy_asks_for_apart_names_the_search`.
+  - Of words asked for near each other only the plain form is read: on each side of the operator
+    the topic's words and no others, or one group of alternatives joined by OR. A further word, a
+    word beside the group, a group within a group, a second operator, a count of records after
+    the line or a mark within a word (`colo?r`) leaves the query unread, though it may look for
+    the topic: a topic taken for searched for when it was not is the worse mistake. Pinned by
+    `tests/test_topics.py::test_a_topic_asked_for_in_any_but_the_plain_form_is_not_seen`.
+  - An operator that keeps the order of its words names the topic in the other order too:
+    `injury NEXT kidney` for "kidney injury". Pinned by
+    `tests/test_topics.py::test_an_operator_that_keeps_the_order_names_a_topic_in_either`.
+  - The first word of a topic, cut short, names the whole of it, whatever the query joins it to:
+    `kidney* AND stone*` names "kidney injury", as `lith*` names lithium. Pinned by
+    `tests/test_topics.py::test_a_first_word_cut_short_names_the_whole_topic`.
   - PubMed's format marks no end of a record, so a file of it cut inside its last record is read
     as whole, with what there is of that record. Pinned by
     `tests/test_search_exports.py::test_a_file_in_pubmed_s_format_cut_inside_its_last_record_is_not_told`.

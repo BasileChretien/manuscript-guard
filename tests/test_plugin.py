@@ -994,6 +994,7 @@ NAMED_NOWHERE = {
     "profiles/reporting/sources/": "where `fetch` puts the guidelines, kept out of git",
     "literature/related.yaml": "written with the author by the related-outputs skill",
     "literature/topics.yaml": "written with the author by the literature-topics skill",
+    "literature/searches.yaml": "written with the author by the literature-topics skill",
     "literature/sources.yaml": "written by `sync-sources`, the record of the stored copies",
     "literature/currency.yaml": "written by `references --mark`",
     "manuscript/main.tex": "written by `init --latex`, in place of main.md",

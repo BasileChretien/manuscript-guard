@@ -35,6 +35,8 @@ wants to look harder at a change.
 
 from __future__ import annotations
 
+import csv
+import io
 import itertools
 import json
 import math
@@ -15568,6 +15570,156 @@ def topic_letters(draw: st.DrawFn) -> list[tuple[str, bool]]:
     papers = [(f"{text}\n{one}", covers) for one, covers in after]
     return papers + [("# Old medicines\n\n" + re.sub(r"(?m)^#", "##", one), covers)
                      for one, covers in papers]  # fmt: skip
+
+
+#: How each source writes a record in an export, by the tags that say what the row holds: the
+#: reading of `literature/exports.py` is of these. `other` is the PMID of another work, which an
+#: abstract may name and the record is not.
+EXPORT_DIALECTS = ("scopus", "embase", "cochrane", "medline", "library", "pubmed",
+                   "csv comma", "csv semicolon", "csv tab")  # fmt: skip
+_EXPORT_ENDINGS = ("\n", "\r\n", "\r")
+_EXPORT_AUTHORS = ("Example, Zoé", "van der Berg, M. A.", "O'Brien, S.", "テスト, 花")
+
+
+def _exported(dialect: str, work: dict[str, Any]) -> tuple[list[list[str]], str, str]:
+    """A work's lines in one of the dialects of RIS, in groups that keep their order; and the
+    source's number and the PMID a reader is to find there."""
+    at, pmid, doi = work["at"], work["pmid"], work["doi"]
+    authors, title, year, journal, volume, page = (
+        work[name] for name in ("authors", "title", "year", "journal", "volume", "page"))
+    abstract = [f"AB  - {work['abstract']}", f"  and PMID: {work['other']}, doi:10.9999/other."]
+    if dialect == "scopus":
+        number = f"2-s2.0-{at}"
+        lines = [[f"AU  - {one}" for one in authors], [f"TI  - {title}"], [f"PY  - {year}"],
+                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}"], ["DB  - Scopus"],
+                 [f"UR  - https://www.scopus.com/inward/record.uri?eid={number}&partnerID=40"],
+                 [f"C2  - {pmid}"], [f"DO  - {doi.upper()}"] if doi else []]  # fmt: skip
+    elif dialect == "embase":
+        number = f"L{at}"
+        lines = [[f"A1  - {one}" for one in authors], [f"T1  - {title}"], [f"Y1  - {year}//"],
+                 [f"JF  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}", " EP  - 999"],
+                 ["DB  - Embase", "DB  - Medline"], [f"U2  - {number}"], [f"C5  - {pmid}"],
+                 [f"L2  - http://dx.doi.org/{doi}"] if doi else []]  # fmt: skip
+    elif dialect == "cochrane":
+        number = f"CN-{at}"
+        lines = [[f"A1  -  {one}" for one in authors], [f"T1  -  {title}"], [f"PY  -  {year}"],
+                 [f"JA  -  {journal}"], [f"VL  -  {volume}"], [f"SP  -  {page}"],
+                 [f"AN  -  {number}"], [f"C3  -  PUBMED {pmid}"],
+                 [f"DO  -  {doi}"] if doi else []]  # fmt: skip
+    elif dialect == "medline":
+        number = pmid
+        lines = [[f"A1  - {one}" for one in authors], [f"T1  - {title}"], [f"Y1  - {year}"],
+                 [f"JF  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}"],
+                 ["DB  - Ovid MEDLINE(R) ALL"], [f"ID  - {pmid}"],
+                 [f"DO  - https://dx.doi.org/{doi}"] if doi else []]  # fmt: skip
+    else:
+        # A reference manager's: its own count of the library, or its key, is no source's number.
+        number, pmid = "", ""
+        lines = [[f"AU  - {one}" for one in authors], [f"TI  - {title}"], [f"PY  - {year}"],
+                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {_paged(page, 999)}"],
+                 [f"ID  - {work['kept_as']}"], [f"DO  - {doi}"] if doi else []]  # fmt: skip
+    return [*lines, abstract], number, pmid
+
+
+def _paged(page: str, last: int) -> str:
+    """The page as the first of a range; an article's own number, with a hyphen in it, alone."""
+    return page if "-" in page else f"{page}-{last}"
+
+
+def _exported_csv(dialect: str, works: list[dict[str, Any]], headed: str) -> tuple[str, list]:
+    """The works as a CSV with that separator, under the headings of the rows themselves, of
+    PubMed or of Scopus; and the rows a reader is to find. Under the last two a further column,
+    `Number`, holds the issue's."""
+    separator = {"csv comma": ",", "csv semicolon": ";", "csv tab": "\t"}[dialect]
+    names = {
+        "rows": ("number", "doi", "pmid", "title", "authors", "year", "journal", "volume",
+                 "first_page"),
+        "pubmed": (None, "DOI", "PMID", "Title", "Authors", "Publication Year", "Journal/Book",
+                   None, None),
+        "scopus": ("EID", "DOI", "PubMed ID", "Title", "Authors", "Year", "Source title", "Volume",
+                   "Page start"),
+    }[headed]  # fmt: skip
+    written, rows = io.StringIO(), []
+    writer = csv.writer(written, delimiter=separator, lineterminator="\n")
+    issue = [] if headed == "rows" else ["Number"]
+    writer.writerow(["Citation", *issue, *(name for name in names if name)])
+    for work in works:
+        whole = (f"S-{work['at']}", work["doi"], work["pmid"], work["title"],
+                 "; ".join(work["authors"]), work["year"], work["journal"], work["volume"],
+                 work["page"])  # fmt: skip
+        writer.writerow([f"{work['title']}{separator} PMID: {work['other']}", *("4" for _ in issue),
+                         *(said for name, said in zip(names, whole, strict=True) if name)])
+        row = [said if name else "" for name, said in zip(names, whole, strict=True)]
+        rows.append([row[0] or row[2], *row[1:]])
+    return written.getvalue(), rows
+
+
+@st.composite
+def search_exports(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """The same works as each source of `EXPORT_DIALECTS` exports them, with the rows a reader is
+    to find: `dialect`, `text`, `rows`. The tags stand in an order drawn, an abstract runs over a
+    line and names another work, a text no record holds stands before and between them, a title
+    has a control character, and each ending of a line is there."""
+
+    def said(most: int = 5) -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=most)))
+
+    works = []
+    for at in range(draw(st.integers(2, 3))):
+        works.append({
+            "at": draw(st.integers(10**8, 10**9 - 1)),
+            "pmid": str(draw(st.integers(10, 10**8 - 1))),
+            "other": str(draw(st.integers(10**7, 10**8 - 1))),
+            "title": f"{said()}, {said()}; \"{said(1)}\"", "abstract": said(),
+            "authors": draw(st.lists(st.sampled_from(_EXPORT_AUTHORS), min_size=1, max_size=3)),
+            "year": str(draw(st.integers(1950, 2026))), "journal": said(2).title(),
+            "volume": str(draw(st.integers(1, 400))),
+            # A range starts at the first's, and the second has an article's number.
+            "page": f"e{draw(st.integers(1, 99999)):05d}-{draw(st.integers(10, 26))}" if at == 1
+                    else draw(st.sampled_from(("345", "e12", "S7", "CD001234"))),
+            "kept_as": f"Example{draw(st.integers(1950, 2026))}" if at == 1 else str(at + 1),
+            # The first has a DOI, and the second none.
+            "doi": f"10.1234/{said(1)}.{draw(st.integers(1, 10**6))}" if at != 1 else "",
+        })  # fmt: skip
+    turn, between = draw(st.integers(0, 2)), draw(st.sampled_from(("", "\n", "2. \n\n")))
+    made = []
+    for count, dialect in enumerate(EXPORT_DIALECTS):
+        rows = []
+        if dialect.startswith("csv"):
+            text, rows = _exported_csv(dialect, works,
+                                       ("rows", "pubmed", "scopus")[(count + turn) % 3])
+        elif dialect == "pubmed":
+            text = "\n" + "\n".join(_exported_pubmed(work) for work in works)
+            rows = [[work["pmid"], *_facts(work, work["pmid"])] for work in works]
+        else:
+            text = "Provider: Example\n\n1. \n"
+            for work in works:
+                groups, number, pmid = _exported(dialect, work)
+                lines = [line for group in draw(st.permutations(groups)) for line in group]
+                text += "\n".join(["TY  - JOUR", *lines, "ER  - "]) + f"\n{between}"
+                rows.append([number, *_facts(work, pmid)])
+        # What some exports leave in a title, which no title has.
+        text = text.replace(works[0]["title"], works[0]["title"].replace(",", "\x02,", 1))
+        made.append({"dialect": dialect, "rows": rows,
+                     "text": text.replace("\n", _EXPORT_ENDINGS[(count + turn) % 3])})  # fmt: skip
+    return made
+
+
+def _facts(work: dict[str, Any], pmid: str) -> list[str]:
+    return [work["doi"], pmid, work["title"], "; ".join(work["authors"]), work["year"],
+            work["journal"], work["volume"], work["page"]]  # fmt: skip
+
+
+def _exported_pubmed(work: dict[str, Any]) -> str:
+    """As PubMed saves a record: a title over two lines, a page's range, the DOI marked as one."""
+    first, _space, rest = work["title"].partition(" ")
+    return "\n".join([
+        f"PMID- {work['pmid']}", "OWN - NLM", f"DP  - {work['year']} Jan 5", f"TI  - {first}",
+        f"      {rest}", *([f"LID - {work['doi']} [doi]"] if work["doi"] else []),
+        "LID - S0000-0000(24)00001-1 [pii]", f"AB  - {work['abstract']} (PMID: {work['other']})",
+        *(f"AU  - {one}" for one in work["authors"]), f"JT  - {work['journal']}",
+        f"VI  - {work['volume']}", f"PG  - {_paged(work['page'], 999)}", "",
+    ])  # fmt: skip
 
 
 #: A placeholder of each kind G6 reads, as it is typed and as the rule finds it; the words
@@ -31983,6 +32135,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts(TOPIC_WORDS + tuple(
             f"# {title}" for title in OPENING_HEADINGS + OPENS_LIKE_AN_OPENING)),
     ),
+    "search exports": search_exports().map(lambda drawn: [one["text"] for one in drawn]),
     "placeholders": texts(
         tuple(written for written, _found in PLACEHOLDERS + LOWERED)
         + LOOKALIKES + OPENER_LOOKALIKES + BROKEN_AT_A_LINE_END

@@ -678,6 +678,8 @@
 "script-missing": ["G1"],
 "script-newer": ["G1"],
 "script-not-read": ["G14"],
+"search-count-mismatch": ["G7"],
+"search-record-edited": ["G7"],
 "section-changed": [],
 "section-empty": ["G4"],
 "section-gone": [],

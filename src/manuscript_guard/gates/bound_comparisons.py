@@ -42,6 +42,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import number_in
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.gates.bound_units import _GAP
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reader import bound_files
 
@@ -95,9 +96,6 @@ def _after_pattern(gap: str = _GAP, sign: str = rf"(?i:{_SIGN})") -> re.Pattern[
 
 
 _AFTER = _after_pattern()
-#: What a warning beside a single statistic adds to its hint.
-_THRESHOLD = (". Beside one statistic the value may be the threshold it is compared with, "
-              "which is no bound: then nothing is wrong")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -177,22 +175,37 @@ def check_bound_comparisons(project: Project, results: Results) -> Report:
             value = results.values.get(compared.key)
             if value is None or not contradicted(value.value, value.display, compared.below):
                 continue
-            side = "below" if compared.below else "above"
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="comparison-contradicted",
                     severity=FAIL if compared.plural else WARN,
-                    message=f"results.{compared.key} prints {value.display!r} beside "
-                    f"{compared.op!r}, which says the value is {side} {value.display}, or at "
-                    f"it, but the value is {value.value!r}",
+                    message=say(
+                        "results.{key} prints {printed} beside {sign}, which says the value is "
+                        "below {bound}, or at it, but the value is {value}"
+                        if compared.below
+                        else "results.{key} prints {printed} beside {sign}, which says the value "
+                        "is above {bound}, or at it, but the value is {value}",
+                        key=compared.key,
+                        printed=repr(value.display),
+                        sign=repr(compared.op),
+                        bound=value.display,
+                        value=repr(value.value),
+                    ),
                     path=path,
                     line=text.count("\n", 0, compared.start) + 1,
-                    hint="emit the value with the digits that keep the comparison true, or "
-                    "write the bound the value meets; a display of the same claim, "
-                    f"display=\"{'<' if compared.below else '>'}{value.display}\", is refused "
-                    "by the emitter for the same reason"
-                    + ("" if compared.plural else _THRESHOLD),
+                    hint=say(
+                        "emit the value with the digits that keep the comparison true, or write "
+                        "the bound the value meets; a display of the same claim, "
+                        'display="{display}", is refused by the emitter for the same reason'
+                        if compared.plural
+                        else "emit the value with the digits that keep the comparison true, or "
+                        "write the bound the value meets; a display of the same claim, "
+                        'display="{display}", is refused by the emitter for the same reason. '
+                        "Beside one statistic the value may be the threshold it is compared with, "
+                        "which is no bound: then nothing is wrong",
+                        display=("<" if compared.below else ">") + str(value.display),
+                    ),
                 )
             )
     return report

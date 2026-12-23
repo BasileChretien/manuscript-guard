@@ -57,6 +57,7 @@ from manuscript_guard.claims import (
     readable,
     sentence_pieces,
 )
+from manuscript_guard.said import ored, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.stats.intervals import (
     _CI_WORD,
@@ -477,7 +478,9 @@ def far_bounds(interval: ReportedInterval) -> tuple[tuple[str, str], ...]:
 
 
 def _listed(shown: Sequence[str]) -> str:
-    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    if len(shown) == 1:
+        return shown[0]
+    return say("{listed} and {last}", listed=list(shown[:-1]), last=shown[-1])
 
 
 def _quoted(words: Sequence[str]) -> str:
@@ -485,22 +488,28 @@ def _quoted(words: Sequence[str]) -> str:
 
 
 def _include(intervals: Sequence[ReportedInterval]) -> str:
-    return _listed([f"{one.written} includes {NULL[one.kind]}" for one in intervals])
+    return _listed([say("{interval} includes {null}", interval=one.written, null=NULL[one.kind])
+                    for one in intervals])  # fmt: skip
 
 
 def described(said: Worded, alpha: float = ALPHA) -> str:
     """What a finding says of a sentence."""
     if said.code == CLAIM:
-        return (f"{_include(said.intervals)}, and the sentence states an effect or a "
-                f"difference with no hedge: {_quoted(said.words)}")  # fmt: skip
+        return say("{included}, and the sentence states an effect or a difference with no "
+                   "hedge: {words}", included=_include(said.intervals),
+                   words=_quoted(said.words))  # fmt: skip
     if said.code == SIGNIFICANCE:
-        which = "it is not" if len(said.intervals) == 1 else "none is"
-        return (f"{_include(said.intervals)}, so {which} significant at {alpha:g}, and the "
-                f"sentence says {_quoted(said.words)}")  # fmt: skip
+        return say("{included}, so it is not significant at {alpha}, and the sentence says {words}"
+                   if len(said.intervals) == 1 else
+                   "{included}, so none is significant at {alpha}, and the sentence says {words}",
+                   included=_include(said.intervals), alpha=format(alpha, "g"),
+                   words=_quoted(said.words))  # fmt: skip
     (interval,) = said.intervals
-    reach = " or ".join(f"as {side} as {bound}" for side, bound in said.far)
-    return (f"{interval.written} includes 1 and the sentence says {_quoted(said.words)}, "
-            f"but the interval does not exclude a ratio {reach}")
+    reach = ored([say("as low as {bound}" if side == "low" else "as high as {bound}", bound=bound)
+                  for side, bound in said.far])  # fmt: skip
+    return say("{interval} includes 1 and the sentence says {words}, but the interval does not "
+               "exclude a ratio {reach}", interval=interval.written, words=_quoted(said.words),
+               reach=reach)  # fmt: skip
 
 
 HINTS = {

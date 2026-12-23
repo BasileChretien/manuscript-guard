@@ -30,6 +30,7 @@ from collections.abc import Callable
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Shown, Value, shown_in
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G8"
 
@@ -102,10 +103,17 @@ def check_consistency(results: Results) -> Report:
                 gate=GATE,
                 code="duplicate-quantity" if same_display else "divergent-display",
                 severity=WARN if same_display and not (series or small) else INFO,
-                message=(
-                    f"{len(keys)} quoted keys hold the value {literal}"
-                    + (f", written {kind}" if kind else "") + ": " + ", ".join(sorted(keys))
-                ),
+                message=say(
+                    "{count} quoted keys hold the value {value}: {keys}"
+                    if not kind
+                    else "{count} quoted keys hold the value {value}, written whole: {keys}"
+                    if kind == WHOLE
+                    else "{count} quoted keys hold the value {value}, written with decimals: "
+                    "{keys}",
+                    count=len(keys),
+                    value=literal,
+                    keys=sorted(keys),
+                ),  # fmt: skip
                 path=results.values[keys[0]].source,
                 context="displays: " + ", ".join(sorted(displays)),
                 hint=(
@@ -158,11 +166,18 @@ def _families(results: Results) -> Report:
                 gate=GATE,
                 code="family-uncorrected",
                 severity=WARN,
-                message=f"the {family!r} family holds {len(keys)} p values and the analysis "
-                f"declares no correction for it: {', '.join(sorted(keys))}",
+                message=say(
+                    "the {family} family holds {count} p values and the analysis declares no "
+                    "correction for it: {keys}",
+                    family=repr(family),
+                    count=len(keys),
+                    keys=sorted(keys),
+                ),
                 path=results.values[keys[0]].source,
-                hint=f'declare it: em.correction("{family}", "holm"), or "none" with the '
-                "reason",
+                hint=say(
+                    'declare it: em.correction("{family}", "holm"), or "none" with the reason',
+                    family=family,
+                ),
             )
         )
     return report
@@ -203,7 +218,11 @@ def _check_declared_pairs(results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="same-as-unresolved",
-                    message=f"{key} declares same_as {value.same_as!r}, which no analysis emits",
+                    message=say(
+                        "{key} declares same_as {same_as}, which no analysis emits",
+                        key=key,
+                        same_as=repr(value.same_as),
+                    ),
                     path=value.source,
                     hint="a declaration pointing at nothing checks nothing; fix the key or "
                     "remove the declaration",
@@ -215,8 +234,14 @@ def _check_declared_pairs(results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="declared-same-but-differs",
-                    message=f"{key} is declared the same quantity as {value.same_as}, but they "
-                    f"hold {value.value!r} and {other.value!r}",
+                    message=say(
+                        "{key} is declared the same quantity as {same_as}, but they "
+                        "hold {value} and {other}",
+                        key=key,
+                        same_as=value.same_as,
+                        value=repr(value.value),
+                        other=repr(other.value),
+                    ),
                     path=value.source,
                     context=f"displays: {value.display} and {other.display}",
                     hint="emit the quantity once and quote the one key; two keys for one "
@@ -228,8 +253,14 @@ def _check_declared_pairs(results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="declared-same-but-displayed-differently",
-                    message=f"{key} and {value.same_as} are the same quantity but are written "
-                    f"{value.display!r} and {other.display!r}",
+                    message=say(
+                        "{key} and {same_as} are the same quantity but are written "
+                        "{display} and {other}",
+                        key=key,
+                        same_as=value.same_as,
+                        display=repr(value.display),
+                        other=repr(other.display),
+                    ),
                     path=value.source,
                     hint="two displays of one quantity may differ by a leading zero, trailing "
                     "zeros or a rounding, and by nothing else, a comparator and its bound "
@@ -314,7 +345,10 @@ def small_whole(literal: str, displays: set[str]) -> bool:
             and all(_kind(display) == "whole" for display in displays))  # fmt: skip
 
 
+WHOLE, DECIMALS = "whole", "with decimals"
+
+
 def _kind(display: str) -> str:
     """How a value at nought or one is written: "whole", with no decimal point ("0", "1"), or
     "with decimals" ("0.00", "1.0"), whatever type its number came in as."""
-    return "with decimals" if "." in str(display) else "whole"
+    return DECIMALS if "." in str(display) else WHOLE

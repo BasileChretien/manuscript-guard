@@ -32,6 +32,7 @@ import re
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.reported import Reported, Verdict, _places, _shown
 
 #: A multiple-comparison adjustment of P values named by words that need no other.
@@ -207,21 +208,28 @@ def asked_p(test: Reported, verdict: Verdict, said: str) -> str:
     `said`, its statement quoted with its place: '("...", line 12)'."""
     places = _places(test)
     low, high = _shown(verdict.low, places), _shown(verdict.high, places)
-    gives = low if low == high else f"{low} to {high}"
-    return (f"The paper says its P values are adjusted {said}. P {test.sign} {test.p} is "
-            f"larger than the {gives} that {test.written} gives on its own. Is it the "
-            "adjusted P? If not, check the statistic and the P against the analysis.")
+    gives = low if low == high else say("{low} to {high}", low=low, high=high)
+    return say("The paper says its P values are adjusted {said}. P {sign} {p} is larger than "
+               "the {gives} that {statistic} gives on its own. Is it the adjusted P? If not, "
+               "check the statistic and the P against the analysis.",
+               said=said, sign=test.sign, p=test.p, gives=gives,
+               statistic=test.written)  # fmt: skip
 
 
 #: How a question on a P an adjustment may explain is answered (`asked_p`).
 ASK_P_HINT = ("if it is the adjusted P, say so beside the test (\"Holm-adjusted P = ...\"): a "
               "test its sentence calls adjusted is not recomputed. If not, the statistic or the "
               "P is misprinted, or the two come from different analyses")
-#: The same question as a referee's draft says it, naming the author and no answer to type.
-REFEREE_P = ("{described}; the paper says its P values are adjusted {said}, and an adjustment "
-             "makes a P larger: the author is asked whether it is the adjusted P.")
+
+
+def referee_p(described: str, said: str) -> str:
+    """The same question as a referee's draft says it, naming the author and no answer to
+    type."""
+    return say("{described}; the paper says its P values are adjusted {said}, and an adjustment "
+               "makes a P larger: the author is asked whether it is the adjusted P.",
+               described=described, said=said)  # fmt: skip
 
 
 __all__ = ["ADJUSTMENT", "ASK_P_HINT", "METHOD_WORDS", "NAMES", "NEGATION", "NOT_WEIGHTED",
-           "REFEREE_P", "WEIGHTED", "Said", "adjustment", "asked_p", "larger", "negated", "quoted",
-           "weighting"]  # fmt: skip
+           "WEIGHTED", "Said", "adjustment", "asked_p", "larger", "negated", "quoted",
+           "referee_p", "weighting"]  # fmt: skip

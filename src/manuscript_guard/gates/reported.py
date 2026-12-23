@@ -69,6 +69,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.keys import ABSTRACT, MAIN, digest
+from manuscript_guard.said import say
 from manuscript_guard.text.boxes import box_of, environment_spans
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.section_names import (
@@ -125,8 +126,8 @@ _OPENING = re.compile(r"(?:introduction|background)\W*$", re.IGNORECASE)
 
 
 #: Where a key was looked for, as the warning says it, with a Results section and without.
-_NOWHERE = "reported nowhere in the Methods, the Results, a table or a figure"
-_NOWHERE_WITHOUT_RESULTS = (
+_NOWHERE = say("reported nowhere in the Methods, the Results, a table or a figure")
+_NOWHERE_WITHOUT_RESULTS = say(
     "bound in no section that reports, nor shown in a table or a figure: with no Results "
     "section, every section reports but the abstract, a box, the Introduction, the "
     "Discussion, a conclusion and the back matter"
@@ -506,8 +507,12 @@ def check_reported(project: Project, results: Results) -> Report:
                 gate=GATE,
                 code=CODE,
                 severity=WARN,
-                message=f"results.{one.key} is given under {plain(one.heading)!r} and "
-                + (_NOWHERE if walk.has_results else _NOWHERE_WITHOUT_RESULTS),
+                message=say(
+                    "results.{key} is given under {heading} and {nowhere}",
+                    key=one.key,
+                    heading=repr(plain(one.heading)),
+                    nowhere=_NOWHERE if walk.has_results else _NOWHERE_WITHOUT_RESULTS,
+                ),
                 path=path,
                 line=one.line,
                 hint="report the number where the paper reports its results, a table or a "
@@ -547,8 +552,11 @@ def _discussed(project: Project, results: Results, read: Read,
         if same(one.key) in apart or _shows(shown[True], value.display):
             found.append(Finding(
                 gate=GATE, code=DISCUSSION_APART, severity=INFO, path=path, line=one.line,
-                message=f"results.{one.key} is given under {heading!r} and reported only in "
-                "the supplement",
+                message=say(
+                    "results.{key} is given under {heading} and reported only in the supplement",
+                    key=one.key,
+                    heading=repr(heading),
+                ),
                 hint="a reader of the paper meets this result first where the Discussion "
                 "interprets it: report it in the Results as well, or say in the sentence where "
                 "the supplement reports it (\"Table S3\")",
@@ -557,7 +565,12 @@ def _discussed(project: Project, results: Results, read: Read,
             continue
         found.append(Finding(
             gate=GATE, code=DISCUSSION_CODE, severity=WARN, path=path, line=one.line,
-            message=f"results.{one.key} is given under {heading!r} and {_NOWHERE}",
+            message=say(
+                "results.{key} is given under {heading} and {nowhere}",
+                key=one.key,
+                heading=repr(heading),
+                nowhere=_NOWHERE,
+            ),
             hint="the Discussion interprets results and gives none of its own: report this "
             "one where the paper reports its results, a table or a figure included, and let "
             "the Discussion come back to it",
@@ -826,11 +839,23 @@ def _claim_message(root: Path, heading: str, keys: list[str],
     places = [f"{_shown(root, where)}:{one.line}" for where, one in held]
     named = _joined([f"results.{key}" for key in keys])
     if len(held) == 1:
-        return (f"this sentence under {plain(heading)!r} claims more than the Results "
-                f"sentence that binds {named} ({places[0]}): {what}")  # fmt: skip
-    return (f"this sentence under {plain(heading)!r} claims more than each of the "
-            f"{len(held)} Results sentences that bind {named} ({_joined(places)}); against "
-            f"the first, {what}")  # fmt: skip
+        return say(
+            "this sentence under {heading} claims more than the Results sentence that binds "
+            "{keys} ({place}): {what}",
+            heading=repr(plain(heading)),
+            keys=named,
+            place=places[0],
+            what=what,
+        )
+    return say(
+        "this sentence under {heading} claims more than each of the {count} Results sentences "
+        "that bind {keys} ({places}); against the first, {what}",
+        heading=repr(plain(heading)),
+        count=len(held),
+        keys=named,
+        places=_joined(places),
+        what=what,
+    )
 
 
 def _shown(root: Path, path: Path) -> str:
@@ -842,7 +867,9 @@ def _shown(root: Path, path: Path) -> str:
 
 
 def _joined(shown: Sequence[str]) -> str:
-    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    if len(shown) == 1:
+        return shown[0]
+    return say("{listed} and {last}", listed=list(shown[:-1]), last=shown[-1])
 
 
 def _same_quantity(results: Results):

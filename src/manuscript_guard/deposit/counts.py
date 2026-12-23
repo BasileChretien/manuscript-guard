@@ -36,6 +36,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import RESULTS, Value
 from manuscript_guard.findings import FAIL, Finding
 from manuscript_guard.gates.custodian import is_count, minimum_cell_count
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 GATE = "PACKAGE"
@@ -170,6 +171,13 @@ def _whole(number: object) -> int | None:
     return number if isinstance(number, int) and not isinstance(number, bool) else None
 
 
+def _small(count: int | None, minimum: int | None) -> bool:
+    """Whether a count is one the custodian forbids, or any count where no `minimum` is given.
+    Asked before its place is put in words: a large table has thousands of counts, and few of
+    them small."""
+    return count is not None and (minimum is None or 1 <= count < minimum)
+
+
 def _values(document: dict) -> list[tuple[str, int]]:
     """The counts among the values, read from the file as it would be deposited."""
     out = []
@@ -186,7 +194,7 @@ def _values(document: dict) -> list[tuple[str, int]]:
     return out
 
 
-def _cells(document: dict) -> list[tuple[str, int]]:
+def _cells(document: dict, minimum: int | None = None) -> list[tuple[str, int]]:
     out = []
     # A harvested table's columns outside the `counts` its entry names are no counts.
     harvested = (document.get("provenance") or {}).get("harvested")
@@ -203,27 +211,30 @@ def _cells(document: dict) -> list[tuple[str, int]]:
                     continue
                 count = (count_in_cell(str(cell), decimal_point=point, alone=column_at > 1)
                          if isinstance(cell, (str, int)) else None)  # fmt: skip
-                if count is not None:
-                    out.append((f"table {key}, row {row_at}, column {column_at}", count))
+                if _small(count, minimum):
+                    out.append((say("table {table}, row {row}, column {column}", table=key,
+                                    row=row_at, column=column_at), count))  # fmt: skip
     return out
 
 
-def _cards(document: dict) -> list[tuple[str, int]]:
+def _cards(document: dict, minimum: int) -> list[tuple[str, int]]:
     out = []
     for key, card in sorted((document.get("models") or {}).items()):
         if not isinstance(card, dict):
             continue
         for field in _MODEL_COUNTS:
-            if (count := _whole(card.get(field))) is not None:
-                out.append((f"model {key}, {field}", count))
+            if _small(count := _whole(card.get(field)), minimum):
+                out.append((say("model {model}, {field}", model=key, field=field), count))
         for variable, levels in sorted((card.get("events_by_level") or {}).items()):
             for level, number in sorted((levels or {}).items()):
-                if (count := _whole(number)) is not None:
-                    out.append((f"model {key}, events_by_level {variable} {level}", count))
+                if _small(count := _whole(number), minimum):
+                    out.append((say("model {model}, events_by_level {variable} {level}",
+                                    model=key, variable=variable, level=level),
+                                count))  # fmt: skip
     for key, card in sorted((document.get("variables") or {}).items()):
         observed = card.get("observed") if isinstance(card, dict) else None
-        if isinstance(observed, dict) and (count := _whole(observed.get("missing"))) is not None:
-            out.append((f"variable {key}, missing", count))
+        if isinstance(observed, dict) and _small(count := _whole(observed.get("missing")), minimum):
+            out.append((say("variable {variable}, missing", variable=key), count))
     return out
 
 
@@ -249,9 +260,9 @@ def small_in(document: dict, named: str, minimum: int) -> list[Small]:
     """Every count below the minimum in one fragment as the file holds it, named `named`:
     its values, its table cells, and its model and variable cards. `vault release` reads a
     run's fragments with it before they leave the vault."""
+    values = [(key, count) for key, count in _values(document) if _small(count, minimum)]
     return [Small(named, where, count)
-            for where, count in _values(document) + _cells(document) + _cards(document)
-            if 1 <= count < minimum]  # fmt: skip
+            for where, count in values + _cells(document, minimum) + _cards(document, minimum)]
 
 
 def small_count_signable(
@@ -267,8 +278,14 @@ def small_count_signable(
         Finding(
             gate=GATE,
             code="package-small-count",
-            message=f"{small.fragment}: {small.where} is {small.count}, below the data "
-            f"custodian's minimum of {minimum}, and the package deposits the fragment whole",
+            message=say(
+                "{file}: {where} is {count}, below the data custodian's minimum of {minimum}, "
+                "and the package deposits the fragment whole",
+                file=small.fragment,
+                where=small.where,
+                count=small.count,
+                minimum=minimum,
+            ),
             severity=FAIL,
             path=project.root / small.fragment,
             hint="hold it back in the analysis, as fewer than the minimum or merged with "

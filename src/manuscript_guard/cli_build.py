@@ -26,6 +26,7 @@ from manuscript_guard import running
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import substitute
 from manuscript_guard.text.reader import LATEX, manuscript_format
 
@@ -1121,8 +1122,10 @@ def _coauthor_verification(project) -> _Coauthors:
     flags = tuple(
         Finding(
             gate="BUILD", code="coauthor-flag-open", severity=WARN,
-            message=f"{flag.by} answered {flag.status!r} on {flag.title or flag.id}, and has "
-            f"given no later answer on it, nor has it changed since: {flag.note or 'no note'}",
+            message=say(
+                "{person} answered {status} on {item}, and has given no later answer on it, nor "
+                "has it changed since: {note}", person=flag.by, status=repr(flag.status),
+                item=flag.title or flag.id, note=flag.note or say("no note")),
             path=decisions_path(project.root),
             hint="any later answer of theirs on it, or an edit to the item, closes it: change "
             "what they asked for, or ask them again (`checker build`); `checker recap` lists "

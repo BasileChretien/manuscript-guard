@@ -35,6 +35,7 @@ from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.findings import INFO, WARN, Finding
+from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 SCHEMA = "manuscript-guard/communication-lookup/1"
@@ -109,26 +110,30 @@ def findings(project) -> list[Finding]:
     asked = "`manuscript-guard lookup --paper` asks Crossref and keeps the answer"
     if record is None or str(record["doi"]).lower() != doi.lower():
         return [Finding(GATE, "comm-doi-not-looked-up",
-                        f"paper.yaml's DOI, {doi}, has not been asked of Crossref",
+                        say("paper.yaml's DOI, {doi}, has not been asked of Crossref", doi=doi),
                         INFO, path, hint=asked)]  # fmt: skip
     answer = record["crossref"]
     if answer["status"] == "unresolvable":
         return [Finding(GATE, "comm-doi-not-looked-up",
-                        f"Crossref's answer for {doi} did not come on {record['looked_up_on']}: "
-                        f"{answer['why']}", INFO, path, hint=asked)]  # fmt: skip
+                        say("Crossref's answer for {doi} did not come on {day}: {why}", doi=doi,
+                            day=str(record["looked_up_on"]), why=answer["why"]),
+                        INFO, path, hint=asked)]  # fmt: skip
     if answer["status"] == "absent":
-        later = ("" if publication(project).get("status") in OUT else "; a publisher often "
-                 "registers the DOI when the paper is published, so ask again then")
+        out = publication(project).get("status") in OUT
         return [Finding(GATE, "comm-doi-unknown",
-                        f"Crossref did not know {doi} on {record['looked_up_on']}: a link to "
-                        "it may lead nowhere", WARN, path,
+                        say("Crossref did not know {doi} on {day}: a link to it may lead nowhere",
+                            doi=doi, day=str(record["looked_up_on"])), WARN, path,
                         hint="check the DOI in paper.yaml against the publisher's page, and "
-                        f"ask again with `manuscript-guard lookup --paper`{later}")]  # fmt: skip
+                        "ask again with `manuscript-guard lookup --paper`" if out else
+                        "check the DOI in paper.yaml against the publisher's page, and ask again "
+                        "with `manuscript-guard lookup --paper`; a publisher often registers the "
+                        "DOI when the paper is published, so ask again then")]  # fmt: skip
     title = printed_setting(project, "title")
     if isinstance(title, str) and title.strip() and not same_title(title, answer):
         return [Finding(GATE, "comm-doi-title-differs",
-                        f"Crossref's title for {doi} is '{answer.get('title', '')}', and "
-                        "paper.yaml's title is not that one: the DOI may be another paper's",
+                        say("Crossref's title for {doi} is '{title}', and paper.yaml's title is "
+                            "not that one: the DOI may be another paper's", doi=doi,
+                            title=str(answer.get("title", ""))),
                         WARN, path, context=title[:160],
                         hint="check the DOI against the publisher's page; where the title "
                         "changed at the journal, write its title in paper.yaml")]  # fmt: skip

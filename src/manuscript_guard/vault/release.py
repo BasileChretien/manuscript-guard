@@ -393,8 +393,12 @@ def small_signable(project, box: Outbox, small: list):
     minimum = minimum_cell_count(project)
     findings = tuple(
         Finding(gate=GATE, code="vault-small-count", severity=FAIL,
-                message=f"{fragment} holds a count below the data custodian's minimum of "
-                f"{minimum}, and the release puts the file in the project whole",
+                message=say(
+                    "{file} holds a count below the data custodian's minimum of {minimum}, and "
+                    "the release puts the file in the project whole",
+                    file=fragment,
+                    minimum=minimum,
+                ),
                 path=Path(project.root) / "paper.yaml",
                 hint="hold it back in the analysis, as fewer than the minimum or merged with "
                 "another category, and run it again")  # fmt: skip

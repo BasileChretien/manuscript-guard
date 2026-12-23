@@ -38,6 +38,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.reported import _P, _SIGNS, MARGIN, REACH, SIDED, p_range
 
 #: Past this share of the half-width, the two arms of a ratio's interval, on the log scale,
@@ -250,7 +251,7 @@ def outside_interval(interval: ReportedInterval) -> bool:
 
 
 def described_outside(interval: ReportedInterval) -> str:
-    return f"{interval.written}: the estimate is outside its own interval"
+    return say("{interval}: the estimate is outside its own interval", interval=interval.written)
 
 
 def asymmetry(interval: ReportedInterval) -> float | None:
@@ -306,17 +307,23 @@ def p_against(interval: ReportedInterval) -> AgainstP | None:
 
 
 def described_asymmetry(interval: ReportedInterval, share: float) -> str:
-    return (
-        f"{interval.written}: on the log scale the interval's two arms differ by at least "
-        f"{share:.0%} of its half-width, where a ratio's interval has them equal"
+    return say(
+        "{interval}: on the log scale the interval's two arms differ by at least {share} of its "
+        "half-width, where a ratio's interval has them equal",
+        interval=interval.written,
+        share=format(share, ".0%"),
     )
 
 
 def described_against(interval: ReportedInterval, verdict: AgainstP) -> str:
     sign, printed = interval.p or ("=", "")
-    side = "above" if verdict.excludes else "below"
-    holds = "excludes" if verdict.excludes else "includes"
-    return (
-        f"{interval.written} {holds} {verdict.null}, and P {sign} {printed} is {side} "
-        f"{verdict.alpha:g}"
+    return say(
+        "{interval} excludes {null}, and P {sign} {p} is above {alpha}"
+        if verdict.excludes
+        else "{interval} includes {null}, and P {sign} {p} is below {alpha}",
+        interval=interval.written,
+        null=verdict.null,
+        sign=sign,
+        p=printed,
+        alpha=format(verdict.alpha, "g"),
     )

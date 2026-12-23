@@ -148,7 +148,7 @@ def _statement_hint(project: Project, key: str) -> str:
     """Why the statement a binding names prints nothing."""
     if key != statement.KEY:
         return say("the one statement a binding prints is {{{{{ref}}}}}", ref=statement.REF)
-    return statement.ai_use_statement(project).why
+    return statement.ai_use_statement(project).hint
 
 
 def unresolved(

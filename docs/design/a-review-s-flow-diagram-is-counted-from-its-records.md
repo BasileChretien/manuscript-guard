@@ -83,7 +83,7 @@ record. They have nine columns: `number` (the source's own for the record), `doi
 `title`, `authors`, `year`, `journal`, `volume` and `first_page`. The record seals what the
 columns say, row by row, and not the bytes of the file, so new line endings are no edit.
 `records.csv` is made from these rows, with the runs that brought each record and its fields as
-the first of them gave them. So no later release has to read an old export again.
+the first of them gave them. So to count, no later release has to read an old export again.
 
 Searches, readers, reasons, rules and the items to extract have ids of lowercase letters,
 digits and underscores, because they become parts of a result's key. A citation key may hold
@@ -147,9 +147,13 @@ schema takes.
 takes one where it takes a query written out, and both are valid. A topic may also say
 `searches: [pubmed]`, for a search meant to find it without naming it, as a search for every
 cause of an injury does. Where the paper keeps `searches.yaml`, a topic that is not left out,
-that no strategy names and that names no search is `topic-not-searched`, at the stages that
-finding has now. An id that `searches.yaml` does not have puts the list out of shape. The
-records of `references` stay as they are: they answer one claim, and keep ten works.
+that no strategy or query of its own names and that names no search is `topic-not-searched`: in
+a review at the stages that finding has now, in any other paper a warning and never a failure,
+since such a paper may cover a topic from what its authors know. An id under `nothing_found`
+counts once that search has a run on file, and where its strategy names the topic or the topic's
+`searches` has it. An id that `searches.yaml` does not have is a fault of the list (G0), which
+hides none of the list's other findings. The records of `references` stay as they are: they
+answer one claim, and keep ten works.
 
 ## Duplicates are linked, and nothing is deleted
 
@@ -183,10 +187,10 @@ A link can be made or undone after its records were read:
   records. A record split off keeps its own, and waits to be read only where it has too few.
 - One reader's two readings of a group count once. A model that read both records of a pair is
   still one reader, and the group waits for a person.
-- A group whose records were decided differently is a disagreement, settled as any other is,
-  also where one reader decided both.
-- Two groups may each have a row in `reports.csv` when they are linked. A person says which row
-  stands, and until then the report is unsettled at its full text.
+- A group whose records were decided differently, or excluded for different reasons, is a
+  disagreement, settled as any other is, also where one reader decided both.
+- Two groups may each have a row in `reports.csv` when they are linked. A person says in
+  `settled.csv` which row stands, and until then the report is unsettled at its full text.
 - What a person settled names the records it was settled for. It covers their readings while
   they are in one group, until a later line names the same records or more. If the link is
   undone, it no longer holds.
@@ -298,7 +302,7 @@ stays out or goes back. A rule removes only what no reader had decided on, and a
 where it removed every record in it. Reading the sample is not a reading of the title stage. A
 clone without the abstracts counts from that list. With them, `check` matches the rule again and
 compares the two lists of matches, which nothing read or sent back since can change. The sample
-is drawn from the digests of the rule and of its list, so that `check` can draw the same one.
+is drawn among the records removed, by the digests of the rule and its list: `check` can redraw it.
 
 **Rejected: signed with no sample**, since nothing would measure how often a rule is wrong.
 **Rejected: rules that only sort the records**, which lose nothing and leave a person to read
@@ -472,7 +476,7 @@ failure at submission. What is false fails from drafting.
 | rows that join two records signed apart | `selection-links-contradict` | from drafting |
 | the counts are not what the records give | `selection-counts-stale` | from analysis, as G1's do |
 | an export holds more records or fewer than the source said, and nobody says why | `search-count-mismatch` | at submission |
-| a topic no strategy names, which names no search | `topic-not-searched` | at submission |
+| a topic no strategy names, which names no search | `topic-not-searched` | at submission in a review, elsewhere never |
 | records with fewer readings than declared | `selection-unread` | at submission |
 | a disagreement nobody settled | `selection-unsettled` | at submission |
 | a report excluded with no reason | `selection-reason-missing` | at submission |

@@ -11163,15 +11163,22 @@ Open, recorded as each change landed:
     stop, "Ada Example. Claude", or a dash with a space on one side, "Ada Example -Claude". A
     possessive without its s, "James' Claude", is a name. Pinned by
     `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
+  - A person's name with the maker's own address passes, refused before 2026-12-24: "Claude
+    Martin <noreply@claude.ai>". The address has no word that the name has not. Pinned by
+    `tests/test_signatures.py::test_a_person_with_the_maker_s_address_passes`.
+  - Fable passes, as it did before, wherever more is said than its version: "Ada Example with
+    Fable", "Ada Example Fable 5.2", "Ada Example, Fable", "Fable on behalf of Ada Example",
+    "Fable Reviewer", "Fable Max", "the Fable", "Fable IA". Pinned by
+    `tests/test_signatures.py::test_fable_in_a_longer_signature_passes`.
   - A person is still refused where their name is written as a model's is: a surname that is a
     product's word, "Claude Small"; a name without its capitals; initials without their
     points, "Caplan AI", which "Perplexity AI" is written as; a family name of two words
     before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; a
-    name over two lines or two cells; and a chair of artificial intelligence. Four of these
-    are new for a person called Fable, whom nothing refused before 2026-12-24: "Fable Small",
-    "García Márquez, Fable", "Fable IA", and Jane and Fable in two cells. Written in full with
-    its capitals, or with initials and their points, "C. Small", it passes. Pinned
-    by `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
+    name over two lines or two cells; a given name that is a maker's too, "Meta Sonnet"; and a
+    chair of artificial intelligence. A person who signs Fable and nothing more is refused, and
+    was not before 2026-12-24. Written in full with its capitals, or with initials and their
+    points, "C. Small", it passes. Pinned by
+    `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
   - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by
     `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.

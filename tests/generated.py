@@ -7163,17 +7163,18 @@ SIGNED_BY_A_PERSON = {
     "a given name that is a product's word": ("{sold_as} {borne}", "{sold_as} {borne} {family}"),
     "a name that is an acronym in capitals": ("Ia {borne}", "{borne} Ki"),
     "their address after it": ("{borne} {family}",),
-    "Fable and a lone capital": ("{letter} Fable", "Fable {letter}"),
-    "Fable, and more than a name": ("signed by {given} Fable", "{given} Fable 2026-12-24",
-                                    "{given} Fable for the {family} group"),
-    "Fable without its capitals": ("{given} fable",),
+    "a name with Fable": ("{given} Fable", "{given} fable", "{letter} Fable", "Fable, {given}",
+                          "Fable, A. I.", "{given} ({letter}.) Fable"),
+    "Fable, and more than a name": ("signed by {given} Fable", "{given} Fable {digit}/12/2026",
+                                    "{given} {family} with Fable", "Fable {product}",
+                                    "{given} {family} <{letter}@fable.studio>"),
 }  # fmt: skip
 #: How a model signs, or a person who names the one they used: alone, with a number, with its
 #: product's or its maker's word, and beside the person.
 SIGNED_BY_A_MODEL = {
     "alone": ("{borne}", "{nobody}"),
-    "without its capitals": ("{known} {family}",),
-    "a number": ("{borne} {digit}", "{known} {family} {digit}.{digit}"),
+    "without its capitals": ("{borne} {family}",),
+    "a number": ("{borne} {digit}", "{borne} {family} {digit}.{digit}"),
     "a product's word": ("{borne} {product}",),
     "joined to a product's word": ("{sold}-{product}",),
     "its maker": ("{borne} (Anthropic)", "{borne}, Anthropic", "OpenAI {borne}"),
@@ -7192,13 +7193,19 @@ SIGNED_BY_A_MODEL = {
     "a degree joined to a person": ("{given} {family} + LLM", "{given} {family} and LLM"),
     "an assistant a person used": ("{given} {family}, with an assistant",
                                    "{given} {family}, coding assistant"),
-    "the acronym of another language": ("{borne} {acronym}", "{known} I.A.",
+    "the acronym of another language": ("{borne} {acronym}", "{borne} I.A.",
                                         "{given} {family}, assistant {acronym}"),
     "on a line or in a cell of its own": ("{given} {family}\n{borne}", "{borne}\n{given} {family}",
                                           "{given} {family}\t{borne}"),
     "with an address": ("{borne} <noreply@anthropic.com>", "claude@anthropic.com",
                         "{given} {family} <claude@example.org>"),
-    "Fable's version after a person": ("{given} {family} Fable {digit}.{digit}",),
+    "on the other side of an address": ("{given} {family} <{letter}@example.org> {borne}",
+                                        "{borne} <{letter}@example.org> {given} {family}",
+                                        "{family} <{letter}@example.org>, {borne}"),
+    "Fable alone or with its version": ("Fable", "Fable {digit}.{digit}", "fable-{digit}-{digit}",
+                                        "{given} {family}, Fable {digit}.{digit}",
+                                        "Fable {digit} ({given} {family})"),
+    "Fable beside another model's word": ("{borne} Fable", "Fable {borne}", "{sold}-Fable"),
 }  # fmt: skip
 _SIGNATURE_WORDS = {
     "given": ("Ilse", "Tomas", "Noor", "Yusuf", "Marta", "Edda"),
@@ -7207,17 +7214,15 @@ _SIGNATURE_WORDS = {
     "accented": ("L\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}v",
                  "Nu\N{LATIN SMALL LETTER N WITH TILDE}ez",
                  "\N{LATIN CAPITAL LETTER E WITH ACUTE}lan"),
-    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Fable", "Bot"),
-    # Without Fable, which is a person's beside any name (round 1 of #1247).
-    "known": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Bot"),
+    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Bot"),
     # "Bot" joined by a hyphen is part of a name, and never was a program's word.
-    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Fable"),
+    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet"),
     "nobody": ("ChatGPT", "Copilot", "Codex", "Opus", "Haiku", "Mythos", "Grok", "DeepSeek",
                "Qwen"),
-    "product": ("Fable", "Code", "Large", "Pro", "Flash", "Agent", "Reviewer", "Desktop"),
+    "product": ("Code", "Large", "Pro", "Flash", "Agent", "Reviewer", "Desktop"),
     "digit": tuple("123456789"),
     "letter": tuple("JKRTW"),
-    "sold_as": ("Max", "Scout", "Saba", "Nemo", "Hermes"),
+    "sold_as": ("Max", "Saba"),
     "acronym": ("IA", "KI"),
 }  # fmt: skip
 
@@ -7236,7 +7241,7 @@ def signatures(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
                              for part in sorted(used)})  # fmt: skip
         if kind == "in capitals":
             name = name.upper()
-        elif kind in ("without its capitals", "Fable without its capitals"):
+        elif kind == "without its capitals":
             name = name.lower()
         elif kind == "their address after it":
             name = f"{name} <{name.lower().replace(' ', '.').replace(chr(39), '')}@example.org>"

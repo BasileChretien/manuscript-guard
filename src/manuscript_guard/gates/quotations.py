@@ -31,6 +31,7 @@ from manuscript_guard.literature.sources import (
     read_source,
     stored_files,
 )
+from manuscript_guard.said import say
 from manuscript_guard.text.citekeys import BRACED, unbraced
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.reader import LATEX, manuscript_format
@@ -198,8 +199,11 @@ def check_prose_quotations(project: Project) -> Report:
                 gate=GATE,
                 code="quotation-not-in-source",
                 severity=WARN,
-                message=f"the quotation {_shown(quotation.quote)} is not in the stored "
-                f"source of {', '.join(cited_as(key, latex=latex) for key in looked_in)}",
+                message=say(
+                    "the quotation {quotation} is not in the stored source of {works}",
+                    quotation=_shown(quotation.quote),
+                    works=[cited_as(key, latex=latex) for key in looked_in],
+                ),
                 path=path,
                 line=quotation.line,
                 hint="copy the words from the source rather than from memory, or cite the "
@@ -297,9 +301,12 @@ def _not_here(path: Path, quotation: Quotation, keys: list[str], latex: bool) ->
         gate=GATE,
         code="quotation-not-here",
         severity=INFO,
-        message=f"the quotation {_shown(quotation.quote)} was not checked here: a copy of "
-        f"{', '.join(cited_as(key, latex=latex) for key in keys)} is recorded in "
-        "literature/sources.yaml, kept out of git, and is not on this computer",
+        message=say(
+            "the quotation {quotation} was not checked here: a copy of {works} is recorded in "
+            "literature/sources.yaml, kept out of git, and is not on this computer",
+            quotation=_shown(quotation.quote),
+            works=[cited_as(key, latex=latex) for key in keys],
+        ),
         path=path,
         line=quotation.line,
         hint="on the computer that holds the copies, `check` holds the quotation to it",
@@ -308,14 +315,19 @@ def _not_here(path: Path, quotation: Quotation, keys: list[str], latex: bool) ->
 
 def _unchecked(path: Path, quotation: Quotation, latex: bool = False,
                abstract_only: bool = False) -> Finding:  # fmt: skip
-    works = ", ".join(cited_as(key, latex=latex) for key in quotation.keys)
     return Finding(
         gate=GATE,
         code="quotation-unchecked",
         severity=INFO,
-        message=f"the quotation {_shown(quotation.quote)} could not be checked: "
-        + (f"only its abstract is stored of {works}, and it does not hold the quotation"
-           if abstract_only else f"no stored source of {works} can be read"),
+        message=say(
+            "the quotation {quotation} could not be checked: only its abstract is stored of "
+            "{works}, and it does not hold the quotation"
+            if abstract_only
+            else "the quotation {quotation} could not be checked: no stored source of {works} can "
+            "be read",
+            quotation=_shown(quotation.quote),
+            works=[cited_as(key, latex=latex) for key in quotation.keys],
+        ),
         path=path,
         line=quotation.line,
         hint="store the source under literature/sources/, named by its citation key",

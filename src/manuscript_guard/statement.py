@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from manuscript_guard import __version__
+from manuscript_guard.said import say
 
 if TYPE_CHECKING:
     from manuscript_guard.contracts.project import Project
@@ -53,6 +54,11 @@ class Statement:
 
     sentences: tuple[str, ...] = ()
     why: str = ""
+
+    @property
+    def hint(self) -> str:
+        """Why there is none, as the hint of a binding that prints nothing says it."""
+        return self.why
 
     @property
     def plain(self) -> str:
@@ -122,7 +128,7 @@ def ai_use_statement(project: Project) -> Statement:
 
     block = declaration(project)
     if block is None or not isinstance(block.get("uses"), list):
-        return Statement(why=(
+        return Statement(why=say(
             "authors.yaml declares nothing under `ai_use`: write there what an AI tool did that "
             "no record shows, or `uses: []` with your name and the date where the records are "
             "the whole of it; nothing is stated for the authors"
@@ -131,7 +137,7 @@ def ai_use_statement(project: Project) -> Statement:
     if len(sentences) != len(block["uses"]) or None in sentences:
         # Left out, it would be a tool the paper does not say; and with no other, the statement
         # would say that none was used (round 1 of #893).
-        return Statement(why=(
+        return Statement(why=say(
             "a use authors.yaml declares under `ai_use` names no tool, or says in `what` nothing "
             "of what it did: say both, and the statement is made"
         ))  # fmt: skip

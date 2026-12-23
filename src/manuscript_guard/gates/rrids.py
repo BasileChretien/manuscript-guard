@@ -36,16 +36,10 @@ from manuscript_guard.rrids import (
     record_path,
     typed,
 )
+from manuscript_guard.said import say
 
 GATE = "G7"
-_AGAIN = "`manuscript-guard lookup --resources --again` asks the resolver again"
-
-
-def _more(places: list[Typed]) -> str:
-    """What a message says of the other places an RRID is typed: the finding stands at the
-    first."""
-    more = len(places) - 1
-    return f" (typed at {more} other place{'' if more == 1 else 's'} too)" if more else ""
+_AGAIN = say("`manuscript-guard lookup --resources --again` asks the resolver again")
 
 
 def _finding(code: str, message: str, places: list[Typed], hint: str) -> Finding:
@@ -56,10 +50,22 @@ def _finding(code: str, message: str, places: list[Typed], hint: str) -> Finding
 def _record(project: Project, rrid: str, places: list[Typed]) -> tuple[dict | None, Report]:
     """The RRID's record, or what stops it being read."""
     path = record_path(project, rrid)
+    # The finding stands at the first place an RRID is typed, and says how many others are.
+    more = len(places) - 1
     if not path.is_file():
         return None, Report((_finding(
             "rrid-not-looked-up",
-            f"{rrid} has no record of what the RRID resolver says of it{_more(places)}",
+            say(
+                "{rrid} has no record of what the RRID resolver says of it"
+                if not more
+                else "{rrid} has no record of what the RRID resolver says of it (typed at 1 "
+                "other place too)"
+                if more == 1
+                else "{rrid} has no record of what the RRID resolver says of it (typed at "
+                "{more} other places too)",
+                rrid=rrid,
+                more=more,
+            ),
             places,
             "run `manuscript-guard lookup --resources`; an RRID whose answer did not come is "
             "not recorded, and is asked again",
@@ -75,7 +81,12 @@ def _record(project: Project, rrid: str, places: list[Typed]) -> tuple[dict | No
     if document["rrid"] != rrid:
         return None, Report((_finding(
             "rrid-record-misfiled",
-            f"{path.name} holds the record of {document['rrid']}, not of {rrid}",
+            say(
+                "{file} holds the record of {other}, not of {rrid}",
+                file=path.name,
+                other=document["rrid"],
+                rrid=rrid,
+            ),
             places, "two RRIDs that differ only in case, or in a `:` against a `-`, share "
             "a file name; write one of them as the resolver does, delete the file and run "
             "`manuscript-guard lookup --resources`",
@@ -83,31 +94,52 @@ def _record(project: Project, rrid: str, places: list[Typed]) -> tuple[dict | No
     if not digest_holds(document):
         return None, Report((_finding(
             "rrid-record-edited",
-            f"the record of {rrid} no longer says what the resolver said",
-            places, "what the resolver said is not the author's to edit; " + _AGAIN,
+            say("the record of {rrid} no longer says what the resolver said", rrid=rrid),
+            places,
+            say("what the resolver said is not the author's to edit; {again}", again=_AGAIN),
         ),))  # fmt: skip
     return document, Report()
 
 
 def _judged(rrid: str, record: dict[str, Any], places: list[Typed]) -> list[Finding]:
     found = []
+    more = len(places) - 1
     if record["status"] == ABSENT:
         found.append(_finding(
             "rrid-unresolved",
-            f"the RRID resolver does not know {rrid}, asked on {record['asked_on']}"
-            f"{_more(places)}",
+            say(
+                "the RRID resolver does not know {rrid}, asked on {day}"
+                if not more
+                else "the RRID resolver does not know {rrid}, asked on {day} (typed at 1 other "
+                "place too)"
+                if more == 1
+                else "the RRID resolver does not know {rrid}, asked on {day} (typed at {more} "
+                "other places too)",
+                rrid=rrid,
+                day=record["asked_on"],
+                more=more,
+            ),
             places,
-            "check the RRID against the resource's page at scicrunch.org/resolver or "
-            "rrid.site: a typing error, or an RRID never issued, points the reader at nothing; "
-            + _AGAIN,
+            say(
+                "check the RRID against the resource's page at scicrunch.org/resolver or "
+                "rrid.site: a typing error, or an RRID never issued, points the reader at "
+                "nothing; {again}",
+                again=_AGAIN,
+            ),
         ))  # fmt: skip
     line = record.get("cellosaurus") or {}
     for problem in line.get("problems", []):
         name = line.get("name") or line.get("accession") or rrid
         found.append(_finding(
             "cell-line-problematic",
-            f"Cellosaurus marks {name} ({rrid}) problematic: \"{problem}\" (Cellosaurus, "
-            f"CC BY 4.0, asked on {record['asked_on']})",
+            say(
+                'Cellosaurus marks {name} ({rrid}) problematic: "{problem}" (Cellosaurus, '
+                "CC BY 4.0, asked on {day})",
+                name=name,
+                rrid=rrid,
+                problem=problem,
+                day=record["asked_on"],
+            ),
             places,
             "say in the Methods how the line was authenticated, for instance by STR "
             "profiling, and whether the problem Cellosaurus records bears on the results; or "

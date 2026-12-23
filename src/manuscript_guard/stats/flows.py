@@ -51,6 +51,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field, replace
 
 from manuscript_guard.emit import flow_problem
+from manuscript_guard.said import say
 
 #: A count as a flow prints it: `n = 412`, `(n = 412)`, `N = 1,204`, and `n = 12 345` with
 #: its thousands parted by a space, a no-break space or a narrow one, as the Lancet prints
@@ -372,10 +373,11 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
     odd = next((item for item in every if len(counted[id(item)]) != 1), None)
     if odd is not None:
         many = len(counted[id(odd)])
-        what = "no count" if not many else f"{many} counts"
         return FlowRead(first.line, context, False, notes=(
-            f"a nested list of counts, and its item at line {odd.line} gives {what} where "
-            "each gives one (n = N): not read as a flow",))  # fmt: skip
+            say("a nested list of counts, and its item at line {line} gives {count} counts where "
+                "each gives one (n = N): not read as a flow" if many else
+                "a nested list of counts, and its item at line {line} gives no count where each "
+                "gives one (n = N): not read as a flow", line=odd.line, count=many),))  # fmt: skip
 
     def n(item: Item) -> int:
         return counted[id(item)][0]
@@ -385,16 +387,20 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
     notes: list[str] = []
     broken_down = breakdowns(items, n)
     for at in sorted(broken_down):
-        notes.append(f"the items under stage {at + 1} ({stages[at]}) add up to it: read as a "
-                     "breakdown of it, not as its exclusions")  # fmt: skip
+        notes.append(say("the items under stage {stage} ({count}) add up to it: read as a "
+                         "breakdown of it, not as its exclusions", stage=at + 1,
+                         count=stages[at]))  # fmt: skip
         if any(child.children for child in items[at].children):
-            notes.append(f"the items under a part of stage {at + 1}'s breakdown are not read")
+            notes.append(say("the items under a part of stage {stage}'s breakdown are not read",
+                             stage=at + 1))  # fmt: skip
     sourced = sources(items, n)
     for at in sorted(sourced):
-        notes.append(f"the first {sourced[at]} items under stage {at + 1} ({stages[at]}) add up "
-                     "to it: read as its sources, and the items after them as its exclusions")
+        notes.append(say("the first {items} items under stage {stage} ({count}) add up to it: "
+                         "read as its sources, and the items after them as its exclusions",
+                         items=sourced[at], stage=at + 1, count=stages[at]))  # fmt: skip
         if any(child.children for child in items[at].children[: sourced[at]]):
-            notes.append(f"the items under a source of stage {at + 1} are not read")
+            notes.append(say("the items under a source of stage {stage} are not read",
+                             stage=at + 1))  # fmt: skip
     excluded = [() if at in broken_down else stage.children[sourced.get(at, 0) :]
                 for at, stage in enumerate(items[:-1])]  # fmt: skip
     exclusions = [[n(child) for child in step] for step in excluded]
@@ -405,14 +411,17 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
         if not reasons:
             held[step - 1] = unlisted(here, there)
             if held[step - 1]:
-                notes.append(f"stage {step + 1} ({there}) is {here - there} fewer than stage "
-                             f"{step} ({here}), and no exclusion is listed")  # fmt: skip
+                notes.append(say("stage {after} ({there}) is {fewer} fewer than stage {stage} "
+                                 "({here}), and no exclusion is listed", after=step + 1,
+                                 there=there, fewer=here - there, stage=step,
+                                 here=here))  # fmt: skip
             continue
         if there <= here < there + sum(reasons):
             overlapping.append(step)
-            notes.append(f"the exclusions after stage {step} add up to {sum(reasons)}, more "
-                         f"than the {here - there} it removes: read as overlapping, a record "
-                         "excluded for more than one reason")  # fmt: skip
+            notes.append(say("the exclusions after stage {stage} add up to {total}, more than "
+                             "the {removed} it removes: read as overlapping, a record excluded "
+                             "for more than one reason", stage=step, total=sum(reasons),
+                             removed=here - there))  # fmt: skip
     problems = []
     problem = flow_problem(stages, held, arms, overlapping or False)
     if problem is not None:
@@ -421,7 +430,8 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
         for exclusion in step:
             problems += _subtotal(exclusion, n, notes)
     if any(arm.children for arm in items[-1].children):
-        notes.append("the items under an arm are not read: a step for each arm is not read")
+        notes.append(say("the items under an arm are not read: a step for each arm is not "
+                         "read"))  # fmt: skip
     return FlowRead(first.line, context, True, tuple(stages),
                     tuple(tuple(step) for step in exclusions), tuple(arms), tuple(problems),
                     tuple(notes))  # fmt: skip
@@ -469,18 +479,21 @@ def _subtotal(exclusion: Item, n, notes: list[str]) -> list[str]:
         return []
     removed = n(exclusion)
     if any(reason.children for reason in exclusion.children):
-        notes.append(f"the items under a reason of {label(exclusion)!r} are not read")
+        notes.append(say("the items under a reason of {exclusion} are not read",
+                         exclusion=repr(label(exclusion))))  # fmt: skip
     overlapping = sum(reasons) > removed
     if flow_problem([removed, 0], [reasons], [], overlapping) is None:
         if overlapping:
-            notes.append(f"the reasons under {label(exclusion)!r} (n = {removed}) add up to "
-                         f"{sum(reasons)}: read as overlapping")  # fmt: skip
+            notes.append(say("the reasons under {exclusion} (n = {n}) add up to {total}: read as "
+                             "overlapping", exclusion=repr(label(exclusion)), n=removed,
+                             total=sum(reasons)))  # fmt: skip
         return []
     if overlapping:
-        return [f"the reasons under {label(exclusion)!r} (n = {removed}) cannot account for "
-                f"it, even overlapping: one of them is {max(reasons)}"]  # fmt: skip
-    return [f"the reasons under {label(exclusion)!r} (n = {removed}) add up to "
-            f"{sum(reasons)}"]  # fmt: skip
+        return [say("the reasons under {exclusion} (n = {n}) cannot account for it, even "
+                    "overlapping: one of them is {largest}", exclusion=repr(label(exclusion)),
+                    n=removed, largest=max(reasons))]  # fmt: skip
+    return [say("the reasons under {exclusion} (n = {n}) add up to {total}",
+                exclusion=repr(label(exclusion)), n=removed, total=sum(reasons))]  # fmt: skip
 
 
 def flows_in(lists: list) -> list[FlowRead]:

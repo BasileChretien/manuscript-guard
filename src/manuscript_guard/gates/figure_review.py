@@ -27,6 +27,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import in_turn, say
 
 GATE = "G10"
 REVIEW_SUFFIX = ".review.yaml"
@@ -123,10 +124,13 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-unreviewed",
-                    message=f"nobody has read {name}",
+                    message=say("nobody has read {name}", name=name),
                     path=figure,
-                    hint=f"review the rendered figure and record it in {path.name}; "
-                    f"the figure-review skill does this",
+                    hint=say(
+                        "review the rendered figure and record it in {file}; "
+                        "the figure-review skill does this",
+                        file=path.name,
+                    ),
                 )
             )
             continue
@@ -144,7 +148,7 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-review-stale",
-                    message=f"{name} has changed since it was reviewed",
+                    message=say("{name} has changed since it was reviewed", name=name),
                     path=path,
                     context=f"reviewed {document['reviewed_on']} by {document['reviewed_by']}",
                     hint="read the current figure and record a fresh review",
@@ -160,10 +164,15 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-review-incomplete",
-                    message=f"{name}: {len(missing)} required check(s) not performed",
+                    message=say(
+                        "{name}: {count} required check(s) not performed",
+                        name=name,
+                        count=len(missing),
+                    ),
                     path=path,
                     context=", ".join(missing),
-                    hint="; ".join(f"{m}: {REQUIRED_CHECKS[m]}" for m in missing[:3]),
+                    hint=in_turn([say("{check}: {does}", check=m, does=REQUIRED_CHECKS[m])
+                                  for m in missing[:3]]),  # fmt: skip
                 )
             )
             continue
@@ -175,7 +184,7 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-review-check-failed",
-                    message=f"{name}: {check_id} did not pass",
+                    message=say("{name}: {check_id} did not pass", name=name, check_id=check_id),
                     path=path,
                     context=check.get("note", ""),
                 )
@@ -194,7 +203,7 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
                 Finding(
                     gate=GATE,
                     code="figure-review-concerns",
-                    message=f"the review of {name} raised concerns",
+                    message=say("the review of {name} raised concerns", name=name),
                     path=path,
                     hint="fix the figure and re-review, or record why the concern is acceptable",
                 )
@@ -245,8 +254,11 @@ def _answers(figure: Path, findings: list[dict]) -> tuple[dict[str, dict], Repor
                 gate=GATE,
                 code="figure-review-reply-unmatched",
                 severity=WARN,
-                message=f"{path.name} answers a finding the review of {figure.name} does not "
-                "hold",
+                message=say(
+                    "{file} answers a finding the review of {name} does not hold",
+                    file=path.name,
+                    name=figure.name,
+                ),
                 path=path,
                 context=said[:140],
                 subject=said,
@@ -307,21 +319,35 @@ def _review_finding(name: str, path: Path, finding: dict, answer: dict | None, b
     the reviewer said the figure is wrong, and only a fresh review says it is not. An answer
     whose quote the manuscript does not read leaves the finding as it was, and says that."""
     severity = {"fail": FAIL, "warn": WARN, "info": INFO}[finding["severity"]]
-    message = f"{name}: {finding['message']}"
+    said = say("{name}: {message}", name=name, message=finding["message"])
+    message = said
     hint = None
     if answer is not None:
         quote = str(answer["quote"])
         reply = path.name.removesuffix(REVIEW_SUFFIX) + REPLY_SUFFIX
         manuscript, shown = built()
         if severity == FAIL:
-            message += f"; {reply} answers it, and a failure is cleared by a fresh review"
+            message = say(
+                "{said}; {reply} answers it, and a failure is cleared by a fresh review",
+                said=said,
+                reply=reply,
+            )  # fmt: skip
             hint = "fix the figure or the text, and record a fresh review"
         elif manuscript is not None and answered(quote, manuscript, shown):
             severity = INFO
-            message += f"; answered in {reply}: the manuscript reads {_first_words(quote)!r}"
+            message = say(
+                "{said}; answered in {reply}: the manuscript reads {words}",
+                said=said,
+                reply=reply,
+                words=repr(_first_words(quote)),
+            )  # fmt: skip
         else:
-            message += (f"; the answer in {reply} quotes {_first_words(quote)!r}, which the "
-                        "manuscript does not read")  # fmt: skip
+            message = say(
+                "{said}; the answer in {reply} quotes {words}, which the manuscript does not read",
+                said=said,
+                reply=reply,
+                words=repr(_first_words(quote)),
+            )  # fmt: skip
             hint = ("copy the caption or the sentence as the paper prints it, its bindings as "
                     "written or the values the build prints, four words or more; where the "
                     "manuscript does not meet the finding yet, change it first")  # fmt: skip

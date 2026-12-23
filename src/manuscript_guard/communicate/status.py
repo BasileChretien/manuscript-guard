@@ -31,6 +31,7 @@ from pathlib import Path
 
 from manuscript_guard.communicate import GATE
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.said import say
 
 #: The statuses after which the paper is out, and a text may link it.
 OUT = frozenset({"published-online", "in-issue"})
@@ -155,7 +156,7 @@ def status_findings(project, path: Path, text: str) -> list[Finding]:
     from manuscript_guard.gates.data_statement import TEMPORARY
 
     said = publication(project)
-    status = said.get("status") or "not given"
+    status = said.get("status") or say("not given")
     own = str(said.get("doi") or "").lower()
     url = str(said.get("url") or "").rstrip("/").lower()
     found = []
@@ -163,23 +164,26 @@ def status_findings(project, path: Path, text: str) -> list[Finding]:
         if not DOI.match(doi):
             found.append(Finding(
                 GATE, "comm-doi-malformed",
-                f"{doi!r} is no DOI: a DOI is 10., four to nine digits, a slash and a suffix",
+                say("{doi} is no DOI: a DOI is 10., four to nine digits, a slash and a suffix",
+                    doi=repr(doi)),
                 path=path, line=_line(text, at), context=doi,
                 hint="copy the DOI as the publisher or the repository gives it",
             ))  # fmt: skip
         elif own and doi.lower() == own and status not in OUT:
-            found.append(_ahead(path, _line(text, at), f"it links the paper's DOI, {doi}", status))
+            found.append(_ahead(path, _line(text, at),
+                                say("it links the paper's DOI, {doi}", doi=doi),
+                                status))  # fmt: skip
     if status not in OUT:
         if url:
             for link in _LINK.finditer(text):
                 if _same_url(link.group(), url):
-                    what = f"it links the paper's URL, {link.group()}"
+                    what = say("it links the paper's URL, {url}", url=link.group())
                     found.append(_ahead(path, _line(text, link.start()), what, status))
         for at, sentence in said_published(text):
             found.append(Finding(
                 GATE, "comm-status-words",
-                f"its words read as this paper being out, '{sentence[:120]}', and paper.yaml's "
-                f"publication status is {status}",
+                say("its words read as this paper being out, '{sentence}', and paper.yaml's "
+                    "publication status is {status}", sentence=sentence[:120], status=status),
                 severity=WARN, path=path, line=_line(text, at),
                 hint="if it says this paper is out, hold it until the paper is online and set "
                 "`publication: {status: published-online}`; words are read broadly, and a "
@@ -188,8 +192,8 @@ def status_findings(project, path: Path, text: str) -> list[Finding]:
     for link in TEMPORARY.finditer(text):
         found.append(Finding(
             GATE, "comm-link-temporary",
-            f"{link.group()} is storage its owner can change or delete, and a reader who "
-            "follows it later may find nothing",
+            say("{link} is storage its owner can change or delete, and a reader who follows it "
+                "later may find nothing", link=link.group()),
             severity=WARN, path=path, line=_line(text, link.start()), context=link.group(),
             hint="link a persistent copy: the paper's DOI, a repository's DOI or a release",
         ))  # fmt: skip
@@ -199,8 +203,8 @@ def status_findings(project, path: Path, text: str) -> list[Finding]:
 def _ahead(path: Path, line: int, what: str, status: str) -> Finding:
     return Finding(
         GATE, "comm-status-ahead",
-        f"{what}, and paper.yaml's publication status is {status}: the text is ahead of the "
-        "paper",
+        say("{links}, and paper.yaml's publication status is {status}: the text is ahead of "
+            "the paper", links=what, status=status),
         path=path, line=line,
         hint="hold the text until the paper is online, and then set `publication: {status: "
         "published-online}` in paper.yaml; or say what is true now, 'accepted in'",
@@ -214,5 +218,6 @@ def paper_doi_findings(project, paper_path: Path) -> list[Finding]:
     if doi is None or (isinstance(doi, str) and DOI.match(doi)):
         return []
     return [Finding(GATE, "comm-doi-malformed",
-                    f"paper.yaml's publication.doi, {doi!r}, is no DOI", path=paper_path,
+                    say("paper.yaml's publication.doi, {doi}, is no DOI", doi=repr(doi)),
+                    path=paper_path,
                     hint="write the DOI without its resolver: 10.1234/abcd")]  # fmt: skip

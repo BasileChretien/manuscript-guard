@@ -40,6 +40,7 @@ import yaml
 
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.figure_estimates import NOT_GIVEN, Call, calls_in, named
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import Token, lex
 
@@ -207,14 +208,39 @@ def reason_in(sidecar: Path) -> str | None:
 def _said(bar: Bar, means: bool) -> str:
     """What a finding says the bar is, after the call's name."""
     if not means:
-        return (f"{bar.rule.what}, with error bars on it, and the script draws no point of "
-                "the data")  # fmt: skip
+        return say(
+            "{what}, with error bars on it, and the script draws no point of the data",
+            what=bar.rule.what,
+        )  # fmt: skip
     if bar.severity == INFO:
-        return ("draws a bar at the mean of each group, or the value itself where the table "
-                "has one row per group, and computes no interval; the script draws no point of "
-                "the data")  # fmt: skip
-    return (f"{bar.rule.what}, and the script draws no point of the data: many data sets give "
-            "the same bar")  # fmt: skip
+        return say(
+            "draws a bar at the mean of each group, or the value itself where the table "
+            "has one row per group, and computes no interval; the script draws no point "
+            "of the data"
+        )  # fmt: skip
+    return say(
+        "{what}, and the script draws no point of the data: many data sets give the same bar",
+        what=bar.rule.what,
+    )  # fmt: skip
+
+
+def _hint(means: bool, sidecar: str) -> str:
+    """What to do about a bar with no points: a proportion and its interval can stay one."""
+    if means:
+        return say(
+            "draw the points over the summary (geom_jitter, geom_beeswarm, "
+            "sns.stripplot, ax.scatter), or a box or dot plot in its place; or give the "
+            "reason in {file} under {key}",
+            file=sidecar,
+            key=KEY,
+        )  # fmt: skip
+    return say(
+        "draw the points over the summary (geom_jitter, geom_beeswarm, sns.stripplot, "
+        "ax.scatter), or a box or dot plot in its place; a proportion and its interval "
+        "can stay a bar; or give the reason in {file} under {key}",
+        file=sidecar,
+        key=KEY,
+    )  # fmt: skip
 
 
 def check_figure_bars(script: Path, text: str, language: str) -> Report:
@@ -234,14 +260,11 @@ def check_figure_bars(script: Path, text: str, language: str) -> Report:
                 gate=GATE,
                 code=bar.code,
                 severity=bar.severity,
-                message=f"{bar.call.name}(...) {_said(bar, means)}",
+                message=say("{call}(...) {said}", call=bar.call.name, said=_said(bar, means)),
                 path=script,
                 line=line,
                 context=lines[line - 1].strip()[:160] if line <= len(lines) else "",
-                hint=("draw the points over the summary (geom_jitter, geom_beeswarm, "
-                      "sns.stripplot, ax.scatter), or a box or dot plot in its place"
-                      + ("" if means else "; a proportion and its interval can stay a bar")
-                      + f"; or give the reason in {sidecar.name} under {KEY}"),
+                hint=_hint(means, sidecar.name),
             )  # fmt: skip
         )
     return Report(tuple(findings))

@@ -25,15 +25,18 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.gates.software import LIBRARIES
+from manuscript_guard.said import say
 from manuscript_guard.verify import _is_junction
 
 from .code_loads import READ, Found, Loaded, Reading, Unplaced
 from .code_places import Tree
 from .counts import GATE
 
-#: How the reason of a file taken for a script's sake begins: the README lists its folder.
+#: How the reason of a file taken for a script's sake begins (`_reason`): the README lists its
+#: folder.
 WHY = "code that"
-LINK = "a link, whose target is outside what a package holds"
+#: What a results file says of the script that wrote it, where a script says what it loads.
+WRITTEN_BY = say("was written by")
 
 
 def collect_code(collect, project: Project, results: Results, with_manuscript: bool,
@@ -104,7 +107,7 @@ class _Helpers:
                 continue
             found = self.tree.file(script)
             if found is not None:
-                self._take(Found(found, at, None, "was written by"))
+                self._take(Found(found, at, None, WRITTEN_BY))
 
     # ------------------------------------------------------------------ what is taken
 
@@ -114,15 +117,17 @@ class _Helpers:
         why = self._stays_out(found.path)
         if why is None:
             before = len(self.collect.withheld)
-            self.collect.take(self.root / found.path, f"{WHY} {found.by} {found.verb}")
+            self.collect.take(self.root / found.path, _reason(found))
             if found.path in self.collect.entries:
                 return
             why = self.collect.withheld[-1].why if len(self.collect.withheld) > before else \
-                "a declared input, which goes by its own rule"  # fmt: skip
+                say("a declared input, which goes by its own rule")  # fmt: skip
         self._left_out(found, why)
 
     def _stays_out(self, path: str) -> str | None:
         """Why a file is not taken for being code: None where it may be."""
+        from .plan import LINK
+
         for held in self.collect.withheld:
             if held.path == path:
                 return held.why
@@ -132,9 +137,9 @@ class _Helpers:
             if at.is_symlink() or _is_junction(str(at)):
                 return LINK
         if _under(path, self.manuscript) and not self.with_manuscript:
-            return "a file of the manuscript's folder, which goes with --with-manuscript"
+            return say("a file of the manuscript's folder, which goes with --with-manuscript")
         if _under(path, self.build):
-            return "a file of the build folder, which is made again"
+            return say("a file of the build folder, which is made again")
         return None
 
     def _left_out(self, found: Found, why: str) -> None:
@@ -145,16 +150,18 @@ class _Helpers:
         if os.path.normcase(found.path) in self.withheld_inputs:
             # Named in INPUTS.md already, with how to obtain it: nothing is unsaid.
             self.findings.append(Finding(
-                GATE, "package-code-withheld", f"{_sentence(found)}, an input the package "
-                "withholds: the script cannot be run from the package alone", INFO,
-                self.root / found.by, found.line,
+                GATE, "package-code-withheld",
+                say("{loads}, an input the package withholds: the script cannot be run from the "
+                    "package alone", loads=_sentence(found)),
+                INFO, self.root / found.by, found.line,
                 hint="list it in package.share where it may be shared"))  # fmt: skip
             return
         severity = WARN if found.optional else FAIL
-        can = ", and the script may do without it" if found.optional else ""
         self.findings.append(Finding(
-            GATE, "package-code-left-out", f"{_sentence(found)}, which the package leaves out "
-            f"({why}){can}", severity, self.root / found.by, found.line,
+            GATE, "package-code-left-out",
+            say("{loads}, which the package leaves out ({why}), and the script may do without it"
+                if found.optional else "{loads}, which the package leaves out ({why})",
+                loads=_sentence(found), why=why), severity, self.root / found.by, found.line,
             hint="commit the file, or move it beside the scripts; where it may not be shared, "
             "declare it an input of the script and say in package.request how to obtain "
             "it"))  # fmt: skip
@@ -165,13 +172,15 @@ class _Helpers:
         self.unplaced += loaded.unplaced
         for one in loaded.outside:
             self._once(("outside", one.by, one.said), Finding(
-                GATE, "package-code-outside", f"{one.by} {one.said}: the package does not "
-                "hold it", WARN, self.root / one.by, one.line,
+                GATE, "package-code-outside",
+                say("{script} {loads}: the package does not hold it", script=one.by,
+                    loads=one.said), WARN, self.root / one.by, one.line,
                 hint="keep the code in the project, and name it by a path from there"))  # fmt: skip
         for one in loaded.unread:
             self._once(("unread", one.by, one.line, one.said), Finding(
-                GATE, "package-code-unread", f"{one.by} {one.said}: whether the package holds "
-                "what it loads is not known", INFO, self.root / one.by, one.line,
+                GATE, "package-code-unread",
+                say("{script} {loads}: whether the package holds what it loads is not known",
+                    script=one.by, loads=one.said), INFO, self.root / one.by, one.line,
                 hint="`manuscript-guard verify --package`, given the package, runs "
                 "it"))  # fmt: skip
 
@@ -194,9 +203,10 @@ class _Helpers:
             if not paths or any(os.path.normcase(path) in packaged for path in paths):
                 continue
             self._once(("unplaced", one.by, one.module), Finding(
-                GATE, "package-code-unread", f"{one.by} imports {one.module}, which no folder "
-                f"it is known to look in holds, and {paths[0]}, which the package leaves out, "
-                "has that name", INFO, self.root / one.by, one.line,
+                GATE, "package-code-unread",
+                say("{script} imports {module}, which no folder it is known to look in holds, and "
+                    "{file}, which the package leaves out, has that name", script=one.by,
+                    module=one.module, file=paths[0]), INFO, self.root / one.by, one.line,
                 hint="where the script loads that file, add its folder to sys.path in the "
                 "script, by its path from the project"))  # fmt: skip
 
@@ -235,7 +245,16 @@ def _under(path: str, folder: str | None) -> bool:
 
 
 def _sentence(found: Found) -> str:
-    return f"{found.by} {found.verb} {found.path}"
+    if found.verb == WRITTEN_BY:
+        return say("{results} was written by {script}", results=found.by, script=found.path)
+    return say("{script} {loads} {file}", script=found.by, loads=found.verb, file=found.path)
+
+
+def _reason(found: Found) -> str:
+    """Why a file is taken for a script's sake: it begins as `WHY` does."""
+    if found.verb == WRITTEN_BY:
+        return say("code that {results} was written by", results=found.by)
+    return say("code that {script} {loads}", script=found.by, loads=found.verb)
 
 
 __all__ = ["WHY", "collect_code"]

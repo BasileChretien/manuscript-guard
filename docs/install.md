@@ -201,6 +201,13 @@ workspace's environment, wherever the workspace keeps it, stays at the workspace
 renv project's R packages do: doctor says that `pixi update manuscript-guard`, run in the
 workspace, updates it. A copy pip installed into a conda environment, or into one of pixi
 global's, keeps pip's line, which only `--install` runs, after your yes.
+pypdf is held to one version, not to the latest: before 7.2.0, a PDF made to do so can make it
+use up the computer's memory ([the advisory](https://github.com/advisories/GHSA-vxwm-8m4v-3m2w)).
+doctor reads the installed version without running pypdf, says so where it is older, and gives
+the line that updates it, pip's, uv's, conda's or pixi's by what installed it. It is a warning:
+PDFs are read as before, and it is updated only after your yes, but where the update of
+manuscript-guard itself renews the whole environment both are in, as `uv tool upgrade` and
+`pixi global update` do. A version doctor cannot read is said to be unknown.
 The report ends with the commands that update what is out of date, a line each, to paste
 together. On Windows, a line that starts with `&` runs a program whose path is in double
 quotes, as a path with a space, a backslash or one of `' & ( ) ; , { } | < >` in it is, and
@@ -249,8 +256,8 @@ only updates. On Windows, winget is held to installers for you
 alone, so a program installed for every user is left as it is, and so is one for which
 winget has no installer for you alone, such as R or Quarto. On Linux, nothing that needs `sudo` is run. It never runs pip in a conda environment:
 conda or pixi updates a copy they installed, conda told `--yes`, and pip's own copy there is
-left for `doctor --install`. It installs no optional piece, and leaves the R packages of an
-renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
+left for `doctor --install`, as is a pypdf older than 7.2.0 that the update of
+manuscript-guard did not renew with it. It installs no optional piece, and leaves the R packages of an renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
 Downloads folder, as above, for you to drag onto Zotero's Tools > Plugins window. The next
 `doctor` or `next` says once what it updated and installed, and names what it left for
 `doctor --install`, which asks your yes. A program that was open meanwhile keeps the old

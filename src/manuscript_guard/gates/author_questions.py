@@ -22,6 +22,7 @@ from manuscript_guard.author_questions import (
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.statements import severity_at, unanswered
+from manuscript_guard.said import say
 
 GATE = "G4"
 OPEN = "author-question-open"
@@ -29,11 +30,14 @@ OPEN = "author-question-open"
 _NAMED = 5
 
 
-def _of(found: Open) -> str:
+def _asked(found: Open) -> str:
+    """The question in its exact words, with the authors it is still open for."""
     if not found.of:
-        return ""
-    more = f" and {len(found.of) - _NAMED} more" if len(found.of) > _NAMED else ""
-    return f" (not given for {', '.join(found.of[:_NAMED])}{more})"
+        return found.question.ask
+    return say("{question} (not given for {authors} and {more} more)"
+               if len(found.of) > _NAMED else "{question} (not given for {authors})",
+               question=found.question.ask, authors=list(found.of[:_NAMED]),
+               more=len(found.of) - _NAMED)  # fmt: skip
 
 
 def _open(project: Project) -> list[Open]:
@@ -53,9 +57,10 @@ def check_author_questions(project: Project, stage: str | None = None) -> Report
     return Report(tuple(
         Finding(
             gate=GATE, code=OPEN, severity=severity, path=project.root / "authors.yaml",
-            message=f"{found.question.ask}{_of(found)}",
-            hint=f"ask the authors, in these words, and never fill it from a guess or from their "
-            f"other papers: {found.question.why} The answer goes in {found.question.answered_in}",
+            message=_asked(found),
+            hint=say("ask the authors, in these words, and never fill it from a guess or from "
+                     "their other papers: {why} The answer goes in {field}",
+                     why=found.question.why, field=found.question.answered_in),
             subject=found.question.id,
         )
         for found in _open(project)

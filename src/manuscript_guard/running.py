@@ -30,6 +30,7 @@ from manuscript_guard.contracts import (
 from manuscript_guard.digests import digests_once, keep_digests
 from manuscript_guard.findings import Report, merge_all
 from manuscript_guard.policy import SUBMISSION, apply_stage, resolve_stage
+from manuscript_guard.said import say
 from manuscript_guard.text.once import texts_once
 from manuscript_guard.text.reader import LATEX, manuscript_files, manuscript_format
 
@@ -439,7 +440,11 @@ def _unreadable_report(project, unreadable: dict[Path, Unreadable], stopped: lis
     """
     from manuscript_guard.findings import Finding
 
-    listed = " and ".join(part for part in (", ".join(stopped[:-1]), *stopped[-1:]) if part)
+    hint = None
+    if stopped:
+        hint = say("{gate} read the manuscript and did not run" if len(stopped) == 1 else
+                   "{gates} and {gate} read the manuscript and did not run",
+                   gates=stopped[:-1], gate=stopped[-1])  # fmt: skip
     findings = []
     for path, error in unreadable.items():
         try:
@@ -450,10 +455,10 @@ def _unreadable_report(project, unreadable: dict[Path, Unreadable], stopped: lis
             Finding(
                 gate="G0",
                 code="manuscript-unreadable",
-                message=f"{shown}: {error.reason}",
+                message=say("{file}: {why}", file=shown, why=error.reason),
                 path=path,
                 line=error.line,
-                hint=f"{listed} read the manuscript and did not run" if stopped else None,
+                hint=hint,
             )
         )
     return Report(tuple(findings))
@@ -484,7 +489,7 @@ def guarded(name: str, gate, unreadable: Collection[Path] = ()) -> Report | None
                 Finding(
                     gate=name,
                     code="gate-errored",
-                    message=f"{name} could not run: {exc}",
+                    message=say("{gate} could not run: {why}", gate=name, why=str(exc)),
                     hint="put that file right; the manuscript has not been checked by this gate",
                 ),
             )
@@ -493,16 +498,19 @@ def guarded(name: str, gate, unreadable: Collection[Path] = ()) -> Report | None
         from manuscript_guard.diagnostics import crashes
 
         recorded = crashes.record(exc, kind=crashes.GATE, name=name)
-        report = (f"; `manuscript-guard report-issue {recorded.stem}` writes a report of it"
-                  if recorded is not None else "")  # fmt: skip
+        hint = say("this is a bug in manuscript-guard, or a file it could not read; the "
+                   "manuscript has not been checked by this gate")  # fmt: skip
+        if recorded is not None:
+            hint = say("{bug}; `manuscript-guard report-issue {record}` writes a report of it",
+                       bug=hint, record=recorded.stem)  # fmt: skip
         return Report(
             (
                 Finding(
                     gate=name,
                     code="gate-errored",
-                    message=f"{name} could not run: {type(exc).__name__}: {exc}",
-                    hint="this is a bug in manuscript-guard, or a file it could not read; "
-                    "the manuscript has not been checked by this gate" + report,
+                    message=say("{gate} could not run: {error}: {why}", gate=name,
+                                error=type(exc).__name__, why=str(exc)),
+                    hint=hint,
                 ),
             )
         )

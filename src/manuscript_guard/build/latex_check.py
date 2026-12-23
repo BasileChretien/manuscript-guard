@@ -59,6 +59,18 @@ _SKIPPED_HINT = ("move it to the preamble, or take it out; nothing in it is read
                  "of the file is")  # fmt: skip
 
 
+def _hint(refusal, *, stopped: bool) -> str | None:
+    """What to do about a refusal: `stopped` where the reader stopped at it, and not only the
+    tree it is one of."""
+    if refusal.end >= 0:
+        return _SKIPPED_HINT
+    if refusal.code == "tex-refused" and not stopped:
+        return _TREE_HINT
+    if refusal.code in _HINTS:
+        return _HINTS[refusal.code]
+    return None
+
+
 def check_latex(project) -> Report:
     """Every refusal of the reader, in the main text's document and the supplement's, and
     every file of either that nothing inputs."""
@@ -87,9 +99,7 @@ def check_latex(project) -> Report:
                     line=text.count("\n", 0, refusal.offset) + 1,
                     **_keyed(path, text, refusal, supplementary),
                     # One the tree makes, an input it cannot follow, leaves the file read.
-                    hint=_SKIPPED_HINT if refusal.end >= 0 else _TREE_HINT
-                    if refusal.code == "tex-refused" and (path, refusal) not in stops
-                    else _HINTS.get(refusal.code),
+                    hint=_hint(refusal, stopped=(path, refusal) in stops),
                 )
             )
         folded = {target for targets in named.values() for target in targets}

@@ -42,7 +42,6 @@ from pathlib import Path
 from manuscript_guard.hidden.html import read_page
 from manuscript_guard.hidden.word import (
     BACKGROUND,
-    HIDDEN,
     TINY,
     TO_A_MODEL,
     ZERO_WIDTH,
@@ -60,6 +59,7 @@ from manuscript_guard.safexml import (
     compound_file_said,
     is_compound_file,
 )
+from manuscript_guard.said import reworded, say
 
 WORD = frozenset({".docx", ".docm", ".dotx", ".dotm"})
 HTML = frozenset({".html", ".htm", ".xhtml"})
@@ -91,13 +91,16 @@ _BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
          (codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
          (codecs.BOM_UTF16_BE, "utf-16"))  # fmt: skip
 
-#: How each kind is said, around how the place is kept from sight.
-_WHAT = {
-    HIDDEN: "{how}",
-    BACKGROUND: "text too close in colour to what is behind it to be read, {how}",
-    TINY: "text too small to read, {how}",
-    ZERO_WIDTH: "zero-width characters, {how}",
-}
+
+def _what(item: Hidden) -> str:
+    """How each kind is said, around how the place is kept from sight."""
+    if item.kind == BACKGROUND:
+        return say("text too close in colour to what is behind it to be read, {how}", how=item.how)
+    if item.kind == TINY:
+        return say("text too small to read, {how}", how=item.how)
+    if item.kind == ZERO_WIDTH:
+        return say("zero-width characters, {how}", how=item.how)
+    return item.how
 
 
 def described(item: Hidden) -> str:
@@ -105,10 +108,12 @@ def described(item: Hidden) -> str:
     keeps it from sight, and its words, escaped where they hold a character that does not
     print."""
     if item.kind == TO_A_MODEL:
-        return printable(f"{item.where}: {item.how}: {item.text!r}")
-    model = "; its words are addressed to a model" if item.model else ""
-    what = _WHAT.get(item.kind, "{how}").format(how=item.how)
-    return printable(f"{item.where}: {what}: {item.text!r}{model}")
+        return reworded(say("{where}: {how}: {text}", where=item.where, how=item.how,
+                            text=repr(item.text)), printable)  # fmt: skip
+    return reworded(
+        say("{where}: {what}: {text}; its words are addressed to a model" if item.model
+            else "{where}: {what}: {text}", where=item.where, what=_what(item),
+            text=repr(item.text)), printable)  # fmt: skip
 
 
 def said(reading: Reading) -> list[str]:

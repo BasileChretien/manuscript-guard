@@ -16,6 +16,7 @@ import yaml
 from manuscript_guard import r_package
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Fragment, Results
+from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 from .helpers import WHY
@@ -283,17 +284,18 @@ def generated_entries(project: Project, results: Results, inputs: list[Input],
     added = added_files(results, kind)
     told = readme(project, results, inputs, entries, with_manuscript, in_git, added)
     made = [
-        generated("README.md", told, "how to run it again"),
-        generated("CITATION.cff", citation(project), "how to cite it"),
-        generated("BOUND.md", bound(project, results), "the results the paper prints"),
-        generated("INPUTS.md", inputs_text(project, inputs), "the inputs, and where they are"),
-        generated("paper.yaml", project_file(project), "the project file verify reads"),
+        generated("README.md", told, say("how to run it again")),
+        generated("CITATION.cff", citation(project), say("how to cite it")),
+        generated("BOUND.md", bound(project, results), say("the results the paper prints")),
+        generated("INPUTS.md", inputs_text(project, inputs),
+                  say("the inputs, and where they are")),
+        generated("paper.yaml", project_file(project), say("the project file verify reads")),
     ]
     if ".zenodo.json" in added:
         from .metadata import zenodo
 
-        made.append(generated(".zenodo.json", zenodo(project), "how a Zenodo record of it is "
-                              "made"))  # fmt: skip
+        made.append(generated(".zenodo.json", zenodo(project),
+                              say("how a Zenodo record of it is made")))  # fmt: skip
     if "MODELS.md" in added:
         from manuscript_guard.cards import models_text
 
@@ -301,15 +303,15 @@ def generated_entries(project: Project, results: Results, inputs: list[Input],
         # publish counts the custodian's minimum was never read against.
         packaged = {entry.path for entry in entries}
         made.append(generated("MODELS.md", models_text(project, results, packaged) or "",
-                              "the models the analysis fitted"))  # fmt: skip
+                              say("the models the analysis fitted")))  # fmt: skip
     if kind in ("ro-crate", "companion"):
         from .crate import CRATE, RELATIONS, crate_files
 
         every = sorted([*entries, *made], key=lambda entry: entry.path)
         relations, crate = crate_files(project, results, every, inputs, with_manuscript)
-        made.append(generated(RELATIONS, relations, "what ro-crate-metadata.json does not "
-                              "state, and why"))  # fmt: skip
-        made.append(generated(CRATE, crate, "the package described as an RO-Crate"))
+        made.append(generated(RELATIONS, relations,
+                              say("what ro-crate-metadata.json does not state, and why")))
+        made.append(generated(CRATE, crate, say("the package described as an RO-Crate")))
     if kind == "companion":
         from .companion import companion_entries
 

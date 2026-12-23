@@ -36,6 +36,7 @@ from pathlib import Path
 from manuscript_guard.communicate import GATE, folder
 from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.findings import FAIL, Finding
+from manuscript_guard.said import say
 
 #: Where a time with no zone is reached last: an embargo read in it has lifted everywhere.
 LATEST_ZONE = timezone(timedelta(hours=-12))
@@ -93,8 +94,8 @@ def embargo_findings(project, path: Path) -> list[Finding]:
     if lifts is None:
         return [Finding(
             GATE, "comm-embargo",
-            f"paper.yaml's publication.embargo_until, {str(said)!r}, is no date and time this "
-            "can read, so the embargo is held as not lifted",
+            say("paper.yaml's publication.embargo_until, {given}, is no date and time this can "
+                "read, so the embargo is held as not lifted", given=repr(str(said))),
             FAIL, path, hint="write it as the journal gives it, in ISO 8601 with its zone: "
             "2026-12-01T00:01Z, or 2026-12-01T00:01+01:00",
         )]  # fmt: skip
@@ -102,8 +103,8 @@ def embargo_findings(project, path: Path) -> list[Finding]:
         return []
     return [Finding(
         GATE, "comm-embargo",
-        f"the journal's embargo holds until {shown(lifts)}, and nothing of the paper is shared "
-        "before it lifts",
+        say("the journal's embargo holds until {moment}, and nothing of the paper is shared "
+            "before it lifts", moment=shown(lifts)),
         FAIL, path, hint="hold the text until then; `communicate status` says what is due",
     )]  # fmt: skip
 

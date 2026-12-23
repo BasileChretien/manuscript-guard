@@ -15,6 +15,8 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 
+from manuscript_guard.said import say
+
 from .code_places import Load, Place, above, joined
 
 #: The handlers that take a failed import.
@@ -218,12 +220,12 @@ class _Reader:
         elif name == "addsitedir" and args:
             self._entry(args[0], node.lineno)
         elif name == "run_path" and args:
-            self.code.files.append(Load(self.value(args[0]), node.lineno, "runs", optional))
+            self.code.files.append(Load(self.value(args[0]), node.lineno, say("runs"), optional))
         elif name in ("spec_from_file_location", "SourceFileLoader"):
             given = [k.value for k in node.keywords if k.arg in ("location", "path")]
             given = given or list(args[1:2])
             if given:
-                self.code.files.append(Load(self.value(given[0]), node.lineno, "imports",
+                self.code.files.append(Load(self.value(given[0]), node.lineno, say("imports"),
                                             optional))  # fmt: skip
         elif name in ("import_module", "__import__", "run_module") and args:
             self._by_name(node, name, args[0], optional)
@@ -236,7 +238,9 @@ class _Reader:
             self.code.imports.append(Import(tuple(module.split(".")), node.lineno,
                                             optional=optional))  # fmt: skip
         else:
-            self.code.computed.append((f"{name}() of a name the code computes", node.lineno))
+            self.code.computed.append(
+                (say("{call}() of a name the code computes", call=name), node.lineno)
+            )
 
     def _exec(self, node: ast.Call, given: ast.expr, optional: bool) -> None:
         """`exec` of a file's text: `exec(open(p).read())`, `exec(Path(p).read_text())`."""
@@ -252,9 +256,9 @@ class _Reader:
                 found = self.value(inner.func.value)
             else:
                 continue
-            self.code.files.append(Load(found, node.lineno, "runs", optional))
+            self.code.files.append(Load(found, node.lineno, say("runs"), optional))
             return
-        self.code.computed.append(("exec() of code it computes", node.lineno))
+        self.code.computed.append((say("exec() of code it computes"), node.lineno))
 
     def _assigned(self, node: ast.Assign | ast.AugAssign) -> None:
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]

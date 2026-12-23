@@ -18,6 +18,7 @@ from __future__ import annotations
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G1"
 #: How many quoted keys a finding names before it counts the rest.
@@ -90,15 +91,23 @@ def check_synthetic_inputs(
         )  # fmt: skip
         if not keys:
             continue
-        named = ", ".join(keys[:_NAMED]) + (f" and {len(keys) - _NAMED} more"
-                                            if len(keys) > _NAMED else "")  # fmt: skip
+        named = keys if len(keys) <= _NAMED else say(
+            "{keys} and {more} more", keys=keys[:_NAMED], more=len(keys) - _NAMED
+        )  # fmt: skip
         report = report.with_findings(Finding(
             gate=GATE,
             code="synthetic-input-quoted",
             severity=severity,
-            message=f"{len(keys)} result(s) the manuscript quotes come from a run that read "
-            f"synthetic data ({', '.join(synthetic)}): {named}"
-            + ("; the paper is a demonstration" if demonstration else ""),
+            message=say(
+                "{count} result(s) the manuscript quotes come from a run that read synthetic "
+                "data ({inputs}): {keys}; the paper is a demonstration"
+                if demonstration
+                else "{count} result(s) the manuscript quotes come from a run that read "
+                "synthetic data ({inputs}): {keys}",
+                count=len(keys),
+                inputs=synthetic,
+                keys=named,
+            ),
             path=fragment.path,
             hint=None if demonstration else
             "run the analysis on the real data before the paper is submitted: a binding "

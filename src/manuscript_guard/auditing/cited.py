@@ -36,6 +36,7 @@ from typing import Any
 from manuscript_guard.auditing.references import BY_PLACE, NUMBERED, Census, Entry
 from manuscript_guard.auditing.sentences import View
 from manuscript_guard.findings import INFO
+from manuscript_guard.said import say
 
 #: The suffixes `--cited` writes, and what each is written as.
 FORMATS = {".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html"}
@@ -122,26 +123,28 @@ def _entries(cite, by_number: dict, by_key: dict, census: Census | None):
     if cite.kind == "numbered":
         for number in dict.fromkeys(cite.numbers):
             entry = by_number.get(number)
-            yield entry, "" if entry else f"the reference list holds no entry {number}"
+            yield entry, "" if entry else say("the reference list holds no entry {number}",
+                                              number=number)  # fmt: skip
         return
     entry = by_key.get(cite.key)
     if entry is not None:
         yield entry, ""
     elif census is None or not census.entries:
-        yield None, (f"{cite.key}: the list BibTeX or biber makes from a .bib is not read, so "
-                     "the entry is not shown")  # fmt: skip
+        yield None, say("{key}: the list BibTeX or biber makes from a .bib is not read, so the "
+                        "entry is not shown", key=cite.key)  # fmt: skip
     else:
-        yield None, f"no \\bibitem of the list has the key {cite.key}"
+        yield None, say("no \\bibitem of the list has the key {key}", key=cite.key)
 
 
 def _unlisted(census: Census | None, skipped: int) -> str:
     """Why a file's numbered citations were not listed."""
-    many = f"{skipped} number{'s' if skipped != 1 else ''} in brackets"
+    many = say("{count} number in brackets" if skipped == 1 else "{count} numbers in brackets",
+               count=skipped)  # fmt: skip
     if census is None or not census.entries:
-        return (f"{many} not listed: no reference list was found under a heading in this "
-                "file, so none can be held to one")  # fmt: skip
-    return (f"{many} not listed: the reference list does not number its entries, so a "
-            "number in brackets is not read as a citation")  # fmt: skip
+        return say("{numbers} not listed: no reference list was found under a heading in this "
+                   "file, so none can be held to one", numbers=many)  # fmt: skip
+    return say("{numbers} not listed: the reference list does not number its entries, so a number "
+               "in brackets is not read as a citation", numbers=many)  # fmt: skip
 
 
 # --------------------------------------------------------------------------- the abstracts
@@ -179,8 +182,9 @@ def wanted(rows: list[Row]) -> list[tuple[Entry, Path]]:
 
 
 def _asked(entry: Entry) -> str:
-    named = f"PMID {entry.pmids[0]}" if entry.pmids else f"doi:{entry.dois[0]}"
-    return f"{EUROPE_PMC} for {named}"
+    if entry.pmids:
+        return say("Europe PMC for PMID {pmid}", pmid=entry.pmids[0])
+    return say("Europe PMC for doi:{doi}", doi=entry.dois[0])
 
 
 def _kept_name(entry: Entry) -> str:

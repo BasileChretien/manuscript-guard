@@ -23,12 +23,13 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.vault import REGISTRY, in_vault
 
 GATE = "G1"
-_HINT = ("run the analysis on the vault with `manuscript-guard vault run`, and release "
-         "what it wrote with `manuscript-guard vault release <run> --as <you>`, at a "
-         "terminal")  # fmt: skip
+_HINT = say("run the analysis on the vault with `manuscript-guard vault run`, and release "
+            "what it wrote with `manuscript-guard vault release <run> --as <you>`, at a "
+            "terminal")  # fmt: skip
 
 
 def _inputs(project: Project, fragment, registry: dict[str, dict]) -> list[Finding]:
@@ -41,19 +42,31 @@ def _inputs(project: Project, fragment, registry: dict[str, dict]) -> list[Findi
         if entry is None:
             found.append(Finding(
                 gate=GATE, code="vault-input-unregistered", path=fragment.path,
-                message=f"{fragment.path.name} read vault:{label}, which {REGISTRY} does not "
-                "register",
-                hint=f"register it with `manuscript-guard vault init`, or read a label "
-                f"{REGISTRY} holds, and run it again"))  # fmt: skip
+                message=say(
+                    "{file} read vault:{label}, which {registry} does not register",
+                    file=fragment.path.name,
+                    label=label,
+                    registry=REGISTRY,
+                ),
+                hint=say(
+                    "register it with `manuscript-guard vault init`, or read a label {registry} "
+                    "holds, and run it again",
+                    registry=REGISTRY,
+                )))  # fmt: skip
         elif entry.get("sha256") != record.get("sha256"):
             found.append(Finding(
                 gate=GATE, code="vault-input-changed", path=fragment.path,
-                message=f"{fragment.path.name} read vault:{label} with a digest other than "
-                f"the one {REGISTRY} registers: these results are from other data than those "
-                "registered",
+                message=say(
+                    "{file} read vault:{label} with a digest other than the one {registry} "
+                    "registers: these results are from other data than those registered",
+                    file=fragment.path.name,
+                    label=label,
+                    registry=REGISTRY,
+                ),
                 context=f"written {fragment.generated_at} by {fragment.generated_by}",
-                hint=f"where the extract is new, `vault init --refresh`, then "
-                f"{_HINT}"))  # fmt: skip
+                hint=say(
+                    "where the extract is new, `vault init --refresh`, then {hint}", hint=_HINT
+                )))  # fmt: skip
     return found
 
 
@@ -67,18 +80,25 @@ def _unreleased(project: Project, fragment, records: list[dict], due: bool) -> F
         return None
     if named:
         last = named[-1]
-        why = (f"it is not the file released on {str(last['released_at'])[:10]} "
-               f"(run {last['run']}): changed since")
+        # The day alone, as it is printed: the record's time is no value of the sentence's.
+        why = say(
+            "it is not the file released on {day} (run {run}): changed since",
+            day=str(last["released_at"])[:10],
+            run=last["run"],
+        )
     elif isinstance(fragment.vault, dict) and fragment.vault.get("released") is True:
-        why = "it says it was released, and no record of a release holds it"
+        why = say("it says it was released, and no record of a release holds it")
     else:
-        why = ("no person has released it: copied from the vault's outbox by hand, or "
-               "written by a run outside `vault run`")
+        why = say("no person has released it: copied from the vault's outbox by hand, or "
+                  "written by a run outside `vault run`")  # fmt: skip
     return Finding(
         gate=GATE, code="vault-result-unreleased", severity=FAIL if due else WARN,
         path=fragment.path,
-        message=f"{fragment.path.name} holds results from the data held in the vault, and "
-        f"{why}",
+        message=say(
+            "{file} holds results from the data held in the vault, and {why}",
+            file=fragment.path.name,
+            why=why,
+        ),
         hint=_HINT)  # fmt: skip
 
 

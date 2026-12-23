@@ -8,8 +8,8 @@ again with `--only` for the plan of just that, with its `fingerprint`. It shows 
 the person's yes gives the fingerprint to `doctor --install --only ... --agreed`. doctor makes
 the plan anew and goes on only where it is still the one they saw.
 
-In a command `serve` runs, manuscript-guard itself is never offered: the app brings its own
-engine, and updates it as a whole (Basile, 2026-12-17).
+In a command `serve` runs, manuscript-guard itself is never offered, nor an update of the pypdf
+beside it: the app brings its own engine, and updates it as a whole (Basile, 2026-12-17).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import json
 from collections.abc import Iterable
 
 from manuscript_guard.doctor.install import actions
+from manuscript_guard.doctor.old_pypdf import PYPDF
 from manuscript_guard.doctor.pieces import BY_KEY
 from manuscript_guard.doctor.planning import Plan, Project, plan
 from manuscript_guard.doctor.probe import MISSING, Machine, Seen
@@ -35,8 +36,9 @@ def keys(job: bool) -> tuple[str, ...]:
 
 def offered(latest: dict[str, Version], job: bool) -> dict[str, Version]:
     """The versions doctor may update: all it asked about, but in a command `serve` runs not
-    manuscript-guard's own."""
-    return {key: version for key, version in latest.items() if key in keys(job)}
+    manuscript-guard's own, nor the pypdf in the engine's Python."""
+    return {key: version for key, version in latest.items()
+            if key in keys(job) and not (job and key == PYPDF)}  # fmt: skip
 
 
 def fingerprint(made: Plan) -> str | None:

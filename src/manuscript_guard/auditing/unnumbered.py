@@ -29,6 +29,8 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from manuscript_guard.said import say
+
 #: How a split was made, as the report says it.
 INDENT = "by where each line is set, an entry's first line left of the lines after it"
 INDENTED = "by where each line is set, an entry's first line right of the lines after it"
@@ -128,9 +130,12 @@ def split(lines: Sequence[str], places: Sequence[Set | None] | None) -> Split | 
         opens = _ended(lines, _whole(lines, opens))
         if in_order(lines, opens):
             return Split(tuple(opens), how)
-        tried.append("how each line opens" if how == SHAPE else "where each line is set")
-    return ("and its lines told into entries by " + " or by ".join(dict.fromkeys(tried))
-            + " give no list in alphabetical order")
+        tried.append(say("how each line opens" if how == SHAPE else "where each line is set"))
+    by = list(dict.fromkeys(tried))
+    return say("and its lines told into entries by {way} give no list in alphabetical order"
+               if len(by) == 1 else
+               "and its lines told into entries by {way} or by {other} give no list in "
+               "alphabetical order", way=by[0], other=by[-1])  # fmt: skip
 
 
 def _named(lines: Sequence[str], set_out: Sequence[int], edge: int) -> float:

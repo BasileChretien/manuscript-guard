@@ -35,6 +35,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import anded, say
 
 GATE = "G8"
 CODE = "baseline-p-values"
@@ -124,15 +125,24 @@ _QUALIFIED = re.compile(rf"{_START}{_one_of(QUALIFYING)}{_END}(?:{_TO}{_LETTERS}
 _DOCUMENTS = (False, True)
 
 #: What the finding says CONSORT says.
-SAYS = ("CONSORT advises against testing differences between the groups at baseline, "
-        "since the randomisation makes any such difference due to chance "
-        "(the CONSORT 2010 explanation and elaboration, item 15, and the CONSORT 2025 "
-        "explanation and elaboration, item 25)")  # fmt: skip
-#: What to do instead.
+SAYS = say(
+    "CONSORT advises against testing differences between the groups at baseline, "
+    "since the randomisation makes any such difference due to chance "
+    "(the CONSORT 2010 explanation and elaboration, item 15, and the CONSORT 2025 "
+    "explanation and elaboration, item 25)"
+)  # fmt: skip
+#: What to do instead. A plain text, which `audit` hands on as its own hint.
 HINT = ("describe the groups at baseline and leave the P values out; where an imbalance "
         "matters, judge it by how strongly the characteristic predicts the outcome and how "
         "large it is, and adjust the analysis for the prognostic covariates the plan names in "
         "advance")  # fmt: skip
+#: The same of a table the analysis emits, whole, so that it is one sentence to translate.
+_HINT_EMITTED = (
+    "emit the table without the P column: describe the groups at baseline and leave the P "
+    "values out; where an imbalance matters, judge it by how strongly the characteristic "
+    "predicts the outcome and how large it is, and adjust the analysis for the prognostic "
+    "covariates the plan names in advance"
+)
 
 
 def p_header(header: str) -> bool:
@@ -175,9 +185,14 @@ def applies(study_type: str | None) -> bool:
 def said(what: str, headers: tuple[str, ...], design: str) -> str:
     """What is said of one table whose caption names baseline and that has P columns, in a
     study of the design labelled `design`."""
-    named = " and ".join(repr(header) for header in headers)
-    return (f"{what} is captioned as a table of baseline characteristics and has a column "
-            f"of P values ({named}), and the study is a {design}: {SAYS}")  # fmt: skip
+    return say(
+        "{what} is captioned as a table of baseline characteristics and has a column of P "
+        "values ({headers}), and the study is a {design}: {says}",
+        what=what,
+        headers=anded([repr(header) for header in headers]),
+        design=design,
+        says=SAYS,
+    )
 
 
 def label(study_type: str) -> str:
@@ -205,14 +220,16 @@ def judge_baseline(manuscript: Path, study_type: str | None, tables: Mapping) ->
         if headers and names_baseline(table.caption):
             findings.append(Finding(
                 gate=GATE, code=CODE, severity=WARN, path=table.source,
-                message=said(f"table {key!r}", headers, design), context=table.caption,
-                hint=f"emit the table without the P column: {HINT}"))  # fmt: skip
+                message=said(say("table {key}", key=repr(key)), headers, design),
+                context=table.caption,
+                hint=_HINT_EMITTED))
     for path, captioned in typed_tables(manuscript):
         headers = p_columns(captioned.headers)
         if headers and names_baseline(captioned.caption):
             findings.append(Finding(
                 gate=GATE, code=CODE, severity=WARN, path=path, line=captioned.line,
-                message=said("this table", headers, design), context=captioned.caption, hint=HINT))
+                message=said(say("this table"), headers, design), context=captioned.caption,
+                hint=HINT))  # fmt: skip
     return Report(tuple(findings))
 
 

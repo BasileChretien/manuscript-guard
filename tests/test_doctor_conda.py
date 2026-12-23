@@ -66,12 +66,12 @@ def _forge(latest: str = "0.2.560", asked: list | None = None):
 
 
 def _machine(tmp_path: Path, *, programs=(), run=None, own=None, env=None, get=None,
-             exists=None) -> probe.Machine:
+             exists=None, **more) -> probe.Machine:
     found = {name: f"/bin/{name}" for name in programs}
     return probe.Machine(system=probe.WINDOWS, which=found.get, run=run or Answers(),
                          env=dict(env or {}), home=tmp_path / "home",
                          exists=exists or (lambda path: False), zotero_ping=lambda: False,
-                         own=own, get=get)  # fmt: skip
+                         own=own, get=get, **more)  # fmt: skip
 
 
 def _check(tmp_path: Path, mine: versions.Own, **machine) -> dict[str, versions.Version]:
@@ -320,15 +320,14 @@ def test_the_daily_update_leaves_pip_in_a_conda_environment_for_the_yes(tmp_path
     assert ran == [], "pip ran unasked in a conda environment"
     assert report["left"] == ["manuscript-guard"]
     assert report["skipped"] == [" ".join(PIP_LINE)]
-    assert ("not run without your yes, as pip in a conda environment: "
-            "python -m pip install --upgrade manuscript-guard") in said
+    assert f"not run without your yes: {' '.join(PIP_LINE)}" in said
     here = tmp_path / "updates"
     here.mkdir()
     (here / daily.REPORT).write_text(json.dumps(report), "utf-8")
     told = " ".join(daily.notice({daily.FOLDER: str(here)}).split())
     assert ("Left for `manuscript-guard doctor --install`, which asks your yes: manuscript-guard "
-            "(an administrator's rights, pip in a conda environment, or a failed install, as "
-            "its log says)") in told
+            "(an administrator's rights, an update that waits for your yes, or a failed "
+            "install, as its log says)") in told
 
 
 # ---------------------------------------------------------------------------- the pixi offer

@@ -35,8 +35,9 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from functools import cache, partial
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -61,6 +62,7 @@ from manuscript_guard.hidden.words import (
     zero_width_in,
 )
 from manuscript_guard.safexml import MAX_PART_BYTES, UnsafeDocument, open_archive, read_part
+from manuscript_guard.said import anded, reworded, say
 
 HIDDEN, BACKGROUND, TINY, ZERO_WIDTH, TO_A_MODEL = (
     "hidden", "background", "tiny", "zero-width", "to-a-model",
@@ -91,9 +93,9 @@ _NOTES = NOTES
 #: whether a reader of the printed document sees it. Comments are read in Word's margin,
 #: not in the document.
 _STORIES = {
-    f"{W}document": ("the body", True), f"{W}hdr": ("a header", True),
-    f"{W}ftr": ("a footer", True), f"{W}footnotes": ("the footnotes", True),
-    f"{W}endnotes": ("the endnotes", True), f"{W}comments": ("the comments", False),
+    f"{W}document": (say("the body"), True), f"{W}hdr": (say("a header"), True),
+    f"{W}ftr": (say("a footer"), True), f"{W}footnotes": (say("the footnotes"), True),
+    f"{W}endnotes": (say("the endnotes"), True), f"{W}comments": (say("the comments"), False),
 }  # fmt: skip
 _STORY_NAME = re.compile(r"word/(?:document|footnotes|endnotes|comments|header\d*|footer\d*)\.xml")
 #: The text a run holds: the text proper, read by the walker, and what it reads apart.
@@ -104,15 +106,18 @@ _SPACING = {f"{W}tab": "\t", f"{W}ptab": "\t", f"{W}br": "\n", f"{W}cr": "\n",
             f"{W}noBreakHyphen": "-"}  # fmt: skip
 #: What the parts that hold no text are called where words are found in them.
 _PLACES = (
-    ("docProps/core.xml", "the document's properties"),
-    ("docProps/app.xml", "the application's properties"),
-    ("docProps/custom.xml", "the document's custom properties"),
-    ("customXml/", "custom data stored in the document"),
-    ("word/settings.xml", "the document's settings"),
-    ("word/glossary/", "the document's building blocks"),
+    ("docProps/core.xml", say("the document's properties")),
+    ("docProps/app.xml", say("the application's properties")),
+    ("docProps/custom.xml", say("the document's custom properties")),
+    ("customXml/", say("custom data stored in the document")),
+    ("word/settings.xml", say("the document's settings")),
+    ("word/glossary/", say("the document's building blocks")),
 )
-_ATTRIBUTES = {"descr": "a picture's alternative text", "title": "a picture's title",
-               "instr": "a field's code"}  # fmt: skip
+_ATTRIBUTES = {"descr": say("a picture's alternative text"), "title": say("a picture's title"),
+               "instr": say("a field's code")}  # fmt: skip
+#: What is behind a text, as a finding names it.
+_PAGE, _BACKGROUND = say("the page"), say("the page's background")
+_HIGHLIGHT, _SHADING = say("its highlight"), say("its shading")
 
 
 @dataclass(frozen=True)
@@ -175,7 +180,7 @@ class _Context:
 class _Page:
     """What the document is drawn on: the paper, and its background where it shows one."""
 
-    behind: tuple[tuple[RGB, str], ...] = ((WHITE, "the page"),)
+    behind: tuple[tuple[RGB, str], ...] = ((WHITE, _PAGE),)
 
 
 @dataclass(frozen=True)
@@ -209,11 +214,11 @@ def _drawn_unseen(element: ET.Element) -> str:
     if element.tag in (f"{_WP}inline", f"{_WP}anchor"):
         properties = element.find(f"{_WP}docPr")
         if properties is not None and (properties.get("hidden") or "").casefold() in ("1", "true"):
-            return "in a picture or a box Word is told not to show"
+            return say("in a picture or a box Word is told not to show")
     if element.tag.startswith(_VML):
         style = "".join((element.get("style") or "").split()).casefold()
         if "visibility:hidden" in style:
-            return "in a shape Word is told not to show"
+            return say("in a shape Word is told not to show")
     return ""
 
 
@@ -223,10 +228,10 @@ def _behind(direct, style, character, paragraph: _Paragraph, look: _Look):
     styled = look.styles.run_property
     highlight = highlight_colour(_first(direct("highlight"), styled("highlight", style, character)))
     if highlight is not None:
-        return ((highlight, "its highlight"),)
+        return ((highlight, _HIGHLIGHT),)
     shading = fill_colour(_first(direct("shd"), styled("shd", style, character)), look.theme)
     if shading is not None:
-        return ((shading, "its shading"),)
+        return ((shading, _SHADING),)
     if paragraph.behind is not None:
         return (paragraph.behind,)
     return look.page.behind
@@ -253,12 +258,13 @@ def _unseen(run: ET.Element, text: str, context: _Context, look: _Look) -> tuple
     if colour is not None:
         for back, name in _behind(direct, style, character, paragraph, look):
             if contrast(colour, back) < CONTRAST_BELOW:
-                return BACKGROUND, f"{hex_of(colour)} text on {name} ({hex_of(back)})"
+                return BACKGROUND, say("{colour} text on {behind} ({back})", colour=hex_of(colour),
+                                       behind=name, back=hex_of(back))  # fmt: skip
     complex_script = bool(on_off(direct("cs")) or on_off(direct("rtl")))
     tag = "szCs" if complex_script else "sz"
     size = _half_points(_first(direct(tag), styled(tag, style, character)))
     if size is not None and size < TINY_BELOW:
-        return TINY, f"{size / 2:g} pt"
+        return TINY, say("{size} pt", size=f"{size / 2:g}")
     return None
 
 
@@ -269,15 +275,16 @@ def _vanished(run: ET.Element, style: str | None, look: _Look) -> str:
     own = None if properties is None else properties.find(f"{W}vanish")
     vanish = on_off(own)
     if vanish is not None:
-        return "hidden by its own formatting" if vanish else ""
+        return say("hidden by its own formatting") if vanish else ""
     character = None if properties is None else _val(properties.find(f"{W}rStyle"))
     hides, turned = look.styles.toggled("vanish", style, character)
     if not hides:
         return ""
-    named = " and ".join(repr(name) for name in turned)
-    return (f"hidden by the style {named}" if len(turned) == 1
-            else f"hidden by the styles {named}" if turned
-            else "hidden by the document's default formatting")  # fmt: skip
+    if not turned:
+        return say("hidden by the document's default formatting")
+    return say("hidden by the style {styles}" if len(turned) == 1
+               else "hidden by the styles {styles}",
+               styles=anded([repr(name) for name in turned]))  # fmt: skip
 
 
 def _read_run(run: ET.Element, context: _Context, look: _Look) -> None:
@@ -305,7 +312,7 @@ def _paragraph_of(element: ET.Element, number: int, context: _Context, look: _Lo
     style = look.styles.paragraph_style(named)
     shading = None if properties is None else properties.find(f"{W}shd")
     fill = fill_colour(_first(shading, look.styles.paragraph_shading(style)), look.theme)
-    behind = (fill, "the paragraph's shading") if fill is not None else context.behind
+    behind = (fill, say("the paragraph's shading")) if fill is not None else context.behind
     return _Paragraph(number, style, behind)
 
 
@@ -326,11 +333,11 @@ def _paragraphs(root: ET.Element, look: _Look) -> list[_Paragraph]:
         if tag == _FALLBACK:
             continue
         if tag == f"{W}tbl":
-            context = replace(context, behind=_cell_behind(element, "tblPr", "the table's shading",
-                                                           look, context))  # fmt: skip
+            context = replace(context, behind=_cell_behind(
+                element, "tblPr", say("the table's shading"), look, context))  # fmt: skip
         elif tag == f"{W}tc":
-            context = replace(context, behind=_cell_behind(element, "tcPr", "the cell's shading",
-                                                           look, context))  # fmt: skip
+            context = replace(context, behind=_cell_behind(
+                element, "tcPr", say("the cell's shading"), look, context))  # fmt: skip
         elif tag in (f"{W}del", f"{W}moveFrom"):
             context = replace(context, gone=True)
         elif tag == f"{W}p":
@@ -349,7 +356,8 @@ def _paragraphs(root: ET.Element, look: _Look) -> list[_Paragraph]:
             # A picture or a box in a run Word hides is hidden with it (round 1 of #574).
             how = context.unseen or _vanished(element, context.paragraph.style, look)
             if how and not context.unseen:
-                context = replace(context, unseen=f"in a picture or a box in a run {how}")
+                context = replace(context, unseen=say("in a picture or a box in a run {how}",
+                                                      how=how))  # fmt: skip
         elif why := _drawn_unseen(element):
             context = replace(context, unseen=why)
         stack.extend((child, context) for child in reversed(list(element)))
@@ -378,8 +386,17 @@ def _where(label: str, paragraph: _Paragraph) -> str:
     shown = "".join(p for p, unseen in paragraph.pieces if unseen is None)
     opening = " ".join(shown.split()[:8])
     opening = opening if len(opening) <= _OPENING else opening[: _OPENING - 3] + "..."
-    begins = f", which begins {opening!r}" if opening else ""
-    return f"{label}, paragraph {paragraph.number}{begins}"
+    return say("{part}, paragraph {number}, which begins {words}" if opening
+               else "{part}, paragraph {number}", part=label, number=paragraph.number,
+               words=repr(opening))  # fmt: skip
+
+
+def _deleted(where: Callable[[], str]) -> str:
+    return say("{where}: a tracked deletion", where=where())
+
+
+def _coded(where: Callable[[], str]) -> str:
+    return say("{where}: a field's code", where=where())
 
 
 def _story(root: ET.Element, part: str, look: _Look, printed_said: set[str],
@@ -400,10 +417,12 @@ def _story(root: ET.Element, part: str, look: _Look, printed_said: set[str],
                 continue
             number = child.get(f"{W}id", "")
             cited = seen.notes is None or (child.tag, number) in seen.notes
-            named = f"{label}, note {printable(number)}" if number else f"{label}, a note"
+            named = say("{part}, note {number}" if number else "{part}, a note", part=label,
+                        number=printable(number))  # fmt: skip
             found += _items(_paragraphs(child, look), named, part, printed and cited,
                             printed_said, unread)  # fmt: skip
-        return found + _items(_paragraphs(outside, look), f"{label}, outside any note",
+        return found + _items(_paragraphs(outside, look),
+                              say("{part}, outside any note", part=label),
                               part, False, printed_said, unread)  # fmt: skip
     if root.tag in (f"{W}hdr", f"{W}ftr") and seen.parts is not None:
         printed = part in seen.parts
@@ -416,18 +435,21 @@ def _items(paragraphs: list[_Paragraph], label: str, part: str, printed: bool,
     for paragraph in paragraphs:
         if not (paragraph.pieces or paragraph.gone or paragraph.codes):
             continue
-        where = _where(label, paragraph)
+        # Put in words only for what is found: a paper has thousands of paragraphs, and most
+        # hide nothing.
+        where = cache(partial(_where, label, paragraph))
         text = "".join(piece for piece, _ in paragraph.pieces)
         spans = _spans(paragraph.pieces)
-        items = [Hidden(kind, where, quoted(text[start:end]), how, part, runs=runs)
+        items = [Hidden(kind, where(), quoted(text[start:end]), how, part, runs=runs)
                  for start, end, kind, how, runs in spans]  # fmt: skip
         if len(text) > PARAGRAPH_AT_MOST:
             # Its spans are said; its words, past what is read whole, are not.
-            unread.append(f"{part}: {label}, paragraph {paragraph.number}, more than "
-                          f"{PARAGRAPH_AT_MOST} characters")  # fmt: skip
+            unread.append(say("{file}: {part}, paragraph {number}, more than {most} characters",
+                              file=part, part=label, number=paragraph.number,
+                              most=PARAGRAPH_AT_MOST))  # fmt: skip
             found += items
             continue
-        found += [Hidden(ZERO_WIDTH, where, quoted(spot.said), spot.why, part)
+        found += [Hidden(ZERO_WIDTH, where(), quoted(spot.said), spot.why, part)
                   for spot in zero_width_in(text)]  # fmt: skip
         ends = [end for _start, end, *_rest in spans]
         for spot in to_a_model_in(text):
@@ -440,10 +462,10 @@ def _items(paragraphs: list[_Paragraph], label: str, part: str, printed: bool,
                 continue
             if printed:
                 printed_said.add(quoted(spot.said).casefold())
-            found.append(_model(spot, where, part, printed=printed))
+            found.append(_model(spot, where(), part, printed=printed))
         found += items
-        found += _unprinted(" ".join(paragraph.gone), f"{where}: a tracked deletion", part)
-        found += _unprinted(" ".join(paragraph.codes), f"{where}: a field's code", part)
+        found += _unprinted(" ".join(paragraph.gone), partial(_deleted, where), part)
+        found += _unprinted(" ".join(paragraph.codes), partial(_coded, where), part)
     return found
 
 
@@ -452,14 +474,14 @@ def _model(spot: Spot, where: str, part: str, *, printed: bool) -> Hidden:
                   model=spot.rule)
 
 
-def _unprinted(text: str, where: str, part: str) -> list[Hidden]:
+def _unprinted(text: str, where: Callable[[], str], part: str) -> list[Hidden]:
     """What a text no reader of the document sees holds: zero-width characters inside
-    words, and words to a model."""
+    words, and words to a model. `where` says its place, asked where something is found."""
     if not worth_reading(text) or len(text) > PARAGRAPH_AT_MOST:
         return []
-    found = [Hidden(ZERO_WIDTH, where, quoted(spot.said), spot.why, part)
+    found = [Hidden(ZERO_WIDTH, where(), quoted(spot.said), spot.why, part)
              for spot in zero_width_in(text)]  # fmt: skip
-    return found + [_model(spot, where, part, printed=False) for spot in to_a_model_in(text)]
+    return found + [_model(spot, where(), part, printed=False) for spot in to_a_model_in(text)]
 
 
 def _also_printed(item: Hidden, printed_said: set[str]) -> bool:
@@ -471,19 +493,22 @@ def _local(name: str) -> str:
     return name.rsplit("}", 1)[-1]
 
 
-def _place(part: str, tag: str, attribute: str | None) -> str:
+def _place(part: str, tag: str, attribute: str | None, *, copy: bool = False) -> str:
+    if copy:
+        return say("a copy Word keeps for older readers and does not show")
     if attribute in _ATTRIBUTES:
         return _ATTRIBUTES[attribute]
     if tag == "docVar":
-        return "a document variable"
+        return say("a document variable")
     named = next((said for prefix, said in _PLACES if part.startswith(prefix)), None)
     if named is not None:
-        return f"{named} ({attribute or tag})"
-    return f"{printable(part)}, where the document's text is not ({attribute or tag})"
+        return say("{part} ({name})", part=named, name=attribute or tag)
+    return say("{part}, where the document's text is not ({name})", part=printable(part),
+               name=attribute or tag)  # fmt: skip
 
 
-def _strings(root: ET.Element, part: str, story: bool) -> Iterator[tuple[str, str]]:
-    """Each text and attribute value of a part, with what it is called, but the text a
+def _strings(root: ET.Element, part: str, story: bool) -> Iterator[tuple[str, Callable[[], str]]]:
+    """Each text and attribute value of a part, with what says its place, but the text a
     story's walker reads: its runs' text outside a fallback copy."""
     stack: list[tuple[ET.Element, bool]] = [(root, False)]
     while stack:
@@ -491,14 +516,13 @@ def _strings(root: ET.Element, part: str, story: bool) -> Iterator[tuple[str, st
         tag = _local(element.tag)
         read_apart = story and not in_fallback and element.tag in (*_SHOWN, *_GONE, *_CODE)
         if not read_apart and element.text and worth_reading(element.text):
-            where = "a copy Word keeps for older readers and does not show" if in_fallback else None
-            yield element.text, where or _place(part, tag, None)
+            yield element.text, partial(_place, part, tag, None, copy=in_fallback)
         for name, value in element.attrib.items():
             if worth_reading(value):
-                yield value, _place(part, tag, _local(name))
+                yield value, partial(_place, part, tag, _local(name))
         # What stands after an element inside its parent (round 1 of #574).
         if element.tail and worth_reading(element.tail):
-            yield element.tail, _place(part, tag, None)
+            yield element.tail, partial(_place, part, tag, None)
         inside = in_fallback or element.tag == _FALLBACK
         stack.extend((child, inside) for child in reversed(list(element)))
 
@@ -521,7 +545,7 @@ def _page(main: ET.Element | None, settings: ET.Element | None, theme: Theme) ->
     colour = colour or hex_colour(background.get(f"{W}color"))
     if colour is None:
         return _Page()
-    return _Page(((WHITE, "the page"), (colour, "the page's background")))
+    return _Page(((WHITE, _PAGE), (colour, _BACKGROUND)))
 
 
 def read_hidden(path: Path) -> Reading:
@@ -555,14 +579,15 @@ def _read_parts(path: Path, archive, look: _Look, package: Package) -> Reading:
             continue
         story = named or bool(_STORY_NAME.fullmatch(name))
         if info.file_size > budget:
-            unread.append(f"{name}: past the {_size(READ_AT_MOST)} of XML read")
+            unread.append(say("{file}: past the {size} of XML read", file=name,
+                              size=_size(READ_AT_MOST)))  # fmt: skip
             continue
         try:
             root = read_part(archive, name)
         except UnsafeDocument as exc:
             if story:
                 raise
-            unread.append(f"{name}: {exc}")
+            unread.append(say("{file}: {error}", file=name, error=str(exc)))
             continue
         budget -= info.file_size
         is_story = root.tag in _STORIES
@@ -570,16 +595,17 @@ def _read_parts(path: Path, archive, look: _Look, package: Package) -> Reading:
             # A Strict document, which Word opens, or no Word part at all: its text is not
             # read as Word's, and is not to be taken as hiding nothing (the security review
             # of #574).
-            unread.append(f"{name}: it opens with {root.tag}, not an element Word's text "
-                          "is read from here (a document in the Strict form, or no "
-                          "document of Word's)")  # fmt: skip
+            unread.append(say("{file}: it opens with {element}, not an element Word's text is "
+                              "read from here (a document in the Strict form, or no document of "
+                              "Word's)", file=name, element=root.tag))  # fmt: skip
         if is_story:
             found += _story(root, name, look, printed_said, unread)
         for text, where in _strings(root, name, is_story):
             if len(text) > PARAGRAPH_AT_MOST:
-                unread.append(f"{name}: {where}, more than {PARAGRAPH_AT_MOST} characters")
+                unread.append(say("{file}: {where}, more than {most} characters", file=name,
+                                  where=where(), most=PARAGRAPH_AT_MOST))  # fmt: skip
                 continue
             found += _unprinted(text, where, name)
     found = [replace(item, printed=True) if _also_printed(item, printed_said) else item
              for item in found]  # fmt: skip
-    return Reading(path, tuple(found), tuple(printable(why) for why in unread))
+    return Reading(path, tuple(found), tuple(reworded(why, printable) for why in unread))

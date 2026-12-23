@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import say
 
 from .plan import Entry, generated
 from .write import SUMS, _place, _zip
@@ -39,7 +40,7 @@ def sums(entries: tuple[Entry, ...]) -> Entry:
     """SHA256SUMS of every other file of the bundle, for `sha256sum -c`."""
     text = "".join(f"{entry.sha256}  {entry.path}\n"
                    for entry in sorted(entries, key=lambda e: e.path))  # fmt: skip
-    return generated(SUMS, text, "the SHA-256 of every other file")
+    return generated(SUMS, text, say("the SHA-256 of every other file"))
 
 
 def tar_bytes(members: list[tuple[str, bytes]]) -> bytes:

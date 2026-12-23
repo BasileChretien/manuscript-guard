@@ -42,6 +42,7 @@ from manuscript_guard.build.document import (
 )
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.citations import bib_keys
+from manuscript_guard.said import say
 from manuscript_guard.text.reader import citation_uses
 
 #: The longest pandoc is given to write one document.
@@ -234,16 +235,20 @@ def _nocite_not_in_template(project, name: str, missing: set[str],
     gaps), so neither is said."""
     if not missing:
         return ()
-    what = ("every entry of references.bib" if "*" in missing
-            else ", ".join(f"@{key}" for key in sorted(missing)))  # fmt: skip
-    out = "some of them" if "*" in left else ", ".join(f"@{key}" for key in sorted(left))
+    what = (say("every entry of references.bib") if "*" in missing
+            else [f"@{key}" for key in sorted(missing)])  # fmt: skip
+    out = say("some of them") if "*" in left else [f"@{key}" for key in sorted(left)]
     return (Finding(
         gate=GATE,
         code="nocite-not-in-template",
         severity=WARN,
-        message=f"the journal's LaTeX template prints no `\\nocite`, so {name} does not print "
-        f"what its files' `nocite` asks for and its text does not cite ({what})"
-        + (f", and the `.bib` leaves out {out}" if left else ""),
+        message=say(
+            "the journal's LaTeX template prints no `\\nocite`, so {file} does not print what "
+            "its files' `nocite` asks for and its text does not cite ({works}), and the `.bib` "
+            "leaves out {out}" if left
+            else "the journal's LaTeX template prints no `\\nocite`, so {file} does not print "
+            "what its files' `nocite` asks for and its text does not cite ({works})",
+            file=name, works=what, out=out),
         path=_journal_template(project),
         hint="add pandoc's `$if(nocite-ids)$\\nocite{$for(nocite-ids)$$it$$sep$, $endfor$}"
         "$endif$` to the template, before the bibliography; or cite each work in the text",

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import (
     Mean,
     binary_described,
@@ -100,7 +101,9 @@ def whole_number_sd(report, path: Path, mean: Mean) -> None:
         return
     report.sds_read += 1
     if verdict is False:
-        said = sd_described(mean.mean, mean.spread, mean.n) + _uncertain(mean)
+        said = sd_described(mean.mean, mean.spread, mean.n)
+        if mean.uncertain:
+            said = say("{said} (uncertain: {why})", said=said, why=mean.uncertain)
         report.sds_off.append(Disagreement(path, mean.line, said, mean.context))
 
 
@@ -122,12 +125,10 @@ def binary_means(report, path: Path, tables: list[Table]) -> None:
                 continue
             report.binary_read += 1
             if verdict is False:
-                said = binary_described(mean.mean, mean.spread, mean.n) + _uncertain(mean)
+                said = binary_described(mean.mean, mean.spread, mean.n)
+                if mean.uncertain:
+                    said = say("{said} (uncertain: {why})", said=said, why=mean.uncertain)
                 report.binary_off.append(Disagreement(path, mean.line, said, mean.context))
-
-
-def _uncertain(mean: Mean) -> str:
-    return f" (uncertain: {mean.uncertain})" if mean.uncertain else ""
 
 
 # ------------------------------------------------------------------------------ the report
@@ -143,8 +144,9 @@ def items(report) -> list:
           for d in report.sds_off),
         *(Item(ARITHMETIC, "audit", BINARY_CODE, d.message, WARN, False, d.source, d.line,
                d.context) for d in report.binary_off),
-        *(Item(ARITHMETIC, "audit", UNFOUND_CODE, f"--binary {label!r}: no mean with an SD "
-               "was read in a row whose label holds it", INFO, False)
+        *(Item(ARITHMETIC, "audit", UNFOUND_CODE,
+               say("--binary {label}: no mean with an SD was read in a row whose label holds it",
+                   label=repr(label)), INFO, False)
           for label in report.binary_unfound),
     ]  # fmt: skip
 

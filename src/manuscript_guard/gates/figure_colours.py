@@ -51,6 +51,7 @@ from manuscript_guard.colour import (
 )
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import in_turn, say
 
 GATE = "G3"
 #: How many pairs a finding names before it counts the rest.
@@ -68,7 +69,7 @@ PAGE = "#ffffff"
 #: (`_offered`); where they do not, the hint names no palette and points to the table.
 OFFERED = "okabe-ito"
 #: What a hint that offers a palette says of a copy of it with other colours in.
-_COPIES = {"okabe-ito": "R's `palette.colors()` adds a grey that is not one of them"}
+_COPIES = {"okabe-ito": say("R's `palette.colors()` adds a grey that is not one of them")}
 #: A colour as `allow_colours` may write one: a hex code, `rgb()`, `hsl()` or a name.
 _WRITTEN = re.compile(r"#[0-9A-Fa-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)|[A-Za-z]+", re.IGNORECASE)
 
@@ -244,23 +245,37 @@ def _confused(
     pairs, which another rule for comparing them changes (`keys`, Basile, 2026-11-21): one
     figure is one sidecar and one file, so no two findings of one way share it."""
     worst = sorted(pairs, key=lambda c: c.after)
-    named = "; ".join(
-        f"{c.first} and {c.second}, {c.normal:.0f} apart to normal vision, {c.after:.1f}"
+    named = in_turn([
+        say(
+            "{first} and {second}, {normal} apart to normal vision, {after}",
+            first=c.first,
+            second=c.second,
+            normal=format(c.normal, ".0f"),
+            after=format(c.after, ".1f"),
+        )
         for c in worst[:NAMED]
-    )
-    more = f"; and {len(pairs) - NAMED} more pairs" if len(pairs) > NAMED else ""
-    who = "printed in grey" if way == GREYSCALE else f"to a reader with {way}"
+    ])  # fmt: skip
+    who = say("printed in grey") if way == GREYSCALE else say("to a reader with {way}", way=way)
     reasons = sorted({r for c in pairs if (r := _reason(c, allowed)) is not None})
     if severity == INFO and reasons:
-        hint = "the figure's guard file gives the reason: " + "; ".join(reasons)
+        hint = say("the figure's guard file gives the reason: {reasons}", reasons=in_turn(reasons))
     else:
         hint = _advice(way, sidecar)
+    message = say(
+        "{file}: colours that are one colour {who} (CIEDE2000; {threshold} is the least "
+        "taken to tell two apart): {named}",
+        file=path.name,
+        who=who,
+        threshold=format(THRESHOLD, "g"),
+        named=named,
+    )
+    if len(pairs) > NAMED:
+        message = say("{said}; and {count} more pairs", said=message, count=len(pairs) - NAMED)
     return Finding(
         gate=GATE,
         code="figure-greyscale-confused" if way == GREYSCALE else "figure-colours-confused",
         severity=severity,
-        message=f"{path.name}: colours that are one colour {who} (CIEDE2000; "
-        f"{THRESHOLD:g} is the least taken to tell two apart): {named}{more}",
+        message=message,
         path=path,
         hint=hint,
         subject=f"{shown}@{way}",
@@ -272,26 +287,41 @@ def _advice(way: str, sidecar: Path | None) -> str:
     where its own colours stay apart that way: Okabe and Ito's were offered for grey, where
     their orange and sky blue are one. And the check sees no marker or line style, so a
     figure whose series differ by one as well says so in its guard file."""
-    where = "in grey" if way == GREYSCALE else f"for a reader with {way}"
+    where = say("in grey") if way == GREYSCALE else say("for a reader with {way}", way=way)
     offered = _offered(way)
     if offered is None:
-        palette = (f"take colours that stay apart {where}: `manuscript-guard palettes` says "
-                   "how many of each palette's colours do")  # fmt: skip
+        palette = (say(
+            "take colours that stay apart {where}: `manuscript-guard palettes` says "
+            "how many of each palette's colours do",
+            where=where,
+        ))  # fmt: skip
     else:
         from manuscript_guard.palettes import palette as named
 
-        copies = f" ({_COPIES[offered]})" if offered in _COPIES else ""
-        palette = (f"take colours that stay apart {where}, as the "
-                   f"{len(named(offered).colours)} colours of `{offered}` do{copies}")  # fmt: skip
+        palette = say(
+            "take colours that stay apart {where}, as the {count} colours of `{offered}` do",
+            where=where,
+            count=len(named(offered).colours),
+            offered=offered,
+        )  # fmt: skip
+        if offered in _COPIES:
+            palette = say("{said} ({copies})", said=palette, copies=_COPIES[offered])
     hint = (
-        "tell the series apart by something besides colour as well (a marker, a line style, "
-        f"a label on the line), or {palette}. The check reads colours only and cannot see a "
-        "marker or a line style"
+        say(
+            "tell the series apart by something besides colour as well (a marker, a line style, "
+            "a label on the line), or {palette}. The check reads colours only and cannot see a "
+            "marker or a line style",
+            palette=palette,
+        )
     )
     if sidecar is None:
         return hint
-    return (f"{hint}: where the series already differ by one, give that as the reason in "
-            f"{sidecar.name} under allow_colours, with the pair")  # fmt: skip
+    return (say(
+        "{hint}: where the series already differ by one, give that as the reason in "
+        "{name} under allow_colours, with the pair",
+        hint=hint,
+        name=sidecar.name,
+    ))  # fmt: skip
 
 
 @cache
@@ -316,8 +346,12 @@ def _many(name: str, path: Path, count: int) -> Finding:
         gate=GATE,
         code="figure-colours-many",
         severity=INFO,
-        message=f"figure {name!r} paints {count} colours: they were not compared for readers "
-        "with a colour-vision deficiency",
+        message=say(
+            "figure {name} paints {count} colours: they were not compared for readers "
+            "with a colour-vision deficiency",
+            name=repr(name),
+            count=count,
+        ),
         path=path,
         hint="look at it under `readable-and-accessible` in its review: so many colours are a "
         "scale or more categories than colour alone can tell apart; draw a panel of series "
@@ -330,10 +364,16 @@ def _scale(name: str, path: Path, count: int) -> Finding:
         gate=GATE,
         code="figure-colours-scale",
         severity=INFO,
-        message=f"figure {name!r} draws a continuous scale ({count} shades, each within "
-        f"{THRESHOLD:g} of another and running through {SPAN:g} of lightness): its colours "
-        "were not compared for readers with a colour-vision deficiency, since which are the "
-        "scale's and which a series' is not known from the colours",
+        message=say(
+            "figure {name} draws a continuous scale ({count} shades, each within "
+            "{threshold} of another and running through {span} of lightness): its colours "
+            "were not compared for readers with a colour-vision deficiency, since which are the "
+            "scale's and which a series' is not known from the colours",
+            name=repr(name),
+            count=count,
+            threshold=format(THRESHOLD, "g"),
+            span=format(SPAN, "g"),
+        ),
         path=path,
         hint=_SCALE_HINT,
     )
@@ -341,16 +381,20 @@ def _scale(name: str, path: Path, count: int) -> Finding:
 
 def _unread(name: str, path: Path, vector: Path | None) -> Finding:
     why = (
-        f"{vector.name} could not be read"
+        say("{name} could not be read", name=vector.name)
         if vector is not None
-        else "it has no SVG or PDF, and a raster's colours are blended at every edge"
+        else say("it has no SVG or PDF, and a raster's colours are blended at every edge")
     )
     return Finding(
         gate=GATE,
         code="figure-colours-unread",
         severity=INFO,
-        message=f"the colours of figure {name!r} were not checked for readers with a "
-        f"colour-vision deficiency: {why}",
+        message=say(
+            "the colours of figure {name} were not checked for readers with a "
+            "colour-vision deficiency: {why}",
+            name=repr(name),
+            why=why,
+        ),
         path=path,
         hint="save it as SVG or PDF beside the raster, from the same script, and the colours "
         "it paints are read from that",

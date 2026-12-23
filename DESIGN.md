@@ -51,6 +51,7 @@ comment or a test, is to the page of that title below.
 - [A cited work is held to newer evidence by fixed rules](docs/design/a-cited-work-is-held-to-newer-evidence-by-fixed-rules.md)
 - [A claim to be first, or that nothing is known, rests on a recorded search](docs/design/a-claim-to-be-first-or-that-nothing-is-known-rests-on-a.md)
 - [A topic the paper means to cover ends in it, or in a recorded decision](docs/design/a-topic-the-paper-means-to-cover-ends-in-it-or-in-a.md)
+- [A review's flow diagram is counted from its records](docs/design/a-review-s-flow-diagram-is-counted-from-its-records.md)
 - [Text from the authors' earlier papers is found before the journal finds it](docs/design/text-from-the-authors-earlier-papers-is-found-before-the.md)
 - [Only a person can sign an attestation](docs/design/only-a-person-can-sign-an-attestation.md)
 - [Compliance is data, not code](docs/design/compliance-is-data-not-code.md)

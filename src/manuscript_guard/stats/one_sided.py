@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.adjusted import (
     _NEGATION_END,
     Said,
@@ -126,23 +127,31 @@ def asked_one_sided(test: Reported, verdict: Verdict, said: str) -> str:
     statement quoted with its place: '("...", line 12)'."""
     places = _places(test)
     low, high = _shown(verdict.low, places), _shown(verdict.high, places)
-    gives = low if low == high else f"{low} to {high}"
-    reverse = fits(test, verdict) == REVERSED
-    of = "1 less half" if reverse else "half"
-    way = ", the effect going the other way" if reverse else ""
-    return (f"The paper says tests are one-sided {said}. P {test.sign} {test.p} is {of} the "
-            f"{gives} that {test.written} gives two-sided. Is it a one-sided P{way}? If not, "
-            "check the statistic and the P against the analysis.")
+    gives = low if low == high else say("{low} to {high}", low=low, high=high)
+    return say("The paper says tests are one-sided {said}. P {sign} {p} is 1 less half the "
+               "{gives} that {statistic} gives two-sided. Is it a one-sided P, the effect going "
+               "the other way? If not, check the statistic and the P against the analysis."
+               if fits(test, verdict) == REVERSED else
+               "The paper says tests are one-sided {said}. P {sign} {p} is half the {gives} that "
+               "{statistic} gives two-sided. Is it a one-sided P? If not, check the statistic "
+               "and the P against the analysis.",
+               said=said, sign=test.sign, p=test.p, gives=gives,
+               statistic=test.written)  # fmt: skip
 
 
 #: How a question on a P a one-sided test may explain is answered (`asked_one_sided`).
 ASK_ONE_SIDED_HINT = ("if it is a one-sided P, say so beside the test (\"one-sided P = ...\"): a "
                       "test its sentence calls one-sided is not recomputed. If not, the "
                       "statistic or the P is misprinted, or the two come from different analyses")
-#: The same question as a referee's draft says it, naming the author and no answer to type.
-REFEREE_ONE_SIDED = ("{described}; the paper says tests are one-sided {said}, and the P is what "
-                     "a one-sided test gives: the author is asked whether it is a one-sided P.")
 
 
-__all__ = ["ASK_ONE_SIDED_HINT", "BAYES", "HALF", "ONE_SIDED", "REFEREE_ONE_SIDED", "REVERSED",
-           "TESTED", "asked_one_sided", "fits", "one_sided_tests"]  # fmt: skip
+def referee_one_sided(described: str, said: str) -> str:
+    """The same question as a referee's draft says it, naming the author and no answer to
+    type."""
+    return say("{described}; the paper says tests are one-sided {said}, and the P is what a "
+               "one-sided test gives: the author is asked whether it is a one-sided P.",
+               described=described, said=said)  # fmt: skip
+
+
+__all__ = ["ASK_ONE_SIDED_HINT", "BAYES", "HALF", "ONE_SIDED", "REVERSED", "TESTED",
+           "asked_one_sided", "fits", "one_sided_tests", "referee_one_sided"]  # fmt: skip

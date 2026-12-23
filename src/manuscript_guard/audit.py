@@ -38,6 +38,7 @@ from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.keys import MAIN, Notice, digest, in_table, placed
 from manuscript_guard.safexml import COMPOUND_FILE, compound_file_said, is_compound_file
+from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import described as described_mean
 from manuscript_guard.stats.granularity import names, possible, table_means
 from manuscript_guard.stats.intervals import (
@@ -513,7 +514,7 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
     values: set[str] = set()
     used: list[Path] = []
     skipped: list[str] = []
-    readable = ", ".join(sorted(BACKING_SUFFIXES))
+    readable = sorted(BACKING_SUFFIXES)
 
     def take(path: Path) -> None:
         suffix = path.suffix.lower()
@@ -525,7 +526,8 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
                 except ValueError:
                     # JSON Lines is the usual reason, and its numbers are all there as text.
                     text = raw
-                    skipped.append(f"{path.name}: not valid JSON, so it was read as plain text")
+                    skipped.append(say("{file}: not valid JSON, so it was read as plain text",
+                                       file=path.name))  # fmt: skip
             elif suffix in {".csv", ".tsv"}:
                 delimiter = "\t" if suffix == ".tsv" else ","
                 rows = csv.reader(io.StringIO(raw, newline=""), delimiter=delimiter)
@@ -536,7 +538,8 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
             skipped.append(str(exc))
             return
         except (OSError, csv.Error) as exc:
-            skipped.append(f"{path.name}: could not be read ({exc})")
+            skipped.append(say("{file}: could not be read ({error})", file=path.name,
+                               error=str(exc)))  # fmt: skip
             return
         values.update(_numbers_in(text))
         used.append(path)
@@ -550,22 +553,24 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
                 if path.suffix.lower() in BACKING_SUFFIXES:
                     take(path)
                 else:
-                    kind = path.suffix.lower() or "no extension"
+                    kind = path.suffix.lower() or say("no extension")
                     unread[kind] = unread.get(kind, 0) + 1
             if unread:
-                listed = ", ".join(f"{kind} ({n})" for kind, n in sorted(unread.items()))
-                skipped.append(
-                    f"{given.name}/: {sum(unread.values())} file(s) in formats the audit does "
-                    f"not read: {listed}"
-                )
+                skipped.append(say(
+                    "{folder}/: {count} file(s) in formats the audit does not read: {kinds}",
+                    folder=given.name, count=sum(unread.values()),
+                    kinds=[say("{kind} ({count})", kind=kind, count=n)
+                           for kind, n in sorted(unread.items())],
+                ))  # fmt: skip
         elif given.is_file():
             if given.suffix.lower() in BACKING_SUFFIXES:
                 take(given)
             else:
-                kind = given.suffix.lower() or "a file with no extension"
-                skipped.append(f"{given.name}: {kind} is not a format the audit reads ({readable})")
+                kind = given.suffix.lower() or say("a file with no extension")
+                skipped.append(say("{file}: {kind} is not a format the audit reads ({readable})",
+                                   file=given.name, kind=kind, readable=readable))  # fmt: skip
         else:
-            skipped.append(f"{given}: does not exist")
+            skipped.append(say("{path}: does not exist", path=str(given)))
 
     return values, used, skipped
 
@@ -1713,17 +1718,18 @@ def unread_shapes(path: Path, text: str) -> list[str]:
     `--strict` passed."""
     return [
         *(
-            f"{path.name}: line {line} is a line of backticks or tildes that is not a plain "
-            "fenced listing, so what pandoc prints around it may not be what was audited"
+            say("{file}: line {line} is a line of backticks or tildes that is not a plain fenced "
+                "listing, so what pandoc prints around it may not be what was audited",
+                file=path.name, line=line)
             for line in unclear_fence_lines(text, front_matter_end(text))
         ),
         *(
-            f"{path.name}: line {line} opens an HTML comment in a list item, a quotation, a "
-            "definition, a footnote or a line block, which pandoc may print as text where it "
-            "was not audited"
+            say("{file}: line {line} opens an HTML comment in a list item, a quotation, a "
+                "definition, a footnote or a line block, which pandoc may print as text where it "
+                "was not audited", file=path.name, line=line)
             for line in unclear_comment_lines(text)
         ),
-    ]
+    ]  # fmt: skip
 
 
 def read_figure(path: Path) -> str | None:
@@ -1945,16 +1951,16 @@ def audit(
         text = read_figure(path)
         if text is None:
             report.unreadable.append(
-                f"{path.name}: no text layer, so its numbers cannot be audited"
+                say("{file}: no text layer, so its numbers cannot be audited", file=path.name)
             )
             continue
         if not text.strip():
             # matplotlib's default draws every label as outlines, so a figure full of numbers
             # reads as empty — and was listed as audited, with nothing unmatched in it.
-            report.unreadable.append(
-                f"{path.name}: no text at all, so nothing in it was audited; labels drawn "
-                f"as outlines look like this (matplotlib: rcParams['svg.fonttype'] = 'none')"
-            )
+            report.unreadable.append(say(
+                "{file}: no text at all, so nothing in it was audited; labels drawn as outlines "
+                "look like this (matplotlib: rcParams['svg.fonttype'] = 'none')", file=path.name,
+            ))  # fmt: skip
             continue
         # A figure prints `<!--`, as a .docx does.
         hidden = _masked(text, printed_as_typed=True)
@@ -2064,8 +2070,8 @@ def _read_sentences(report: AuditReport, sources: list[_Source], papers: list[Pa
 
 
 #: What is said of a front matter's abstract that is no plain text.
-UNREAD_FRONT_MATTER = ("its front matter's abstract is a list or a mapping, not a plain "
-                       "string, so its sentences were not read")
+UNREAD_FRONT_MATTER = say("its front matter's abstract is a list or a mapping, not a plain "
+                          "string, so its sentences were not read")
 
 
 def _views(source: _Source) -> list:
@@ -2151,28 +2157,29 @@ def _written_shares(report: AuditReport, sources: list[_Source],
             line = piece.line(at)
             # Keyed by the share as typed, in its sentence (`keys`).
             found.append(Disagreement(source.path, line,
-                                      f"{_under(report, source, piece, line)}"
-                                      f"{shares.described(share)}",
+                                      _under(report, source, piece, line, share),
                                       _around(text, at, share), subject=share.printed,
                                       sentence=placed(source.hidden, at), at=at))  # fmt: skip
     return found
 
 
-def _under(report: AuditReport, source: _Source, piece, line: int) -> str:
-    """What a share's finding opens with to say where it stands: "in the Abstract, " in the
+def _under(report: AuditReport, source: _Source, piece, line: int, share) -> str:
+    """What is said of a share, opened with where it stands: "in the Abstract, " in the
     Abstract, "in Results, " under any other heading, the title in quotes where a comma is
     in it; nothing under none, nor in a .docx, whose place in the report names its section
     already, "Results, paragraph 3" (the coordinator's choice on round 1 of #668)."""
     from manuscript_guard.auditing.abstract import where
 
+    said = described_share(share)
     if source.path in report.places:
-        return ""
+        return said
     if where(piece, line) == "abstract":
-        return "in the Abstract, "
+        return say("in the Abstract, {share}", share=said)
     title = source.part(line).title if source.part is not None else ""
     if not title:
-        return ""
-    return f'in "{title}", ' if "," in title else f"in {title}, "
+        return said
+    return say('in "{section}", {share}' if "," in title else "in {section}, {share}",
+               section=title, share=said)  # fmt: skip
 
 
 def _named(sources: list[_Source]) -> dict[str, str]:
@@ -2208,17 +2215,19 @@ def _flows(report: AuditReport, source: _Source) -> None:
                                     for problem in flow.problems]  # fmt: skip
         else:
             report.flow_notes += [
-                Disagreement(source.path, flow.line, f"{problem}; no heading over the list, "
-                             "nor the caption or paragraph before it, names a flow, so it is "
-                             "not counted", flow.context)
+                Disagreement(source.path, flow.line,
+                             say("{problem}; no heading over the list, nor the caption or "
+                                 "paragraph before it, names a flow, so it is not counted",
+                                 problem=problem), flow.context)
                 for problem in flow.problems
             ]  # fmt: skip
         report.flow_notes += [Disagreement(source.path, flow.line, note, flow.context)
                               for note in flow.notes]  # fmt: skip
     if source.boxed >= 2:
         report.flow_notes.append(Disagreement(
-            source.path, 0, f"its text boxes give {source.boxed} counts (n = N), as a flow "
-            "drawn in boxes does: a drawing is not read as a flow, a list is", ""))  # fmt: skip
+            source.path, 0,
+            say("its text boxes give {count} counts (n = N), as a flow drawn in boxes does: a "
+                "drawing is not read as a flow, a list is", count=source.boxed), ""))  # fmt: skip
 
 
 def _read_numbers(
@@ -2362,11 +2371,12 @@ def _whole_number_means(report: AuditReport, path: Path, tables: list[Table]) ->
                 whole_number_sd(report, path, mean)
             if verdict is True:
                 continue
-            uncertain = f" (uncertain: {mean.uncertain})" if mean.uncertain else ""
             if verdict is None:
-                report.means_not_assessable.append(_not_assessable(path, mean, uncertain))
+                report.means_not_assessable.append(_not_assessable(path, mean))
                 continue
-            said = f"{described_mean(mean.mean, mean.n)}{uncertain}"
+            said = described_mean(mean.mean, mean.n)
+            if mean.uncertain:
+                said = say("{said} (uncertain: {why})", said=said, why=mean.uncertain)
             # Keyed by the mean, its n and its column, in its row of its table (`keys`).
             found.append(Disagreement(path, mean.line, said, mean.context,
                                       subject=f"{mean.mean}/n={mean.n}@{_header_of(table, mean)}",
@@ -2381,11 +2391,13 @@ _DATUM = re.compile("\\s*[$(\\[]*\\s*[-+\u2212\u2013\u2014\u00b1<>\u2264\u2265]?
                     "|\\s*(?:[-\u2013\u2014]|NR|NA|n/a)\\s*\\Z")
 
 
-def _not_assessable(path: Path, mean, uncertain: str) -> Disagreement:
+def _not_assessable(path: Path, mean) -> Disagreement:
     """A mean whose n is too large to tell: a note whose item names its own code,
     `mean-not-assessable`, on the fallback (`tests/test_finding_keys_source.py`)."""
-    return Disagreement(path, mean.line, f"{mean.printed} of n = {mean.n}{uncertain}",
-                        mean.context)  # fmt: skip
+    said = say("{mean} of n = {n}", mean=mean.printed, n=mean.n)
+    if mean.uncertain:
+        said = say("{said} (uncertain: {why})", said=said, why=mean.uncertain)
+    return Disagreement(path, mean.line, said, mean.context)
 
 
 def _header_of(table: Table, mean) -> str:
@@ -2539,15 +2551,15 @@ def _disagreements(path: Path, hidden: str, tables: list[Table], read: dict | No
                 continue
             # A word in a column's header lets off that column alone, and a row's label that
             # row (rounds 1 and 2 of #703).
-            said = weighted.of(share.column, share.line) if weighted is not None else None
+            by = weighted.of(share.column, share.line) if weighted is not None else None
             # A cell is keyed by its row, the line it stands on, as its sentence, and by its
             # table's header row, so that a row of another table is no row of this one.
             rows = lines.split("\n")
             row = rows[share.line - 1] if 0 < share.line <= len(rows) else share.context
             header = " | ".join(cell.text for cell in table[0]) if table else ""
             keyed = {"subject": share.printed, "sentence": digest(MAIN, f"{header}\n{row}")}
-            if said is not None:
-                asked.append(replace(asked_share(share, said, path, described_share(share)),
+            if by is not None:
+                asked.append(replace(asked_share(share, by, path, described_share(share)),
                                      **keyed))  # fmt: skip
                 continue
             found.append(Disagreement(path, share.line, described_share(share), share.context,

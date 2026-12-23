@@ -9,7 +9,8 @@ record instead, and updated by conda or pixi, never by pip (`conda`). The manage
 is out of date. A program it has no record of, one installed by hand, is said to have nothing
 newer from that manager, not to be the latest there is. Better BibTeX's latest is its latest
 release on GitHub. The plugin is held to the package, as the session-start hook holds them
-(`hooks.stale_plugin_notice`).
+(`hooks.stale_plugin_notice`). pypdf is held to the version that mends a known flaw, not to
+PyPI's latest (`old_pypdf`).
 
 Each question has a time limit. One not answered in time, or not at all as offline, is "not
 checked": nothing waits on the network for long, and nothing fails for it. Everything comes
@@ -95,7 +96,9 @@ class Version:
     #: Whether updating it asks for an administrator's rights: sudo, for apt.
     admin: bool = False
     #: Whether its `commands` run only after the person's yes, never in the daily update: pip,
-    #: where pip put manuscript-guard in a conda environment.
+    #: where pip put manuscript-guard in a conda environment, and what updates an old pypdf. One
+    #: that updates manuscript-guard too, as pixi global's does, runs in it all the same on a
+    #: day manuscript-guard is itself out of date, and waits for the yes on any other.
     attended: bool = False
 
 
@@ -689,6 +692,8 @@ def check(machine: Machine, seen: dict[str, Seen], *, renv: bool = False) -> dic
     see them. Every question runs at once, each in a thread of its own, so that the whole
     takes as long as the slowest, which has its time limit. The plugin is held to the package
     as uv, or else its installed files, say it is now."""
+    from manuscript_guard.doctor import old_pypdf
+
     mine = machine.own() if machine.own is not None else None
     with ThreadPoolExecutor(max_workers=8) as pool:
         managed = pool.submit(_manager_versions, machine, seen)
@@ -707,7 +712,7 @@ def check(machine: Machine, seen: dict[str, Seen], *, renv: bool = False) -> dic
         mine_now = _own(mine, uv, newest.result() if newest is not None else None, machine)
         package = mine_now.installed if mine_now is not None else None
         found = [*managed.result(), r.result(), bbt.result(), _mcp(machine, seen, uv),
-                 mine_now, _plugin(entry.result(), package)]
+                 old_pypdf.version(machine, seen), mine_now, _plugin(entry.result(), package)]
     return {version.key: version for version in found if version is not None}
 
 

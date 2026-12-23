@@ -24,6 +24,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import say
 
 from .archive import entry_bytes, tar_bytes
 from .bundles import Bundle, DepositError, _checklists
@@ -88,7 +89,7 @@ def arxiv(project: Project) -> Bundle:
                          "a file of its own, and arXiv compiles one document a submission")
             continue
         else:
-            sources.append(copied(path, path.name, "the LaTeX source arXiv compiles"))
+            sources.append(copied(path, path.name, say("the LaTeX source arXiv compiles")))
     names = [entry.path for entry in sources]
     size = len(tar_bytes([(entry.path, entry_bytes(entry)) for entry in sources]))
     pdf = packed.documents[0]
@@ -98,7 +99,7 @@ def arxiv(project: Project) -> Bundle:
 
     sheet = generated(ARXIV_SHEET, arxiv_sheet(project, files=names, size=size, pdf=shown,
                                                engine=_latex_engine(project)),
-                      "what arXiv's form asks, and what the project records")  # fmt: skip
+                      say("what arXiv's form asks, and what the project records"))  # fmt: skip
     if any(path.stem == SUPPLEMENT for path in packed.files):
         notes.append("the supplement is not in the archive: arXiv compiles one document a "
                      "submission")  # fmt: skip
@@ -201,9 +202,9 @@ def _word(project: Project) -> list[tuple[Path, str]]:
         raise DepositError(str(exc)) from None
     except BuildError as exc:
         raise DepositError(str(exc), 2) from None
-    found = [(built.output, "the manuscript, built offline")]
+    found = [(built.output, say("the manuscript, built offline"))]
     if supplement is not None:
-        found.append((supplement, "the supplement, its own document"))
+        found.append((supplement, say("the supplement, its own document")))
     return found
 
 
@@ -231,20 +232,21 @@ def medrxiv(project: Project) -> Bundle:
                                      "the document, which takes "
                                      + ", ".join(sorted(PICTURES))))  # fmt: skip
         else:
-            entries.append(copied(path, at, "a figure"))
+            entries.append(copied(path, at, say("a figure")))
     entries += _checklists(project)
     try:
         entries.append(generated("declarations.md", declarations(project),
-                                 "funding and competing interests, as authors.yaml records"))
+                                 say("funding and competing interests, as authors.yaml "
+                                     "records")))  # fmt: skip
         entries.append(generated("credit-statement.md", credit_statement(project),
-                                 "each author's CRediT roles"))  # fmt: skip
+                                 say("each author's CRediT roles")))  # fmt: skip
     except SubmissionError as exc:
         raise DepositError(str(exc), 2) from None
     from .sheets import medrxiv_sheet
 
     names = sorted(entry.path for entry in entries)
     entries.append(generated(MEDRXIV_SHEET, medrxiv_sheet(project, files=names),
-                             "what medRxiv's form asks, and what the project records"))
+                             say("what medRxiv's form asks, and what the project records")))
     return Bundle("medrxiv", "preprint", tuple(sorted(entries, key=lambda e: e.path)),
                   tuple(withheld), signed_as=signed_as)  # fmt: skip
 

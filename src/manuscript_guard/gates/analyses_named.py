@@ -45,6 +45,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.gates.reported import Walk, _methods_or_results, supplement_parts
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.sections import scannable, split_sections
 
@@ -232,11 +233,20 @@ def check_analyses_named(project: Project) -> Report:
         return report
     names = {method.id: method.name for method in methods()}
     for one, times in unnamed_in_methods(found):
-        more = f", and {times - 1} more time{'s' if times > 2 else ''} after" if times > 1 else ""
         report = report.with_findings(Finding(
             gate=GATE, code=CODE, severity=WARN, path=one.path, line=one.line,
-            message=f"the Results name {names[one.method]} ({one.words!r} here{more}), and "
-            "the Methods never do",
+            message=say(
+                "the Results name {method} ({words} here), and the Methods never do"
+                if times == 1
+                else "the Results name {method} ({words} here, and 1 more time after), and the "
+                "Methods never do"
+                if times == 2
+                else "the Results name {method} ({words} here, and {count} more times after), and "
+                "the Methods never do",
+                method=names[one.method],
+                words=repr(one.words),
+                count=times - 1,
+            ),
             context=" ".join(one.words.split()),
             hint="say in the Methods what it is, what it was used for and why it suits these "
             "data, in a sentence a reader without statistical training can follow (the "

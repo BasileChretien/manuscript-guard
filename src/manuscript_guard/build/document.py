@@ -48,6 +48,7 @@ from manuscript_guard.contracts.project import (
     unprintable_character,
 )
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "BUILD"
 
@@ -320,13 +321,14 @@ def does_nothing(
     The build puts each warning at the document it made, `output`. `check` makes none, and
     gives `files`, the file of each of `read`: the same warning is then put at the file
     and the line it names."""
-    from manuscript_guard.build.reading import located, place
+    from manuscript_guard.build.reading import located, placed
 
     kinds = kinds_of(inert)
-    hint = (
-        f"for a page break in Word, write {_PAGE_BREAK} in a paragraph of its own; a command "
-        "that is there for a PDF made elsewhere can stand in a code span marked `{=latex}`, "
-        "and is then not warned of"
+    hint = say(
+        "for a page break in Word, write {page_break} in a paragraph of its own; a command that "
+        "is there for a PDF made elsewhere can stand in a code span marked `{{=latex}}`, and is "
+        "then not warned of",
+        page_break=_PAGE_BREAK,
     )
     findings = []
     for raw, times in list(kinds.items())[:_KINDS_NAMED]:
@@ -339,9 +341,12 @@ def does_nothing(
                 gate=GATE,
                 code="tex-does-nothing",
                 severity=WARN,
-                message=(
-                    f"`{' '.join(raw.split())}`{place(raw, read, built)} does nothing in a "
-                    "Word document" + (f", nor do {times - 1} more like it" if times > 1 else "")
+                message=say(
+                    "{command} does nothing in a Word document, nor do {count} more like it"
+                    if times > 1
+                    else "{command} does nothing in a Word document",
+                    command=placed(f"`{' '.join(raw.split())}`", raw, read, built),
+                    count=times - 1,
                 ),
                 path=path,
                 line=line,
@@ -354,9 +359,9 @@ def does_nothing(
                 gate=GATE,
                 code="tex-does-nothing",
                 severity=WARN,
-                message=(
-                    f"{len(kinds) - _KINDS_NAMED} more kinds of layout command do nothing in "
-                    "a Word document either"
+                message=say(
+                    "{count} more kinds of layout command do nothing in a Word document either",
+                    count=len(kinds) - _KINDS_NAMED,
                 ),
                 path=output,
                 hint=hint,
@@ -426,18 +431,21 @@ def citeproc_note(keys: tuple[str, ...], *, supplement: bool = True) -> Finding:
     from manuscript_guard.zotero.citations import cited_as
 
     # Each named as it is cited: in braces where pandoc reads it in braces alone.
-    shown = ", ".join(cited_as(key) for key in keys[:3])
-    if len(keys) > 3:
-        shown += f" and {len(keys) - 3} more"
-    which = "its identifier" if len(keys) == 1 else "their identifiers"
+    works = [cited_as(key) for key in keys[:3]]
+    more = len(keys) - len(works)
+    built = (say("the paper and its supplement are built as `build --offline` builds them")
+             if supplement else say("the paper is built as `build --offline` builds it"))
     return Finding(
         gate=GATE, code=BY_CITEPROC, severity=INFO,
-        message=f"the manuscript cites {shown} by {which}, so "
-        + ("the paper and its supplement are built as `build --offline` builds them"
-           if supplement else "the paper is built as `build --offline` builds it")
-        + ": citeproc formats every citation from "
-        "literature/references.bib, and Zotero is not asked. Word's Zotero fields need every "
-        "key to be Zotero's",
+        message=say(
+            "the manuscript cites {works} by its identifier, so {built}: citeproc formats every "
+            "citation from literature/references.bib, and Zotero is not asked. Word's Zotero "
+            "fields need every key to be Zotero's" if len(keys) == 1
+            else "the manuscript cites {works} by their identifiers, so {built}: citeproc formats "
+            "every citation from literature/references.bib, and Zotero is not asked. Word's "
+            "Zotero fields need every key to be Zotero's",
+            works=say("{works} and {count} more", works=works, count=more) if more else works,
+            built=built),
         hint="for Zotero fields, add each of these works to Zotero and cite it under its "
         "Better BibTeX key",
     )  # fmt: skip
@@ -798,15 +806,18 @@ def nocite_not_live(ordered, cited) -> Report:
         uncited = sorted(keys - set(cited))
         if not (every or uncited):
             continue
-        what = ("every entry of references.bib" if every
-                else ", ".join(f"@{key}" for key in uncited) + ", which nothing cites")  # fmt: skip
+        what = (say("every entry of references.bib") if every
+                else say("{works}, which nothing cites", works=[f"@{key}" for key in uncited]))
         findings.append(Finding(
             gate=GATE,
             code="nocite-not-live",
             severity=WARN,
-            message=f"this file's front matter declares `nocite`, which asks for {what}, and a "
-            "live build leaves out the works nothing cites: Better BibTeX's filter does not "
-            "read `nocite`, and the bibliography field Zotero fills lists only the works cited",
+            message=say(
+                "this file's front matter declares `nocite`, which asks for {works}, and a live "
+                "build leaves out the works nothing cites: Better BibTeX's filter does not read "
+                "`nocite`, and the bibliography field Zotero fills lists only the works cited",
+                works=what,
+            ),
             path=item.path,
             hint="`manuscript-guard build --offline` prints them; or cite each one in the text",
         ))
@@ -1076,8 +1087,9 @@ def build_document(
             if added is not None:
                 report = report.with_findings(Finding(
                     gate=GATE, code="toolkit-entry-added", severity=INFO, path=output,
-                    message=f"@{software.KEY} is cited and literature/references.bib holds no "
-                    "entry for it: the build added its own, of this version",
+                    message=say(
+                        "{work} is cited and literature/references.bib holds no entry for it: the "
+                        "build added its own, of this version", work=f"@{software.KEY}"),
                     hint="`manuscript-guard cite` prints it, to add to Zotero under that key; a "
                     "live build needs it there",
                 ))  # fmt: skip
@@ -1233,9 +1245,11 @@ def _record_not_written(output: Path, reason: Exception) -> Report:
                 gate=GATE,
                 code="record-not-written",
                 severity=WARN,
-                message=(
-                    f"the record of what {output.name} printed could not be written beside "
-                    f"it, under records/: {reason}"
+                message=say(
+                    "the record of what {file} printed could not be written beside it, under "
+                    "records/: {error}",
+                    file=output.name,
+                    error=str(reason),
                 ),
                 path=output,
                 hint=(
@@ -1317,7 +1331,7 @@ def _verify_live_fields(docx: Path, citations: int = 1) -> Report:
                 Finding(
                     gate=GATE,
                     code="docx-unreadable",
-                    message=f"could not inspect the built document: {exc}",
+                    message=say("could not inspect the built document: {error}", error=str(exc)),
                     path=docx,
                 ),
             )
@@ -1334,8 +1348,15 @@ def _verify_live_fields(docx: Path, citations: int = 1) -> Report:
                     gate=GATE,
                     code="no-live-citations",
                     severity=WARN,
-                    message=f"{text} of the {citations} citations {'is' if text == 1 else 'are'} "
-                    "plain text, not Zotero fields: Word's Zotero plugin will not refresh them",
+                    message=say(
+                        "{count} of the {total} citations is plain text, not Zotero fields: "
+                        "Word's Zotero plugin will not refresh them"
+                        if text == 1
+                        else "{count} of the {total} citations are plain text, not Zotero fields: "
+                        "Word's Zotero plugin will not refresh them",
+                        count=text,
+                        total=citations,
+                    ),
                     path=docx,
                     hint="`check` names each cited key Zotero does not hold; open Zotero and "
                     "rebuild, or build with --offline deliberately",

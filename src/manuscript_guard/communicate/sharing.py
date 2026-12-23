@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 from manuscript_guard.communicate import GATE
 from manuscript_guard.communicate.status import publication
 from manuscript_guard.findings import FAIL, Finding
+from manuscript_guard.said import say
 
 VERSIONS = ("preprint", "accepted", "published")
 #: What an upload of the paper is written as.
@@ -57,9 +58,10 @@ def shape_findings(path: Path, front: dict) -> list[Finding]:
     """`comm-front-matter` for each of `LISTED` that is neither a string nor a list of them:
     what it uploads could not be held to the sharing policy."""
     return [Finding(GATE, "comm-front-matter",
-                    f"{path.name}: its front matter's `{key}` is neither a name nor a list of "
-                    "them, so what it shares cannot be read", FAIL, path, 1,
-                    hint=f"write `{key}: [paper.pdf]`, a list of names")
+                    say("{file}: its front matter's `{key}` is neither a name nor a list of "
+                        "them, so what it shares cannot be read", file=path.name, key=key),
+                    FAIL, path, 1,
+                    hint=say("write `{key}: [paper.pdf]`, a list of names", key=key))
             for key in LISTED if listed(front, key) is None]  # fmt: skip
 
 
@@ -99,53 +101,65 @@ def sharing_findings(project, path: Path, front: dict, channel: str, rules: dict
     files = uploads(front)
     if not files:
         return []
-    names = ", ".join(files)
 
-    def unknown(why: str, hint: str) -> list[Finding]:
-        return [Finding(GATE, "comm-sharing-unknown", f"it uploads {names}, and {why}", FAIL,
-                        path, 1, hint=hint)]  # fmt: skip
-
-    def refused(why: str, hint: str) -> list[Finding]:
-        return [Finding(GATE, "comm-sharing-not-allowed", f"it uploads {names}, and {why}",
-                        FAIL, path, 1, hint=hint)]  # fmt: skip
+    def held(code: str, message: str, hint: str) -> list[Finding]:
+        return [Finding(GATE, code, message, FAIL, path, 1, hint=hint)]
 
     link = "link the paper's DOI instead, which every policy allows"
     version = front.get("version_shared")
     if version not in VERSIONS:
-        return unknown("its front matter does not say which version of the paper that is",
-                       "write `version_shared: preprint`, `accepted` or `published`")
+        return held("comm-sharing-unknown",
+                    say("it uploads {files}, and its front matter does not say which version of "
+                        "the paper that is", files=files),
+                    "write `version_shared: preprint`, `accepted` or `published`")  # fmt: skip
     where = rules.get("where")
     if not isinstance(where, str):
-        return unknown(f"a {channel or 'text with no channel'} puts it at no place a journal's "
-                       "sharing policy names", link)  # fmt: skip
+        return held("comm-sharing-unknown",
+                    say("it uploads {files}, and a {channel} puts it at no place a journal's "
+                        "sharing policy names" if channel else
+                        "it uploads {files}, and a text with no channel puts it at no place a "
+                        "journal's sharing policy names", files=files, channel=channel),
+                    link)  # fmt: skip
     policy = _policy(project)
     if policy is None:
-        return unknown(
-            "the journal's profile records no sharing policy: without one, a link to the "
-            "DOI is shared and nothing is uploaded",
-            f"{link}; or record the journal's sharing policy in its profile, quoted from the "
-            "journal's own page (the journal-profile skill)",
-        )
+        return held("comm-sharing-unknown",
+                    say("it uploads {files}, and the journal's profile records no sharing policy: "
+                        "without one, a link to the DOI is shared and nothing is uploaded",
+                        files=files),
+                    "link the paper's DOI instead, which every policy allows; or record the "
+                    "journal's sharing policy in its profile, quoted from the journal's own page "
+                    "(the journal-profile skill)")  # fmt: skip
     entry = policy.get(version)
     if not isinstance(entry, dict):
-        return unknown(f"the journal's sharing policy records nothing of the {version} version",
-                       f"{link}; or record what the policy says of it, quoted")  # fmt: skip
+        return held("comm-sharing-unknown",
+                    say("it uploads {files}, and the journal's sharing policy records nothing of "
+                        "the {version} version", files=files, version=version),
+                    "link the paper's DOI instead, which every policy allows; or record what the "
+                    "policy says of it, quoted")  # fmt: skip
     allowed = entry.get("where") or []
     if where not in allowed:
-        places = ", ".join(allowed) if allowed else "nowhere"
-        return refused(f"the journal lets the {version} version be shared at {places}, and a "
-                       f"{channel} is {where}", link)  # fmt: skip
+        return held("comm-sharing-not-allowed",
+                    say("it uploads {files}, and the journal lets the {version} version be shared "
+                        "at {places}, and a {channel} is {where}" if allowed else
+                        "it uploads {files}, and the journal lets the {version} version be shared "
+                        "at nowhere, and a {channel} is {where}", files=files, version=version,
+                        places=list(allowed), channel=channel, where=where), link)  # fmt: skip
     months = entry.get("embargo_months")
     if isinstance(months, int) and not isinstance(months, bool) and months > 0:
         published_on = _day(publication(project).get("published_on"))
         if published_on is None:
-            return unknown(f"the journal lets the {version} version be shared {months} months "
-                           "after publication, and paper.yaml gives no "
-                           "publication.published_on",
-                           "write the day the paper was published in paper.yaml")  # fmt: skip
+            return held("comm-sharing-unknown",
+                        say("it uploads {files}, and the journal lets the {version} version be "
+                            "shared {months} months after publication, and paper.yaml gives no "
+                            "publication.published_on", files=files, version=version,
+                            months=months),
+                        "write the day the paper was published in paper.yaml")  # fmt: skip
         lifts = _plus_months(published_on, months)
         if today < lifts:
-            return refused(f"the journal lets the {version} version be shared from "
-                           f"{lifts.isoformat()}, {months} months after publication",
-                           f"{link} until then")  # fmt: skip
+            return held("comm-sharing-not-allowed",
+                        say("it uploads {files}, and the journal lets the {version} version be "
+                            "shared from {day}, {months} months after publication", files=files,
+                            version=version, day=lifts.isoformat(), months=months),
+                        "link the paper's DOI instead, which every policy allows until "
+                        "then")  # fmt: skip
     return []

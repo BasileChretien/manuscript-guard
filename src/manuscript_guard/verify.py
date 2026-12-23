@@ -61,6 +61,7 @@ from functools import partial
 from pathlib import Path
 
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "VERIFY"
 
@@ -233,15 +234,16 @@ def time_limit(project, given: int | None = None) -> tuple[int, str]:
     setting = (project.setting("verify") or {}).get("timeout")
     if setting is not None:
         return seconds(setting, "paper.yaml's verify: timeout"), "paper.yaml"
-    return TIMEOUT, "the default"
+    return TIMEOUT, say("the default")
 
 
 def timed_out(script: str, limit: int, source: str) -> str:
     """What a script stopped at the limit says: the limit, what set it, how to raise it."""
-    return (f"{script} did not finish within {limit} s ({source}) and was stopped. Raise "
-            f"the limit for this run with --timeout SECONDS, on this machine with "
-            f"{TIMEOUT_VARIABLE}, or for the project with `verify: {{timeout: SECONDS}}` in "
-            "paper.yaml")  # fmt: skip
+    return say(
+        "{script} did not finish within {limit} s ({source}) and was stopped. Raise the limit "
+        "for this run with --timeout SECONDS, on this machine with {variable}, or for the "
+        "project with `verify: {{timeout: SECONDS}}` in paper.yaml",
+        script=script, limit=limit, source=source, variable=TIMEOUT_VARIABLE)  # fmt: skip
 
 
 #: The version each program said, by program: asked once in a process.
@@ -537,7 +539,8 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
             script = work / named
             if not script.exists():
                 report.comparisons.append(
-                    Comparison(fragment.name, ran=False, error=f"{named} does not exist")
+                    Comparison(fragment.name, ran=False,
+                               error=say("{script} does not exist", script=named))  # fmt: skip
                 )
                 continue
             runner = runner_for(script, rscript)
@@ -560,7 +563,9 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                error=timed_out(named, limit, limit_from)))  # fmt: skip
                 continue
             except (OSError, subprocess.SubprocessError) as exc:
-                ran(Comparison(fragment.name, ran=False, error=f"{named} could not run: {exc}"))
+                ran(Comparison(fragment.name, ran=False,
+                               error=say("{script} could not run: {error}", script=named,
+                                         error=str(exc))))  # fmt: skip
                 continue
             if finished.returncode != 0:
                 tail = (finished.stderr or finished.stdout or "").strip()[-400:]
@@ -568,7 +573,8 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                     Comparison(
                         fragment.name,
                         ran=False,
-                        error=f"{named} exited {finished.returncode}\n{tail}",
+                        error=say("{script} exited {status}\n{output}", script=named,
+                                  status=finished.returncode, output=tail),
                     )
                 )
                 continue
@@ -582,7 +588,8 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                     Comparison(
                         fragment.name,
                         ran=False,
-                        error=f"{named} ran but wrote no {fragment.name}",
+                        error=say("{script} ran but wrote no {file}", script=named,
+                                  file=fragment.name),
                     )
                 )
                 continue
@@ -652,13 +659,15 @@ def _reharvested(name: str, script: str, on_disk: dict, work: Path, harvested: d
 
     output = work / str(harvested.get("output", ""))
     if not output.is_file():
-        return Comparison(name, ran=False, error=f"{script} ran but wrote no "
-                          f"{harvested.get('output')}")  # fmt: skip
+        return Comparison(name, ran=False, error=say(
+            "{script} ran but wrote no {file}", script=script,
+            file=str(harvested.get("output"))))  # fmt: skip
     try:
         rerun = document_of(work, Entry.from_spec(harvested["spec"]), output, inputs=[])
     except (HarvestError, KeyError, TypeError) as exc:
-        return Comparison(name, ran=False, error=f"{harvested.get('output')} as {script} wrote "
-                          f"it again cannot be harvested: {exc}")  # fmt: skip
+        return Comparison(name, ran=False, error=say(
+            "{file} as {script} wrote it again cannot be harvested: {error}",
+            file=str(harvested.get("output")), script=script, error=str(exc)))  # fmt: skip
     return _compare(name, on_disk, rerun)
 
 
@@ -705,7 +714,8 @@ def to_report(result: VerifyReport) -> Report:
                 Finding(
                     gate=GATE,
                     code="rerun-failed",
-                    message=f"{comparison.fragment}: {comparison.error}",
+                    message=say("{fragment}: {error}", fragment=comparison.fragment,
+                                error=comparison.error),
                     hint="an analysis that cannot be re-run cannot be verified; that is "
                     "worth knowing regardless of whether anything was tampered with",
                 )
@@ -717,8 +727,10 @@ def to_report(result: VerifyReport) -> Report:
                     gate=GATE,
                     code="rerun-differs",
                     severity=FAIL,
-                    message=f"{comparison.fragment}: {key} is {was!r} on disk, but re-running "
-                    f"the analysis produced {now!r}",
+                    message=say(
+                        "{fragment}: {key} is {was} on disk, but re-running the analysis produced "
+                        "{now}",
+                        fragment=comparison.fragment, key=key, was=repr(was), now=repr(now)),
                     hint=_unseeded(comparison.seeds),
                 )
             )
@@ -728,9 +740,11 @@ def to_report(result: VerifyReport) -> Report:
                     gate=GATE,
                     code="rerun-other-software",
                     severity=WARN,
-                    message=f"{comparison.fragment}: the re-run found "
-                    f"{key.removeprefix('software.')} {now[1]}, and the results on disk were "
-                    f"written with {was[1]}",
+                    message=say(
+                        "{fragment}: the re-run found {software} {now}, and the results on disk "
+                        "were written with {was}",
+                        fragment=comparison.fragment, software=key.removeprefix("software."),
+                        now=str(now[1]), was=str(was[1])),
                     hint="the values agree or are reported above; the Methods name the version "
                     "on disk, so re-run the analysis where the paper's results are made",
                 )
@@ -742,8 +756,10 @@ def to_report(result: VerifyReport) -> Report:
                     gate=GATE,
                     code="rerun-other-interpreter",
                     severity=WARN,
-                    message=f"{comparison.fragment}: the re-run used {language} {now}, and the "
-                    f"results on disk were written with {language} {was}",
+                    message=say(
+                        "{fragment}: the re-run used {language} {now}, and the results on disk "
+                        "were written with {language} {was}",
+                        fragment=comparison.fragment, language=language, now=now, was=was),
                     hint=_other_interpreter_hint(language),
                 )
             )
@@ -752,8 +768,8 @@ def to_report(result: VerifyReport) -> Report:
                 Finding(
                     gate=GATE,
                     code="rerun-missing-value",
-                    message=f"{comparison.fragment}: {key} is on disk but the re-run did not "
-                    f"produce it",
+                    message=say("{fragment}: {key} is on disk but the re-run did not produce it",
+                                fragment=comparison.fragment, key=key),
                     hint="a value the analysis does not emit did not come from the analysis",
                 )
             )
@@ -763,8 +779,8 @@ def to_report(result: VerifyReport) -> Report:
                     gate=GATE,
                     code="rerun-extra-value",
                     severity=WARN,
-                    message=f"{comparison.fragment}: the re-run produced {key}, which is not "
-                    f"on disk",
+                    message=say("{fragment}: the re-run produced {key}, which is not on disk",
+                                fragment=comparison.fragment, key=key),
                     hint="the fragment on disk is older than the analysis; re-run it",
                 )
             )
@@ -779,10 +795,11 @@ def to_report(result: VerifyReport) -> Report:
 def _unseeded(seeds: tuple[str, ...]) -> str:
     """What to try when a re-run differs, by whether the analysis declares a seed."""
     if seeds:
-        return (
-            f"either the fragment was edited after it was written, or the analysis is not "
-            f"deterministic although it declares {', '.join(seeds)}: check that every random "
-            f"draw takes that seed"
+        return say(
+            "either the fragment was edited after it was written, or the analysis is not "
+            "deterministic although it declares {seeds}: check that every random draw takes that "
+            "seed",
+            seeds=seeds,
         )
     return (
         "either the fragment was edited after it was written, or the analysis is not "
@@ -794,8 +811,9 @@ def _unseeded(seeds: tuple[str, ...]) -> str:
 def _other_interpreter_hint(language: str) -> str:
     """How to re-run with the interpreter the results were written with."""
     if language == "R":
-        return (f"the values agree or are reported above; name the R the results were written "
-                f"with by --rscript PATH or {RSCRIPT_VARIABLE}, and run verify again")
+        return say("the values agree or are reported above; name the R the results were written "
+                   "with by --rscript PATH or {variable}, and run verify again",
+                   variable=RSCRIPT_VARIABLE)  # fmt: skip
     return ("the values agree or are reported above; run verify with the interpreter the "
             "results were written with")
 
@@ -815,11 +833,12 @@ def _not_locked(result: VerifyReport) -> list[Finding]:
             gate=GATE,
             code="rerun-r-not-locked",
             severity=WARN,
-            message=f"renv.lock pins R {result.r_pinned}, and the re-run used R {version} "
-            f"({program})",
-            hint=f"renv's library is kept by R's major and minor version, so this R did not "
-            f"load the packages renv.lock records; name an R {pinned} by --rscript PATH or "
-            f"{RSCRIPT_VARIABLE}",
+            message=say("renv.lock pins R {pinned}, and the re-run used R {version} ({program})",
+                        pinned=result.r_pinned, version=version, program=program),
+            hint=say(
+                "renv's library is kept by R's major and minor version, so this R did not load "
+                "the packages renv.lock records; name an R {version} by --rscript PATH or "
+                "{variable}", version=pinned, variable=RSCRIPT_VARIABLE),
         )
         for version, program in others
     ]

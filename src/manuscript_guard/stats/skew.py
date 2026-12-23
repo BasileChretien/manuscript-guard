@@ -28,6 +28,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import _NUMBER, names
 from manuscript_guard.stats.shares import _clean, _columns
 from manuscript_guard.text.tables import Table
@@ -129,9 +130,13 @@ def source(floor: object) -> str:
 
 def said(mean: str, sd: str, floor: str) -> str:
     """What is said of a mean and an SD that are skewed: the three numbers and the source."""
-    return (
-        f"the mean {mean} is less than twice the SD {sd} above the floor {floor}, so the data "
-        f"are skewed and the mean (SD) describes them badly ({source(floor)})"
+    return say(
+        "the mean {mean} is less than twice the SD {sd} above the floor {floor}, so the data "
+        "are skewed and the mean (SD) describes them badly ({source})",
+        mean=mean,
+        sd=sd,
+        floor=floor,
+        source=source(floor),
     )
 
 
@@ -168,11 +173,11 @@ class Passed:
 
 
 #: Why a named row is not read.
-SE_LABEL = "its label names a standard error, and an SE is not an SD"
-SE_HEADER = "the header over its cells names a standard error, and an SE is not an SD"
-CATEGORY = "its label names a category, so its cells are counts and their shares"
-MAYBE_COUNT = "in a table of counts and their shares, it may be a count"
-CHANGE = "its label may name a change or a difference, which can be negative"
+SE_LABEL = say("its label names a standard error, and an SE is not an SD")
+SE_HEADER = say("the header over its cells names a standard error, and an SE is not an SD")
+CATEGORY = say("its label names a category, so its cells are counts and their shares")
+MAYBE_COUNT = say("in a table of counts and their shares, it may be a count")
+CHANGE = say("its label may name a change or a difference, which can be negative")
 
 
 def table_spreads(

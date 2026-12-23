@@ -1335,6 +1335,7 @@ features:
       - tests/test_sent.py
       - tests/test_corruption.py::test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed
       - tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed
+      - tests/test_corruption.py::test_a_key_typed_in_the_text_is_never_printed
       - tests/test_corruption.py::test_an_email_column_planted_in_shared_data_stops_the_package
     docs: docs/deposit.md
 
@@ -1391,7 +1392,8 @@ features:
       lacks it, and where none reads one the refusal says what each did and gives the
       person the command that installs poppler. A PDF's Abstract ends at a line under it that
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
-      heading named so.
+      heading named so. A key, token or password in the paper's text or in a file's name is
+      withheld from what the audit prints, as from a finding of `check`.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1420,6 +1422,9 @@ features:
       - tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
       - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
+      - tests/test_audit_withholds_keys.py
+      - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
+      - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

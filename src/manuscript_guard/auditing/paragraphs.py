@@ -21,6 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from manuscript_guard.findings import lines_withheld
 from manuscript_guard.said import say
 
 #: What the lines before the first heading, and a document's notes, are said to be under.
@@ -107,9 +108,12 @@ class Paragraphs:
 
 
 def _title(title: str) -> str:
-    """A heading's title as a place names it: its emphasis and escapes taken off, cut. Its
-    attributes, "{#methods .unnumbered}", `split_sections` has taken off already."""
-    plain = " ".join(_ESCAPED.sub(r"\1", title.replace("*", "")).split())
+    """A heading's title as a place names it: its emphasis and escapes taken off, a key in it
+    withheld, cut. Withheld here, since a place is said beside a finding that has withheld its
+    own (`--json`'s `heading`, a comment), and before the cut, which leaves of a key what is
+    known for one no longer. Its attributes, "{#methods .unnumbered}", `split_sections` has
+    taken off already."""
+    plain = lines_withheld(" ".join(_ESCAPED.sub(r"\1", title.replace("*", "")).split()))
     return plain if len(plain) <= TITLE else plain[: TITLE - 3].rstrip() + "..."
 
 

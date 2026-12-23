@@ -17159,6 +17159,29 @@ What papers converted from Word showed (see "What papers converted from Word sho
     watches, nor a Codex patch that deletes the file. Pinned by
     `tests/test_hooks.py::test_a_codex_patch_that_deletes_the_list_of_topics_is_not_seen`.
 
+- **The searches a paper keeps are held to themselves, and not to the database**
+  (`gates/searches.py`, `literature/searches.py`, [searches](../searches.md)). The count a source
+  showed is the word of the person who ran the search. Accepted.
+  - A search on the list with no run on file is not said, since the list may hold what is planned.
+    Pinned by `tests/test_search_log.py::test_a_search_on_the_list_that_never_ran_is_not_said`.
+  - A run taken away together with its rows leaves nothing to tell it by but git. Pinned by
+    `tests/test_search_log.py::test_a_run_taken_away_with_its_rows_is_not_said`.
+  - The digests say that a record was changed by hand or by a spreadsheet, and not that somebody
+    meant to: a record written again with its own digest passes. Pinned by
+    `tests/test_search_log.py::test_a_record_sealed_again_passes`.
+  - A person whose own name holds a model's, Claude Bernard, is refused as a model would be, and
+    files the search under initials. Pinned by
+    `tests/test_search_log.py::test_a_person_named_as_a_model_is_gives_initials`.
+  - A model named as the writer or the checker of a strategy is not held to what the paper says of
+    AI use. Pinned by
+    `tests/test_search_log.py::test_a_model_that_wrote_a_strategy_is_not_asked_to_be_disclosed`.
+  - A topic counts as searched for where a strategy names it, in a line that excludes it too, "NOT
+    lithium". Pinned by
+    `tests/test_search_log.py::test_a_topic_a_strategy_excludes_counts_as_searched_for`.
+  - A row holds what the export says in the places its source writes it. A PMID or a number in a
+    place no source this knows writes it is left empty, and nothing says so. Pinned by
+    `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
+
 Closed since, and why each mattered (an open gap goes above this line):
 
 The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md).

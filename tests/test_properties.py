@@ -220,6 +220,7 @@ from generated import (
     results_named_papers,
     revisions,
     saved_pages,
+    search_exports,
     sectioned_plans,
     self_said_pictures,
     set_hazards,
@@ -9809,6 +9810,52 @@ def test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short(text
             inside = [] if word == "リチウム" else [f"mono{word[:4]}{mark}"]
             for short in (f"{word[:2]}{mark}", *inside):
                 assert query_names(f"{other} {short} AND kidney", (word,)) is alone, short
+
+
+@holds(40, search_exports())
+def test_every_record_of_an_export_is_read_once_with_its_fields(
+    drawn: list[dict[str, Any]],
+) -> None:
+    """By each source's own tags, in any order, under any ending of a line, from a file with a
+    mark of its encoding or in UTF-16: the facts of the record and no other work's. A file of RIS
+    cut inside its last record is refused."""
+    from manuscript_guard.literature.exports import UnreadableExport, read_export
+
+    def rows(data: bytes) -> list[list[str]] | str:
+        try:
+            return [list(row) for row in read_export(data, "export").rows]
+        except UnreadableExport as refused:
+            return str(refused)
+
+    for one in drawn:
+        for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+            assert rows(one["text"].encode(encoding)) == one["rows"], (one["dialect"], encoding)
+        if "ER  -" in one["text"]:
+            cut = one["text"][:one["text"].rindex("ER  -")]
+            assert "cut short" in rows(cut.encode("utf-8")), one["dialect"]
+
+
+@holds(20, search_exports())
+def test_the_rows_of_a_run_are_the_same_until_a_word_of_them_changes(
+    drawn: list[dict[str, Any]],
+) -> None:
+    """Written, and read again from a clone with any ending of a line, they have one digest. A
+    cell changed, a row taken out, one doubled or two in another order has another."""
+    from manuscript_guard.literature.exports import Row
+    from manuscript_guard.literature.searches import _as_csv, read_rows, rows_digest
+
+    rows = [Row(*row) for one in drawn[:3] for row in one["rows"]]
+    sealed = rows_digest(rows)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "run-1.csv"
+        for ending in (b"\n", b"\r\n"):
+            path.write_bytes(_as_csv(rows).replace(b"\n", ending))
+            assert read_rows(path) == rows and rows_digest(read_rows(path)) == sealed
+    others = [rows[1:], rows[:-1], [*rows, rows[-1]], rows[::-1]]
+    for at, row in enumerate(rows):
+        others += [[*rows[:at], row._replace(**{column: f"{said}x"}), *rows[at + 1:]]
+                   for column, said in row._asdict().items()]  # fmt: skip
+    assert all(rows_digest(other) != sealed for other in others if other != rows)
 
 
 # ------------------------------------------------------------- what the plan's deviations say
@@ -39191,7 +39238,64 @@ def _a_truncated_word_may_stand_inside_another(patch: pytest.MonkeyPatch) -> Non
         stem.endswith(word[:size]) for size in range(3, len(word) + 1)))
 
 
+def _exports_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`literature/exports.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.literature import exports
+
+        real = getattr(exports, name)
+        patch.setattr(exports, name, broken(real) if callable(broken) else broken)
+
+    return break_it
+
+
+def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPatch], None]:
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.literature import searches
+
+        patch.setattr(searches, "rows_digest", lambda rows: digest(list(rows)))
+
+    return break_it
+
+
 BROKEN = {
+    **{case: (broken, test_every_record_of_an_export_is_read_once_with_its_fields)
+       for case, broken in (
+           ("a PMID an abstract names is the record's",
+            _exports_with("_OWN", ("AB", "AN", "ID", "C3", "UR", "L2", "LK"))),
+           ("a DOI is kept as the source writes it",
+            _exports_with("_doi", lambda real: lambda given: next(iter(given), ""))),
+           ("a library's count is a source's number",
+            _exports_with("_number", lambda real: lambda record, pmid: (
+                real(record, pmid) or "".join(record.get("ID", ()))))),
+           ("a CSV has commas alone", _exports_with("_SEPARATORS", (",",))),
+           ("a CSV has no tabs", _exports_with("_SEPARATORS", (",", ";"))),
+           ("a range of pages is its first page",
+            _exports_with("_page", lambda real: lambda said: said)),
+           ("a control character is a title's",
+            _exports_with("_clean", lambda real: lambda value: " ".join(value.split()))),
+           ("a line ends in a line feed alone",
+            _exports_with("_text", lambda real: lambda data, name: data.decode(
+                "utf-16" if data[:1] in (b"\xff", b"\xfe") else "utf-8-sig"))),
+           ("a tag has no space before it",
+            _exports_with("_RIS_TAG", re.compile(r"([A-Z][A-Z0-9])  -(?:\s+(.*))?$"))),
+           ("a file cut short is read",
+            _exports_with("_ris_records", lambda real: lambda text, name: real(
+                f"{text}\nER  - \n", name))),
+           ("a record with no DOI in its field has none",
+            _exports_with("_from_ris", lambda real: lambda record: real(
+                record)._replace(doi="" if "DO" not in record else real(record).doi))),
+       )},
+    **{case: (broken, test_the_rows_of_a_run_are_the_same_until_a_word_of_them_changes)
+       for case, broken in (
+           ("rows in another order are the same rows",
+            _rows_sealed_by(lambda rows: sorted(map(tuple, rows)))),
+           ("a title changed is not seen",
+            _rows_sealed_by(lambda rows: [row._replace(title="") for row in rows])),
+           ("a row doubled is one row",
+            _rows_sealed_by(lambda rows: list(dict.fromkeys(rows)))),
+       )},
     **{case: (broken,
               test_a_topic_is_covered_where_the_paper_says_it_and_not_where_it_announces_it)
        for case, broken in (

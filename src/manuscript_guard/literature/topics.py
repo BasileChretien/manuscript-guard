@@ -83,6 +83,8 @@ class Topic:
     origins: tuple[dict[str, str], ...]
     ending: str | None
     said: dict[str, Any]
+    #: The searches meant to find it without naming it, by their ids in the search log.
+    searches: tuple[str, ...] = ()
 
     @property
     def words(self) -> tuple[str, ...]:
@@ -111,7 +113,8 @@ def topics_path(project: Project) -> Path:
 def read_topics(project: Project) -> tuple[Kept | None, Report]:
     """The list, held to its schema, and what stopped it being read. No file is no list and no
     finding. Two topics of one id, or a topic that ends in two ways, is a list out of shape: what
-    is said of the topic cannot then be told."""
+    is said of the topic cannot then be told. A topic that names a search the paper does not list
+    is said too, and the list is read all the same: one id mistyped hides nothing else."""
     path = topics_path(project)
     try:
         document = read_structured(path)
@@ -129,6 +132,7 @@ def read_topics(project: Project) -> tuple[Kept | None, Report]:
     wrong = _said_twice(document["topics"], path)
     if wrong:
         return None, Report(tuple(wrong))
+    report = report.with_findings(*_no_such_search(project, document["topics"], path))
     return Kept(tuple(document.get("languages") or ()),
                 tuple(map(_topic, document["topics"]))), report  # fmt: skip
 
@@ -156,12 +160,42 @@ def _said_twice(given: list[dict[str, Any]], path: Path) -> list[Finding]:
     return twice
 
 
+def _no_such_search(project: Project, given: list[dict[str, Any]], path: Path) -> list[Finding]:
+    """The ids of searches the topics name that `literature/searches.yaml` does not have. Where
+    that file is out of shape, which it has cannot be told, and its own findings say so."""
+    from manuscript_guard.literature.searches import SEARCHES_FILE, read_searches
+
+    named = {one: topic["id"] for topic in reversed(given) for one in reversed(_search_ids(topic))}
+    if not named:
+        return []
+    searches, report = read_searches(project)
+    if not report.ok:
+        return []
+    known = {one.id for one in searches or ()}
+    return [
+        Finding(
+            gate="G0", code="schema-violation", path=path,
+            message=say("topics: {id} names the search {search}, which literature/{list} does not "
+                        "have", id=topic, search=one, list=SEARCHES_FILE),
+            hint="write the search there, or give the topic the id of one that is there",
+        )
+        for one, topic in named.items() if one not in known
+    ]  # fmt: skip
+
+
+def _search_ids(raw: dict[str, Any]) -> list[str]:
+    """Every search a topic names by its id: one meant to find it, or one that found nothing."""
+    nothing = (raw.get(NOTHING_FOUND) or {}).get("searches") or ()
+    return [*(raw.get("searches") or ()), *(one for one in nothing if isinstance(one, str))]
+
+
 def _topic(raw: dict[str, Any]) -> Topic:
     ending = next((one for one in ENDINGS if one in raw), None)
     return Topic(
         id=raw["id"], name=" ".join(raw["name"].split()),
         terms={language: tuple(words) for language, words in raw["terms"].items()},
         origins=tuple(raw["from"]), ending=ending, said=dict(raw[ending]) if ending else {},
+        searches=tuple(raw.get("searches") or ()),
     )  # fmt: skip
 
 

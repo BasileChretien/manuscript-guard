@@ -101,6 +101,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.registration import check_registration
     from manuscript_guard.gates.related import check_related
     from manuscript_guard.gates.rrids import check_rrids
+    from manuscript_guard.gates.searches import check_searches
     from manuscript_guard.gates.sent_scripts import check_sent_scripts
     from manuscript_guard.gates.shortlist import check_shortlist
     from manuscript_guard.gates.software import check_software
@@ -186,6 +187,7 @@ else:
             "manuscript_guard.gates.registration": ("check_registration",),
             "manuscript_guard.gates.related": ("check_related",),
             "manuscript_guard.gates.rrids": ("check_rrids",),
+            "manuscript_guard.gates.searches": ("check_searches",),
             "manuscript_guard.gates.sent_scripts": ("check_sent_scripts",),
             "manuscript_guard.gates.shortlist": ("check_shortlist",),
             "manuscript_guard.gates.software": ("check_software",),
@@ -292,6 +294,8 @@ def gate_run(
             # Every topic the paper means to cover, and every one a reviewer says it leaves out,
             # ended in the paper or in a recorded decision.
             ("G7", lambda: check_topics(project, namespace, results, chosen)),
+            # The searches the paper rests on, on file as they were run.
+            ("G7", lambda: check_searches(project, chosen)),
             ("G7", lambda: check_weak_sources(project)),
             ("G7", lambda: check_recycling(project, chosen)),
             # The RRIDs the manuscript types, held to what `lookup --resources` recorded.

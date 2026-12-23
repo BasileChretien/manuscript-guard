@@ -52,46 +52,76 @@ def cmd_passages(args: argparse.Namespace) -> int:
 
 #: What each kind of entry is made of: those it must be given, then those it may be.
 _RECORDED = {
-    "value": (("key", "value", "quote"), ("display", "unit", "row", "column", "abstract_only")),
-    "passage": (("sentence", "passage"), ()),
-}
+    "value": (("key", "value", "quote", "citekey", "locator"),
+              ("display", "unit", "row", "column", "abstract_only")),
+    "passage": (("sentence", "passage", "citekey", "locator"), ()),
+    "search": (("search", "records", "on", "as_"), ("file", "why")),
+}  # fmt: skip
 
 
 def cmd_record(args: argparse.Namespace) -> int:
-    """Record a value with its quotation in ledger.yaml, or a passage in passages.yaml, once G7
-    takes it. Exit 2 where it does not, or the entry is not whole, with nothing written."""
+    """Record a value with its quotation in ledger.yaml, a passage in passages.yaml, or a run of
+    a search with its rows, once G7 takes it. Exit 2 where it does not, or the entry is not
+    whole, with nothing written."""
     from manuscript_guard.literature.recording import NotRecorded, record_passage, record_value
 
     needed, allowed = _RECORDED[args.kind]
     every = {name for both in _RECORDED.values() for names in both for name in names}
     given = {name: getattr(args, name) for name in every
-             if getattr(args, name) not in (None, False)}  # fmt: skip
+             if getattr(args, name) is not None and getattr(args, name) is not False}  # fmt: skip
     lacking = [name for name in needed if name not in given]
     other = sorted(set(given) - {*needed, *allowed})
     if lacking or other:
         print(f"manuscript-guard record {args.kind}: "
-              + "; ".join([*(f"--{name} is needed" for name in lacking),
-                           *(f"--{name.replace('_', '-')} is not part of a {args.kind}"
+              + "; ".join([*(f"--{_typed(name)} is needed" for name in lacking),
+                           *(f"--{_typed(name)} is not part of a {args.kind}"
                              for name in other)]),
               file=sys.stderr)  # fmt: skip
         return 2
     project, _ = load_project(args.path)
-    entry = {**{name: given[name] for name in (*needed, *allowed) if name in given},
-             "citekey": args.citekey, "locator": args.locator}  # fmt: skip
+    entry = {name: given[name] for name in (*needed, *allowed) if name in given}
+    if args.kind == "search":
+        return _record_search(project, entry)
     record = record_value if args.kind == "value" else record_passage
     try:
         path, copy, said = record(project, entry)
     except NotRecorded as refused:
         print(f"manuscript-guard: nothing was recorded.\n{refused}", file=sys.stderr)
         return 2
-    # `paths.literature` may put the file outside the project.
-    inside = path.is_relative_to(project.root)
-    print(f"recorded in {(path.relative_to(project.root) if inside else path).as_posix()}, "
-          f"from {copy}")  # fmt: skip
+    print(f"recorded in {_from_root(project, path)}, from {copy}")
     if args.kind == "value":
         print(f"bind it in the manuscript as {{{{lit.{args.key}}}}}")
     for finding in said:
         print(f"note: {finding.message}" + (f"\n  {finding.hint}" if finding.hint else ""))
+    return 0
+
+
+def _typed(name: str) -> str:
+    """An option as it is typed, by the name it is kept under."""
+    return name.strip("_").replace("_", "-")
+
+
+def _from_root(project, path: Path) -> str:
+    # `paths.literature` may put the file outside the project.
+    inside = path.is_relative_to(project.root)
+    return (path.relative_to(project.root) if inside else path).as_posix()
+
+
+def _record_search(project, entry: dict) -> int:
+    from manuscript_guard.literature.recording import NotRecorded
+    from manuscript_guard.literature.searches import EXPORTS, record_search
+
+    try:
+        path, run = record_search(project, entry)
+    except NotRecorded as refused:
+        print(f"manuscript-guard: nothing was recorded.\n{refused}", file=sys.stderr)
+        return 2
+    read = run["records_read"]
+    print(f"recorded in {_from_root(project, path)}: {read} record{'' if read == 1 else 's'} read, "
+          f"a row each in {path.with_suffix('.csv').name}")  # fmt: skip
+    if run["files"]:
+        print(f"{_from_root(project, path.parent / EXPORTS)}/ keeps the files as they came, out "
+              "of git: they hold the publishers' abstracts")  # fmt: skip
     return 0
 
 
@@ -731,20 +761,23 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
 
     record = sub.add_parser(
         "record",
-        help="record a value from a stored source with its quotation, or the passage that "
-        "supports a citing sentence, once G7 takes it",
+        help="record a value from a stored source with its quotation, the passage that "
+        "supports a citing sentence, or a search a person ran, once G7 takes it",
         description="Adds one entry to literature/ledger.yaml (`value`) or "
         "literature/passages.yaml (`passage`), and writes nothing where G7 would fail it or "
         "could not check it: the quotation or the passage has to be in the stored copy of the "
         "work, the value in the quotation, and the sentence in the manuscript, citing the work. "
         "Whether a passage supports its sentence is a person's judgement, and is never "
-        "recorded here.",
+        "recorded here. `search` files one run of a search of literature/searches.yaml under "
+        "literature/searches/, with a row for each record of the files the source gave (RIS, "
+        "PubMed's format or CSV), and refuses it where they hold another number of records than "
+        "the source showed, until --why says what makes the two differ.",
     )
     record.add_argument("kind", choices=list(_RECORDED), help="what to record")
     record.add_argument("path", nargs="?", type=Path, default=Path.cwd())
-    record.add_argument("--citekey", required=True, help="the work's citation key")
+    record.add_argument("--citekey", help="value, passage: the work's citation key")
     record.add_argument(
-        "--locator", required=True, help="where in the work, such as 'Table 2, p. 415'"
+        "--locator", help="value, passage: where in the work, such as 'Table 2, p. 415'"
     )
     record.add_argument("--key", help="value: its name, bound as {{lit.KEY}}")
     record.add_argument("--value", help="value: the number, such as 12.4, or the words")
@@ -768,6 +801,19 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
         "--passage", help="passage: the words of the work that support it, copied; [...] marks "
         "words left out"
     )  # fmt: skip
+    record.add_argument("--search", metavar="ID", help="search: its id in literature/searches.yaml")
+    record.add_argument(
+        "--file", type=Path, action="append",
+        help="search: a file the source gave; once for each where it gave several",
+    )  # fmt: skip
+    record.add_argument(
+        "--records", type=int, metavar="N", help="search: how many records the source showed"
+    )
+    record.add_argument("--on", metavar="DAY", help="search: the day it was run, YYYY-MM-DD")
+    record.add_argument("--as", dest="as_", metavar="PERSON", help="search: the person who ran it")
+    record.add_argument(
+        "--why", help="search: why the files hold another number of records than the source showed"
+    )
     record.set_defaults(func=_cli().cmd_record)
 
     references = sub.add_parser(

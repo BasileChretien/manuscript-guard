@@ -11,8 +11,9 @@ This is the engine's half of the desktop app's literature-review stage (0.5 in D
 small review's flow-diagram counts are bound values. The rule of that page holds here: a
 model may help with the work, the engine checks the record, and the person decides.
 
-Nothing on this page is built. It is the design, and the code follows it in the order at the
-end.
+Nothing on this page is built. It settles what to build and in what order, and not when. That
+is a decision of its own, under "When it is built" at the end: the search log now, the rest
+later.
 
 ## What there is to build on
 
@@ -27,6 +28,8 @@ end.
 - Flows. `em.flow` records a flow's stages and exclusions as results, and G8 holds their
   arithmetic. The counts are still the script's to work out.
 - The checklist. The recipe for PRISMA 2020 asks where each item is addressed.
+- Files from outside. `screen` reads one for text hidden from its reader and for words
+  addressed to a model.
 
 ## What other tools keep
 
@@ -65,7 +68,8 @@ What people write once is YAML, as elsewhere in a project. What has a row for ea
 CSV: a review has thousands, a spreadsheet opens it, and git shows a changed decision as one
 changed line. **Rejected: one YAML file for all of it**, slow to read at that size and unsafe
 for two people to edit at once. **Rejected: a database file**, which git cannot compare and a
-co-author cannot open.
+co-author cannot open. The app may keep one as a cache, for a queue or a search box, as long as
+it can be made again from these files.
 
 The exports hold abstracts, which are the publishers' text. They stay out of git by default,
 as the works store of `references` does, and each run's record keeps their digests. The table
@@ -73,7 +77,8 @@ of records holds bibliographic facts only (identifiers, title, authors, year, jo
 committed. A clone without the exports can work out every count, and cannot screen.
 
 The command is `selection`, PRISMA's word. `review` is the panel's here, and `screen` reads a
-document for hidden text.
+document for hidden text. A search is filed with `record search`, beside `record value`, because
+any paper may keep its searches and only a review selects studies.
 
 ## A search is recorded so that it can be run again
 
@@ -101,7 +106,8 @@ the first run stays on file.
   count first, and takes the whole set or nothing. On 2026-12-23 PubMed's search gave no more
   than the first 9,999 records of a query, and OpenAlex's help said that its free key is needed
   past the first page of a long answer. A search over what a source gives is refused, and the
-  message says to split it by year or to export it by hand.
+  message says to split it by year or to export it by hand. The keys and the contact address
+  are the user's own, asked for and never assumed, and no record keeps them, as with `lookup`.
 - **Crossref runs no search.** Its search matches citation strings, so a topic finds little
   there (DESIGN.md, "A reference is proposed from a registry, and chosen by the author"). It
   gives the missing identifier of a record another source brought.
@@ -197,7 +203,19 @@ the safest and the most work. **Rejected: a model that excludes alone**, whose m
 would see.
 
 The engine calls no model for this. An agent, or the app's assistant, reads a sheet and gives
-it back, and `selection take` treats it as it treats anyone's.
+it back, and `selection take` treats it as it treats anyone's. The app's feasibility study of
+2026-12-17 asked for three things here, and the design takes them in:
+
+- What a model is given comes from outside, so it is first read for hidden text and for words
+  addressed to a model, by the reader `screen` has. `selection sheet` does this to each abstract
+  of a model's sheet, and extraction to each stored file. A record with either is held back and
+  named. A person lets it through, or another person reads it. Each abstract is read by itself,
+  since `screen` stops at 4 MB of a text file and an export can be longer.
+- A model is measured before its reading is called more than a suggestion. Here a person reads
+  every record too, so each review measures its own model on all of them. The app calls the
+  model's reading a suggestion, and shows it to nobody who has still to read the record.
+- A local model may go first, and a paid one read only what it was unsure of. Together they are
+  one reader. Its entry names both, and each row says which of them decided.
 
 ### Whether one person is enough
 
@@ -316,7 +334,8 @@ failure at submission. What is false fails from drafting.
 
 | What | Finding | Fails |
 |---|---|---|
-| a run, or the rows it gave, changed since it was sealed | `selection-record-edited` | from drafting |
+| a run of a search changed since it was sealed | `search-record-edited` | from drafting |
+| the table of records is not what the runs brought | `selection-record-edited` | from drafting |
 | a model named where only a person may decide | `selection-not-human` | from drafting |
 | the counts are not what the records give | `selection-counts-stale` | from analysis, as G1's do |
 | an export holds fewer records than the source said | `search-count-mismatch` | at submission |
@@ -337,8 +356,8 @@ The last follows Basile's answer on topics: a review is asked for the record, an
 screens elsewhere is not stopped.
 
 The write hook puts to the person an agent's edit of `settled.csv`, of a reader's file that is a
-person's, of a pair said to be apart, of a rule's signature and of a confirmation. The MCP
-server gets no tool that does any of these.
+person's, of a pair said to be apart, of a rule's signature, of a confirmation and of a record
+let through to a model. The MCP server gets no tool that does any of these.
 
 ## What leaves the machine
 
@@ -353,6 +372,8 @@ These go to Known gaps with the code that has them.
 - That two readers worked apart is what they declare. The sheets hide each other's decisions;
   the files are in one folder.
 - A person's name is not proof that a person read anything.
+- `screen` finds the ways of hiding text that it knows. An abstract that passes it may still
+  hold another.
 - A search run by hand is as true as the person who filed it. The tool can count the file and
   cannot ask the database.
 - The tool's own searches do not come back the same: registries add, correct and withdraw
@@ -376,25 +397,36 @@ option each time. In the words of the option he chose:
 2. How many readers should `check` ask for? "What the review declares".
 3. May a word rule remove records that nobody then reads? "Yes, signed and sampled".
 4. What must a person confirm of the values a model extracted? "Every value used".
+5. When should the stage be built? "Search log now, rest later".
 
 The other choices on this page were settled without him, each where a rule of the project or
 the practice of the field already gave the answer.
 
 ## Not in this design
 
-- Risk of bias, certainty of evidence, and the synthesis itself, which is the analysis's.
+- The synthesis, which is the analysis's, and the certainty of the evidence.
+- Risk of bias, which gets a design of its own once extraction exists. The study proposes forms
+  kept as profiles, as reporting checklists are, and the extraction files could hold the
+  answers: one for each report and reader, with the words it rests on. The forms' terms come
+  first. RoB 2 and ROBINS-I are under CC BY-NC-ND 4.0, the page of the Newcastle-Ottawa Scale
+  says all rights reserved, and JBI's names no licence (read on 2026-12-23). So a profile would
+  be made on the user's machine from the form they fetched, as `transcribe` does, and never
+  shipped.
 - Drawing the diagram. A figure script draws it from the results, as every figure is drawn.
 - Ranking records by a trained model, and stopping before all are read. Cochrane advised
   against stopping that way as of mid-2023, for want of tested rules. Records ranked in ASReview
   can still be brought in.
 - Translation, and full texts fetched past what `sync-sources` does now.
-- The app's screens.
+- The app's screens, its jobs and its estimate of what a model will cost. A sheet holds as many
+  records as are asked for, so a job can stop between two sheets, and its cost can be worked
+  out before the first is sent.
 
 ## The order of the pull requests
 
-1. The search log, by hand: `searches.yaml`, a run and its sealed record, the readers of RIS,
-   PubMed's format and CSV, the counts held to the files, and topics that name their searches
-   by id. In G7.
+1. The search log, by hand: `searches.yaml`, `record search`, a run and its sealed record, the
+   readers of RIS, PubMed's format and CSV, the counts held to the files, and topics that name
+   their searches by id. In G7, with `search-record-edited` and `search-count-mismatch`. It
+   needs nothing of what follows, and serves any paper that lists its topics.
 2. The tool's own searches: PubMed, Europe PMC and OpenAlex in full, a run again, and
    Crossref for a missing identifier.
 3. Records and duplicates: the table, the two rules, the pairs put to a person, `apart`.
@@ -413,3 +445,19 @@ the practice of the field already gave the answer.
 a skill, its entry in `docs/features.yaml`, its failures in `tests/test_corruption.py`, and what
 it draws in `tests/generated.py`. The property that matters most is drawn from 3 on: every
 record ends in exactly one box, and a merge undone gives back the counts there were before it.
+
+## When it is built
+
+The feasibility study put the whole stage at 3 to 4 months, the app's screens included. It
+advised deciding again after the app's release 0.2, before building any of it, if nobody
+outside the author's circle used the app by then.
+
+**Chosen: the search log now, the rest later** (Basile, 2026-12-23). Pull request 1 is built now,
+because it serves papers that are not reviews. The other eight are decided on after release
+0.2, or sooner if a review team from outside asks for them. Whoever takes them up reads this
+page again first: the limits of the registries and the tools in the table are as they were on
+2026-12-23.
+
+**Rejected: nothing before 0.2**, the study's own advice, which costs nothing and leaves the
+topics without their search log. **Rejected: the first five now and the screens later**, the
+most work before anyone has asked for it.

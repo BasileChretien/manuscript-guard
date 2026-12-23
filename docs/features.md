@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 101 entries, 89 work, 10 work in part, and 2 are planned.
+Of the 102 entries, 89 work, 11 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 10 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 11 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -106,7 +106,8 @@ Cite the literature, and keep each citation true to its source.
 | **Works a claim could cite** | Proposes works a claim could cite, from PubMed, Europe PMC and OpenAlex; the author chooses, and nothing is written. | works | [`search`](commands.md#literature) | [`test_search.py`](../tests/test_search.py) |
 | **Still the work to cite** | For each claim in scope, searches for newer evidence, has it read twice, and lets fixed rules or a person decide whether the citation stays. | works | [`references`](commands.md#literature), [G7](gates.md), skill [`literature-currency`](agent-tools.md) | [`test_currency.py`](../tests/test_currency.py)<br>[`test_currency_searches.py`](../tests/test_currency_searches.py)<br>[`test_currency_comments.py`](../tests/test_currency_comments.py) |
 | **Claims to be first** | A claim that this is the first study, or that no study has looked, needs a recorded search for the earlier study. | works | [G7](gates.md), skill [`literature-currency`](agent-tools.md) | [`test_novelty.py`](../tests/test_novelty.py) |
-| **[Topics not dropped](design/a-topic-the-paper-means-to-cover-ends-in-it-or-in-a.md)** | Follows each topic from the plan to the paper, so that one nobody covered, searched for or decided to leave out is named before the paper is sent. *The search log, the screening rules and the categories a data source holds are not read yet; the design page lists what comes after.* | works in part | [G7](gates.md), skill [`literature-topics`](agent-tools.md) | [`test_topics.py`](../tests/test_topics.py) |
+| **[Topics not dropped](design/a-topic-the-paper-means-to-cover-ends-in-it-or-in-a.md)** | Follows each topic from the plan to the paper, so that one nobody covered, searched for or decided to leave out is named before the paper is sent. *The screening rules and the categories a data source holds are not read yet; the design page lists what comes after.* | works in part | [G7](gates.md), skill [`literature-topics`](agent-tools.md) | [`test_topics.py`](../tests/test_topics.py) |
+| **[Searches kept as they ran](searches.md)** | Files each search a person ran, with a row for every record it brought, and refuses it where the files hold fewer records than the database showed. *A person runs each search. The tool's own searches of PubMed, Europe PMC and OpenAlex are designed and not built.* | works in part | [`record`](commands.md#literature), [G7](gates.md), skill [`literature-topics`](agent-tools.md) | [`test_search_log.py`](../tests/test_search_log.py)<br>[`test_search_exports.py`](../tests/test_search_exports.py) |
 | **Research resources** | Looks up each research resource identifier (RRID), and names a cell line that Cellosaurus marks as problematic. | works | [`lookup`](commands.md#literature), [G7](gates.md) | [`test_rrid_lookup.py`](../tests/test_rrid_lookup.py) |
 | **Text from earlier papers** | Names a passage repeated from an earlier paper of the same authors, with the part of the paper it falls in. | works | [G7](gates.md), skill [`manuscript-writing`](agent-tools.md) | [`test_recycling.py`](../tests/test_recycling.py) |
 | **Earlier outputs of the data** | Compares the paper with an earlier abstract, preprint or article on the same data, value by value, and asks for the overlap to be disclosed. | works | [`related`](commands.md#analysis--data), [G8](gates.md), skill [`related-outputs`](agent-tools.md) | [`test_related.py`](../tests/test_related.py) |

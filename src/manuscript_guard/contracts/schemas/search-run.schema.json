@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/search-run/1",
+  "title": "manuscript-guard search run",
+  "description": "literature/searches/<search>-<n>.yaml: one run of a search of literature/searches.yaml, written by `manuscript-guard record search` and never edited: the search as it was then, the day, how many records the source showed, and the files it gave with how many were read from each. The rows read are beside it, in <search>-<n>.csv, sealed by `rows_sha256`; `run_sha256` seals the record.",
+  "type": "object",
+  "required": ["schema", "search", "number", "asked_by", "source", "kind", "strategy", "searched_on", "run_by", "records", "files", "records_read", "rows_sha256", "run_sha256"],
+  "additionalProperties": false,
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "count": { "type": "integer", "minimum": 0 }
+  },
+  "properties": {
+    "schema": { "const": "manuscript-guard/search-run/1" },
+    "search": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "The search's id in literature/searches.yaml." },
+    "number": { "type": "integer", "minimum": 1, "description": "Which run of the search it is." },
+    "asked_by": { "enum": ["hand"] },
+    "source": { "$ref": "#/$defs/text" },
+    "platform": { "$ref": "#/$defs/text" },
+    "kind": { "enum": ["database", "register", "website", "organisation", "citation", "contact"] },
+    "strategy": { "$ref": "#/$defs/text", "description": "The search as it was run." },
+    "limits": { "type": "object" },
+    "written_by": { "$ref": "#/$defs/text" },
+    "checked_by": { "$ref": "#/$defs/text" },
+    "searched_on": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "run_by": { "$ref": "#/$defs/text", "description": "The person who ran it." },
+    "records": { "$ref": "#/$defs/count", "description": "How many records the source showed." },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "format", "sha256", "records"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/text", "description": "The copy's name under literature/searches/exports/, which git leaves out." },
+          "format": { "enum": ["ris", "pubmed", "csv"] },
+          "sha256": { "$ref": "#/$defs/sha256" },
+          "records": { "$ref": "#/$defs/count", "description": "How many records were read from it." }
+        }
+      }
+    },
+    "records_read": { "$ref": "#/$defs/count", "description": "How many records were read from the files together." },
+    "why": { "$ref": "#/$defs/text", "description": "Why the two counts differ, where they do, in the words of the person who ran it." },
+    "rows_sha256": { "$ref": "#/$defs/sha256", "description": "The digest of the rows, of what each column says and not of the file's bytes." },
+    "run_sha256": { "$ref": "#/$defs/sha256" }
+  }
+}

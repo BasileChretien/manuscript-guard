@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +46,29 @@ _LETTER_OR_NUMERAL = 2
 _STEM = 3
 #: What a query cuts a word short with: PubMed, Embase and Scopus `*`, Ovid `$`.
 _CUT = re.compile(r"[*$]")
+#: What parts a query's words: a text in quotation marks is some of them; a parenthesis; an
+#: operator that asks for two near each other, as Ovid, Embase, Cochrane, EBSCO, Scopus, Web of
+#: Science and ProQuest write it; and a word or the end of a line that joins them any other way.
+_JOINT = re.compile(
+    "(?P<said>[\"\N{LEFT DOUBLE QUOTATION MARK}][^\"\N{RIGHT DOUBLE QUOTATION MARK}\n]*"
+    "[\"\N{RIGHT DOUBLE QUOTATION MARK}]"
+    r"|(?<![\w'])'[^'\n]*'(?!\w))|(?P<opens>\()|(?P<closes>\))|(?<![\w-])(?:"
+    r"(?P<near>adj\d*|(?:near|next)(?:/\d+)?|(?:pre|[nwp])/\d+|[nw]\d+)|"
+    r"(?P<either>or)|(?P<apart>and|not))(?![\w-])|(?P<line>\n)",
+    re.IGNORECASE,
+)
+#: A letter for each kind of piece, words being `w`, and the one form of a query that is read for
+#: words near each other: on each side of the operator words alone, or one group of them joined by
+#: OR, with no word, group or second operator beside it.
+_KINDS = {"opens": "(", "closes": ")", "near": "n", "either": "o"}
+_FORM = re.compile(r"(?<![w)n])(w|\(w(?:ow)*\))n(w|\(w(?:ow)*\))(?![w(n])")
+#: Where a database looks for a word: "[tiab]", ".ti,ab.", ":ti,ab"; and before the words, "TI
+#: kidney" of EBSCO and "TS=kidney" of Web of Science.
+_FIELD = re.compile(r"\[[^\]\n]*\]|[.:][a-z]{2}(?:,[a-z]{2})*\b\.?", re.IGNORECASE)
+_FIELD_BEFORE = re.compile(r"\A\s*(?:TI|AB|TX|SU|MW|KW|TS)(?:\s*=|\s|$)")
+#: The number of a line of a strategy: "2. ", "#2 ", or one a tab follows.
+_LINE_NUMBER = re.compile(r"^[ \t]*(?:#\d+|\d+[.):]|\d+(?=\t))[ \t]+", re.MULTILINE)
+_QUOTES = "\"'.,;:"
 
 #: The letters of the scripts written without spaces, for a class of a pattern.
 _UNSPACED = "".join(f"{chr(low)}-{chr(high)}" for _size, blocks in UNSPACED
@@ -83,6 +107,8 @@ class Topic:
     origins: tuple[dict[str, str], ...]
     ending: str | None
     said: dict[str, Any]
+    #: The searches meant to find it without naming it, by their ids in the search log.
+    searches: tuple[str, ...] = ()
 
     @property
     def words(self) -> tuple[str, ...]:
@@ -111,7 +137,8 @@ def topics_path(project: Project) -> Path:
 def read_topics(project: Project) -> tuple[Kept | None, Report]:
     """The list, held to its schema, and what stopped it being read. No file is no list and no
     finding. Two topics of one id, or a topic that ends in two ways, is a list out of shape: what
-    is said of the topic cannot then be told."""
+    is said of the topic cannot then be told. A topic that names a search the paper does not list
+    is said too, and the list is read all the same: one id mistyped hides nothing else."""
     path = topics_path(project)
     try:
         document = read_structured(path)
@@ -129,6 +156,7 @@ def read_topics(project: Project) -> tuple[Kept | None, Report]:
     wrong = _said_twice(document["topics"], path)
     if wrong:
         return None, Report(tuple(wrong))
+    report = report.with_findings(*_no_such_search(project, document["topics"], path))
     return Kept(tuple(document.get("languages") or ()),
                 tuple(map(_topic, document["topics"]))), report  # fmt: skip
 
@@ -156,12 +184,42 @@ def _said_twice(given: list[dict[str, Any]], path: Path) -> list[Finding]:
     return twice
 
 
+def _no_such_search(project: Project, given: list[dict[str, Any]], path: Path) -> list[Finding]:
+    """The ids of searches the topics name that `literature/searches.yaml` does not have. Where
+    that file is out of shape, which it has cannot be told, and its own findings say so."""
+    from manuscript_guard.literature.searches import SEARCHES_FILE, read_searches
+
+    named = {one: topic["id"] for topic in reversed(given) for one in reversed(_search_ids(topic))}
+    if not named:
+        return []
+    searches, report = read_searches(project)
+    if not report.ok:
+        return []
+    known = {one.id for one in searches or ()}
+    return [
+        Finding(
+            gate="G0", code="schema-violation", path=path,
+            message=say("topics: {id} names the search {search}, which literature/{list} does not "
+                        "have", id=topic, search=one, list=SEARCHES_FILE),
+            hint="write the search there, or give the topic the id of one that is there",
+        )
+        for one, topic in named.items() if one not in known
+    ]  # fmt: skip
+
+
+def _search_ids(raw: dict[str, Any]) -> list[str]:
+    """Every search a topic names by its id: one meant to find it, or one that found nothing."""
+    nothing = (raw.get(NOTHING_FOUND) or {}).get("searches") or ()
+    return [*(raw.get("searches") or ()), *(one for one in nothing if isinstance(one, str))]
+
+
 def _topic(raw: dict[str, Any]) -> Topic:
     ending = next((one for one in ENDINGS if one in raw), None)
     return Topic(
         id=raw["id"], name=" ".join(raw["name"].split()),
         terms={language: tuple(words) for language, words in raw["terms"].items()},
         origins=tuple(raw["from"]), ending=ending, said=dict(raw[ending]) if ending else {},
+        searches=tuple(raw.get("searches") or ()),
     )  # fmt: skip
 
 
@@ -244,12 +302,88 @@ def names(text: str, words: tuple[str, ...]) -> bool:
 
 def query_names(query: str, words: tuple[str, ...]) -> bool:
     """Whether a search's query names the topic: it holds one of its `words`, or cuts one short,
-    "lith*" for lithium and "proton pump inhib*" for proton pump inhibitors."""
+    "lith*" for lithium and "proton pump inhib*" for proton pump inhibitors, or asks for the
+    words of one near each other, "kidney adj2 injur*" for kidney injury."""
+    if _holds(query, words):
+        return True
+    several = [parts for word in words if len(parts := _words(word)) > 1]
+    return bool(several) and any(
+        _shared_out(parts, sides) for sides in _near(query) for parts in several)
+
+
+def _holds(query: str, words: tuple[str, ...]) -> bool:
+    """Whether the query has one of the words as it stands, or the start of one cut short."""
     pieces = _CUT.split(query)
     if names(folded(" ".join(pieces)), words):
         return True
     asked = [folded(piece) for piece in pieces[:-1]]
     return any(_cut_short(stem, word) for stem in asked for word in words)
+
+
+def _near(query: str) -> Iterator[list[list[list[str]]]]:
+    """The two sides of each operator that asks for words near each other, a side being what it
+    may be, each as its words: "kidney" or "renal", and "injur*", of "(kidney or renal) adj2
+    injur*". Of the plain form alone (`_FORM`): any other is left unread, since a topic taken for
+    searched for when it was not is worse than one whose author gives the search's id."""
+    kinds, said = _pieces(query)
+    for found in _FORM.finditer(kinds):
+        yield [[_asked(said[at]) for at in range(*found.span(side)) if kinds[at] == "w"]
+               for side in (1, 2)]  # fmt: skip
+
+
+def _pieces(query: str) -> tuple[str, list[str]]:
+    """What a query is made of, in order: a letter for the kind of each piece (`_KINDS`, `w` for
+    words, `a` for what joins them any other way), and what each says. The end of a line parts
+    two searches, unless a parenthesis is open."""
+    kinds, depth, at = "", 0, 0
+    said: list[str] = []
+    query = _FIELD.sub(" ", _LINE_NUMBER.sub("", query))
+    for found in [*_JOINT.finditer(query), None]:
+        start, end = found.span() if found else (len(query), len(query))
+        kind = (found.lastgroup or "") if found else "line"
+        is_words = kind == "said" or kind == "line" and depth > 0
+        pieces = [("w", query[at:start]),
+                  ("w" if is_words else _KINDS.get(kind, "a"), query[start:end])]  # fmt: skip
+        for letter, text in pieces:
+            if letter == "w" and kinds[-1:] == "w":
+                said[-1] += f" {text}"
+                continue
+            if letter == "w" and kinds[-1:] not in (")", "n"):
+                text = _FIELD_BEFORE.sub("", text)
+            if letter != "w" or text.strip():
+                kinds += letter
+                said.append(text)
+        depth, at = max(0, depth + (kind == "opens") - (kind == "closes")), end
+    return kinds, said
+
+
+def _asked(said: str) -> list[str]:
+    """The words of a query's text, folded, each with its mark of truncation as `$`."""
+    words = folded(said.replace("*", "$")).split()
+    return [bare for word in words if (bare := word.strip(_QUOTES))]
+
+
+def _shared_out(words: list[str], sides: list[list[list[str]]]) -> bool:
+    """Whether a term's words are shared out between the two sides, in either order of these:
+    "heart failure adj3 kidney disease" asks for no heart disease."""
+    return any(_is_asked(one, words[:cut]) and _is_asked(other, words[cut:])
+               for cut in range(1, len(words)) for one, other in (sides, sides[::-1]))  # fmt: skip
+
+
+def _is_asked(side: list[list[str]], run: list[str]) -> bool:
+    """Whether a side may be these words, in their order, and no other."""
+    return any(len(said) == len(run) and all(map(_is_word, said, run)) for said in side)
+
+
+def _is_word(asked: str, word: str) -> bool:
+    """Whether a query's word is this one of a topic's and nothing more, whole or cut short."""
+    stem, cut, letters = asked.partition("$")  # "injur$3" allows three letters more
+    if letters and not letters.isdigit():
+        return False
+    if any(_pattern(word).fullmatch(one) for one in (stem, stem.removesuffix("'s"))):
+        return True
+    return bool(cut) and len(stem) >= _STEM and any(
+        form.startswith(stem) for form in (word, *other_number(word)))
 
 
 def _cut_short(stem: str, term: str) -> bool:

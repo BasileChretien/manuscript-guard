@@ -230,6 +230,10 @@ def test_a_statistic_is_one_subject_however_it_is_spaced_and_signed() -> None:
     assert keys.statistic("−0.5") == keys.statistic("-0.5")
     assert keys.statistic("0·5") == keys.statistic("0.5")
     assert keys.statistic("2.05") != keys.statistic("2.06")
+    # A token with a number in it stays as typed, for the finding to withhold: folded, it is
+    # known for a key no longer (`findings.withhold`). Put together here, and invented.
+    token = "SK" + "0123456789abcdef" * 2
+    assert keys.statistic(token) == token and keys.statistic("SK 17") == "sk17"
 
 
 def test_the_frozen_splitter_cuts_where_the_gates_splitter_cuts_today() -> None:

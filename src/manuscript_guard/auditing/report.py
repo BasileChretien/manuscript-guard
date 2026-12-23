@@ -52,10 +52,22 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from operator import is_
 from pathlib import Path
+from typing import Any
 
 from manuscript_guard.auditing import spreads
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, placed_at, posix_path
+from manuscript_guard.findings import (
+    FAIL,
+    INFO,
+    WARN,
+    Finding,
+    Report,
+    lines_withheld,
+    placed_at,
+    posix_path,
+    withhold,
+)
 from manuscript_guard.keys import NONE, Keyed, keyed_json, paths_of, statistic
 from manuscript_guard.said import in_turn, say, with_said
 
@@ -160,10 +172,23 @@ class Item:
     subject: str | None = field(default=None, compare=False)
     sentence: str | None = field(default=None, compare=False)
     at: int | None = field(default=None, compare=False)
+    #: As a finding's (`findings.Finding`): the words a key from the context is made of, where
+    #: they held a key, and the subject as it was withheld. Never shown.
+    keyed_on: str | None = field(default=None, compare=False, repr=False)
+    withheld_subject: str | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """A key, token or password in what the item says is said as `[key withheld]`, as a
+        finding's is, from the moment it is made (`findings.withhold`): in the paper's line it
+        quotes, or in the name of the file a note is about. In what `--json` lists beside it as
+        well; its `path` names the file as it is, which a program opens."""
+        withhold(self, "refereed")
+        if self.listed:
+            object.__setattr__(self, "listed", _all_withheld(self.listed))
 
     def keyed(self) -> Keyed:
-        return Keyed(self.gate, self.code, self.subject, self.sentence, self.at, self.context,
-                     self.message, paths_of(self.path))  # fmt: skip
+        return Keyed(self.gate, self.code, self.subject, self.sentence, self.at,
+                     self.keyed_on or self.context, self.message, paths_of(self.path))
 
     def as_dict(self) -> dict:
         said = {
@@ -174,6 +199,23 @@ class Item:
             "context": self.context, "hint": self.hint, **(self.listed or {}),
         }  # fmt: skip
         return keyed_json([self.keyed()], [with_said(said)])[0]
+
+
+def _all_withheld(said: Any) -> Any:
+    """`said`, a JSON value, with each key withheld from every line of its texts, but for a
+    file's `path` and a finding's `key`, which a program reads; `said` itself where none
+    holds one."""
+    if isinstance(said, str):
+        shown = lines_withheld(said)
+        return said if shown == said else shown
+    if isinstance(said, dict):
+        now = {name: one if name in ("path", "key") else _all_withheld(one)
+               for name, one in said.items()}  # fmt: skip
+        return said if all(now[name] is one for name, one in said.items()) else now
+    if isinstance(said, list):
+        listed = [_all_withheld(one) for one in said]
+        return said if all(map(is_, listed, said)) else listed
+    return said
 
 
 def about(item: Item, subject: str | None, sentence: str | None = None,
@@ -798,7 +840,8 @@ def _from_finding(section: str, finding: Finding, placer: object = None) -> Item
     return Item(section, finding.gate, finding.code, finding.message, finding.severity, False,
                 finding.path, finding.line, finding.context, finding.hint,
                 placer, listed(finding) or None, finding.question, subject=keyed.subject,
-                sentence=keyed.sentence, at=keyed.at)  # fmt: skip
+                sentence=keyed.sentence, at=keyed.at,
+                withheld_subject=finding.withheld_subject)  # fmt: skip
 
 
 def words_of(run) -> list[Finding]:
@@ -1188,7 +1231,7 @@ def render(report, discrimination, root: Path | None = None, *, details: bool = 
         lines += [f"Every place of every finding, with its context and what to do: {DETAILS}.",
                   ""]  # fmt: skip
     lines.append(_closing(report))
-    return "\n".join(lines)
+    return lines_withheld("\n".join(lines))
 
 
 #: The heading of the section of the findings on the words, which the page draws as folds.
@@ -1301,7 +1344,7 @@ def view(report, discrimination, root: Path | None = None, *, details: bool = Fa
         words.append({"paper": show(run.paper), "note": run.note or None,
                       "converted": run.converted,
                       "kinds": kinds(found, at, details=details)})  # fmt: skip
-    return readable({
+    return _all_withheld(readable({
         "header": _header(report),
         "notes": [[heading, said] for heading, said in _notes(report)],
         "checks": [[name, said] for name, said in rows(report)],
@@ -1315,7 +1358,7 @@ def view(report, discrimination, root: Path | None = None, *, details: bool = Fa
                      in _sections(report, discrimination, root, show, details=details)
                      if heading != WORDS],  # fmt: skip
         "closing": _closing(report),
-    }, page=page)
+    }, page=page))
 
 
 def _header(report) -> list[str]:

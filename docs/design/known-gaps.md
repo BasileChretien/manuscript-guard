@@ -17029,6 +17029,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     English: what a YAML file is refused for, for instance, or what a schema says of a field. The
     count does not see them (round 1 of #1204). Pinned by
     `tests/test_our_words.py::test_an_error_s_own_words_stay_a_text`.
+  - A word of ours the source keeps in a field of a class and puts in a message from there as a
+    text is not found by the tool that lists the patterns, and a translation shows it in English:
+    many calls give a field of that name, and most are of another class. Nor is one that three
+    functions hand on, or a word alone, which cannot be told from a key. Pinned by
+    `tests/test_our_words.py::test_the_tool_finds_words_given_as_a_text_through_a_name_a_table_and_a_list`.
   - What a job's Python prints before the tool has started (a message of Python's own while it
     loads it), and what a program the command starts writes straight into the command's output,
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and

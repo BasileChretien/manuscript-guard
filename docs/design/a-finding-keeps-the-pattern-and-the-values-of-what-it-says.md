@@ -126,8 +126,9 @@ values, nested and listed too. `tests/test_finding_patterns.py`: the list is wha
 gives, each call of `say` is given the values its pattern names, and no file has more left than
 before. `tests/test_our_words.py`: each field of `shipped.FIELDS` is said by a finding that has it
 marked, every word marked is in the list, a paper's own "abstract" stays a text, and no words
-written in the source are given to `say` as a text but those it names, with why. The suite holds
-the printed text and the keys, as it did.
+written in the source are given to `say` as a text but those it names, with why. The tool finds
+such words through a name, a table, a list and two functions that hand them on; what it cannot
+follow is in Known gaps. The suite holds the printed text and the keys, as it did.
 
 ## The order of the work
 

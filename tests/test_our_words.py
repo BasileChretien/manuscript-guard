@@ -447,10 +447,16 @@ def check(n, name, other, found):
     say("{command} {file}", command="`check it now`", file=f"{name}.yaml")
     say("{said}", said=found.message)
     say("{said}", said=other)
+    say("{kept}", kept=Kept("a word in a field").kept)
+    say("{alone}", alone="double")
     told("a word handed on")
     told(what="a word named")
     twice(name)
     thrice("a word too far")
+
+
+class Kept:
+    kept: str
 
 
 def told(what):
@@ -469,8 +475,8 @@ def thrice(what):
 
 
 def test_the_tool_finds_words_given_as_a_text_through_a_name_a_table_and_a_list(tmp_path) -> None:
-    """And through a function that hands them on, two deep: "a word too far" is handed on by
-    three, and a parameter's own default is not read."""
+    """And through a function that hands them on, two deep. Not found: "a word too far", handed
+    on by three, one kept in a field, a parameter's own default, and a word alone."""
     home = tmp_path / "manuscript_guard"
     home.mkdir()
     (home / "__init__.py").write_text("", encoding="utf-8")

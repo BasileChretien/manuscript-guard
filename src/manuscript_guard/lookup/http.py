@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlencode, urlsplit
 
 from manuscript_guard import __version__
+from manuscript_guard.said import say
 
 TIMEOUT_SECONDS = 30.0
 MAX_BYTES = 4 * 1024 * 1024
@@ -102,15 +103,15 @@ def offline_said(hosts: list[str]) -> str:
     """Why a run stopped (`watched`), and what to do: under Codex's sandbox, give it network
     access; elsewhere, run it again once this computer reaches the network."""
     named = list(dict.fromkeys(hosts))
-    listed = named[0] if len(named) == 1 else ", ".join(named[:-1]) + " or " + named[-1]
-    said = f"no connection to {listed}, and nothing was answered. "
+    listed = named[0] if len(named) == 1 else say(
+        "{some} or {last}", some=named[:-1], last=named[-1])  # fmt: skip
     if network_off():
-        return said + (
-            f"Codex runs this command with its network off ({NETWORK_OFF}=1): give it "
-            "network access for this turn and run the command again, or run it in a terminal "
-            "of your own"
-        )
-    return said + "This computer reached none of them: run the command again once it does"
+        return say("no connection to {hosts}, and nothing was answered. Codex runs this command "
+                   "with its network off ({variable}=1): give it network access for this turn "
+                   "and run the command again, or run it in a terminal of your own",
+                   hosts=listed, variable=NETWORK_OFF)  # fmt: skip
+    return say("no connection to {hosts}, and nothing was answered. This computer reached none "
+               "of them: run the command again once it does", hosts=listed)  # fmt: skip
 
 
 #: Why a request was not sent, once no host has been reached (`Watch`).

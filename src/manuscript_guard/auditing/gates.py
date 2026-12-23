@@ -38,6 +38,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding
+from manuscript_guard.keys import Notice
 from manuscript_guard.said import reworded, say
 from manuscript_guard.text.once import texts_once
 
@@ -116,7 +117,8 @@ class GateRun:
     #: For a .docx whose copy in Track Changes is asked for (`--tracked`), each correction
     #: G14 is sure of; empty otherwise.
     corrections: list[Tracked] = field(default_factory=list)
-    #: For a PDF, what G6 and G14 read of it (`_staged_pdf`), a note of the report's.
+    #: For a PDF, what G6 and G14 read of it (`_staged_pdf`), a note of the report's
+    #: (`keys.Notice`), which it takes as it is; "" where there is none.
     read: str = ""
     #: The paper's tables and figures held to the order ICMJE asks for, as G2 holds a
     #: project's (`auditing.displays`); None where they could not be read.
@@ -167,23 +169,6 @@ class _Staged:
                          if source.suffix.lower() == ".pdf")  # fmt: skip
 
 
-#: What G6 and G14 are said to have read of a PDF whose lines were rebuilt into paragraphs,
-#: and of one whose lines were not, with why (`_staged_pdf`).
-REBUILT = ("{name}: G6 and G14 read its lines rebuilt into paragraphs from where each word "
-           "is set ({reader}), its tables and legends as displays, as a Word paper's; their "
-           "findings' places count the lines down each page in reading order, left column "
-           "first")
-#: Said after `REBUILT` where the publisher's matter was taken out (`PdfText.taken`): the
-#: sidebar beside the first page's text, found by where its blocks stand and how they are
-#: set, and the blocks a publisher's label opens or stands over.
-PUBLISHER_TAKEN = "; they leave out the publisher's matter: {parts}"
-SIDEBAR_TAKEN = ("the sidebar beside the first page's text, {count} set small and narrow "
-                 "beside it with nothing of the text above them")
-LABELLED_TAKEN = ("{count} that a publisher's label opens or stands over (a licence, how to "
-                  "cite it, the editors, the dates, a revised version's amendments and the "
-                  "note under them)")
-
-
 def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
     """A PDF's text as the Markdown G4, G6 and G14 read: each line of it a line, and each line
     that holds a section's name alone (`auditing.pdf.heading_title`) a heading, a blank line
@@ -209,9 +194,11 @@ def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
             try:
                 return _staged_paragraphs(paper, read_paragraphs(paper))
             except NotRebuilt as exc:
-                note = say("{file}: G6 and G14 read its lines as pdftotext gives them, not "
-                           "rebuilt into paragraphs, its tables and legends as its text: {why}",
-                           file=paper.name, why=exc.args[0])  # fmt: skip
+                note = Notice(
+                    say("{file}: G6 and G14 read its lines as pdftotext gives them, not rebuilt "
+                        "into paragraphs, its tables and legends as its text: {why}",
+                        file=paper.name, why=exc.args[0]),
+                    f"{paper.name} paragraphs")  # fmt: skip
         pdf = read_pdf(paper)
     except UnreadablePdf as exc:
         raise ValueError(str(exc)) from None
@@ -293,21 +280,42 @@ def _staged_paragraphs(paper: Path, pdf) -> _Staged:
                    running={"main.md": frozenset(running)},
                    displays={"main.md": tuple((min(at), max(at)) for at in displays.values())},
                    cited={"main.md": "\n".join(marked) + "\n"},
-                   read=REBUILT.format(name=paper.name, reader=pdf.reader.split(",")[0])
-                   + _publisher_taken(pdf), placer=pdf)  # fmt: skip
+                   read=Notice(_rebuilt_said(paper.name, pdf), f"{paper.name} paragraphs"),
+                   placer=pdf)  # fmt: skip
+
+
+def _rebuilt_said(file: str, pdf) -> str:
+    """What G6 and G14 are said to have read of a PDF whose lines were rebuilt into
+    paragraphs, with the publisher's matter they leave out, where any was taken out
+    (`_publisher_taken`); of one whose lines were not, `_staged_pdf` says why."""
+    return say(
+        "{file}: G6 and G14 read its lines rebuilt into paragraphs from where each word is set "
+        "({reader}), its tables and legends as displays, as a Word paper's; their findings' "
+        "places count the lines down each page in reading order, left column first; they leave "
+        "out the publisher's matter: {taken}" if pdf.taken else
+        "{file}: G6 and G14 read its lines rebuilt into paragraphs from where each word is set "
+        "({reader}), its tables and legends as displays, as a Word paper's; their findings' "
+        "places count the lines down each page in reading order, left column first",
+        file=file, reader=pdf.reader.split(",")[0], taken=_publisher_taken(pdf))  # fmt: skip
 
 
 def _publisher_taken(pdf) -> str:
-    """What the report says of the publisher's matter taken out of `pdf` (`PUBLISHER_TAKEN`),
-    nothing where none was."""
+    """The publisher's matter taken out of `pdf` (`PdfText.taken`): the sidebar beside the
+    first page's text, found by where its blocks stand and how they are set, and the blocks a
+    publisher's label opens or stands over; "" where none was."""
     sidebar = len(pdf.taken) - pdf.labelled
-    parts = [*([SIDEBAR_TAKEN.format(count=_blocks(sidebar))] if sidebar else []),
-             *([LABELLED_TAKEN.format(count=_blocks(pdf.labelled))] if pdf.labelled else [])]
-    return PUBLISHER_TAKEN.format(parts=", and ".join(parts)) if parts else ""
+    beside = say("the sidebar beside the first page's text, {blocks} set small and narrow beside "
+                 "it with nothing of the text above them", blocks=_blocks(sidebar))  # fmt: skip
+    labelled = say("{blocks} that a publisher's label opens or stands over (a licence, how to "
+                   "cite it, the editors, the dates, a revised version's amendments and the note "
+                   "under them)", blocks=_blocks(pdf.labelled))  # fmt: skip
+    if sidebar and pdf.labelled:
+        return say("{first}, and {rest}", first=beside, rest=labelled)
+    return beside if sidebar else labelled if pdf.labelled else ""
 
 
 def _blocks(count: int) -> str:
-    return f"{count} block{'s' if count != 1 else ''}"
+    return say("{count} block" if count == 1 else "{count} blocks", count=count)
 
 
 #: A short form broken at a line's end: its first part, ending on a capital or a digit,

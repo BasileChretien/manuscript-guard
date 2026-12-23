@@ -103,6 +103,10 @@ NOTE_MAKERS = {
     "auditing/latex.py:_passed_over": "the note on a file of a folder given that no entry "
     "reads: a Notice about that file",
 }
+#: A note kept in a field where it is made, for the report to take: the field as it is taken,
+#: and the module that fills it, each time with a Notice, "" or the same field of another
+#: (`unheld`).
+HELD = {"run.read": "auditing/gates.py"}
 #: Where an arithmetic finding is made with no subject and keyed by its caller, or never
 #: reaches an item that takes its code, each with why.
 KEYED_BY_CALLER = {
@@ -197,7 +201,8 @@ def _names_a_subject(call: ast.Call) -> bool:
 
 def _only_notices(node: ast.AST, file: str) -> bool:
     """Whether a value is Notices and nothing else: a `Notice(...)`, a call to a function of
-    `NOTE_MAKERS`, a list or a choice of those, or a list made of them."""
+    `NOTE_MAKERS`, one kept in a field of `HELD`, a list or a choice of those, or a list made
+    of them."""
     if isinstance(node, ast.Starred):
         node = node.value
     if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
@@ -208,7 +213,7 @@ def _only_notices(node: ast.AST, file: str) -> bool:
         return _only_notices(node.body, file) and _only_notices(node.orelse, file)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         return node.func.id == "Notice" or f"{file}:{node.func.id}" in NOTE_MAKERS
-    return False
+    return isinstance(node, ast.Attribute) and ast.unparse(node) in HELD
 
 
 def _a_notice(node: ast.AST, scope: ast.AST, file: str) -> bool:
@@ -242,6 +247,27 @@ def _a_notice(node: ast.AST, scope: ast.AST, file: str) -> bool:
             added = True
     return bool(bound) and not added and all(
         isinstance(one, ast.Assign) and _only_notices(one.value, file) for one in bound)
+
+
+def unheld(field: str, text: str) -> list[int]:
+    """The line of each `field=` of a module's text that is given anything but a Notice, "",
+    the same field of another, or a name bound to those alone."""
+
+    def held(node: ast.AST, scope: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            bound = [one for one in ast.walk(scope) if isinstance(one, ast.Name)
+                     and one.id == node.id and isinstance(one.ctx, ast.Store)]  # fmt: skip
+            given = [one.value for one in ast.walk(scope) if isinstance(one, ast.Assign)
+                     and any(getattr(to, "id", None) == node.id for to in one.targets)]  # fmt: skip
+            return len(bound) == len(given) > 0 and all(held(one, scope) for one in given)
+        return (isinstance(node, ast.Constant) and node.value == ""
+                or isinstance(node, ast.Attribute) and node.attr == field
+                or _only_notices(node, ""))  # fmt: skip
+
+    return [one.value.lineno for scope in ast.walk(ast.parse(text))
+            if isinstance(scope, ast.FunctionDef) for call in ast.walk(scope)
+            if isinstance(call, ast.Call) for one in call.keywords
+            if one.arg == field and not held(one.value, scope)]  # fmt: skip
 
 
 def _notes(target: ast.AST) -> bool:
@@ -394,6 +420,20 @@ def test_every_note_on_the_inputs_is_a_notice() -> None:
     for site in NOTE_MAKERS:
         where, function = site.split(":")
         assert f"{function}(" in (SRC / where).read_text(encoding="utf-8"), site
+
+
+def test_a_note_kept_in_a_field_is_a_notice_wherever_it_is_put_there() -> None:
+    """`GateRun.read`, which the report takes as it is, is filled in `auditing/gates.py` with
+    a `Notice`, or with nothing; a plain string put there in either way it is filled is
+    caught."""
+    for taken, where in HELD.items():
+        field = taken.split(".")[1]
+        text = (SRC / where).read_text(encoding="utf-8")
+        assert text.count(f"{field}=") >= 3 and unheld(field, text) == []
+        for was, plain in (("read=note)", 'read="plain")'), ("read=Notice(", "read=str("),
+                           ('note = ""', 'note = "plain"')):  # fmt: skip
+            assert text.count(was) == 1, was
+            assert len(unheld(field, text.replace(was, plain))) == 1, was
 
 
 def _with(where: str, function: str, lines: str) -> dict[str, str]:

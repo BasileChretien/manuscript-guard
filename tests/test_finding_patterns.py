@@ -60,6 +60,8 @@ def test_no_file_gains_a_message_without_a_pattern() -> None:
     assert counts == pinned, (
         "fewer are left than tests/data/findings_left.json says: run python "
         "tools/finding_patterns.py, which lowers it")  # fmt: skip
+    # Each of the audit's notes (`keys.Notice`) has its pattern, none left for later.
+    assert [one for one in _read().left if one[2] in _tool().NOTES["Notice"]] == []
 
 
 SOURCE = """

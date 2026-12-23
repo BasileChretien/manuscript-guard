@@ -51,6 +51,7 @@ from urllib.parse import quote
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
+from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, Input, PackageError, settings
@@ -582,8 +583,9 @@ def companion_entries(project: Project, results: Results, entries: list[Entry],
     except Exception as exc:  # noqa: BLE001 - a hand-edited record: said, with its kind
         raise PackageError(f"--companion: the page cannot be made: {type(exc).__name__}: "
                            f"{exc}") from None
-    return [generated(COMPANION, text, "the companion page: the package as a reader sees it"),
-            generated(SITE, text, "the companion page, as a site's front page")]  # fmt: skip
+    return [generated(COMPANION, text,
+                      say("the companion page: the package as a reader sees it")),
+            generated(SITE, text, say("the companion page, as a site's front page"))]  # fmt: skip
 
 
 __all__ = ["COMPANION", "SITE", "UNDIGESTED", "companion_entries", "companion_html",

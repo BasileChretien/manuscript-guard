@@ -33,6 +33,7 @@ from manuscript_guard.gates.custodian import (
     check_small_cells,
     recoverable_cells,
 )
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 from .counts import ROLE, settled_small_counts
@@ -109,9 +110,10 @@ def restricted_entries(project: Project, results: Results,
             named = (relative is not None and _key(relative) in keys) or \
                 (_identity(source) is not None and _identity(source) in files)  # fmt: skip
         if named:
-            found.append(Finding(GATE, "deposit-restricted-input", f"{entry.path} is an input "
-                                 "the analysis declares restricted, and the bundle would "
-                                 "deposit it", path=source or project.root,
+            found.append(Finding(GATE, "deposit-restricted-input",
+                                 say("{file} is an input the analysis declares restricted, and "
+                                     "the bundle would deposit it", file=entry.path),
+                                 path=source or project.root,
                                  hint="a restricted input stays in the custodian's hands: "
                                  "take it out of what the bundle carries"))  # fmt: skip
     return found
@@ -133,9 +135,10 @@ def signable(project: Project, target: str, bundle: str, entries: tuple[Entry, .
     by_source = dict(signed_as)
     listed = sorted((entry.path, by_source.get(entry.path, entry.sha256)) for entry in entries
                     if entry.path != MANIFEST)  # fmt: skip
-    finding = Finding(GATE, "deposit-not-authorised", f"the data custodian restricts where the "
-                      f"paper's files may be sent, and this bundle sends {len(entries)} files "
-                      f"to {target}", path=project.root / "paper.yaml")  # fmt: skip
+    finding = Finding(GATE, "deposit-not-authorised",
+                      say("the data custodian restricts where the paper's files may be sent, and "
+                          "this bundle sends {count} files to {target}", count=len(entries),
+                          target=target), path=project.root / "paper.yaml")  # fmt: skip
     return Signable(ROLE, deposit_id(target, bundle),
                     digest_of("deposit", target, bundle, listed), (finding,))
 

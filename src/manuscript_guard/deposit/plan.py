@@ -46,6 +46,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.pointers import pointer_at
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 from manuscript_guard.titles import printed_setting
 from manuscript_guard.verify import _is_junction
@@ -61,8 +62,8 @@ DESIGN_FILES = ("plan.md", "plan.frozen.yaml", "data_dictionary.yaml", "data_sou
 LITERATURE_FILES = ("ledger.yaml", "references.bib")
 #: Withheld by name: the supporting passages (#374) hold the manuscript's own sentences, word
 #: for word, and the names of those who judged them (the last round of #388).
-WITHHELD_LITERATURE = {"passages.yaml": "the manuscript's own sentences, and who judged "
-                                        "their passages"}  # fmt: skip
+WITHHELD_LITERATURE = {"passages.yaml": say("the manuscript's own sentences, and who judged "
+                                            "their passages")}  # fmt: skip
 #: What a project's licence file is called, in the order they are looked for.
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt",
                  "COPYING")  # fmt: skip
@@ -77,10 +78,12 @@ REVIEW_RECORD = ".review.yaml"
 #: The author's reply beside a figure's review record (`gates/figure_review.py`).
 REVIEW_REPLY = ".reply.yaml"
 #: Why an input that is itself a results file of the project goes in: as the results it is.
-RESULTS_INPUT = "a results file of this project, deposited with the rest"
+RESULTS_INPUT = say("a results file of this project, deposited with the rest")
 #: Why an input that is one of `DESIGN_FILES` goes in: as the record it is, which the package
 #: takes whoever reads it. The data checks read the data dictionary, and it is no data.
-DESIGN_INPUT = "the analysis plan or its record, deposited with the rest"
+DESIGN_INPUT = say("the analysis plan or its record, deposited with the rest")
+#: Why a link of the project stays out.
+LINK = say("a link, whose target is outside what a package holds")
 #: The files a package writes of its own, at its root.
 WRITTEN = ("README.md", "CITATION.cff", "BOUND.md", "INPUTS.md", "paper.yaml", "MANIFEST.yaml",
            "SHA256SUMS", ".zenodo.json", "MODELS.md", "RELATIONS.md",
@@ -267,7 +270,7 @@ def _walk(folder: Path) -> Iterator[tuple[Path, str | None]]:
             if name in JUNK_DIRECTORIES:
                 continue
             if path.is_symlink() or _is_junction(str(path)):
-                yield path, "a link, whose target is outside what a package holds"
+                yield path, LINK
             else:
                 kept.append(name)
         directories[:] = kept
@@ -275,8 +278,7 @@ def _walk(folder: Path) -> Iterator[tuple[Path, str | None]]:
             if name in JUNK_FILES or name.endswith(JUNK_SUFFIXES):
                 continue
             path = Path(current) / name
-            yield path, ("a link, whose target is outside what a package holds"
-                         if path.is_symlink() else None)  # fmt: skip
+            yield path, LINK if path.is_symlink() else None
 
 
 class _Collector:
@@ -301,9 +303,10 @@ class _Collector:
         try:
             return Path(os.path.normpath(path)).relative_to(self.root).as_posix()
         except ValueError:
-            self.refused.append(Finding(GATE, "package-outside", f"{path} is outside the "
-                                        "project, and a package holds the project's files "
-                                        "where they are in it", path=path))  # fmt: skip
+            self.refused.append(Finding(
+                GATE, "package-outside",
+                say("{file} is outside the project, and a package holds the project's files where "
+                    "they are in it", file=str(path)), path=path))  # fmt: skip
             return None
 
     def held_out(self, path: Path, at: str) -> bool:
@@ -316,17 +319,20 @@ class _Collector:
         here = Path(os.path.normpath(folder))
         led, root = here.resolve(), self.root.resolve()
         if led != root and not led.is_relative_to(root):
-            self.refused.append(Finding(GATE, "package-outside", f"paths.{setting} leads to "
-                                        f"{led}, outside the project", path=self.root /
-                                        "paper.yaml", hint=f"keep the {setting} in a folder "
-                                        "of the project's own"))  # fmt: skip
+            self.refused.append(Finding(
+                GATE, "package-outside",
+                say("paths.{setting} leads to {folder}, outside the project", setting=setting,
+                    folder=str(led)), path=self.root / "paper.yaml",
+                hint=say("keep the {setting} in a folder of the project's own",
+                         setting=setting)))  # fmt: skip
             return False
         if here == Path(os.path.normpath(self.root)) or led == root:
-            self.refused.append(Finding(GATE, "package-folder-is-root", f"paths.{setting} "
-                                        "is the project itself, and a package takes the "
-                                        "files of that folder whole", path=self.root /
-                                        "paper.yaml", hint=f"keep the {setting} in a folder "
-                                        "of its own"))  # fmt: skip
+            self.refused.append(Finding(
+                GATE, "package-folder-is-root",
+                say("paths.{setting} is the project itself, and a package takes the files of that "
+                    "folder whole", setting=setting), path=self.root / "paper.yaml",
+                hint=say("keep the {setting} in a folder of its own",
+                         setting=setting)))  # fmt: skip
             return False
         return self.at(here) is not None
 
@@ -335,7 +341,7 @@ class _Collector:
         if at is None or at in self.entries or self.held_out(path, at):
             return
         if if_tracked and self.tracked is not None and os.path.normcase(at) not in self.tracked:
-            self.withheld.append(Withheld(at, "git does not track it"))
+            self.withheld.append(Withheld(at, say("git does not track it")))
             return
         self.entries[at] = copied(path, at, why)
 
@@ -350,13 +356,15 @@ class _Collector:
                 self.withheld.append(Withheld(at, linked))
             elif notes and any(part.startswith(("_", ".")) for part in
                                path.relative_to(folder).parts[:-1]):  # fmt: skip
-                self.withheld.append(Withheld(at, "in a folder of notes, whose name begins "
-                                              "with _ or ."))  # fmt: skip
+                self.withheld.append(Withheld(at, say("in a folder of notes, whose name begins "
+                                                      "with _ or .")))  # fmt: skip
             elif path.name.endswith(REVIEW_RECORD):
-                self.withheld.append(Withheld(at, "a review record, which names who reviewed"))
+                self.withheld.append(
+                    Withheld(at, say("a review record, which names who reviewed"))
+                )
             elif path.name.endswith(REVIEW_REPLY):
-                self.withheld.append(Withheld(at, "a reply to a review record, which repeats "
-                                              "its findings"))  # fmt: skip
+                self.withheld.append(Withheld(at, say("a reply to a review record, which "
+                                                      "repeats its findings")))  # fmt: skip
             else:
                 self.take(path, why)
 
@@ -407,14 +415,16 @@ def _share_findings(project: Project, declared: dict[str, dict], shared: dict[st
     refused = []
     for key, path in shared.items():
         if key not in declared:
-            refused.append(Finding(GATE, "package-share-unknown", f"package.share lists "
-                                   f"{path}, which no analysis declares it read",
+            refused.append(Finding(GATE, "package-share-unknown",
+                                   say("package.share lists {file}, which no analysis declares it "
+                                       "read", file=path),
                                    path=project.root / "paper.yaml",
                                    hint="list an input as its path in the results' provenance "
                                    "says it, or take it out of the list"))  # fmt: skip
         elif declared[key]["restricted"]:
-            refused.append(Finding(GATE, "package-share-restricted", f"package.share lists "
-                                   f"{path}, which the analysis declares restricted",
+            refused.append(Finding(GATE, "package-share-restricted",
+                                   say("package.share lists {file}, which the analysis declares "
+                                       "restricted", file=path),
                                    path=project.root / "paper.yaml",
                                    hint="a restricted input stays in the custodian's hands; "
                                    "take it out of package.share"))  # fmt: skip
@@ -448,8 +458,9 @@ def _inputs(project: Project, results: Results,
             # A fragment is a file anyone can write: a path out of the project would be read
             # from outside it and written outside the package.
             included, why = False, "a path outside the project"
-            refused.append(Finding(GATE, "package-outside", f"a results file declares the "
-                                   f"input {path}, which is not a path inside the project",
+            refused.append(Finding(GATE, "package-outside",
+                                   say("a results file declares the input {file}, which is not a "
+                                       "path inside the project", file=path),
                                    path=project.root, hint="an input is declared by its "
                                    "path from the project's root"))  # fmt: skip
         elif seen["restricted"]:
@@ -468,7 +479,7 @@ def _inputs(project: Project, results: Results,
             included, why = False, "not fetched: a Git LFS or git-annex pointer is at its path"
         else:
             included = True
-            why = "declared synthetic" if seen["synthetic"] else "listed in package.share"
+            why = say("declared synthetic" if seen["synthetic"] else "listed in package.share")
         out.append(Input(path, digest, size, read_by, included, why))
     return _held_to_the_withheld(project, out), refused
 
@@ -504,8 +515,9 @@ def _deposit_signable(
     results = [entry.path for entry in entries if entry.path.startswith("results/")]
     finding = Finding(
         GATE, "package-not-authorised",
-        f"the data custodian restricts where the results may be sent, and this package "
-        f"deposits {len(entries)} files, {len(results)} of them results",
+        say("the data custodian restricts where the results may be sent, and this package "
+            "deposits {files} files, {results} of them results", files=len(entries),
+            results=len(results)),
         path=project.root / "paper.yaml",
     )  # fmt: skip
     digest = digest_of("deposit", sorted((entry.path, entry.sha256) for entry in entries))
@@ -624,40 +636,41 @@ def _collect(collect: _Collector, project: Project, results: Results, inputs: li
     for found in inputs:
         if found.included and found.why not in (RESULTS_INPUT, DESIGN_INPUT):
             collect.entries[found.path] = copied(project.root / found.path, found.path,
-                                                 f"an input the analysis read, {found.why}")
+                                                 say("an input the analysis read, {why}",
+                                                     why=found.why))  # fmt: skip
     for fragment in sorted(results.fragments, key=lambda f: f.path.name):
         at = collect.at(fragment.path)
         if at is None or collect.held_out(fragment.path, at):
             continue  # declared restricted by a script that read it
-        collect.take(fragment.path, "a results file", if_tracked=False)
+        collect.take(fragment.path, say("a results file"), if_tracked=False)
         sidecar = fragment.path.with_name(fragment.path.name + ".sha256")
         if sidecar.is_file():
-            collect.take(sidecar, "the digest of a results file", if_tracked=False)
-    collect.folder(project.path("analysis"), "an analysis script", "analysis")
-    collect.folder(project.path("figures"), "a figure, its script or its records", "figures")
+            collect.take(sidecar, say("the digest of a results file"), if_tracked=False)
+    collect.folder(project.path("analysis"), say("an analysis script"), "analysis")
+    collect.folder(project.path("figures"), say("a figure, its script or its records"), "figures")
     for name in DESIGN_FILES:
         if (project.root / "design" / name).is_file():
-            collect.take(project.root / "design" / name, "the analysis plan or its record")
+            collect.take(project.root / "design" / name, say("the analysis plan or its record"))
     for name in LITERATURE_FILES:
         if (project.path("literature") / name).is_file():
-            collect.take(project.path("literature") / name, "the literature ledger or the "
-                         "reference list")  # fmt: skip
+            collect.take(project.path("literature") / name,
+                         say("the literature ledger or the reference list"))  # fmt: skip
     for name, why in WITHHELD_LITERATURE.items():
         held = project.path("literature") / name
         if held.is_file() and (at := collect.at(held)):
             collect.withheld.append(Withheld(at, why))
     sources = project.path("literature") / "sources"
     if sources.is_dir() and any(sources.iterdir()) and (at := collect.at(sources)):
-        collect.withheld.append(Withheld(f"{at}/", "stored copies of cited works, their "
-                                         "publishers' to distribute"))  # fmt: skip
+        collect.withheld.append(Withheld(f"{at}/", say("stored copies of cited works, their "
+                                                       "publishers' to distribute")))  # fmt: skip
     for path in lockfiles(project.root) + [project.root / name for name in ENVIRONMENT_FILES]:
         if path.is_file():
-            collect.take(path, "what the analysis ran with")
+            collect.take(path, say("what the analysis ran with"))
     licence = licence_file(project)
     if licence is not None:
-        collect.entries[licence.name] = copied(licence, licence.name, "the licence")
+        collect.entries[licence.name] = copied(licence, licence.name, say("the licence"))
     if with_manuscript:
-        collect.folder(project.path("manuscript"), "the manuscript", "manuscript",
+        collect.folder(project.path("manuscript"), say("the manuscript"), "manuscript",
                        notes=True)
     return licence
 
@@ -671,10 +684,12 @@ def _names_taken(project: Project, entries: list[Entry]) -> list[Finding]:
     for entry in entries:
         key = entry.path.casefold()
         if key in seen:
-            found.append(Finding(GATE, "package-name-taken", f"{entry.path} ({entry.why}) "
-                                 f"would be written at {seen[key]}, which the package holds "
-                                 "already", path=project.root / entry.path, hint="move or "
-                                 "rename the file in the project"))  # fmt: skip
+            found.append(Finding(GATE, "package-name-taken",
+                                 say("{file} ({why}) would be written at {place}, which the "
+                                     "package holds already", file=entry.path, why=entry.why,
+                                     place=seen[key]),
+                                 path=project.root / entry.path,
+                                 hint="move or rename the file in the project"))  # fmt: skip
         seen.setdefault(key, entry.path)
     return found
 
@@ -688,8 +703,9 @@ def _notes(project: Project, inputs: list[Input], kind: str = "") -> list[Findin
     found = []
     away = sum(not i.included for i in inputs)
     if away and not settings(project).get("request"):
-        found.append(Finding(GATE, "package-request-missing", f"the package withholds {away} "
-                             "input(s), and paper.yaml says nothing of how to obtain them",
+        found.append(Finding(GATE, "package-request-missing",
+                             say("the package withholds {count} input(s), and paper.yaml says "
+                                 "nothing of how to obtain them", count=away),
                              path=project.root / "paper.yaml", hint="say it in "
                              "package.request: who to apply to, and on what terms"))  # fmt: skip
     if not lockfiles(project.root):
@@ -699,8 +715,9 @@ def _notes(project: Project, inputs: list[Input], kind: str = "") -> list[Findin
                              severity=WARN, path=project.root))  # fmt: skip
     unread = latex_unread(project)
     if unread is not None:
-        found.append(Finding(GATE, "package-bound-not-read", "BOUND.md does not place every "
-                             f"binding of the LaTeX manuscript: {unread}", severity=WARN,
+        found.append(Finding(GATE, "package-bound-not-read",
+                             say("BOUND.md does not place every binding of the LaTeX manuscript: "
+                                 "{unread}", unread=unread), severity=WARN,
                              hint="put the part right, as `check` says of it, and package "
                              "again"))  # fmt: skip
     note = licence_note(project) if kind else None
@@ -732,11 +749,12 @@ def _described(project: Project, results: Results, kind: str) -> list[Finding]:
                              "package.date, `date: 2026-11-02`; the tool reads no clock"))
     said = settings(project).get("date")
     if kind and said and not _a_day(str(said)):
-        found.append(Finding(GATE, "package-date-invalid", f"package.date is {said}, which is "
-                             "no day of the calendar, and the crate and .zenodo.json would "
-                             "give it as the day the deposit is published", path=project.root /
-                             "paper.yaml", hint="write the day as YYYY-MM-DD, one that "
-                             "exists: `date: 2026-02-28`"))  # fmt: skip
+        found.append(Finding(GATE, "package-date-invalid",
+                             say("package.date is {date}, which is no day of the calendar, and the "
+                                 "crate and .zenodo.json would give it as the day the deposit is "
+                                 "published", date=said), path=project.root / "paper.yaml",
+                             hint="write the day as YYYY-MM-DD, one that exists: "
+                             "`date: 2026-02-28`"))  # fmt: skip
     return found
 
 

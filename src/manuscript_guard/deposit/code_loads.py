@@ -20,6 +20,7 @@ import sys
 from dataclasses import dataclass, field
 
 from manuscript_guard.gates.software import PYTHON, R, code_of, r_loads
+from manuscript_guard.said import say
 
 from .code_places import FOLDER, Load, Tree, absolute, outside
 from .python_code import Import, PythonCode, python_code
@@ -133,16 +134,19 @@ class Reading:
                 loaded.found += [Found(file, by, load.line, load.verb, load.optional)
                                  for file in files]  # fmt: skip
                 if absolute(load.place.path) and not load.place.anchored:
-                    loaded.outside.append(Outside(by, load.line, f"{load.verb} "
-                                          f"{load.place.path}, a path only this computer has"))
+                    loaded.outside.append(Outside(by, load.line, say(
+                        "{loads} {path}, a path only this computer has", loads=load.verb,
+                        path=load.place.path)))  # fmt: skip
                 return
         written = inside[0] if load.place.anchored and inside else load.place.path
         if not inside:
-            loaded.outside.append(Outside(by, load.line, f"{load.verb} {written}, which is "
-                                          "outside the project"))  # fmt: skip
+            loaded.outside.append(Outside(by, load.line, say(
+                "{loads} {path}, which is outside the project", loads=load.verb,
+                path=written)))  # fmt: skip
         elif load.kind != "box" or load.place.path.startswith("."):
-            loaded.unread.append(Unread(by, load.line, f"{load.verb} {written}, which is not "
-                                        "in the project where it is looked for"))  # fmt: skip
+            loaded.unread.append(Unread(by, load.line, say(
+                "{loads} {path}, which is not in the project where it is looked for",
+                loads=load.verb, path=written)))  # fmt: skip
 
     def _at(self, path: str, kind: str) -> list[str]:
         tree = self.tree
@@ -188,7 +192,7 @@ class Reading:
             return
         for named in r_loads(text):
             if named.name == self.own_package:
-                loaded.found += [Found(file, relative, named.line, "loads")
+                loaded.found += [Found(file, relative, named.line, say("loads"))
                                  for file in self._r_package("")]  # fmt: skip
                 return
 
@@ -198,22 +202,24 @@ class Reading:
                 search: tuple[str, ...] | None) -> None:  # fmt: skip
         folder = posixpath.dirname(relative)
         if not code.parsed:
-            loaded.unread.append(Unread(relative, None, "does not parse as Python here, so what "
-                                        "it loads is not read"))  # fmt: skip
+            loaded.unread.append(Unread(relative, None, say(
+                "does not parse as Python here, so what it loads is not read")))  # fmt: skip
         loaded.unread += [Unread(relative, line, said) for said, line in code.computed]
         named = [folder] if search is None else list(search)
         for place, line in code.entries:
             if place is None:
-                loaded.unread.append(Unread(relative, line, "looks for imports in a folder the "
-                                            "code computes"))  # fmt: skip
+                loaded.unread.append(Unread(relative, line, say(
+                    "looks for imports in a folder the code computes")))  # fmt: skip
                 continue
             where = [path for path in self.tree.candidates(place, ("",)) if not outside(path)]
             if not where:
-                loaded.outside.append(Outside(relative, line, f"looks for imports in "
-                                      f"{place.path}, which is outside the project"))  # fmt: skip
+                loaded.outside.append(Outside(relative, line, say(
+                    "looks for imports in {path}, which is outside the project",
+                    path=place.path)))  # fmt: skip
             elif absolute(place.path) and not place.anchored:
-                loaded.outside.append(Outside(relative, line, f"looks for imports in "
-                                      f"{place.path}, a path only this computer has"))
+                loaded.outside.append(Outside(relative, line, say(
+                    "looks for imports in {path}, a path only this computer has",
+                    path=place.path)))  # fmt: skip
             for path in where[:1]:
                 at = self.tree.folder(path)
                 if at is not None and at not in named:
@@ -223,8 +229,8 @@ class Reading:
             self._import(loaded, relative, one, named)
         for load in code.files:
             if load.place is None:
-                loaded.unread.append(Unread(relative, load.line, f"{load.verb} a file by a path "
-                                            "the code computes"))  # fmt: skip
+                loaded.unread.append(Unread(relative, load.line, say(
+                    "{loads} a file by a path the code computes", loads=load.verb)))  # fmt: skip
             else:
                 self._path(loaded, relative, load, ("", folder))
 
@@ -247,7 +253,7 @@ class Reading:
                           if (f := self._module(base, one, regular=regular))), [])  # fmt: skip
             if not files and top not in _STDLIB:
                 loaded.unplaced.append(Unplaced(relative, one.line, top))
-        loaded.found += [Found(file, relative, one.line, "imports", one.optional)
+        loaded.found += [Found(file, relative, one.line, say("imports"), one.optional)
                          for file in files]  # fmt: skip
 
     def _module(self, base: str, one: Import, *, regular: bool) -> list[str] | None:

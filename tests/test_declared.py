@@ -180,20 +180,20 @@ SAID: dict[str, str] = {
 }  # fmt: skip
 
 
-def _each_kind(row: declared.Declared, line: str) -> str:
-    """The kinds of the effects `row` gives the line, as `SAID` writes them."""
-    return " ".join(sorted(one.kind for one in row.effects if one.applies(_values(line.split()))))
+def _each_kind(row: declared.Declared, values: dict[str, Any]) -> str:
+    """The kinds of the effects `row` gives a line of these values, as `SAID` writes them."""
+    return " ".join(sorted(one.kind for one in row.effects if one.applies(values)))
 
 
 def test_each_line_does_what_it_is_said_to_and_no_condition_is_there_for_nothing() -> None:
-    lines: dict[str, list[str]] = {}
+    lines: dict[str, list[tuple[dict[str, Any], str]]] = {}
     for line, kinds in SAID.items():
-        name = line.split()[0]
-        assert _each_kind(declared.COMMANDS[name], line) == kinds, line
-        lines.setdefault(name, []).append(line)
+        name, values = line.split()[0], _values(line.split())
+        assert _each_kind(declared.COMMANDS[name], values) == kinds, line
+        lines.setdefault(name, []).append((values, kinds))
     for name, row in declared.COMMANDS.items():
         for wrong, how in _broken(row):
-            assert any(_each_kind(wrong, line) != SAID[line] for line in lines.get(name, [])), (
+            assert any(_each_kind(wrong, values) != kinds for values, kinds in lines[name]), (
                 f"{name}: no line of SAID fails {how}")  # fmt: skip
 
 
@@ -570,6 +570,17 @@ def _wrong_paths(saw: dict[str, Any], roles: dict[str, tuple[str, ...]]) -> list
             if now is None and said == {declared.WRITE} and saw["code"] in (0, 1):
                 wrong.append(f"it did not write {name}")
     return wrong
+
+
+def test_the_audit_s_sentence_names_the_registries_it_asks_and_no_other() -> None:
+    """A recipient named and not asked would have the person think the registration was looked
+    up there."""
+    from manuscript_guard.auditing.registration import ASKED
+    from manuscript_guard.registrations import CLINICALTRIALS, EU_PAS, ISRCTN, OSF
+
+    called = {CLINICALTRIALS: "ClinicalTrials.gov", ISRCTN: "ISRCTN", OSF: "OSF", EU_PAS: "EU PAS"}
+    (sends,) = declared.COMMANDS["audit"].effects
+    assert {one for one, name in called.items() if name in sends.says} == set(ASKED)
 
 
 @pytest.mark.parametrize("part", WATCHED)

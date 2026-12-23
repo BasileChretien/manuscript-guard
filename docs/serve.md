@@ -152,7 +152,7 @@ plan's fingerprint ([below](#asking-before-an-install-doctor)).
 
 - `command`: a command of the capabilities document.
 - `values`: the values of its arguments, keyed as its `arguments` key them, and checked against
-  that schema. Left out, none is given. Among the several values of one option, one the engine
+  that schema. Left out, none is given. Among the several values of one option, one the command
   would read as an option, such as `--lookup`, is refused: what is run is what was asked for.
 - `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
   `serve` was started in. Relative paths among the values are read from it.

@@ -32,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import contextlib
+import io
 import json
 import os
 import signal
@@ -105,6 +106,31 @@ def _values(schema: dict[str, Any], values: Any) -> dict[str, Any]:
     return values
 
 
+def _read_as_asked(line: list[str], schema: dict[str, Any], values: dict[str, Any]) -> None:
+    """Refuse a value the parser would read as an option: `--lookup` among `--against`'s had an
+    audit send the references of a paper, where nobody had been asked. The parser itself is
+    asked, since `- Female`, a row's label, and `-0.5` are values to it and `--lookup` is not."""
+    from manuscript_guard.cli import build_parser
+
+    several = {dest: value for dest, value in values.items()
+               if value and "option" in schema["properties"][dest]["x-argv"]
+               and schema["properties"][dest]["type"] == "array"}  # fmt: skip
+    opening = [f"{dest}: {one!r}" for dest, value in several.items() for one in value
+               if str(one).startswith("-")]  # fmt: skip
+    if not opening:
+        return
+    try:
+        # `-h` among the values prints the help, and standard output is the front end's.
+        unseen = io.StringIO()
+        with contextlib.redirect_stdout(unseen), contextlib.redirect_stderr(unseen):
+            read = vars(build_parser().parse_args(line))
+        if all(len(read[dest]) == len(value) for dest, value in several.items()):
+            return
+    except SystemExit:
+        pass
+    raise JsonRpcInvalidParams(f"{', '.join(opening)} would be read as an option")
+
+
 def _folder(given: Any) -> Path:
     if given is None:
         return Path.cwd()
@@ -128,10 +154,8 @@ def asked(params: Any) -> Asked:
         raise JsonRpcInvalidParams("run takes an object: {command, values, folder, limit}")
     schema = _schema(params.get("command"))
     values = _values(schema, params.get("values"))
-    try:
-        line = arguments.command_line(params["command"], schema, values)
-    except ValueError as exc:
-        raise JsonRpcInvalidParams(str(exc)) from None
+    line = arguments.command_line(params["command"], schema, values)
+    _read_as_asked(line, schema, values)
     flag = next((dest for dest, prop in schema["properties"].items()
                  if prop["x-argv"].get("option") == "--json"), None)  # fmt: skip
     gives_json = flag is not None and values.get(flag) is True

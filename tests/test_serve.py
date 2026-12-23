@@ -26,9 +26,11 @@ from jsonschema import Draft202012Validator
 
 pytest.importorskip("pygls")
 
+from pygls.exceptions import JsonRpcInvalidParams  # noqa: E402
+
 from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
 from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
-from manuscript_guard.serve import capabilities, parity  # noqa: E402
+from manuscript_guard.serve import capabilities, jobs, parity  # noqa: E402
 from manuscript_guard.serve.arguments import command_line  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -252,7 +254,13 @@ def test_the_command_line_written_back_parses_to_the_same_values(document: dict)
 
 def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) -> None:
     """In every option that takes several values: the line written has no option that was not
-    asked for. A number below zero is a value, and so is `-`."""
+    asked for. What the parser takes for a value is one, a row's label or a number below zero."""
+
+    def line(name: str, schema: dict, values: dict) -> list[str]:
+        written = command_line(name, schema, values)
+        jobs._read_as_asked(written, schema, values)
+        return written
+
     lists = [(command["name"], command["arguments"], dest)
              for command in document["commands"]
              for dest, prop in command["arguments"]["properties"].items()
@@ -260,12 +268,16 @@ def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) 
              and not prop["x-argv"].get("each")]  # fmt: skip
     assert ("audit", "against") in {(name, dest) for name, _, dest in lists}
     for name, schema, dest in lists:
-        with pytest.raises(ValueError, match="would be read as an option"):
-            command_line(name, schema, {dest: ["results", "--lookup"]})
-        assert command_line(name, schema, {dest: ["-0.5", "-"]})[-2:] == ["-0.5", "-"]
-    known = {"paper": ["a.md"], "known": ["-0.5"]}
+        needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else "a"
+                  for one in schema.get("required", ()) if one != dest}  # fmt: skip
+        for option in ("--help", "-h", "--json", "-12%"):
+            with pytest.raises(JsonRpcInvalidParams, match="would be read as an option"):
+                line(name, schema, {**needed, dest: ["results", option]})
     audit = next(schema for name, schema, _ in lists if name == "audit")
-    assert build_parser().parse_args(command_line("audit", audit, known)).known == ["-0.5"]
+    for value in ("- Female", "-0.5", "-", "-5"):
+        values = {"paper": ["a.md"], "binary": ["Sex", value]}
+        parsed = build_parser().parse_args(line("audit", audit, values))
+        assert parsed.binary == ["Sex", value]
 
 
 # ---------------------------------------------------------------------------- parity

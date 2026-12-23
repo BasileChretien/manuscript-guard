@@ -38,7 +38,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding
-from manuscript_guard.said import reworded
+from manuscript_guard.said import reworded, say
 from manuscript_guard.text.once import texts_once
 
 #: What `--english` says, as paper.yaml spells it.
@@ -182,8 +182,6 @@ SIDEBAR_TAKEN = ("the sidebar beside the first page's text, {count} set small an
 LABELLED_TAKEN = ("{count} that a publisher's label opens or stands over (a licence, how to "
                   "cite it, the editors, the dates, a revised version's amendments and the "
                   "note under them)")
-NOT_REBUILT = ("{name}: G6 and G14 read its lines as pdftotext gives them, not rebuilt into "
-               "paragraphs, its tables and legends as its text: {why}")
 
 
 def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
@@ -211,7 +209,9 @@ def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
             try:
                 return _staged_paragraphs(paper, read_paragraphs(paper))
             except NotRebuilt as exc:
-                note = NOT_REBUILT.format(name=paper.name, why=exc)
+                note = say("{file}: G6 and G14 read its lines as pdftotext gives them, not "
+                           "rebuilt into paragraphs, its tables and legends as its text: {why}",
+                           file=paper.name, why=exc.args[0])  # fmt: skip
         pdf = read_pdf(paper)
     except UnreadablePdf as exc:
         raise ValueError(str(exc)) from None
@@ -566,7 +566,8 @@ def run_gates(
     try:
         staged = _stage(paper, tree, paragraphs)
     except ValueError as exc:
-        return GateRun(paper, note=f"G6 and G14 were not run on {paper.name}: {exc}")
+        return GateRun(paper, note=say("G6 and G14 were not run on {file}: {why}",
+                                       file=paper.name, why=str(exc)))  # fmt: skip
     with tempfile.TemporaryDirectory(prefix="mg-audit-") as folder:
         root = Path(folder).resolve()
         # G6 reads the copy with each superscript citation bracketed, G14 the text as set.
@@ -587,8 +588,9 @@ def run_gates(
             from manuscript_guard.diagnostics import crashes
 
             crashes.record(exc, kind=crashes.GATE, name="G6 and G14")
-            return GateRun(paper, note=f"G6 and G14 could not run on {paper.name}: "
-                           f"{type(exc).__name__}: {exc}")  # fmt: skip
+            return GateRun(paper, note=say(
+                "G6 and G14 could not run on {file}: {error}: {why}", file=paper.name,
+                error=type(exc).__name__, why=str(exc)))  # fmt: skip
         from manuscript_guard.auditing import code_names, undefined
         from manuscript_guard.auditing.measured import PDF, measured
         from manuscript_guard.findings import Report
@@ -857,12 +859,14 @@ def _putting_back(manuscript: Path, back: dict[str, Path], lines: tuple[int, ...
         # Said in the audit's own settings (`for_an_audit`), then as Word prints it.
         return shown(for_an_audit(relocated(text)))
 
+    def of_a_phrasing(text: str) -> str:
+        return in_the_audit(_RULE_NAME.sub("", text, count=1))
+
     def put_back(finding: Finding) -> Finding:
-        message = finding.message
-        if finding.code == "ai-phrasing":
-            message = _RULE_NAME.sub("", message, count=1)
-        # With its pattern, where the change is in its values alone (`said.reworded`).
-        finding = replace(finding, message=reworded(message, in_the_audit),
+        # With its pattern, where the change is in its values alone (`said.reworded`). A
+        # phrasing's is its rule's own text once the rule's name is off, which has no value.
+        change = of_a_phrasing if finding.code == "ai-phrasing" else in_the_audit
+        finding = replace(finding, message=reworded(finding.message, change),
                           hint=finding.hint and reworded(finding.hint, in_the_audit),
                           context=finding.context and shown(finding.context))  # fmt: skip
         if finding.path is None:

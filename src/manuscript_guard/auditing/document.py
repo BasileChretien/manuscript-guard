@@ -34,6 +34,7 @@ from pathlib import Path
 from manuscript_guard.hidden import BACKGROUND, HIDDEN, TINY, TO_A_MODEL, ZERO_WIDTH, read_hidden
 from manuscript_guard.hidden.words import printable
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_part
+from manuscript_guard.said import in_turn, reworded, say
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
@@ -158,8 +159,9 @@ def document_facts(path: Path) -> DocumentFacts:
                                  for p in listed]  # fmt: skip
         _hidden_facts(facts)
     except UnsafeDocument as exc:
-        facts.note = printable(f"{path.name} could not be read for what it holds besides its "
-                               f"text: {exc}")  # fmt: skip
+        facts.note = reworded(
+            say("{file} could not be read for what it holds besides its text: {why}",
+                file=path.name, why=str(exc)), printable)  # fmt: skip
     return facts
 
 
@@ -192,34 +194,38 @@ def described(facts: DocumentFacts) -> str:
     if facts.note:
         return facts.note
     if facts.pdf:
-        unread = (f"; its Author field was not read: {facts.unread}" if facts.unread
-                  else "")  # fmt: skip
-        return (f"{facts.path.name}: a PDF, whose tracked changes, comments and hidden text, "
-                f"a Word file's, are not read, nor its annotations{unread}")
-    held = [
-        _counted(facts.insertions, "tracked insertion"),
-        _counted(facts.deletions, "tracked deletion"),
-        _counted(facts.moves, "tracked move"),
-        _counted(facts.comments, "comment"),
-        _counted(facts.hidden, "run of hidden text", "runs of hidden text"),
-    ]
+        return say("{file}: a PDF, whose tracked changes, comments and hidden text, a Word "
+                   "file's, are not read, nor its annotations; its Author field was not read: "
+                   "{why}" if facts.unread else
+                   "{file}: a PDF, whose tracked changes, comments and hidden text, a Word "
+                   "file's, are not read, nor its annotations", file=facts.path.name,
+                   why=facts.unread)  # fmt: skip
+    count = facts.insertions
+    held = [say("{count} tracked insertion" if count == 1 else "{count} tracked insertions",
+                count=count)]  # fmt: skip
+    count = facts.deletions
+    held.append(say("{count} tracked deletion" if count == 1 else "{count} tracked deletions",
+                    count=count))  # fmt: skip
+    count = facts.moves
+    held.append(say("{count} tracked move" if count == 1 else "{count} tracked moves",
+                    count=count))  # fmt: skip
+    count = facts.comments
+    held.append(say("{count} comment" if count == 1 else "{count} comments", count=count))
+    count = facts.hidden
+    held.append(say("{count} run of hidden text" if count == 1 else "{count} runs of hidden text",
+                    count=count))  # fmt: skip
     # Said where there are any, so that a document with none reads as it always has.
-    held += [
-        _counted(count, one, many)
-        for count, one, many in (
-            (facts.unseen, "run of text too faint or too small to read",
-             "runs of text too faint or too small to read"),
-            (facts.zero_width, "word with zero-width characters in it",
-             "words with zero-width characters in them"),
-            (facts.to_a_model, "place with words to a model", "places with words to a model"),
-        )
-        if count
-    ]  # fmt: skip
-    unread = ""
-    if facts.parts_unread:
-        unread = "; not read for hidden text: " + "; ".join(facts.parts_unread)
-    return f"{facts.path.name}: " + ", ".join(held) + unread
-
-
-def _counted(count: int, one: str, many: str | None = None) -> str:
-    return f"{count} {one if count == 1 else (many or one + 's')}"
+    if count := facts.unseen:
+        held.append(say("{count} run of text too faint or too small to read" if count == 1 else
+                        "{count} runs of text too faint or too small to read",
+                        count=count))  # fmt: skip
+    if count := facts.zero_width:
+        held.append(say("{count} word with zero-width characters in it" if count == 1 else
+                        "{count} words with zero-width characters in them",
+                        count=count))  # fmt: skip
+    if count := facts.to_a_model:
+        held.append(say("{count} place with words to a model" if count == 1 else
+                        "{count} places with words to a model", count=count))  # fmt: skip
+    return say("{file}: {held}; not read for hidden text: {parts}" if facts.parts_unread else
+               "{file}: {held}", file=facts.path.name, held=held,
+               parts=in_turn(facts.parts_unread))  # fmt: skip

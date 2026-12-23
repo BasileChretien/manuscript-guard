@@ -32,11 +32,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.findings import Finding
+from manuscript_guard.said import in_turn, say
 
 #: The `--english` value a profile's English stands for.
 ENGLISH_OF = {"en-GB": "british", "en-US": "american"}
 #: What the graphical abstract check reads, which a submission sends as a file of its own.
-GRAPHICAL = "the graphical abstract, which a submission sends as a file of its own"
+GRAPHICAL = say("the graphical abstract, which a submission sends as a file of its own")
 
 
 @dataclass
@@ -147,7 +148,7 @@ def run_journal(
     try:
         staged = _stage(paper, tree)
     except ValueError as exc:
-        run.note = f"G4 was not run on {paper.name}: {exc}"
+        run.note = say("G4 was not run on {file}: {why}", file=paper.name, why=str(exc))
         return run
     run.converted = staged.converted
     run.places = staged.places
@@ -169,7 +170,8 @@ def run_journal(
             found = [*check_journal(project, records=False, cited=cited).sorted().findings,
                      *check_boxes(project, {}, SUBMISSION).sorted().findings]  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - a gate that raised is said, not hidden
-            run.note = f"G4 could not run on {paper.name}: {type(exc).__name__}: {exc}"
+            run.note = say("G4 could not run on {file}: {error}: {why}", file=paper.name,
+                           error=type(exc).__name__, why=str(exc))  # fmt: skip
             return run
         for finding in found:
             if finding.code == "graphical-abstract-missing":
@@ -185,26 +187,27 @@ def run_journal(
 
 #: Said under what was not checked where no reference list was read, so that no DOI of the
 #: data availability statement can be said to be cited or not.
-UNCITED = ("whether each DOI the data availability statement names is cited: the main "
-           "document's reference list was not read (a supplement's may have been)")
+UNCITED = say("whether each DOI the data availability statement names is cited: the main "
+              "document's reference list was not read (a supplement's may have been)")
 #: Said where the main document holds a table written in HTML, which is not counted.
-HTML_TABLES = ("the journal's limits on tables and display items: a table written in HTML is "
-               "not counted")
+HTML_TABLES = say("the journal's limits on tables and display items: a table written in HTML is "
+                  "not counted")
 #: Said where a line of the main document is shaped as a table's rule and is no table the
 #: audit read: one indented in a list item, as pandoc writes it there.
-INDENTED_TABLES = ("the journal's limits on tables and display items: a table's rule was not "
-                   "read (indented in a list item or in a code block), so not all are counted")
+INDENTED_TABLES = say("the journal's limits on tables and display items: a table's rule was not "
+                      "read (indented in a list item or in a code block), so not all are counted")
 #: Said where the main document is a PDF, whose tables and figures are lines of text.
-PDF_DISPLAYS = ("the journal's limits on figures, tables and display items: a PDF's tables "
-                "and figures are not read as such, and the words of its tables are counted "
-                "with its text's")
+PDF_DISPLAYS = say("the journal's limits on figures, tables and display items: a PDF's tables "
+                   "and figures are not read as such, and the words of its tables are counted "
+                   "with its text's")
 
 
 #: Said where a PDF's headings cannot be placed exactly (`auditing.pdf.PdfText.placed`).
-PDF_UNPLACED_WORDS = ("the journal's limits on the abstract's and the main text's words: the "
-                      "PDF's headings could not be placed exactly (a section's name alone on two "
-                      "lines, or a structured abstract's headings with no Introduction after "
-                      "them), so where its Abstract ends is not read")
+PDF_UNPLACED_WORDS = say(
+    "the journal's limits on the abstract's and the main text's words: the PDF's headings could "
+    "not be placed exactly (a section's name alone on two lines, or a structured abstract's "
+    "headings with no Introduction after them), so where its Abstract ends is not read"
+)
 #: G4's findings on a limit, and those of them that count words where the Abstract ends
 #: decides (`gates.journal._check_limits`): neither passed nor failed where that is not read.
 _LIMITS = ("over-journal-limit", "near-journal-limit")
@@ -248,13 +251,16 @@ def look_for_authors(run: JournalRun, papers: list[tuple[Path, object]], profile
     kind = profile.get("blinding")
     if kind not in BLIND:
         if authors is not None:
-            run.blind_note = (f"the profile says the journal's review is "
-                              f"{kind or 'not blind'}, so the authors were not looked for")
+            run.blind_note = say(
+                "the profile says the journal's review is {kind}, so the authors were not looked "
+                "for" if kind else
+                "the profile says the journal's review is not blind, so the authors were not "
+                "looked for", kind=kind)  # fmt: skip
         return
     if authors is None:
-        run.blind_note = (f"the journal's review is {kind}-blind, and the authors were not "
-                          "looked for: --authors names them; the names Word keeps are listed "
-                          "in the Document section")  # fmt: skip
+        run.blind_note = say("the journal's review is {kind}-blind, and the authors were not "
+                             "looked for: --authors names them; the names Word keeps are listed "
+                             "in the Document section", kind=kind)  # fmt: skip
         run.unsearched = True
         return
     run.looked = kind
@@ -268,7 +274,7 @@ def look_for_authors(run: JournalRun, papers: list[tuple[Path, object]], profile
         wanted = sought(authors, latex=paper.suffix.lower() == ".tex")
         run.named += [replace(f, gate="audit", hint=NAMED_HINT) for f in
                       found_in(places, wanted, kind, paper).findings]  # fmt: skip
-    run.blind_note = "; ".join(unread)
+    run.blind_note = in_turn(unread)
     run.unsearched = bool(unread)
 
 
@@ -288,7 +294,8 @@ def _pdf_places(paper: Path, unread: list[str]) -> list[tuple[str, str]] | str:
     try:
         pdf = read_pdf(paper)
     except UnreadablePdf as exc:
-        return f"{paper.name} could not be read for the authors' names: {exc}"
+        return say("{file} could not be read for the authors' names: {why}", file=paper.name,
+                   why=str(exc))  # fmt: skip
     places = [("the text", _blank(pdf.text, pdf_spans(pdf)))]
     # Each running head and foot the reading took out of the text, once for each wording, at
     # the first page it stands on.
@@ -301,8 +308,8 @@ def _pdf_places(paper: Path, unread: list[str]) -> list[tuple[str, str]] | str:
         places.append((f"the running {side} of page {on[0]}{more}", text))
     name, why = author(paper)
     if name is None:
-        unread.append(f"{paper.name}: its Author field was not read for the authors' names: "
-                      f"{why}")  # fmt: skip
+        unread.append(say("{file}: its Author field was not read for the authors' names: {why}",
+                          file=paper.name, why=why))  # fmt: skip
     elif name:
         places.append((AUTHOR_FIELD, name))
     return places
@@ -335,7 +342,8 @@ def _places(paper: Path, tree) -> list[tuple[str, str]] | str:
         return [*docx_places(paper, body=False), ("the text", _docx_text(paper)),
                 (DELETED, deleted_text(paper))]
     except (UnsafeDocument, NotADocx, OSError, ValueError) as exc:
-        return f"{paper.name} could not be read for the authors' names: {exc}"
+        return say("{file} could not be read for the authors' names: {why}", file=paper.name,
+                   why=str(exc))  # fmt: skip
 
 
 def _docx_text(paper: Path) -> str:

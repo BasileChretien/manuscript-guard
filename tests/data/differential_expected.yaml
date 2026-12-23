@@ -496,10 +496,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      the findings on what a journal and a reporting guideline ask for, and on the paper's
-      declarations (G4, G5), give under `said` the pattern and the values their message and hint
-      are made from, for a front end to say them in another language (E3; Basile, 2026-12-20),
-      as those converted before them do.
+      the findings on the manuscript's words (G14, and G6's on the writing), a mean of skewed
+      data and the note on interpretation (G15), a question to the authors (G4) and a work
+      listed twice (G7) give under `said` the pattern and the values their message and hint are
+      made from, for a front end to say them in another language (E3; Basile, 2026-12-20), as
+      those converted before them do.
       Every other field of every finding is the same, its message, its hint and its key
       included. The entry it replaces, of an earlier part of the same work, is spent
   - reading: disclosures

@@ -81,6 +81,7 @@ from manuscript_guard.auditing import (
     volume_colon,
     volume_year,
 )
+from manuscript_guard.said import say
 
 ARTICLE = "article"
 BOOK = "book"
@@ -97,8 +98,8 @@ CONFERENCES = frozenset({CONFERENCE, VENUE})
 SEARCHED = frozenset({ARTICLE, BOOK, CHAPTER, CONFERENCE, VENUE})
 NO_DOI_EXPECTED = frozenset({WEB, LEGAL})
 #: Each kind as the report names it.
-NOUN = {ARTICLE: "an article", BOOK: "a book", CHAPTER: "a chapter of a book",
-        CONFERENCE: "a conference paper", VENUE: "an article or a conference paper",
+NOUN = {ARTICLE: say("an article"), BOOK: say("a book"), CHAPTER: say("a chapter of a book"),
+        CONFERENCE: say("a conference paper"), VENUE: say("an article or a conference paper"),
         WEB: "a web page", LEGAL: "a legal or official text"}  # fmt: skip
 
 #: What a search came to, by what the report says of it.
@@ -106,14 +107,14 @@ FOUND = "found"
 #: Found in OpenAlex, which gives it no DOI.
 FOUND_WITH_NO_DOI = "found by its title, with no DOI"
 TO_CHECK = "to check by hand"
-EXPECTED = "no DOI expected"
-PENDING = "not yet looked up"
+EXPECTED = say("no DOI expected")
+PENDING = say("not yet looked up")
 #: Why an entry is to be checked by hand, each as the summary says it (`reason`).
-NOT_FOUND = "none found by its title"
-AMBIGUOUS = "more than one work of its title found"
-UNANSWERED = "Crossref did not answer"
-UNSEARCHED = "its title too short to look up, or not read"
-UNSORTED = "type of work not read"
+NOT_FOUND = say("none found by its title")
+AMBIGUOUS = say("more than one work of its title found")
+UNANSWERED = say("Crossref did not answer")
+UNSEARCHED = say("its title too short to look up, or not read")
+UNSORTED = say("type of work not read")
 REASONS = (NOT_FOUND, AMBIGUOUS, UNANSWERED, UNSEARCHED, UNSORTED)
 #: The code of the note on an entry to check by hand, by why.
 CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
@@ -122,9 +123,9 @@ CODES = {NOT_FOUND: "not-found-by-title", AMBIGUOUS: "found-twice-by-title",
 #: Why an entry not sorted was not looked up, as `said` gives it before "check it by hand",
 #: and as the one note on a paper's entries not sorted says it once (`auditing.unsorted`).
 #: "Not sorted" read as a list in the wrong order (issue #890): the cause is said, the type.
-UNSORTED_SAID = ("not looked up: the type of work could not be read from the entry (by its shape "
-                 "neither an article, a book, a conference paper, a web page nor a legal "
-                 "text)")  # fmt: skip
+UNSORTED_SAID = say("not looked up: the type of work could not be read from the entry (by its "
+                    "shape neither an article, a book, a conference paper, a web page nor a legal "
+                    "text)")  # fmt: skip
 #: What OpenAlex came to, where a conference paper was to be asked of it: its answer read, or
 #: its free daily allowance spent, or an earlier search refused, so that it was not asked; any
 #: other words are why it did not answer.
@@ -1534,7 +1535,7 @@ def unasked(census: Any) -> list[Searched]:
         said = cited(text) if kind.kind in SEARCHED else None
         why = ""
         if kind.kind in SEARCHED:
-            why = "its title could not be read" if said is None else unsearchable(
+            why = say("its title could not be read") if said is None else unsearchable(
                 {"title": said.title})  # fmt: skip
         found.append(Searched(census.path, entry, kind, said, unsearched=why))
     return found
@@ -1571,14 +1572,17 @@ def _kept_name(said: Cited) -> str:
 def asked_said(said: Cited, kind: str = ARTICLE) -> str:
     """What is asked of Crossref for an entry, and of OpenAlex for what is or may be a conference
     paper (`CONFERENCES`), as the report says it."""
-    by = f", first author {said.family}" if said.family else ""
     _joined, cuts = _joined_title(said.title)
-    places = ", ".join(f'"{cut}"' for cut in cuts)
-    shown = f'"{said.title}"' + (f" (searched as printed and with {places} joined, where a "
-                                 "line's end may have cut a word)" if cuts else "")  # fmt: skip
-    return (f"Crossref for the title {shown}{by}" + (f", {said.year}" if said.year else "")
-            + (", and OpenAlex for the title where Crossref has none" if kind in CONFERENCES
-               else ""))  # fmt: skip
+    return say(
+        'Crossref for the title "{title}" (searched as printed and with {cuts} joined, where a '
+        "line's end may have cut a word){author}{year}{also}" if cuts else
+        'Crossref for the title "{title}"{author}{year}{also}',
+        title=said.title, cuts=[f'"{cut}"' for cut in cuts],
+        author=say(", first author {family}", family=said.family) if said.family else "",
+        year=f", {said.year}" if said.year else "",
+        also=say(", and OpenAlex for the title where Crossref has none") if kind in CONFERENCES
+        else "",
+    )  # fmt: skip
 
 
 def search(
@@ -1617,7 +1621,8 @@ def search(
             answer = record["sources"].get("crossref_search") or {}
             if answer.get("status") == UNRESOLVABLE:
                 found.append(replace(one, came=came,
-                                     unanswered=str(answer.get("why") or "no reason given")))
+                                     unanswered=str(answer.get("why") or "")
+                                     or say("no reason given")))
                 continue
             one = replace(one, came=came, dois=matches(said, answer))
             if one.sorted.kind in CONFERENCES and not one.dois:
@@ -1671,7 +1676,7 @@ def _in_openalex(one: Searched, record: dict[str, Any], kept: Path | None, ask: 
         _keep({**record, "sources": {**record["sources"], "openalex_search": answer}}, kept,
               credentials)  # fmt: skip
     if answer.get("status") == UNRESOLVABLE:
-        return replace(one, openalex=str(answer.get("why") or "no reason given"))
+        return replace(one, openalex=str(answer.get("why") or "") or say("no reason given"))
     works = openalex_matches(one.cited, answer)
     dois = tuple(dict.fromkeys(work["doi"] for work in works if work.get("doi")))
     return replace(one, openalex=ANSWERED, dois=dois,
@@ -1681,9 +1686,9 @@ def _in_openalex(one: Searched, record: dict[str, Any], kept: Path | None, ask: 
 def _asked_before(one: Searched) -> str:
     """What was asked that gave the DOI asked about, as the report says it."""
     if one.openalex:
-        return ("Crossref for its title, which had none, then OpenAlex for its title, which gave "
-                f"doi:{one.doi}; then ")  # fmt: skip
-    return f"Crossref for its title, which gave doi:{one.doi}; then "
+        return say("Crossref for its title, which had none, then OpenAlex for its title, which "
+                   "gave doi:{doi}", doi=one.doi)  # fmt: skip
+    return say("Crossref for its title, which gave doi:{doi}", doi=one.doi)
 
 
 def look_up_all(
@@ -1788,16 +1793,17 @@ def without_identifier(report: Any) -> list[Searched]:
 def said(one: Searched, looked_up: bool, *, unreached: bool = False) -> str:
     """What the report says of one entry with no DOI and no PMID, plainly; `unreached` where
     --lookup was given and reached no registry, with nothing from the lookup cache
-    (`lookup.http.Watch.offline`)."""
+    (`lookup.http.Watch.offline`). What is said of an entry to check by hand (`REASONS`) is a
+    finding's too, and is made with `say`; the rest stands in the printed list alone."""
     kind = one.sorted.kind
     noun = NOUN.get(kind, "")
     if kind in NO_DOI_EXPECTED:
         return f"no DOI expected: {noun} ({one.sorted.why})"
     if kind not in SEARCHED:
-        return f"{UNSORTED_SAID}: check it by hand"
+        return say("{why}: check it by hand", why=UNSORTED_SAID)
     if one.unsearched:
-        return f"{noun} with no DOI given, not looked up by its title, as {one.unsearched}: " \
-               "check it by hand"
+        return say("{kind} with no DOI given, not looked up by its title, as {why}: check it by "
+                   "hand", kind=noun, why=one.unsearched)  # fmt: skip
     if not looked_up and unreached:
         return f"{noun}: not looked up by its title, no registry having been reached"
     if not looked_up:
@@ -1807,22 +1813,25 @@ def said(one: Searched, looked_up: bool, *, unreached: bool = False) -> str:
     if not one.came:
         return f"{noun}: would ask {one.asked}"
     if one.unanswered:
-        return (f"{noun} with no DOI given; Crossref did not answer ({one.unanswered}), so it "
-                "was not looked up by its title: check it by hand")  # fmt: skip
+        return say("{kind} with no DOI given; Crossref did not answer ({why}), so it was not "
+                   "looked up by its title: check it by hand", kind=noun,
+                   why=one.unanswered)  # fmt: skip
     if one.doi:
         return (f"{noun}, found by its title{' in OpenAlex' if one.openalex else ''}: DOI "
                 f"{one.doi}, then looked up as the others")  # fmt: skip
     if len(one.undoied) == 1:
         return f"{noun}, found by its title in OpenAlex, which gives it no DOI"
     if one.dois:
-        return (f"{noun} with no DOI given; {one.registry} has {len(one.dois)} works of its "
-                f"title, first author and year ({', '.join('doi:' + d for d in one.dois)}): "
-                "check it by hand")  # fmt: skip
+        return say("{kind} with no DOI given; {registry} has {count} works of its title, first "
+                   "author and year ({works}): check it by hand", kind=noun,
+                   registry=one.registry, count=len(one.dois),
+                   works=[f"doi:{doi}" for doi in one.dois])  # fmt: skip
     if one.undoied:
-        return (f"{noun} with no DOI given; OpenAlex has {len(one.undoied)} works of its title, "
-                "first author and year, none with a DOI: check it by hand")  # fmt: skip
-    return (f"{noun} with no DOI given, and none found by its title{_where_none(one)}: check it "
-            "by hand")  # fmt: skip
+        return say("{kind} with no DOI given; OpenAlex has {count} works of its title, first "
+                   "author and year, none with a DOI: check it by hand", kind=noun,
+                   count=len(one.undoied))  # fmt: skip
+    return say("{kind} with no DOI given, and none found by its title{where}: check it by hand",
+               kind=noun, where=_where_none(one))  # fmt: skip
 
 
 def _where_none(one: Searched) -> str:
@@ -1831,12 +1840,15 @@ def _where_none(one: Searched) -> str:
     if one.sorted.kind not in CONFERENCES:
         return ""
     if one.openalex == ANSWERED:
-        return " in Crossref or OpenAlex, which do not hold every conference's proceedings"
-    only = " in Crossref, which does not hold every conference's proceedings"
+        return say(" in Crossref or OpenAlex, which do not hold every conference's proceedings")
     if one.openalex == SPENT:
-        return only + ("; OpenAlex was not asked: its free daily allowance is spent, or it refused "
-                       "an earlier search (HTTP 429)")  # fmt: skip
-    return only + (f"; OpenAlex did not answer ({one.openalex})" if one.openalex else "")
+        return say(" in Crossref, which does not hold every conference's proceedings; OpenAlex was "
+                   "not asked: its free daily allowance is spent, or it refused an earlier search "
+                   "(HTTP 429)")  # fmt: skip
+    return say(" in Crossref, which does not hold every conference's proceedings; OpenAlex did not "
+               "answer ({why})" if one.openalex else
+               " in Crossref, which does not hold every conference's proceedings",
+               why=one.openalex)  # fmt: skip
 
 
 __all__ = ["AMBIGUOUS", "ARTICLE", "BOOK", "CHAPTER", "CODES", "CONFERENCE", "EXPECTED", "FOUND",

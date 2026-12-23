@@ -16,11 +16,12 @@ from typing import Any
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.shortlist import read_record, shortlist_path
 
 GATE = "G4"
 FOUND, ABSENT = "found", "absent"
-LOOK_UP = "run `manuscript-guard lookup --journals` to ask the NLM Catalog and DOAJ"
+LOOK_UP = say("run `manuscript-guard lookup --journals` to ask the NLM Catalog and DOAJ")
 
 
 def _name(text: str) -> str:
@@ -42,7 +43,7 @@ def check_shortlist(project: Project) -> Report:
     candidate = _target(project, document)
     slug = project.target_journal
     if candidate is not None:
-        role = "the target journal" if slug else "the journal chosen"
+        role = say("the target journal") if slug else say("the journal chosen")
         report = report.merge(_legitimacy(project, candidate, path, role))
     elif slug:
         # Round 1 of #321: not found, it was said of nothing. The decision is not taken for the
@@ -50,11 +51,17 @@ def check_shortlist(project: Project) -> Report:
         report = report.merge(
             _note(
                 "journal-target-not-shortlisted",
-                f"the target journal, {slug}, is none of the shortlist's candidates by its "
-                "profile or its name, so whether it is indexed for MEDLINE or listed in DOAJ "
-                "is not said",
-                f"give its candidate `profile: {slug}`, or add it to the candidates with its "
-                "ISSNs",
+                say(
+                    "the target journal, {journal}, is none of the shortlist's candidates by its "
+                    "profile or its name, so whether it is indexed for MEDLINE or listed in DOAJ "
+                    "is not said",
+                    journal=str(slug),
+                ),
+                say(
+                    "give its candidate `profile: {journal}`, or add it to the candidates with "
+                    "its ISSNs",
+                    journal=str(slug),
+                ),
                 path,
             )
         )
@@ -72,7 +79,10 @@ def _named_and_considered(document: dict, path) -> Report:
         Finding(
             GATE,
             "shortlist-unknown-journal",
-            f"the shortlist ranks or chooses {journal!r}, which is not among its candidates",
+            say(
+                "the shortlist ranks or chooses {journal}, which is not among its candidates",
+                journal=repr(journal),
+            ),
             severity=WARN,
             path=path,
             hint="add it to `candidates:` with the evidence for it, or correct the name",
@@ -108,9 +118,12 @@ def _legitimacy(project: Project, candidate: dict, path, role: str) -> Report:
     if not issns:
         return _note(
             "journal-not-looked-up",
-            f"the shortlist gives no ISSN for {journal}, so whether it is indexed for MEDLINE "
-            "or listed in DOAJ is not known",
-            f"add the journal's ISSNs to its entry, then {LOOK_UP}",
+            say(
+                "the shortlist gives no ISSN for {journal}, so whether it is indexed for MEDLINE "
+                "or listed in DOAJ is not known",
+                journal=journal,
+            ),
+            say("add the journal's ISSNs to its entry, then {look_up}", look_up=LOOK_UP),
             path,
         )
     records = {issn: read_record(project, issn) for issn in issns}
@@ -120,8 +133,12 @@ def _legitimacy(project: Project, candidate: dict, path, role: str) -> Report:
         report = report.merge(
             _note(
                 "journal-not-looked-up",
-                f"no record of what the registries said of ISSN {', '.join(missing)} "
-                f"({journal}), or one edited since",
+                say(
+                    "no record of what the registries said of ISSN {issns} ({journal}), or one "
+                    "edited since",
+                    issns=missing,
+                    journal=journal,
+                ),
                 LOOK_UP,
                 path,
             )
@@ -133,8 +150,15 @@ def _legitimacy(project: Project, candidate: dict, path, role: str) -> Report:
         report = report.merge(
             _note(
                 "journal-not-looked-up",
-                f"a registry did not answer for ISSN {', '.join(late)} ({journal}) when asked",
-                LOOK_UP + " again",
+                say(
+                    "a registry did not answer for ISSN {issns} ({journal}) when asked",
+                    issns=late,
+                    journal=journal,
+                ),
+                say(
+                    "run `manuscript-guard lookup --journals` to ask the NLM Catalog and DOAJ "
+                    "again"
+                ),
                 path,
             )
         )
@@ -145,7 +169,7 @@ def _legitimacy(project: Project, candidate: dict, path, role: str) -> Report:
             [a.get("nlm_catalog") for a in answers.values()],
             indexed=lambda a: any(r["currently_indexed"] for r in a["records"]),
             missing=bool(missing),
-            said="is not currently indexed for MEDLINE, as the NLM Catalog says",
+            said=say("is not currently indexed for MEDLINE, as the NLM Catalog says"),
             reason=candidate.get("outside_medline"),
             field="outside_medline",
             path=path,
@@ -160,7 +184,7 @@ def _legitimacy(project: Project, candidate: dict, path, role: str) -> Report:
                 [a.get("doaj") for a in answers.values()],
                 indexed=lambda a: True,
                 missing=bool(missing),
-                said="is open access and not listed in DOAJ",
+                said=say("is open access and not listed in DOAJ"),
                 reason=candidate.get("outside_doaj"),
                 field="outside_doaj",
                 path=path,
@@ -180,20 +204,33 @@ def _registry(code, journal, answers: list[Any], *, indexed, missing, said, reas
     if missing or not answers or any(a is None or a["status"] not in (FOUND, ABSENT)
                                      for a in answers):  # fmt: skip
         return Report()
-    message = f"{journal}, {role}, {said}"
     if reason:
-        return _note(code, f"{message}; the author recorded why: {reason}", "", path)
+        return _note(
+            code,
+            say(
+                "{journal}, {role}, {said}; the author recorded why: {reason}",
+                journal=journal,
+                role=role,
+                said=said,
+                reason=reason,
+            ),
+            "",
+            path,
+        )
     return Report(
         (
             Finding(
                 GATE,
                 code,
-                message,
+                say("{journal}, {role}, {said}", journal=journal, role=role, said=said),
                 severity=WARN,
                 path=path,
-                hint="being listed is evidence against a predatory journal, not proof, and a "
-                "sound journal can be outside it: read the journal's standing before "
-                f"submitting, then choose another or say why in the candidate's `{field}:`",
+                hint=say(
+                    "being listed is evidence against a predatory journal, not proof, and a "
+                    "sound journal can be outside it: read the journal's standing before "
+                    "submitting, then choose another or say why in the candidate's `{field}:`",
+                    field=field,
+                ),
             ),
         )
     )

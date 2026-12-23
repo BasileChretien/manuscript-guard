@@ -33,6 +33,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Table
 from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 
 NAME = "mgvalues.sty"
 
@@ -85,10 +86,11 @@ class NotPrintable(ValueError):
     rendered only in a format it does not include."""
 
     def __init__(self, ref: str, character: str, why: str | None = None) -> None:
-        super().__init__(why or (
-            f"{ref} holds {character!r} (U+{ord(character):04X}), which the values file has no "
-            "way to print under pdfLaTeX"
-        ))  # fmt: skip
+        self.message = why or say(
+            "{binding} holds {character} (U+{code}), which the values file has no way to print "
+            "under pdfLaTeX", binding=ref, character=repr(character),
+            code=f"{ord(character):04X}")  # fmt: skip
+        super().__init__(self.message)
         self.ref = ref
         self.character = character
 
@@ -195,9 +197,9 @@ def entries(
             refused.append(found)
     for key, rendered in sorted(figures.items()):
         if rendered is None:
-            refused.append(NotPrintable(f"figure.{key}", "", why=(
-                f"figure.{key} is rendered in no format pdfLaTeX includes "
-                f"({', '.join(PDFLATEX_FIGURES)})"
+            refused.append(NotPrintable(f"figure.{key}", "", why=say(
+                "{binding} is rendered in no format pdfLaTeX includes ({formats})",
+                binding=f"figure.{key}", formats=list(PDFLATEX_FIGURES),
             )))  # fmt: skip
             continue
         relative = posixpath.relpath(rendered.as_posix(), folder.as_posix())
@@ -253,7 +255,7 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
         # (round 1 of step 4b).
         binds = bound.get(written.path.parent, set())
         report = report.with_findings(*(Finding(
-            gate="G1", code="value-not-printable", message=str(found), path=written.path,
+            gate="G1", code="value-not-printable", message=found.message, path=written.path,
             hint="emit the value with characters the values file prints, or write the "
             "symbol in the .tex beside the binding",
         ) for found in written.refused if found.ref in binds))  # fmt: skip
@@ -261,7 +263,8 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
             if _loads_values(written.path.parent):
                 report = report.with_findings(Finding(
                     gate="G1", code="values-file-missing",
-                    message=f"{shown} is not there, and the entry file beside it loads it",
+                    message=say("{file} is not there, and the entry file beside it loads it",
+                                file=shown),
                     path=written.path, hint="run `manuscript-guard values`, and commit the file",
                 ))  # fmt: skip
             continue
@@ -269,8 +272,9 @@ def check_values(project: Project, namespace: dict[str, Value], results: Results
         if _whatever_version(on_disk) != _whatever_version(written.text):
             report = report.with_findings(Finding(
                 gate="G1", code="values-file-stale",
-                message=f"{shown} is not what `values` writes from the results as they stand, "
-                "so a PDF compiled from it may show other numbers than the results",
+                message=say("{file} is not what `values` writes from the results as they "
+                            "stand, so a PDF compiled from it may show other numbers than the "
+                            "results", file=shown),
                 path=written.path, hint="run `manuscript-guard values`, and commit the file",
             ))  # fmt: skip
     return report

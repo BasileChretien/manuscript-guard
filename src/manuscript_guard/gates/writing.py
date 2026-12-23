@@ -37,7 +37,7 @@ fail there; those a paper about peer review also writes warn at every stage.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -58,6 +58,7 @@ from manuscript_guard.gates.recycling import (
 from manuscript_guard.hidden.words import zero_width_in
 from manuscript_guard.keys import in_supplement, placed
 from manuscript_guard.literature.bibfile import read_entries
+from manuscript_guard.said import Said, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import count_words
@@ -167,8 +168,8 @@ def _zero_width(
     the paper is written, and a failure at submission. The hint promises nothing of the
     build: from LaTeX, pdflatex stops on the character and xelatex and lualatex print the
     word with it, and no build reads a figure's text (round 1 of #1009)."""
-    hint = ("it prints nothing and no reader sees it: type the word again"
-            + ("" if submission else "; it fails at submission"))  # fmt: skip
+    hint = ("it prints nothing and no reader sees it: type the word again" if submission else
+            "it prints nothing and no reader sees it: type the word again; it fails at submission")
     severity = FAIL if submission else WARN
     findings = []
     for path, text in typed:
@@ -183,7 +184,8 @@ def _zero_width(
         for spot in zero_width_in(where.text):
             findings.append(Finding(
                 gate=GATE, code="zero-width-in-word", severity=severity,
-                message=f"{spot.why}, in {where.named}", path=where.path, line=where.line,
+                message=say("{why}, in {where}", why=spot.why, where=where.named()),
+                path=where.path, line=where.line,
                 hint=hint, subject=f"zero-width: {spot.said.casefold()}", at=spot.start,
                 sentence=placed(where.text, spot.start, in_supplement(None)),
             ))  # fmt: skip
@@ -361,7 +363,8 @@ def _typed_lists_of(folder: Path, documents: list) -> list[Elsewhere]:
                                  if item.start() > start), end]  # fmt: skip
                 for at, stop in zip(cuts, cuts[1:], strict=False):
                     found.append(Elsewhere(folder / source.path, source.text[at:stop],
-                                           "the reference list typed in thebibliography",
+                                           lambda: say("the reference list typed in "
+                                                       "thebibliography"),
                                            source.text.count("\n", 0, at) + 1))  # fmt: skip
     return found
 
@@ -502,7 +505,8 @@ def _artefacts(rules: Rules, path: Path, text: str, totals: dict) -> Report:
                 gate=GATE,
                 code="model-artefact",
                 # The words, not the blank lines a paragraph's rule reads through to them.
-                message=f"{match.group(0).strip()[:60]!r} — {rule['why']}",
+                message=say("{found} — {why}", found=repr(match.group(0).strip()[:60]),
+                            why=rule["why"]),
                 path=path,
                 line=_line_of(text, match),
                 context=_context(text, match.start(), match.end()),
@@ -515,12 +519,12 @@ def _artefacts(rules: Rules, path: Path, text: str, totals: dict) -> Report:
 
 @dataclass(frozen=True)
 class Elsewhere:
-    """A text outside the manuscript that reaches the document: where it is, and how to
-    name it in a finding."""
+    """A text outside the manuscript that reaches the document: where it is, and what names
+    it in a finding, made only where there is one, since a paper has thousands of these."""
 
     path: Path
     text: str
-    named: str
+    named: Callable[[], Said]
     line: int | None = None
 
 
@@ -534,10 +538,12 @@ def _elsewhere(project: Project, results: Results | None) -> list[Elsewhere]:
             if path.is_file() and path.suffix.lower() in TEXT_FORMATS:
                 text = _extract_text(path)
                 if text:
-                    found.append(Elsewhere(path, text, f"the text of {path.name}"))
+                    found.append(Elsewhere(path, text, lambda path=path: say(
+                        "the text of {file}", file=path.name)))  # fmt: skip
     for key, table in sorted((results.tables if results else {}).items()):
         if table.caption:
-            found.append(Elsewhere(table.source, table.caption, f"the caption of table {key!r}"))
+            found.append(Elsewhere(table.source, table.caption, lambda key=key: say(
+                "the caption of table {key}", key=repr(key))))  # fmt: skip
     return found + _cited_fields(project)
 
 
@@ -564,7 +570,8 @@ def _cited_fields(project: Project) -> list[Elsewhere]:
             field = re.compile(r"(?:^|[{,])[ \t]*" + re.escape(name) + r"[ \t]*=", re.M | re.I)
             seen = field.search(written, at)
             line = written.count("\n", 0, seen.end() if seen else at) + 1
-            found.append(Elsewhere(path, value, f"the {name} of @{key}", line))
+            found.append(Elsewhere(path, value, lambda name=name, key=key: say(
+                "the {field} of @{key}", field=name, key=key), line))  # fmt: skip
     return found
 
 
@@ -578,7 +585,8 @@ def _artefacts_elsewhere(rules: Rules, where: Elsewhere, totals: dict) -> Report
             Finding(
                 gate=GATE,
                 code="model-artefact",
-                message=f"{match.group(0)[:60]!r} in {where.named} — {rule['why']}",
+                message=say("{found} in {where} — {why}", found=repr(match.group(0)[:60]),
+                            where=where.named(), why=rule["why"]),
                 path=where.path,
                 line=where.line,
                 context=_context(where.text, match.start(), match.end()),
@@ -606,7 +614,7 @@ def _phrases(rules: Rules, path: Path, text: str, prose: str, totals: dict) -> R
                     gate=GATE,
                     code="ai-phrasing",
                     severity=WARN,
-                    message=f"{rule['id']}: {rule['why']}",
+                    message=say("{rule}: {why}", rule=rule["id"], why=rule["why"]),
                     path=path,
                     line=_line_of(text, match),
                     context=_context(prose, match.start(), match.end()),
@@ -681,8 +689,10 @@ def _residue(
         totals["residue"] += 1
         binds = bool(rule.get("self_reference"))
         if binds:
-            hint = "say it in the response to the reviewers, and here only what the paper reports"
-            hint += "" if submission else "; it fails at submission"
+            hint = ("say it in the response to the reviewers, and here only what the paper reports"
+                    if submission else
+                    "say it in the response to the reviewers, and here only what the paper "
+                    "reports; it fails at submission")  # fmt: skip
         else:
             hint = "say it in the response to the reviewers, unless the paper is about peer review"
         shown = " ".join(match.group(0).split())[:60]
@@ -691,7 +701,7 @@ def _residue(
                 gate=GATE,
                 code="revision-residue",
                 severity=FAIL if binds and submission else WARN,
-                message=f"{shown!r} — {rule['why']}",
+                message=say("{found} — {why}", found=repr(shown), why=rule["why"]),
                 path=path,
                 line=_line_of(text, match),
                 context=_context(prose, match.start(), match.end()),
@@ -787,7 +797,7 @@ def _vague(
                     gate=GATE,
                     code="vague-attribution",
                     severity=WARN,
-                    message=f"{match.group(0)!r} with no citation nearby",
+                    message=say("{found} with no citation nearby", found=repr(match.group(0))),
                     path=path,
                     line=_line_of(text, match),
                     context=_context(prose, match.start(), match.end()),
@@ -819,10 +829,11 @@ def _density(rules: Rules, corpus: list[tuple[Path, str, str]], words: int) -> R
                 gate=GATE,
                 code="ai-cadence",
                 severity=WARN,
-                message=(
-                    f"{rule['id']}: {len(hits)} in {words} words "
-                    f"({rate:.1f} per 1000, threshold {rule['per_1000']})"
-                ),
+                message=say(
+                    "{rule}: {count} in {words} words ({rate} per 1000, threshold {threshold})",
+                    rule=rule["id"], count=len(hits), words=words, rate=format(rate, ".1f"),
+                    threshold=rule["per_1000"],
+                ),  # fmt: skip
                 context=", ".join(sample) if sample else None,
                 hint=rule["why"].strip(),
                 # A rate over the whole prose: its rule alone, and no sentence (`keys`).

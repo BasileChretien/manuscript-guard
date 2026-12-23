@@ -50,8 +50,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
-from manuscript_guard.gates.vocabulary import context
+from manuscript_guard.gates.vocabulary import context, how_often
 from manuscript_guard.policy import SUBMISSION
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import NUL
 
 GATE = "G14"
@@ -416,34 +417,33 @@ def judge_code_names(passages: Iterable[Prose], names: Names, stage: str | None 
 def _finding(entry: _Found, severity: str) -> Finding:
     first = entry.uses[0]
     prose = first.prose
-    times = len(entry.uses)
-    where = "a code span" if first.in_code else "the prose"
+    where = say("a code span" if first.in_code else "the prose")
     if entry.kind == VARIABLE:
-        said = (f"{entry.name!r} is the name of a variable in the data dictionary, which "
-                f"labels it {entry.label!r}")  # fmt: skip
-        hint = f"write what it is, as the label says: {entry.label!r}"
+        said = say("{name} is the name of a variable in the data dictionary, which labels it "
+                   "{label}", name=repr(entry.name), label=repr(entry.label))  # fmt: skip
+        what = say("write what it is, as the label says: {label}", label=repr(entry.label))
     elif entry.kind == KEY:
-        bare = entry.name.removeprefix(RESULTS)
-        said = f"{entry.name!r} is a key of the results the analysis wrote"
-        hint = (f"write what the value is, and bind the value itself as "
-                f"`{{{{results.{bare}}}}}`")  # fmt: skip
+        said = say("{name} is a key of the results the analysis wrote", name=repr(entry.name))
+        what = say("write what the value is, and bind the value itself as `{binding}`",
+                   binding=f"{{{{results.{entry.name.removeprefix(RESULTS)}}}}}")  # fmt: skip
     else:
-        said = f"{entry.name!r} is written with underscores, the way a name in code is written"
-        hint = (
+        said = say("{name} is written with underscores, the way a name in code is written",
+                   name=repr(entry.name))  # fmt: skip
+        what = say(
             "write what it is in words; a subscript is written `C~max~`, or in maths. "
             "Put a function's or a package's name in a code span"
         )
-    count = "once" if times == 1 else f"{times} times"
     return Finding(
         gate=GATE,
         code=CODE,
         severity=severity,
-        message=f"{said}, and the reader has never seen it: it is used {count}, first in {where}",
+        message=say("{said}, and the reader has never seen it: it is used {times}, first in "
+                    "{where}", said=said, times=how_often(len(entry.uses)), where=where),
         path=prose.path,
         line=prose.line_of(first.offset),
         context=context(prose.text, first.offset, first.length),
-        hint=f"{hint}. If the paper is right to print it, list it under `language: "
-        "code_names_kept:` in paper.yaml",
+        hint=say("{what}. If the paper is right to print it, list it under `language: "
+                 "code_names_kept:` in paper.yaml", what=what),
         subject=entry.name,
         at=first.offset,
     )

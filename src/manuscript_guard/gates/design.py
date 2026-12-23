@@ -40,6 +40,7 @@ from manuscript_guard.digests import source_digest_matches
 from manuscript_guard.emit import FEASIBILITY, FROZEN_PLAN, QUALITY, counts_only
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.methods import analysis_digests
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import heading_identifier
 from manuscript_guard.text.blocks import list_items
@@ -143,7 +144,11 @@ def required_for(study_type: str | None) -> tuple[tuple[str, str, str], ...]:
         return _required()
     aside = not_asked(study_type)
     own = tuple(
-        (section["id"], section["heading"], f"{section['says']} ({section['source']})")
+        (
+            section["id"],
+            section["heading"],
+            say("{says} ({source})", says=section["says"], source=section["source"]),
+        )
         for section in study_types()[study_type]["sections"]
     )
     return tuple(section for section in _required() if section[0] not in aside) + own
@@ -211,7 +216,7 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
             gate=GATE,
             code="plan-not-utf8",
             severity=WARN,
-            message=f"{PLAN.as_posix()} {said}",
+            message=say("{plan} {said}", plan=PLAN.as_posix(), said=said),
             path=path,
             hint="re-save it as UTF-8; pandoc, git diffs and every other reader of the plan "
             "expect it",
@@ -220,17 +225,17 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
     order = _utf16(raw)
     if order:
         text = raw.decode(order, errors="replace").removeprefix("\ufeff")
-        return lines(text), warned("is UTF-16, not UTF-8, so it was read as UTF-16")
+        return lines(text), warned(say("is UTF-16, not UTF-8, so it was read as UTF-16"))
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         return lines(raw.decode("utf-8", errors="replace")), warned(
-            f"is not UTF-8 (byte {exc.start}), so it was read with the undecodable characters "
-            "replaced")  # fmt: skip
+            say("is not UTF-8 (byte {byte}), so it was read with the undecodable characters "
+                "replaced", byte=exc.start))  # fmt: skip
     if "\x00" in text:
         return lines(text.replace("\x00", "")), warned(
-            f"holds a NUL (byte {raw.index(0)}), which UTF-8 text does not, so it was read "
-            "without it")  # fmt: skip
+            say("holds a NUL (byte {byte}), which UTF-8 text does not, so it was read without "
+                "it", byte=raw.index(0)))  # fmt: skip
     return lines(text), None
 
 
@@ -466,13 +471,21 @@ def _planned(text: str, path: Path, results: Results | None, stage: str | None) 
                 gate=GATE,
                 code="planned-result-unquoted" if quoted else "planned-result-missing",
                 severity=WARN,
-                message=f"the plan lists {written} among the results the paper will report, "
-                + ("and the analysis emits it with quoted=False" if quoted
-                   else "and the analysis emits nothing under it"),  # fmt: skip
+                message=say(
+                    "the plan lists {written} among the results the paper will report, and "
+                    "the analysis emits it with quoted=False"
+                    if quoted
+                    else "the plan lists {written} among the results the paper will report, and "
+                    "the analysis emits nothing under it",
+                    written=written,
+                ),  # fmt: skip
                 path=path,
                 line=item.line,
-                hint="report it, or say under Deviations from the plan why it is not "
-                f"reported, naming {written}",
+                hint=say(
+                    "report it, or say under Deviations from the plan why it is not "
+                    "reported, naming {written}",
+                    written=written,
+                ),
             )
         )
     return Report(tuple(findings), {"planned_results": len(planned)})
@@ -491,7 +504,7 @@ def _declared(text: str, path: Path, stage: str | None) -> Report:
             gate=GATE,
             code="plan-declarations-unreadable",
             severity=FAIL if stage == SUBMISSION else WARN,
-            message=f"the plan's declaration is not read: {problem.message}",
+            message=say("the plan's declaration is not read: {problem}", problem=problem.message),
             path=path,
             line=problem.line,
             hint="write each control with its key, kind, of, expected and rule, and its null "
@@ -548,8 +561,11 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                         gate=GATE,
                         code="plan-not-frozen",
                         severity=INFO,
-                        message=f"results exist and no {FROZEN_PLAN.as_posix()} records the "
-                        f"plan as it stood when they were first written",
+                        message=say(
+                            "results exist and no {frozen_plan} records the plan as it stood "
+                            "when they were first written",
+                            frozen_plan=FROZEN_PLAN.as_posix(),
+                        ),
                         path=path,
                         hint=_NOT_KEPT if _unkeepable(path) else
                         "the emitter keeps it on the next write of a result, as having come "
@@ -571,7 +587,10 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                     gate=GATE,
                     code="plan-frozen-unreadable",
                     severity=WARN,
-                    message=f"{FROZEN_PLAN.as_posix()} does not hold the plan and its digest",
+                    message=say(
+                        "{frozen_plan} does not hold the plan and its digest",
+                        frozen_plan=FROZEN_PLAN.as_posix(),
+                    ),
                     path=frozen,
                     hint="it is written by the emitter, never by hand; restore it from version "
                     "control",
@@ -591,9 +610,11 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
             gate=GATE,
             code="plan-changed-after-results",
             severity=WARN,
-            message=f"the plan has changed since the first results were written "
-            f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
-            f"section has no entry it did not have then",
+            message=say(
+                "the plan has changed since the first results were written ({day}), and its "
+                "Deviations section has no entry it did not have then",
+                day=_kept_on(record),
+            ),
             path=path,
             hint="add an entry under Deviations, as a paragraph or a bulleted or numbered "
             "item of its own, that says what changed, when, who decided, and whether the "
@@ -602,6 +623,11 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
             "list marked by letters, which are one entry each",
         )
     )
+
+
+def _kept_on(record: dict) -> str:
+    """When the copy says it was kept, as the copy writes it."""
+    return str(record["frozen_at"]) if "frozen_at" in record else say("date not recorded")
 
 
 def _kept_late(record: dict, frozen: Path) -> Report:
@@ -617,9 +643,12 @@ def _kept_late(record: dict, frozen: Path) -> Report:
                 gate=GATE,
                 code="plan-frozen-late",
                 severity=WARN,
-                message=f"{FROZEN_PLAN.as_posix()} kept the plan "
-                f"({record.get('frozen_at', 'date not recorded')}) when results were already "
-                "written, so whether it was written before them cannot be told",
+                message=say(
+                    "{frozen_plan} kept the plan ({day}) when results were already written, so "
+                    "whether it was written before them cannot be told",
+                    frozen_plan=FROZEN_PLAN.as_posix(),
+                    day=_kept_on(record),
+                ),
                 path=frozen,
                 hint="only a copy kept before the results clears it: where one is in version "
                 "control, restore it; otherwise the warning stays, and the Methods say when "
@@ -799,7 +828,11 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                     gate=GATE,
                     code="no-analysis-plan",
                     severity=WARN,
-                    message=f"{len(analysis)} analysis file(s) exist and there is no {PLAN}",
+                    message=say(
+                        "{count} analysis file(s) exist and there is no {plan}",
+                        count=len(analysis),
+                        plan=PLAN,
+                    ),
                     path=path,
                     hint="write down what you intended before you did it; the analysis-plan "
                     "skill has the outline. A deviation that was declared is a decision",
@@ -831,11 +864,14 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                     gate=GATE,
                     code="plan-section-missing",
                     severity=WARN,
-                    message=f"the plan says nothing about {name}",
+                    message=say("the plan says nothing about {name}", name=name),
                     path=path,
-                    hint=purpose if name in UNNAMED else f"{purpose}; where a heading of the "
-                    "plan says it in other words, name the section on that heading: "
-                    f"{{#{section_identifier(name)}}}",
+                    hint=purpose if name in UNNAMED else say(
+                        "{purpose}; where a heading of the plan says it in other words, name "
+                        "the section on that heading: {{#{identifier}}}",
+                        purpose=purpose,
+                        identifier=section_identifier(name),
+                    ),
                 )
             )
             continue
@@ -845,7 +881,9 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                     gate=GATE,
                     code="plan-section-empty",
                     severity=WARN,
-                    message=f"the plan's {name} section is a heading with nothing under it",
+                    message=say(
+                        "the plan's {name} section is a heading with nothing under it", name=name
+                    ),
                     path=path,
                     line=sections[matching[0]].line,
                     hint=purpose,
@@ -861,7 +899,9 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                 gate=GATE,
                 code="plan-complete",
                 severity=INFO,
-                message=f"analysis plan covers all {covered} expected sections",
+                message=say(
+                    "analysis plan covers all {covered} expected sections", covered=covered
+                ),
                 path=path,
             )
         )
@@ -872,15 +912,23 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                 gate=GATE,
                 code="feasibility-not-run",
                 severity=WARN,
-                message="the plan sets out an analysis, and no result says what the data can "
-                f"answer: nothing is emitted under {FEASIBILITY} or {QUALITY}",
+                message=say(
+                    "the plan sets out an analysis, and no result says what the data can "
+                    "answer: nothing is emitted under {feasibility} or {quality}",
+                    feasibility=FEASIBILITY,
+                    quality=QUALITY,
+                ),
                 path=path,
-                hint="write a feasibility script, analysis/00_feasibility.py or .R, that emits "
-                "the cohort at each selection step, the outcome's events, each planned "
-                "variable's missing values, the date range and the duplicates found, as "
-                f"{FEASIBILITY}<name>, or hand the data to check_data against the data "
-                f"dictionary; a key outside {FEASIBILITY} and {QUALITY}, a table or a model "
-                "would freeze the plan; the analysis-plan skill has the outline",
+                hint=say(
+                    "write a feasibility script, analysis/00_feasibility.py or .R, that emits "
+                    "the cohort at each selection step, the outcome's events, each planned "
+                    "variable's missing values, the date range and the duplicates found, as "
+                    "{feasibility}<name>, or hand the data to check_data against the data "
+                    "dictionary; a key outside {feasibility} and {quality}, a table or a model "
+                    "would freeze the plan; the analysis-plan skill has the outline",
+                    feasibility=FEASIBILITY,
+                    quality=QUALITY,
+                ),
             )
         )
 

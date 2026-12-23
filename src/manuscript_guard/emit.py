@@ -71,6 +71,7 @@ from manuscript_guard.input_paths import clash, read_at, recorded_path
 from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.places import checked_places
+from manuscript_guard.said import say
 from manuscript_guard.tables import (
     CAPTION_COLUMN,
     CAPTION_ROW,
@@ -570,16 +571,20 @@ def flow_problem(
     for n, (here, there, reasons) in enumerate(steps, 1):
         excluded = here - there
         if excluded < 0:
-            return f"stage {n + 1} ({there}) is larger than stage {n} ({here})"
+            return say("stage {after} ({there}) is larger than stage {stage} ({here})",
+                       after=n + 1, there=there, stage=n, here=here)  # fmt: skip
         if overlapping is True or (isinstance(overlapping, list) and n in overlapping):
             if sum(reasons) < excluded or max(reasons, default=0) > excluded:
-                return (f"the reasons after stage {n} ({', '.join(map(str, reasons))}) cannot "
-                        f"account for the {excluded} excluded, even overlapping")  # fmt: skip
+                return say("the reasons after stage {stage} ({reasons}) cannot account for the "
+                           "{excluded} excluded, even overlapping", stage=n,
+                           reasons=list(reasons), excluded=excluded)  # fmt: skip
         elif sum(reasons) != excluded:
-            return (f"stage {n} ({here}) less its exclusions ({sum(reasons)}) is "
-                    f"{here - sum(reasons)}, and stage {n + 1} is {there}")  # fmt: skip
+            return say("stage {stage} ({here}) less its exclusions ({exclusions}) is {left}, and "
+                       "stage {after} is {there}", stage=n, here=here, exclusions=sum(reasons),
+                       left=here - sum(reasons), after=n + 1, there=there)  # fmt: skip
     if arms and sum(arms) != stages[-1]:
-        return f"the arms sum to {sum(arms)}, and the last stage is {stages[-1]}"
+        return say("the arms sum to {total}, and the last stage is {last}", total=sum(arms),
+                   last=stages[-1])  # fmt: skip
     return None
 
 

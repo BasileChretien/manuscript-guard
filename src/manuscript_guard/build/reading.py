@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.said import say
 from manuscript_guard.text.fences import Fence, commented_listings, fenced_spans
 from manuscript_guard.text.masking import front_matter_end
 from manuscript_guard.text.placeholders import PLACEHOLDER
@@ -500,18 +501,17 @@ def _nth(text: str, wanted: str, others: int, start: int) -> int | None:
     return None if at == -1 else at
 
 
-def place(raw: str, sources: list[tuple[str, str]], built: list[str]) -> str:
-    """`located` in words, to stand after the piece: " (name:line)", " (name, where a value
-    or a table puts it)" for a piece only the text as built holds, and empty where nothing
-    holds it."""
+def placed(shown: str, raw: str, sources: list[tuple[str, str]], built: list[str]) -> str:
+    """`shown`, how a finding says the piece `raw`, with `located` in words after it:
+    "(name:line)", "(name, where a value or a table puts it)" for a piece only the text as
+    built holds, and nothing where nothing holds it."""
     found = located(raw, sources, built)
     if found is None:
-        return ""
+        return shown
     index, line = found
-    name = sources[index][0]
-    if line is None:
-        return f" ({name}, where a value or a table puts it)"
-    return f" ({name}:{line})"
+    return say(
+        "{tex} ({file}, where a value or a table puts it)" if line is None
+        else "{tex} ({file}:{line})", tex=shown, file=sources[index][0], line=line)  # fmt: skip
 
 
 def _everything(tree: object) -> Iterator[dict]:
@@ -565,11 +565,17 @@ def _raw_tex(blocks: list) -> tuple[list[str], list[str]]:
     return lost, layout
 
 
+#: How the sentence of `tex_said` opens, which the build's refusal says itself.
+_PANDOC_READS = "pandoc reads "
+
+
 def tex_said(
-    piece: str, sources: list[tuple[str, str]], built: list[str], more: str
-) -> tuple[str, str]:
-    """What is said of `piece`, TeX that loses something: a phrase to follow "pandoc
-    reads", and what to do about it. `more` counts the pieces it speaks for besides.
+    piece: str, sources: list[tuple[str, str]], built: list[str], *, like: int = 0,
+    after: int = 0,
+) -> tuple[str, str]:  # fmt: skip
+    """What is said of `piece`, TeX that loses something: the sentence, and what to do about
+    it. `like` counts the pieces of its kind it speaks for besides, and `after` those of any
+    kind that come after it.
 
     Pandoc reads a backslash before a letter as TeX and takes with it what TeX would: the
     number after `\\approx`, the words in the braces of `\\textit`, everything from `\\begin`
@@ -588,12 +594,19 @@ def tex_said(
     first = piece.strip()
     lines = first.split("\n")
     if not first:
-        shown = "a macro that leaves nothing of the text it takes"
+        named = say("a macro that leaves nothing of the text it takes")
     else:
-        shown = f"`{lines[0]}`" if len(lines) == 1 else f"`{lines[0]}` to `{lines[-1]}`"
-    where = place(first, sources, built)
-    if first and not where:
-        where = " (not found as written in a source: a macro or a value makes it)"
+        shown = f"`{lines[0]}`" if len(lines) == 1 else say(
+            "{first} to {last}", first=f"`{lines[0]}`", last=f"`{lines[-1]}`")  # fmt: skip
+        named = placed(shown, first, sources, built)
+        if named is shown:
+            named = say(
+                "{tex} (not found as written in a source: a macro or a value makes it)", tex=shown
+            )
+    if like:
+        named = say("{tex}, and {count} more like it", tex=named, count=like)
+    elif after:
+        named = say("{tex}, and {count} more after it", tex=named, count=after)
     if unread_definition(first):
         remedy = (
             "It opens as a macro's definition, in a form that is not read here: write it as "
@@ -606,9 +619,10 @@ def tex_said(
             "goes in a code span or has its backslash doubled; and TeX that is meant for a "
             "PDF only goes in a code span marked `{=latex}`"
         )
-    said = (
-        f"as TeX {shown}{where}{more}, which the Word writer leaves out of the document "
-        "with whatever the command takes after it"
+    said = say(
+        "pandoc reads as TeX {tex}, which the Word writer leaves out of the document with "
+        "whatever the command takes after it",
+        tex=named,
     )
     return said, remedy
 
@@ -628,9 +642,8 @@ def _tex_left_out(
     `tex_said` of the first piece, with the rest counted."""
     if not lost:
         return None
-    more = f", and {len(lost) - 1} more after it" if len(lost) > 1 else ""
-    said, remedy = tex_said(lost[0], sources, built, more)
-    return TexLeftOut(f"{said}. {remedy}")
+    said, remedy = tex_said(lost[0], sources, built, after=len(lost) - 1)
+    return TexLeftOut(f"{said.removeprefix(_PANDOC_READS)}. {remedy}")
 
 
 def tex_read(

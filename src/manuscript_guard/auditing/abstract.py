@@ -292,10 +292,11 @@ def referee_only_in(text: str, places: list[tuple[tuple[str, ...], str]],
                "background.", seen=_only_in_seen(text, places, parts))  # fmt: skip
 
 
-#: A Background figure given nowhere, as a referee's draft says it.
-REFEREE_BACKGROUND = ("{0} in the Abstract's Background is given nowhere in the paper: the "
-                      "author is asked whether it is from the literature, which the "
-                      "Introduction should give with its source.")  # fmt: skip
+def referee_background(text: str) -> str:
+    """A Background figure given nowhere, as a referee's draft says it."""
+    return say("{number} in the Abstract's Background is given nowhere in the paper: the author is "
+               "asked whether it is from the literature, which the Introduction should give with "
+               "its source.", number=text)  # fmt: skip
 
 
 def _quoted(title: str) -> str:

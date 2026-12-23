@@ -57,6 +57,7 @@ from manuscript_guard.gates.software import (
     recorded,
     scripts,
 )
+from manuscript_guard.said import say
 from manuscript_guard.text.comments import comment_spans
 from manuscript_guard.text.masking import mask
 
@@ -293,22 +294,33 @@ def judge_cited(root: Path, used: list[Used], main: str | None,
         if not naming:
             findings.append(Finding(
                 GATE, "software-unnamed",
-                f"the analysis uses {name}, and the Methods do not name it",
+                say("the analysis uses {package}, and the Methods do not name it", package=name),
                 severity=WARN, path=root / PLAN, line=package.item.line,
-                hint=f"name it in the Methods, in the sentence that says what it did, and "
-                f"cite there {citing}; the supplement's Methods count. If it is left out on "
-                f"purpose, say why under Deviations from the plan, naming it in backticks, "
-                f"`{name}`",
+                hint=say(
+                    "name it in the Methods, in the sentence that says what it did, and "
+                    "cite there {citing}; the supplement's Methods count. If it is left "
+                    "out on purpose, say why under Deviations from the plan, naming it in "
+                    "backticks, `{package}`",
+                    citing=citing,
+                    package=name,
+                ),
             ))  # fmt: skip
             continue
         part, low, high, _cited = naming[0]
         findings.append(Finding(
             GATE, "software-uncited",
-            f"the Methods name {name}, and no sentence that names it cites anything",
+            say(
+                "the Methods name {package}, and no sentence that names it cites anything",
+                package=name,
+            ),
             severity=WARN, path=root / PLAN, line=package.item.line,
             context=" ".join(part.text[low:high].split())[:_CONTEXT],
-            hint=f"in a sentence that names it, cite {citing}: a citation in the sentence "
-            "before is that sentence's, and one typed just after the stop counts for this one",
+            hint=say(
+                "in a sentence that names it, cite {citing}: a citation in the sentence "
+                "before is that sentence's, and one typed just after the stop counts for "
+                "this one",
+                citing=citing,
+            ),
         ))  # fmt: skip
     return Report(tuple(findings))
 
@@ -316,8 +328,11 @@ def judge_cited(root: Path, used: list[Used], main: str | None,
 def _how_to_cite(package: Used, name: str) -> str:
     """What to cite for a package, and where its authors say it."""
     if any(language == R for language, _spelling in package.spellings):
-        return f'the reference its authors ask for, which `citation("{name}")` prints in R'
-    return "the reference its authors ask for, which its documentation gives"
+        return say(
+            'the reference its authors ask for, which `citation("{package}")` prints in R',
+            package=name,
+        )
+    return say("the reference its authors ask for, which its documentation gives")
 
 
 __all__ = ["check_software_cited", "judge_cited", "judge_named", "used_packages"]

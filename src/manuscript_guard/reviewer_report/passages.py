@@ -17,13 +17,13 @@ name as the judge fails, as in G7 (`gates.passages`).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import claims
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.reviewer_report import GATE
+from manuscript_guard.said import say
 
 SCHEMA = "manuscript-guard/report-passages/1"
 ABSTRACT = "abstract"
@@ -35,12 +35,12 @@ _MARKER = re.compile(r"\[\s*\d+(?:\s*[-–,;]\s*\d+)*\s*\]")
 #: How `claims.compare_pair`'s codes are said here, as G7 says them (`gates.passages`).
 CLAIM_CODES = {
     claims.STRONGER: ("report-passage-claim-stronger",
-                      "the sentence claims more than the passage does"),
+                      say("the sentence claims more than the passage does")),
     claims.NEGATION: ("report-passage-claim-stronger",
-                      "the sentence may say the opposite of what the passage says"),
+                      say("the sentence may say the opposite of what the passage says")),
     claims.MOVED: ("report-passage-claim-moved",
-                   "how strongly the sentence claims differs from the passage, and which way "
-                   "cannot be told"),
+                   say("how strongly the sentence claims differs from the passage, and which way "
+                       "cannot be told")),
 }  # fmt: skip
 
 
@@ -116,7 +116,8 @@ def read_passages(path: Path) -> tuple[list[Passage], list[Finding]]:
 
 
 def _unreadable(path: Path, why: str) -> Finding:
-    return Finding(GATE, "report-passages-unreadable", f"{path.name}: {why}", FAIL, path,
+    return Finding(GATE, "report-passages-unreadable",
+                   say("{file}: {why}", file=path.name, why=why), FAIL, path,
                    hint="nothing of the file is read until it fits its schema: each entry has "
                    "sentence, cites and from, a passage unless from is record, and why with "
                    "record")  # fmt: skip
@@ -149,18 +150,20 @@ def check(citing: list[Citing], passages: list[Passage], file: Path) -> list[Fin
         if not mine:
             found.append(Finding(
                 GATE, "report-passage-missing",
-                f"entry {one.number}: no passage in {file.name} for this sentence",
+                say("entry {number}: no passage in {file} for this sentence", number=one.number,
+                    file=file.name),
                 FAIL, one.path, one.line, context=_shown(one.sentence),
-                hint=f"add one under passages: sentence, cites: {one.number}, the passage "
-                "copied from the work, and from: abstract, a stored copy's path, or record "
-                "with why",
+                hint=say("add one under passages: sentence, cites: {number}, the passage copied "
+                         "from the work, and from: abstract, a stored copy's path, or record "
+                         "with why", number=one.number),
             ))  # fmt: skip
             continue
         for passage in mine:
             found += _passage(one, passage, file, read)
     found += [Finding(GATE, "report-passage-stale",
-                      f"{file.name}, passage {p.index + 1} (entry {p.cites}): no sentence of "
-                      "the report that cites the entry has these words now", WARN, file,
+                      say("{file}, passage {passage} (entry {number}): no sentence of the report "
+                          "that cites the entry has these words now", file=file.name,
+                          passage=p.index + 1, number=p.cites), WARN, file,
                       context=_shown(p.sentence),
                       hint="move it to the sentence's new words, or take it out")
               for p in passages if p.index not in used]  # fmt: skip
@@ -174,38 +177,50 @@ def _shown(text: str) -> str:
 def _passage(one: Citing, passage: Passage, file: Path,
              read: dict[Path, str | Exception]) -> list[Finding]:  # fmt: skip
     """What is said of one passage of one citing sentence."""
-    def said(code: str, message: str, severity: str = FAIL, hint: str | None = None) -> Finding:
-        return Finding(GATE, code, f"entry {one.number}: {message}", severity, one.path,
-                       one.line, context=_shown(one.sentence), hint=hint)  # fmt: skip
-
-    found = _judged(passage, said)
+    number = one.number
+    found = _judged(passage, one)
     if passage.source == RECORD:
-        return [said("report-passage-record-only", "only the bibliographic record could be "
-                     f"checked: {passage.why}", INFO), *found]  # fmt: skip
+        return [_of(one, "report-passage-record-only",
+                    say("entry {number}: only the bibliographic record could be checked: {why}",
+                        number=number, why=passage.why), INFO), *found]  # fmt: skip
     text, why = _source_text(one, passage, file, read)
     if text is None:
-        return [said("report-passage-unchecked", f"the passage could not be checked: {why}",
-                     hint="store a copy of the work and name its path in from, or say from: "
-                     "record with why only the record could be checked"), *found]
+        return [_of(one, "report-passage-unchecked",
+                    say("entry {number}: the passage could not be checked: {why}", number=number,
+                        why=why),
+                    hint="store a copy of the work and name its path in from, or say from: "
+                    "record with why only the record could be checked"), *found]  # fmt: skip
     from manuscript_guard.gates.quotations import words_in
     from manuscript_guard.literature.passages import passage_words
 
     if passage_words(passage.passage) < WORDS:
-        found.append(said("report-passage-too-short", f"the passage holds "
-                          f"{passage_words(passage.passage)} word(s), which shows only that "
-                          "they are somewhere in the work", WARN))  # fmt: skip
+        found.append(_of(one, "report-passage-too-short",
+                         say("entry {number}: the passage holds {count} word(s), which shows only "
+                             "that they are somewhere in the work", number=number,
+                             count=passage_words(passage.passage)), WARN))  # fmt: skip
     if not words_in(text, passage.passage):
-        return [said("report-passage-not-in-source", f"the passage is not in {why}",
-                     hint="copy the words from the source rather than retyping them, marking "
-                     "words left out with [...]"), *found]  # fmt: skip
+        return [_of(one, "report-passage-not-in-source",
+                    say("entry {number}: the passage is not in {source}", number=number,
+                        source=why),
+                    hint="copy the words from the source rather than retyping them, marking "
+                    "words left out with [...]"), *found]  # fmt: skip
     moved = claims.compare_pair(passage.passage, _MARKER.sub(" ", one.sentence))
     if moved is not None and moved.code in CLAIM_CODES:
         code, lead = CLAIM_CODES[moved.code]
-        found.append(said(code, f"{lead}: {moved.message.split(': ', 1)[-1]}", WARN,
-                          "keep the work's hedges, limits and negations, and association "
-                          "where it found an association; if the move is meant, nothing needs "
-                          "doing"))  # fmt: skip
+        found.append(_of(one, code,
+                         say("entry {number}: {lead}: {moved}", number=number, lead=lead,
+                             moved=moved.message.values["moved"]), WARN,
+                         "keep the work's hedges, limits and negations, and association "
+                         "where it found an association; if the move is meant, nothing needs "
+                         "doing"))  # fmt: skip
     return found
+
+
+def _of(one: Citing, code: str, message: str, severity: str = FAIL,
+        hint: str | None = None) -> Finding:  # fmt: skip
+    """A finding on a citing sentence, at the sentence."""
+    return Finding(GATE, code, message, severity, one.path, one.line,
+                   context=_shown(one.sentence), hint=hint)  # fmt: skip
 
 
 def _source_text(one: Citing, passage: Passage, file: Path,
@@ -214,15 +229,16 @@ def _source_text(one: Citing, passage: Passage, file: Path,
     there is none."""
     if passage.source == ABSTRACT:
         if one.abstract is None:
-            return None, one.no_abstract or "its abstract was not asked for (no --lookup)"
+            return None, one.no_abstract or say(
+                "its abstract was not asked for (no --lookup)")  # fmt: skip
         if not one.abstract.strip():
-            return None, one.no_abstract or "Europe PMC holds no abstract of the work"
-        return one.abstract, "the abstract Europe PMC holds"
+            return None, one.no_abstract or say("Europe PMC holds no abstract of the work")
+        return one.abstract, say("the abstract Europe PMC holds")
     from manuscript_guard.literature.sources import UnreadableSource, read_source
 
     path = (file.parent / passage.source).resolve()
     if not path.is_file():
-        return None, f"{passage.source} is not there"
+        return None, say("{file} is not there", file=passage.source)
     if path not in read:
         try:
             read[path] = read_source(path)
@@ -230,24 +246,29 @@ def _source_text(one: Citing, passage: Passage, file: Path,
             read[path] = exc
     text = read[path]
     if isinstance(text, Exception):
-        return None, f"{passage.source} could not be read ({text})"
+        return None, say("{file} could not be read ({error})", file=passage.source,
+                         error=str(text))  # fmt: skip
     return text, passage.source
 
 
-def _judged(passage: Passage, said: Callable[..., Finding]) -> list[Finding]:
+def _judged(passage: Passage, one: Citing) -> list[Finding]:
     from manuscript_guard.gates.literature import _MODEL_NAME
 
     if not passage.support:
         return []
     if _MODEL_NAME.search(passage.judged_by):
-        return [said("report-judgement-not-human", f"{passage.judged_by!r} cannot judge a "
-                     "passage: only a person can", hint="a person reads the passage against "
-                     "the sentence and signs it with their name")]  # fmt: skip
+        return [_of(one, "report-judgement-not-human",
+                    say("entry {number}: {judge} cannot judge a passage: only a person can",
+                        number=one.number, judge=repr(passage.judged_by)),
+                    hint="a person reads the passage against the sentence and signs it with their "
+                    "name")]  # fmt: skip
     if passage.support == "does-not":
-        return [said("report-passage-does-not-support", f"{passage.judged_by} judged that the "
-                     "passage does not support the sentence",
-                     hint="say less, cite another work, or take the sentence out")]
+        return [_of(one, "report-passage-does-not-support",
+                    say("entry {number}: {judge} judged that the passage does not support the "
+                        "sentence", number=one.number, judge=passage.judged_by),
+                    hint="say less, cite another work, or take the sentence out")]  # fmt: skip
     if passage.support == "partly":
-        return [said("report-passage-partly-supports", f"{passage.judged_by} judged that the "
-                     "passage supports the sentence in part", WARN)]  # fmt: skip
+        return [_of(one, "report-passage-partly-supports",
+                    say("entry {number}: {judge} judged that the passage supports the sentence in "
+                        "part", number=one.number, judge=passage.judged_by), WARN)]  # fmt: skip
     return []

@@ -25,13 +25,14 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 from jsonschema import Draft202012Validator
 
 from manuscript_guard.contracts._schema import ContractError, _plain, load_schema, read_text
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import anded, say
 
 DICTIONARY = Path("design") / "data_dictionary.yaml"
 SCHEMA = "data-dictionary"
@@ -192,7 +193,7 @@ def load_dictionary(project: Any) -> tuple[Dictionary | None, Report]:
         document = _plain(yaml.safe_load(text))
     except (ContractError, yaml.YAMLError, ValueError, RecursionError) as exc:
         # A date YAML cannot make, 2026-02-30, is a ValueError from the constructor.
-        return None, _invalid(path, [(f"cannot be read: {exc}", None)])
+        return None, _invalid(path, [(say("cannot be read: {problem}", problem=str(exc)), None)])
     misread = _misread(root)
     problems = misread + _schema_problems(document, root, misread)
     problems += _raw_faults(document, root) if not problems else []
@@ -205,13 +206,21 @@ def load_dictionary(project: Any) -> tuple[Dictionary | None, Report]:
     return dictionary, Report(counts={"dictionary_variables": len(dictionary.variables)})
 
 
+class _Problem(NamedTuple):
+    """What is wrong with the file, in a sentence made where it is found, and the line."""
+
+    message: str
+    line: int | None
+
+
 def _invalid(path: Path, problems: list[tuple[str, int | None]]) -> Report:
     return Report(
         tuple(
-            Finding(gate=GATE, code=INVALID, message=message, path=path, line=line, hint=_HINT)
-            for message, line in problems
+            Finding(gate=GATE, code=INVALID, message=problem.message, path=path,
+                    line=problem.line, hint=_HINT)
+            for problem in map(_Problem._make, problems)
         )
-    )
+    )  # fmt: skip
 
 
 # -- what YAML read as something else ----------------------------------------------------
@@ -242,7 +251,7 @@ def _misread(root: yaml.Node | None) -> list[tuple[str, int | None]]:
     is no time at all. Written in quotes, each is the text it looks like. A code list given
     twice under one name is read as the second, and a variable naming it gets its codes.
     """
-    found = []
+    found: list[tuple[str, int | None]] = []
     for key, node in _scalars(root, None):
         if node.style is not None:
             continue
@@ -252,13 +261,21 @@ def _misread(root: yaml.Node | None) -> list[tuple[str, int | None]]:
             _AS_WRITTEN.get(node.tag)  # fmt: skip
         if written is not None and not written.fullmatch(text):
             read = yaml.safe_load(text)
-            found.append((f"{text} is read by YAML as the number {read!r}; write it in "
-                          f"quotes, '{text}', where it is a code, a time or an identifier, "
-                          f"and as plain digits where it is a number", line))  # fmt: skip
+            found.append((say(
+                "{text} is read by YAML as the number {read}; write it in quotes, '{text}', "
+                "where it is a code, a time or an identifier, and as plain digits where it is a "
+                "number",
+                text=text,
+                read=repr(read),
+            ), line))  # fmt: skip
         elif node.tag == _BOOL and text.lower() not in ("true", "false") and \
                 key not in _YES_OR_NO:  # fmt: skip
-            found.append((f"{text} is read by YAML as {yaml.safe_load(text)!r}; write it in "
-                          f"quotes, '{text}', where it is a word or a code", line))  # fmt: skip
+            found.append((say(
+                "{text} is read by YAML as {read}; write it in quotes, '{text}', where it is a "
+                "word or a code",
+                text=text,
+                read=repr(yaml.safe_load(text)),
+            ), line))  # fmt: skip
     return _twice(root, []) + found
 
 
@@ -276,18 +293,21 @@ def _scalars(node: yaml.Node | None, key: str | None):
 
 def _twice(node: yaml.Node | None, where: list) -> list[tuple[str, int | None]]:
     """Each key given a second time in one mapping, at the second."""
-    found = []
+    found: list[tuple[str, int | None]] = []
     if isinstance(node, yaml.SequenceNode):
         for index, item in enumerate(node.value):
             found += _twice(item, where + [index])
     elif isinstance(node, yaml.MappingNode):
         seen = set()
-        shown = "/".join(str(part) for part in where) or "the file"
+        shown = "/".join(str(part) for part in where) or say("the file")
         for name, value in node.value:
             said = name.value if isinstance(name, yaml.ScalarNode) else None
             if said in seen and said != "<<":
-                found.append((f"{said} is given twice in {shown}; YAML reads the second and "
-                              f"drops the first", name.start_mark.line + 1))  # fmt: skip
+                found.append((say(
+                    "{key} is given twice in {place}; YAML reads the second and drops the first",
+                    key=said,
+                    place=shown,
+                ), name.start_mark.line + 1))  # fmt: skip
             seen.add(said)
             found += _twice(value, where + [said])
     return found
@@ -319,19 +339,22 @@ def _schema_problems(
     left out: it is the same fault, said less usefully."""
     said = {line for _message, line in misread}
     validator = Draft202012Validator(load_schema(SCHEMA))
-    found = []
+    found: list[tuple[str, int | None]] = []
     for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
         where = list(error.absolute_path)
         line = _line(root, where)
         if line in said:
             continue
         shown = "/".join(str(part) for part in where) or "(root)"
-        message = f"{shown}: {error.message}"
         wanted = error.validator_value if error.validator == "type" else ()
         number = isinstance(error.instance, (int, float)) and not isinstance(error.instance, bool)
-        if number and "string" in wanted:
-            message += "; write it in quotes, as the text it is"
-        found.append((message, line))
+        found.append((say(
+            "{place}: {problem}; write it in quotes, as the text it is"
+            if number and "string" in wanted
+            else "{place}: {problem}",
+            place=shown,
+            problem=error.message,
+        ), line))  # fmt: skip
     return found
 
 
@@ -345,12 +368,14 @@ def _raw_faults(document: dict, root: yaml.Node | None) -> list[tuple[str, int |
     variable that gives its codes twice over, which would be read from its list alone."""
     places = [(["code_lists", name], codes, "code")
               for name, codes in _mapping(document.get("code_lists")).items()]  # fmt: skip
-    found = []
+    found: list[tuple[str, int | None]] = []
     for index, entry in enumerate(document["variables"]):
         at = ["variables", index]
         if "values" in entry and "code_list" in entry:
-            found.append((f"variable {entry['name']}: gives both values and a code_list; give "
-                          "one", _line(root, at)))  # fmt: skip
+            found.append((say(
+                "variable {name}: gives both values and a code_list; give one",
+                name=entry["name"],
+            ), _line(root, at)))  # fmt: skip
         places += [(at + [key], entry.get(key), "code") for key in ("values", "missing")]
         places.append((at + ["applies_if", "in"], _mapping(entry.get("applies_if")).get("in"),
                        None))  # fmt: skip
@@ -363,9 +388,13 @@ def _raw_faults(document: dict, root: yaml.Node | None) -> list[tuple[str, int |
             value = _mapping(item).get(key) if key else item
             if isinstance(value, float) and value.is_integer():
                 shown = "/".join(str(part) for part in where)
-                found.append((f"{shown}: {value!r} is a code with a decimal point; write it "
-                              f"{int(value)}, or in quotes as the data hold it",
-                              _line(root, where + [number])))  # fmt: skip
+                found.append((say(
+                    "{place}: {value} is a code with a decimal point; write it {whole}, or in "
+                    "quotes as the data hold it",
+                    place=shown,
+                    value=repr(value),
+                    whole=int(value),
+                ), _line(root, where + [number])))  # fmt: skip
     return found
 
 
@@ -461,15 +490,15 @@ def _variable(entry: dict, lists: dict[str, tuple[Code, ...]], line: int | None)
 def _problems(dictionary: Dictionary, root: yaml.Node | None) -> list[tuple[str, int | None]]:
     found = _repeated(dictionary, root)
     for name, codes in dictionary.code_lists:
-        found += [(f"code list {name}: {said}", _line(root, ["code_lists", name]))
-                  for said in _code_faults(codes)]  # fmt: skip
+        found += [(say("code list {name}: {said}", name=name, said=said),
+                   _line(root, ["code_lists", name])) for said in _code_faults(codes)]  # fmt: skip
     found += _period_faults(dictionary, root)
     for variable in dictionary.variables:
-        found += [(f"variable {variable.name}: {said}", variable.line)
+        found += [(say("variable {name}: {said}", name=variable.name, said=said), variable.line)
                   for said in _variable_faults(variable, dictionary)]  # fmt: skip
     for index, rule in enumerate(dictionary.rules):
-        found += [(f"rule {rule.id}: {said}", _line(root, ["rules", index]))
-                  for said in _rule_faults(rule, dictionary)]  # fmt: skip
+        found += [(say("rule {id}: {said}", id=rule.id, said=said),
+                   _line(root, ["rules", index])) for said in _rule_faults(rule, dictionary)]
     return found
 
 
@@ -483,34 +512,41 @@ def _period_faults(dictionary: Dictionary, root: yaml.Node | None) -> list[tuple
         try:
             date.fromisoformat(bound)
         except ValueError:
-            return [(f"study_period: {bound!r} is not a date", line)]
+            return [(say("study_period: {bound} is not a date", bound=repr(bound)), line)]
     if dictionary.study_period[0] > dictionary.study_period[1]:
-        return [("study_period: start is after end", line)]
+        return [(say("study_period: start is after end"), line)]
     return []
 
 
 def _repeated(dictionary: Dictionary, root: yaml.Node | None) -> list[tuple[str, int | None]]:
     """A name or an id given twice, at the second: whichever was meant, the other is read in
     its place."""
-    found = []
+    found: list[tuple[str, int | None]] = []
     for kind, part, ids in (
-        ("variable", "variables", dictionary.names),
-        ("dataset", "datasets", [d.id for d in dictionary.datasets]),
-        ("form", "forms", [f.id for f in dictionary.forms]),
-        ("instrument", "instruments", [i.id for i in dictionary.instruments]),
-        ("rule", "rules", [r.id for r in dictionary.rules]),
+        (say("variable"), "variables", dictionary.names),
+        (say("dataset"), "datasets", [d.id for d in dictionary.datasets]),
+        (say("form"), "forms", [f.id for f in dictionary.forms]),
+        (say("instrument"), "instruments", [i.id for i in dictionary.instruments]),
+        (say("rule"), "rules", [r.id for r in dictionary.rules]),
     ):
         for repeated in sorted({i for i in ids if ids.count(i) > 1}):
             second = [index for index, i in enumerate(ids) if i == repeated][1]
-            found.append((f"{kind} {repeated} is given more than once",
+            found.append((say("{kind} {id} is given more than once", kind=kind, id=repeated),
                           _line(root, [part, second])))  # fmt: skip
     return found
 
 
-def _code_faults(codes: tuple[Code, ...]) -> list[str]:
+def _code_faults(codes: tuple[Code, ...], missing: bool = False) -> list[str]:
     said = [c.code for c in codes]
-    return [f"code {code} is given more than once"
-            for code in sorted({c for c in said if said.count(c) > 1})]  # fmt: skip
+    return [
+        say(
+            "missing code {code} is given more than once"
+            if missing
+            else "code {code} is given more than once",
+            code=code,
+        )
+        for code in sorted({c for c in said if said.count(c) > 1})
+    ]
 
 
 def _variable_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
@@ -524,33 +560,45 @@ def _variable_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
 
 
 def _reference_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
-    found = []
+    found: list[str] = []
     for kind, named, known in (
-        ("form", variable.form, [f.id for f in dictionary.forms]),
-        ("instrument", variable.instrument, [i.id for i in dictionary.instruments]),
-        ("dataset", variable.dataset, [d.id for d in dictionary.datasets]),
-        ("code list", variable.code_list, [name for name, _codes in dictionary.code_lists]),
+        (say("form"), variable.form, [f.id for f in dictionary.forms]),
+        (say("instrument"), variable.instrument, [i.id for i in dictionary.instruments]),
+        (say("dataset"), variable.dataset, [d.id for d in dictionary.datasets]),
+        (say("code list"), variable.code_list, [name for name, _codes in dictionary.code_lists]),
     ):
         if named is not None and named not in known:
-            found.append(f"its {kind} {named} is not in the dictionary")
+            found.append(
+                say("its {kind} {named} is not in the dictionary", kind=kind, named=named)
+            )
     if variable.item is not None and variable.instrument is None:
-        found.append(f"item {variable.item} names no instrument")
+        found.append(say("item {item} names no instrument", item=variable.item))
     return found
 
 
 def _value_faults(variable: Variable) -> list[str]:
     if variable.type not in CODED and (variable.values or variable.code_list):
-        return [f"a {variable.type} variable has no codes; values and code_list are for "
-                f"{', '.join(CODED)} variables"]  # fmt: skip
+        return [
+            say(
+                "a {type} variable has no codes; values and code_list are for {coded} variables",
+                type=variable.type,
+                coded=CODED,
+            )
+        ]
     # A list's own faults are said once, at the list.
     own = () if variable.code_list else variable.values
-    found = _code_faults(own) + [f"missing {said}"
-                                             for said in _code_faults(variable.missing)]
+    found = _code_faults(own) + _code_faults(variable.missing, missing=True)
     if variable.type == "binary" and variable.values and len(variable.values) != 2:
-        found.append(f"a binary variable has two codes, and this one has "
-                     f"{len(variable.values)}")  # fmt: skip
+        found.append(
+            say(
+                "a binary variable has two codes, and this one has {count}",
+                count=len(variable.values),
+            )
+        )
     both = {c.code for c in variable.values} & {c.code for c in variable.missing}
-    found += [f"code {code} is both a value and a missing code" for code in sorted(both)]
+    found += [
+        say("code {code} is both a value and a missing code", code=code) for code in sorted(both)
+    ]
     return found
 
 
@@ -576,22 +624,35 @@ def _range_faults(variable: Variable) -> list[str]:
         return []
     reader = _BOUNDS.get(variable.type)
     if reader is None:
-        return [f"a {variable.type} variable has no range"]
+        return [say("a {type} variable has no range", type=variable.type)]
     read = []
     for bound in bounds:
         numeric = variable.type in NUMERIC
         if numeric != isinstance(bound, (int, float)):
-            wanted = "a number" if numeric else f"an ISO 8601 {variable.type}, in quotes"
-            return [f"its range bound {bound!r} is not {wanted}"]
+            return [
+                say(
+                    "its range bound {bound} is not a number"
+                    if numeric
+                    else "its range bound {bound} is not an ISO 8601 {type}, in quotes",
+                    bound=repr(bound),
+                    type=variable.type,
+                )
+            ]
         try:
             read.append(reader(bound))
         except ValueError:
-            return [f"its range bound {bound!r} is not an ISO 8601 {variable.type}"]
+            return [
+                say(
+                    "its range bound {bound} is not an ISO 8601 {type}",
+                    bound=repr(bound),
+                    type=variable.type,
+                )
+            ]
     try:
         above = len(read) == 2 and read[0] > read[1]
     except TypeError:
-        return ["its range gives one bound a time zone and the other none"]
-    return ["its range's min is above its max"] if above else []
+        return [say("its range gives one bound a time zone and the other none")]
+    return [say("its range's min is above its max")] if above else []
 
 
 def _condition_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
@@ -600,32 +661,49 @@ def _condition_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
         return []
     other = dictionary.variable(condition.variable)
     if other is None:
-        return [f"applies_if names {condition.variable}, which is not in the dictionary"]
+        return [
+            say(
+                "applies_if names {other}, which is not in the dictionary",
+                other=condition.variable,
+            )
+        ]
     if other.name == variable.name:
-        return ["applies_if names the variable itself"]
+        return [say("applies_if names the variable itself")]
     if other.type not in CODED:
-        return [f"applies_if names {other.name}, a {other.type} variable, which has no codes"]
+        return [
+            say(
+                "applies_if names {other}, a {type} variable, which has no codes",
+                other=other.name,
+                type=other.type,
+            )
+        ]
     known = {c.code for c in other.values + other.missing}
     unknown = [code for code in condition.codes if other.values and code not in known]
-    return [f"applies_if names code {code}, which {other.name} does not have"
-            for code in unknown]  # fmt: skip
+    return [
+        say(
+            "applies_if names code {code}, which {other} does not have",
+            code=code,
+            other=other.name,
+        )
+        for code in unknown
+    ]
 
 
 def _text_faults(variable: Variable, dictionary: Dictionary) -> list[str]:
-    found = []
+    found: list[str] = []
     if variable.pattern is not None:
         if variable.type not in PATTERNED:
-            found.append(f"a pattern is for {' and '.join(PATTERNED)} variables")
+            found.append(say("a pattern is for {types} variables", types=anded(PATTERNED)))
         else:
             try:
                 re.compile(variable.pattern)
             except (re.error, OverflowError, RecursionError) as exc:
-                found.append(f"its pattern does not compile: {exc}")
+                found.append(say("its pattern does not compile: {problem}", problem=str(exc)))
     if variable.within_study_period:
         if variable.type not in ("date", "datetime"):
-            found.append("within_study_period is for date and datetime variables")
+            found.append(say("within_study_period is for date and datetime variables"))
         elif dictionary.study_period is None:
-            found.append("within_study_period needs the dictionary's study_period")
+            found.append(say("within_study_period needs the dictionary's study_period"))
     return found
 
 
@@ -633,15 +711,15 @@ def _rule_faults(rule: Rule, dictionary: Dictionary) -> list[str]:
     named = rule.order + rule.unique
     unknown = [name for name in named if dictionary.variable(name) is None]
     if unknown:
-        return [f"{name} is not in the dictionary" for name in unknown]
+        return [say("{name} is not in the dictionary", name=name) for name in unknown]
     variables = [dictionary.variable(name) for name in named]
     if rule.order:
         families = {"temporal" if v.type in ("date", "datetime") else
                     "number" if v.type in NUMERIC else v.type for v in variables}  # fmt: skip
         if len(families) > 1 or not families <= {"temporal", "number"}:
-            return ["order compares dates with dates, or numbers with numbers"]
+            return [say("order compares dates with dates, or numbers with numbers")]
     if rule.unique and len({v.dataset for v in variables}) > 1:
-        return ["unique names variables of more than one dataset"]
+        return [say("unique names variables of more than one dataset")]
     return []
 
 

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from itertools import product
 
+from manuscript_guard.said import say
 from manuscript_guard.stats.special import p_chi2, p_f, p_t, p_z
 
 #: The significance level a decision is judged at, where nothing declares another.
@@ -357,18 +358,19 @@ def judge(test: Reported, alpha: float = ALPHA) -> Verdict | None:
 
 def described(test: Reported, verdict: Verdict, alpha: float = ALPHA) -> str:
     """What a finding says of a test whose P does not follow from its statistic."""
-    sided = " two-sided" if test.kind in ("t", "z") else ""
     places = _places(test)
     low, high = _shown(verdict.low, places), _shown(verdict.high, places)
-    gives = (
-        f"{test.written} gives a{sided} P of {low}"
-        if low == high
-        else f"{test.written} gives a{sided} P between {low} and {high}"
-    )
-    said = f"P {test.sign} {test.p}"
-    if verdict.decision:
-        return f"{gives}, and the text says {said}, on the other side of {alpha:g}"
-    return f"{gives}, and the text says {said}"
+    if test.kind in ("t", "z"):
+        gives = say("{statistic} gives a two-sided P of {low}" if low == high else
+                    "{statistic} gives a two-sided P between {low} and {high}",
+                    statistic=test.written, low=low, high=high)  # fmt: skip
+    else:
+        gives = say("{statistic} gives a P of {low}" if low == high else
+                    "{statistic} gives a P between {low} and {high}",
+                    statistic=test.written, low=low, high=high)  # fmt: skip
+    return say("{gives}, and the text says P {sign} {p}, on the other side of {alpha}"
+               if verdict.decision else "{gives}, and the text says P {sign} {p}",
+               gives=gives, sign=test.sign, p=test.p, alpha=format(alpha, "g"))  # fmt: skip
 
 
 def _places(test: Reported) -> int:

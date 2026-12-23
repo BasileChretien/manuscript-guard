@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 from manuscript_guard.findings import Finding
+from manuscript_guard.said import say
 from manuscript_guard.vault import RELEASES
 
 
@@ -33,8 +34,12 @@ def read_releases(root: Path) -> tuple[list[dict], list[Finding]]:
             document = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             faults.append(Finding(gate="G0", code="schema-violation", path=path,
-                                  message=f"{path.name}: not a record of a release it can "
-                                  f"read ({exc})"))  # fmt: skip
+                                  message=say(
+                                      "{file}: not a record of a release it can read ({problem})",
+                                      file=path.name,
+                                      # Its words, never the error, which holds the whole file.
+                                      problem=str(exc),
+                                  )))  # fmt: skip
             continue
         checked = validate(document, "vault-release", path)
         if not checked.ok:
@@ -42,8 +47,12 @@ def read_releases(root: Path) -> tuple[list[dict], list[Finding]]:
             continue
         if path.stem != document["run"]:
             faults.append(Finding(gate="G0", code="schema-violation", path=path,
-                                  message=f"{path.name} records the release of run "
-                                  f"{document['run']}, whose record is {document['run']}.json"))
+                                  message=say(
+                                      "{file} records the release of run {run}, whose record is "
+                                      "{run}.json",
+                                      file=path.name,
+                                      run=document["run"],
+                                  )))  # fmt: skip
             continue
         records.append(document)
     from manuscript_guard.vault.run import run_key

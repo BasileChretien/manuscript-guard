@@ -30,6 +30,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.stats import skew
 
 GATE = "G15"
@@ -104,10 +105,11 @@ def _finding(one: Held) -> Finding:
         gate=GATE,
         code=CODE,
         severity=WARN,
-        message=f"{mean.key} ({mean.variable}, floor {floor} in the data dictionary) and its "
-        f"SD {sd.key}: {skew.said(mean.display, sd.display, floor)}",
+        message=say("{mean} ({variable}, floor {floor} in the data dictionary) and its SD {sd}: "
+                    "{why}", mean=mean.key, variable=mean.variable, floor=floor, sd=sd.key,
+                    why=skew.said(mean.display, sd.display, floor)),
         path=mean.source,
-        hint="report a median and an interquartile range instead, or a transformation; or, "
-        "where the mean (SD) is wanted all the same, give the reason on the mean with "
-        f'skewed_ok="..." in em.value("{mean.key}", ...)',
+        hint=say("report a median and an interquartile range instead, or a transformation; or, "
+                 "where the mean (SD) is wanted all the same, give the reason on the mean with "
+                 'skewed_ok="..." in em.value("{mean}", ...)', mean=mean.key),
     )

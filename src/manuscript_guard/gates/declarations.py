@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from manuscript_guard.said import say
+
 if TYPE_CHECKING:
     from manuscript_guard.contracts.project import Project
 
@@ -154,7 +156,9 @@ def _blocks(text: str) -> list[_Block]:
             if _DECLARING.search(body):
                 mark = getattr(exc, "problem_mark", None)
                 at = first + (mark.line if mark is not None else 0)
-                error = Unreadable(at, f"the block is not YAML: {_problem(exc)}")
+                error = Unreadable(
+                    at, say("the block is not YAML: {problem}", problem=_problem(exc))
+                )
                 found.append(_Block(fence.start, fence.end, first, None, error))
             continue
         if isinstance(root, yaml.MappingNode) and any(
@@ -209,7 +213,7 @@ def read_declarations(text: str, *, null_asked: bool = True) -> Declarations:
     blocks = _blocks(text)
     for number, block in enumerate(blocks):
         if block.root is None:
-            unreadable.append(block.error or Unreadable(block.first, "the block is not YAML"))
+            unreadable.append(block.error or Unreadable(block.first, say("the block is not YAML")))
             continue
         first = block.first
         sections = [(name, value) for name, value in block.root.value
@@ -218,14 +222,16 @@ def read_declarations(text: str, *, null_asked: bool = True) -> Declarations:
             at = first + name.start_mark.line
             if name.value in seen:
                 before, where = seen[name.value]
-                said = (f"{name.value} is given twice in the block, at line {before} too; the "
-                        "first is read and this one is not" if where == number
-                        else f"{name.value} is declared in another block too, at line {before}; "
-                        "one block holds each")  # fmt: skip
+                said = say("{section} is given twice in the block, at line {line} too; the "
+                           "first is read and this one is not" if where == number else
+                           "{section} is declared in another block too, at line {line}; one "
+                           "block holds each", section=name.value, line=before)  # fmt: skip
                 unreadable.append(Unreadable(at, said))
                 continue
             if not isinstance(value, yaml.SequenceNode):
-                unreadable.append(Unreadable(at, f"{name.value} is not a list of entries"))
+                unreadable.append(
+                    Unreadable(at, say("{section} is not a list of entries", section=name.value))
+                )
                 continue
             # Only a section that is read is the first: one refused leaves the next to be read.
             seen[name.value] = (at, number)
@@ -269,29 +275,39 @@ def _fields(
 ) -> dict[str, object] | Unreadable:
     """The entry's fields as values, or what is wrong with it. `line` is the entry's."""
     if not isinstance(node, yaml.MappingNode):
-        return Unreadable(line, f"each entry is a mapping of {', '.join(needs)}")
+        return Unreadable(line, say("each entry is a mapping of {fields}", fields=needs))
     fields: dict[str, object] = {}
     for name, value in node.value:
         said = name.value if isinstance(name, yaml.ScalarNode) else None
         at = line + name.start_mark.line - node.start_mark.line
         if said not in known:
-            return Unreadable(at, f"{said!r} is not a field of the {what}: one of "
-                                  f"{', '.join(sorted(known))}")  # fmt: skip
+            return Unreadable(at, say("{field} is not a field of the {what}: one of {fields}",
+                                      field=repr(said), what=what,
+                                      fields=sorted(known)))  # fmt: skip
         if said in fields:
-            return Unreadable(at, f"{said} is given twice; YAML reads the second and drops the "
-                                  "first")  # fmt: skip
+            return Unreadable(at, say("{field} is given twice; YAML reads the second and "
+                                      "drops the first", field=said))  # fmt: skip
         try:
             fields[said] = _value(value)
         except _UNBUILT as exc:
             # A tag the safe loader has none for, a value its tag refuses, a date that is no
             # day: said, where raised it stopped G12 whole (rounds 1 and 2 of #599).
-            shown = str(exc).splitlines()[0] if isinstance(exc, yaml.YAMLError) else (
-                f"{value.tag} does not take {getattr(value, 'value', '')!r}")  # fmt: skip
-            return Unreadable(at, f"{said} is not a value YAML can read: {shown}")
+            shown = str(exc).splitlines()[0] if isinstance(exc, yaml.YAMLError) else say(
+                "{tag} does not take {value}", tag=value.tag,
+                value=repr(getattr(value, "value", "")))  # fmt: skip
+            return Unreadable(at, say("{field} is not a value YAML can read: {why}",
+                                      field=said, why=shown))  # fmt: skip
     missing = [need for need in needs if need not in fields]
     if missing:
-        return Unreadable(line, f"the {what} gives no {' and no '.join(missing)}")
+        return Unreadable(line, say("the {what} gives no {missing}", what=what,
+                                    missing=_and_no(missing)))  # fmt: skip
     return fields
+
+
+def _and_no(missing: list[str]) -> str:
+    """The fields an entry does not give, as said after "gives no"."""
+    first, *rest = missing
+    return say("{first} and no {rest}", first=first, rest=_and_no(rest)) if rest else first
 
 
 def _value(node: yaml.Node) -> object:
@@ -314,37 +330,45 @@ def _number(value: object) -> bool:
 
 
 def _control(node: yaml.Node, line: int, null_asked: bool = True) -> Control | Unreadable:
-    fields = _fields(node, line, _CONTROL_KEYS, _CONTROL_NEEDS, "control")
+    fields = _fields(node, line, _CONTROL_KEYS, _CONTROL_NEEDS, say("control"))
     if isinstance(fields, Unreadable):
         return fields
     key, kind, of, rule = fields["key"], fields["kind"], fields["of"], fields["rule"]
     expected, distance = fields["expected"], fields.get("distance")
     if not isinstance(key, str) or not _KEY.fullmatch(key):
-        return Unreadable(line, f"the control's key {key!r} is not one the emitter takes: "
-                                "lower case, digits and underscores, joined by dots")  # fmt: skip
+        return Unreadable(line, say("the control's key {key} is not one the emitter takes: "
+                                    "lower case, digits and underscores, joined by dots",
+                                    key=repr(key)))  # fmt: skip
     if kind not in KINDS:
-        return Unreadable(line, f"{key}: its kind {kind!r} is none of {', '.join(KINDS)}")
+        return Unreadable(line, say("{key}: its kind {kind} is none of {kinds}", key=key,
+                                    kind=repr(kind), kinds=KINDS))  # fmt: skip
     written = _OF.fullmatch(of) if isinstance(of, str) else None
     if written is None:
-        return Unreadable(line, f"{key}: of {of!r} names no result: a key, `ror.point`, or a "
-                                "group, `ror.*`")  # fmt: skip
+        return Unreadable(line, say("{key}: of {of} names no result: a key, `ror.point`, or "
+                                    "a group, `ror.*`", key=key, of=repr(of)))  # fmt: skip
     if _own(key, written.group(1), bool(written.group(2))):
-        return Unreadable(line, f"{key}: its values fall under the result it stands beside, "
-                                f"{of}, so it would stand beside itself")  # fmt: skip
+        return Unreadable(line, say("{key}: its values fall under the result it stands "
+                                    "beside, {of}, so it would stand beside itself", key=key,
+                                    of=of))  # fmt: skip
     if not _number(expected):
-        return Unreadable(line, f"{key}: the expected value {expected!r} is not a number "
-                                "(YAML reads 1e-3 as words; write 0.001)")  # fmt: skip
+        return Unreadable(line, say("{key}: the expected value {expected} is not a number "
+                                    "(YAML reads 1e-3 as words; write 0.001)", key=key,
+                                    expected=repr(expected)))  # fmt: skip
     if rule not in RULES:
-        return Unreadable(line, f"{key}: its rule {rule!r} is none of {', '.join(RULES)}")
+        return Unreadable(line, say("{key}: its rule {rule} is none of {rules}", key=key,
+                                    rule=repr(rule), rules=RULES))  # fmt: skip
     if rule == WITHIN:
         if distance is None or not _number(distance) or distance <= 0:
-            return Unreadable(line, f"{key}: a control passed within a distance gives that "
-                                    "distance, a number above nought")  # fmt: skip
+            return Unreadable(line, say("{key}: a control passed within a distance gives "
+                                        "that distance, a number above nought",
+                                        key=key))  # fmt: skip
     elif distance is not None:
-        return Unreadable(line, f"{key}: a distance is given only with the rule {WITHIN}")
+        return Unreadable(line, say("{key}: a distance is given only with the rule {rule}",
+                                    key=key, rule=WITHIN))  # fmt: skip
     if rule == HOLDS_NULL and expected not in NULLS:
-        return Unreadable(line, f"{key}: a control that holds the null expects the null, 0 "
-                                f"or 1, not {expected!r}")  # fmt: skip
+        return Unreadable(line, say("{key}: a control that holds the null expects the null, "
+                                    "0 or 1, not {expected}", key=key,
+                                    expected=repr(expected)))  # fmt: skip
     null = fields.get("null")
     if (null_asked or null is not None) and (problem := _null_refused(key, rule, null)):
         return Unreadable(line, problem)
@@ -359,13 +383,14 @@ def _null_refused(key: str, rule: str, null: object) -> str | None:
     holds the null has its expected value for its null, and gives none (Basile, 2026-11-09,
     round 1 of PR 3)."""
     if rule == HOLDS_NULL:
-        return None if null is None else (f"{key}: a control that holds the null has its "
-                                          "expected value for its null, and gives no `null`")
+        return None if null is None else say(
+            "{key}: a control that holds the null has its expected value for its null, and "
+            "gives no `null`", key=key)  # fmt: skip
     if _number(null) and null in NULLS:
         return None
-    return (f"{key}: a control held to its expected value names the null its interval is to "
-            "leave out where it expects an effect: `null: 1` for a ratio, `null: 0` for a "
-            "difference")
+    return say("{key}: a control held to its expected value names the null its interval is to "
+               "leave out where it expects an effect: `null: 1` for a ratio, `null: 0` for a "
+               "difference", key=key)  # fmt: skip
 
 
 #: What a control publishes under its key, as `Emitter.interval` names an estimate's parts.
@@ -388,21 +413,24 @@ def _path(value: object) -> bool:
 
 
 def _held_out(node: yaml.Node, line: int) -> HeldOut | Unreadable:
-    fields = _fields(node, line, _HELD_OUT_KEYS, _HELD_OUT_NEEDS, "held-out input")
+    fields = _fields(node, line, _HELD_OUT_KEYS, _HELD_OUT_NEEDS, say("held-out input"))
     if isinstance(fields, Unreadable):
         return fields
     given, script = fields["input"], fields["validated_by"]
     if not _path(given):
-        return Unreadable(line, f"the held-out input {given!r} is not a path")
+        return Unreadable(line, say("the held-out input {input} is not a path",
+                                    input=repr(given)))  # fmt: skip
     if not _path(script):
-        return Unreadable(line, f"{given}: validated_by {script!r} is not a script's path")
+        return Unreadable(line, say("{input}: validated_by {script} is not a script's path",
+                                    input=given, script=repr(script)))  # fmt: skip
     paths: dict[str, tuple[str, ...]] = {}
     for name in ("model", "read_by"):
         written = fields.get(name, [])
         listed = [written] if isinstance(written, str) else written
         if not isinstance(listed, list) or not all(_path(m) for m in listed):
-            return Unreadable(line, f"{given}: {name} {written!r} is not a path or a list of "
-                                    "paths")  # fmt: skip
+            return Unreadable(line, say("{input}: {field} {written} is not a path or a list "
+                                        "of paths", input=given, field=name,
+                                        written=repr(written)))  # fmt: skip
         paths[name] = tuple(_posix(m) for m in listed)
     return HeldOut(_posix(given), _posix(script), paths["model"], paths["read_by"], line)
 
@@ -423,11 +451,13 @@ def _once(
     twice: list[Unreadable] = []
     keys = [c.key for c in controls]
     inputs = [h.input for h in held_out]
-    for name, entries, of in (("control", controls, keys), ("held-out input", held_out, inputs)):
+    for entries, of in ((controls, keys), (held_out, inputs)):
         for index, entry in enumerate(entries):
             said = of[index]
             if of.index(said) != index:
-                twice.append(Unreadable(entry.line, f"the {name} {said} is declared twice"))
+                twice.append(Unreadable(entry.line, say(
+                    "the control {named} is declared twice" if of is keys else
+                    "the held-out input {named} is declared twice", named=said)))  # fmt: skip
     controls = [c for c in controls if keys.count(c.key) == 1]
     held_out = [h for h in held_out if inputs.count(h.input) == 1]
     return controls, held_out, twice

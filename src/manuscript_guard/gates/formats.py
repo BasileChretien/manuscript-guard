@@ -17,6 +17,7 @@ from __future__ import annotations
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.numbers import source_files
+from manuscript_guard.said import say
 from manuscript_guard.text.reader import ENTRY, LATEX, MARKDOWN, latex_entry, manuscript_format
 
 GATE = "G0"
@@ -32,9 +33,14 @@ def check_format(project: Project) -> Report:
                 Finding(
                     gate=GATE,
                     code="two-formats",
-                    message=f"{_shown(project, folder)} holds both {ENTRY[MARKDOWN]} and "
-                    f"{ENTRY[LATEX]}: a manuscript is written in one format, and which one this "
-                    "is would be a guess",
+                    message=say(
+                        "{shown} holds both {markdown} and "
+                        "{latex}: a manuscript is written in one format, and which one this "
+                        "is would be a guess",
+                        shown=_shown(project, folder),
+                        markdown=ENTRY[MARKDOWN],
+                        latex=ENTRY[LATEX],
+                    ),
                     path=folder / ENTRY[LATEX],
                     hint="keep the entry file you write in, and move the other into a folder "
                     "whose name starts with '_'",
@@ -48,8 +54,11 @@ def check_format(project: Project) -> Report:
             Finding(
                 gate=GATE,
                 code="other-format-file",
-                message=f"{_shown(project, path)} is Markdown in a LaTeX manuscript: no gate "
-                "reads it and no build prints it",
+                message=say(
+                    "{shown} is Markdown in a LaTeX manuscript: no gate "
+                    "reads it and no build prints it",
+                    shown=_shown(project, path),
+                ),
                 path=path,
                 hint="write it in LaTeX and \\input it from main.tex, or move it into a "
                 "folder whose name starts with '_'",
@@ -65,9 +74,15 @@ def not_read_in_latex(gate: str, part: str | None = None) -> Finding:
     return Finding(
         gate=gate,
         code="not-read-in-latex",
-        message=f"{gate} does not read LaTeX yet, so it read nothing of this manuscript"
+        message=say(
+            "{gate} does not read LaTeX yet, so it read nothing of this manuscript", gate=gate
+        )
         if part is None
-        else f"{gate} does not read {part} in LaTeX yet, so it did not check them here",
+        else say(
+            "{gate} does not read {part} in LaTeX yet, so it did not check them here",
+            gate=gate,
+            part=part,
+        ),
         hint="a LaTeX manuscript cannot pass submission until every gate reads it",
     )
 

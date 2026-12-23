@@ -12070,7 +12070,9 @@ Open, recorded as each change landed:
   its own updater. Pinned by
   `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`
   and `tests/test_doctor_versions.py::test_an_id_winget_cut_is_not_read_as_having_nothing_newer`.
-- **Some of what doctor finds is not asked about a newer version.** pypdf; the R emitter
+- **Some of what doctor finds is not asked about a newer version.** pypdf, which is held to
+  7.2.0 alone, the version that mends a known flaw, so that a flaw found in it later is not said,
+  and one a distribution mended under an older number is called old (2026-12-23); the R emitter
   manuscriptguard, whose age the session-start hook and `r-package-older` already say; the
   Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
   `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`

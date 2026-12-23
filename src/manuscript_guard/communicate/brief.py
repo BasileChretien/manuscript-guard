@@ -48,6 +48,7 @@ from manuscript_guard.communicate import GATE, brief_path
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES, parse
 from manuscript_guard.text.section_names import (
     names_abstract,
@@ -238,14 +239,15 @@ def load(project) -> tuple[Brief | None, Report]:
     for statement in statements:
         if statement.id in seen:
             report = report.with_findings(
-                _invalid(path, f"two statements are named {statement.id!r}: an anchor names one")
-            )
+                _invalid(path, say("two statements are named {name}: an anchor names one",
+                                   name=repr(statement.id)))
+            )  # fmt: skip
         seen.add(statement.id)
     return Brief(path, tuple(statements)), report
 
 
 def _invalid(path: Path, why: str) -> Finding:
-    return Finding(GATE, "brief-invalid", f"{path.name}: {why}", path=path,
+    return Finding(GATE, "brief-invalid", say("{file}: {why}", file=path.name, why=why), path=path,
                    hint="put it right by hand, or write it again with `communicate brief "
                    "--force`")  # fmt: skip
 
@@ -595,16 +597,16 @@ def quote_findings(project, brief: Brief) -> list[Finding]:
     for statement in brief.statements:
         held = sources.get(Path(statement.file).as_posix())
         if held is None:
-            why = (f"names {statement.file}, which is no file of the manuscript and not the "
-                   "analysis plan")  # fmt: skip
+            said = say("statement {name} names {file}, which is no file of the manuscript and "
+                       "not the analysis plan", name=statement.id, file=statement.file)  # fmt: skip
         elif not _whole(fold(statement.quote), held):
-            why = (f"quotes what {statement.file} does not hold as a whole sentence, or "
-                   "sentences")  # fmt: skip
+            said = say("statement {name} quotes what {file} does not hold as a whole sentence, "
+                       "or sentences", name=statement.id, file=statement.file)  # fmt: skip
         else:
             continue
         found.append(
-            Finding(GATE, "brief-quote-not-in-source", f"statement {statement.id} {why}",
-                    path=brief.path, context=fold(statement.quote)[:160],
+            Finding(GATE, "brief-quote-not-in-source", said, path=brief.path,
+                    context=fold(statement.quote)[:160],
                     hint="copy the sentence from the file as it stands now, or write the "
                     "brief again (`communicate brief --force`) after the manuscript changed")
         )  # fmt: skip

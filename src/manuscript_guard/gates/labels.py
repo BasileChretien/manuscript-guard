@@ -26,6 +26,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import blank_comments
 
 GATE = "G2"
@@ -46,7 +47,7 @@ _SPREADS = {
         r"(?<![\w.])(?:SEs?|SEMs?|s\.e\.(?:m\.)?)(?![\w])|(?i:\bstandard errors?\b)"
     ),
 }
-_NAMES = {"sd": "a standard deviation", "se": "a standard error"}
+_NAMES = {"sd": say("a standard deviation"), "se": say("a standard error")}
 #: How far after a spread's binding its label is looked for: "12.3 (SD)", "12.3 SD".
 _AFTER = 12
 _STOPS = ".!?"
@@ -163,7 +164,10 @@ def _undeclared(estimate: str, path: Path, line: int) -> Finding:
         gate=GATE,
         code="interval-level-undeclared",
         severity=WARN,
-        message=f"the interval of {estimate} is quoted, and its level was not emitted",
+        message=say(
+            "the interval of {estimate} is quoted, and its level was not emitted",
+            estimate=estimate,
+        ),
         path=path,
         line=line,
         hint='say it where the analysis emits it: Emitter(..., ci_level="95%") for every '
@@ -176,8 +180,15 @@ def _level_differs(value: Value, estimate: str, stated: str, path: Path, line: i
         gate=GATE,
         code="interval-level-differs",
         severity=WARN,
-        message=f"{value.namespace}.{value.key} bounds the {value.level} interval of "
-        f"{estimate}, and the text calls it a {stated}% interval",
+        message=say(
+            "{namespace}.{key} bounds the {level} interval of "
+            "{estimate}, and the text calls it a {stated}% interval",
+            namespace=value.namespace,
+            key=value.key,
+            level=value.level,
+            estimate=estimate,
+            stated=stated,
+        ),
         path=path,
         line=line,
         hint="write the level the analysis emitted, or bind the bounds of the interval the "
@@ -190,8 +201,13 @@ def _spread_differs(value: Value, said: str, path: Path, line: int) -> Finding:
         gate=GATE,
         code="spread-label-differs",
         severity=WARN,
-        message=f"{value.namespace}.{value.key} is {_NAMES[value.spread]}, and the text "
-        f"labels it {_NAMES[said]}",
+        message=say(
+            "{namespace}.{key} is {spread}, and the text labels it {labelled}",
+            namespace=value.namespace,
+            key=value.key,
+            spread=_NAMES[value.spread],
+            labelled=_NAMES[said],
+        ),
         path=path,
         line=line,
         hint="write the label of what the analysis emitted, or bind the value the text means",

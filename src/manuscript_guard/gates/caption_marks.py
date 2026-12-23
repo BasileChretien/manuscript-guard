@@ -36,6 +36,7 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G3"
 CODE = "caption-line-unnamed"
@@ -180,8 +181,12 @@ def check_caption_marks(project: Project, results: Results | None) -> Report:
             caption.line + caption.typed.count("\n", 0, found.start()))
         report = report.with_findings(Finding(
             gate=GATE, code=CODE, severity=WARN, path=caption.path, line=line,
-            message=f"{caption.named} points at {pointed!r} and never says which "
-            f"{found['mark'].lower().rstrip('s')} it is, or what it marks",
+            message=say(
+                "{named} points at {pointed} and never says which {mark} it is, or what it marks",
+                named=caption.named,
+                pointed=repr(pointed),
+                mark=found["mark"].lower().rstrip("s"),
+            ),
             context=" ".join(caption.typed.split())[:160],
             hint="name the mark by how it is drawn and what it stands for, as a reader of the "
             "figure alone needs it: \"below the dashed line of equal shares\", \"right of the "

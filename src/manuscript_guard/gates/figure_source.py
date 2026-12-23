@@ -28,6 +28,7 @@ from pathlib import Path
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import (
     PYTHON,
@@ -242,8 +243,12 @@ def judge_code_numbers(
                     gate=gate,
                     code="code-block-unread",
                     severity=WARN,
-                    message=f"{what} contains numbers but its language "
-                    f"({language or 'unspecified'}) has no lexer, so they were not judged",
+                    message=say(
+                        "{what} contains numbers but its language "
+                        "({language}) has no lexer, so they were not judged",
+                        what=what,
+                        language=language or say("unspecified"),
+                    ),
                     path=path,
                     line=line_offset + 1,
                     hint="tag the fence with a language the toolkit reads (python, r), or "
@@ -262,7 +267,9 @@ def judge_code_numbers(
             Finding(
                 gate=gate,
                 code="code-block-text-number",
-                message=f"{number.text!r} is written into text that this code prints",
+                message=say(
+                    "{text} is written into text that this code prints", text=repr(number.text)
+                ),
                 path=path,
                 line=line_offset + number.line,
                 context=number.line_text.strip()[:160],
@@ -286,8 +293,12 @@ def check_figure_source(script: Path, classifier: Classifier) -> Report:
                     gate=GATE,
                     code="figure-source-unread",
                     severity=WARN,
-                    message=f"{script.name} is a figure script, but its source cannot be read "
-                    f"for hardcoded numbers: no lexer for {script.suffix}",
+                    message=say(
+                        "{name} is a figure script, but its source cannot be read "
+                        "for hardcoded numbers: no lexer for {suffix}",
+                        name=script.name,
+                        suffix=script.suffix,
+                    ),
                     path=script,
                     hint="the figure's rendered text is still checked; the script itself is "
                     "not, so read it yourself before trusting it",
@@ -349,7 +360,9 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
                 Finding(
                     gate=GATE,
                     code="figure-source-text-number",
-                    message=f"{number.text!r} is written into text that the figure draws",
+                    message=say(
+                        "{text} is written into text that the figure draws", text=repr(number.text)
+                    ),
                     path=script,
                     line=number.line,
                     context=number.line_text.strip()[:160],
@@ -375,7 +388,11 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
                 Finding(
                     gate=GATE,
                     code="figure-source-hardcoded-data",
-                    message=f"{number.text!r} is data typed into {constructor}(…)",
+                    message=say(
+                        "{text} is data typed into {constructor}(…)",
+                        text=repr(number.text),
+                        constructor=constructor,
+                    ),
                     path=script,
                     line=number.line,
                     context=number.line_text.strip()[:160],
@@ -393,12 +410,18 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
             Finding(
                 gate=GATE,
                 code="figure-source-unclassified-number",
-                message=f"{number.text!r} is not obviously layout, and is bound to nothing",
+                message=say(
+                    "{text} is not obviously layout, and is bound to nothing",
+                    text=repr(number.text),
+                ),
                 path=script,
                 line=number.line,
                 context=f"in {number.context}: {number.line_text.strip()[:120]}",
-                hint=f"read it from the results file, or declare it in "
-                f"{script.stem}.guard.yaml under allow_source with a reason",
+                hint=say(
+                    "read it from the results file, or declare it in "
+                    "{stem}.guard.yaml under allow_source with a reason",
+                    stem=script.stem,
+                ),
             )
         )
     return report

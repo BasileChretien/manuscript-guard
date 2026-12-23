@@ -43,6 +43,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G3"
 #: The extensions pdfTeX's graphicx tries, in its order, for a picture named without one, as
@@ -347,14 +348,18 @@ def check_placed(project: Project) -> Report:
 
 
 def _outside(outside: list[Placed]) -> Finding:
-    names = ", ".join(found.name for found in outside)
+    names = [found.name for found in outside]
     return Finding(
         gate=GATE,
         code="figure-outside-project",
         severity=INFO,
-        message=f"{len(outside)} placed figure(s) are written or linked outside the project: "
-        f"{names}. Each is reviewed, described and read where it is, and its review and guard "
-        "file are kept there, out of the project's history",
+        message=say(
+            "{count} placed figure(s) are written or linked outside the project: "
+            "{names}. Each is reviewed, described and read where it is, and its review and guard "
+            "file are kept there, out of the project's history",
+            count=len(outside),
+            names=names,
+        ),
         path=outside[0].path,
         hint="copy the file into the project, beside the manuscript, so that the paper's "
         "repository holds what it prints and the records of it",
@@ -362,13 +367,17 @@ def _outside(outside: list[Placed]) -> Finding:
 
 
 def _untraced(untraced: list[Placed]) -> Finding:
-    names = ", ".join(placed.name for placed in untraced)
+    names = [placed.name for placed in untraced]
     return Finding(
         gate=GATE,
         code="figure-untraced",
         severity=INFO,
-        message=f"the numbers drawn in {len(untraced)} placed figure(s) are not traced to the "
-        f"results, since no analysis emits them: {names}",
+        message=say(
+            "the numbers drawn in {count} placed figure(s) are not traced to the "
+            "results, since no analysis emits them: {names}",
+            count=len(untraced),
+            names=names,
+        ),
         path=untraced[0].path,
         hint="render a figure from a script that reads the results, into figures/, and place "
         "it by binding, \\mg{figure.key} or {{figure.key}}: G3 then reads what it draws. Its "

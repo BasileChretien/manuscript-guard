@@ -43,6 +43,7 @@ from manuscript_guard.gates.declarations import (
     frozen_plan,
     read_declarations,
 )
+from manuscript_guard.said import say
 
 GATE = "G12"
 
@@ -69,6 +70,42 @@ def passes(control: Control, point: float, low: float, high: float) -> bool:
     """Whether the control passes: its rule holds, and, where it expects an effect, its
     interval leaves its null out (`holds_its_null`)."""
     return rule_holds(control, point, low, high) and not holds_its_null(control, low, high)
+
+
+def _failed(key: str, control: Control, point: float, low: float, high: float) -> str:
+    """How a control fails, with each reason that applies (round 1 of PR 2c): its rule, and
+    the null its interval holds."""
+    expected = format(control.expected, "g")
+    null = None
+    if holds_its_null(control, low, high):
+        null = say(
+            "its interval, {low} to {high}, holds its null, {null}, so it cannot tell "
+            "the effect it expects, {expected}, from none",
+            low=format(low, "g"),
+            high=format(high, "g"),
+            null=format(control.null, "g"),
+            expected=expected,
+        )  # fmt: skip
+    if rule_holds(control, point, low, high):
+        return say("the control {key} fails: {why}", key=key, why=null)
+    if control.rule == WITHIN:
+        broken = say(
+            "{point}, within {distance} of {expected} does not hold",
+            point=format(point, "g"),
+            distance=format(control.distance, "g"),
+            expected=expected,
+        )  # fmt: skip
+    else:
+        broken = say(
+            "{low} to {high} around {expected} does not hold",
+            low=format(low, "g"),
+            high=format(high, "g"),
+            expected=expected,
+        )  # fmt: skip
+    why = broken if null is None else say("{broken}; and {null}", broken=broken, null=null)
+    return say(
+        "the control {key} fails its rule, {rule}: {why}", key=key, rule=control.rule, why=why
+    )  # fmt: skip
 
 
 def _changed(then: Control, now: Control) -> bool:
@@ -187,22 +224,37 @@ def check_controls(project: Project, results: Results | None, stage: str | None)
         if then is not None and key not in then and key not in refused_then and not named(key):
             findings.append(said(
                 "control-declared-late",
-                f"the control {key} is not in the plan as it stood when the first results "
-                "were written: it was chosen after them"
-                + ("; that run read synthetic data only, so no real result dates it"
-                   if synthetic else ""),
-                f"say under Deviations from the plan when and why {key} was added, naming "
-                f"{as_named(key)}; "
-                "a control chosen once the results are known shows much less",
+                say(
+                    "the control {key} is not in the plan as it stood when the first results "
+                    "were written: it was chosen after them; that run read synthetic data "
+                    "only, so no real result dates it"
+                    if synthetic
+                    else "the control {key} is not in the plan as it stood when the first results "
+                    "were written: it was chosen after them",
+                    key=key,
+                ),
+                say(
+                    "say under Deviations from the plan when and why {key} was added, naming "
+                    "{as_named}; a control chosen once the results are known shows much less",
+                    key=key,
+                    as_named=as_named(key),
+                ),
                 line=control.line, level=INFO if synthetic else None))  # fmt: skip
         elif then is not None and key in then and _changed(then[key], control) \
                 and not named(key):  # fmt: skip
             findings.append(said(
                 "control-changed",
-                f"the control {key} is declared otherwise than in the plan as it stood when "
-                "the first results were written",
-                f"say under Deviations from the plan what changed in {key} and why, naming "
-                f"{as_named(key)}",
+                say(
+                    "the control {key} is declared otherwise than in the plan as it stood when "
+                    "the first results were written",
+                    key=key,
+                ),
+                say(
+                    "say under Deviations from the plan what changed in {key} and why, naming "
+                    "{as_named}",
+                    key=key,
+                    as_named=as_named(key),
+                ),
                 line=control.line))  # fmt: skip
         fragment = emitted.get(key)
         values = _values(results, key)
@@ -210,22 +262,37 @@ def check_controls(project: Project, results: Results | None, stage: str | None)
             if not named(key):
                 findings.append(said(
                     "control-missing",
-                    f"the plan declares the control {key}, and the analysis "
-                    + ("emits no interval for it" if fragment else "does not emit it"),
-                    f"emit it with em.control(\"{key}\", estimate, lower, upper) in the script "
-                    "of the result it stands beside, or say under Deviations why not, naming "
-                    f"{as_named(key)}", line=control.line))  # fmt: skip
+                    say(
+                        "the plan declares the control {key}, and the analysis emits no "
+                        "interval for it"
+                        if fragment
+                        else "the plan declares the control {key}, and the analysis does not emit "
+                        "it",
+                        key=key,
+                    ),
+                    say(
+                        'emit it with em.control("{key}", estimate, lower, upper) in the script '
+                        "of the result it stands beside, or say under Deviations why not, naming "
+                        "{as_named}",
+                        key=key,
+                        as_named=as_named(key),
+                    ), line=control.line))  # fmt: skip
             continue
         beside = _beside(results, control, fragment)
         if not beside:
             where = next(f.generated_by for f in results.fragments if f.path == fragment)
             findings.append(said(
                 "control-other-script",
-                f"the control {key} is emitted by {where}, "
-                + ("and no script emits the result it stands beside, " + control.of
-                   + (".*" if control.group else "") if beside is None
-                   else "which emits none of the result it stands beside, " + control.of
-                   + (".*" if control.group else "")),
+                say(
+                    "the control {key} is emitted by {script}, and no script emits the result "
+                    "it stands beside, {result}"
+                    if beside is None
+                    else "the control {key} is emitted by {script}, which emits none of the result "
+                    "it stands beside, {result}",
+                    key=key,
+                    script=where,
+                    result=f"{control.of}.*" if control.group else control.of,
+                ),
                 "emit the control in the script of that result, so that it goes through the "
                 "same code", line=control.line))  # fmt: skip
         point, low, high = values
@@ -233,47 +300,56 @@ def check_controls(project: Project, results: Results | None, stage: str | None)
             passed += 1
         else:
             excused = reported(key) and named(key)
-            shown = (f"{point:g}, within {control.distance:g} of {control.expected:g}"
-                     if control.rule == WITHIN
-                     else f"{low:g} to {high:g} around {control.expected:g}")  # fmt: skip
-            # Each reason that applies (round 1 of PR 2c): the rule, and the null held.
-            why = "; and ".join(
-                ([] if rule_holds(control, point, low, high) else [f"{shown} does not hold"])
-                + ([f"its interval, {low:g} to {high:g}, holds its null, {control.null:g}, so "
-                    f"it cannot tell the effect it expects, {control.expected:g}, from none"]
-                   if holds_its_null(control, low, high) else []))  # fmt: skip
+            fails = _failed(key, control, point, low, high)
             findings.append(said(
                 "control-failed",
-                f"the control {key} fails"
-                + ("" if rule_holds(control, point, low, high) else f" its rule, {control.rule}")
-                + f": {why}"
-                + ("; the paper reports it and the Deviations name it" if excused else ""),
-                f"report {key} in the paper and say under Deviations from the plan why it "
-                f"failed, naming {as_named(key)}: a control that failed tells the reader "
-                "something about the analysis", line=control.line,
+                say("{fails}; the paper reports it and the Deviations name it", fails=fails)
+                if excused else fails,
+                say(
+                    "report {key} in the paper and say under Deviations from the plan why it "
+                    "failed, naming {as_named}: a control that failed tells the reader "
+                    "something about the analysis",
+                    key=key,
+                    as_named=as_named(key),
+                ), line=control.line,
                 level=WARN if excused else None))  # fmt: skip
         if drafted and not reported(key):
             findings.append(said(
                 "control-unreported",
-                f"the control {key} is not reported: no value of it is bound in the main "
-                "text or the supplement",
-                f"bind it where the controls are reported, {{{{results.{key}.point}}}} and "
-                "its interval, in the Methods, the Results or the supplement",
+                say(
+                    "the control {key} is not reported: no value of it is bound in the main "
+                    "text or the supplement",
+                    key=key,
+                ),
+                say(
+                    "bind it where the controls are reported, {{{{results.{key}.point}}}} and "
+                    "its interval, in the Methods, the Results or the supplement",
+                    key=key,
+                ),
                 line=control.line))  # fmt: skip
     for key in (then or {}):
         if key not in now and key not in refused and not named(key):
             findings.append(said(
                 "control-changed",
-                f"the control {key} was in the plan when the first results were written, and "
-                "is gone from it",
-                f"say under Deviations from the plan why {key} was dropped, naming "
-                f"{as_named(key)}"))
+                say(
+                    "the control {key} was in the plan when the first results were written, and "
+                    "is gone from it",
+                    key=key,
+                ),
+                say(
+                    "say under Deviations from the plan why {key} was dropped, naming {as_named}",
+                    key=key,
+                    as_named=as_named(key),
+                )))
     for key, fragment in emitted.items():
         if key not in now and key not in refused:
             findings.append(said(
                 "control-undeclared",
-                f"the analysis emits the control {key}, and the plan declares no control by "
-                "that key, so nothing says what passes it",
+                say(
+                    "the analysis emits the control {key}, and the plan declares no control by "
+                    "that key, so nothing says what passes it",
+                    key=key,
+                ),
                 "declare it in the plan's controls: block, with its kind, of, expected and "
                 "rule, and its null with holds-expected or within, and say under Deviations "
                 "when it was added", at=fragment))  # fmt: skip

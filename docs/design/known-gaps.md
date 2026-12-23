@@ -11149,18 +11149,28 @@ Open, recorded as each change landed:
 - **A signature is told from a model's by the words beside the name, not by who wrote it**
   (`signatures.py`; "Only a person can sign an attestation"). A person's name typed by an
   agent passes, and the write guard's question is what stands before it. Accepted.
-  - A product the list of words has none for reads as a surname, "Claude Aurora", where it is
-    signed without its version. A person's name written against a model's with nothing
-    between them, or with a comma after one word, reads as one name: "Ada Example Claude",
-    "Basile, Claude", "Claude, Nagoya". Basile chose the words beside the name over the list
-    of authors, which a librarian or a reviewer is not on (2026-12-24). Pinned by
+  - A model's signature passes, refused before 2026-12-24, beside a word the lists do not have:
+    a product signed without its version, "Claude Aurora"; a part an agent plays, "Claude
+    Referee", "Claude Proofreader", "Claude Explore", "Claude Instance"; a version in words,
+    "Claude Four"; a joining word or a role in another language, "田中 と Claude", "李明 和
+    Claude", "Claude 助手", "Claude von Ada Example"; an acronym that is initials too, "Claude SI",
+    AI in Polish. Basile chose the words beside the name over the list of authors, which a
+    librarian or a reviewer is not on (2026-12-24). Pinned by
+    `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
+  - Two names read as one where nothing the rule reads sets them apart, and a model's passes
+    there too, refused before 2026-12-24: written one against the other, "Ada Example Claude";
+    with a comma after one word, "Basile, Claude", "Claude, Nagoya", "Claude, Max"; with a full
+    stop, "Ada Example. Claude", or a dash with a space on one side, "Ada Example -Claude". A
+    possessive without its s, "James' Claude", is a name. Pinned by
     `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
   - A person is still refused where their name is written as a model's is: a surname that is a
     product's word, "Claude Small"; a name without its capitals; initials without their
     points, "Caplan AI", which "Perplexity AI" is written as; a family name of two words
-    before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; an
-    e-mail address with the name in it; and a chair of artificial intelligence. Written in
-    full with its capitals, or with initials and their points, "C. Small", it passes. Pinned
+    before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; a
+    name over two lines or two cells; and a chair of artificial intelligence. Four of these
+    are new for a person called Fable, whom nothing refused before 2026-12-24: "Fable Small",
+    "García Márquez, Fable", "Fable IA", and Jane and Fable in two cells. Written in full with
+    its capitals, or with initials and their points, "C. Small", it passes. Pinned
     by `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
   - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by

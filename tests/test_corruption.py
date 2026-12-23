@@ -26903,9 +26903,10 @@ def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project:
         ("Claude Opus", True), ("Claude (Anthropic)", True), ("claude-opus-5-6", True),
         ("Ada Example with Claude", True), ("Ada Example, Claude Code", True),
         ("Mistral Large", True), ("Review Bot", True), ("A.I.", True), ("Fable 5.2", True),
-        ("Jane Fable", False), ("Claude Bernard", False), ("Dupont, Jean-Claude", False),
-        ("Ben Bot", False), ("A.I. Caplan", False), ("Jane Smith, LLM", False),
-        ("Anna Keller, research assistant", False),
+        ("Claude IA", True), ("Ada Example\tClaude", True),
+        ("Max Fable", False), ("Jane Fable", False), ("Claude Bernard", False),
+        ("Dupont, Jean-Claude", False), ("Ben Bot", False), ("A.I. Caplan", False),
+        ("Jane Smith, LLM", False), ("Anna Keller, research assistant", False),
     ],
 )  # fmt: skip
 def test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name(

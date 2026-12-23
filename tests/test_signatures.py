@@ -22,7 +22,8 @@ BORNE = [
     "Claude Le", "Claude M. Bernard", "Claude B.", "Albert Claude", "K. M. Claude", "K.M. Claude",
     "Dr Claude Martin", "CLAUDE MARTIN", "MARTIN Claude", "李明 Claude", "Claude O'Brien",
     "Gemini Rossi", "Gabriela Mistral", "Martine Sonnet", "Ana Llama-Ruiz", "Ben Bot", "I. Bot",
-    "Jane Fable", "Fable Hartwell", "J. Fable",
+    "Jane Fable", "Fable Hartwell", "J. Fable", "Max Claude", "Scout Mistral", "Ia Claude",
+    "Claude Ki", "Meta Sonnet",
 ]  # fmt: skip
 #: The same with what a signature carries beside a name.
 SET_OUT = [
@@ -31,6 +32,8 @@ SET_OUT = [
     "Bernard, Claude, MD", "Claude Martin, MD, PhD", "Claude Martin (CHU de Caen)",
     "Claude Martin (0000-0002-1825-0097)", "Ada Example and Claude Martin",
     "Claude Martin & Ada Example", "Fable, Jane", "Jane Fable, MD",
+    "Claude Martin <claude.martin@example.org>", "Claude Martin, claude.martin@example.org",
+    "Claude Martin <claude@example.org>", "Claude Martin\n", "Bernard,\nClaude",
 ]  # fmt: skip
 #: Initials, a degree and a job title that are written as a model's name or a program's is.
 OTHERS = [
@@ -40,10 +43,26 @@ OTHERS = [
     "Anna Keller, Assistant Professor in the Department of Medicine",
     "Assistant Professor Keller", "Assistant Prof. Anna Keller",
     "Anna Keller, assistant to the director", "Ai Tanaka, research assistant",
+    "Max Keller, LLM", "Max Keller, research assistant", "Caplan IA, LLM",
+    "Anna Keller, research assistant, Ames, IA",
+    "Anna Keller <a.keller@example.org>, research assistant",
+]  # fmt: skip
+#: Fable is on the list since 2026-12-24 and refused nobody before, so a person who bears it is
+#: refused in none of the ways they may write it (round 1 of #1247).
+FABLE = [
+    "Max Fable", "Ai Fable", "Meta Fable", "Scout Fable", "J Fable", "Fable J", "Fable JK",
+    "I.A. Fable", "Fable, Max", "Fable, J", "IA Fable", "Fable,\nJane", "jane fable", "Jane fable",
+    "JANE FABLE", "Jane Smith-Fable", "Jane Fable née Smith", "signed by Jane Fable",
+    "Jane Fable for the statistics group", "Jane Fable on behalf of the authors",
+    "Jane Fable 0000-0002-1825-0097", "Jane Fable 2026-12-24", "Jane Fable, research assistant",
+    "Jane Fable <jane.fable@example.org>", "Jane Fable <fable@example.org>",
+    "jane.fable@example.org", "Jane Smith <jsmith@fable.org>",
+    "Jane Smith <jane.fable@example.org>", "Jane Fable's colleague",
 ]  # fmt: skip
 #: Names no model has: they were never refused, and are not now.
 PLAIN = ["Ai Tanaka", "Aiko Sato", "Mai Nakamura", "A. I. Caplan", "Basile Chrétien",
-         "Claudette Roy", "Claudia Opusculo", ""]  # fmt: skip
+         "Claudette Roy", "Claudia Opusculo", "Caplan IA", "Keller KI",
+         "Max Keller", ""]  # fmt: skip
 
 #: A model or a program, as an agent signs when nobody thought about it.
 MODELS = [
@@ -62,12 +81,18 @@ MODELS = [
     "Gemini Flash", "Google Gemini", "Gemini CLI", "Mistral", "Mistral Large", "Mistral Small",
     "Mistral AI", "Llama 3.1", "Meta Llama", "Llama Scout", "GitHub Copilot", "Copilot",
     "Codex", "Codex CLI", "Opus", "Opus 5.5", "Sonnet", "Haiku", "Fable", "Fable 5", "Fable 5.2",
-    "fable-5-2", "Fable (Anthropic)", "Mythos", "Mythos 1", "Claude Fable 5.2",
+    "fable-5-2", "Fable (Anthropic)", "Fable Reviewer", "Fable Max", "the Fable",
+    "Fable IA", "Fable KI", "Mythos", "Mythos 1", "Claude Fable 5.2",
     "Grok", "DeepSeek R1", "Qwen 3",
     "AI", "A.I.", "an AI", "AI agent", "an AI assistant", "A.I. Assistant", "Google A.I.",
     "LLM", "an LLM", "a bot", "the bot", "Bot", "Review Bot", "review bot", "assistant",
     "Assistant", "the assistant", "Research Assistant", "Assistant Professor",
-    "artificial intelligence",
+    "artificial intelligence", "Claude Max", "Claude Max 5", "Meta-Llama", "Meta Llama Scout",
+    "Claude IA", "Mistral IA", "IA Claude", "Claude KI", "Claude I.A.", "Claude K.I.",
+    "Claude-I.A.", "Claude-A.I.",
+    "Claude \u0418\u0418", "Claude \u0428\u0406", "assistant IA",
+    "Claude 人工知能", "Claude 人工智能", "Claude 인공지능", "Fable's reviewer",
+    "claude@anthropic.com", "claude@example.org", "noreply@anthropic.com",
 ]  # fmt: skip
 #: A model beside the person it worked for: the signature is not the person's alone.
 BESIDE_A_PERSON = [
@@ -82,13 +107,19 @@ BESIDE_A_PERSON = [
     "Ada Example & assistant", "Ada Example / assistant", "Ada Example and assistant",
     "Ada Example & Kimi, LLM", "Ada Example, LLM-assisted", "Claude (Nagoya)",
     "Claude <noreply@anthropic.com>", "Ada Example with Fable", "Ada Example, Fable 5.2",
+    "Ada Example Fable 5.2", "Ada's Fable", "Ada Example, assistant IA",
+    "Ada Example, KI assistant",
+    "Ada Example (assistant I.A.)", "Ada Example\nClaude", "Ada Example\tClaude",
+    "Ada Example\r\nClaude", "Ada Example,\nClaude", "Claude\nAda Example", "Ada Example\nFable",
+    "Ada Example\u2028Claude", "Ada Example <claude@anthropic.com>",
+    "Ada Example <claude@example.org>", "Claude Martin <noreply@anthropic.com>",
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize("name", BORNE + SET_OUT + OTHERS + PLAIN)
+@pytest.mark.parametrize("name", BORNE + SET_OUT + FABLE + OTHERS + PLAIN)
 def test_a_person_signs_in_their_own_name(name: str) -> None:
-    """Claude is a given name and a family name, and so are Gemini, Mistral, Sonnet, Fable, Llama
-    and Bot; A.I. are Ana Isabel's initials, LLM is a degree in law, and an assistant may be a
+    """Claude is a given name and a family name, and so are Gemini, Mistral, Sonnet, Fable,
+    Llama and Bot; A.I. are Ana Isabel's initials, LLM is a degree in law, and an assistant may be a
     professor (Basile, 2026-12-24)."""
     assert not names_a_model(name)
 
@@ -115,23 +146,35 @@ def test_a_name_is_read_the_same_in_either_form_of_its_accents(name: str) -> Non
 # ------------------------------------------------------------------ what is not told apart
 
 
-@pytest.mark.parametrize(
-    "name", ["Claude Aurora", "Basile, Claude", "Claude, Nagoya", "Ada Example Claude"]
-)
+@pytest.mark.parametrize("name", [
+    # A product or a part an agent plays that the list has no word for, or a version in words.
+    "Claude Aurora", "Claude Referee", "Claude Proofreader", "Claude Explore", "Claude Instance",
+    "Claude Four",
+    # Another name written against the model's, or one word and a comma before it.
+    "Ada Example Claude", "Basile, Claude", "Claude, Nagoya", "Claude, Max",
+    # A full stop, or a dash with a space on one side, between two names; a name in s.
+    "Ada Example. Claude", "Ada Example -Claude", "James' Claude",
+    # A joining word, a role or the acronym in a language the lists do not have.
+    "田中 と Claude", "李明 和 Claude", "Claude 助手",
+    "Claude von Ada Example", "Claude SI",
+])  # fmt: skip
 def test_a_model_written_as_a_person_s_name_is_passes(name: str) -> None:
-    """Pinned (known gaps): a product the list has no word for reads as a surname, and so does
-    a person's name written against the model's."""
+    """Pinned (known gaps), and refused before 2026-12-24: beside a word the lists have not, a
+    model's name reads as a person's, and so it does where nothing sets two names apart
+    (points 4 to 7 of round 1 of #1247)."""
     assert not names_a_model(name)
 
 
 @pytest.mark.parametrize("name", ["Claude Small", "claude martin", "Caplan AI", "AI Caplan",
                                   "García Márquez, Claude", "Jane Smith (LLM)",
-                                  "Claude Martin <claude.martin@example.org>",
+                                  "García Márquez, Fable", "Fable Small", "Fable IA",
+                                  "Jane\tFable",
                                   "Anna Keller, Professor of Artificial Intelligence"])  # fmt: skip
 def test_a_person_whose_name_reads_as_a_model_s_is_still_refused(name: str) -> None:
     """Pinned (known gaps): a surname that is a product's word, a name without its capitals,
-    initials without their points, two surnames before a comma, a degree in brackets, an
-    e-mail address with the name in it, a chair of the subject."""
+    initials without their points, two surnames before a comma, a degree in brackets, a name
+    over two cells or lines, a chair of the subject. Those with Fable were not before
+    2026-12-24."""
     assert names_a_model(name)
 
 

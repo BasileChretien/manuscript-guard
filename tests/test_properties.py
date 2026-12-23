@@ -33506,8 +33506,9 @@ def test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name(
     """A name that is a model's too is a person's beside another name, whichever comes first
     and whatever follows, and so are initials that spell the acronym, a degree in law and an
     assistant's job after a whole name. Alone, without its capitals, with a number, with a
-    product's or a maker's word, or beside the person it worked for, it is a model's
-    (DESIGN.md, "Only a person can sign an attestation")."""
+    product's or a maker's word or the acronym of another language, or beside the person it
+    worked for, on their line or the next, it is a model's. Fable is a person's beside any name
+    at all (DESIGN.md, "Only a person can sign an attestation")."""
     names, expected = planted
     assert len(names) == len(SIGNED_BY_A_PERSON) + len(SIGNED_BY_A_MODEL)
     answered = answer(READINGS["signatures"](), names)
@@ -33559,6 +33560,13 @@ _SIGNATURES_BROKEN = {
     "a professor is a program": _signatures_changed("_PROFESSOR", re.compile(r"(?!)")),
     "a surname's small word is no part of a name": _signatures_changed("_PARTICLES", frozenset()),
     "a name needs no other beside it": _signatures_changed("_BORNE", frozenset()),
+    "no product's word is a given name": _signatures_changed("_GIVEN_NAMES", frozenset()),
+    "an address is one more name": _signatures_changed("_ADDRESS", re.compile(r"(?!)")),
+    "a name with Fable is read as one with Claude": _signatures_changed(
+        "_FABLE", re.compile(r"(?!)")),
+    "AI is said in English alone": _signatures_changed("_ACRONYMS", frozenset()),
+    "the end of a line sets nobody apart": _signatures_changed(
+        "_APART", re.compile(r"([^\w\s.,'-]+|\s-+\s|\s(?:and|et|und|y)\s)", re.IGNORECASE)),
 }  # fmt: skip
 
 

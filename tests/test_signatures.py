@@ -205,7 +205,8 @@ def test_a_person_with_the_maker_s_address_passes() -> None:
 @pytest.mark.parametrize("name", ["Claude Small", "claude martin", "Caplan AI", "AI Caplan",
                                   "García Márquez, Claude", "Jane Smith (LLM)",
                                   "Claude\tMartin", "Meta Sonnet", "Fable",
-                                  "Smith, Fable 24.12.26",
+                                  "Smith, Fable 24.12.26", "Smith, Fable 24-12-26",
+                                  "Smith, Fable 24 / 12 / 2026",
                                   "Anna Keller, Professor of Artificial Intelligence"])  # fmt: skip
 def test_a_person_whose_name_reads_as_a_model_s_is_still_refused(name: str) -> None:
     """Pinned (known gaps): a surname that is a product's word, a name without its capitals,

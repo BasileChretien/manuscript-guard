@@ -11177,9 +11177,13 @@ Open, recorded as each change landed:
     before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; a
     name over two lines or two cells; a given name that is a maker's too, "Meta Sonnet"; and a
     chair of artificial intelligence. A person who signs Fable and nothing more is refused, and
-    was not before 2026-12-24; nor was one whose date has points and a year of two figures,
-    which reads as a version, "Smith, Fable 24.12.26". Written in full with its capitals, or
-    with initials and their points, "C. Small", a name passes. Pinned by
+    was not before 2026-12-24; nor was one whose date reads as a version. Where Fable stands in
+    a part of its own, as with the family name first, a date in figures is sure to be read as a
+    date only straight after the name, with one mark throughout and no spaces, and with a year
+    of four figures, or of two with slashes. In another form its first figures may read as a
+    version, and the person is refused: "Smith, Fable 24.12.26", "Smith, Fable 24-12-26",
+    "Smith, Fable 24 / 12 / 2026". Written in full with its capitals, or with initials and their
+    points, "C. Small", a name passes. Pinned by
     `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
   - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by

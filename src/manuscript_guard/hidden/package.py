@@ -22,6 +22,7 @@ from xml.etree import ElementTree as ET
 
 from manuscript_guard.hidden.styles import W, on_off
 from manuscript_guard.safexml import UnsafeDocument, read_part
+from manuscript_guard.said import say
 
 _RELATIONSHIPS = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
 _R_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -111,7 +112,7 @@ def package_of(archive, file: str) -> Package:
         found = held.get(canonical(path))
         if found is None:
             if kind in _TEXT_KINDS or kind in _USUAL:
-                missing.append(f"its {kind} part, {path}, is not in it")
+                missing.append(say("its {kind} part, {part}, is not in it", kind=kind, part=path))
             continue
         links[rid] = found
         if kind in _USUAL and named[kind] is None:

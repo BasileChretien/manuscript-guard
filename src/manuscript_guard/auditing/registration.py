@@ -35,6 +35,7 @@ from manuscript_guard.registrations import (
     PROSPERO,
     identify,
 )
+from manuscript_guard.said import say
 
 #: The section of the report the findings stand in.
 SECTION = "Registration (G12)"
@@ -192,32 +193,34 @@ def _primary(record: dict) -> str:
     listed = [section for section in record.get("sections") or []
               if section.get("role") == "primary" and section.get("text")]  # fmt: skip
     if not listed:
-        return "it lists no primary outcome"
+        return say("it lists no primary outcome")
     # Its measure, description and time frame, one to a line in the record.
     first = "; ".join(" ".join(part.split()) for part in str(listed[0]["text"]).splitlines()
                       if part.strip())
     if len(first) > QUOTED:
         first = first[:QUOTED].rsplit(" ", 1)[0] + "…"
-    more = f" (and {len(listed) - 1} more)" if len(listed) > 1 else ""
-    return f"its primary outcome: {first}{more}"
+    return say("its primary outcome: {outcome} (and {more} more)" if len(listed) > 1 else
+               "its primary outcome: {outcome}", outcome=first, more=len(listed) - 1)  # fmt: skip
 
 
 def record_said(one: Asked) -> str:
     """What the registry holds, as the record's finding says it."""
     record, named = one.record, one.named
     dates = record.get("dates") or {}
-    title = f' as "{record["title"]}"' if record.get("title") else ""
+    number = (say("{identifier} (named {times} times)", identifier=named.identifier,
+                  times=named.times) if named.times > 1 else named.identifier)  # fmt: skip
+    held = say('{registry} holds it as "{title}"' if record.get("title") else
+               "{registry} holds it", registry=NAMES[named.registry],
+               title=record.get("title"))  # fmt: skip
     start = dates.get("study_start")
-    if start and named.registry == CLINICALTRIALS:
-        start = f"; its study started {start}"
-    elif start:
-        # ISRCTN gives it whether recruitment started then or was to start then.
-        start = f"; its recruitment start is given as {start}"
-    else:
-        start = ""
-    times = f" (named {named.times} times)" if named.times > 1 else ""
-    return (f"{named.identifier}{times}: {NAMES[named.registry]} holds it{title}, registered "
-            f"{dates.get('registered', 'on a date not given')}{start}; {_primary(record)}")
+    # ISRCTN gives its start whether recruitment started then or was to start then.
+    return say("{number}: {held}, registered {registered}; {primary}" if not start else
+               "{number}: {held}, registered {registered}; its study started {start}; {primary}"
+               if named.registry == CLINICALTRIALS else
+               "{number}: {held}, registered {registered}; its recruitment start is given as "
+               "{start}; {primary}", number=number, held=held,
+               registered=dates.get("registered", say("on a date not given")), start=start,
+               primary=_primary(record))  # fmt: skip
 
 
 def findings(run: RegistrationRun) -> list:
@@ -234,17 +237,20 @@ def findings(run: RegistrationRun) -> list:
         name = NAMES[named.registry]
         if one.came == "manual":
             out.append(about(Item(SECTION, "G12", "registration-by-hand",
-                                  f"{named.identifier} is in {name}, which the audit does not "
-                                  f"ask: read its record at {BY_HAND[named.registry]}", INFO,
+                                  say("{identifier} is in {registry}, which the audit does not "
+                                      "ask: read its record at {address}",
+                                      identifier=named.identifier, registry=name,
+                                      address=BY_HAND[named.registry]), INFO,
                                   False, *place), named.identifier))  # fmt: skip
             continue
         if not one.came:
             out.append(about(Item(SECTION, "G12", "registration-would-ask",
-                                  f"{named.identifier}: would ask {name} for its record", INFO,
+                                  say("{identifier}: would ask {registry} for its record",
+                                      identifier=named.identifier, registry=name), INFO,
                                   False, *place), named.identifier))  # fmt: skip
             continue
         status = one.record.get("status")
-        why = one.record.get("why") or "no reason given"
+        why = one.record.get("why") or say("no reason given")
         if status == FOUND:
             out.append(about(Item(SECTION, "G12", "registration-record", record_said(one),
                                   INFO, False, *place), named.identifier))  # fmt: skip
@@ -253,18 +259,22 @@ def findings(run: RegistrationRun) -> list:
                 registered = one.record["dates"]["registered"]
                 out.append(about(Item(
                     SECTION, "G12", "registration-late",
-                    f"{named.identifier} was registered on {registered}, after its study "
-                    f"started ({started}), as {name} gives the dates", WARN, False, *place,
+                    say("{identifier} was registered on {registered}, after its study started "
+                        "({started}), as {registry} gives the dates",
+                        identifier=named.identifier, registered=registered, started=started,
+                        registry=name), WARN, False, *place,
                     "a study registered after it started registered nothing in advance: the "
                     "paper says so, and why, where it was registered retrospectively",
                 ), named.identifier))  # fmt: skip
         elif status == ABSENT:
             out.append(about(Item(SECTION, "G12", "registration-unknown",
-                                  f"{named.identifier}: {why}", WARN, False, *place),
+                                  say("{identifier}: {why}", identifier=named.identifier,
+                                      why=why), WARN, False, *place),
                              named.identifier))  # fmt: skip
         else:
             out.append(about(Item(SECTION, "G12", "registration-unanswered",
-                                  f"{named.identifier}: {name} gave no record: {why}", INFO,
+                                  say("{identifier}: {registry} gave no record: {why}",
+                                      identifier=named.identifier, registry=name, why=why), INFO,
                                   False, *place), named.identifier))  # fmt: skip
     return out
 

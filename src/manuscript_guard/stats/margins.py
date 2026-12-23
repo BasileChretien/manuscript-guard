@@ -532,9 +532,12 @@ def sum_off(line: Line) -> str | None:
         return None
     low = sum(member.count.low for member in line.members)
     high = sum(member.count.high for member in line.members)
-    adds = f"{low}" if low == high else f"{low} to {high}"
-    return (f"{line.of} prints {line.total.count.printed}, and the "
-            f"{len(line.members)} {line.parts} add up to {adds}")  # fmt: skip
+    return say(
+        "{of} prints {total}, and the {count} {parts} add up to {low}" if low == high else
+        "{of} prints {total}, and the {count} {parts} add up to {low} to {high}",
+        of=line.of, total=line.total.count.printed, count=len(line.members), parts=line.parts,
+        low=low, high=high,
+    )  # fmt: skip
 
 
 def recovered(lines: Iterable[Line]) -> list[Recovered]:
@@ -591,17 +594,18 @@ def over_n(table: Table) -> list[OverN]:
             continue
         head = table[first.head]
         name = next((cell.text for c, cell in shares._columns(head) if c == column), "")
-        where = repr(" ".join(name.split())) if name.strip() else f"{column + 1}"
-        message = (f"the categories of {' '.join(first.group.split())!r} in column {where} add "
-                   f"up to {total}")  # fmt: skip
+        where = repr(" ".join(name.split())) if name.strip() else column + 1
         rounding = within_rounding(total, n, len(members))
-        if rounding:
-            message += (f", {total - n} more than its n = {n}, and their shares to 100: the gap "
-                        f"may be rounding of weighted counts, as {len(members)} counts and the "
-                        f"n, each rounded to a whole number, can differ by up to "
-                        f"{rounding_allowance(len(members))}")  # fmt: skip
-        else:
-            message += f", more than its n = {n}, and their shares to 100"
+        message = say(
+            "the categories of {group} in column {column} add up to {total}, {more} more than "
+            "its n = {n}, and their shares to 100: the gap may be rounding of weighted counts, "
+            "as {count} counts and the n, each rounded to a whole number, can differ by up to "
+            "{allowance}" if rounding else
+            "the categories of {group} in column {column} add up to {total}, more than its "
+            "n = {n}, and their shares to 100",
+            group=repr(" ".join(first.group.split())), column=where, total=total, more=total - n,
+            n=n, count=len(members), allowance=rounding_allowance(len(members)),
+        )  # fmt: skip
         found.append(OverN(first.cells[0][1].line, message, first.context, rounding))
     return found
 

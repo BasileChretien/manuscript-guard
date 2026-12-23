@@ -27,8 +27,9 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from manuscript_guard.stats.adjusted import REFEREE_P, Said, adjustment, weighting
-from manuscript_guard.stats.one_sided import REFEREE_ONE_SIDED
+from manuscript_guard.said import say
+from manuscript_guard.stats.adjusted import Said, adjustment, referee_p, weighting
+from manuscript_guard.stats.one_sided import referee_one_sided
 from manuscript_guard.stats.shares import Share, _places
 from manuscript_guard.text.tables import Table
 
@@ -71,10 +72,11 @@ class Statement:
         paragraph 3" in a .docx, "page 2, line 14" in a PDF), with the file's name where it
         is not `path`."""
         placer = placers.get(self.path)
-        place = placer.said(self.line) if placer is not None else f"line {self.line}"
-        if self.path != path:
-            place = f"{self.path.name}, {place}"
-        return f'("{self.quote}", {place})'
+        place = (placer.said(self.line) if placer is not None
+                 else say("line {line}", line=self.line))  # fmt: skip
+        return say('("{quote}", {place})' if self.path == path else
+                   '("{quote}", {file}, {place})', quote=self.quote, file=self.path.name,
+                   place=place)  # fmt: skip
 
 
 def statement(path: Path, hidden: str, lined: str, *, lines: bool,
@@ -97,7 +99,7 @@ def asked_p(test, verdict, statement_of: Statement, path: Path, placers: dict,
 
     said = statement_of.said(path, placers)
     return Asked(path, line, message(test, verdict, said), context, ASKED_ADJUSTED,
-                 REFEREE_P.format(described=described, said=said))  # fmt: skip
+                 referee_p(described, said))  # fmt: skip
 
 
 def asked_one_sided(test, verdict, statement_of: Statement, path: Path, placers: dict,
@@ -108,7 +110,7 @@ def asked_one_sided(test, verdict, statement_of: Statement, path: Path, placers:
 
     said = statement_of.said(path, placers)
     return Asked(path, line, message(test, verdict, said), context, ASKED_ONE_SIDED,
-                 REFEREE_ONE_SIDED.format(described=described, said=said))  # fmt: skip
+                 referee_one_sided(described, said))  # fmt: skip
 
 
 # ---------------------------------------------------------------------------------- tables
@@ -116,11 +118,21 @@ def asked_one_sided(test, verdict, statement_of: Statement, path: Path, placers:
 
 @dataclass(frozen=True)
 class Weighted:
-    """What says shares are weighted: what says it, "Table 2" or "Table 2's column", and
-    the words quoted."""
+    """What says shares are weighted: the table by its legend, "Table 2", or "" for one with
+    none, which of its parts says it ("row", "column", or "" for the whole), and the words
+    quoted."""
 
-    name: str
+    table: str
+    part: str
     quote: str
+
+    def named(self, *, opens: bool) -> str:
+        """What says it, "Table 2's column", or "This table" where the name `opens` a
+        sentence and "this table" inside one."""
+        table = self.table or (say("This table") if opens else say("this table"))
+        if not self.part:
+            return table
+        return say("{table}'s row" if self.part == "row" else "{table}'s column", table=table)
 
 
 @dataclass(frozen=True)
@@ -364,11 +376,11 @@ def _weighting(table: Table, caption: str, note: str, *, named: str = "") -> Wei
     from manuscript_guard.stats.shares import _SHARE, _clean, _columns
 
     named = _NAME.search(named or caption)
-    name = named.group(0) if named else "This table"
+    name = named.group(0) if named else ""
     for words in (caption, note):
         said: Said | None = weighting(_plain(words))
         if said is not None:
-            return Weighting(whole=Weighted(name, said.quote))
+            return Weighting(whole=Weighted(name, "", said.quote))
     columns: list[tuple[int, Weighted]] = []
     rows: list[tuple[frozenset[int], Weighted]] = []
     header = True
@@ -377,12 +389,12 @@ def _weighting(table: Table, caption: str, note: str, *, named: str = "") -> Wei
         header = header and not any(_SHARE.fullmatch(_clean(cell.text)[0])
                                     for _column, cell in placed)  # fmt: skip
         if row and not header and (said := weighting(_plain(row[0].text))) is not None:
-            rows.append((frozenset(cell.line for cell in row), Weighted(f"{name}'s row",
-                                                                        said.quote)))
+            rows.append((frozenset(cell.line for cell in row),
+                         Weighted(name, "row", said.quote)))  # fmt: skip
         for column, cell in placed if header else ():
             said = weighting(_plain(cell.text))
             if said is not None:
-                columns += [(each, Weighted(f"{name}'s column", said.quote))
+                columns += [(each, Weighted(name, "column", said.quote))
                             for each in range(column, column + max(cell.span, 1))]  # fmt: skip
     if not columns and not rows:
         return None
@@ -412,17 +424,19 @@ def asked_share(share: Share, weighted: Weighted, path: Path, described: str) ->
     """The question on a share off its column's n, in a table that says its shares are
     weighted."""
     assert share.over is not None
-    shown = f"{share.count} of {share.over}"
+    shown = say("{count} of {over}", count=share.count, over=share.over)
     if share.over:
-        exact = Fraction(100 * share.count, share.over)
-        shown += f" ({float(exact):.{_places(share.percent)}f}%)"
-    message = (f"{weighted.name} says its shares are weighted (\"{weighted.quote}\"). "
-               f"{share.printed} is not {shown}. Is {share.percent}% the weighted share? If "
-               "so nothing is wrong; if not, check the count, the share and the column's n.")
-    named = weighted.name[0].lower() + weighted.name[1:] if weighted.name.startswith(
-        "This table") else weighted.name
-    refereed = (f"{described}; {named} says its shares are weighted (\"{weighted.quote}\"): "
-                "the author is asked whether it is the weighted share.")
+        exact = float(Fraction(100 * share.count, share.over))
+        shown = say("{count} of {over} ({percent}%)", count=share.count, over=share.over,
+                    percent=f"{exact:.{_places(share.percent)}f}")  # fmt: skip
+    message = say("{table} says its shares are weighted (\"{quote}\"). {share} is not {shown}. Is "
+                  "{percent}% the weighted share? If so nothing is wrong; if not, check the "
+                  "count, the share and the column's n.", table=weighted.named(opens=True),
+                  quote=weighted.quote, share=share.printed, shown=shown,
+                  percent=share.percent)  # fmt: skip
+    refereed = say("{described}; {table} says its shares are weighted (\"{quote}\"): the author "
+                   "is asked whether it is the weighted share.", described=described,
+                   table=weighted.named(opens=False), quote=weighted.quote)  # fmt: skip
     return Asked(path, share.line, message, share.context, ASKED_WEIGHTED, refereed)
 
 

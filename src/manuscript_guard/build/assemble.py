@@ -31,6 +31,7 @@ from manuscript_guard.gates.numbers import (
     source_files,
     unreadable_header,
 )
+from manuscript_guard.said import say
 from manuscript_guard.text.comments import unclear_comment_lines
 from manuscript_guard.text.fences import unclear_fence_lines
 from manuscript_guard.text.masking import (
@@ -160,8 +161,11 @@ def rule_findings(path: Path, text: str) -> tuple[Finding, ...]:
         Finding(
             gate=GATE,
             code="rule-opens-a-block",
-            message=f"{path.name}: a line of dashes with a line directly above or under it, "
-            "which pandoc may read as a heading's underline, YAML metadata or a table",
+            message=say(
+                "{file}: a line of dashes with a line directly above or under it, which pandoc "
+                "may read as a heading's underline, YAML metadata or a table",
+                file=path.name,
+            ),
             path=path,
             line=line,
             context=beside(line),
@@ -186,9 +190,11 @@ def fence_findings(path: Path, text: str) -> tuple[Finding, ...]:
         Finding(
             gate=GATE,
             code="unclear-fence",
-            message=f"{path.name}: a line of backticks or tildes that is not a plain fenced "
-            "listing, which pandoc may read as text, inline code or a listing the gates "
-            "do not see",
+            message=say(
+                "{file}: a line of backticks or tildes that is not a plain fenced listing, which "
+                "pandoc may read as text, inline code or a listing the gates do not see",
+                file=path.name,
+            ),
             path=path,
             line=line,
             context=lines[line - 1].strip()[:120],
@@ -213,9 +219,12 @@ def comment_findings(path: Path, text: str) -> tuple[Finding, ...]:
         Finding(
             gate=GATE,
             code="unclear-comment",
-            message=f"{path.name}: an HTML comment opened in a list item, a quotation, a "
-            "definition, a footnote or a line block that the gates read past the item, or "
-            "across items; pandoc may print it as text",
+            message=say(
+                "{file}: an HTML comment opened in a list item, a quotation, a definition, a "
+                "footnote or a line block that the gates read past the item, or across items; "
+                "pandoc may print it as text",
+                file=path.name,
+            ),
             path=path,
             line=line,
             context=lines[line - 1].strip()[:120],
@@ -279,7 +288,7 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
             gate=GATE,
             code="two-titles",
             severity=WARN,
-            message=f"{path.name} declares a different title from paper.yaml",
+            message=say("{file} declares a different title from paper.yaml", file=path.name),
             path=path,
             line=line,
             context=declared[:120],
@@ -292,21 +301,21 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
 #: What to do with a key of a file's header the build does not print. The build writes
 #: the document's header from paper.yaml, which prints `keywords` and `short_title`
 #: (`build/document.py`): words moved into the text as well would be printed twice
-#: (round 1 of #1032).
-_UNPRINTED_OPENING = (
-    "the build writes the document's header from paper.yaml and leaves this block out: "
-)
+#: (round 1 of #1032). Each sentence is written whole, for a translation: the four open alike.
 _UNPRINTED_ELSEWHERE = (
-    _UNPRINTED_OPENING + "paper.yaml has no key for these words, so move them into the "
-    "text where the journal asks for them, or delete the key"
+    "the build writes the document's header from paper.yaml and leaves this block out: "
+    "paper.yaml has no key for these words, so move them into the text where the journal asks "
+    "for them, or delete the key"
 )
 _SHORT_TITLE = (
-    _UNPRINTED_OPENING + "the short title it prints is paper.yaml's `short_title`, so "
-    "put the words there and delete the key"
+    "the build writes the document's header from paper.yaml and leaves this block out: the "
+    "short title it prints is paper.yaml's `short_title`, so put the words there and delete the "
+    "key"
 )
 _UNPRINTED_HINTS = {
-    "keywords": _UNPRINTED_OPENING + "the keywords it prints are paper.yaml's `keywords`, "
-    "so put them there and delete the key",
+    "keywords": "the build writes the document's header from paper.yaml and leaves this block "
+    "out: the keywords it prints are paper.yaml's `keywords`, so put them there and delete the "
+    "key",
     "short_title": _SHORT_TITLE,
     "running_title": _SHORT_TITLE,
 }
@@ -315,10 +324,17 @@ _UNPRINTED_HINTS = {
 #: put in paper.yaml they would be printed in the paper and never here (round 2 of
 #: #1032).
 _UNPRINTED_IN_SUPPLEMENT = (
-    _UNPRINTED_OPENING + "a supplement prints no keywords and no short title, and "
-    "paper.yaml's are the paper's, so move the words into the supplement's text if "
-    "they are wanted there, or delete the key"
+    "the build writes the document's header from paper.yaml and leaves this block out: a "
+    "supplement prints no keywords and no short title, and paper.yaml's are the paper's, so "
+    "move the words into the supplement's text if they are wanted there, or delete the key"
 )
+
+
+def _unprinted_hint(key: str, *, supplementary: bool) -> str:
+    """What to do with the key of a file's header that the build does not print."""
+    if key not in _UNPRINTED_HINTS:
+        return _UNPRINTED_ELSEWHERE
+    return _UNPRINTED_IN_SUPPLEMENT if supplementary else _UNPRINTED_HINTS[key]
 
 
 def _unprinted(path: Path, text: str, *, supplementary: bool) -> tuple[Finding, ...]:
@@ -326,18 +342,19 @@ def _unprinted(path: Path, text: str, *, supplementary: bool) -> tuple[Finding, 
     prints from nowhere (`front_matter_unprinted`): a subtitle or keywords typed there were
     dropped from the document without a word. The hint of a key paper.yaml prints is
     another one in a `supplementary` file, whose document is given no such line."""
-    hints = dict.fromkeys(_UNPRINTED_HINTS, _UNPRINTED_IN_SUPPLEMENT) if supplementary \
-        else _UNPRINTED_HINTS
     return tuple(
         Finding(
             gate=GATE,
             code="front-matter-unprinted",
             severity=WARN,
-            message=f"{path.name} has `{key}` in its front matter, which the build does "
-            "not print",
+            message=say(
+                "{file} has `{key}` in its front matter, which the build does not print",
+                file=path.name,
+                key=key,
+            ),
             path=path,
             line=line,
-            hint=hints.get(key, _UNPRINTED_ELSEWHERE),
+            hint=_unprinted_hint(key, supplementary=supplementary),
         )
         for line, key in front_matter_unprinted(text)
     )
@@ -427,7 +444,7 @@ def assemble(
                         Finding(
                             gate=GATE,
                             code=display.code,
-                            message=display.why,
+                            message=display.message,
                             path=path,
                             line=placeholder.line,
                             hint=display.hint,
@@ -442,7 +459,9 @@ def assemble(
                         Finding(
                             gate=GATE,
                             code="table-missing",
-                            message=f"{placeholder.raw} refers to a table nothing emits",
+                            message=say(
+                                "{binding} refers to a table nothing emits", binding=placeholder.raw
+                            ),
                             path=path,
                             line=placeholder.line,
                             hint="emit it from the analysis with em.table(...)",
@@ -463,10 +482,16 @@ def assemble(
                         Finding(
                             gate=GATE,
                             code="figure-missing",
-                            message=f"{placeholder.raw} refers to a figure that is not rendered",
+                            message=say(
+                                "{binding} refers to a figure that is not rendered",
+                                binding=placeholder.raw,
+                            ),
                             path=path,
                             line=placeholder.line,
-                            hint=f"run the script that produces figures/{placeholder.key}",
+                            hint=say(
+                                "run the script that produces figures/{figure}",
+                                figure=placeholder.key,
+                            ),
                         )
                     )
                     continue

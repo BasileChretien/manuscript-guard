@@ -13,19 +13,20 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from manuscript_guard.gates.software import Token, _r_arguments, r_tokens
+from manuscript_guard.said import say
 
 from .code_places import Load, Place, above, joined, slashed
 
 #: The calls that load a file: the argument that names it, what the call does with it, and
 #: the packages it may be called from by name (`reticulate::source_python`).
 CALLS: dict[str, tuple[str, str, frozenset[str]]] = {
-    "source": ("file", "sources", frozenset({"base"})),
-    "sys.source": ("file", "sources", frozenset({"base"})),
-    "source_python": ("file", "sources", frozenset({"reticulate"})),
-    "py_run_file": ("file", "runs", frozenset({"reticulate"})),
-    "read_chunk": ("path", "reads the code of", frozenset({"knitr"})),
-    "knit_child": ("input", "knits", frozenset({"knitr"})),
-    "sourceCpp": ("file", "compiles", frozenset({"Rcpp"})),
+    "source": ("file", say("sources"), frozenset({"base"})),
+    "sys.source": ("file", say("sources"), frozenset({"base"})),
+    "source_python": ("file", say("sources"), frozenset({"reticulate"})),
+    "py_run_file": ("file", say("runs"), frozenset({"reticulate"})),
+    "read_chunk": ("path", say("reads the code of"), frozenset({"knitr"})),
+    "knit_child": ("input", say("knits"), frozenset({"knitr"})),
+    "sourceCpp": ("file", say("compiles"), frozenset({"Rcpp"})),
 }
 #: The calls that load a folder: its argument, where it is left out, and what is loaded.
 FOLDERS: dict[str, tuple[str, str, str, frozenset[str]]] = {
@@ -272,7 +273,8 @@ class _Reader:
         named, placed = _named(arguments)
         given = named.get(wanted) or (placed[0] if placed else None)
         if given is not None:
-            self._add(self.value(given), line, verb, f"{name}() of a path the code computes")
+            self._add(self.value(given), line, verb,
+                      say("{call}() of a path the code computes", call=name))  # fmt: skip
 
     def _folder(self, name: str, arguments: list[list[Token]], line: int) -> None:
         wanted, default, kind, _packages = FOLDERS[name]
@@ -282,9 +284,11 @@ class _Reader:
         for place in value if isinstance(value, tuple) else (value,):
             if isinstance(place, Place):
                 one = "file" if kind == "deep" and place.path.lower().endswith(".r") else kind
-                self.code.files.append(Load(place, line, "loads", kind=one))
+                self.code.files.append(Load(place, line, say("loads"), kind=one))
             else:
-                self.code.computed.append((f"{name}() of a path the code computes", line))
+                self.code.computed.append(
+                    (say("{call}() of a path the code computes", call=name), line)
+                )
 
     def _use(self, package: str, arguments: list[list[Token]], line: int) -> None:
         for argument in arguments:
@@ -292,11 +296,11 @@ class _Reader:
                 value = self.value(argument)
                 if isinstance(value, Place) and "/" in value.path or \
                         isinstance(value, Place) and value.path.lower().endswith(".r"):  # fmt: skip
-                    self._add(value, line, "sources", "")
+                    self._add(value, line, say("sources"), "")
                 continue
             path = _box_path(argument)
             if path is not None:
-                self.code.files.append(Load(Place(path), line, "imports", kind="box"))
+                self.code.files.append(Load(Place(path), line, say("imports"), kind="box"))
 
     def _apply(self, arguments: list[list[Token]], line: int) -> None:
         """`lapply(files, source)`: the function named as it is, not called."""
@@ -308,7 +312,8 @@ class _Reader:
             return
         rest = [arg for arg in every if arg is not loaders[0]]
         value = self.value(rest[0]) if rest else None
-        self._add(value, line, "sources", f"{loaders[0][0][1]}() of files the code computes")
+        self._add(value, line, say("sources"),
+                  say("{call}() of files the code computes", call=loaders[0][0][1]))  # fmt: skip
 
 
 def _box_path(argument: list[Token]) -> str | None:

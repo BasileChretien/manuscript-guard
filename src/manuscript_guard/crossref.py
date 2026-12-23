@@ -31,6 +31,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import Placeholder
 
 TABLE = "table"
@@ -53,7 +54,7 @@ UNKNOWN = "ref-number-unknown"
 
 
 def where(supplementary: bool) -> str:
-    return "the supplement" if supplementary else "the main text"
+    return say("the supplement") if supplementary else say("the main text")
 
 
 @dataclass(frozen=True)
@@ -75,8 +76,13 @@ class Refused:
     """Why a ref prints no number: the finding's code, and what to tell the author."""
 
     code: str
-    why: str
+    message: str
     hint: str
+
+    @property
+    def why(self) -> str:
+        """The message, by the name it had."""
+        return self.message
 
 
 @dataclass(frozen=True)
@@ -100,10 +106,14 @@ class Numbers:
     def uncounted(self, supplementary: bool, kind: str) -> str | None:
         """Why a bound display of this kind of this document has no known number, or None."""
         if (supplementary, kind) in self.by_hand:
-            return f"{where(supplementary)} also places a {kind} by hand"
+            return say("{document} also places a table by hand" if kind == TABLE
+                       else "{document} also places a figure by hand",
+                       document=where(supplementary))  # fmt: skip
         files = self.as_files.get((supplementary, kind), 0)
         if files:
-            return f"paper.yaml sends {files} of {where(supplementary)}'s {kind}s as files"
+            return say("paper.yaml sends {count} of {document}'s tables as files" if kind == TABLE
+                       else "paper.yaml sends {count} of {document}'s figures as files",
+                       count=files, document=where(supplementary))  # fmt: skip
         return None
 
     def display(self, placeholder: Placeholder) -> Display | Refused:
@@ -112,34 +122,40 @@ class Numbers:
         if kind not in KINDS or not key:
             return Refused(
                 UNRESOLVED,
-                f"{placeholder.raw} names no table and no figure",
-                f"the form is {{{{{placeholder.namespace}.table.<key>}}}} or "
-                f"{{{{{placeholder.namespace}.figure.<key>}}}}, with the key the display is "
-                "placed by",
+                say("{binding} names no table and no figure", binding=placeholder.raw),
+                say("the form is {table} or {figure}, with the key the display is placed by",
+                    table=f"{{{{{placeholder.namespace}.table.<key>}}}}",
+                    figure=f"{{{{{placeholder.namespace}.figure.<key>}}}}"),
             )
         found = self.placed.get((kind, key), ())
         if not found:
             return Refused(
                 UNRESOLVED,
-                f"{placeholder.raw} names a {kind} nothing places",
-                f"place it with {{{{{kind}.{key}}}}}, or name one that is placed",
+                say("{binding} names a table nothing places" if kind == TABLE
+                    else "{binding} names a figure nothing places", binding=placeholder.raw),
+                say("place it with {display}, or name one that is placed",
+                    display=f"{{{{{kind}.{key}}}}}"),
             )
         if len(found) > 1:
             return Refused(
                 UNKNOWN,
-                f"{placeholder.raw} names a {kind} placed {len(found)} times, so it has more "
-                "than one number",
-                f"place {{{{{kind}.{key}}}}} once, and type the pointer to the other",
+                say("{binding} names a table placed {count} times, so it has more than one number"
+                    if kind == TABLE else "{binding} names a figure placed {count} times, so it "
+                    "has more than one number", binding=placeholder.raw, count=len(found)),
+                say("place {display} once, and type the pointer to the other",
+                    display=f"{{{{{kind}.{key}}}}}"),
             )
         display = found[0]
         why = self.uncounted(display.supplementary, kind)
         if why is not None:
             return Refused(
                 UNKNOWN,
-                f"{placeholder.raw} cannot be numbered: {why}, and where {display.binding} "
-                "falls among those is not known",
-                f"type the pointer there, or place every {kind} of {where(display.supplementary)} "
-                f"by {{{{{kind}.<key>}}}}",
+                say("{binding} cannot be numbered: {why}, and where {display} falls among those "
+                    "is not known", binding=placeholder.raw, why=why, display=display.binding),
+                say("type the pointer there, or place every table of {document} by {form}"
+                    if kind == TABLE
+                    else "type the pointer there, or place every figure of {document} by {form}",
+                    document=where(display.supplementary), form=f"{{{{{kind}.<key>}}}}"),
             )
         return display
 

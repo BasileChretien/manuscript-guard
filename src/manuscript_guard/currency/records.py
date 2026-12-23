@@ -33,6 +33,7 @@ from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import rules
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 
 CURRENCY_FILE = "currency.yaml"
 SCHEMA = "manuscript-guard/currency/1"
@@ -158,7 +159,7 @@ def read_document(project: Project) -> tuple[dict | None, Report]:
         if twice:
             report = Report((Finding(
                 gate="G0", code="schema-violation", path=path,
-                message=f"entries: the id {', '.join(twice)} is given to more than one entry",
+                message=say("entries: the id {ids} is given to more than one entry", ids=twice),
                 hint="give each entry an id of its own; an id never changes once given",
             ),))  # fmt: skip
     if not report.ok or not isinstance(document, dict):

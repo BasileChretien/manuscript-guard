@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.gates.baseline import CODE, HINT, SAYS, names_baseline, p_columns
+from manuscript_guard.said import anded, say
 
 #: The design `--design` takes for this check: a randomised trial's.
 TRIAL = "trial"
@@ -24,8 +25,8 @@ DESIGNS = (TRIAL,)
 #: The report's section.
 SECTION = "Baseline tables"
 #: What is said of a PDF, whose tables are not read.
-UNREAD = ("its tables are lines of text, not rows of cells, so no table's caption and header "
-          "were read for P values at baseline")  # fmt: skip
+UNREAD = say("its tables are lines of text, not rows of cells, so no table's caption and header "
+             "were read for P values at baseline")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -91,9 +92,9 @@ def baseline_tables(sources: list, design: str) -> BaselineRead:
 
 def said(one: Baseline) -> str:
     """What the report says of one table."""
-    named = " and ".join(repr(header) for header in one.headers)
-    return (f"a table captioned as of baseline characteristics has a column of P values "
-            f"({named}), and the study is a randomised trial (--design): {SAYS}")  # fmt: skip
+    return say("a table captioned as of baseline characteristics has a column of P values "
+               "({headers}), and the study is a randomised trial (--design): {why}",
+               headers=anded([repr(header) for header in one.headers]), why=SAYS)  # fmt: skip
 
 
 def items(read: BaselineRead | None) -> list:
@@ -106,8 +107,9 @@ def items(read: BaselineRead | None) -> list:
 
     return [*(Item(SECTION, "audit", CODE, said(one), WARN, False, one.source, one.line,
                    one.caption, HINT) for one in read.found),
-            *(Item(SECTION, "audit", "baseline-tables-not-read", f"{path.name}: {UNREAD}", INFO,
-                   False, path) for path in read.unread)]  # fmt: skip
+            *(Item(SECTION, "audit", "baseline-tables-not-read",
+                   say("{file}: {note}", file=path.name, note=UNREAD), INFO, False, path)
+              for path in read.unread)]  # fmt: skip
 
 
 def lines(read: BaselineRead, show, listed) -> list[str]:

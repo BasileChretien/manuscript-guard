@@ -33,6 +33,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.emit import RELATIONS, flow_problem
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G8"
 #: How near two floats are taken to be equal. The values are the analysis's own, unrounded,
@@ -54,6 +55,15 @@ _BROKEN_HINT = (
 )
 
 
+#: The relations a sentence names with a word of its own; the two others, `at_most` and
+#: `in_order`, it names as the analysis writes them.
+_KINDS = {"sum": say("sum"), "difference": say("difference"), "ratio": say("ratio")}
+
+
+def _kind(kind: str) -> str:
+    return _KINDS.get(kind, kind)
+
+
 def check_relations(results: Results) -> Report:
     """Each declared relation and flow, held to the values and to their displays."""
     findings: list[Finding] = []
@@ -70,30 +80,51 @@ def _relation(relation: dict, values: dict[str, Value]) -> list[Finding]:
     source = relation.get("source")
     missing = [name for name in (key, *of) if name not in values]
     if missing:
-        return [_unresolved(f"a {kind} declared of {key} names {', '.join(missing)}, which "
-                            "nothing emits", source)]  # fmt: skip
+        return [_unresolved(say(
+            "a {kind} declared of {key} names {missing}, which nothing emits",
+            kind=_kind(kind),
+            key=key,
+            missing=missing,
+        ), source)]  # fmt: skip
     expected = RELATIONS.get(kind)
     if expected is None or (expected and len(of) != expected):
-        return [_unresolved(f"a {kind} of {key} names {len(of)} key(s); "
-                            f"{_takes(kind)}", source)]  # fmt: skip
+        return [_unresolved(say(
+            "a {kind} of {key} names {count} key(s); {takes}",
+            kind=_kind(kind),
+            key=key,
+            count=len(of),
+            takes=_takes(kind),
+        ), source)]  # fmt: skip
     if kind in ("at_most", "in_order"):
         return _order(kind, key, of[0], values, source)
     numbers = [_number(values[name].value) for name in (key, *of)]
     if None in numbers:
         named = [name for name, n in zip((key, *of), numbers, strict=True) if n is None]
-        return [_unresolved(f"a {kind} of {key} holds {', '.join(named)}, which is no number",
-                            source)]  # fmt: skip
+        return [_unresolved(say(
+            "a {kind} of {key} holds {named}, which is no number",
+            kind=_kind(kind),
+            key=key,
+            named=named,
+        ), source)]  # fmt: skip
     result, *parts = numbers
     scale = float(relation.get("scale", 1))
     computed = _apply(kind, parts, scale)
     # A sum or a difference of whole numbers is whole and exact; a ratio's is a float.
     exact = kind != "ratio" and all(_whole(values[name].value) for name in (key, *of))
     if computed is None or not _equal(result, computed, exact):
-        said = "undefined, the denominator being 0" if computed is None else _say(computed)
+        said = (say("undefined, the denominator being 0") if computed is None
+                else _shortened(computed))  # fmt: skip
         return [
             _finding(
                 "relation-broken",
-                f"{key} is {values[key].display}, and the {kind} of {', '.join(of)} is {said}",
+                say(
+                    "{key} is {display}, and the {kind} of {of} is {said}",
+                    key=key,
+                    display=values[key].display,
+                    kind=_kind(kind),
+                    of=of,
+                    said=said,
+                ),
                 source,
                 FAIL,
                 _BROKEN_HINT,
@@ -105,8 +136,8 @@ def _relation(relation: dict, values: dict[str, Value]) -> list[Finding]:
 def _takes(kind: str) -> str:
     expected = RELATIONS.get(kind)
     if expected is None:
-        return f"the kinds are {', '.join(RELATIONS)}"
-    return f"a {kind} is of {expected}"
+        return say("the kinds are {kinds}", kinds=list(RELATIONS))
+    return say("a {kind} is of {count}", kind=_kind(kind), count=expected)
 
 
 def _equal(result: float, computed: float, exact: bool) -> bool:
@@ -145,12 +176,17 @@ def _printed(
     # 99.99...9: that is no rounding of the printed numbers (round 1 of #293).
     if computed is None or abs(computed - printed) <= half + _LAST_DIGITS * abs(computed):
         return []
-    printed_parts = ", ".join(values[name].display for name in of)
     return [
         _finding(
             "relation-rounding",
-            f"{key} is printed {values[key].display}, and the {kind} of the printed "
-            f"{printed_parts} is {_say(float(computed))}",
+            say(
+                "{key} is printed {display}, and the {kind} of the printed {parts} is {computed}",
+                key=key,
+                display=values[key].display,
+                kind=_kind(kind),
+                parts=[values[name].display for name in of],
+                computed=_shortened(float(computed)),
+            ),
             source,
             WARN,
             "a reader doing the arithmetic gets another number: print one more digit, or say "
@@ -190,19 +226,37 @@ def _shown(value: Value) -> tuple[Decimal, Decimal] | None:
 def _order(kind: str, key: str, other: str, values: dict[str, Value], source) -> list[Finding]:
     first, second = _comparable(values[key].value), _comparable(values[other].value)
     if first is None or second is None or type(first) is not type(second):
-        what = "dates or numbers" if kind == "in_order" else "numbers"
-        return [_unresolved(f"{kind} of {key} and {other}: {values[key].display} and "
-                            f"{values[other].display} are not both {what}", source)]  # fmt: skip
+        return [_unresolved(say(
+            "{kind} of {key} and {other}: {display} and {other_display} are not both dates or "
+            "numbers"
+            if kind == "in_order"
+            else "{kind} of {key} and {other}: {display} and {other_display} are not both numbers",
+            kind=kind,
+            key=key,
+            other=other,
+            display=values[key].display,
+            other_display=values[other].display,
+        ), source)]  # fmt: skip
     if kind == "at_most" and isinstance(first, date):
-        return [_unresolved(f"at_most of {key} and {other}: dates are put in order by "
-                            "in_order", source)]  # fmt: skip
+        return [_unresolved(say(
+            "at_most of {key} and {other}: dates are put in order by in_order",
+            key=key,
+            other=other,
+        ), source)]  # fmt: skip
     if first <= second:
         return []
-    word = "after" if kind == "in_order" else "more than"
     return [
         _finding(
             "relation-broken",
-            f"{key} ({values[key].display}) is {word} {other} ({values[other].display})",
+            say(
+                "{key} ({display}) is after {other} ({other_display})"
+                if kind == "in_order"
+                else "{key} ({display}) is more than {other} ({other_display})",
+                key=key,
+                display=values[key].display,
+                other=other,
+                other_display=values[other].display,
+            ),
             source,
             FAIL,
             _BROKEN_HINT,
@@ -236,16 +290,23 @@ def _flow(key: str, flow: dict, values: dict[str, Value]) -> list[Finding]:
                *flow.get("arms", ())]  # fmt: skip
     missing = [entry["key"] for entry in entries if entry["key"] not in values]
     if missing:
-        return [_unresolved(f"flow {key} names {', '.join(missing)}, which nothing emits",
-                            source)]  # fmt: skip
+        return [_unresolved(say(
+            "flow {key} names {missing}, which nothing emits", key=key, missing=missing
+        ), source)]  # fmt: skip
     if len(flow["exclusions"]) != len(flow["stages"]) - 1:
-        return [_finding("flow-broken", f"flow {key} has {len(flow['stages'])} stages and "
-                         f"{len(flow['exclusions'])} sets of exclusions, where each step "
-                         "has one", source, FAIL, _FLOW_HINT)]  # fmt: skip
+        return [_finding("flow-broken", say(
+            "flow {key} has {stages} stages and {exclusions} sets of exclusions, where each "
+            "step has one",
+            key=key,
+            stages=len(flow["stages"]),
+            exclusions=len(flow["exclusions"]),
+        ), source, FAIL, _FLOW_HINT)]  # fmt: skip
     counted = {e["key"]: values[e["key"]].value for e in entries}
     wrong = [name for name, n in counted.items() if not _whole(n)]
     if wrong:
-        return [_unresolved(f"flow {key}: {', '.join(wrong)} is not a whole number", source)]
+        return [_unresolved(say(
+            "flow {key}: {wrong} is not a whole number", key=key, wrong=wrong
+        ), source)]  # fmt: skip
 
     def counts(step: list[dict]) -> list[int]:
         return [counted[entry["key"]] for entry in step]
@@ -259,10 +320,18 @@ def _flow(key: str, flow: dict, values: dict[str, Value]) -> list[Finding]:
     )
     if problem is None:
         return []
-    return [_finding("flow-broken", f"flow {key}: {problem}", source, FAIL, _FLOW_HINT)]
+    return [
+        _finding(
+            "flow-broken",
+            say("flow {key}: {problem}", key=key, problem=problem),
+            source,
+            FAIL,
+            _FLOW_HINT,
+        )
+    ]
 
 
-def _say(number: float) -> str:
+def _shortened(number: float) -> str:
     return f"{number:.6g}"
 
 

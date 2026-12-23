@@ -41,6 +41,7 @@ from manuscript_guard.digests import input_digest
 from manuscript_guard.emit import FIRST_READS, _first_reads_shaped
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.declarations import HeldOut, read_declarations
+from manuscript_guard.said import say
 
 #: A finding of G1's and G12's for held-out data.
 G1, G12 = "G1", "G12"
@@ -148,6 +149,11 @@ def _reads_of(
             for (script, path), now in seen.items()]  # fmt: skip
 
 
+def _day(first: dict) -> str:
+    """The day of a script's first read, as the record writes it."""
+    return str(first["read_at"]) if "read_at" in first else say("a day not recorded")
+
+
 def _allowed(record: dict, read: Read, entry: HeldOut) -> bool | None:
     """Whether the plan the read was first written under named its script as the input's
     validator or reader: None where that version says nothing of the input."""
@@ -175,13 +181,20 @@ def check_held_out_reads(project: Project, results: Results | None, stage: str |
         for read in held.reads[entry.input]:
             if read.first is None or _allowed(held.record, read, entry) is not False:
                 continue
-            under = "" if read.path == entry.input else f" (its bytes, as {read.path})"
+            given = (entry.input if read.path == entry.input
+                     else say("{input} (its bytes, as {path})", input=entry.input,
+                              path=read.path))  # fmt: skip
             findings.append(Finding(
                 gate=G1, code="held-out-read-elsewhere", severity=FAIL,
-                message=f"{read.script} read the held-out input {entry.input}{under}, first on "
-                f"{read.first.get('read_at', 'a day not recorded')}, and the plan did not then "
-                f"name it as the input's validator or reader: the validation by "
-                f"{entry.validated_by} is not independent",
+                message=say(
+                    "{script} read the held-out input {input}, first on {day}, and the plan "
+                    "did not then name it as the input's validator or reader: the validation "
+                    "by {validated_by} is not independent",
+                    script=read.script,
+                    input=given,
+                    day=_day(read.first),
+                    validated_by=entry.validated_by,
+                ),
                 path=held.plan, line=entry.line,
                 hint="validate on data no script that built or tuned the model has read, or "
                 "take the declaration out of the plan and say why under Deviations from the "
@@ -230,8 +243,11 @@ def check_held_out(project: Project, results: Results | None, stage: str | None)
     if held.unreadable:
         findings.append(Finding(
             gate=G12, code="first-reads-unreadable", severity=severity,
-            message=f"{FIRST_READS.as_posix()} does not read as the emitters write it, so no "
-            "first read of the held-out data can be told",
+            message=say(
+                "{first_reads} does not read as the emitters write it, so no "
+                "first read of the held-out data can be told",
+                first_reads=FIRST_READS.as_posix(),
+            ),
             path=project.root / FIRST_READS,
             hint="it is written by the emitters and never by hand; restore it from version "
             "control",
@@ -241,27 +257,30 @@ def check_held_out(project: Project, results: Results | None, stage: str | None)
         before = held.then.get(entry.input) if held.then is not None else None
         if held.then is not None and before is None and not named:
             said("held-out-declared-late",
-                 f"the held-out input {entry.input} is not in the plan as it stood when the "
-                 "first results were written"
-                 + (", a dry run on synthetic data" if held.dry_run else "")
-                 + ": reads of it before then were not recorded",
-                 f"say under Deviations from the plan when {entry.input} was held out and "
-                 "whether the real data had been read by then, naming it",
+                 say("the held-out input {input} is not in the plan as it stood when the "
+                     "first results were written, a dry run on synthetic data: reads of it "
+                     "before then were not recorded" if held.dry_run else
+                     "the held-out input {input} is not in the plan as it stood when the "
+                     "first results were written: reads of it before then were not recorded",
+                     input=entry.input),
+                 say("say under Deviations from the plan when {input} was held out and "
+                     "whether the real data had been read by then, naming it", input=entry.input),
                  line=entry.line)  # fmt: skip
         elif before is not None and _said(before) != _said(entry) and not named:
             said("held-out-changed",
-                 f"the held-out input {entry.input} is declared with another script, model or "
-                 "reader than in the plan as it stood when the first results were written",
-                 f"say under Deviations from the plan what changed and why, naming "
-                 f"{entry.input}", line=entry.line)  # fmt: skip
+                 say("the held-out input {input} is declared with another script, model or "
+                     "reader than in the plan as it stood when the first results were written",
+                     input=entry.input),
+                 say("say under Deviations from the plan what changed and why, naming {input}",
+                     input=entry.input), line=entry.line)  # fmt: skip
         _order(held, entry, named, said)
     for path in held.then or {}:
         if path not in {h.input for h in held.now} and not input_named(deviations, path):
             said("held-out-changed",
-                 f"the held-out input {path} was in the plan when the first results were "
-                 "written, and is gone from it",
-                 f"say under Deviations from the plan why {path} is no longer held out, "
-                 "naming it; the paper then cannot call its validation independent")
+                 say("the held-out input {path} was in the plan when the first results were "
+                     "written, and is gone from it", path=path),
+                 say("say under Deviations from the plan why {path} is no longer held out, "
+                     "naming it; the paper then cannot call its validation independent", path=path))
     return Report(tuple(findings), {"held_out_reads": sum(map(len, held.reads.values()))})
 
 
@@ -275,32 +294,36 @@ def _order(held: _Held, entry: HeldOut, named: bool, said) -> None:
             continue
         if read.first is None or (held.record and _allowed(held.record, read, entry) is None):
             said("held-out-order-unknown",
-                 f"{read.script} read the held-out input {entry.input}"
-                 + ("" if read.path == entry.input else f" (as {read.path})")
-                 + ", and the record of first reads cannot tell whether the plan let it",
+                 say("{script} read the held-out input {input}, and the record of first "
+                     "reads cannot tell whether the plan let it", script=read.script,
+                     input=entry.input if read.path == entry.input else
+                     say("{input} (as {path})", input=entry.input, path=read.path)),
                  "keep design/first_reads.yaml committed, as the emitters write it; a script "
                  "that only describes the data is named in the entry's read_by",
                  line=entry.line)  # fmt: skip
     if not validator:
         if not named:
             said("held-out-unread",
-                 f"the plan holds out {entry.input} for {entry.validated_by}, which has not "
-                 "read it",
-                 f"run the validation, declaring {entry.input} as its input, or say under "
-                 "Deviations from the plan why not, naming it", line=entry.line)  # fmt: skip
+                 say("the plan holds out {input} for {validated_by}, which has not read it",
+                     input=entry.input, validated_by=entry.validated_by),
+                 say("run the validation, declaring {input} as its input, or say under "
+                     "Deviations from the plan why not, naming it", input=entry.input),
+                 line=entry.line)  # fmt: skip
         return
     (read,) = validator[:1]
     if not entry.model:
         said("held-out-order-unknown",
-             f"{entry.validated_by} builds the model it validates on {entry.input}, as the "
-             "plan names no model, so whether the model was settled first cannot be told",
+             say("{validated_by} builds the model it validates on {input}, as the "
+                 "plan names no model, so whether the model was settled first cannot be told",
+                 validated_by=entry.validated_by, input=entry.input),
              "where the model is a file another script writes, name it under model",
              line=entry.line, level=INFO)  # fmt: skip
         return
     if read.first is None:
         said("held-out-order-unknown",
-             f"no first read of {entry.input} by {entry.validated_by} is recorded, so whether "
-             "the model was settled before cannot be told",
+             say("no first read of {input} by {validated_by} is recorded, so whether "
+                 "the model was settled before cannot be told", input=entry.input,
+                 validated_by=entry.validated_by),
              "keep design/first_reads.yaml committed, as the emitters write it",
              line=entry.line)  # fmt: skip
         return
@@ -310,16 +333,20 @@ def _order(held: _Held, entry: HeldOut, named: bool, said) -> None:
     for model in entry.model:
         if model not in at_first or model not in current:
             said("held-out-order-unknown",
-                 f"{entry.validated_by} did not declare the model {model} as an input "
-                 + ("when it first read " + entry.input if model not in at_first else "now"),
+                 say("{validated_by} did not declare the model {model} as an input when it "
+                     "first read {input}" if model not in at_first else
+                     "{validated_by} did not declare the model {model} as an input now",
+                     validated_by=entry.validated_by, model=model, input=entry.input),
                  "declare the model's files as inputs of the validation script",
                  line=entry.line)  # fmt: skip
         elif at_first[model] != current[model]:
             said("held-out-read-before-model",
-                 f"{entry.validated_by} first read the held-out input {entry.input} on "
-                 f"{read.first.get('read_at', 'a day not recorded')} with another version of "
-                 f"the model {model} than it reads now: the model was written again after "
-                 "the held-out data were seen, and the validation is not independent",
+                 say("{validated_by} first read the held-out input {input} on {day} with "
+                     "another version of the model {model} than it reads now: the model was "
+                     "written again after the held-out data were seen, and the validation is "
+                     "not independent",
+                     validated_by=entry.validated_by, input=entry.input, day=_day(read.first),
+                     model=model),
                  "validate on data nobody has read, or take the declaration out of the plan "
                  "and say why under Deviations from the plan",
                  line=entry.line, level=FAIL)  # fmt: skip

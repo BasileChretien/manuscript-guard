@@ -50,7 +50,10 @@ from manuscript_guard.said import Said
 #: (`findings.Finding`), so that the key of G14's `code-name-in-prose` on a token in the
 #: prose does not print it; and a finding whose context held a key, reworded after it was
 #: made, keeps the key of what it first said.
-SCHEME = 4
+#: 5: so is one in a subject of an audit's or a comparison's item (`auditing.report.Item`), and
+#: in a number's subject, which was folded before it was withheld (`statistic`). A subject that
+#: holds no key gives the key it gave under 4.
+SCHEME = 5
 
 #: The parts of a paper a digest is taken in.
 ABSTRACT, MAIN, SUPPLEMENT = "abstract", "main", "supplement"

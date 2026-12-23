@@ -83,6 +83,8 @@ def compare(old: Path, new: Path, letter: Path | None = None,
 
 
 def _read(old: Version, new: Version, letter: Path | None, comments: Path | None) -> list[Item]:
+    from manuscript_guard.auditing.pdf import described
+
     def said(version: Version) -> str:
         sections = sum(1 for h in version.sections if h.level)
         if version.pdf is not None:
@@ -99,7 +101,7 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
                         version.path), which, NONE) for version, which in named]  # fmt: skip
     found += [Item(VERSIONS, GATE, "version-not-numbered", note, INFO, False, version.path)
               for version in (old, new) for note in version.notes]  # fmt: skip
-    found += [about(Item(VERSIONS, GATE, "version-pdf", version.pdf.described(), INFO, False,
+    found += [about(Item(VERSIONS, GATE, "version-pdf", described(version.pdf), INFO, False,
                          version.path), which, NONE)
               for version, which in named if version.pdf is not None]  # fmt: skip
     found += [about(Item(VERSIONS, GATE, "file-read",

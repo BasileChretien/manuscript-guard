@@ -143,9 +143,10 @@ class UnreadablePdf(ValueError):
 
 
 #: What is said where a PDF's headings cannot be placed (`PdfText.placed`).
-UNPLACED = ("a section's name stands alone on two lines or more, or a structured abstract's "
-            "headings stand on lines of their own with no Introduction after them and their "
-            "order never starting again, so which section is the paper's is not read")
+UNPLACED = say(
+    "a section's name stands alone on two lines or more, or a structured abstract's headings "
+    "stand on lines of their own with no Introduction after them and their order never starting "
+    "again, so which section is the paper's is not read")
 
 
 @dataclass(frozen=True)
@@ -224,12 +225,15 @@ class PdfText:
         """Lines `first` to `last` of the text, in words: "page 5, line 3 to page 6, line 9"."""
         start, end = self.place(first), self.place(last)
         if start is None or end is None:
-            return f"lines {first}-{last}"
+            return say("lines {first}-{last}", first=first, last=last)
         if (start.page, start.line) == (end.page, end.line):
-            return f"page {start.page}, line {start.line}"
+            return say("page {page}, line {line}", page=start.page, line=start.line)
         if start.page == end.page:
-            return f"page {start.page}, lines {start.line}-{end.line}"
-        return f"page {start.page}, line {start.line} to page {end.page}, line {end.line}"
+            return say("page {page}, lines {first}-{last}", page=start.page, first=start.line,
+                       last=end.line)  # fmt: skip
+        return say("page {page}, line {line} to page {last_page}, line {last_line}",
+                   page=start.page, line=start.line, last_page=end.page,
+                   last_line=end.line)  # fmt: skip
 
     @property
     def repeated(self) -> frozenset[int]:
@@ -287,18 +291,19 @@ class PdfText:
         placed = zip(self.headings, levels, strict=True)
         return tuple((line, title, level) for (line, title), level in placed)
 
-    def described(self) -> str:
-        """What read it and how its places are given, for the report's notes."""
-        pages = (say("{count} page", count=self.pages) if self.pages == 1
-                 else say("{count} pages", count=self.pages))  # fmt: skip
-        order = (say("in reading order, left column first") if self.paragraphs
-                 else say("as read"))  # fmt: skip
-        return say("{file}: read by {reader}, {pages}; each place is a page and a line counted "
-                   "down that page's text {order}, its running head and page number left out "
-                   "and, where the PDF prints a line's number, that number" if self.numbered else
-                   "{file}: read by {reader}, {pages}; each place is a page and a line counted "
-                   "down that page's text {order}, its running head and page number left out",
-                   file=self.path.name, reader=self.reader, pages=pages, order=order)
+
+def described(pdf: PdfText) -> str:
+    """What read a PDF and how its places are given, for the report's notes."""
+    pages = (say("{count} page", count=pdf.pages) if pdf.pages == 1
+             else say("{count} pages", count=pdf.pages))  # fmt: skip
+    order = (say("in reading order, left column first") if pdf.paragraphs
+             else say("as read"))  # fmt: skip
+    return say("{file}: read by {reader}, {pages}; each place is a page and a line counted "
+               "down that page's text {order}, its running head and page number left out "
+               "and, where the PDF prints a line's number, that number" if pdf.numbered else
+               "{file}: read by {reader}, {pages}; each place is a page and a line counted "
+               "down that page's text {order}, its running head and page number left out",
+               file=pdf.path.name, reader=pdf.reader, pages=pages, order=order)  # fmt: skip
 
 
 def is_pdf(path: Path) -> bool:
@@ -1009,6 +1014,7 @@ __all__ = [
     "after_label",
     "author",
     "can_read",
+    "described",
     "heading_title",
     "headings_of",
     "is_pdf",

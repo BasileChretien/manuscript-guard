@@ -445,7 +445,7 @@ def test_compare_s_letter_comments_and_versions_give_their_pattern() -> None:
     """A comment's name, the lines a letter names a table on, what a quotation is, a
     paragraph whose quotations cannot be paired, a version's displays not numbered and how a
     PDF was read: the numbers, the names and the file are values, and each kind its pattern."""
-    from manuscript_guard.auditing.pdf import PdfText
+    from manuscript_guard.auditing import pdf
     from manuscript_guard.comparing import letters, versions
 
     names = [name for name, _line, _text in letters.comment_items_of("1. One.\n2. Two.\n")]
@@ -465,7 +465,7 @@ def test_compare_s_letter_comments_and_versions_give_their_pattern() -> None:
     assert note.pattern == note and made_of(note) is None
     read = SimpleNamespace(pages=1, numbered=False, paragraphs=False, path=Path("v2.pdf"),
                            reader="pdftotext 4.04")  # fmt: skip
-    described = PdfText.described(read)
+    described = pdf.described(read)
     assert described == ("v2.pdf: read by pdftotext 4.04, 1 page; each place is a page and a line "
                          "counted down that page's text as read, its running head and page "
                          "number left out")  # fmt: skip

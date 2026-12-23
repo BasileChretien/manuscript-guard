@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from functools import cache, lru_cache
 from importlib import resources
 
+from manuscript_guard.said import say
+
 #: How much of a file is read at once, and how much of the end of one piece is read again
 #: with the next, so that a key across the cut, a private key's lines among them, is whole
 #: in one of them.
@@ -285,10 +287,10 @@ def _assigned(text: str, code: bool = False) -> list[tuple[int, int, str]]:
             # A raw string given to a password's name is a pattern for one, not one.
             raw = "raw" in match.groupdict() and match["raw"]
             if _PASSWORD_NAME.search(name) and not raw and _password_value(value):
-                found.append((*match.span("value"), "a password written into the file"))
+                found.append((*match.span("value"), say("a password written into the file")))
             elif (said := _KEY_NAME.search(name)) and _key_value(value):
                 word = said[0].lstrip("_.$-").lower()
-                found.append((*match.span("value"), f"a value given to {word}"))
+                found.append((*match.span("value"), say("a value given to {word}", word=word)))
     return found
 
 

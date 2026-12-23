@@ -25,6 +25,7 @@ from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.identifiers import _DOI, _PMCID, _PMID, _isbns, isbn_valid, normal_doi
 from manuscript_guard.gates.lookups import _COMMAND, _MATHS, _SIGN, _TAGS, _untex
 from manuscript_guard.literature.bibfile import read_entries
+from manuscript_guard.said import anded, say
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -78,7 +79,9 @@ def identifiers_of(fields: dict[str, str]) -> set[tuple[str, str]]:
     volume = _volume(fields.get("volume", ""))
     for isbn in _isbns(fields.get("isbn", "") if kind in BOOKS else ""):
         if isbn_valid(isbn):
-            found.add(("ISBN", isbn_13(isbn) + (f", volume {volume}" if volume else "")))
+            named = isbn_13(isbn)
+            found.add(("ISBN", say("{isbn}, volume {volume}", isbn=named, volume=volume)
+                       if volume else named))  # fmt: skip
     return found
 
 
@@ -110,7 +113,7 @@ def title_of(fields: dict[str, str]) -> str | None:
 
 
 def _keys(keys: list[str]) -> str:
-    return " and ".join(f"@{key}" for key in keys)
+    return anded([f"@{key}" for key in keys])
 
 
 def check_duplicates(project: Project, cited: set[str]) -> Report:
@@ -138,8 +141,9 @@ def check_duplicates(project: Project, cited: set[str]) -> Report:
             Finding(
                 gate=GATE,
                 code="reference-duplicate",
-                message=f"{_keys(keys)} are one work, by the same {kind} ({value}), and the "
-                "reference list prints it once for each",
+                message=say("{keys} are one work, by the same {kind} ({value}), and the "
+                            "reference list prints it once for each", keys=_keys(keys),
+                            kind=kind, value=value),
                 path=path,
                 hint="keep one item in Zotero and cite it by its key alone (Zotero's "
                 "Duplicate Items merges them), then `manuscript-guard sync-bib`",
@@ -153,7 +157,7 @@ def check_duplicates(project: Project, cited: set[str]) -> Report:
                 gate=GATE,
                 code="reference-title-duplicate",
                 severity=WARN,
-                message=f"{_keys(keys)} have the same title, and may be one work",
+                message=say("{keys} have the same title, and may be one work", keys=_keys(keys)),
                 path=path,
                 hint="where they are, keep one in Zotero; a correction and the paper it "
                 "corrects can share a title and are two works",

@@ -41,9 +41,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard.findings import INFO, WARN
+from manuscript_guard.findings import INFO, WARN, Finding
 from manuscript_guard.gates.identifiers import normal_doi
 from manuscript_guard.keys import placed
+from manuscript_guard.said import in_turn, reworded, say
 
 NUMBERED = "numbered"
 #: A .docx list whose numbers Word prints: an entry's number is its place in the count.
@@ -181,6 +182,13 @@ class Entry:
     held_back: bool = field(default=False, compare=False)
 
 
+def _labelled(number: int | None, place: int) -> str:
+    """How an entry is named: by the number it carries, or by its place in a list whose entries
+    carry none."""
+    return say("entry {number}" if number is not None else "entry {place} of the list",
+               number=number, place=place)  # fmt: skip
+
+
 def without_identifier(entry: Entry) -> bool:
     """Whether a look-up had nothing to ask of `entry`: no DOI and no PMID read, and none
     held back as not sent, which the report says apart (review of #632)."""
@@ -301,8 +309,7 @@ def _entries_of(lines: list[str], spans: list[tuple[int, int]], paragraphs: bool
         else:
             run, counted = (number, numbered.group(4), list_at), 0
         dois, pmids = identifiers(text)
-        label = f"entry {number}" if number is not None else f"entry {place} of the list"
-        entries.append(Entry(label, line, number=number, dois=dois, pmids=pmids,
+        entries.append(Entry(_labelled(number, place), line, number=number, dois=dois, pmids=pmids,
                              text=" ".join(text.split())))  # fmt: skip
     return entries
 
@@ -408,8 +415,8 @@ def census_of_text(
         # paragraph takes one too (round 2 of #463).
         places = [numbering[entry.line][2] for entry in entries]
         entries = [
-            Entry(f"entry {place}", entry.line, number=place, dois=entry.dois, pmids=entry.pmids,
-                  text=entry.text)
+            Entry(_labelled(place, place), entry.line, number=place, dois=entry.dois,
+                  pmids=entry.pmids, text=entry.text)
             for place, entry in zip(places, entries, strict=True)
         ]
         census.entries = tuple(entries)
@@ -615,21 +622,22 @@ def census_of_printed(
             if (number is not None and expected is not None and shape == form
                     and number > expected and not census.untold
                     and (shape != _BARE or _counted_on(lines, index, end, expected, number))):
-                census.untold = (f"its numbers go from {expected - 1} to {number}, at line "
-                                 f"{index + 1}: an entry left out, or a number of the entry "
-                                 "before carried onto a line of its own")  # fmt: skip
+                census.untold = say(
+                    "its numbers go from {before} to {number}, at line {line}: an entry left out, "
+                    "or a number of the entry before carried onto a line of its own",
+                    before=expected - 1, number=number, line=index + 1)  # fmt: skip
             found[-1][1].append((index + 1, line))
     if not census.untold and any(number is None for number, _parts in found):
         found, census.split, census.untold = _told_by_author(found, set_at)
     entries: list[Entry] = []
     for place, (number, parts) in enumerate(found, 1):
-        label = f"entry {number}" if number is not None else f"entry {place} of the list"
+        label = _labelled(number, place)
         held = _identifiers_of(parts)
         dois = [said for _at, said, kind, _ends in held if kind == "doi"]
         pmids = [said for _at, said, kind, _ends in held if kind == "pmid"]
         if not census.untold and (len(dois) > 1 or len(pmids) > 1):
-            census.untold = (f"{label} holds more than one "
-                             f"{'DOI' if len(dois) > 1 else 'PMID'}")  # fmt: skip
+            census.untold = say("{entry} holds more than one DOI" if len(dois) > 1 else
+                                "{entry} holds more than one PMID", entry=label)  # fmt: skip
         entries.append(Entry(label, parts[0][0], number=number,
                              text=" ".join(" ".join(line for _at, line in parts).split())))
     census.markers = len(markers_in(hidden, intervals))
@@ -639,7 +647,8 @@ def census_of_printed(
         # that ends a line among them.
         census.style = UNTOLD
         census.entries = tuple(
-            Entry(f"the {'DOI' if kind == 'doi' else 'PMID'} {said} of the list", at,
+            Entry(say("the DOI {identifier} of the list" if kind == "doi" else
+                      "the PMID {identifier} of the list", identifier=said), at,
                   dois=(said,) if kind == "doi" else (), pmids=(said,) if kind == "pmid" else (),
                   text=said, ends_line=ends)
             for _number, parts in found for at, said, kind, ends in _identifiers_of(parts))
@@ -672,9 +681,8 @@ def _told_by_author(found: _Found, set_at: Callable[[], Sequence[Any] | None] | 
     numbered and another is not, none is told apart."""
     from manuscript_guard.auditing import unnumbered
 
-    why = "its first entry carries no number, "
     if any(number is not None for number, _parts in found):
-        return found, "", why + "so none is told from the next"
+        return found, "", say("its first entry carries no number, so none is told from the next")
     places = set_at() if set_at is not None else None
     told: _Found = []
     ways = []
@@ -684,7 +692,7 @@ def _told_by_author(found: _Found, set_at: Callable[[], Sequence[Any] | None] | 
             None if places is None else [places[at - 1] if at <= len(places) else None
                                          for at, _line in parts])  # fmt: skip
         if isinstance(split, str):
-            return found, "", why + split
+            return found, "", say("its first entry carries no number, {why}", why=split)
         ways.append(split.how)
         for part, opens in zip(parts, split.opens, strict=True):
             if opens:
@@ -863,20 +871,24 @@ def _held_to_numbers(
     highest = max((number for number in numbers if number is not None), default=0)
     problems = []
     cited: set[int] = set()
-    held = f"{len(numbers)} entr{'y' if len(numbers) == 1 else 'ies'}, the last {highest}"
+    held = say("{count} entry, the last {last}" if len(numbers) == 1 else
+               "{count} entries, the last {last}", count=len(numbers), last=highest)  # fmt: skip
     for index, (line, written, cites) in enumerate(markers):
         sentence = sentences[index] if index < len(sentences) else None
         cited.update(cites)
         missing = [number for number in dict.fromkeys(cites)
                    if number not in numbers and not (short and number > highest)]  # fmt: skip
         if missing:
-            which = ", ".join(map(str, missing)) if len(missing) < 4 else (
-                f"{missing[0]} to {missing[-1]}")  # fmt: skip
             problems.append(Problem(
                 "citation-beyond-list",
-                f"{written} cites {'entry' if len(missing) == 1 else 'entries'} {which}, which "
-                f"the reference list does not hold: it has {held}", line, path, written,
-                sentence,
+                say("{citation} cites entry {first}, which the reference list does not hold: it "
+                    "has {held}" if len(missing) == 1 else
+                    "{citation} cites entries {numbers}, which the reference list does not hold: "
+                    "it has {held}" if len(missing) < 4 else
+                    "{citation} cites entries {first} to {last}, which the reference list does "
+                    "not hold: it has {held}", citation=written, numbers=missing,
+                    first=missing[0], last=missing[-1], held=held),
+                line, path, written, sentence,
             ))  # fmt: skip
     also = [given for given in enclosed if given and numbers.issuperset(given)]
     for given in also:
@@ -887,8 +899,9 @@ def _held_to_numbers(
             if entry.number not in cited and entry.number not in seen:
                 seen.add(entry.number)
                 problems.append(Problem(
-                    "entry-never-cited", f"{entry.label} of the reference list is cited "
-                    "nowhere in the text", entry.line, path, entry.label,
+                    "entry-never-cited",
+                    say("{entry} of the reference list is cited nowhere in the text",
+                        entry=entry.label), entry.line, path, entry.label,
                 ))  # fmt: skip
     elif uncited:
         seen = set()
@@ -896,11 +909,12 @@ def _held_to_numbers(
             if entry.number not in seen:
                 seen.add(entry.number)
                 problems.append(Problem(
-                    "entry-never-cited", f"{entry.label} of the reference list is cited "
-                    "nowhere in the text, which cites nothing by number: no number in "
-                    "brackets, raised as a superscript or in parentheses, none after a "
-                    "word's stop, no link whose text is a number, no note's mark or "
-                    "citation field, and no author of the list cited with a year",
+                    "entry-never-cited",
+                    say("{entry} of the reference list is cited nowhere in the text, which cites "
+                        "nothing by number: no number in brackets, raised as a superscript or in "
+                        "parentheses, none after a word's stop, no link whose text is a number, "
+                        "no note's mark or citation field, and no author of the list cited with "
+                        "a year", entry=entry.label),
                     entry.line, path, entry.label,
                 ))  # fmt: skip
     return sorted(problems, key=lambda problem: problem.line or 0)
@@ -945,12 +959,14 @@ def census_of_latex(path: Path, files: list[tuple[Path, Any]]) -> Census:
     for where, line, key, sentence in cited:
         if key != "*" and key not in keys:
             census.problems.append(Problem(
-                "citation-not-listed", f"\\cite{{{key}}} names no \\bibitem of the list",
+                "citation-not-listed",
+                say("\\cite{{{key}}} names no \\bibitem of the list", key=key),
                 line, where, key, sentence,
             ))  # fmt: skip
     if not every:
         census.problems += [
-            Problem("entry-never-cited", f"{entry.label} is cited nowhere in the text",
+            Problem("entry-never-cited",
+                    say("{entry} is cited nowhere in the text", entry=entry.label),
                     entry.line, entry.path or path, entry.label)
             for entry in entries if entry.key not in named
         ]  # fmt: skip
@@ -984,7 +1000,8 @@ class Looked:
 
 #: Who is asked of a DOI, in turn: DataCite only where Crossref does not know it, and doi.org
 #: only where DataCite does not either (`lookup.run.look_up`).
-DOI_REGISTRIES = "Crossref and OpenAlex, then DataCite and doi.org where Crossref has no record,"
+DOI_REGISTRIES = say("Crossref and OpenAlex, then DataCite and doi.org where Crossref has no "
+                     "record,")  # fmt: skip
 #: The codes of a DOI or a PMID no registry knows, as `check`'s G7 gives them.
 UNKNOWN = ("doi-unregistered", "pmid-unknown")
 
@@ -992,10 +1009,11 @@ UNKNOWN = ("doi-unregistered", "pmid-unknown")
 def _asked(entry: Entry) -> str:
     parts = []
     if entry.dois:
-        parts.append(f"{DOI_REGISTRIES} for doi:{entry.dois[0]}")
+        parts.append(say("{registries} for doi:{doi}", registries=DOI_REGISTRIES,
+                         doi=entry.dois[0]))  # fmt: skip
     if entry.pmids:
-        parts.append(f"PubMed for PMID {entry.pmids[0]}")
-    return "; ".join(parts)
+        parts.append(say("PubMed for PMID {pmid}", pmid=entry.pmids[0]))
+    return in_turn(parts)
 
 
 #: Under this share of the searched words of the title an entry gives, its DOI's record is
@@ -1153,8 +1171,9 @@ def _title_differs(
     shared, total, title, record = best
     return [Problem(
         "reference-title-differs",
-        f'{entry.label}: its DOI {entry.dois[0]} is of a work titled "{record}", which has '
-        f'{shared} of the {total} searched words of the title given, "{title}"',
+        say('{entry}: its DOI {doi} is of a work titled "{record}", which has {shared} of the '
+            '{total} searched words of the title given, "{title}"', entry=entry.label,
+            doi=entry.dois[0], record=record, shared=shared, total=total, title=title),
         entry.line, path, entry.label, severity=INFO, hint=TITLE_RECORD,
     )]  # fmt: skip
 
@@ -1171,36 +1190,64 @@ def _unknown(entry: Entry, answers: dict[str, Any], path: Path | None) -> list[P
         # Perhaps cut by the wrap: not found as printed is all that can be said.
         if "crossref" in said and all(said.get(name) == ABSENT
                                       for name in ("crossref", "datacite", "doi_org")):  # fmt: skip
-            problems.append(Problem("not-found-as-printed", f"{entry.label}: no registry has "
-                                    f"the DOI {entry.dois[0]} as printed{_may_run_on(entry)}",
-                                    entry.line, path, f"{entry.label} doi"))  # fmt: skip
+            problems.append(Problem(
+                "not-found-as-printed",
+                _may_run_on(say("{entry}: no registry has the DOI {doi} as printed",
+                                entry=entry.label, doi=entry.dois[0])),
+                entry.line, path, f"{entry.label} doi",
+            ))  # fmt: skip
         if said.get("pubmed") == ABSENT:
-            problems.append(Problem("not-found-as-printed", f"{entry.label}: PubMed has no PMID "
-                                    f"{entry.pmids[0]} as printed{_may_run_on(entry)}",
-                                    entry.line, path, f"{entry.label} pmid"))  # fmt: skip
+            problems.append(Problem(
+                "not-found-as-printed",
+                _may_run_on(say("{entry}: PubMed has no PMID {pmid} as printed",
+                                entry=entry.label, pmid=entry.pmids[0])),
+                entry.line, path, f"{entry.label} pmid",
+            ))  # fmt: skip
         return problems
     if "crossref" in said and all(said.get(name) == ABSENT
                                   for name in ("crossref", "datacite", "doi_org")):  # fmt: skip
         problems.append(Problem(
-            "doi-unregistered", f"{entry.label}: no registry has the DOI {entry.dois[0]}: not "
-            "Crossref, not DataCite, not doi.org, so nothing was checked of the work",
+            "doi-unregistered",
+            say("{entry}: no registry has the DOI {doi}: not Crossref, not DataCite, not "
+                "doi.org, so nothing was checked of the work", entry=entry.label,
+                doi=entry.dois[0]),
             entry.line, path, entry.label,
         ))  # fmt: skip
     if said.get("pubmed") == ABSENT:
         problems.append(Problem(
-            "pmid-unknown", f"{entry.label}: PubMed has no PMID {entry.pmids[0]}, so nothing "
-            "was checked of the work", entry.line, path, entry.label,
+            "pmid-unknown",
+            say("{entry}: PubMed has no PMID {pmid}, so nothing was checked of the work",
+                entry=entry.label, pmid=entry.pmids[0]), entry.line, path, entry.label,
         ))  # fmt: skip
     return problems
 
 
-def _may_run_on(entry: Entry) -> str:
-    """What is said with each answer about an identifier that ends a line with more of its
-    list after it, where it may run on to the next."""
-    if not entry.ends_line:
-        return ""
-    return ("; it ends a line, with more of the list after it, and may run on to the next, so "
-            "the registry may have been asked about part of it")
+def _may_run_on(said: str) -> str:
+    """An answer about an identifier that ends a line with more of its list after it, with
+    what is said of one that may run on to the next (`Entry.ends_line`)."""
+    return say("{said}; it ends a line, with more of the list after it, and may run on to the "
+               "next, so the registry may have been asked about part of it", said=said)  # fmt: skip
+
+
+def _of_an_entry(found: Finding) -> str:
+    """What G7 says of a cited work's standing (`gates.lookups._standing`), "@key is
+    retracted, by what ...", as it is said of an entry of a list, "entry 3 is retracted, by
+    what ...": without the "@", which is in the sentence's own words and not in a value of it,
+    so each is written here as well. `tests/test_said_audit_references.py` holds the two to one
+    text; a standing it does not know keeps its text alone."""
+    values = getattr(found.message, "values", {})
+    entry = values.get("citekey")
+    if found.code == "reference-retracted":
+        return say("{entry} is retracted, by what {registries} say{detail}", entry=entry,
+                   registries=values["registries"], detail=values["detail"])  # fmt: skip
+    if found.code == "preprint-withdrawn":
+        return say("{entry} is a preprint its server has withdrawn", entry=entry)
+    if found.code == "reference-under-concern":
+        return say("{entry} carries a notice: {notices}", entry=entry, notices=values["notices"])
+    if found.code == "preprint-published":
+        return say("{entry} is a preprint, published since as {works}", entry=entry,
+                   works=values["works"])  # fmt: skip
+    return reworded(found.message, lambda text: text.removeprefix("@"))
 
 
 def _kept_name(entry: Entry) -> str:
@@ -1272,7 +1319,8 @@ def _looked_up(path: Path, entry: Entry, asking: _Asking, *, asked: str = "",
     from manuscript_guard.gates.lookups import _standing
     from manuscript_guard.lookup import run
 
-    asked = asked + _asked(entry)
+    asked = say("{first}; then {registries}", first=asked,
+                registries=_asked(entry)) if asked else _asked(entry)  # fmt: skip
     if asking.dry_run:
         return Looked(path, entry, asked, by_title=by_title)
     wanted = {k: v for k, v in (("doi", entry.dois[:1]), ("pmid", entry.pmids[:1])) if v}
@@ -1296,14 +1344,15 @@ def _looked_up(path: Path, entry: Entry, asking: _Asking, *, asked: str = "",
     where = entry.path or path
     found = _standing(entry.label, {}, answers, where, None)
     problems = tuple(
-        Problem(f.code, f.message.removeprefix("@") + _may_run_on(entry), entry.line, where,
-                entry.label)
+        Problem(f.code, _may_run_on(_of_an_entry(f)) if entry.ends_line else _of_an_entry(f),
+                entry.line, where, entry.label)
         for f in found
     ) + tuple(_unknown(entry, answers, where)) + tuple(
         () if by_title or style is None else _title_differs(entry, answers, where, style)
     ) + tuple(
-        Problem("lookup-unanswered", f"{entry.label}: {name} did not answer ({why})",
-                entry.line, where, f"{entry.label} {name}")
+        Problem("lookup-unanswered",
+                say("{entry}: {registry} did not answer ({why})", entry=entry.label,
+                    registry=name, why=why), entry.line, where, f"{entry.label} {name}")
         for name, why in _unanswered(record)
     )  # fmt: skip
     known = any(isinstance(answer, dict) and answer.get("status") == "found"
@@ -1321,7 +1370,7 @@ def looked_up_by_title(path: Path, entry: Entry, work: dict[str, Any], asked: st
     answers = {"openalex": {**work, "status": FOUND}}
     where = entry.path or path
     problems = tuple(
-        Problem(f.code, f.message.removeprefix("@"), entry.line, where, entry.label)
+        Problem(f.code, _of_an_entry(f), entry.line, where, entry.label)
         for f in _standing(entry.label, {}, answers, where, None)
     )  # fmt: skip
     return Looked(path, entry, asked, problems, came, True, answers, True)
@@ -1332,7 +1381,7 @@ def _unanswered(record: dict[str, Any]) -> list[tuple[str, str]]:
     from manuscript_guard.lookup.sources import UNRESOLVABLE
 
     return [
-        (name, str(answer.get("why", "no reason given")))
+        (name, str(answer["why"]) if "why" in answer else say("no reason given"))
         for name, answer in record.get("sources", {}).items()
         if isinstance(answer, dict) and answer.get("status") == UNRESOLVABLE
     ]

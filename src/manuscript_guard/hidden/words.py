@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "ai_writing.yaml"
@@ -133,7 +134,8 @@ def zero_width_in(text: str) -> list[Spot]:
             spelt = _spelt(text[at:end])
             shown = spelt if len(spelt) <= _WORD_SHOWN else spelt[: _WORD_SHOWN - 3] + "..."
             spots.append(Spot(at, end, "zero-width", spelt,
-                              f"{end - at} tag character(s), which spell {shown!r}"))  # fmt: skip
+                              say("{count} tag character(s), which spell {text}",
+                                  count=end - at, text=repr(shown))))  # fmt: skip
         elif not tagged and at > 0 and end < len(text):
             if _lettered(text[at - 1]) and _lettered(text[end]):
                 start, end = _word_around(text, at, end)
@@ -145,10 +147,12 @@ def zero_width_in(text: str) -> list[Spot]:
 
 
 def _inside_a_word(written: str, start: int, end: int) -> Spot:
-    codes = ", ".join(sorted({f"U+{ord(c):04X}" for c in written if c in ZERO_WIDTH}))
+    codes = sorted({f"U+{ord(c):04X}" for c in written if c in ZERO_WIDTH})
     word = "".join(c for c in written if c not in ZERO_WIDTH)
     shown = word if len(word) <= _WORD_SHOWN else word[: _WORD_SHOWN - 3] + "..."
-    return Spot(start, end, "zero-width", word, f"{codes} inside the word {shown!r}")
+    return Spot(start, end, "zero-width", word,
+                say("{characters} inside the word {word}", characters=codes,
+                    word=repr(shown)))  # fmt: skip
 
 
 def as_read(text: str) -> tuple[str, list[int]]:

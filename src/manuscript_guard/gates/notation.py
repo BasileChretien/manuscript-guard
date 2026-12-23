@@ -60,7 +60,8 @@ from pathlib import Path
 from manuscript_guard.corrections import Edit
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.spelling import opens_a_sentence
-from manuscript_guard.gates.vocabulary import Passage, context, own_words
+from manuscript_guard.gates.vocabulary import Passage, context, how_often, own_words
+from manuscript_guard.said import Said, say
 from manuscript_guard.text.masking import NUL
 
 GATE = "G14"
@@ -356,10 +357,6 @@ def _quoted(words: str) -> str:
     return f"'{words}'"
 
 
-def _times(count: int) -> str:
-    return "once" if count == 1 else f"{count} times"
-
-
 def _finding(code: str, use: _Use, message: str, hint: str, form: str) -> Finding:
     """A notation finding at its first use; `form` is what its key names (`keys`): the
     form of the family that is not the manuscript's own, never the words it was found in."""
@@ -391,14 +388,31 @@ def _apart(family: _Family) -> list[tuple[str, list[_Use], str, list[_Use], bool
     ]
 
 
-_KEEP = (
+_KEEP = say(
     "The journal's instructions say which form it prints; where they say nothing, keep "
     "the one the manuscript uses most. The place given is the first use of the other form"
 )
+#: Each form of a family as a finding names it: what joins two bounds, the spaces around a
+#: sign, and where "%" stands.
+_JOINS_SAID = {
+    "'to'": say("'to'"),
+    "an en dash": say("an en dash"),
+    "an em dash": say("an em dash"),
+    "a hyphen": say("a hyphen"),
+    "a comma": say("a comma"),
+    "a semicolon": say("a semicolon"),
+}
+_SIGNS_SAID = {
+    "spaced": say("a space on each side of it"),
+    "closed": say("no space around it"),
+}
+_PERCENTS_SAID = {"spaced": say("after a space"), "closed": say("against its number")}
 
 
-def _hint(level: bool) -> str:
-    return _KEEP + (", or the later of the two, since they are level" if level else "")
+def _hint(level: bool) -> Said:
+    if level:
+        return say("{keep}, or the later of the two, since they are level", keep=_KEEP)
+    return _KEEP
 
 
 @dataclass
@@ -576,28 +590,27 @@ def judge_notation(passages: Iterable[Passage], pdf: Collection[Path] = ()) -> R
             _finding(
                 "notation-p-symbol",
                 first,
-                f"the P value is written {_quoted(form)} {_times(len(found))}; the manuscript "
-                f"writes {_quoted(most)} {_times(len(kept))}",
+                say("the P value is written {form} {times}; the manuscript writes {kept} "
+                    "{kept_times}", form=_quoted(form), times=how_often(len(found)),
+                    kept=_quoted(most), kept_times=how_often(len(kept))),
                 _hint(level),
                 form,
             )
         )
 
     lopsided = signs.forms.pop("lopsided", None)
-    said = {
-        "spaced": "a space on each side of it",
-        "closed": "no space around it",
-    }
     for form, found, most, kept, level in _apart(signs):
         first = min(found, key=lambda use: use.key)
         findings.append(
             _finding(
                 "notation-sign-spacing",
                 first,
-                f"the sign after P or n has {said[form]} {_times(len(found))}, as in "
-                f"{_quoted(first.words)}; the manuscript writes it with {said[most]} "
-                f"{_times(len(kept))}, as in "
-                + _quoted(min(kept, key=lambda use: use.key).words),
+                say("the sign after P or n has {spaces} {times}, as in {example}; the "
+                    "manuscript writes it with {kept} {kept_times}, as in {kept_example}",
+                    spaces=_SIGNS_SAID[form], times=how_often(len(found)),
+                    example=_quoted(first.words), kept=_SIGNS_SAID[most],
+                    kept_times=how_often(len(kept)),
+                    kept_example=_quoted(min(kept, key=lambda use: use.key).words)),
                 _hint(level),
                 form,
             )
@@ -608,8 +621,8 @@ def judge_notation(passages: Iterable[Passage], pdf: Collection[Path] = ()) -> R
             _finding(
                 "notation-sign-spacing",
                 first,
-                f"the sign after P or n has a space on one side only {_times(len(lopsided))}, "
-                f"as in {_quoted(first.words)}",
+                say("the sign after P or n has a space on one side only {times}, as in "
+                    "{example}", times=how_often(len(lopsided)), example=_quoted(first.words)),
                 "set a space on both sides or on neither, as the rest of the manuscript "
                 "does. This is the first place it stands so",
                 "lopsided",
@@ -622,23 +635,26 @@ def judge_notation(passages: Iterable[Passage], pdf: Collection[Path] = ()) -> R
             _finding(
                 "notation-interval",
                 first,
-                f"the two bounds of an interval are joined by {form} {_times(len(found))}, "
-                f"as in {_quoted(first.words)}; the manuscript joins them by {most} "
-                f"{_times(len(kept))}",
+                say("the two bounds of an interval are joined by {join} {times}, as in "
+                    "{example}; the manuscript joins them by {kept} {kept_times}",
+                    join=_JOINS_SAID[form], times=how_often(len(found)),
+                    example=_quoted(first.words), kept=_JOINS_SAID[most],
+                    kept_times=how_often(len(kept))),
                 _hint(level),
                 form,
             )
         )
 
-    stands = {"spaced": "after a space", "closed": "against its number"}
     for form, found, most, kept, level in _apart(percents):
         first = min(found, key=lambda use: use.key)
         findings.append(
             _finding(
                 "notation-percent",
                 first,
-                f"'%' stands {stands[form]} {_times(len(found))}, as in {_quoted(first.words)}; "
-                f"the manuscript sets it {stands[most]} {_times(len(kept))}",
+                say("'%' stands {where} {times}, as in {example}; the manuscript sets it "
+                    "{kept} {kept_times}", where=_PERCENTS_SAID[form],
+                    times=how_often(len(found)), example=_quoted(first.words),
+                    kept=_PERCENTS_SAID[most], kept_times=how_often(len(kept))),
                 _hint(level),
                 form,
             )
@@ -651,8 +667,8 @@ def judge_notation(passages: Iterable[Passage], pdf: Collection[Path] = ()) -> R
             _finding(
                 "notation-unit",
                 first,
-                f"a number runs into its unit {_times(len(closed))}: "
-                + ", ".join(map(_quoted, shown)),
+                say("a number runs into its unit {times}: {examples}",
+                    times=how_often(len(closed)), examples=[_quoted(one) for one in shown]),
                 "the SI Brochure sets a space between a number and its unit: '5 mg', "
                 "'37 \N{DEGREE SIGN}C'. A non-breaking space keeps the two on one line. "
                 "This is the first place one stands so; the count is of the whole "
@@ -669,8 +685,8 @@ def judge_notation(passages: Iterable[Passage], pdf: Collection[Path] = ()) -> R
             _finding(
                 "notation-space-missing",
                 first,
-                f"a number and a word run together {_times(len(run_on))}: "
-                + ", ".join(map(_quoted, shown)),
+                say("a number and a word run together {times}: {examples}",
+                    times=how_often(len(run_on)), examples=[_quoted(one) for one in shown]),
                 "type a space between them: '0.41 points', '10 hours', '2nd year', "
                 "'to +0.77'. This is the first place one stands so; the count is of the "
                 "whole manuscript",

@@ -29,6 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import ored, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import Token, lex
 
@@ -217,19 +218,30 @@ def check_figure_estimates(script: Path, text: str, language: str, allowed: dict
         if named(name, tuple(allowed)):
             continue
         line = text.count("\n", 0, estimate.call.start) + 1
-        how = _how_to_settle(estimate.rule)
+        ways = _ways_to_settle(estimate.rule)
         findings.append(
             Finding(
                 gate=GATE,
                 code="figure-estimates",
                 severity=WARN,
-                message=f"{name}(...) {estimate.rule.what}",
+                message=say("{call}(...) {what}", call=name, what=estimate.rule.what),
                 path=script,
                 line=line,
                 context=line_at(text, line).strip()[:160],
-                hint="compute it in the analysis and emit it, so that the text and the figure "
-                f"show one result{how}; or give the reason in {script.stem}.guard.yaml under "
-                "allow_estimates",
+                hint=say(
+                    "compute it in the analysis and emit it, so that the text and the "
+                    "figure show one result; or {ways}; or give the reason in "
+                    "{stem}.guard.yaml under allow_estimates",
+                    ways=ored(ways),
+                    stem=script.stem,
+                )
+                if ways
+                else say(
+                    "compute it in the analysis and emit it, so that the text and the "
+                    "figure show one result; or give the reason in {stem}.guard.yaml "
+                    "under allow_estimates",
+                    stem=script.stem,
+                ),  # fmt: skip
             )
         )
     return Report(tuple(findings))
@@ -241,11 +253,11 @@ def line_at(text: str, line: int) -> str:
     return text.split("\n")[line - 1]
 
 
-def _how_to_settle(rule: Estimating) -> str:
+def _ways_to_settle(rule: Estimating) -> list[str]:
     ways = [f"{name}={values[0]}" for name, values in rule.unless.items()]
     if rule.stated or rule.settle:
-        ways.append(rule.settle or f"give {rule.stated}")
+        ways.append(rule.settle or say("give {stated}", stated=rule.stated))
     if rule.seeded:
-        ways.append(f"set a seed with {rule.seeds[0]} in the script" if rule.seeds
-                    else "set a seed in the script")
-    return f"; or {' or '.join(ways)}" if ways else ""
+        ways.append(say("set a seed with {call} in the script", call=rule.seeds[0])
+                    if rule.seeds else say("set a seed in the script"))  # fmt: skip
+    return ways

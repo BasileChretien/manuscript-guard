@@ -55,6 +55,7 @@ from manuscript_guard.crossref import (
 from manuscript_guard.findings import INFO, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.keys import subject
+from manuscript_guard.said import say
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.masking import without_front_matter
 from manuscript_guard.text.placeholders import Placeholder, parse
@@ -412,23 +413,28 @@ def check_pointers(project: Project, results=None) -> Report:
         count = total[key]
         if not counted(key) or 1 <= pointer.number <= count:
             continue
-        where = "the supplement" if pointer.supplementary else "the main text"
-        plural = "" if bound.get(key, 0) == 1 else "s"
-        files_too = f" and {as_files[key]} sent as files" if as_files[key] else ""
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="pointer-to-nothing",
-                message=f"{pointer.shown!r} points at {pointer.kind} "
-                f"{'S' if pointer.supplementary else ''}{pointer.number}, and {where} "
-                f"places {bound.get(key, 0)} {pointer.kind}{plural}{files_too}",
+                message=say(
+                    "{shown} points at {word} {number}, and {where} places {displays}",
+                    shown=repr(pointer.shown),
+                    word=WORD[pointer.kind],
+                    number=_label(pointer),
+                    where=_where(pointer.supplementary),
+                    displays=_how_many(pointer.kind, bound.get(key, 0), as_files[key]),
+                ),
                 path=pointer.path,
                 line=pointer.line,
-                hint="number tables and figures as the document places them, or name one by "
-                "its key, `{{ref.table.<key>}}`, and the build prints its number; a table or "
-                "figure moved to the supplement is Table S1 or Figure S1 there; one sent to "
-                f"the journal as a file of its own is declared in paper.yaml, `displays: "
-                f"{{{AS_FILES[key]}: 1}}`",
+                hint=say(
+                    "number tables and figures as the document places them, or name one by "
+                    "its key, `{{{{ref.table.<key>}}}}`, and the build prints its number; a "
+                    "table or figure moved to the supplement is Table S1 or Figure S1 there; one "
+                    "sent to the journal as a file of its own is declared in paper.yaml, "
+                    "`displays: {{{name}: 1}}`",
+                    name=AS_FILES[key],
+                ),
             )
         )
     report = report.merge(_unchecked(pointers, total, by_hand, root))
@@ -488,23 +494,41 @@ def _bound(text: str, path: Path, numbers: Numbers, found: list[Pointer]) -> Rep
             NUMBER, str(display.number)
         )
         said = (
-            f"read with the words around it as {wrong[0].shown!r}, a {wrong[0].kind} of "
-            f"{_where(wrong[0].supplementary)}"
+            say(
+                "read with the words around it as {shown}, a {word} of {where}",
+                shown=repr(wrong[0].shown),
+                word=WORD[wrong[0].kind],
+                where=_where(wrong[0].supplementary),
+            )
             if wrong
-            else "with no word before it that points at a table or a figure"
+            else say("with no word before it that points at a table or a figure")
         )
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="pointer-word-mismatch",
-                message=f"{binding.raw} prints {printed!r}, {said}; {display.binding} is "
-                f"{whole} in {_where(display.supplementary)}",
+                message=say(
+                    "{binding} prints {printed}, {said}; {display} is {whole} in {where}",
+                    binding=binding.raw,
+                    printed=repr(printed),
+                    said=said,
+                    display=display.binding,
+                    whole=whole,
+                    where=_where(display.supplementary),
+                ),
                 path=path,
                 line=binding.line,
                 col=binding.col,
-                hint=f"write {{{{ref.{display.kind}.{display.key}}}}}, which prints {whole!r} "
-                f"whole, or put {{{{{NUM}.{display.kind}.{display.key}}}}} after the words "
-                f"that name a {display.kind} of {_where(display.supplementary)}",
+                hint=say(
+                    "write {{{{ref.{kind}.{key}}}}}, which prints {whole} whole, or put "
+                    "{{{{{num}.{kind}.{key}}}}} after the words that name a {word} of {where}",
+                    kind=display.kind,
+                    key=display.key,
+                    whole=repr(whole),
+                    num=NUM,
+                    word=WORD[display.kind],
+                    where=_where(display.supplementary),
+                ),
             )
         )
     return report.with_findings(*_ranges(text, shown, path, numbers))
@@ -544,25 +568,33 @@ def _ranges(text: str, shown: str, path: Path, numbers: Numbers) -> list[Finding
         if not between:
             continue
         form = numbers.forms[low.supplementary, low.kind]
-        covered = ", ".join(f"{form.replace(NUMBER, str(n))} ({key})" for n, key in between)
         found.append(
             Finding(
                 gate=GATE,
                 code="num-range-covers",
                 severity=INFO,
                 # As `num` prints each end: "S1 to S3" in a supplement (round 1 of #1032).
-                message=f"the range {first.raw} to {last.raw} prints "
-                f"{number_of(form, low.number)} to {number_of(form, high.number)}, and so "
-                f"takes in {covered}",
+                message=say(
+                    "the range {first} to {last} prints {low} to {high}, and so takes in "
+                    "{covered}",
+                    first=first.raw,
+                    last=last.raw,
+                    low=number_of(form, low.number),
+                    high=number_of(form, high.number),
+                    covered=[f"{form.replace(NUMBER, str(n))} ({key})" for n, key in between],
+                ),
                 path=path,
                 line=first.line,
                 col=first.col,
                 # The range is its two ends, whatever stands between them this time.
                 subject=subject(f"{first.raw} {last.raw}"),
-                hint="if the range is meant to cover them, nothing is to do; if it was "
-                f"written for its two ends, name each {low.kind} by its key, "
-                f"`{{{{ref.{low.kind}.<key>}}}}`: a {low.kind} placed between the ends of a "
-                "range joins it without a word",
+                hint=say(
+                    "if the range is meant to cover them, nothing is to do; if it was written "
+                    "for its two ends, name each {word} by its key, `{{{{ref.{kind}.<key>}}}}`: "
+                    "a {word} placed between the ends of a range joins it without a word",
+                    word=WORD[low.kind],
+                    kind=low.kind,
+                ),
             )
         )
     return found
@@ -704,10 +736,18 @@ def _captions(
         display = beside.displays[0]
         form = numbers.forms[display.supplementary, display.kind]
         report = report.with_findings(
-            _caption_finding(
-                f"{caption.shown!r} captions {display.binding}",
-                form.replace(NUMBER, str(display.number)), display, path, caption.line,
-                f"write {{{{ref.{display.kind}.{display.key}}}}} for the number",
+            Finding(
+                gate=GATE,
+                code="caption-names-another",
+                message=_names_another(
+                    say("{caption} captions {display}", caption=repr(caption.shown),
+                        display=display.binding),
+                    form.replace(NUMBER, str(display.number)), display,
+                ),
+                path=path,
+                line=caption.line,
+                hint=say("write {{{{ref.{kind}.{key}}}}} for the number", kind=display.kind,
+                         key=display.key),
             )  # fmt: skip
         )
     if results is None:
@@ -729,33 +769,60 @@ def _captions(
             continue
         form = numbers.forms[display.supplementary, TABLE]
         report = report.with_findings(
-            _caption_finding(
-                f"the caption emitted for {display.binding} opens with "
-                f"{' '.join(typed.group().split())!r}",
-                form.replace(NUMBER, str(display.number)), display, path,
-                shown.count("\n", 0, placed.start()) + 1,
-                "emit the caption without its number: the build prints the number the table "
+            Finding(
+                gate=GATE,
+                code="caption-names-another",
+                message=_names_another(
+                    say("the caption emitted for {display} opens with {typed}",
+                        display=display.binding, typed=repr(" ".join(typed.group().split()))),
+                    form.replace(NUMBER, str(display.number)), display,
+                ),
+                path=path,
+                line=shown.count("\n", 0, placed.start()) + 1,
+                hint="emit the caption without its number: the build prints the number the table "
                 "has before it",
             )  # fmt: skip
         )
     return report
 
 
-def _caption_finding(
-    said: str, named: str, display: Display, path: Path, line: int, hint: str
-) -> Finding:
-    return Finding(
-        gate=GATE,
-        code="caption-names-another",
-        message=f"{said}, which is {named} in {_where(display.supplementary)}",
-        path=path,
-        line=line,
-        hint=hint,
+def _names_another(said: str, named: str, display: Display) -> str:
+    """What a caption that names another display than its own says: `said`, and what the one it
+    stands beside is numbered."""
+    return say(
+        "{said}, which is {named} in {where}",
+        said=said,
+        named=named,
+        where=_where(display.supplementary),
     )
 
 
+#: Each kind as a finding says it, a word of its own for a translation: "a table of the main
+#: text", "the supplement's figures".
+WORD = {TABLE: say("table"), FIGURE: say("figure")}
+WORDS = {TABLE: say("tables"), FIGURE: say("figures")}
+
+
 def _where(supplementary: bool) -> str:
-    return "the supplement" if supplementary else "the main text"
+    return say("the supplement") if supplementary else say("the main text")
+
+
+def _label(pointer: Pointer) -> str | int:
+    """The number a pointer names, as `pointer-to-nothing` gives it: "S3" in the supplement."""
+    return f"S{pointer.number}" if pointer.supplementary else pointer.number
+
+
+def _how_many(kind: str, count: int, files: int) -> str:
+    """How many tables or figures a document has, as a pointer past them says it: "2 tables",
+    or "1 figure and 3 sent as files"."""
+    placed = (
+        say("{count} table" if count == 1 else "{count} tables", count=count)
+        if kind == TABLE
+        else say("{count} figure" if count == 1 else "{count} figures", count=count)
+    )
+    if not files:
+        return placed
+    return say("{placed} and {files} sent as files", placed=placed, files=files)
 
 
 def _profile_path(project: Project) -> Path | None:
@@ -786,8 +853,13 @@ def _unread_forms(numbers: Numbers, profile: Path | None) -> Report:
             Finding(
                 gate=GATE,
                 code="pointer-form-unread",
-                message=f"the journal profile writes a pointer to a {kind} of "
-                f"{_where(supplementary)} {form!r}, which G2 does not read as one",
+                message=say(
+                    "the journal profile writes a pointer to a {word} of {where} {form}, which "
+                    "G2 does not read as one",
+                    word=WORD[kind],
+                    where=_where(supplementary),
+                    form=repr(form),
+                ),
                 path=profile or Path("profiles") / "journals",
                 hint="a form is the word and {n}, as the journal writes it: \"Table {n}\", "
                 "\"Fig. {n}\", \"Table S{n}\", \"Supplementary Table {n}\", \"eTable {n}\", "
@@ -811,23 +883,38 @@ def _unchecked(
             mine = [p for p in pointers if (p.supplementary, p.kind) == key]
             if not mine or (total[key] and key not in by_hand):
                 continue
-            where = "the supplement" if supplementary else "the main text"
+            where = _where(supplementary)
             why = (
-                f"{where} places one or more by hand"
+                say("{where} places one or more by hand", where=where)
                 if key in by_hand
-                else f"{where} places none by {{{{{kind}.<key>}}}} and declares none sent as files"
+                else say(
+                    "{where} places none by {{{{{kind}.<key>}}}} and declares none sent as files",
+                    where=where,
+                    kind=kind,
+                )
             )
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="pointers-unchecked",
                     severity=INFO,
-                    message=f"{len(mine)} pointer(s) to {where}'s {kind}s were not checked: "
-                    f"{why}, so its {kind}s cannot be counted",
+                    message=say(
+                        "{count} pointer(s) to {where}'s {words} were not checked: {why}, so its "
+                        "{words} cannot be counted",
+                        count=len(mine),
+                        where=where,
+                        words=WORDS[kind],
+                        why=why,
+                    ),
                     path=root,
-                    hint=f"place every {kind} by {{{{{kind}.<key>}}}}, and declare those sent "
-                    f"as files of their own in paper.yaml (`displays: "
-                    f"{{{AS_FILES[key]}: <how many>}}`), to have its pointers checked",
+                    hint=say(
+                        "place every {word} by {{{{{kind}.<key>}}}}, and declare those sent as "
+                        "files of their own in paper.yaml (`displays: {{{name}: <how many>}}`), "
+                        "to have its pointers checked",
+                        word=WORD[kind],
+                        kind=kind,
+                        name=AS_FILES[key],
+                    ),
                 )
             )
     return report
@@ -865,12 +952,20 @@ def _in_order(
                     Finding(
                         gate=GATE,
                         code="cited-out-of-order",
-                        message=f"{kind.capitalize()} {number} is first cited before "
-                        f"{kind} {expected}",
+                        message=say(
+                            "Table {number} is first cited before table {expected}"
+                            if kind == TABLE
+                            else "Figure {number} is first cited before figure {expected}",
+                            number=number,
+                            expected=expected,
+                        ),
                         path=pointer.path,
                         line=pointer.line,
-                        hint=f"ICMJE: number {kind}s in the order of their first citation in "
-                        "the text, so that the first one cited is 1",
+                        hint=say(
+                            "ICMJE: number {words} in the order of their first citation in the "
+                            "text, so that the first one cited is 1",
+                            words=WORDS[kind],
+                        ),
                     )
                 )
                 break
@@ -880,10 +975,16 @@ def _in_order(
                     Finding(
                         gate=GATE,
                         code="display-not-cited",
-                        message=f"{kind.capitalize()} {number} is placed in the main text, or "
-                        "sent with it as a file, and cited nowhere",
+                        message=say(
+                            "Table {number} is placed in the main text, or sent with it as a "
+                            "file, and cited nowhere"
+                            if kind == TABLE
+                            else "Figure {number} is placed in the main text, or sent with it as "
+                            "a file, and cited nowhere",
+                            number=number,
+                        ),
                         path=root,
-                        hint=f"ICMJE: each {kind} is cited in the text",
+                        hint=say("ICMJE: each {word} is cited in the text", word=WORD[kind]),
                     )
                 )
     return report

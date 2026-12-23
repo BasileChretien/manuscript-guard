@@ -18,6 +18,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
 from manuscript_guard.panel.plan import passed_on
 from manuscript_guard.panel.providers import ConfigError, Model, Provider, configured_models
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 GATE = "G11"
@@ -45,7 +46,7 @@ def leaves(model: Model) -> bool:
 
 def _where(provider: Provider, passes_on: bool) -> str:
     if provider.builtin and provider.local and passes_on:
-        return f"{provider.host} and on to Ollama's servers"
+        return say("{host} and on to Ollama's servers", host=provider.host)
     return provider.host
 
 
@@ -72,8 +73,8 @@ def send_signables(project: Project) -> list[Signable]:
         finding = Finding(
             GATE,
             CODE,
-            f"the data custodian restricts where the manuscript and its results may be sent, "
-            f"and review.models sends them to {_where(provider, on)}",
+            say("the data custodian restricts where the manuscript and its results may be sent, "
+                "and review.models sends them to {host}", host=_where(provider, on)),
             path=project.root / "paper.yaml",
         )
         digest = digest_of("send-to", provider.name, provider.base_url, on)
@@ -93,9 +94,10 @@ def unauthorised(project: Project, models: list[Model]) -> list[Finding]:
     for provider in {m.provider.name: m.provider for m in models if leaves(m)}.values():
         signable = standing.get(signable_id(provider))
         if signable is None:
-            stopped.append(Finding(GATE, CODE, "the data custodian restricts where the "
-                                   f"manuscript may be sent, and {provider.host} is not one "
-                                   "review.models names", path=project.root / "paper.yaml",
+            stopped.append(Finding(GATE, CODE,
+                                   say("the data custodian restricts where the manuscript may be "
+                                       "sent, and {host} is not one review.models names",
+                                       host=provider.host), path=project.root / "paper.yaml",
                                    hint="list the model in review.models, so that the "
                                    "custodian can authorise its provider"))  # fmt: skip
             continue

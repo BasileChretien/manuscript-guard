@@ -56,6 +56,7 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import load_project
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, merge_all
 from manuscript_guard.gates.numbers import SOURCE_GLOB, source_files
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import (
     NUL,
     _frontmatter_spans,
@@ -368,23 +369,25 @@ def facts(text: str) -> list[Fact]:
 
 
 def _times(count: int) -> str:
-    return {1: "once", 2: "twice"}.get(count, f"{count} times")
+    if count == 1:
+        return say("once")
+    return say("twice" if count == 2 else "{count} times", count=count)
 
 
-def _listed(items: Sequence[str]) -> str:
+def _listed(items: Sequence[str | int]) -> str | int:
     """"a", "a and b", "a, b and c", and past `SHOWN` of them how many more."""
     shown = list(items[:SHOWN])
     if len(items) > SHOWN:
-        shown.append(f"{len(items) - SHOWN} more")
+        shown.append(say("{count} more", count=len(items) - SHOWN))
     if len(shown) < 2:
-        return "".join(shown)
-    return ", ".join(shown[:-1]) + " and " + shown[-1]
+        return shown[0] if shown else ""
+    return say("{first} and {last}", first=shown[:-1], last=shown[-1])
 
 
 def _lines(found: Sequence[Fact]) -> str:
     # A line that holds it twice is named once: the count is in the sentence already.
-    lines = [str(line) for line in dict.fromkeys(fact.line for fact in found)]
-    return ("line " if len(lines) == 1 else "lines ") + _listed(lines)
+    lines = list(dict.fromkeys(fact.line for fact in found))
+    return say("line {lines}" if len(lines) == 1 else "lines {lines}", lines=_listed(lines))
 
 
 _PUT_BACK = (
@@ -401,40 +404,40 @@ def _what(found: Sequence[Fact], alone: bool) -> str:
     first = found[0]
     signed = alone and all(fact.minus == SURE for fact in found)
     if first.kind == NUMBER and not signed:
-        return f"the number '{first.text}'"
-    return f"the {first.kind} {first.shown}"
+        return say("the number '{number}'", number=first.text)
+    if first.kind == NUMBER:
+        return say("the number {number}", number=first.shown)
+    return say("the binding {fact}" if first.kind == BINDING else "the citation {fact}",
+               fact=first.shown)  # fmt: skip
 
 
 def _lost(before: Sequence[Fact], now: int, path: Path | None) -> Finding:
     what = _what(before, alone=now == 0)
     if now == 0 and len(before) == 1:
-        message = f"{what} is gone: it stood on {_lines(before)} before the edit"
+        message = say("{what} is gone: it stood on {lines} before the edit", what=what,
+                      lines=_lines(before))  # fmt: skip
     elif now == 0:
-        message = (
-            f"{what} is gone: it stood {_times(len(before))} before the edit, on {_lines(before)}"
-        )
+        message = say("{what} is gone: it stood {times} before the edit, on {lines}", what=what,
+                      times=_times(len(before)), lines=_lines(before))  # fmt: skip
     else:
-        message = (
-            f"{what} stood {_times(len(before))} before the edit, on {_lines(before)}, and "
-            f"stands {_times(now)} now"
-        )
+        message = say("{what} stood {times} before the edit, on {lines}, and stands {now} now",
+                      what=what, times=_times(len(before)), lines=_lines(before),
+                      now=_times(now))  # fmt: skip
     return Finding(GATE, "fact-lost", message, FAIL, path, hint=_PUT_BACK)
 
 
 def _new(after: Sequence[Fact], was: int, path: Path | None, line: int) -> Finding:
     what = _what(after, alone=was == 0)
     if was == 0 and len(after) == 1:
-        message = f"{what} is new: it did not stand in the text before the edit"
+        message = say("{what} is new: it did not stand in the text before the edit", what=what)
     elif was == 0:
-        message = (
-            f"{what} is new: it did not stand in the text before the edit, and stands "
-            f"{_times(len(after))} now, on {_lines(after)}"
-        )
+        message = say("{what} is new: it did not stand in the text before the edit, and stands "
+                      "{times} now, on {lines}", what=what, times=_times(len(after)),
+                      lines=_lines(after))  # fmt: skip
     else:
-        message = (
-            f"{what} stands {_times(len(after))} now, on {_lines(after)}, and stood "
-            f"{_times(was)} before the edit"
-        )
+        message = say("{what} stands {times} now, on {lines}, and stood {before} before the edit",
+                      what=what, times=_times(len(after)), lines=_lines(after),
+                      before=_times(was))  # fmt: skip
     return Finding(GATE, "fact-new", message, FAIL, path, line, hint=_PUT_BACK)
 
 
@@ -477,8 +480,9 @@ def _moved(before: Sequence[Fact], after: Sequence[Fact], path: Path | None) -> 
     return Finding(
         GATE,
         "order-changed",
-        "the same bindings, citations and numbers stand here in another order: before the "
-        f"edit {_listed_plain(before)}; now {_listed_plain(after)}",
+        say("the same bindings, citations and numbers stand here in another order: before the "
+            "edit {before}; now {now}", before=_listed_plain(before),
+            now=_listed_plain(after)),
         WARN,
         path,
         after[0].line,
@@ -487,11 +491,11 @@ def _moved(before: Sequence[Fact], after: Sequence[Fact], path: Path | None) -> 
     )
 
 
-def _listed_plain(found: Sequence[Fact]) -> str:
+def _listed_plain(found: Sequence[Fact]) -> str | list[str]:
     shown = [fact.shown for fact in found[:SHOWN]]
     if len(found) > SHOWN:
-        shown.append(f"and {len(found) - SHOWN} more")
-    return ", ".join(shown)
+        return say("{shown}, and {count} more", shown=shown, count=len(found) - SHOWN)
+    return shown
 
 
 _UNSURE = (
@@ -526,10 +530,16 @@ def _at_a_place(was: Sequence[Fact], now: Sequence[Fact], then: int, here: int) 
 
 def _nth(places: Sequence[int]) -> str:
     """"1st", "2nd and 4th": which of a number's places, counted from the top of the file."""
-    endings = {1: "st", 2: "nd", 3: "rd"}
-    return _listed(
-        [f"{at}{'th' if 10 < at % 100 < 14 else endings.get(at % 10, 'th')}" for at in places]
-    )
+    return _listed([_ordinal(at) for at in places])
+
+
+def _ordinal(at: int) -> str:
+    last = 0 if 10 < at % 100 < 14 else at % 10
+    if last == 1:
+        return say("{place}st", place=at)
+    if last == 2:
+        return say("{place}nd", place=at)
+    return say("{place}rd" if last == 3 else "{place}th", place=at)
 
 
 def _sign_failure(
@@ -559,31 +569,33 @@ def _sign_failure(
     maybe, maybe_now = len(dashed) - len(sure), len(dashed_now) - len(sure_now)
     gone, come = max(len(was) - len(now), 0), max(len(now) - len(was), 0)
     relation = (*was, *now)[0].relation
-    number, signed = f"the number '{figures}'", f"'{relation}-{figures[len(relation) :]}'"
+    number, signed = _number(figures), f"'{relation}-{figures[len(relation) :]}'"
     lost = len(sure) - gone > len(sure_now) + _newly(maybe_now, maybe)
     come_sure = len(sure_now) - come > len(sure) + _newly(maybe, maybe_now)
     if lost and (not same or _at_a_place(was, now, SURE, NO)):
-        message = (
-            f"{number} has lost its minus sign: {signed} stood on {_lines(sure)} before the edit"
-        )
+        message = say("{number} has lost its minus sign: {signed} stood on {lines} before the edit",
+                      number=number, signed=signed, lines=_lines(sure))  # fmt: skip
         if sure_now:
-            message = (
-                f"{number} stood as {signed} {_times(len(sure))} before the edit, on "
-                f"{_lines(sure)}, and stands as {signed} {_times(len(sure_now))} now"
-            )
+            message = say("{number} stood as {signed} {times} before the edit, on {lines}, and "
+                          "stands as {signed} {now} now", number=number, signed=signed,
+                          times=_times(len(sure)), lines=_lines(sure),
+                          now=_times(len(sure_now)))  # fmt: skip
         plain = [fact for fact in now if fact.minus == NO]
         return Finding(GATE, "sign-lost", message, FAIL, path, placed(plain or now), hint=_PUT_BACK)
     if come_sure and (not same or _at_a_place(was, now, NO, SURE)):
-        message = (
-            f"{number} has a minus sign it did not have: {signed} stands on {_lines(sure_now)}"
-        )
+        message = say("{number} has a minus sign it did not have: {signed} stands on {lines}",
+                      number=number, signed=signed, lines=_lines(sure_now))  # fmt: skip
         if sure:
-            message = (
-                f"{number} stands as {signed} {_times(len(sure_now))} now, on {_lines(sure_now)}, "
-                f"and stood as {signed} {_times(len(sure))} before the edit"
-            )
+            message = say("{number} stands as {signed} {times} now, on {lines}, and stood as "
+                          "{signed} {before} before the edit", number=number, signed=signed,
+                          times=_times(len(sure_now)), lines=_lines(sure_now),
+                          before=_times(len(sure)))  # fmt: skip
         return Finding(GATE, "sign-new", message, FAIL, path, placed(sure_now), hint=_PUT_BACK)
     return None
+
+
+def _number(figures: str) -> str:
+    return say("the number '{number}'", number=figures)
 
 
 def _sign_warning(
@@ -604,31 +616,32 @@ def _sign_warning(
     if len(was) != len(now):
         return None
     dashed, dashed_now = _signed(was)[1], _signed(now)[1]
-    number = f"the number '{figures}'"
+    number = _number(figures)
     if len(dashed) > len(dashed_now):
-        then = f"stands before it {_times(len(dashed_now))} now" if dashed_now else "does not now"
-        message = (
-            f"{number} may have lost a minus sign: a dash stood before it {_times(len(dashed))} "
-            f"before the edit, on {_lines(dashed)}, and {then}"
-        )
+        message = say("{number} may have lost a minus sign: a dash stood before it {times} before "
+                      "the edit, on {lines}, and stands before it {now} now" if dashed_now else
+                      "{number} may have lost a minus sign: a dash stood before it {times} before "
+                      "the edit, on {lines}, and does not now", number=number,
+                      times=_times(len(dashed)), lines=_lines(dashed),
+                      now=_times(len(dashed_now)))  # fmt: skip
         line = placed([fact for fact in now if fact.minus == NO] or now)
         return Finding(GATE, "sign-unsure", message, WARN, path, line, hint=_UNSURE)
     if len(dashed) < len(dashed_now):
-        then = f"stood before it {_times(len(dashed))}" if dashed else "none stood before it"
-        message = (
-            f"{number} may have gained a minus sign: a dash stands before it "
-            f"{_times(len(dashed_now))} now, on {_lines(dashed_now)}, and {then} before the edit"
-        )
+        message = say("{number} may have gained a minus sign: a dash stands before it {times} now, "
+                      "on {lines}, and stood before it {before} before the edit" if dashed else
+                      "{number} may have gained a minus sign: a dash stands before it {times} now, "
+                      "on {lines}, and none stood before it before the edit", number=number,
+                      times=_times(len(dashed_now)), lines=_lines(dashed_now),
+                      before=_times(len(dashed)))  # fmt: skip
         return Finding(GATE, "sign-unsure", message, WARN, path, placed(dashed_now), hint=_UNSURE)
     places = [at for at, fact in enumerate(was, 1) if fact.minus != NO]
     places_now = [at for at, fact in enumerate(now, 1) if fact.minus != NO]
     if places == places_now:
         return None
-    message = (
-        f"the dash before {number} stands at another of its {len(now)} places: before the edit "
-        f"at the {_nth(places)}, on {_lines(dashed)}, and now at the {_nth(places_now)}, on "
-        f"{_lines(dashed_now)}"
-    )
+    message = say("the dash before {number} stands at another of its {count} places: before the "
+                  "edit at the {places}, on {lines}, and now at the {places_now}, on {lines_now}",
+                  number=number, count=len(now), places=_nth(places), lines=_lines(dashed),
+                  places_now=_nth(places_now), lines_now=_lines(dashed_now))  # fmt: skip
     return Finding(GATE, "sign-moved", message, WARN, path, placed(dashed_now), hint=_MOVED)
 
 
@@ -711,17 +724,19 @@ def _alone(text: str, path: Path, *, gone: bool, since: str) -> Report:
         "reworded_numbers": kinds[NUMBER],
     }
     if gone:
-        code, said, holds = "file-lost", "this file is gone", "held"
+        code, said = "file-lost", say("this file is gone")
         counts = dict.fromkeys(counts, 0)
     else:
-        code, said, holds = "file-new", f"this file is new since {since}", "holds"
+        code, said = "file-new", say("this file is new since {commit}", commit=since)
+    severity = FAIL if found else WARN
     if len(found) == 1:
-        message, severity = f"{said}, and 1 binding, citation or number with it", FAIL
+        message = say("{said}, and 1 binding, citation or number with it", said=said)
     elif found:
-        message = f"{said}, and {len(found)} bindings, citations and numbers with it"
-        severity = FAIL
+        message = say("{said}, and {count} bindings, citations and numbers with it", said=said,
+                      count=len(found))  # fmt: skip
     else:
-        message, severity = f"{said}; it {holds} no binding, citation or number", WARN
+        message = say("{said}; it held no binding, citation or number" if gone else
+                      "{said}; it holds no binding, citation or number", said=said)  # fmt: skip
     return Report((Finding(GATE, code, message, severity, path),)).with_counts(**counts)
 
 

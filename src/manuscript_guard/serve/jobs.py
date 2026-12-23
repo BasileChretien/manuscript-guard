@@ -96,8 +96,7 @@ def _schema(command: Any) -> dict[str, Any]:
 def _values(schema: dict[str, Any], values: Any) -> dict[str, Any]:
     from jsonschema import Draft202012Validator
 
-    if values is None:
-        return {}
+    values = {} if values is None else values
     error = next(iter(Draft202012Validator(schema).iter_errors(values)), None)
     if error is not None:
         where = "/".join(str(part) for part in error.absolute_path) or "values"
@@ -122,10 +121,12 @@ def _limit(given: Any) -> float:
     return float(given)
 
 
-def asked(params: Any) -> Asked:
-    """The job the request asks for, or `JsonRpcInvalidParams` saying what is wrong with it."""
+def asked(params: Any, request: str = "run") -> Asked:
+    """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
+    none), or `JsonRpcInvalidParams` saying what is wrong with it."""
     if not isinstance(params, dict):
-        raise JsonRpcInvalidParams("run takes an object: {command, values, folder, limit}")
+        raise JsonRpcInvalidParams(
+            f"{request} takes an object: {{command, values, folder, limit}}")  # fmt: skip
     schema = _schema(params.get("command"))
     values = _values(schema, params.get("values"))
     line = arguments.command_line(params["command"], schema, values)

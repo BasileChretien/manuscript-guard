@@ -30,6 +30,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.signatures import names_a_model
 
 FILE = "exceptions.yaml"
 SCHEMA = "manuscript-guard/exceptions/1"
@@ -78,10 +79,8 @@ class Excepted:
     def signed(self) -> bool:
         """Whether a person signs it: a name, and not a model's, nor a place held for one
         ("TBD", "<author>": round 1 of #1051)."""
-        from manuscript_guard.gates.literature import _MODEL_NAME
-
         name = (self.by or "").strip()
-        return bool(name) and not _MODEL_NAME.search(name) and not _PLACE_HELD.fullmatch(name)
+        return bool(name) and not names_a_model(name) and not _PLACE_HELD.fullmatch(name)
 
     def why(self) -> str:
         """The reason in words, then the author's note."""

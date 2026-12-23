@@ -1,0 +1,224 @@
+"""Whether a name signs as a person or as a model (DESIGN.md, "Only a person can sign an
+attestation").
+
+Several records are a person's word: that they read a source, that a passage supports a
+sentence, that a method is taken, that a topic is left out. A model may draft each and may
+sign none, so each place asks `names_a_model` of the name it was given.
+
+The names of models are words people bear. Claude is a given name and a family name; Mistral,
+Sonnet, Llama and Bot are family names; "A.I." are Ana Isabel's initials, LLM is a degree in
+law, and an assistant may be a professor. So a name that holds such a word is read by the
+words beside it: with another name it is a person's, and alone, with a number or beside a
+product's word it is a model's (Basile, 2026-12-24).
+
+**Refusing a real co-author's signature is the worse failure.** Anyone setting out to sign as
+a model can write any name at all. This guards against the careless case, not the determined
+one, and it should not insult people to do that job. What it cannot tell is in Known gaps: a
+product this has no word for ("Claude Aurora") reads as a surname.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import NamedTuple
+
+#: The agent tools the plugin runs in, and the models they run (round 1 of #374), that nobody
+#: is called.
+_NOBODY_S = (
+    r"\b(?:gpt|chatgpt|o[1-4]|copilot|codex|opus|haiku|anthropic|openai|deepseek|qwen|grok|llm)\b"
+)
+#: Those that are people's names as well.
+_BORNE = frozenset({"claude", "gemini", "llama", "mistral", "sonnet", "bot"})
+#: Standalone words only, "an assistant" and "a bot", and never as part of a name.
+_ROLE = r"(?<![\w-])(?:assistant|artificial\s+intelligence)(?![\w-])"
+#: The acronym is case-sensitive, which is the whole point: AI is a machine, Ai is a name.
+_ACRONYM = r"(?-i:(?<![\w-])A\.?I\.?(?![\w.-]))"
+#: A word of a model or a program that no person's name explains.
+_NEVER_A_NAME = re.compile(rf"{_NOBODY_S}|{_ROLE}|{_ACRONYM}", re.IGNORECASE)
+#: Any word a model or a program goes by. A name that holds none is a person's.
+MODEL_WORDS = re.compile(
+    rf"{_NEVER_A_NAME.pattern}|\b(?:claude|gemini|llama|mistral|sonnet)\b|(?<![\w-])bot(?![\w-])",
+    re.IGNORECASE,
+)
+
+#: What stands beside a model's name and is no surname.
+_BESIDE_A_MODEL = frozenset({
+    # The families, sizes and editions a model is sold in.
+    "fable", "mythos", "instant", "pro", "max", "plus", "ultra", "flash", "lite", "nano",
+    "mini", "tiny", "small", "medium", "large", "turbo", "next", "preview", "beta",
+    "experimental", "exp", "latest", "advanced", "live", "deep", "think", "thinking", "vision",
+    "embed", "embedding", "ocr", "instruct", "guard", "scout", "maverick", "behemoth", "nemo",
+    "nemotron", "saba", "vibe", "robotics", "codestral", "devstral", "magistral", "ministral",
+    "mixtral", "pixtral", "voxtral", "hermes", "dolphin",
+    # The products it comes in, and who sells or serves it.
+    "code", "cc", "desktop", "cowork", "design", "docs", "tag", "ship", "platform", "console",
+    "app", "web", "cli", "api", "sdk", "chat", "studio", "cloud", "computer", "workspace",
+    "enterprise", "education", "science", "security", "discord", "slack", "telegram", "amazon",
+    "aws", "azure", "bedrock", "cursor", "deepmind", "github", "google", "groq", "huggingface",
+    "meta", "microsoft", "nvidia", "ollama", "openrouter", "perplexity", "vertex", "xai",
+    # The part an agent plays.
+    "agent", "agents", "subagent", "assist", "chatbot", "robot", "model", "models", "system",
+    "session", "tool", "helper", "worker", "team", "analyst", "auditor", "author", "checker",
+    "editor", "methodologist", "planner", "reader", "researcher", "research", "review",
+    "reviewer", "scientist", "specialist", "statistician", "writer", "clinician", "coder",
+    "coordinator", "critic", "extractor", "judge", "librarian", "orchestrator", "screener",
+    "verifier", "citation", "literature", "manuscript",
+    # What joins it to the person it worked for, says what it did, or holds a person's place.
+    "with", "for", "by", "via", "using", "from", "the", "my", "our", "your", "of", "behalf",
+    "assisted", "checked", "draft", "drafted", "generated", "judged", "reviewed", "signed",
+    "written", "none", "pending", "tbd", "unknown",
+})  # fmt: skip
+#: The small words of a surname, which keep no capital.
+_PARTICLES = frozenset({
+    "af", "al", "av", "da", "dal", "das", "de", "del", "della", "den", "der", "des", "di", "do",
+    "dos", "du", "el", "ibn", "la", "le", "les", "ten", "ter", "van", "von", "zu", "zum", "zur",
+})  # fmt: skip
+
+#: Initials that spell the acronym. They need their points: "Caplan AI" is written as
+#: "Perplexity AI" is.
+_INITIALS_A_I = re.compile(r"(?<![\w-])A\.\s*I\.?(?![\w.-])")
+#: The one title that holds a program's word and stands before a name.
+_PROFESSOR = re.compile(r"\bassistant\s+prof(?:essor\b|\.|\b)", re.IGNORECASE)
+_LAW_DEGREE = "LLM"
+_ASSISTANT = re.compile(r"\bassistant\b", re.IGNORECASE)
+#: Before "assistant", a word that says one was used, or that it is a program.
+_USED = re.compile(
+    r"\b(?:with|via|by|through|using|an?|the|my|our|his|her|their|its|automated|chat|code|coding|"
+    r"digital|language|virtual)\b.*\bassistant\b",
+    re.IGNORECASE,
+)
+
+_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+_NUMBER = re.compile(r"[\d_]")
+#: What sets two names apart: any mark a name does not hold, a dash with space around it, and
+#: "and". A comma does too, and is read after these (`_given_name_first`).
+_APART = re.compile(r"([^\w\s.,'’‐‑-]+|\s-+\s|\s(?:and|et|und|y)\s)", re.IGNORECASE)
+
+
+class _Words(NamedTuple):
+    """The words of a name: those of two letters or more, initials with their points, and
+    those a model has too."""
+
+    whole: int
+    initials: int
+    borne: int
+
+
+class _Part(NamedTuple):
+    """A name or a title a signature sets apart: the mark before it, and what it follows."""
+
+    text: str
+    mark: str
+    follows: str
+
+
+def names_a_model(name: str) -> bool:
+    """Whether `name` signs as a model or a program does, and not as a person.
+
+    Every part of it that holds a model's word has to read as a person's name or as the title
+    of the person named before it. A name that holds no such word is a person's."""
+    return bool(MODEL_WORDS.search(name)) and any(
+        MODEL_WORDS.search(part.text) and not _is_a_person_s(part.text) and not _is_a_title(part)
+        for part in _parts(name)
+    )
+
+
+def _parts(name: str) -> list[_Part]:
+    """The names and titles of a signature, accents taken off."""
+    decomposed = unicodedata.normalize("NFD", name)
+    plain = "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
+    marks = ["", *_APART.split(plain)]
+    parts: list[_Part] = []
+    before = ""
+    for mark, stretch in zip(marks[::2], marks[1::2], strict=True):
+        said = _given_name_first([one.strip() for one in stretch.split(",") if one.strip()])
+        if not said:
+            continue
+        parts.append(_Part(said[0], mark, before))
+        parts += [_Part(one, ",", said[0]) for one in said[1:]]
+        before = said[0]
+    return parts
+
+
+def _given_name_first(parts: list[str]) -> list[str]:
+    """`["Bernard", "Claude", "MD"]` as `["Claude Bernard", "MD"]`: a family name of one word
+    and what it was written before. Two words before the comma are a whole name, and what
+    follows is somebody else or a title."""
+    if len(parts) < 2:
+        return parts
+    words = parts[0].split()
+    family = [word for word in words if word.casefold() not in _PARTICLES] or words
+    given, *others = parts[1].split()
+    if (
+        len(family) == 1
+        and _has_a_capital(family[0])
+        and _has_a_capital(given)
+        and all(len(other.rstrip(".")) == 1 for other in others)
+    ):
+        return [f"{parts[1]} {parts[0]}", *parts[2:]]
+    return parts
+
+
+def _has_a_capital(word: str) -> bool:
+    """Whether a word starts as a name does. A script without capitals has none to miss."""
+    return not word[0].islower()
+
+
+def _read(part: str) -> _Words | None:
+    """The words of a stretch that reads as a name, or None where one of them does not. Ai is
+    a name, as in Ai Tanaka, and "Claude Ai" is the machine's with one capital."""
+    if _NUMBER.search(part) or _NEVER_A_NAME.search(part):
+        return None
+    beside = _BESIDE_A_MODEL | {"ai"} if MODEL_WORDS.search(part) else _BESIDE_A_MODEL
+    whole = initials = borne = 0
+    for found in _WORD.finditer(part):
+        word = found[0]
+        folded = word.casefold()
+        if folded in _PARTICLES and not _has_a_capital(word):
+            continue
+        if (
+            not _has_a_capital(word)
+            or folded in beside
+            or folded.endswith(("'s", "’s"))
+        ):  # fmt: skip
+            return None
+        if folded in _BORNE:
+            borne += 1
+        elif len(word) > 1 or not word.isupper():
+            whole += 1
+        elif part.startswith(".", found.end()):
+            initials += 1
+    return _Words(whole, initials, borne)
+
+
+def _is_a_person_s(part: str) -> bool:
+    """Whether a stretch that holds a model's word is a person's name: another name stands
+    beside the word, or initials beside a family name that is one."""
+    untitled = _PROFESSOR.sub(" ", part)
+    name, acronym = _INITIALS_A_I.subn(" ", untitled)
+    words = _read(name)
+    return words is not None and bool(
+        words.whole or (words.initials and words.borne and not acronym)
+    )
+
+
+def _is_a_full_name(part: str) -> bool:
+    """Whether a stretch is a given name, or its initials, and a family name."""
+    words = _read(_INITIALS_A_I.sub("A. J.", _PROFESSOR.sub(" ", part)))
+    return words is not None and words.whole > 0 and sum(words) > 1
+
+
+def _is_a_title(part: _Part) -> bool:
+    """Whether a part is what the person named before it is: a degree in law after a comma,
+    or a job after a comma or in brackets, with no program's word in it. After any other
+    mark, "Ada Example + LLM", it is somebody else."""
+    if not part.mark.endswith((",", "(")) or not _is_a_full_name(part.follows):
+        return False
+    if part.text == _LAW_DEGREE:
+        return part.mark == ","
+    job = _PROFESSOR.sub(" ", part.text)
+    return not _USED.search(job) and not MODEL_WORDS.search(_ASSISTANT.sub(" ", job))
+
+
+__all__ = ["MODEL_WORDS", "names_a_model"]

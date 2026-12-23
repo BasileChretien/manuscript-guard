@@ -3,7 +3,9 @@
 `attested.yaml` exists to record that **a named human read something the toolkit could not
 retrieve, and takes responsibility for the value**. A language model cannot take
 responsibility, so the gate rejects an `attested_by` naming a model — claude, gpt, gemini,
-"an AI assistant" and their relatives are all refused.
+"an AI assistant" and their relatives are all refused. Every other record a person signs is
+held to the same rule: a judgement of a passage, a decision to take a method, an exception
+for a work nobody can store, a topic left out, a search run by hand.
 
 This is not decoration. Without it, the one file whose entire purpose is human
 accountability is the easiest file in the project for an agent to fill in on the author's
@@ -14,3 +16,33 @@ the moment of the mistake").
 
 A statement shorter than eight words also warns: "Read it." records nothing a reader in two
 years could act on.
+
+## A person may bear a model's name
+
+The names of models are words people are called by. Until 2026-12-24 any of them anywhere in a
+signature refused it, so Claude Bernard, Jean-Claude Dupont and Gabriela Mistral could sign
+nothing. "Ai" had been taken off the list before them, for Ai Tanaka, and for the reason that
+still decides: refusing a real co-author's signature is a worse failure than letting a careless
+one through, since anyone setting out to sign as a model can write any name at all.
+
+Of 27,893 names cited in 200 papers of PubMed Central, 15 were refused when written with
+initials: twelve were "A.I.", as in A.I. Caplan, two the surname Bot, and one Claude. A lawyer's
+"Jane Smith, LLM" was refused as well, and "Anna Keller, research assistant".
+
+So a name that holds a model's word is read by the words beside it (`names_a_model` in
+`signatures.py`, the one place that decides; Basile, 2026-12-24):
+
+- **Claude, Gemini, Llama, Mistral, Sonnet and Bot** are a person's beside another name with
+  its capital, before it, after it or joined by a hyphen, and with the family name first. Alone,
+  without capitals, with a number, or beside a word that goes with a model (a family or a size
+  it is sold in, a product, a maker, an agent's part, "with"), they are a model's.
+- **A.I. with its points** is a person's initials beside a surname. "AI" is always a machine.
+- **LLM** after a comma and a whole name is the degree, and **an assistant** there, or in
+  brackets, is a job. "Assistant Professor" is one anywhere.
+- **Each name in a signature is read for itself.** "Ada Example with Claude" and "Ada Example &
+  Claude" name a model, and are refused.
+
+The list of authors would have been exact, and was not taken: a librarian who ran a search and a
+reviewer whose report is checked are on none. What the rule costs is a product it has no word
+for, "Claude Aurora", which reads as a surname. That is in Known gaps, with the names it still
+refuses.

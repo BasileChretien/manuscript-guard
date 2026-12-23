@@ -38,6 +38,7 @@ from manuscript_guard.literature import topics as listed
 from manuscript_guard.literature.topics import COVERED, LEFT_OUT, NOTHING_FOUND, Kept, Topic
 from manuscript_guard.policy import DRAFTING, SUBMISSION, stage_index
 from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.text.announcing import (
     announces,
     announces_anywhere,
@@ -499,8 +500,6 @@ def _searched(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
 def _left_out(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
               ) -> Iterator[Finding]:  # fmt: skip
     """A topic left out: for a reason, and by a person."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if listed.says_nothing(topic.said["why"], listed.NO_REASON):
         yield Finding(
             gate=GATE, code="topic-open", severity=severity, path=path,
@@ -509,7 +508,7 @@ def _left_out(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
                         name=repr(topic.name), why=repr(topic.said["why"])),
             hint="say why a reader would not miss it, or take it up again",
         )  # fmt: skip
-    if _MODEL_NAME.search(topic.said["by"]):
+    if names_a_model(topic.said["by"]):
         yield Finding(
             gate=GATE, code="topic-decision-not-human", severity=severity, path=path,
             line=lines.get(topic.id), subject=topic.id,

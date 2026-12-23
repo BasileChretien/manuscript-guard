@@ -10860,8 +10860,8 @@ Open, recorded as each change landed:
   by its lines, and not an edit made by a shell command, as for `attested_by`, nor a patch
   that deletes `passages.yaml`; and a rewording of the manuscript's sentence, which is no
   edit of the file, leaves a judgement stale and its `does-not` with it, unasked. A model's
-  name is the deny-list G7 reads `attested_by` with, which knows the agent tools and models
-  by the names they are sold under and not every name an agent could sign. G7 reads a
+  name is told as in `attested_by`, by the names the agent tools and models are sold under
+  and not by every name an agent could sign. G7 reads a
   work's stored files once for the passages and once for the quotations in the prose, so a
   PDF goes through `pdftotext` twice a `check`. Accepted.
 - **A cited sentence is held to its passage by a list of words (`passage-claim-stronger`,
@@ -11144,12 +11144,28 @@ Open, recorded as each change landed:
   the review, are not put to the person. On a LaTeX manuscript the Methods are not read for
   the citation, so a method cited there and not in the plan is said to be cited nowhere (a
   warning). `sync-sources --from` finds a study's file by the DOI in `references.bib`, which
-  at the design stage may not yet hold it. The deny-list a decision's `decided_by` is read
-  with is #374's, and it refuses a person whose name is a model's: `Claude Martin` fails
-  `similar-decision-not-human`, as it fails `attested_by` and `judged_by`, and only a guess
-  at which Claude is meant would tell them apart (round 1 of #386; pinned in
-  `tests/test_methods_review.py`).
-  Pinned by `tests/test_methods_review.py::test_a_person_whose_name_is_a_model_s_is_refused`.
+  at the design stage may not yet hold it. A decision's `decided_by` is read as every
+  signature is, with the limits of the next entry. Accepted.
+- **A signature is told from a model's by the words beside the name, not by who wrote it**
+  (`signatures.py`; "Only a person can sign an attestation"). A person's name typed by an
+  agent passes, and the write guard's question is what stands before it. Accepted.
+  - A product the list of words has none for reads as a surname, "Claude Aurora", where it is
+    signed without its version. A person's name written against a model's with nothing
+    between them, or with a comma after one word, reads as one name: "Ada Example Claude",
+    "Basile, Claude", "Claude, Nagoya". Basile chose the words beside the name over the list
+    of authors, which a librarian or a reviewer is not on (2026-12-24). Pinned by
+    `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
+  - A person is still refused where their name is written as a model's is: a surname that is a
+    product's word, "Claude Small"; a name without its capitals; initials without their
+    points, "Caplan AI", which "Perplexity AI" is written as; a family name of two words
+    before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; an
+    e-mail address with the name in it; and a chair of artificial intelligence. Written in
+    full with its capitals, or with initials and their points, "C. Small", it passes. Pinned
+    by `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
+  - A model the list does not name passes, as it did before: "Fable 5.2" and "Kimi K2" on
+    their own, "the model", and "review-bot", since "bot" joined by a hyphen is part of a
+    name. Pinned by
+    `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.
 
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the

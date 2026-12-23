@@ -38,6 +38,7 @@ from manuscript_guard.literature.sources import (
     words_beside,
 )
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.stats.granularity import (
     as_mean,
     as_spread,
@@ -63,26 +64,6 @@ from manuscript_guard.stats.intervals import (
 from manuscript_guard.stats.reported import described, judge, reported_tests
 
 GATE = "G7"
-
-# A model may draft an attestation for a person to sign; it may not be the signatory.
-#
-# `ai\b` used to be on this list, and it refuses `attested_by: "Ai Tanaka"` — a common
-# Japanese given name, and this toolkit is written at a Japanese university. Refusing a real
-# co-author's signature is a worse failure than the one the entry was guarding against: the
-# names it would have caught ("AI", "AI assistant") are covered by the standalone forms
-# below, and anyone setting out to sign as a model can write any name at all. The
-# list is a guard against the careless case, not the determined one, and it should not
-# insult people to do that job.
-_MODEL_NAME = re.compile(
-    # The agent tools the plugin runs in, and the models they run (round 1 of #374).
-    r"\b(claude|gpt|chatgpt|o[1-4]\b|gemini|llama|mistral|copilot|codex|sonnet|opus|haiku|"
-    r"anthropic|openai|deepseek|qwen|grok|llm)\b"
-    # Standalone words only: "an AI", "a bot", "assistant". Never as part of a name.
-    r"|(?<![\w-])(?:bot|assistant|artificial\s+intelligence)(?![\w-])"
-    # The acronym is case-sensitive, which is the whole point: AI is a machine, Ai is a name.
-    r"|(?-i:(?<![\w-])A\.?I\.?(?![\w.-]))",
-    re.IGNORECASE,
-)
 
 
 def check_literature_chain(project: Project, literature: Literature) -> Report:
@@ -535,7 +516,7 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
                 "but may not sign it",
             )
         )
-    elif _MODEL_NAME.search(attester):
+    elif names_a_model(attester):
         report = report.with_findings(
             Finding(
                 gate=GATE,

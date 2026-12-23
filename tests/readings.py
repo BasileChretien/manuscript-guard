@@ -2498,6 +2498,17 @@ def _model_names() -> Reading:
     return model_names
 
 
+@reading("signatures")
+def _signatures() -> Reading:
+    from manuscript_guard.signatures import names_a_model
+
+    def signatures(names: list[str]) -> list[bool]:
+        """Whether each name signs as a model, as every record only a person signs asks."""
+        return [names_a_model(name) for name in names]
+
+    return signatures
+
+
 @reading("reported tests")
 def _reported_tests() -> Reading:
     """Each test statistic with a P after it in its sentence, as it is printed, and what

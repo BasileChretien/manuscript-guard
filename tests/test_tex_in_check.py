@@ -350,7 +350,7 @@ def test_where_a_piece_is_looked_for(case: str) -> None:
 
 
 def test_a_piece_with_a_value_is_found_in_its_own_file_and_not_in_a_later_one() -> None:
-    from manuscript_guard.build.reading import located, place
+    from manuscript_guard.build.reading import located, placed
 
     written = f"We saw {B}approx {{{{results.n}}}} of them."
     built = f"We saw {B}approx 12 of them."
@@ -358,7 +358,7 @@ def test_a_piece_with_a_value_is_found_in_its_own_file_and_not_in_a_later_one() 
     sources = [("main.md", written), ("notes.md", notes)]
 
     assert located(f"{B}approx 12", sources, [built, notes]) == (0, 1)
-    assert place(f"{B}approx 12", sources, [built, notes]) == " (main.md:1)"
+    assert placed("it", f"{B}approx 12", sources, [built, notes]) == "it (main.md:1)"
 
 
 @needs_pandoc

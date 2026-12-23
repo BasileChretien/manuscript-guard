@@ -1,6 +1,5 @@
 """What the build, `verify` and a document's reading for hidden text say keeps its pattern and
-its values (`said`), as `test_said.py` holds the other areas; the package, a deposit and the
-project's own files are in `test_said_build.py`."""
+its values (`said`), as `test_said.py` holds the other areas."""
 
 from __future__ import annotations
 
@@ -487,12 +486,15 @@ def test_a_re_run_on_other_software_names_both_versions() -> None:
         "version": "4.3", "variable": verify.RSCRIPT_VARIABLE}  # fmt: skip
 
 
-def test_what_verify_records_for_check_is_plain_json(tmp_path) -> None:
-    """The record keeps the warnings' text, and `check` reads it from the file."""
+def test_what_verify_records_for_check_is_the_text_of_a_warning(tmp_path) -> None:
+    from manuscript_guard.assurance import record_verified
+
+    (tmp_path / "results").mkdir()
     compared = verify.Comparison("a.json", session=("R", "4.3.1", "4.4.0"))
-    (warned,) = verify.to_report(verify.VerifyReport([compared])).findings
-    again = json.loads(json.dumps({"message": warned.message}))["message"]
-    assert again == warned.message and not isinstance(again, Said)
+    written = record_verified(_project(tmp_path), verify.VerifyReport([compared]))
+    (kept,) = json.loads(written.read_text(encoding="utf-8"))["environment"]
+    assert kept["message"] == ("a.json: the re-run used R 4.4.0, and the results on disk were "
+                               "written with R 4.3.1")  # fmt: skip
 
 
 def test_a_flag_a_co_author_left_open_says_there_is_no_note(tmp_path, monkeypatch) -> None:

@@ -53,6 +53,7 @@ from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.figure_pdf import read_pdf
 from manuscript_guard.gates.figure_svg import clipped, points_per_unit, read_svg
 from manuscript_guard.gates.numbers import is_supplementary, source_files
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.sections import count_words
 
@@ -261,6 +262,20 @@ def _finding(code: str, message: str, path: Path, hint: str) -> Finding:
     return Finding(gate=GATE, code=code, severity=WARN, message=message, path=path, hint=hint)
 
 
+#: The kinds of a raster figure as its finding says them.
+_KIND_SAID = {"halftone": say("halftone"), "combination": say("combination"),
+              "line_art": say("line art")}  # fmt: skip
+
+
+def _printed_at(width_mm: float, said: bool) -> str:
+    """Where a figure prints: at the width its side file gives, or at the narrowest the journal
+    prints at."""
+    width = format(width_mm, "g")
+    if said:
+        return say("at {width} mm wide", width=width)
+    return say("at {width} mm wide, the narrowest the journal prints at", width=width)
+
+
 def _format(name: str, files: list[Path], rules: dict, profile_path: Path) -> list[Finding]:
     written = [str(f).lower().lstrip(".") for f in rules.get("formats") or ()]
     if not written:
@@ -272,11 +287,18 @@ def _format(name: str, files: list[Path], rules: dict, profile_path: Path) -> li
     return [
         _finding(
             "figure-format",
-            f"figure {name!r} is in {', '.join(sorted(formats))}, and the journal takes "
-            f"{', '.join(written)}",
+            say(
+                "figure {name} is in {formats}, and the journal takes {written}",
+                name=repr(name),
+                formats=sorted(formats),
+                written=written,
+            ),
             files[0],
-            f"save it from its script in one of these as well; the journal's rules are in "
-            f"{profile_path.name}",
+            say(
+                "save it from its script in one of these as well; the journal's rules are in "
+                "{file}",
+                file=profile_path.name,
+            ),
         )
     ]
 
@@ -290,8 +312,12 @@ def _file(path: Path, rules: dict, side: dict, supplementary: bool, profile_path
         findings.append(
             _finding(
                 "figure-file-size",
-                f"{path.name} is {size / 1024 / 1024:.1f} MB, and the journal takes files up to "
-                f"{largest:g} MB",
+                say(
+                    "{file} is {size} MB, and the journal takes files up to {largest} MB",
+                    file=path.name,
+                    size=format(size / 1024 / 1024, ".1f"),
+                    largest=format(largest, "g"),
+                ),
                 path,
                 "save it compressed (TIFF with LZW, PNG), or at the resolution the journal "
                 "asks and no more",
@@ -311,18 +337,28 @@ def _file(path: Path, rules: dict, side: dict, supplementary: bool, profile_path
         return findings
     kind = side.get("kind") if side.get("kind") in KINDS else "halftone"
     dpi = raster.width / (width_mm / MM_PER_INCH)
-    where = f"at {width_mm:g} mm wide{'' if said else ', the narrowest the journal prints at'}"
+    where = _printed_at(width_mm, said)
     needed = (rules.get("min_dpi") or {}).get(kind)
     if isinstance(needed, (int, float)) and dpi < needed:
         findings.append(
             _finding(
                 "figure-resolution",
                 # Rounded toward the side it fails, so that it is never printed at its limit.
-                f"{path.name} prints {where} at {math.floor(dpi * 10) / 10:.1f} dpi, and a "
-                f"{kind.replace('_', ' ')} figure needs {needed:g}",
+                say(
+                    "{file} prints {where} at {dpi} dpi, and a {kind} figure needs {needed}",
+                    file=path.name,
+                    where=where,
+                    dpi=format(math.floor(dpi * 10) / 10, ".1f"),
+                    kind=_KIND_SAID[kind],
+                    needed=format(needed, "g"),
+                ),
                 path,
-                f"render it with more pixels ({needed:g} dpi at the width it prints), or give "
-                f"its print width and kind in {path.stem}.guard.yaml (print_width_mm, kind)",
+                say(
+                    "render it with more pixels ({needed} dpi at the width it prints), or give "
+                    "its print width and kind in {stem}.guard.yaml (print_width_mm, kind)",
+                    needed=format(needed, "g"),
+                    stem=path.stem,
+                ),
             )
         )
     most = rules.get("max_dpi")
@@ -330,11 +366,19 @@ def _file(path: Path, rules: dict, side: dict, supplementary: bool, profile_path
         findings.append(
             _finding(
                 "figure-resolution",
-                f"{path.name} prints {where} at {math.ceil(dpi * 10) / 10:.1f} dpi, and the "
-                f"journal takes no more than {most:g}"
-                f"{' for a supplementary figure' if supplementary else ''}",
+                say(
+                    "{file} prints {where} at {dpi} dpi, and the journal takes no more than "
+                    "{most} for a supplementary figure"
+                    if supplementary
+                    else "{file} prints {where} at {dpi} dpi, and the journal takes no more than "
+                    "{most}",
+                    file=path.name,
+                    where=where,
+                    dpi=format(math.ceil(dpi * 10) / 10, ".1f"),
+                    most=format(most, "g"),
+                ),
                 path,
-                f"render it at {most:g} dpi at the width it prints",
+                say("render it at {most} dpi at the width it prints", most=format(most, "g")),
             )
         )
     tallest = rules.get("max_height_mm")
@@ -343,8 +387,13 @@ def _file(path: Path, rules: dict, side: dict, supplementary: bool, profile_path
         findings.append(
             _finding(
                 "figure-height",
-                f"{path.name} printed {where} is {height_mm:.0f} mm high, and the page takes "
-                f"{tallest:g} mm",
+                say(
+                    "{file} printed {where} is {height} mm high, and the page takes {tallest} mm",
+                    file=path.name,
+                    where=where,
+                    height=format(height_mm, ".0f"),
+                    tallest=format(tallest, "g"),
+                ),
                 path,
                 "draw it less tall, or in two panels the journal can set apart",
             )
@@ -357,9 +406,17 @@ def _file(path: Path, rules: dict, side: dict, supplementary: bool, profile_path
             findings.append(
                 _finding(
                     "figure-shrinks",
-                    f"{path.name} was drawn {drawn_mm:.0f} mm wide and prints {where}: text "
-                    f"drawn at {DRAWN_TEXT_PT:g} pt prints at {DRAWN_TEXT_PT / shrink:.1f} pt, "
-                    f"and the journal's smallest is {smallest:g} pt",
+                    say(
+                        "{file} was drawn {drawn} mm wide and prints {where}: text drawn at "
+                        "{size} pt prints at {printed} pt, and the journal's smallest is "
+                        "{smallest} pt",
+                        file=path.name,
+                        drawn=format(drawn_mm, ".0f"),
+                        where=where,
+                        size=format(DRAWN_TEXT_PT, "g"),
+                        printed=format(DRAWN_TEXT_PT / shrink, ".1f"),
+                        smallest=format(smallest, "g"),
+                    ),
                     path,
                     "draw it at the size it prints (in matplotlib, figsize in inches at the "
                     "print width) and raise the dpi instead",
@@ -377,9 +434,15 @@ def _vector(path: Path, rules: dict, side: dict) -> list[Finding]:
     findings = [
         _finding(
             "figure-text-clipped",
-            f"{path.name}: the text '{mark.text[:40]}' is anchored at ({mark.at[0]:.0f}, "
-            f"{mark.at[1]:.0f}), outside what the figure shows (its viewBox, "
-            f"{' '.join(f'{v:g}' for v in svg.view or ())}), and is cut off where it prints",
+            say(
+                "{file}: the text '{text}' is anchored at ({x}, {y}), outside what the figure "
+                "shows (its viewBox, {view}), and is cut off where it prints",
+                file=path.name,
+                text=mark.text[:40],
+                x=format(mark.at[0], ".0f"),
+                y=format(mark.at[1], ".0f"),
+                view=" ".join(f"{v:g}" for v in svg.view or ()),
+            ),
             path,
             "move the text inside the figure, or draw the figure with room for it (in "
             "matplotlib, savefig with bbox_inches='tight')",
@@ -391,7 +454,7 @@ def _vector(path: Path, rules: dict, side: dict) -> list[Finding]:
     if per_unit is None:
         return findings
     if width_mm is not None:
-        where = f"at {width_mm:g} mm wide{'' if said else ', the narrowest the journal prints at'}"
+        where = _printed_at(width_mm, said)
     else:
         where = f"at its own width, {svg.width_pt:.0f} pt" + (
             "" if svg.width_unit else " (its width has no unit, and is read as pixels)"
@@ -414,8 +477,12 @@ def _pdf(path: Path, rules: dict, side: dict) -> list[Finding]:
             findings.append(
                 _finding(
                     "figure-font-type3",
-                    f"{path.name}: its font {name} is a Type 3 font, which some journals' "
-                    "production refuses, and whose text does not search or edit as text",
+                    say(
+                        "{file}: its font {name} is a Type 3 font, which some journals' "
+                        "production refuses, and whose text does not search or edit as text",
+                        file=path.name,
+                        name=name,
+                    ),
                     path,
                     "in matplotlib, set rcParams['pdf.fonttype'] = 42 before saving, which "
                     "embeds the font whole",
@@ -425,8 +492,12 @@ def _pdf(path: Path, rules: dict, side: dict) -> list[Finding]:
             findings.append(
                 _finding(
                     "figure-font-not-embedded",
-                    f"{path.name}: its font {name} is not in the PDF, so a printer sets its "
-                    "text in a font of its own",
+                    say(
+                        "{file}: its font {name} is not in the PDF, so a printer sets its "
+                        "text in a font of its own",
+                        file=path.name,
+                        name=name,
+                    ),
                     path,
                     "save it with its fonts embedded (in R, cairo_pdf() or embedFonts(); in "
                     "matplotlib, pdf.fonttype 42)",
@@ -439,7 +510,7 @@ def _pdf(path: Path, rules: dict, side: dict) -> list[Finding]:
         per_point, where = 1.0, f"at its own width, {figure.width_pt:.0f} pt"
     else:
         per_point = width_mm / MM_PER_INCH * 72 / figure.width_pt
-        where = f"at {width_mm:g} mm wide{'' if said else ', the narrowest the journal prints at'}"
+        where = _printed_at(width_mm, said)
     return findings + _too_small(path, figure.texts, figure.lines, per_point, where, rules)
 
 
@@ -454,13 +525,10 @@ def _too_small(
     """A vector figure's smallest text and thinnest line, each in its own units, against the
     journal's least once printed: each times the points one unit prints at."""
     findings = []
-    for marks, limit, what, hint in (
-        (texts, rules.get("min_text_pt"), "text",
-         "draw its text larger, or the figure at the width it prints (in matplotlib, figsize "
-         "in inches at the print width) with text at the journal's size"),
-        ([("", width) for width in lines], rules.get("min_line_pt"), "line",
-         "draw its lines wider, or the figure at the width it prints"),
-    ):  # fmt: skip
+    for marks, limit, what in (
+        (texts, rules.get("min_text_pt"), "text"),
+        ([("", width) for width in lines], rules.get("min_line_pt"), "line"),
+    ):
         if not marks or not isinstance(limit, (int, float)) or isinstance(limit, bool):
             continue
         below = [(text, units) for text, units in marks if units * per_unit < limit]
@@ -468,16 +536,45 @@ def _too_small(
             continue
         text, units = min(below, key=lambda mark: mark[1])
         printed = math.floor(units * per_unit * 100) / 100
-        named = f" '{text[:40]}'" if text else ""
-        many = f"; {len(below)} {what}s are below it" if len(below) > 1 else ""
+        if what != "text":
+            mark = say("its thinnest line")
+        elif text:
+            mark = say("its smallest text '{text}'", text=text[:40])
+        else:
+            mark = say("its smallest text")
+        message = say(
+            "{file}: {mark} prints at {printed} pt {where}, and the journal's least is {limit} pt",
+            file=path.name,
+            mark=mark,
+            printed=format(printed, ".2f"),
+            where=where,
+            limit=format(limit, "g"),
+        )
+        if len(below) > 1:
+            message = say(
+                "{said}; {count} texts are below it"
+                if what == "text"
+                else "{said}; {count} lines are below it",
+                said=message,
+                count=len(below),
+            )
+        hint = (
+            say(
+                "draw its text larger, or the figure at the width it prints (in matplotlib, "
+                "figsize in inches at the print width) with text at the journal's size, or give "
+                "its print width in {stem}.guard.yaml (print_width_mm)",
+                stem=path.stem,
+            )
+            if what == "text"
+            else say(
+                "draw its lines wider, or the figure at the width it prints, or give its "
+                "print width in {stem}.guard.yaml (print_width_mm)",
+                stem=path.stem,
+            )
+        )
         findings.append(
             _finding(
-                "figure-text-small" if what == "text" else "figure-line-thin",
-                f"{path.name}: its {'smallest' if what == 'text' else 'thinnest'} {what}{named} "
-                f"prints at {printed:.2f} pt {where}, and the journal's least is {limit:g} pt"
-                f"{many}",
-                path,
-                hint + f", or give its print width in {path.stem}.guard.yaml (print_width_mm)",
+                "figure-text-small" if what == "text" else "figure-line-thin", message, path, hint
             )
         )
     return findings
@@ -520,8 +617,13 @@ def _legends(project: Project, manuscript: Path, rules: dict, profile_path: Path
                         gate=GATE,
                         code="legend-words",
                         severity=WARN,
-                        message=f"the legend of figure {placeholder.key!r} is {words} words, "
-                        f"and the journal takes {limit}",
+                        message=say(
+                            "the legend of figure {key} is {words} words, "
+                            "and the journal takes {limit}",
+                            key=repr(placeholder.key),
+                            words=words,
+                            limit=limit,
+                        ),
                         path=path,
                         line=placeholder.line,
                         hint="move what the legend explains into the text, or into the "
@@ -556,8 +658,14 @@ def _latex_legends(manuscript: Path, rules: dict) -> list[Finding]:
                         gate=GATE,
                         code="legend-words",
                         severity=WARN,
-                        message=f"the legend of the figure captioned at {path}:{line} is "
-                        f"{words} words, and the journal takes {limit}",
+                        message=say(
+                            "the legend of the figure captioned at {path}:{line} is "
+                            "{words} words, and the journal takes {limit}",
+                            path=path,
+                            line=line,
+                            words=words,
+                            limit=limit,
+                        ),
                         path=manuscript / path,
                         line=line,
                         hint="move what the legend explains into the text, or into the "

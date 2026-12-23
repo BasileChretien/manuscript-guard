@@ -98,6 +98,7 @@ _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
     "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
     "suggestions", "report", "report_check", "audit", "passages", "lookup", "lookup_cache",
+    "json", "agreed",
 )  # fmt: skip
 
 
@@ -120,6 +121,20 @@ def cmd_review(args: argparse.Namespace) -> int:
         print(
             "manuscript-guard: --seal seals a reading already filed, on its own: "
             "`review --seal <reviewer> --round <n>`",
+            file=sys.stderr,
+        )
+        return 2
+    if args.json and not (args.providers or (args.run and args.dry_run)):
+        print(
+            "manuscript-guard: --json says as data what --providers or --run --dry-run says: "
+            "`review --providers --json`, `review --run --dry-run --json`",
+            file=sys.stderr,
+        )
+        return 2
+    if args.agreed is not None and (not (args.run and args.yes) or args.dry_run):
+        print(
+            "manuscript-guard: --agreed goes with --run --yes: it is the fingerprint of what the "
+            "person said yes to, from `review --run --dry-run --json`",
             file=sys.stderr,
         )
         return 2
@@ -159,7 +174,7 @@ def cmd_review(args: argparse.Namespace) -> int:
         # Before the project is loaded: the list of providers is worth having without one.
         from manuscript_guard.panel.commands import list_providers
 
-        return list_providers(args.path)
+        return list_providers(args.path, as_json=args.json)
     if args.run or args.dry_run:
         from manuscript_guard.panel.commands import run_panel
 
@@ -176,6 +191,8 @@ def cmd_review(args: argparse.Namespace) -> int:
             one_each=args.one_each,
             dry_run=args.dry_run,
             yes=args.yes,
+            as_json=args.json,
+            agreed=args.agreed,
         )
 
     project, _ = load_project(args.path)
@@ -355,7 +372,8 @@ def _design_round(args: argparse.Namespace) -> int:
             return 2
         return run_panel(
             args.path, round_number=args.round, one_each=args.one_each,
-            dry_run=args.dry_run, yes=args.yes, design=True,
+            dry_run=args.dry_run, yes=args.yes, design=True, as_json=args.json,
+            agreed=args.agreed,
         )  # fmt: skip
     if args.files:
         # Passed over, the status was printed in its place (F15 of the Known-gaps triage).
@@ -2256,6 +2274,20 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="with --run: send without being asked. For a script the author wrote; an "
         "agent asks the author first. The statement of what is sent where is still printed",
+    )
+    review.add_argument(
+        "--json",
+        action="store_true",
+        help="with --providers or --run --dry-run: say the same as data, with what each "
+        "provider's own pages said of what it keeps and trains on, for a program that puts the "
+        "question to the person itself",
+    )
+    review.add_argument(
+        "--agreed",
+        metavar="FINGERPRINT",
+        help="with --run --yes: the `fingerprint` of the statement the person said yes to, as "
+        "--run --dry-run --json gave it. Nothing is sent where what would be sent has changed "
+        "since",
     )
     review.add_argument(
         "--suggestions",

@@ -762,6 +762,8 @@ NOT_SEALING = [
     ["--remit", "another remit"],
     ["--files"],
     ["--submission"],
+    ["--json"],
+    ["--agreed", "0" * 64],
     ["--one-each"],
     ["--yes"],
     ["--ai-use"],

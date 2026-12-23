@@ -306,7 +306,7 @@ COMMANDS: dict[str, Declared] = {
     # -- co-authors and review ------------------------------------------------------------
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
-        "summary ai_use providers one_each",
+        "summary ai_use providers one_each json agreed",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",

@@ -57,6 +57,8 @@ from manuscript_guard.text.placeholders import parse
 from manuscript_guard.titles import printed_setting
 
 FROM_PAPER = "title, short title, keywords, target journal, reporting guideline, English variant"
+#: What a request takes from the panel.
+FROM_PANEL = "the reviewer's own role, remit and reason"
 
 #: What makes a profile's name a path: a separator of either kind, or a drive's colon.
 _NOT_IN_A_NAME = ("/", chr(92), ":")
@@ -750,6 +752,7 @@ def _methods_review(project: Project) -> tuple[str, Sent] | None:
 
 __all__ = [
     "DESIGN_SYSTEM",
+    "FROM_PANEL",
     "FROM_PAPER",
     "NOT_SENT",
     "NOT_SENT_DESIGN",

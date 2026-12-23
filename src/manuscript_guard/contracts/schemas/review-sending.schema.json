@@ -1,0 +1,501 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-sending/1",
+  "title": "manuscript-guard review --run --dry-run --json",
+  "description": "What `manuscript-guard review --run --dry-run --json` prints: what a run of the panel would send, to whom, how much and on what terms. It sends nothing. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2. docs/serve.md says how a front end asks the person with it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "design",
+    "round",
+    "panel",
+    "reviewers",
+    "models",
+    "one_each",
+    "already_filed",
+    "left_out",
+    "waiting",
+    "sends",
+    "to",
+    "size",
+    "calls",
+    "as_text",
+    "reply",
+    "stops",
+    "fingerprint"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-sending/1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string",
+      "description": "The project's folder."
+    },
+    "design": {
+      "type": "boolean",
+      "description": "true: a design round, which is sent the analysis plan. false: the manuscript."
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "panel": {
+      "type": "object",
+      "required": [
+        "path",
+        "exists"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "In the project."
+        },
+        "exists": {
+          "type": "boolean",
+          "description": "false: a run writes this starter panel there."
+        }
+      }
+    },
+    "reviewers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The models of `review.models`, as provider/model."
+    },
+    "one_each": {
+      "type": "boolean",
+      "description": "Each reviewer is read by one model, dealt in turn."
+    },
+    "already_filed": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Readings on file, which are not asked for again."
+    },
+    "left_out": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reviewer",
+          "reader"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewer": {
+            "type": "string",
+            "description": "The reviewer's id in the panel."
+          },
+          "reader": {
+            "type": "string",
+            "description": "provider/model, or the name of a person."
+          }
+        }
+      },
+      "description": "The pairings the panel's `readers` keep from the run."
+    },
+    "waiting": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reviewer",
+          "reader"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewer": {
+            "type": "string",
+            "description": "The reviewer's id in the panel."
+          },
+          "reader": {
+            "type": "string",
+            "description": "provider/model, or the name of a person."
+          }
+        }
+      },
+      "description": "The readers the panel names whose readings are not on file and which a run would not ask."
+    },
+    "sends": {
+      "type": "object",
+      "required": [
+        "files",
+        "from_paper",
+        "from_panel",
+        "bindings_without_value",
+        "not_sent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "note"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string",
+                "description": "What of it is sent, or empty where all of it is."
+              }
+            }
+          },
+          "description": "What each call holds, beside what is taken from paper.yaml and the panel."
+        },
+        "from_paper": {
+          "type": "string",
+          "description": "What is taken from paper.yaml, in words."
+        },
+        "from_panel": {
+          "type": "string",
+          "description": "What is taken from the panel, in words."
+        },
+        "bindings_without_value": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bindings that have no value yet and would be sent as they are written."
+        },
+        "not_sent": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What is left out, in words."
+        }
+      }
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "provider",
+          "builtin",
+          "host",
+          "base_url",
+          "goes",
+          "where",
+          "calls",
+          "calls_passed_on",
+          "bytes",
+          "key",
+          "terms"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "false: paper.yaml adds it, at an address of its author's choice."
+          },
+          "host": {
+            "type": "string",
+            "description": "The host, with its port, as the person is asked about it."
+          },
+          "base_url": {
+            "type": "string",
+            "description": "The whole address. A key is given to a provider at this address and no other."
+          },
+          "goes": {
+            "$ref": "#/$defs/goes"
+          },
+          "where": {
+            "type": "string",
+            "description": "Where its calls go, in words."
+          },
+          "calls": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "calls_passed_on": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of them a server on this machine is known to send on."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of all its calls."
+          },
+          "key": {
+            "$ref": "#/$defs/key"
+          },
+          "terms": {
+            "$ref": "#/$defs/terms"
+          }
+        }
+      },
+      "description": "One for each provider of `models`, also where it has no call left to make."
+    },
+    "size": {
+      "type": "object",
+      "required": [
+        "calls",
+        "largest_bytes",
+        "largest_tokens",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "largest_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Of the largest call."
+        },
+        "largest_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The same at four characters a token: an estimate. No price is built in."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Of all the calls."
+        }
+      }
+    },
+    "calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reviewer",
+          "reader",
+          "goes",
+          "bytes",
+          "sha256",
+          "file"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reviewer": {
+            "type": "string"
+          },
+          "reader": {
+            "type": "string"
+          },
+          "goes": {
+            "$ref": "#/$defs/goes"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Of the request's body, which `file` holds."
+          },
+          "file": {
+            "type": "string",
+            "description": "Where the request's body was written for the person to read, in the project."
+          }
+        }
+      },
+      "description": "Every request a run would send, none where every reading is on file."
+    },
+    "as_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The same requests laid out for reading, null where there is none."
+    },
+    "reply": {
+      "type": "object",
+      "required": [
+        "cap_tokens",
+        "wait_seconds",
+        "said"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cap_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The most tokens a reply may have, null where paper.yaml sets none."
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How long each call is waited for."
+        },
+        "said": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Both in words, with the models they do not hold for."
+        }
+      }
+    },
+    "stops": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Why a run would send nothing as things stand: the data custodian's restriction, or a record its replies could not be filed in. A key that is not set is not here: `to` says it."
+    },
+    "fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Stands for every request in `calls` and where each goes, null where there is none. Given to `review --run --yes --agreed`, a run whose requests are others sends nothing."
+    }
+  },
+  "$defs": {
+    "goes": {
+      "enum": [
+        "third-party",
+        "this-machine",
+        "passed-on"
+      ],
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine, which may pass it on without this tool knowing. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models."
+    },
+    "terms": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows.",
+      "required": [
+        "who",
+        "read",
+        "trains",
+        "trained",
+        "kept",
+        "nothing_kept",
+        "mind",
+        "pages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "who": {
+          "type": "string",
+          "description": "The provider as a person knows it."
+        },
+        "read": {
+          "type": "string",
+          "format": "date",
+          "description": "The day the pages were read. They change."
+        },
+        "trains": {
+          "enum": [
+            "no",
+            "depends",
+            "yes"
+          ],
+          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and no way to refuse for the API was found."
+        },
+        "trained": {
+          "type": "string",
+          "description": "The same in words."
+        },
+        "kept": {
+          "type": "string",
+          "description": "How long a request is kept, and where."
+        },
+        "nothing_kept": {
+          "type": "string",
+          "description": "Whether the provider can be asked to keep nothing."
+        },
+        "mind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What is easy to miss, null where there is nothing."
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "url"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The provider's own pages that were read."
+        }
+      }
+    },
+    "key": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "null where the provider takes no key. The key is never here.",
+      "required": [
+        "variable",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "type": "string",
+          "description": "The environment variable the key is read from at a terminal, and its name in `keys` of `serve`'s `run`."
+        },
+        "state": {
+          "enum": [
+            "set",
+            "unset",
+            "unusable"
+          ],
+          "description": "Whether this process has it. unusable: it is set, to something that is not a key. A front end that gives keys itself sees unset."
+        }
+      }
+    }
+  }
+}

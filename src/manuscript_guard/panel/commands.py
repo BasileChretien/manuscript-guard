@@ -48,8 +48,10 @@ def _table(rows: Sequence[tuple[str, ...]]) -> str:
     )
 
 
-def list_providers(start: Path, environ: Mapping[str, str] | None = None) -> int:
-    """List the providers, each key's variable and whether it is set.
+def list_providers(start: Path, environ: Mapping[str, str] | None = None, *,
+                   as_json: bool = False) -> int:  # fmt: skip
+    """List the providers, each key's variable and whether it is set, or with `as_json` say it as
+    data, with each one's terms.
 
     Works outside a project, where it shows the built-in providers only.
     """
@@ -69,6 +71,12 @@ def list_providers(start: Path, environ: Mapping[str, str] | None = None) -> int
     except ConfigError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+
+    if as_json:
+        from manuscript_guard.panel.as_data import providers
+
+        print(providers(project, known, models, environ))
+        return 0
 
     rows = [("provider", "key variable", "key", "host")]
     for provider in known.values():
@@ -113,13 +121,17 @@ def run_panel(
     yes: bool = False,
     environ: Mapping[str, str] | None = None,
     design: bool = False,
+    as_json: bool = False,
+    agreed: str | None = None,
 ) -> int:
     """Have a round of the panel read by the models in `review.models`: of the manuscript,
     or with `design` a design round, which reads the plan.
 
     The same statement is printed whether or not anything is sent: which files go to which
-    host, and how many calls that is. A dry run stops there. A run then needs a yes, typed
-    at a terminal or given as `--yes`, and without one sends nothing and writes nothing.
+    host, and how many calls that is. A dry run stops there, and with `as_json` says it as data
+    in place of the text. A run then needs a yes, typed at a terminal or given as `--yes`, and
+    without one sends nothing and writes nothing. `agreed` is the fingerprint of the statement a
+    front end showed the person who said yes: a run that would send anything else sends nothing.
     """
     from manuscript_guard.panel.plan import PlanError, describe, make_plan, unread
 
@@ -146,6 +158,8 @@ def run_panel(
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
 
+    if as_json:
+        return _dry_run_as_data(plan, project, environ)
     print(describe(plan, project, environ))
     print()
     if not plan.calls:
@@ -162,6 +176,12 @@ def run_panel(
     stopped = _not_authorised(plan, project)
     if stopped and not dry_run:
         print(f"manuscript-guard: nothing was sent. {stopped}", file=sys.stderr)
+        return 2
+    if agreed is not None and agreed != plan.fingerprint:
+        print("manuscript-guard: nothing was sent. What this run would send is not what was "
+              "agreed to: the manuscript, the panel or paper.yaml has changed since. Ask `review "
+              "--run --dry-run --json` again, and show the person what it says now.",
+              file=sys.stderr)  # fmt: skip
         return 2
     if dry_run:
         if stopped:
@@ -196,6 +216,22 @@ def _still_waiting(
         f"--round {round_number} --reading <who> --verdict <verdict>`. A reader that is not "
         "going to report is taken out of its reviewer's `readers` in the panel file."
     )
+
+
+def _dry_run_as_data(plan, project, environ: Mapping[str, str] | None) -> int:
+    """The dry run as data: the same requests written, and the same exit status."""
+    from manuscript_guard.panel.as_data import sending
+    from manuscript_guard.panel.plan import unread, write_dry_run
+    from manuscript_guard.panel.run import unfileable
+
+    if not plan.calls:
+        waiting = unread(project, plan.round, design=plan.design)
+        print(sending(plan, project, waiting=waiting, environ=environ))
+        return 1 if waiting else 0
+    write_dry_run(plan, project)
+    stops = [why for why in (_not_authorised(plan, project), unfileable(project, plan)) if why]
+    print(sending(plan, project, stops=stops, environ=environ))
+    return 0
 
 
 def _dry_run(plan, project) -> int:

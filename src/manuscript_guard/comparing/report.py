@@ -129,16 +129,23 @@ def _audit(version: Version) -> list[Item]:
     return items(report)
 
 
+def _said_of(item: Item) -> tuple[str | None, ...]:
+    """What a finding of both versions' audits says alike: its gate, code and message, and what
+    it withholds, since two findings on two keys read alike once each is withheld."""
+    return (item.gate, item.code, item.message, item.withheld_subject,
+            None if item.context else item.keyed_on)  # fmt: skip
+
+
 def audited(old: Version, new: Version,
             exact: list[tuple[Item, str]] | None = None) -> list[tuple[Item, str]]:  # fmt: skip
     """v2's audit, each finding with its mark: whether v1's audit gave the same finding.
     Each that `audit --strict` would count goes into `exact` as well."""
     step("before")
-    stood = Counter((item.gate, item.code, item.message) for item in _audit(old))
+    stood = Counter(map(_said_of, _audit(old)))
     found = []
     step("after")
     for item in _audit(new):
-        key = (item.gate, item.code, item.message)
+        key = _said_of(item)
         mark = STOOD_IN_V1 if stood[key] > 0 else NEW_IN_V2
         stood[key] -= 1 if stood[key] > 0 else 0
         # A key from the message is made of what is said here, the section before it.

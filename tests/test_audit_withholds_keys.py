@@ -7,8 +7,10 @@ The tokens here are invented, and put together at run time: none is written in t
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import zipfile
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -20,8 +22,8 @@ from manuscript_guard import web
 from manuscript_guard.audit import Candidate
 from manuscript_guard.auditing.report import INPUTS, Item, about, of_number
 from manuscript_guard.cli import main
-from manuscript_guard.findings import INFO, WARN, Finding
-from manuscript_guard.keys import NONE, Keyed, digest, key
+from manuscript_guard.findings import INFO, WARN, Finding, Question
+from manuscript_guard.keys import NONE, Keyed, digest, key, statistic
 from manuscript_guard.said import Said, say
 from manuscript_guard.sent.keys import WITHHELD
 
@@ -201,10 +203,60 @@ def test_a_comment_beside_a_key_says_none_and_keeps_its_place(tmp_path: Path) ->
                  f"<w:p><w:r><w:t>Results</w:t></w:r></w:p><w:p><w:r><w:t>{line}</w:t></w:r></w:p>")
     output = _write(tmp_path / "t.csv", OUTPUT)
     notes = [note for note in notes_of(audit([paper], [output]), paper)
-             if WITHHELD in note.around]  # fmt: skip
+             if IN_TEXT in note.around]  # fmt: skip
     assert notes and not _shown("\n".join(note.comment for note in notes))
     written = write(paper, tmp_path / "copy.docx", notes, date="2026-12-24T00:00:00Z")
     assert (written.placed, written.listed) == (len(notes), ())
+
+
+def _paragraph(text: str, style: str = "") -> str:
+    styled = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f"<w:p>{styled}<w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+def test_a_comment_stands_at_the_line_with_the_key_and_not_at_one_like_it(tmp_path: Path) -> None:
+    """The paragraph is found by the quote as the paper has it: what is left of it once the
+    key is withheld may stand in an earlier one (round 1 of #1248)."""
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.commented import notes_of, write
+
+    paper = docx(tmp_path / "paper.docx", _paragraph("Results", "Heading1")
+                 + _paragraph("The token is: see below.") + _paragraph(f"The token is: {IN_TEXT}"))
+    report = audit([paper], [_write(tmp_path / "t.csv", OUTPUT)])
+    notes = [note for note in notes_of(report, paper) if IN_TEXT in note.around]
+    assert notes
+    written = write(paper, tmp_path / "copy.docx", notes, date="2026-12-24T00:00:00Z")
+    assert (written.placed, written.listed) == (len(notes), ())
+    body = zipfile.ZipFile(tmp_path / "copy.docx").read("word/document.xml").decode("utf-8")
+    first = body[: body.index("commentRangeStart")]
+    assert "see below" in first
+
+
+@pytest.mark.parametrize("before", ["Setup with", "What was set up in the ward, and then with"])
+def test_a_heading_that_holds_a_key_names_a_place_without_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, before: str
+) -> None:
+    """A Word paper's finding is placed by the heading over it: in the report, in `--json`,
+    which gives it beside the finding, and in a comment. It is cut at 60 characters, and a
+    token cut there is known for one no longer (round 1 of #1248)."""
+    monkeypatch.chdir(tmp_path)
+    docx(tmp_path / f"{IN_A_NAME}.docx", _paragraph(f"{before} {IN_TEXT}", "Heading1")
+         + _paragraph("The odds ratio was 1.93 in the group, and 4.07 in the other."))  # fmt: skip
+    _write(tmp_path / "t.csv", OUTPUT)
+    audit = ["audit", f"{IN_A_NAME}.docx", "--against", "t.csv"]
+    for more in ([], ["--details"], ["--editor"]):
+        assert main([*audit, *more]) == 0
+        _held(capsys.readouterr().out)
+    for more in ([], ["--editor"]):
+        assert main([*audit, *more, "--json"]) == 0
+        printed = capsys.readouterr().out
+        _json_held(printed)
+        headings = {text for name, text in _strings(json.loads(printed)) if name == "heading"}
+        assert headings == {f"{before} {WITHHELD}"}
+    assert main([*audit, "--commented", "copy.docx"]) == 0
+    assert not _shown(capsys.readouterr().err)
+    comments = zipfile.ZipFile(tmp_path / "copy.docx").read("word/comments.xml").decode("utf-8")
+    assert "1.93" in comments and not _shown(comments)
 
 
 # ----------------------------------------------------------------------- what compare writes
@@ -303,6 +355,43 @@ def test_a_subject_that_holds_a_key_is_withheld_from_the_item_s_key() -> None:
     assert "&" in twice.subject
 
 
+def _keyed_on_a_number(typed: str) -> dict[str, str]:
+    """The key of a finding, of a question and of an audit's "not found", each about the number
+    `typed`, as G2 and the audit make them."""
+    about_it = {"subject": statistic(typed), "sentence": NONE}
+    found = of_number(_item(), Candidate(typed, typed, Path("paper.md"), 3, SAID))
+    return {"finding": key(Finding("G2", "unclassified-number", "a number", **about_it).keyed()),
+            "question": key(Question("G2", "a-question", "a number?", **about_it).keyed()),
+            "not found": key(about(found, found.subject, NONE).keyed())}  # fmt: skip
+
+
+def test_a_token_taken_for_a_number_is_withheld_as_it_was_typed() -> None:
+    """It is looked for before the number is folded, in lower case and with no sign, where no
+    rule knows it; and the digest after the mark is of what was typed, so that two tokens that
+    differ in their letters' case alone keep two keys, spaces aside (`findings.withhold`)."""
+    other_case = IN_TEXT[:4] + IN_TEXT[4:].swapcase()
+    assert other_case.casefold() == IN_TEXT.casefold() and other_case != IN_TEXT
+    typed, other = _keyed_on_a_number(IN_TEXT), _keyed_on_a_number(other_case)
+    of_typed = hashlib.sha256(IN_TEXT.encode()).hexdigest()[:12]
+    for kind, one in typed.items():
+        assert not _shown(one) and not _shown(other[kind]), kind
+        assert one.split("|")[2] == f"{WITHHELD} ~{of_typed}", kind
+        assert one != other[kind], kind
+
+
+@pytest.mark.parametrize(
+    ("typed", "subject"),
+    [("1.93", "1.93"), ("t(29) = 2.05", "t(29)=2.05"), ("P < 0.001", "p<0.001"),
+     ("\u22120.5", "-0.5"), ("0\u00b75", "0.5"), ("SK 17", "sk17"), ("5|6", "5/6")],
+)  # fmt: skip
+def test_a_number_with_no_token_keeps_the_key_it_had(typed: str, subject: str) -> None:
+    """Written out, so that the digest or the folding cannot move with the rule."""
+    assert _keyed_on_a_number(typed) == {
+        "finding": f"G2|unclassified-number|{subject}|{NONE}",
+        "question": f"G2|a-question|{subject}|{NONE}",
+        "not found": f"audit|not-found|{subject}|{NONE}"}  # fmt: skip
+
+
 def test_the_editor_reads_a_withheld_number_without_its_digest() -> None:
     """The editor's report says a number not found as its item's subject and the words around
     it; the digest after a subject withheld is its key's, not a reader's."""
@@ -328,6 +417,21 @@ def test_a_comparison_keeps_the_key_the_audit_of_its_second_version_gave() -> No
                "~" + digest(NONE, item.keyed_on if item.context else f"{INPUTS}: {said}"))
         assert made.subject == item.subject
         assert key(made.keyed()).split("|")[2] == was
+
+
+@pytest.mark.parametrize(("in_v2", "mark"), [(IN_TEXT, "stood in v1"), (IN_A_NAME, "new in v2")])
+def test_a_finding_stood_in_the_first_version_only_on_the_same_key(
+    tmp_path: Path, capsys, in_v2: str, mark: str
+) -> None:
+    """Two findings on two tokens read alike once each is withheld, and are two findings
+    (round 1 of #1248)."""
+    for name, token in (("v1.md", IN_TEXT), ("v2.md", in_v2)):
+        _write(tmp_path / name, PAPER.replace("ratio was 1.87", f"ratio with {token} was 1.87")
+               .replace(f"With {IN_TEXT} the", "The"))  # fmt: skip
+    assert main(["compare", str(tmp_path / "v1.md"), str(tmp_path / "v2.md"), "--json"]) == 0
+    marks = {one["mark"] for one in json.loads(capsys.readouterr().out)["findings"]
+             if WITHHELD in one["message"] and one["section"] == "v2 audited"}  # fmt: skip
+    assert marks == {mark}
 
 
 # --------------------------------------------------------------- what is left as it is

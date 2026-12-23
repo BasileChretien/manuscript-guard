@@ -348,8 +348,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
         written = write(paper, target, notes_of(report, paper), date=date,
                         corrections=corrections)  # fmt: skip
     except (CommentedError, UnsafeDocument, OSError, ValueError) as exc:
-        print(f"manuscript-guard audit: {flag} {target} could not be written: {exc}",
-              file=sys.stderr)  # fmt: skip
+        print(f"manuscript-guard audit: {flag} {target} could not be written: "
+              f"{lines_withheld(str(exc))}", file=sys.stderr)  # fmt: skip
         return False
     listed = len(written.listed)
     changes = ""
@@ -360,7 +360,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
                    "tracked changes, "
                    + (f"{left} that could not be placed left to the comments, " if left
                       else ""))  # fmt: skip
-    print(f"manuscript-guard audit: wrote {target}, a copy of {paper.name} with {changes}"
+    print(f"manuscript-guard audit: wrote {target}, a copy of "
+          f"{lines_withheld(paper.name)} with {changes}"
           f"{written.placed} finding{'s' if written.placed != 1 else ''} as comments at their "
           f"places" + (f" and {listed} with no place listed in a comment on its first "
                        "paragraph" if listed else ""), file=sys.stderr)  # fmt: skip

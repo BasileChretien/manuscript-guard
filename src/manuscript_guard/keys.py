@@ -50,10 +50,11 @@ from manuscript_guard.said import Said
 #: (`findings.Finding`), so that the key of G14's `code-name-in-prose` on a token in the
 #: prose does not print it; and a finding whose context held a key, reworded after it was
 #: made, keeps the key of what it first said.
-#: 5: so is one in a subject of an audit's or a comparison's item (`auditing.report.Item`), and
-#: in a number's subject, which was folded before it was withheld (`statistic`). A subject that
-#: holds no key gives the key it gave under 4.
-SCHEME = 5
+#: Still 4 since 2026-12-24 (Basile), when an audit's and a comparison's items came to withhold
+#: as 4 says, and `statistic` to leave a subject that holds a key as typed: it was folded
+#: before it was looked at, and not known for a key. No key of the 14,319 findings of the
+#: corpus's recorded run moves.
+SCHEME = 4
 
 #: The parts of a paper a digest is taken in.
 ABSTRACT, MAIN, SUPPLEMENT = "abstract", "main", "supplement"

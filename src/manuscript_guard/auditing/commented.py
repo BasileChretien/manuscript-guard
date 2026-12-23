@@ -32,7 +32,6 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.safexml import open_archive, parse_xml, read_member
-from manuscript_guard.sent.keys import WITHHELD
 from manuscript_guard.tracked import (
     W_NS,
     Placement,
@@ -69,10 +68,9 @@ _QUOTED = re.compile(r"'([^'\n]{1,60})'")
 #: Its first word, where the message opens with what it is about, a number or an
 #: abbreviation: "AS is used 8 times", "5 in the Abstract ...", and not "the P value ...".
 _FIRST = re.compile(r"^([^\s:;,]*[\dA-Z][^\s:;,]*)\s")
-#: Where the report's quote is cut, "...", where a table's cells part in the document's own
-#: text, " | ", and where a key is withheld from it: no paragraph of the document holds a
-#: quote across any.
-_CUT = re.compile(r"\.\.\.|\s*\|\s*|" + re.escape(WITHHELD))
+#: Where the report's quote is cut, "...", and where a table's cells part in the
+#: document's own text, " | ": no paragraph of the document holds a quote across either.
+_CUT = re.compile(r"\.\.\.|\s*\|\s*")
 
 
 class CommentedError(Exception):
@@ -232,8 +230,11 @@ def notes_of(report, paper: Path, *, page: bool = False) -> list[Note]:
         if item.path is None or item.line is None or not item.context:
             notes.append(Note("", "", said, where, item.code, item.line))
             continue
-        notes.append(Note(words_of(item.message, item.context), item.context, said, where,
-                          item.code, item.line))  # fmt: skip
+        # Found by the quote as the paper has it, where a key is withheld from the item's: it
+        # is looked for in the document, and written nowhere.
+        quote = item.keyed_on or item.context
+        notes.append(Note(words_of(item.message, quote), quote, said, where, item.code,
+                          item.line))  # fmt: skip
     return notes
 
 

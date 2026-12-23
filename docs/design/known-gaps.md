@@ -16641,11 +16641,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_sent.py::test_a_text_withheld_again_may_lose_the_sign_before_the_mark`.
   - The place of a finding names its file as it is, a token in the name with it: in `check`'s
     text and `--json`, and in the `path` of `audit --json` and `compare --json`, and `compare`'s
-    `old` and `new`, which a program opens. What `audit` and `compare` print as text withholds
-    it. Pinned by
+    `old`, `new`, `letter` and `comments`; so does the line that says a file the command was
+    told to write is written. This is meant, and stays: a program opens the file by it. What `audit`
+    and `compare` print as text withholds it. Pinned by
     `tests/test_audit_withholds_keys.py::test_a_place_a_program_opens_names_its_file_as_it_is`.
   - The table `audit --cited` writes quotes each cited sentence as the paper has it, a token in
-    it too: it is a file of the referee's own, who judges the sentence by its words. Pinned by
+    it too. This is meant, and stays: it is a file of the referee's own, who judges the
+    sentence by its words. Pinned by
     `tests/test_audit_withholds_keys.py::test_the_table_of_cited_sentences_quotes_them_as_they_are`.
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it

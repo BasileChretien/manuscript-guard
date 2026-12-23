@@ -126,11 +126,14 @@ An effect applies to a run where every item of `when` holds and none of `unless`
 holds where its `argument` is given: a flag that is on, or any value; where it has `among`, one of
 those values. `yes` names the argument that gives the person's yes, where the command asks for one
 itself: a front end asks on its own screen, showing `says`, and gives that argument only on their
-yes. `manuscript_guard.serve.declared.applying` works this out in Python.
+yes. `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
+plan's fingerprint ([below](#asking-before-an-install-doctor)).
+`manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
-  already, and `build` fetches an image only where the manuscript names one by a web address. One
-  not listed does not happen.
+  already, and `build --offline` fetches an image only where the manuscript names one by a web
+  address, or a citation style only where the one given depends on it and it is not kept beside
+  it. One not listed does not happen.
 - **What is not said is not "none".** `effects` is `null` for a command the engine has not said
   anything of, and `undeclared` lists the arguments it has not. Ask the person before running
   such a command, or one given such an argument, and before a `kind` you do not know. The
@@ -138,7 +141,8 @@ yes. `manuscript_guard.serve.declared.applying` works this out in Python.
 - They are the effects of a command run as a job. From a terminal, any command may also start
   the [daily update](install.md).
 - What another program does by its own settings is not listed: Zotero, asked on this computer,
-  syncs when it likes.
+  syncs when it likes, and git, in a clone made without its older files, may fetch one from the
+  project's own remote when it is asked for it.
 
 ## Running a command: `run`
 
@@ -148,7 +152,8 @@ yes. `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - `command`: a command of the capabilities document.
 - `values`: the values of its arguments, keyed as its `arguments` key them, and checked against
-  that schema. Left out, none is given.
+  that schema. Left out, none is given. Among the several values of one option, one the engine
+  would read as an option, such as `--lookup`, is refused: what is run is what was asked for.
 - `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
   `serve` was started in. Relative paths among the values are read from it.
 - `limit`: the seconds the job may run, up to 604800 (seven days); left out, six hours.

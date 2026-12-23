@@ -35,12 +35,15 @@ would have read as "none".
 
 Nothing in the parser says that `--lookup` opens a connection. A decorator on each command, or a
 word in each option's help, would be as hand-written and further from a reader's eye. The rows are
-one table that can be read in a sitting, and `tests/test_declared.py` holds them from four sides:
+one table that can be read in a sitting, and `tests/test_declared.py` holds them from five sides:
 
 - **What a command does.** Command lines run on the example with every connection refused, no
   program started and a terminal at which nobody answers. What each reached for, asked and
   started is compared with its row, both ways: a row that says too much fails too. So is what was
-  at each path before and after.
+  at each path before and after, and each host reached is one the sentence names.
+- **What each line is said to do.** A second table gives the kinds of some ninety lines, those no
+  test can run among them. Each effect taken out of a row, and each condition of one, changes
+  what one of those lines is said to do, and the test makes each of these changes to see it.
 - **What the plugin's hooks stop.** An agent is refused an act, or the author is asked. Each line
   that is an `act` is one a hook stops, and each line a hook stops has an effect here, but for the
   readings of a manuscript sent in confidence, which concern an agent and not the person.
@@ -50,10 +53,16 @@ one table that can be read in a sitting, and `tests/test_declared.py` holds them
   module that starts to fails the test, whichever command reaches it.
 
 What a program does that a command starts is out of the first one's sight. Pandoc, writing a Word
-file, fetches an image the manuscript names by a web address, so `build --offline` can reach the
-network: trying each of the conversions the engine asks of pandoc showed it. The rows say it, a
-test with a server on this computer holds it, and the modules that have pandoc write a Word file
-are listed as those that open a connection are.
+file, fetches an image the manuscript names by a web address, and wherever it formats the citations
+it fetches the style that a dependent style names and nobody kept beside it. So `build --offline`
+can reach the network, and so can `deposit --dry-run`, which builds the document to say what the
+bundle would hold, and `set stage`, which writes the co-authors' pages. The rows say it, a test
+with a server on this computer holds ten of these lines to what is fetched, and the modules that
+have pandoc do either are listed as those that open a connection are.
+
+**The line that is run is the one the effects were worked out for.** A front end works them out
+from the values, and an option that takes several values would let one of them, `--lookup`, be read
+as an option nobody asked about. The engine refuses such a value.
 
 ## Limits
 

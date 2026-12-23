@@ -128,7 +128,10 @@ def asked(params: Any) -> Asked:
         raise JsonRpcInvalidParams("run takes an object: {command, values, folder, limit}")
     schema = _schema(params.get("command"))
     values = _values(schema, params.get("values"))
-    line = arguments.command_line(params["command"], schema, values)
+    try:
+        line = arguments.command_line(params["command"], schema, values)
+    except ValueError as exc:
+        raise JsonRpcInvalidParams(str(exc)) from None
     flag = next((dest for dest, prop in schema["properties"].items()
                  if prop["x-argv"].get("option") == "--json"), None)  # fmt: skip
     gives_json = flag is not None and values.get(flag) is True

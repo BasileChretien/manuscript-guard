@@ -250,6 +250,24 @@ def test_the_command_line_written_back_parses_to_the_same_values(document: dict)
         assert vars(build_parser().parse_args(again)) == parsed, (argv, again)
 
 
+def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) -> None:
+    """In every option that takes several values: the line written has no option that was not
+    asked for. A number below zero is a value, and so is `-`."""
+    lists = [(command["name"], command["arguments"], dest)
+             for command in document["commands"]
+             for dest, prop in command["arguments"]["properties"].items()
+             if prop["type"] == "array" and "option" in prop["x-argv"]
+             and not prop["x-argv"].get("each")]  # fmt: skip
+    assert ("audit", "against") in {(name, dest) for name, _, dest in lists}
+    for name, schema, dest in lists:
+        with pytest.raises(ValueError, match="would be read as an option"):
+            command_line(name, schema, {dest: ["results", "--lookup"]})
+        assert command_line(name, schema, {dest: ["-0.5", "-"]})[-2:] == ["-0.5", "-"]
+    known = {"paper": ["a.md"], "known": ["-0.5"]}
+    audit = next(schema for name, schema, _ in lists if name == "audit")
+    assert build_parser().parse_args(command_line("audit", audit, known)).known == ["-0.5"]
+
+
 # ---------------------------------------------------------------------------- parity
 
 

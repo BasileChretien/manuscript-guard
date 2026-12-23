@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,106 @@ def test_what_nobody_declared_is_said_to_be_unknown_and_never_none(monkeypatch) 
     asked = declared.applying(known, {"paper": "x", "shout": True})
     assert [one["kind"] for one in asked] == [declared.UNDECLARED] and "shout" in asked[0]["says"]
     assert declared.applying(known, {"paper": "x", "shout": False}) == []
+
+
+#: What each of these lines is said to do: every kind it has, once for each effect. A row is
+#: held to it whole, so an effect taken out of `declared.py`, or a condition of one, fails here
+#: whether or not the line is among those run below.
+SAID: dict[str, str] = {
+    "doctor": "sends", "doctor --install": "installs sends",
+    "set stage design": "act sends", "set reporting_guideline STROBE": "act",
+    "set target_journal a-journal": "act", "set english_variant en-GB": "",
+    "style": "sends", "style --dry-run": "",
+    "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
+    "report-issue --title x": "", "report-issue --title x --open": "sends",
+    "lsp": "terminal", "serve": "runs terminal", "mcp": "runs terminal",
+    "audit a.md": "", "audit a.md --lookup": "sends", "audit a.md --lookup --dry-run": "",
+    "fetch STROBE": "sends",
+    "verify": "runs",
+    "vault check": "", "vault run": "act runs terminal", "vault release": "act terminal",
+    "vault init": "", "vault init --agent-settings": "terminal",
+    "vault check --agent-settings": "",
+    "lookup": "sends", "lookup --dry-run": "",
+    "search x": "sends", "search x --dry-run": "",
+    "sync-sources": "sends", "sync-sources --dry-run": "", "sync-sources --no-fetch": "",
+    "references": "",
+    "references --search c1 --terms x --as Ada": "sends",
+    "references --search c1 --terms x --as Ada --dry-run": "",
+    "references --replay c1": "sends", "references --replay c1 --dry-run": "",
+    "references --comments": "sends",
+    "references --refuse c1 --as Ada --why x": "act",
+    "references --assess c1 --says refuses": "act", "references --assess c1 --says agrees": "",
+    "references --not-a-claim x --as Ada": "act",
+    "references --hand-search c1 a.csv --as Ada": "act",
+    "references --mark x @y": "", "references --mark x @y --id c1": "act",
+    "review": "", "review --run": "sends", "review --run --yes": "sends",
+    "review --run --dry-run": "",
+    "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",
+    "review --report-check a.md --lookup --dry-run": "",
+    "review --suggestions": "sends",
+    "checker status": "", "checker build": "sends", "checker import a.yaml": "act",
+    "import a.docx": "sends",
+    "approve --as Ada": "act",
+    "sign --as Ada --finding x": "act",
+    "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act sends",
+    "sign --as Ada --finding DEPOSIT/custodian/arxiv/preprint": "act sends",
+    "sign --as Ada --finding DEPOSIT/custodian/zenodo/release": "act",
+    "build": "sends sends", "build --offline": "sends", "build --latex": "sends",
+    "submit": "sends sends", "submit --offline": "sends", "submit --latex": "sends",
+    "submit --document a.docx": "",
+    "deposit --target zenodo --bundle release": "",
+    "deposit --target zenodo --bundle release --reserve-doi": "sends terminal",
+    "deposit --target zenodo --bundle release --reserve-doi --dry-run": "",
+    "deposit --target zenodo --bundle release --stage": "sends",
+    "deposit --target zenodo --bundle release --stage --dry-run": "",
+    "deposit --target zenodo --bundle release --publish": "act sends terminal",
+    "deposit --target zenodo --bundle release --publish --dry-run": "",
+    "deposit --target medrxiv --bundle preprint": "sends",
+    "deposit --target medrxiv --bundle preprint --dry-run": "sends",
+    "deposit --target arxiv --bundle preprint": "sends",
+    "communicate status": "", "communicate orcid": "sends",
+    "communicate approve bluesky-post": "act", "communicate publish bluesky-post": "",
+    "communicate publish bluesky-post --post": "act sends",
+    "communicate publish researchgate --done": "act",
+    "communicate publish bluesky-post --abandon": "act",
+    "communicate brief --post": "", "communicate brief --done": "",
+    "communicate brief --abandon": "",
+}  # fmt: skip
+
+
+def _each_kind(row: declared.Declared, line: str) -> str:
+    """The kinds of the effects `row` gives the line, as `SAID` writes them."""
+    return " ".join(sorted(one.kind for one in row.effects if one.applies(_values(line.split()))))
+
+
+def test_each_line_does_what_it_is_said_to_and_no_condition_is_there_for_nothing() -> None:
+    lines: dict[str, list[str]] = {}
+    for line, kinds in SAID.items():
+        name = line.split()[0]
+        assert _each_kind(declared.COMMANDS[name], line) == kinds, line
+        lines.setdefault(name, []).append(line)
+    for name, row in declared.COMMANDS.items():
+        for wrong, how in _broken(row):
+            assert any(_each_kind(wrong, line) != SAID[line] for line in lines.get(name, [])), (
+                f"{name}: no line of SAID fails {how}")  # fmt: skip
+
+
+def _broken(row: declared.Declared) -> Iterator[tuple[declared.Declared, str]]:
+    """The row with one effect taken out, or one condition of one, or one value of it."""
+    for at, effect in enumerate(row.effects):
+        def put(*other: declared.Effect, at: int = at) -> declared.Declared:
+            return replace(row, effects=(*row.effects[:at], *other, *row.effects[at + 1 :]))
+
+        yield put(), f"without {effect.kind!r}: {effect.says}"
+        for one in effect.unless:
+            fewer = tuple(other for other in effect.unless if other != one)
+            yield put(replace(effect, unless=fewer)), f"without 'unless {one.argument}'"
+        for one in effect.when:
+            fewer = tuple(other for other in effect.when if other != one)
+            yield put(replace(effect, when=fewer)), f"without 'when {one.argument}'"
+            for value in one.among if len(one.among) > 1 else ():
+                rest = declared.Given(one.argument, tuple(v for v in one.among if v != value))
+                yield put(replace(effect, when=(*fewer, rest))), f"without {value!r}"
 
 
 def test_every_effect_is_one_a_command_line_can_have() -> None:
@@ -208,7 +309,7 @@ def test_a_stage_moved_forward_is_said_to_be_an_act_too(
     capsys.readouterr()
     forward = ["set", "stage", "analysis"]
     assert not _stopped(forward, tmp_path / "small", capsys)
-    assert _kinds(commands, forward) == {declared.ACT}
+    assert declared.ACT in _kinds(commands, forward)
 
 
 # --------------------------------------------------------- what a command does when it is run
@@ -368,12 +469,13 @@ WATCHED: dict[str, list[list[str]]] = {
     ],
 }  # fmt: skip
 
-#: The commands no line above runs, each with the test that answers for it: those that build a
-#: document, and the ones that need another program or a host stood up for them.
+#: The commands no line above runs, each with the test that shows what it does: those that build
+#: a document, and the ones that need another program or a host stood up for them. `SAID` holds
+#: every row, theirs too.
 NOT_WATCHED = {
-    "build": "tests/test_declared.py::test_a_word_file_built_offline_has_its_web_images_fetched",
-    "submit": "tests/test_declared.py::test_only_these_modules_have_pandoc_write_a_word_file",
-    "import": "tests/test_declared.py::test_only_these_modules_have_pandoc_write_a_word_file",
+    "build": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
+    "submit": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
+    "import": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
     "deposit": "tests/test_deposit_remote.py::"
                "test_a_sandbox_doi_is_reserved_recorded_and_never_written",
     "proof": "tests/test_declared.py::test_only_these_modules_open_a_connection_or_ask",
@@ -418,14 +520,31 @@ def _watch(root: Path, lines: list[list[str]]) -> Iterator[dict[str, Any]]:
     return map(json.loads, done.stdout.splitlines())
 
 
+#: What the sentence shown to the person calls each host the lines reach.
+CALLED = {
+    "eutils.ncbi.nlm.nih.gov": "PubMed", "www.ebi.ac.uk": "Europe PMC", "doi.org": "doi.org",
+    "api.crossref.org": "Crossref", "api.openalex.org": "OpenAlex",
+    "api.datacite.org": "DataCite", "clinicaltrials.gov": "ClinicalTrials.gov",
+    "raw.githubusercontent.com": "GitHub", "api.github.com": "GitHub", "github.com": "GitHub",
+    "pub.orcid.org": "ORCID", "api.openai.com": "the model providers paper.yaml lists",
+    "journal.example": "from its publisher's address, or the one given",
+}  # fmt: skip
+#: What pandoc fetches by itself, which no watched line sees: `FETCHED` below does.
+BY_PANDOC = declared.COMMANDS["import"].effects[0].says
+
+
 def _wrong(saw: dict[str, Any], effects: list[dict[str, Any]], values: dict[str, Any]) -> list[str]:
     """How what a line did differs from the effects that apply to it."""
+    effects = [one for one in effects if one["says"] != BY_PANDOC]
     asks = [one for one in effects if one["kind"] == declared.TERMINAL
             or (one["yes"] and not values.get(one["yes"]))]  # fmt: skip
     kinds = {one["kind"] for one in effects if one not in asks}
     wrong = []
     if bool(saw["sent"]) != (declared.SENDS in kinds):
         wrong.append(f"it reached for {saw['sent']}")
+    said = " ".join(one["says"] for one in effects if one["kind"] == declared.SENDS)
+    wrong += [f"nobody is told that it asks {host}" for host in saw["sent"]
+              if CALLED.get(host, host) not in said]  # fmt: skip
     if bool(saw["asked"]) != bool(asks):
         wrong.append(f"it asked {saw['asked']}")
     # What `serve` and `mcp` run is what they are asked for, which nobody did here.
@@ -518,49 +637,112 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
     }  # fmt: skip
 
 
-def test_only_these_modules_have_pandoc_write_a_word_file() -> None:
-    """Where pandoc writes a Word file it fetches the images named by a web address, so each
-    command that comes to one of these says that it sends."""
+def test_only_these_modules_have_pandoc_fetch_what_a_paper_names() -> None:
+    """Pandoc fetches the images named by a web address where it writes a Word file, and the
+    style where it formats the citations: each command that comes to one of these says that it
+    sends, and one added comes to `FETCHED` below."""
     assert _doors("build_document", ".build_document", "write_boxes", ".write_boxes") == {
         "build/document.py", "cli.py", "cli_build.py", "cli_review.py", "currency/comments.py",
         "deposit/preprint.py", "suggestions.py",
     }  # fmt: skip
+    formats = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
+               if '"--citeproc"' in path.read_text(encoding="utf-8")}  # fmt: skip
+    assert formats == {"build/document.py", "build/latex_out.py", "checking/reading.py"}
 
 
-class _Images(BaseHTTPRequestHandler):
+#: A citation style that depends on another, by its web address, and one that depends on none.
+DEPENDENT = """<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0"><info><title>A journal</title>
+<id>{at}/journal</id><link href="{at}/style" rel="independent-parent"/>
+<updated>2020-01-01T00:00:00+00:00</updated></info></style>"""
+INDEPENDENT = """<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info>
+<title>A style</title><id>style</id><updated>2020-01-01T00:00:00+00:00</updated></info>
+<citation><layout><text variable="title"/></layout></citation>
+<bibliography><layout><text variable="title"/></layout></bibliography></style>"""
+
+
+class _Web(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - the name http.server looks for
         self.server.asked.append(self.path)
-        self.send_error(404)
+        if self.path != "/style":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(INDEPENDENT.encode())
 
     def log_message(self, *args) -> None:
         pass
 
 
-@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_a_word_file_built_offline_has_its_web_images_fetched(
-    commands: dict, tmp_path: Path, monkeypatch, capsys
-) -> None:
-    """`--offline` leaves out Zotero and the filter's download, not an image pandoc fetches
-    itself: were it to stop, `build --offline` would send nothing, and its row should say so."""
+@pytest.fixture
+def web(monkeypatch) -> Iterator[ThreadingHTTPServer]:
+    """A web of this computer, which has one citation style and writes down what it is asked."""
     for proxy in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
         monkeypatch.delenv(proxy, raising=False)
     monkeypatch.setenv("no_proxy", "127.0.0.1")
-    assert main(["init", str(tmp_path / "small"), "--title", "A small paper"]) == 0
-    text = tmp_path / "small" / "manuscript" / "main.md"
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _Images)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Web)
     server.asked = []
+    server.at = f"http://127.0.0.1:{server.server_address[1]}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        address = f"http://127.0.0.1:{server.server_address[1]}/flow.png"
-        text.write_text(text.read_text(encoding="utf-8") + f"\n![The flow]({address})\n",
-                        encoding="utf-8")  # fmt: skip
-        line = ["build", str(tmp_path / "small"), "--offline", "--skip-checks"]
-        main(line)
-        assert server.asked == ["/flow.png"], capsys.readouterr()
-        assert _kinds(commands, line) == {declared.SENDS}
-    finally:
-        server.shutdown()
-        server.server_close()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+BUILT = "build {paper} --offline --skip-checks"
+#: Lines that have pandoc write the paper or format it, each with the line run before it and
+#: what is then asked for: an image the paper names by a web address, or the style that the one
+#: given, `{style}`, depends on, which nobody kept beside it.
+FETCHED = [
+    ("", BUILT, "/image"),
+    ("", "build {paper} --latex --skip-checks", ""),
+    ("", "build {paper} --latex --skip-checks --csl {style}", "/style"),
+    ("", "submit {paper} --offline --skip-checks", "/image"),
+    (BUILT, "submit {paper} --skip-checks --document {built}", ""),
+    (BUILT, "import {built} {paper}", "/image"),
+    ("", "deposit {paper} --target medrxiv --bundle preprint --dry-run", "/image"),
+    ("", "sign {paper} --as Ada --finding DEPOSIT/custodian/medrxiv/preprint", "/image"),
+    (f"{BUILT} --csl {{style}}", "checker build {paper} --for Ada", "/style"),
+    (f"{BUILT} --csl {{style}}", "set --path {paper} stage internal-review", "/style"),
+]
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+@pytest.mark.paper_view
+@pytest.mark.parametrize(("first", "line", "asked"), FETCHED)
+def test_what_the_paper_names_by_a_web_address_is_fetched(
+    first: str, line: str, asked: str, commands: dict, web: ThreadingHTTPServer, tmp_path: Path,
+    monkeypatch, capsys,
+) -> None:  # fmt: skip
+    """`--offline` leaves out Zotero and the filter's download, and `--dry-run` the bundle's
+    files, and neither what pandoc fetches itself: were it to stop, the rows should say so."""
+    from manuscript_guard.deposit import command
+    from manuscript_guard.findings import Report
+
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(command, "_checked", lambda *_: Report())
+    paper = tmp_path / "small"
+    assert main(["init", str(paper), "--title", "A small paper"]) == 0
+    authors, style = paper / "authors.yaml", paper / "journal.csl"
+    named = authors.read_text(encoding="utf-8").replace('given: ""', 'given: "Ada"', 1)
+    authors.write_text(named.replace('family: ""', 'family: "Example"', 1), encoding="utf-8")
+    style.write_text(DEPENDENT.format(at=web.at), encoding="utf-8")
+    text = paper / "manuscript" / "main.md"
+    text.write_text(text.read_text(encoding="utf-8") + f"\n![The flow]({web.at}/image)\n",
+                    encoding="utf-8")  # fmt: skip
+
+    def argv(words: str) -> list[str]:
+        built = paper / "build" / "manuscript.docx"
+        return [one.format(paper=paper, style=style, built=built) for one in words.split()]
+
+    if first:
+        assert main(argv(first)) == 0, capsys.readouterr()
+    web.asked.clear()
+    main(argv(line))
+    assert set(web.asked) == ({asked} if asked else set()), capsys.readouterr()
+    assert declared.SENDS in _kinds(commands, argv(line)) or not asked
 
 
 @pytest.mark.parametrize("name", TOOLS)

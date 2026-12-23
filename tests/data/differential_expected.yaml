@@ -496,10 +496,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      the findings on what a journal and a reporting guideline ask for, and on the paper's
-      declarations (G4, G5), give under `said` the pattern and the values their message and hint
-      are made from, for a front end to say them in another language (E3; Basile, 2026-12-20),
-      as those converted before them do.
+      the findings on what the build reads before it builds (TeX the Word writer leaves out, a
+      line of dashes, a fence or a comment pandoc may read otherwise, a title or a front-matter
+      key it does not print), on the LaTeX values file and on a `ref` with no number give under
+      `said` the pattern and the values their message and hint are made from, for a front end to
+      say them in another language (E3; Basile, 2026-12-20), as those converted before them do.
       Every other field of every finding is the same, its message, its hint and its key
       included. The entry it replaces, of an earlier part of the same work, is spent
   - reading: disclosures

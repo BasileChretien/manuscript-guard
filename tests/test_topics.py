@@ -1159,7 +1159,10 @@ def test_a_query_that_could_not_find_it_does_not_name_it(query: str) -> None:
     ("lithium AND (drug* adj3 (kidney adj2 injur*))", "kidney injury"),
     ('"kidney injury" NEXT acute', "acute kidney injury"),
     ('("head and neck" N3 cancer*) OR lithium', "head and neck cancer"),
-    ("kidney PRE/1 injury", "kidney injury"),
+    ("kidney PRE/1 injury", "kidney injury"), ("acute kidney adj2 injur*", "kidney injury"),
+    ("(acute kidney or (renal or nephr*)).ti,ab. adj2 injur*.ti,ab.", "kidney injury"),
+    ("(kidney or (renal or nephr*)) adj2 injur*", "renal injury"),
+    ("injury adj2 (kidney or liver)", "kidney injury"),
 ])  # fmt: skip
 def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(
     query: str, word: str
@@ -1176,6 +1179,13 @@ def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(
     ("(kidney adj2 stone*) or injury", "kidney injury"),
     ("kidney adj2 in*", "kidney injury"), ("kidney adj2 failure", "kidney injury"),
     ("kidney adj2", "kidney injury"), ("adj2 injury) kidney", "kidney injury"),
+    # A word of each phrase, and the two are of different things.
+    ("heart failure adj3 kidney disease", "heart disease"),
+    ("breast cancer NEAR/3 lung metastas*", "breast metastases"),
+    ("kidney stone adj3 liver injury", "kidney injury"),
+    ("(heart or lung) transplant adj3 failure", "heart failure"),
+    ("((heart or lung) transplant or graft) adj3 failure", "heart failure"),
+    ("kidney adj2 (disease not injury)", "kidney injury"),
 ])  # fmt: skip
 def test_words_asked_for_apart_name_no_topic(query: str, word: str) -> None:
     assert not query_names(query, (word,))

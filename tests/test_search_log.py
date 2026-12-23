@@ -537,6 +537,7 @@ def test_a_strategy_names_a_topic_by_words_it_asks_for_near_each_other(
 
 def test_a_topic_whose_words_a_strategy_asks_for_apart_names_the_search(root: Path) -> None:
     assert _asked_for(root, "kidney AND injury") == ["ppi"]
+    assert _asked_for(root, '"injury kidney"[Title/Abstract:~2]') == ["ppi"]
     assert _asked_for(root, "1. kidney.ti.\n2. injur*.ti.\n3. 1 adj2 2\n") == ["ppi"]
 
 

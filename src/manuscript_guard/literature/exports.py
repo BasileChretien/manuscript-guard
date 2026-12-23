@@ -80,7 +80,7 @@ _SAID_PMID = re.compile(
 )
 #: The tags that identify the record itself: a note or an abstract names other works too.
 _OWN = ("AN", "ID", "C3", "UR", "L2", "LK")
-_PAGES = re.compile(r"(\w+)\s*[-\N{EN DASH}]+\s*(\w+)")
+_PAGES = re.compile(r"([\w.]+)\s*[-\N{EN DASH}]+\s*([\w.]+)")
 #: An article's own number that ends in its year, "e00456-21", and is no range.
 _NUMBER_AND_YEAR = re.compile(r"[Ee]\d{5}-\d\d")
 _EID = re.compile(r"[?&]eid=(2-s2\.0-\d+)")
@@ -355,6 +355,8 @@ def _page(said: str) -> str:
     if found is None or _NUMBER_AND_YEAR.fullmatch(said):
         return said
     first, last = re.search(r"\d+$", found[1]), re.search(r"\d+", found[2])
+    if bool(first) != bool(last):  # "P-12" is one page
+        return said
     if first and last and len(last[0]) <= len(first[0]):
         whole = first[0][:len(first[0]) - len(last[0])] + last[0]
         if whole < first[0]:  # as many digits in each

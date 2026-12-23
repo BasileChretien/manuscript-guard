@@ -17180,12 +17180,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A topic counts as searched for where a strategy names it, in a line that excludes it too, "NOT
     lithium". Pinned by
     `tests/test_search_log.py::test_a_topic_a_strategy_excludes_counts_as_searched_for`.
-  - Words a strategy joins by AND, or by the numbers of the lines they stand on, name no topic of
-    several words, which then names the search by its id. Pinned by
+  - Words a strategy joins by AND, by the numbers of the lines they stand on, or as PubMed asks
+    for two near each other, `[tiab:~2]`, name no topic of several words, which then names the
+    search by its id. Pinned by
     `tests/test_search_log.py::test_a_topic_whose_words_a_strategy_asks_for_apart_names_the_search`.
   - PubMed's format marks no end of a record, so a file of it cut inside its last record is read
     as whole, with what there is of that record. Pinned by
     `tests/test_search_exports.py::test_a_file_in_pubmed_s_format_cut_inside_its_last_record_is_not_told`.
+  - Ovid gives a PMID in `ID`, where a reference manager keeps its own count. A library that has
+    kept Ovid's name for the base and no number of its own for the record would have its count
+    read as a PMID. Pinned by
+    `tests/test_search_exports.py::test_a_count_under_ovid_s_own_name_is_read_as_a_pmid`.
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.

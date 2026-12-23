@@ -297,10 +297,18 @@ def test_a_count_of_a_library_taken_from_pubmed_is_no_pmid(base: str) -> None:
     assert (row.pmid, row.number) == ("31000001", "31000001")
 
 
+def test_a_count_under_ovid_s_own_name_is_read_as_a_pmid() -> None:
+    text = "TY  - JOUR\nDB  - Ovid MEDLINE(R) ALL\nID  - 23\nTI  - A work\nER  - \n"
+    assert _only(text).pmid == "23"
+
+
 @pytest.mark.parametrize(("said", "page"), [
     ("227-35", "227"), ("1123-1130", "1123"), ("S12-S19", "S12"), ("e12-9", "e12"),
     ("345\N{EN DASH}350", "345"), ("xi-xiv", "xi"), ("12", "12"), ("CD001234", "CD001234"),
     ("123-30; discussion 131-2", "123"), ("123-30, 140", "123"), ("7; author reply 8", "7"),
+    # The pages an article has online alone, after those it has in print.
+    ("1582-1598.e10", "1582"), ("1582-98.e10", "1582"), ("123.e1-123.e8", "123.e1"),
+    ("P-12", "P-12"),
     # An article's own number may hold a hyphen, and is no range: the second is the year's.
     ("e00456-21", "e00456-21"), ("e00412-21", "e00412-21"), ("2021-0045", "2021-0045"),
     ("345-12", "345-12"),

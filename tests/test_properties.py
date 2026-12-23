@@ -9815,7 +9815,8 @@ def test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short(text
 @holds(40, texts())
 def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(text: str) -> None:
     """In either order, in a group or not, by each database's operator, whatever the other lines
-    ask. Words joined any other way, or near a third and not each other, name no topic."""
+    ask. Words joined any other way, or near a third and not each other, or parted from the
+    operator by the word they belong to, name no topic."""
     from readings import TOPIC_WORDS
 
     from manuscript_guard.literature.topics import query_names
@@ -9827,9 +9828,11 @@ def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(text: s
         first, alone = " ".join(opening), query_names(text, (word,))
         for near in ("adj", "ADJ3", "NEAR", "near/3", "NEXT/1", "N3", "W/2", "PRE/1"):
             for asked in (f"{first} {near} {last}", f"({last} or kidney) {near} ({first}).ti,ab.",
+                          f"acute {first} {near} (kidney or ({last}))",
                           f"1. kidney AND (liver or ({first} {near} {last}))"):  # fmt: skip
                 assert query_names(f"{asked}\n{text}", (word,)), (asked, word)
             for asked in (f"{first} AND {last}", f"({first} or {last}) {near} kidney",
+                          f"{first} stone {near} liver {last}",
                           f"{first} {near} kidney OR {last} {near} liver",
                           f"{first} {near} kidney\n{last} {near} liver"):  # fmt: skip
                 assert query_names(f"{asked}\n{text}", (word,)) is alone, (asked, word)
@@ -39305,6 +39308,11 @@ BROKEN = {
             _topics_with("_shared_out", lambda topics: lambda words, operands: (
                 len(operands) > 1 and all(any(topics._holds(one, (word,)) for one in operands)
                                           for word in words)))),
+           ("a word of an operand counts wherever it stands",
+            _topics_with("_alternatives", lambda topics: lambda operand: [
+                [word] for word in re.findall(r"[^\W\d_]+[*$]?", operand)])),
+           ("a group holds one alternative",
+            _topics_with("_GROUP", lambda topics: re.compile(r"(?!)()()"))),
        )},
     **{case: (broken, test_every_record_of_an_export_is_read_once_with_its_fields)
        for case, broken in (

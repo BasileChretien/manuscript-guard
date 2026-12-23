@@ -55,6 +55,12 @@ _JOINT = re.compile(
     r"(?P<apart>\b(?:and|or|not)\b)|(?P<line>\n)",
     re.IGNORECASE,
 )
+#: Where a database looks for a word: "[tiab]", ".ti,ab.", ":ti,ab".
+_FIELD = re.compile(r"\[[^\]\n]*\]|[.:][a-z]{2}(?:,[a-z]{2})*\b\.?", re.IGNORECASE)
+#: A group that is the whole of an alternative, "(renal or nephr*)", and how deep one is read.
+_GROUP = re.compile(r"(^|\(|\bor\b)\s*\(([^()]*)\)\s*(?=$|\)|\bor\b)", re.IGNORECASE)
+_DEEP = 9
+_QUOTES = "\"'.,;:\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}"
 
 #: The letters of the scripts written without spaces, for a class of a pattern.
 _UNSPACED = "".join(f"{chr(low)}-{chr(high)}" for _size, blocks in UNSPACED
@@ -327,19 +333,38 @@ def _near(query: str) -> Iterator[list[str]]:
         yield [*read, query[start:]]
 
 
+def _alternatives(operand: str) -> list[list[str]]:
+    """What an operand may be, each as its words: "acute kidney" and "nephr*" of "(acute kidney
+    or nephr*)". What NOT takes out is none, nor is one with a group beside other words."""
+    text = _FIELD.sub(" ", operand).strip()
+    for _group in range(_DEEP):
+        text = _GROUP.sub(r"\1 \2 ", text).strip()
+    said = [re.split(r"(?i)\bnot\b", one)[0] for one in re.split(r"(?i)\bor\b", text)]
+    return [[bare for word in re.split(r"[\s/-]+", one) if (bare := word.strip(_QUOTES))]
+            for one in said if not set(one) & set("()")]  # fmt: skip
+
+
 def _shared_out(words: list[str], operands: list[str]) -> bool:
     """Whether a term's words, in their order, are shared out among two operands or more, those
-    in one standing there side by side."""
+    in one standing side by side there, and beside the operator: "heart failure adj3 kidney
+    disease" asks for no heart disease."""
     if len(operands) < 2:
         return False
+    may_be = [_alternatives(one) for one in operands]
+
+    def beside(at: int, run: list[str]) -> bool:
+        ends = [one[:len(run)] for one in may_be[at] if at > 0]
+        ends += [one[-len(run):] for one in may_be[at] if at + 1 < len(operands)]
+        return any(len(one) == len(run) and all(
+            _holds(said, (word,)) for said, word in zip(one, run, strict=True)) for one in ends)
+
     # By how many of the words are found, the operands the last of them can stand in.
     reached: list[set[int]] = [{-1}, *(set() for _ in words)]
     for start in range(len(words)):
         for end in range(start + 1, len(words) + 1):
             if reached[start] and end - start < len(words):
-                said = (" ".join(words[start:end]),)
-                reached[end] |= {at for at, one in enumerate(operands)
-                                 if reached[start] - {at} and _holds(one, said)}  # fmt: skip
+                reached[end] |= {at for at in range(len(operands))
+                                 if reached[start] - {at} and beside(at, words[start:end])}
     return bool(reached[-1])
 
 

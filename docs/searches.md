@@ -90,9 +90,9 @@ search's id, and say the same way which search found nothing:
 ```
 
 A topic is held to the strategy as it ran. Words added to the list since then count once the
-search is run again and filed. `kidney adj2 injur*` names the topic "kidney injury", and so does
-any other operator that asks for two words near each other. `kidney AND injury` does not: give
-that topic the search's id.
+search is run again and filed. `kidney adj2 injur*` names the topic "kidney injury", since both
+words stand beside the operator, and so do `NEAR/2`, `N2`, `W/2`, `PRE/2` and `NEXT`. `kidney AND
+injury` does not, nor does PubMed's `"injury kidney"[tiab:~2]`: give that topic the search's id.
 
 A search on the list that has not been run is not reported, and neither is a strategy that is a
 poor one: ask a librarian to read it, and name them in `checked_by`. The other limits are under

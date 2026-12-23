@@ -58,6 +58,14 @@ the questions `setup` asks are not counted: neither is a finding. What is put af
 by `say`, and otherwise as a text, which a front end looks up in the list as it does a whole
 message (rounds 1 and 2 of #1204).
 
+**The audit's notes keep theirs.** What the audit says of the files it read, such as where it
+found the reference list or why it passed a file over, is a `keys.Notice`: a sentence that knows
+the file or the part it is about, which its key names. It keeps the pattern and the values it was
+made with, and `audit --json` gives them as it does a finding's. Its key is made of that file or
+part and of no word of the sentence, so no key moved. A key withheld from the sentence is withheld
+from the values, and the note still knows what it is about. A `Notice(...)` given a text with no
+pattern is counted among what is left, as a message is, and none is.
+
 **A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
 and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a
 change in the values and checks that the text it gives is the text the change gives. Where they

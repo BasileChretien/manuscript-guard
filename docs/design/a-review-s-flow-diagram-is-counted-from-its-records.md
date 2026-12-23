@@ -11,9 +11,9 @@ This is the engine's half of the desktop app's literature-review stage (0.5 in D
 small review's flow-diagram counts are bound values. The rule of that page holds here: a
 model may help with the work, the engine checks the record, and the person decides.
 
-Nothing on this page is built. It settles what to build and in what order, and not when. That
-is a decision of its own, under "When it is built" at the end: the search log now, the rest
-later.
+The search log is built, as far as a person files each search ([searches](../searches.md)).
+Nothing else here is. The page settles what to build and in what order, and not when. That is a
+decision of its own, under "When it is built" at the end: the search log now, the rest later.
 
 ## What there is to build on
 
@@ -146,14 +146,19 @@ schema takes.
 `topics.yaml` keeps its form, and gains two places for a search's id. `nothing_found.searches`
 takes one where it takes a query written out, and both are valid. A topic may also say
 `searches: [pubmed]`, for a search meant to find it without naming it, as a search for every
-cause of an injury does. Where the paper keeps `searches.yaml`, a topic that is not left out,
-that no strategy or query of its own names and that names no search is `topic-not-searched`: in
-a review at the stages that finding has now, in any other paper a warning and never a failure,
-since such a paper may cover a topic from what its authors know. An id under `nothing_found`
-counts once that search has a run on file, and where its strategy names the topic or the topic's
-`searches` has it. An id that `searches.yaml` does not have is a fault of the list (G0), which
-hides none of the list's other findings. The records of `references` stay as they are: they
-answer one claim, and keep ten works.
+cause of an injury does.
+
+Where the paper keeps `searches.yaml`, a topic that is covered or still open, that no strategy
+names and that names no search, is `topic-not-searched`: in a review at the stages that finding
+has now, in any other paper a warning and never a failure, since such a paper may cover a topic
+from what its authors know. A topic said to be `nothing_found` is held to its own searches, as it
+was before: where none of them names it the finding fails at submission in any paper, for such a
+paper says that it searched. An id there counts once that search has a run on file, and where its
+strategy names the topic or the topic's `searches` has it.
+
+An id that `searches.yaml` does not have is a fault of the list (G0), which hides none of the
+list's other findings. The records of `references` stay as they are: they answer one claim, and
+keep ten works.
 
 ## Duplicates are linked, and nothing is deleted
 
@@ -476,7 +481,8 @@ failure at submission. What is false fails from drafting.
 | rows that join two records signed apart | `selection-links-contradict` | from drafting |
 | the counts are not what the records give | `selection-counts-stale` | from analysis, as G1's do |
 | an export holds more records or fewer than the source said, and nobody says why | `search-count-mismatch` | at submission |
-| a topic no strategy names, which names no search | `topic-not-searched` | at submission in a review, elsewhere never |
+| a topic covered or open that no strategy names, which names no search | `topic-not-searched` | at submission in a review, elsewhere never |
+| a topic said to be not found, by searches that do not name it or never ran | `topic-not-searched` | at submission |
 | records with fewer readings than declared | `selection-unread` | at submission |
 | a disagreement nobody settled | `selection-unsettled` | at submission |
 | a report excluded with no reason | `selection-reason-missing` | at submission |
@@ -563,8 +569,8 @@ the practice of the field already gave the answer.
 
 ## The order of the pull requests
 
-1. The search log, by hand: `searches.yaml`, `record search`, a run's sealed record and its
-   rows, the readers of RIS, PubMed's format and CSV, the counts held to the files, and topics
+1. (Built.) The search log, by hand: `searches.yaml`, `record search`, a run's sealed record and
+   its rows, the readers of RIS, PubMed's format and CSV, the counts held to the files, and topics
    that name their searches by id. In G7, with `search-record-edited`, `search-count-mismatch`
    and more for `topic-not-searched` to say. It needs nothing of what follows, and serves any
    paper that lists its topics.

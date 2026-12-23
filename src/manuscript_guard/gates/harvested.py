@@ -20,11 +20,14 @@ from __future__ import annotations
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.digests import input_digest_matches, source_digest_matches
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G1"
 #: The start of the context of a finding only the site that holds the data can answer, by a
 #: new run and receipt: `next` routes it to no command (`guide/routes.py`).
 RECEIPT_CONTEXT = "answered by the receipt of"
+#: A site whose receipt does not name it.
+_THE_SITE = say("the site")
 
 
 def receipted(fragment) -> bool:
@@ -33,10 +36,11 @@ def receipted(fragment) -> bool:
 
 
 def input_at_site(fragment, declared: dict) -> Finding:
-    site = fragment.harvested["receipt"].get("site", "the site")
+    site = fragment.harvested["receipt"].get("site", _THE_SITE)
     return Finding(
         gate=GATE, code="input-at-site", severity=INFO,
-        message=f"input {declared['path']} is held at {site}; its receipt records its digest",
+        message=say("input {file} is held at {site}; its receipt records its digest",
+                    file=declared["path"], site=site),
         path=fragment.path,
     )  # fmt: skip
 
@@ -53,15 +57,15 @@ def check_harvested(project: Project, fragment) -> Report:
     if not output.is_file():
         findings.append(_finding(
             "harvested-output-missing", fragment,
-            f"{harvested.get('output')}, the output {fragment.path.name} was harvested from, "
-            "is not there",
+            say("{output}, the output {fragment} was harvested from, is not there",
+                output=harvested.get("output"), fragment=fragment.path.name),
             "restore it, or run the script that writes it and harvest it again",
         ))  # fmt: skip
     elif not input_digest_matches(output, str(harvested.get("sha256", ""))):
         findings.append(_finding(
             "harvested-output-changed", fragment,
-            f"{harvested.get('output')} changed since {fragment.path.name} was harvested from "
-            "it",
+            say("{output} changed since {fragment} was harvested from it",
+                output=harvested.get("output"), fragment=fragment.path.name),
             "harvest it again (`manuscript-guard harvest`), so that the results are the "
             "output's",
         ))  # fmt: skip
@@ -71,8 +75,9 @@ def check_harvested(project: Project, fragment) -> Report:
     if covered == "declared":
         findings.append(Finding(
             gate=GATE, code="harvest-declared", severity=WARN,
-            message=f"{fragment.path.name} was harvested from {harvested.get('output')}, and "
-            f"that {fragment.generated_by} writes it is declared: nothing here ran it",
+            message=say("{fragment} was harvested from {output}, and that {script} writes it is "
+                        "declared: nothing here ran it", fragment=fragment.path.name,
+                        output=harvested.get("output"), script=fragment.generated_by),
             path=fragment.path,
             hint="run `manuscript-guard verify`, which runs the script in a copy and reads the "
             "output it writes; where the data are held at a site, its `verify --receipt`",
@@ -86,15 +91,16 @@ def _receipt(project: Project, fragment, output) -> list[Finding]:
 
     recorded = fragment.harvested["receipt"]
     path = project.root / str(recorded.get("path", ""))
-    site = recorded.get("site", "the site")
+    site = recorded.get("site", _THE_SITE)
     # By its digest with its line endings left out, as an input's: git may check a receipt
     # out with CRLF, and that is the same receipt.
     if not path.is_file() or not input_digest_matches(path, str(recorded.get("sha256", ""))):
-        said = "is gone" if not path.is_file() else "changed"
         return [_finding(
             "receipt-changed", fragment,
-            f"the receipt of {site}, {recorded.get('path')}, {said} since {fragment.path.name} "
-            "was harvested",
+            say("the receipt of {site}, {file}, changed since {fragment} was harvested"
+                if path.is_file() else
+                "the receipt of {site}, {file}, is gone since {fragment} was harvested",
+                site=site, file=recorded.get("path"), fragment=fragment.path.name),
             "a receipt is the site's record of its run; ask the site for theirs, and harvest "
             "the output it covers again",
         )]  # fmt: skip
@@ -104,27 +110,28 @@ def _receipt(project: Project, fragment, output) -> list[Finding]:
         run = None
     if run is None:
         return [_finding("receipt-changed", fragment,
-                         f"the receipt of {site} records no run of {fragment.path.stem}",
+                         say("the receipt of {site} records no run of {fragment}", site=site,
+                             fragment=fragment.path.stem),
                          "ask the site for the receipt of the run")]  # fmt: skip
     found = []
     named = [out for out in run["outputs"] if out["path"] == fragment.harvested.get("output")]
     if output.is_file() and not (named and input_digest_matches(output, named[0]["sha256"])):
         found.append(_finding(
             "receipt-output-mismatch", fragment,
-            f"{fragment.harvested.get('output')} is not the output the receipt of {site} "
-            "records",
+            say("{output} is not the output the receipt of {site} records",
+                output=fragment.harvested.get("output"), site=site),
             "harvest the output the site sent with its receipt",
         ))  # fmt: skip
     script = project.root / run["script"]["path"]
     if script.is_file() and not source_digest_matches(script, run["script"]["sha256"]):
         found.append(Finding(
             gate=GATE, code="script-newer",
-            message=f"{run['script']['path']} has changed since {site} ran it for its receipt "
-            f"of {recorded.get('ran_at')}",
+            message=say("{script} has changed since {site} ran it for its receipt of {day}",
+                        script=run["script"]["path"], site=site, day=recorded.get("ran_at")),
             path=script,
             context=f"{RECEIPT_CONTEXT} {site}",
-            hint=f"send the script to {site} and have them run `manuscript-guard verify "
-            f"--receipt {site}` again",
+            hint=say("send the script to {site} and have them run `manuscript-guard verify "
+                     "--receipt {site}` again", site=site),
         ))  # fmt: skip
     return found
 

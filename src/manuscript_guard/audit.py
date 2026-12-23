@@ -982,13 +982,16 @@ def _end_under_no_heading(lines: list[str], start: int, end: int) -> int:
     return next((i for i in range(start + 1, end) if ends_a_list_alone(lines[i])), end)
 
 
-def _marked_by(span: tuple[int, int]) -> str:
-    """What the audit says of a list a reference manager's field or style marks, after
-    "read as the reference list": what marks it, or where a heading's list goes on to as
-    it marks it; nothing of any other list."""
-    if not isinstance(span, Listed):
-        return ""
-    return f" {span.by} marks" if not span.headed else f", on to where {span.by} ends it"
+def _list_said(file: str, lines: str, span: tuple[int, int]) -> str:
+    """The note on the lines read as the reference list. Of a list a reference manager's
+    field or style marks, it says what marks it, or that a heading's list goes on to where
+    it ends; of any other list, neither."""
+    marked = isinstance(span, Listed)
+    return say(
+        "{file}: {lines}, read as the reference list" if not marked
+        else "{file}: {lines}, read as the reference list {by} marks" if not span.headed
+        else "{file}: {lines}, read as the reference list, on to where {by} ends it",
+        file=file, lines=lines, by=span.by if marked else None)  # fmt: skip
 
 
 def strip_bibliography(
@@ -1173,9 +1176,8 @@ def _read_sources(
             report.places[path] = of_docx(document, f"{document.body}{notes}", spans)
         place = report.places.get(path)
         report.not_audited += [
-            Notice(f"{path.name}: "
-                   f"{place.stretch(start + 1, end) if place else f'lines {start + 1}-{end}'}, "
-                   f"read as the reference list{_marked_by(span)}",
+            Notice(_list_said(path.name, place.stretch(start + 1, end) if place else
+                              say("lines {first}-{last}", first=start + 1, last=end), span),
                    f"{path.name} reference list {at}")
             for at, span in enumerate(spans, 1) for start, end in [span]
         ]
@@ -1210,7 +1212,7 @@ def _read_pdf(report: AuditReport, sources: list[_Source], path: Path) -> None:
     sentences; its reference list found by its heading, as in a .docx, and ended where a
     list under no heading ends (`_end_under_no_heading`), at a caption or back matter; and
     what it is not read for said."""
-    from manuscript_guard.auditing.pdf import UnreadablePdf, read_pdf
+    from manuscript_guard.auditing.pdf import UnreadablePdf, described, read_pdf
     from manuscript_guard.auditing.references import census_of_printed
 
     try:
@@ -1225,11 +1227,11 @@ def _read_pdf(report: AuditReport, sources: list[_Source], path: Path) -> None:
     hidden = _masked(blanked, printed_as_typed=True)
     source = _Source(path, blanked, hidden, blanked, blanked, (), not spans, True, wrapped=True)
     sources.append(replace(source, **_pdf_structure(report, pdf, spans)))
-    report.not_audited += [Notice(pdf.described(), path.name), *(
-        Notice(f"{path.name}: {pdf.stretch(start + 1, end)}, read as the reference list",
+    report.not_audited += [Notice(described(pdf), path.name), *(
+        Notice(_list_said(path.name, pdf.stretch(start + 1, end), (start, end)),
                f"{path.name} reference list {at}")
         for at, (start, end) in enumerate(spans, 1)), *(
-        Notice(f"{path.name}: {what}", f"{path.name} pdf {at}")
+        Notice(say("{file}: {what}", file=path.name, what=what), f"{path.name} pdf {at}")
         for at, what in enumerate(PDF_NOT_READ, 1))]
     report.references.append(census_of_printed(path, text, spans, hidden, _intervals(blanked),
                                                lambda: _set_at(pdf, spans)))  # fmt: skip
@@ -1471,13 +1473,13 @@ def pdf_compared(pdf, spans: list[tuple[int, int]],
 
 #: What a PDF's text is not read for, said of each PDF audited.
 PDF_NOT_READ = (
-    "its tables are lines of text, not rows of cells, so no table's totals, shares, means or "
-    "counts held back are checked in it; the numbers in them are read as the text's",
-    "its lists are lines of text, so no flow is read in it",
-    "a line of it is read as a heading only where it holds a section's name and nothing else "
-    "(Abstract, Methods, Results, Discussion, References and the like), opens on a study's "
-    "number and a colon (\"Experiment 2:\", \"Study II:\"), or, before the first, on a run-in "
-    "\"Abstract:\", so a section under any other title is read as the one before it",
+    say("its tables are lines of text, not rows of cells, so no table's totals, shares, means "
+        "or counts held back are checked in it; the numbers in them are read as the text's"),
+    say("its lists are lines of text, so no flow is read in it"),
+    say("a line of it is read as a heading only where it holds a section's name and nothing else "
+        "(Abstract, Methods, Results, Discussion, References and the like), opens on a study's "
+        "number and a colon (\"Experiment 2:\", \"Study II:\"), or, before the first, on a run-in "
+        "\"Abstract:\", so a section under any other title is read as the one before it"),
 )
 
 
@@ -1498,15 +1500,16 @@ def _pdf_structure(report: AuditReport, pdf,
         # Said as a .docx with no heading is (`_headings_said`): with none read, it places
         # none, and is read as one text (Basile, 2026-11-11, after 2509.01351's small
         # capitals were said nothing of).
-        report.headings.append(Notice(
-            f"{pdf.path.name}: no line of it holds a section's name alone, the only lines a "
-            f"PDF's headings are read from, {_ONE_TEXT}; audit its source, the .docx, .tex "
-            "or Markdown file, to have its sections read", pdf.path.name))
+        report.headings.append(Notice(say(
+            "{file}: no line of it holds a section's name alone, the only lines a PDF's "
+            "headings are read from, {read}; audit its source, the .docx, .tex or Markdown "
+            "file, to have its sections read", file=pdf.path.name, read=_ONE_TEXT),
+            pdf.path.name))  # fmt: skip
     levels = pdf.placed
     if levels is None:
         report.not_audited.append(Notice(
-            f"{pdf.path.name}: its lines were placed in no section: {UNPLACED}",
-            f"{pdf.path.name} unplaced"))
+            say("{file}: its lines were placed in no section: {why}", file=pdf.path.name,
+                why=UNPLACED), f"{pdf.path.name} unplaced"))  # fmt: skip
         return {"heading_lines": heading_lines}
     sections = [Section(title, level, "", line) for line, title, level in levels]
     heads = frozenset(section.line - 1 for section in sections)
@@ -1519,9 +1522,10 @@ def _pdf_structure(report: AuditReport, pdf,
 
 
 #: What a paper read as one text is not read for, and how to give it headings.
-_ONE_TEXT = ("so it was read as one text: its Abstract is not compared with its Results, and "
-             "G6 and G14 read its title page, a glossary, its statements and its reference "
-             "list as prose where nothing else sets them apart")  # fmt: skip
+_ONE_TEXT = say(
+    "so it was read as one text: its Abstract is not compared with its Results, and G6 and G14 "
+    "read its title page, a glossary, its statements and its reference list as prose where "
+    "nothing else sets them apart")
 
 
 def _headings_said(path: Path, document, headed: bool) -> str | None:
@@ -1533,46 +1537,53 @@ def _headings_said(path: Path, document, headed: bool) -> str | None:
     from manuscript_guard.text.docx import typed_titles
 
     if document is None:
-        return None if headed else (
-            f"{path.name}: it has no heading, {_ONE_TEXT}; give each section a Markdown "
-            "heading, `# Methods`")
+        return None if headed else say(
+            "{file}: it has no heading, {read}; give each section a Markdown heading, `# Methods`",
+            file=path.name, read=_ONE_TEXT)  # fmt: skip
     if document.heading_levels:
         return None
-    styles = "give its section titles Word's heading styles"
+    styles = say("give its section titles Word's heading styles")
     # A table's cells, where they are the only paragraphs in one, place nothing (round 1 of
     # #678: the author was told there were none).
-    none = ("no paragraph is in a heading style" if not document.headings
-            else "no paragraph outside a table is in a heading style"
+    none = (say("no paragraph is in a heading style") if not document.headings
+            else say("no paragraph outside a table is in a heading style")
             if document.headings <= document.cells else _set_aside(document))  # fmt: skip
     titles = typed_titles(document)
     if not titles:
-        return (f"{path.name}: {none}, and none on a line of its "
-                f"own names a section, {_ONE_TEXT}; {styles}")
+        return say("{file}: {none}, and none on a line of its own names a section, {read}; "
+                   "{styles}", file=path.name, none=none, read=_ONE_TEXT,
+                   styles=styles)  # fmt: skip
     levels = typed_heading_levels(document)
     if levels is not None:
         placed = {at for at, _level in levels}
         titles = [(at, title) for at, title in titles if at in placed]
     one = len(titles) == 1
-    named = (f"the paragraph that names a section alone ({titles[0][1]})" if one else
-             f"the {len(titles)} paragraphs that name a section alone "
-             f"({', '.join(title for _at, title in titles)})")  # fmt: skip
+    named = say("the paragraph that names a section alone ({titles})" if one else
+                "the {count} paragraphs that name a section alone ({titles})",
+                count=len(titles), titles=[title for _at, title in titles])  # fmt: skip
     if levels is None:
         from manuscript_guard.auditing.pdf import UNPLACED
 
-        return (f"{path.name}: {none}, and {named} could not be "
-                f"placed: {UNPLACED}; its lines were placed in no section; {styles}")
-    read = "was read as a heading" if one else "were read as its headings"
-    return (f"{path.name}: {none}, so {named} {read}, in bold "
-            f"or not, as `init --from` makes them; a title that names no section is read as "
-            f"text; {styles} for a reading that rests on no list of names")
+        return say("{file}: {none}, and {named} could not be placed: {why}; its lines were "
+                   "placed in no section; {styles}", file=path.name, none=none, named=named,
+                   why=UNPLACED, styles=styles)  # fmt: skip
+    return say(
+        "{file}: {none}, so {named} was read as a heading, in bold or not, as `init --from` "
+        "makes them; a title that names no section is read as text; {styles} for a reading "
+        "that rests on no list of names" if one else
+        "{file}: {none}, so {named} were read as its headings, in bold or not, as `init --from` "
+        "makes them; a title that names no section is read as text; {styles} for a reading "
+        "that rests on no list of names",
+        file=path.name, none=none, named=named, styles=styles)  # fmt: skip
 
 
 def _set_aside(document) -> str:
     """Why a .docx's heading styles were set aside (`text.docx.styles_set_aside`)."""
     count = len(document.headings)
-    styled = ("its one paragraph in a heading style names no section alone" if count == 1
-              else f"none of its {count} paragraphs in a heading style names a section alone")
-    return f"{styled}, and its typed titles name an Abstract and a Results"
+    return say("its one paragraph in a heading style names no section alone, and its typed "
+               "titles name an Abstract and a Results" if count == 1 else
+               "none of its {count} paragraphs in a heading style names a section alone, and its "
+               "typed titles name an Abstract and a Results", count=count)  # fmt: skip
 
 
 def _structure(text: str, hidden: str, tables: list[Table], document,
@@ -1870,13 +1881,12 @@ def doc_passed_over(path: Path) -> str:
         with path.open("rb") as handle:
             opening = handle.read(len(COMPOUND_FILE))
     except OSError as exc:
-        return f"{path.as_posix()} could not be read ({exc}), and was not audited"
+        return say("{file} could not be read ({why}), and was not audited",
+                   file=path.as_posix(), why=str(exc))  # fmt: skip
     if is_compound_file(opening):
         return compound_file_said(path.as_posix(), path)
-    return (
-        f"{path.as_posix()} is named .doc but is no Word 97-2003 document, and is not read: "
-        "open it in Word and save it as a Word document (.docx)"
-    )
+    return say("{file} is named .doc but is no Word 97-2003 document, and is not read: open it "
+               "in Word and save it as a Word document (.docx)", file=path.as_posix())  # fmt: skip
 
 
 def is_lock_file(path: Path) -> bool:

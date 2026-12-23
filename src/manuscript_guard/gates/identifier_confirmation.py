@@ -30,6 +30,7 @@ from typing import Any
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
 from manuscript_guard.gates.identifier_keys import _NAMES, looked_up
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import ANY_AUTHOR, Signable, digest_of, settle
 from manuscript_guard.zotero.citations import cited_as
 
@@ -59,7 +60,8 @@ class Work:
     def said(self) -> str:
         title = self.title if len(self.title) <= _TITLE else self.title[: _TITLE - 3] + "..."
         who = ", ".join(part for part in (self.author, self.year) if part)
-        return f'"{title or "a work with no title"}"' + (f" ({who})" if who else "")
+        return say('"{title}" ({who})' if who else '"{title}"',
+                   title=title or say("a work with no title"), who=who)  # fmt: skip
 
 
 def work_of(project: Project, citekey: str) -> Work | None:
@@ -107,10 +109,12 @@ def signable_of(citekey: str, work: Work, finding: Finding) -> Signable:
 
 def _finding(use, work: Work) -> Finding:
     key = looked_up(use.citekey)
-    name = _NAMES[key.kind] if key is not None else "identifier"
+    name = _NAMES[key.kind] if key is not None else say("identifier")
     return Finding(gate=GATE, code=CODE,
-                   message=f"{cited_as(use.citekey, use.raw)} is cited by its {name}, which "
-                   f"names {work.said}, and no person has confirmed that it is the work cited",
+                   message=say("{citation} is cited by its {kind}, which names {work}, and no "
+                               "person has confirmed that it is the work cited",
+                               citation=cited_as(use.citekey, use.raw), kind=name,
+                               work=work.said),
                    path=use.path, line=use.line,
                    hint="check that it is: record a passage of the work that supports a "
                    "sentence citing it (`manuscript-guard passages --missing`), or have a "

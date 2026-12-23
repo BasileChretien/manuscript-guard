@@ -15,10 +15,12 @@ from manuscript_guard.contracts.results import Results, Table
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.gates import analyses_named, baseline, bound_comparisons, bound_units
 from manuscript_guard.gates.consistency import check_consistency
+from manuscript_guard.gates.recomputed import Adjusted, _p_finding
 from manuscript_guard.gates.relations import check_relations
 from manuscript_guard.gates.reported import Stated, _claim_message
 from manuscript_guard.gates.software import judge_software
 from manuscript_guard.gates.software_methods import judge_named
+from manuscript_guard.stats.reported import judge, reported_tests
 
 
 def _value(key: str, value: object, display: str | None = None, **more: Any) -> Value:
@@ -200,3 +202,32 @@ def test_the_keys_and_the_places_of_a_claim_are_listed_with_a_last_one(
         assert listed == "results.a"
     else:
         assert listed["values"]["last"] == f"results.{keys[-1]}"
+
+
+@pytest.mark.parametrize(("text", "quote", "asks"), [
+    ("t(23) = 2.45, p = 0.12", "adjusted by Holm's method", "The paper says its P values are "
+     "adjusted {said}. "),
+    ("t(23) = 2.45, p = 0.011", "one-sided {tests}", "The paper says tests are one-sided {said}. "),
+])  # fmt: skip
+def test_a_question_on_a_p_says_the_line_of_what_it_quotes_as_words(
+    text: str, quote: str, asks: str
+) -> None:
+    """The place of the statement a question quotes: its line in the same file, and in another
+    file the path and the line, which hold no word to translate."""
+    here, methods = Path("manuscript/main.md"), Path("manuscript/methods.md")
+    (test,) = reported_tests(text)
+    adjusted = "adjusted" in asks
+    for path, place, shown in (
+        (here, {"pattern": "line {line}", "values": {"line": 12}}, "line 12"),
+        (methods, "manuscript/methods.md:12", "manuscript/methods.md:12"),
+    ):
+        quoted = Adjusted(path, 12, path.as_posix(), quote)
+        found = _p_finding(test, judge(test, 0.05), 0.05, quoted if adjusted else None, here,
+                           text, text, None if adjusted else quoted)  # fmt: skip
+        assert f'("{quote}", {shown}). P = ' in found.message
+        question = told(found.message)
+        assert question["pattern"].startswith(asks)
+        assert question["values"]["said"] == {
+            "pattern": '("{quote}", {place})',
+            "values": {"quote": quote, "place": place},
+        }

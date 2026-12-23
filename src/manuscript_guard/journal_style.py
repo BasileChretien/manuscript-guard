@@ -34,6 +34,7 @@ import yaml
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.safexml import UnsafeDocument, parse_xml
+from manuscript_guard.said import say
 
 SCHEMA = "manuscript-guard/csl-style/1"
 SCHEMA_NAME = "csl-style"
@@ -187,7 +188,7 @@ def changed(project: Project, record: dict[str, Any]) -> list[str]:
         try:
             data = path.read_bytes()
         except OSError:
-            wrong.append(f"{entry['file']} (missing)")
+            wrong.append(say("{file} (missing)", file=entry["file"]))
             continue
         if digest(data) != entry["sha256"]:
             wrong.append(entry["file"])

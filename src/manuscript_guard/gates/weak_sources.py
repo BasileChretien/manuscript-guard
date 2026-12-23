@@ -40,11 +40,13 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.said import Said, anded, in_turn, say
 
 GATE = "G7"
 CODE = "effect-claim-weak-source"
 #: The rungs of `claims.py`'s ladder whose words claim more than such a work can show.
 RUNGS = ("effect", "causation")
+_RUNG_SAID = {"effect": say("effect"), "causation": say("causation")}
 #: PubMed's publication types for a work that cannot show an effect, as PubMed writes them.
 WEAK = frozenset({"Case Reports", "Editorial", "Letter", "Comment"})
 #: PubMed's publication types that say nothing of the evidence: what every article is, a
@@ -178,13 +180,15 @@ def _typed(project: Project, citekey: str, fields: dict[str, str] | None) -> Typ
     return Typed(tuple(types), record["looked_up_on"])
 
 
-def said(claim: WeakClaim) -> str:
+def said(claim: WeakClaim) -> Said:
     """What the finding says of one sentence."""
-    words = " and ".join(f"'{word}' ({rung})" for word, rung in claim.words)
-    works = "; ".join(f"@{key} ({', '.join(work.types)}; looked up on {work.looked_up_on})"
-                      for key, work in claim.works)  # fmt: skip
-    return (f"{words} in a sentence with no hedge, whose every cited work PubMed types as a "
-            f"case report, an editorial, a letter or a comment: {works}")
+    words = [say("'{word}' ({rung})", word=word, rung=_RUNG_SAID[rung])
+             for word, rung in claim.words]  # fmt: skip
+    works = [say("@{key} ({types}; looked up on {day})", key=key, types=work.types,
+                 day=work.looked_up_on) for key, work in claim.works]  # fmt: skip
+    return say("{words} in a sentence with no hedge, whose every cited work PubMed types as a "
+               "case report, an editorial, a letter or a comment: {works}", words=anded(words),
+               works=in_turn(works))  # fmt: skip
 
 
 HINT = ("a case report, an editorial, a letter or a comment can say that something was seen, "

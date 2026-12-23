@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/searches/1",
+  "title": "manuscript-guard searches",
+  "description": "literature/searches.yaml: the searches of the literature the paper rests on, kept by its authors: what is asked, where, and by whom it was written and checked. Each time one is run, `manuscript-guard record search` files a record of its own under literature/searches/.",
+  "type": "object",
+  "required": ["schema", "searches"],
+  "additionalProperties": false,
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "The search's own id, which never changes: lowercase letters, digits and underscores, opening with a letter."
+    },
+    "kind": {
+      "enum": ["database", "register", "website", "organisation", "citation", "contact"],
+      "description": "What was asked: a database, a trial register, a website, an organisation, the references of works already found and the works that cite them, or people."
+    },
+    "asked_by": {
+      "enum": ["hand"],
+      "description": "Who runs the search: `hand`, a person, on the source's own site. Left out, it is the same."
+    },
+    "limits": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "What the search leaves out beside its words, and why.",
+      "properties": {
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" },
+          "description": "The languages kept, by their codes. Norwegian's is written in quotes, \"no\", which YAML otherwise reads as the word."
+        },
+        "years": { "$ref": "#/$defs/text", "description": "The years kept, as given to the source: 2010 to 2026, in quotes where it is one year." },
+        "other": { "$ref": "#/$defs/text", "description": "Any other limit or filter, as given to the source: a kind of document, a published filter and where it is from." },
+        "why": { "$ref": "#/$defs/text" }
+      }
+    },
+    "search": {
+      "type": "object",
+      "required": ["id", "source", "kind", "strategy"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source": { "$ref": "#/$defs/text", "description": "The database, register or site: Embase." },
+        "platform": { "$ref": "#/$defs/text", "description": "Who gives access to it, where several do: Ovid." },
+        "kind": { "$ref": "#/$defs/kind" },
+        "asked_by": { "$ref": "#/$defs/asked_by" },
+        "strategy": { "$ref": "#/$defs/text", "description": "The search exactly as it is run, line by line where it has several." },
+        "limits": { "$ref": "#/$defs/limits" },
+        "written_by": { "$ref": "#/$defs/text", "description": "Who wrote the strategy." },
+        "checked_by": { "$ref": "#/$defs/text", "description": "Who read it before it was run, a librarian for instance." }
+      }
+    }
+  },
+  "properties": {
+    "schema": { "const": "manuscript-guard/searches/1" },
+    "searches": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/search" } }
+  }
+}

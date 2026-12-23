@@ -17029,6 +17029,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     English: what a YAML file is refused for, for instance, or what a schema says of a field. The
     count does not see them (round 1 of #1204). Pinned by
     `tests/test_our_words.py::test_an_error_s_own_words_stay_a_text`.
+  - Where a gate puts another finding's message in its own, and that message has no pattern yet,
+    the whole of it is given as words of ours: its pattern holds the file's own words, and is not
+    in the list. `related-snapshot-unreadable`, on a copied result with neither `display` nor
+    `digits`, is one. A front end that finds no translation shows the English, as for any other
+    (round 1 of #1251). Pinned by
+    `tests/test_our_words.py::test_a_message_with_no_pattern_put_in_another_is_not_in_the_list`.
   - A word of ours the source keeps in a field of a class and puts in a message from there as a
     text is not found by the tool that lists the patterns, and a translation shows it in English:
     many calls give a field of that name, and most are of another class. Nor is one that three

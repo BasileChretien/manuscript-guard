@@ -27,6 +27,7 @@ from manuscript_guard.cli import main
 from manuscript_guard.communicate import checking
 from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts.dictionary import dictionary_path, load_dictionary
+from manuscript_guard.contracts.results import load_results
 from manuscript_guard.currency import records
 from manuscript_guard.findings import Finding
 from manuscript_guard.gates import (
@@ -372,6 +373,21 @@ def test_an_error_s_own_words_stay_a_text(tmp_path: Path) -> None:
     problems = [one["values"]["problem"] for one in said if one and "problem" in one["values"]]
     assert problems and all(isinstance(one, str) for one in problems), said
     assert "expected ',' or ']'" in problems[0]
+
+
+def test_a_message_with_no_pattern_put_in_another_is_not_in_the_list(project: Path) -> None:
+    """The limit in Known gaps: `gates/related.py` puts what a copied results file is refused for
+    in its own message, and an exception's text has no pattern of its own yet."""
+    fragment = next((project / "results").glob("*.json"))
+    held = json.loads(fragment.read_text(encoding="utf-8"))
+    held["values"]["ror.point"]["display"] = "9.99"
+    fragment.write_text(json.dumps(held), encoding="utf-8")
+    _, loaded = load_results(project / "results")
+    [first] = [found for found in loaded.failures if found.code == "no-display"]
+    assert not isinstance(first.message, Said)
+    put_in = told(say("{message}", message=ours(first.message)))["values"]["message"]
+    assert put_in["pattern"].startswith("ror.point: ") and put_in["values"] == {}
+    assert put_in["pattern"] not in listed_in(LIST)
 
 
 #: A paper whose audit names its own settings where a gate names paper.yaml's, asks about short

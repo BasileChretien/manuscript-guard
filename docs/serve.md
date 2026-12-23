@@ -166,7 +166,8 @@ asks the person itself, and gives their yes tied to the plan it showed them:
 1. Run `doctor` with `{"json": true}`. `plan.choices` lists what can be installed or updated
    here, each with its `key`, its `name`, whether it is an `install` or an `update`, the
    `actions` it takes alone, and whether the plan has it when nothing is picked (`in_plan`).
-   manuscript-guard itself is not among them: a front end brings its own engine.
+   manuscript-guard itself is not among them, nor an update of the pypdf in its Python: a front
+   end brings its own engine.
 2. Let the person tick what they want, then run `doctor` with
    `{"json": true, "only": ["pandoc", "poppler"]}`, the keys they ticked. Show them
    `plan.commands`, `plan.updates`, `plan.r_code` and `plan.better_bibtex` of that answer: this

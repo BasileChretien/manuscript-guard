@@ -9,9 +9,10 @@ request may leave the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test sui
 `MANUSCRIPT_GUARD_NO_UPDATES` is set. It takes nothing that asks for an administrator's
 rights: apt's sudo is not run, and winget is held to installers for the user alone. Nor does
 it run pip in a conda environment (Basile, 2026-12-17): a copy conda or pixi installed is
-updated by conda or pixi, and pip's own copy there waits for the yes. Each program it could
-not update or install is named for `doctor --install`, which asks the person's yes. What it
-did is kept in `report.json`, and the next `doctor` or `next` says it once (`notice`).
+updated by conda or pixi, and pip's own copy there waits for the yes. So does a pypdf with a
+known flaw (`old_pypdf`), whatever installed it. Each program it could not update or install is
+named for `doctor --install`, which asks the person's yes. What it did is kept in `report.json`,
+and the next `doctor` or `next` says it once (`notice`).
 
 Nothing in it may stop the command that started it: every failure to start is silent, and
 the run itself writes to its own log.
@@ -234,10 +235,14 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
     ran, skipped = [], []
     held = {tuple(argv) for version in latest.values() if version.attended
             for argv in version.commands}  # fmt: skip
+    # pixi global updates an environment whole: a command manuscript-guard's own update needs
+    # is not held for the pypdf beside it.
+    held -= {tuple(argv) for version in latest.values() if not version.attended
+             for argv in version.commands}  # fmt: skip
     for argv in (*planned.commands, *planned.updates):
         if tuple(argv) in held:
             skipped.append(" ".join(argv))
-            out(f"not run without your yes, as pip in a conda environment: {' '.join(argv)}")
+            out(f"not run without your yes: {' '.join(argv)}")
             continue
         commands = unattended(tuple(argv))
         if not commands:
@@ -353,7 +358,7 @@ def notice(environ: Mapping[str, str] | None = None) -> str | None:
     if names("left") or report.get("skipped"):
         left = names("left") or "what asks for an administrator's rights"
         said += (f". Left for `manuscript-guard doctor --install`, which asks your yes: {left}"
-                 " (an administrator's rights, pip in a conda environment, or a failed "
+                 " (an administrator's rights, an update that waits for your yes, or a failed "
                  "install, as its log says)")
     said += (". A program that was open meanwhile, a Claude session among them, keeps the old "
              f"version until it is restarted. To turn the daily update off, set {OFF}=1.")

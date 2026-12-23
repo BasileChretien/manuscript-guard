@@ -17031,7 +17031,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - A key given to a job is in `serve`'s memory while the job runs, and in the job's until it
     ends (DESIGN.md, "A key goes to one job, and into no environment"): a program of the same
-    person that can read another's memory can find it, as in any program that uses a key. Accepted.
+    person that can read another's memory, or take a copy of its open files (`pidfd_getfd`, which
+    Linux allows on the same terms), can find it, as in any program that uses a key. Accepted.
+  - On Linux a front end that gives `serve` a pipe for its standard input leaves its own end of it
+    open to every program of the same person, who can take a request from there, keys and all
+    (docs/serve.md asks for a socket). Pinned by
+    `tests/test_serve_keys.py::test_what_waits_for_serve_cannot_be_read_by_another_program`.
   - A key a front end puts anywhere in a request but in `keys` is an argument like another: the
     answer that refuses it quotes it, and `serve`'s log can. Accepted.
   - What a job prints has its key taken out whole. A part of it quoted by a program the job

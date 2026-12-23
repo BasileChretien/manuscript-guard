@@ -224,14 +224,16 @@ def _with(path: str, now: str) -> str:
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
     windows = sys.platform == "win32"
     ours: asyncio.StreamWriter | None = None
+    end: socket.socket | None = None
     theirs: socket.socket | None = None
     if job.keys and not windows:
         # Not a pipe: the keys wait in it while the job's Python starts, and on Linux any program
         # of the same person can open `/proc/<pid>/fd/0` and read them first. A socket cannot be
         # opened there (the security review of #1252).
         end, theirs = socket.socketpair()
-        _reader, ours = await asyncio.open_connection(sock=end)
     try:
+        if end is not None:
+            _reader, ours = await asyncio.open_connection(sock=end)
         child = await asyncio.create_subprocess_exec(
             *interpreter(), *job.line,
             cwd=job.folder, env=_environment(bool(job.keys)),
@@ -243,6 +245,8 @@ async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.J
     except BaseException:
         if ours is not None:
             ours.close()
+        elif end is not None:
+            end.close()
         raise
     finally:
         if theirs is not None:

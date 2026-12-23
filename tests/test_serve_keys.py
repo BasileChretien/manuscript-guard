@@ -17,12 +17,14 @@ import asyncio
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 from collections.abc import Callable, Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -303,16 +305,16 @@ def test_an_analysis_cannot_read_the_key_of_a_job_that_runs_beside_it(
     assert "PATH" in text and leaks({"the analysis": text}) == set()
 
 
-def _opened(pid: int) -> str:
-    """What another program of the same person reads from the standard input of `pid`, or the
-    error it is refused with."""
+def _opened(pid: int, end: int = 0) -> str:
+    """What another program of the same person reads from a file `pid` has open, its standard
+    input where `end` is not given, or the error it is refused with."""
     program = (
         "import os, sys\n"
-        "waits = os.open(f'/proc/{sys.argv[1]}/fd/0', os.O_RDONLY | os.O_NONBLOCK)\n"
+        "waits = os.open('/proc/{}/fd/{}'.format(*sys.argv[1:]), os.O_RDONLY | os.O_NONBLOCK)\n"
         "print(os.read(waits, 9999).decode())"
     )
-    done = subprocess.run([sys.executable, "-c", program, str(pid)], capture_output=True,
-                          text=True, timeout=60)  # fmt: skip
+    done = subprocess.run([sys.executable, "-c", program, str(pid), str(end)],
+                          capture_output=True, text=True, timeout=60)  # fmt: skip
     return (done.stdout or done.stderr).strip().splitlines()[-1]
 
 
@@ -348,13 +350,56 @@ def test_a_key_that_waits_for_its_job_cannot_be_read_by_another_program(
 
 @on_linux
 def test_what_waits_for_serve_cannot_be_read_by_another_program() -> None:
-    """A request that gives a key comes on `serve`'s own standard input, a pipe of the app's."""
-    server = Serve()
+    """A request that gives a key comes on `serve`'s own standard input. `serve` closes its end of
+    it, whatever it is, and a socket's other end is closed too. A pipe's is not, in the front end:
+    it opens, with nothing in it now (a limit in docs/design/known-gaps.md)."""
+    piped = Serve()
     try:
-        assert "result" in server.ask("shutdown")
-        assert "Permission denied" in _opened(server.process.pid)
+        assert "result" in piped.ask("shutdown")
+        assert "Permission denied" in _opened(piped.process.pid)
+        assert piped.process.stdin is not None
+        far = _opened(os.getpid(), piped.process.stdin.fileno())
+        assert "temporarily unavailable" in far
     finally:
-        server.end()
+        piped.end()
+
+    ours, theirs = socket.socketpair()
+    with ours, subprocess.Popen(
+        [sys.executable, "-m", "manuscript_guard", "serve"], stdin=theirs, stdout=subprocess.PIPE
+    ) as served:
+        theirs.close()
+        ask = b'{"jsonrpc": "2.0", "id": 1, "method": "shutdown"}'
+        ours.sendall(b"Content-Length: %d\r\n\r\n%s" % (len(ask), ask))
+        assert served.stdout is not None and served.stdout.readline().startswith(b"Content-")
+        assert "Permission denied" in _opened(served.pid)
+        assert "No such device or address" in _opened(os.getpid(), ours.fileno())
+        ours.shutdown(socket.SHUT_WR)
+
+
+def test_a_job_stopped_before_it_starts_leaves_no_socket_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pairs = []
+
+    def pair() -> tuple[socket.socket, socket.socket]:
+        pairs.append(socket.socketpair())
+        return pairs[-1]
+
+    async def cancelled(**_given: Any) -> None:
+        raise asyncio.CancelledError
+
+    job = jobs.Asked("review", [], tmp_path, 60.0, False, job_keys.Keys({VARIABLE: KEY}))
+    monkeypatch.setattr(jobs, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(jobs, "socket", SimpleNamespace(socketpair=pair))
+    monkeypatch.setattr(jobs.asyncio, "open_connection", cancelled)
+
+    async def start() -> None:
+        with pytest.raises(asyncio.CancelledError):
+            await jobs._start(job)
+
+    asyncio.run(start())
+    ((end, theirs),) = pairs
+    assert (end.fileno(), theirs.fileno()) == (-1, -1)
 
 
 @on_linux

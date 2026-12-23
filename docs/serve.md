@@ -225,6 +225,10 @@ environment, which every job and every program a job starts can read:
   `--dry-run`. Given to any other, the request is refused with -32602.
 - `serve` hands them to the job over its standard input. They are in no environment and on no
   command line, a program the job starts does not have them, and the next job has none.
+- On Linux, give `serve` a socket for its standard input (`socketpair`), not a pipe. Any program
+  of the same person can open a pipe there, at either end, and take a request before `serve` reads
+  it. `serve` closes its own end to them and hands the keys on over a socket, and cannot close
+  yours.
 - They are taken from Python 3.11 on, and refused with -32602 before it: an older Python would run
   a `json.py` of the paper's folder inside the job.
 - A provider that `paper.yaml` adds is at the address `paper.yaml` names, whoever wrote it. Keep

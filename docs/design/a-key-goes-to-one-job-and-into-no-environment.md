@@ -16,10 +16,12 @@ environment. A program the job starts inherits nothing of it.
 
 The key waits there while the job's Python starts. On Linux any program of the same person can open
 a waiting pipe, at `/proc/<pid>/fd/0`, and read it first, so outside Windows that input is a socket,
-which cannot be opened there. `serve`'s own input is whatever the front end made it, most likely a
-pipe, so `serve` closes its folder in `/proc` to other programs as it starts, and so does a job that
-is given a key (`job_keys.close_to_others`). The security review of the pull request read a key
-both ways before this.
+which cannot be opened there. `serve`'s own input is whatever the front end made it. `serve` closes
+its folder in `/proc` to other programs as it starts, and so does a job that is given a key
+(`job_keys.close_to_others`), but a pipe can be opened at its other end too, in the front end's
+folder. So serve.md asks a front end on Linux for a socket. The reviews of the pull request read a
+key in each of these three ways before this. The desktop app's first release is for Windows, where
+a process's pipes have no names another program can open.
 
 **From Python 3.11 on.** `-m` puts the paper's folder first on the module path, and the `-P` that
 stops it is 3.11's. On 3.10 a `json.py` in the folder would run in the process that holds the key, so
@@ -61,10 +63,10 @@ of the key in the command line and the environment of every program started, the
 the frames, the crash's record and every file. A second test makes each of those leaks on purpose,
 and expects each to be found. A third runs an analysis beside the panel that writes down every
 environment it can read. On Linux, another program tries to open the standard input of a job that
-has not read its key yet, and of `serve`, and reads the key from a plain pipe the same way.
+has not read its key yet, and both ends of `serve`'s, and reads a key from a plain pipe the same way.
 
 ## Limits
 
 `serve` holds the key in its memory while the job runs, and the job until it ends. A program of the
-same person that may read another's memory can find it there, as in any program that uses a key
-(Known gaps).
+same person that may read another's memory, or take a copy of its open files, can find it there, as
+in any program that uses a key (Known gaps).

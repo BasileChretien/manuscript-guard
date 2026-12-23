@@ -137,12 +137,14 @@ def cmd_lsp(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    from manuscript_guard import job_keys
+
+    # First: what another program opened before it stays open to it.
+    job_keys.close_to_others()
     if _without_extra("serve"):
         return 2
-    from manuscript_guard import job_keys
     from manuscript_guard.serve.server import build
 
-    job_keys.close_to_others()
     server = build()
     _speak(server)
     return server.ended_with

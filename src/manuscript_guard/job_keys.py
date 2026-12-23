@@ -112,11 +112,12 @@ def take(stream: BinaryIO | None) -> None:
 
 
 def close_to_others() -> None:
-    """Keep this process's pipes, environment and memory from the person's other programs, on
-    Linux, where any of them can open `/proc/<pid>/fd/0` and read what waits there: a script
-    `verify` runs could take a request, and its keys, out of `serve`'s standard input. It ends
-    with this process and is not passed on to a program it starts. Elsewhere there is no such
-    folder, and nothing is done."""
+    """Keep this process's folder in `/proc` from the person's other programs, on Linux, where
+    any of them can open `/proc/<pid>/fd/0` and read what waits there: a script `verify` runs
+    could take a request, and its keys, out of `serve`'s standard input. A pipe has another end,
+    in the process that writes to it, which nothing here can close: docs/serve.md asks a front end
+    for a socket. It ends with this process and is not passed on to a program it starts.
+    Elsewhere there is no such folder, and nothing is done."""
     if not sys.platform.startswith("linux"):
         return
     with contextlib.suppress(OSError, ImportError, AttributeError):

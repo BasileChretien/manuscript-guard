@@ -15,18 +15,18 @@ from said_again import leaves, sentence, told
 from manuscript_guard.contracts.results import Fragment, Results
 from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import Finding
-from manuscript_guard.gates.vault import check_vault_results
+from manuscript_guard.gates.vault import _HINT, check_vault_results
 from manuscript_guard.said import Said
 from manuscript_guard.vault import REGISTRY, RELEASES
 from manuscript_guard.vault.records import read_releases
 from manuscript_guard.vault.release import Outbox, small_signable
 
 RUN = "20260101-000000"
-#: What a sentence never says: the digest registered, the one read and the one released, the
-#: rest of a release's time, and the person who released it.
+#: What a sentence never says: the digest registered, the one read and the one released, of
+#: each its first characters as the whole; the rest of a release's time; who released it.
 REGISTERED, READ, RELEASED = "1a" * 32, "2b" * 32, "3c" * 32
 TIME = "T03:04:05.678901+00:00"
-WITHHELD = (REGISTERED, READ, RELEASED, "03:04", "678901", "Jane Doe")
+WITHHELD = (REGISTERED[:6], READ[:6], RELEASED[:6], "03:04", "678901", "Jane Doe")
 
 
 def _values(said: str) -> list[object]:
@@ -92,13 +92,19 @@ def test_results_of_other_data_say_the_label_and_neither_digest(paper) -> None:
         "registers: these results are from other data than those registered")  # fmt: skip
     assert told(finding.message)["values"] == {
         "file": "model.json", "label": "cohort.csv", "registry": "design/vault.yaml"}  # fmt: skip
-    assert told(finding.hint)["values"]["hint"]["pattern"].startswith("run the analysis on the")
+    assert told(finding.hint)["values"] == {"hint": sentence(str(_HINT))}
+    assert finding.context == "written 2026-01-01 by analysis/a.py"
     shows_no_more_than_it_prints(finding, *WITHHELD)
 
 
 def test_a_label_the_registry_does_not_hold_says_no_label_it_does(paper) -> None:
     finding = _said(paper, label="other.csv")["vault-input-unregistered"]
-    assert told(finding.message)["values"]["label"] == "other.csv"
+    assert finding.message == (
+        "model.json read vault:other.csv, which design/vault.yaml does not register")  # fmt: skip
+    assert told(finding.message)["values"] == {
+        "file": "model.json", "label": "other.csv", "registry": "design/vault.yaml"}  # fmt: skip
+    assert told(finding.hint)["values"] == {"registry": "design/vault.yaml"}
+    assert finding.context is None
     shows_no_more_than_it_prints(finding, *WITHHELD, "cohort.csv")
 
 
@@ -110,7 +116,8 @@ def test_a_file_changed_since_its_release_says_the_day_and_not_the_time(paper) -
         f"released on 2026-01-02 (run {RUN}): changed since")  # fmt: skip
     why = told(finding.message)["values"]["why"]
     assert why["values"] == {"day": "2026-01-02", "run": RUN}
-    shows_no_more_than_it_prints(finding, *WITHHELD, sha256_of(finding.path))
+    assert (finding.hint, finding.context) == (_HINT, None)
+    shows_no_more_than_it_prints(finding, *WITHHELD, sha256_of(finding.path)[:6])
 
 
 @pytest.mark.parametrize(("vault", "why"), [
@@ -122,6 +129,7 @@ def test_a_file_changed_since_its_release_says_the_day_and_not_the_time(paper) -
 def test_a_file_no_release_holds_says_why_in_words_alone(paper, vault, why) -> None:
     finding = _said(paper, digest=REGISTERED, vault=vault)["vault-result-unreleased"]
     assert told(finding.message)["values"] == {"file": "model.json", "why": sentence(why)}
+    assert (finding.hint, finding.context) == (_HINT, None)
     shows_no_more_than_it_prints(finding, *WITHHELD, "20260109")
 
 
@@ -135,6 +143,7 @@ def test_a_record_that_does_not_read_gives_none_of_what_it_holds(paper, text: st
     _records, (finding,) = read_releases(paper.root)
     assert finding.message.startswith(f"{RUN}.json: not a record of a release it can read (")
     assert set(told(finding.message)["values"]) == {"file", "problem"}
+    assert (finding.hint, finding.context) == (None, None)
     shows_no_more_than_it_prints(finding, "Jane Doe", "patient")
 
 
@@ -145,6 +154,7 @@ def test_a_record_of_another_run_names_the_two_files_and_nothing_of_the_release(
         f"{RUN}.json records the release of run 20260102-000000, whose record is "
         "20260102-000000.json")  # fmt: skip
     assert told(finding.message)["values"] == {"file": f"{RUN}.json", "run": "20260102-000000"}
+    assert (finding.hint, finding.context) == (None, None)
     shows_no_more_than_it_prints(finding, *WITHHELD)
 
 
@@ -158,4 +168,9 @@ def test_a_small_count_is_said_by_its_file_and_the_minimum_and_never_given(paper
         "results/model.json holds a count below the data custodian's minimum of 5, and the "
         "release puts the file in the project whole")  # fmt: skip
     assert told(finding.message)["values"] == {"file": "results/model.json", "minimum": 5}
-    shows_no_more_than_it_prints(finding, "deaths.men", signable.digest)
+    # Each word of the finding's is written here, so that no count is said beside the sentence.
+    assert finding.hint == (
+        "hold it back in the analysis, as fewer than the minimum or merged with another "
+        "category, and run it again")  # fmt: skip
+    assert finding.context is None
+    shows_no_more_than_it_prints(finding, "deaths.men", signable.digest[:6])

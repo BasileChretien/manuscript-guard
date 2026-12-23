@@ -22,8 +22,8 @@ WARN = "warn"
 INFO = "info"
 
 _ORDER = {FAIL: 0, WARN: 1, INFO: 2}
-#: What a finding says, each a key in it withheld (`Finding.__post_init__`); its subject as
-#: well (`_withheld_subject`).
+#: What a finding says, each a key in it withheld (`withhold`); its subject as well
+#: (`_withheld_subject`).
 _SHOWN = ("message", "context", "hint")
 
 
@@ -66,6 +66,37 @@ def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:
     return subject is not None and subject == withheld_subject
 
 
+def withhold(said: Finding, *more: str) -> None:
+    """Each key, token or password withheld from what `said` says (`_SHOWN`, and its fields
+    `more`) and from its subject, as it is made: the one way of a finding and of an audit's or
+    a comparison's `Item` (`auditing.report`), which has the same fields for it. A key made
+    from the context is made of what was said before (`keyed_on`), and stays the key it was; a
+    subject withheld says the digest of what it was (`_withheld_subject`), and stays as it is
+    when `said` is copied (`withheld_subject`)."""
+    shown = {name: _withheld(getattr(said, name)) for name in (*_SHOWN, *more)}
+    if not _subject_kept(said.subject, said.withheld_subject):
+        shown["subject"] = _withheld_subject(said.subject)
+    changed = {name: now for name, now in shown.items() if now is not getattr(said, name)}
+    if not changed:
+        return
+    if said.keyed_on is None and changed.keys() & {"context", "message"}:
+        object.__setattr__(said, "keyed_on", said.context or said.message)
+    if "subject" in changed:
+        object.__setattr__(said, "withheld_subject", changed["subject"])
+    for name, now in changed.items():
+        object.__setattr__(said, name, now)
+
+
+def lines_withheld(text: str) -> str:
+    """A report's text with each key withheld from each of its lines, a line read by itself as
+    a finding's quote is: for what a report prints outside its findings, a file's name or the
+    line a number stands on (`auditing.report.render`). `text` itself where it is one line
+    that holds none."""
+    if "\n" not in text:
+        return _withheld(text)
+    return "\n".join(_withheld(line) for line in text.split("\n"))
+
+
 @dataclass(frozen=True)
 class Finding:
     """One problem, located as precisely as the gate can manage.
@@ -103,22 +134,8 @@ class Finding:
         """A key, token or password in what the finding says is said as `[key withheld]`,
         as soon as the finding is made, so that nothing that prints a finding prints it:
         the text, `--json`, the audit's page, a CI job's report, a hook. G3 quoted a figure
-        script's line whole, a token on it too. A key made from the context is made of what
-        the gate said (`keyed_on`), and stays the key it was; a subject withheld says the
-        digest of what it was (`_withheld_subject`), and stays as it is when the finding is
-        copied (`withheld_subject`)."""
-        shown = {name: _withheld(getattr(self, name)) for name in _SHOWN}
-        if not _subject_kept(self.subject, self.withheld_subject):
-            shown["subject"] = _withheld_subject(self.subject)
-        changed = {name: said for name, said in shown.items() if said is not getattr(self, name)}
-        if not changed:
-            return
-        if self.keyed_on is None and changed.keys() & {"context", "message"}:
-            object.__setattr__(self, "keyed_on", self.context or self.message)
-        if "subject" in changed:
-            object.__setattr__(self, "withheld_subject", changed["subject"])
-        for name, said in changed.items():
-            object.__setattr__(self, name, said)
+        script's line whole, a token on it too. Its key stays the key it was (`withhold`)."""
+        withhold(self)
 
     def located(self) -> str:
         if self.path is None:

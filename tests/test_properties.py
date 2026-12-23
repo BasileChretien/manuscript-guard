@@ -38093,6 +38093,7 @@ from generated import quoted_keys  # noqa: E402
 
 from manuscript_guard import findings as findings_module  # noqa: E402
 from manuscript_guard import keys as finding_keys  # noqa: E402
+from manuscript_guard.auditing import report as audit_items  # noqa: E402
 from manuscript_guard.sent import keys as sent_keys  # noqa: E402
 
 
@@ -38106,7 +38107,9 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     line it stands, and every other character as it was. Nothing printed holds a key, nor a
     piece of a random one, as text or as `--json`; a key made from the context is the one
     the line gave it, and a subject's key says the subject withheld and the digest of what
-    it was, so that two subjects keep two keys. A copy keeps its key and its subject."""
+    it was, so that two subjects keep two keys. A copy keeps its key and its subject. An
+    item of an audit or a comparison says and keys the same line the same (`report.Item`), and
+    so does a report's text, a line at a time."""
     template, planted, kinds = drawn
     line = template.format(*planted)
     shown = template.format(*[sent_keys.WITHHELD] * len(planted))
@@ -38139,10 +38142,45 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
                              message=said, paths=finding_keys.paths_of(path))  # fmt: skip
     assert quoting.key == finding_keys.key(raw)
     assert naming.key == f"G3|code-name-in-prose|{finding_keys.subject(told_apart)}|-"
+    for finding in (quoting, naming):
+        # Of a number, by which its subject is folded, and a key in it known for one no more.
+        item = audit_items.Item("Writing", "G3", finding.code, said, findings_module.WARN, False,
+                                path, 3, line, line, refereed=line, listed={"forms": [
+                                    {"form": line, "message": said}]},
+                                subject=None if finding is quoting else finding_keys.statistic(
+                                    line))  # fmt: skip
+        assert (item.message, item.context, item.hint, item.refereed) == (
+            finding.message, shown, shown, shown), line
+        assert item.listed == {"forms": [{"form": shown, "message": finding.message}]}, line
+        assert finding_keys.key(item.keyed()) == finding.key, line
+    assert findings_module.lines_withheld(f"{line}\n    {line}") == f"{shown}\n    {shown}"
 
 
 def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(sent_keys, "withheld", lambda text: text)
+
+
+def _nothing_an_item_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_items, "withhold", lambda said, *more: None)
+
+
+def _what_is_listed_beside_an_item_is_not_withheld(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_items, "_all_withheld", lambda said: said)
+
+
+def _what_a_referee_is_told_is_not_withheld(patch: pytest.MonkeyPatch) -> None:
+    real = audit_items.withhold
+    patch.setattr(audit_items, "withhold", lambda said, *more: real(said))
+
+
+def _an_item_s_key_is_made_of_what_is_shown(patch: pytest.MonkeyPatch) -> None:
+    real = audit_items.Item.keyed
+    patch.setattr(audit_items.Item, "keyed", lambda self: dataclasses.replace(
+        real(self), context=self.context))  # fmt: skip
+
+
+def _a_number_s_subject_is_folded_with_a_key_in_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(finding_keys, "statistic", lambda typed: re.sub(r"\s", "", typed).casefold())
 
 
 def _a_copy_s_subject_is_withheld_again(patch: pytest.MonkeyPatch) -> None:
@@ -51539,6 +51577,26 @@ BROKEN = {
     ),
     "nothing a finding says is withheld": (
         _nothing_a_finding_says_is_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "nothing an audit's item says is withheld": (
+        _nothing_an_item_says_is_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "what is listed beside an item is not withheld": (
+        _what_is_listed_beside_an_item_is_not_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "what a referee is told is not withheld": (
+        _what_a_referee_is_told_is_not_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "an item's key is made of what is shown": (
+        _an_item_s_key_is_made_of_what_is_shown,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a number's subject is folded with a key in it": (
+        _a_number_s_subject_is_folded_with_a_key_in_it,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
     "a password is no key": (

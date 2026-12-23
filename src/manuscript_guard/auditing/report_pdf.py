@@ -30,6 +30,7 @@ import re
 from pathlib import Path
 
 from manuscript_guard.auditing.summary import ASKED, CLEAR, COUNTED, LOOK, NOT_RUN
+from manuscript_guard.findings import lines_withheld
 from manuscript_guard.pdfwriter import HEIGHT, MARGIN, WIDTH, Margins, Pdf, fitted, rgb
 
 #: How far a line of a section's text is set in for each space it opens with.
@@ -474,7 +475,8 @@ def report_pdf(report, discrimination, root: Path | None, paper_names: list[str]
 
     drawn = view(report, discrimination, root, details=True, page=page)
     names = ", ".join(paper_names) or "the paper"
-    return written(drawn, f"Audit of {names}", __version__, ran=gates_run(report))
+    return written(drawn, lines_withheld(f"Audit of {names}"), __version__,
+                   ran=gates_run(report))  # fmt: skip
 
 
 def gates_run(report) -> tuple[str, ...]:

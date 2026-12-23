@@ -37,6 +37,7 @@ from manuscript_guard.auditing.report_pdf import (
     _kind,
     gates_run,
 )
+from manuscript_guard.findings import lines_withheld
 from manuscript_guard.pdfwriter import Margins, Pdf
 
 #: What a part that holds nothing says, as the text says it.
@@ -72,7 +73,7 @@ def _place(item, kind, root: Path | None, placers: dict) -> dict:
     from manuscript_guard.auditing.reader import excerpt, for_a_reader
 
     quoted = kind.quoted and item.subject and item.context
-    return {"where": editor._where(item, root, placers) or "the submission",
+    return {"where": lines_withheld(editor._where(item, root, placers)) or "the submission",
             "message": for_a_reader(editor._said(item, kind)),
             "context": None if quoted or not item.context else excerpt(item.context),
             "hint": None}  # fmt: skip
@@ -128,7 +129,7 @@ def editor_pdf(report, root: Path | None, paper_names: list[str], *,
     titled by `paper_names`; dated `on`, today by default."""
     from manuscript_guard import __version__
 
-    title = f"Editor's report on {', '.join(paper_names) or 'the paper'}"
+    title = lines_withheld(f"Editor's report on {', '.join(paper_names) or 'the paper'}")
     day = on or datetime.date.today()
     # Drawn twice, as the full report is: the contents give each part's page, which only a
     # drawing says (`report_pdf.written`).

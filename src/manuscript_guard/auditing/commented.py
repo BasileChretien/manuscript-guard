@@ -32,6 +32,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.safexml import open_archive, parse_xml, read_member
+from manuscript_guard.sent.keys import WITHHELD
 from manuscript_guard.tracked import (
     W_NS,
     Placement,
@@ -68,9 +69,10 @@ _QUOTED = re.compile(r"'([^'\n]{1,60})'")
 #: Its first word, where the message opens with what it is about, a number or an
 #: abbreviation: "AS is used 8 times", "5 in the Abstract ...", and not "the P value ...".
 _FIRST = re.compile(r"^([^\s:;,]*[\dA-Z][^\s:;,]*)\s")
-#: Where the report's quote is cut, "...", and where a table's cells part in the
-#: document's own text, " | ": no paragraph of the document holds a quote across either.
-_CUT = re.compile(r"\.\.\.|\s*\|\s*")
+#: Where the report's quote is cut, "...", where a table's cells part in the document's own
+#: text, " | ", and where a key is withheld from it: no paragraph of the document holds a
+#: quote across any.
+_CUT = re.compile(r"\.\.\.|\s*\|\s*|" + re.escape(WITHHELD))
 
 
 class CommentedError(Exception):

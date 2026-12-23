@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from manuscript_guard.findings import FAIL
+from manuscript_guard.findings import FAIL, lines_withheld
 
 LOOK, ASK, COPYEDIT, READ = "look", "ask", "copyedit", "read"
 #: Where a kind is said in the summary line, in no part.
@@ -514,7 +514,9 @@ def _said(item, kind: Kind) -> str:
     report says it."""
     if kind.quoted and item.subject and item.context:
         words = " ".join(item.context.split())
-        return f"{item.subject}, in “{words}”"
+        # Without the digest a subject withheld ends on, which tells two keys apart.
+        number = item.subject.rsplit(" ~", 1)[0] if item.withheld_subject else item.subject
+        return f"{number}, in “{words}”"
     return item.refereed or item.message
 
 
@@ -574,7 +576,7 @@ def render(report, root: Path | None = None, *, details: bool = False) -> str:
                 lines.append(f"    and {len(of_kind) - len(shown)} more")
     lines += ["", "Every place of every finding, with what it says in full: the same audit "
               "without --editor, or --details."]  # fmt: skip
-    return "\n".join(lines)
+    return lines_withheld("\n".join(lines))
 
 
 def as_json(report, discrimination) -> str:

@@ -340,6 +340,13 @@ given a pattern, the same three commands give both apart under `said`, for a fro
 language ([serve.md](serve.md#a-finding-in-another-language)). The notes on what
 `audit` read have theirs too. A few messages have none, an error's own words for instance.
 
+**A key in the paper.** Where the paper's text or a file's name holds a key, a token or a
+password, as `check` knows one ([deposit.md](deposit.md#keys-direct-identifiers-and-paths-on-your-computer)), `audit` and
+`compare` say `[key withheld]` in its place: in the report as text, as a PDF and on the page, in
+`--json`, `said` and the finding's key included, in the drafts and in the comments of a commented
+copy. The copy itself keeps the author's text, the table `--cited` writes quotes each sentence as
+the paper has it, and a `path` in `--json` names the file as it is, for a program to open.
+
 ## The writing
 
 G6 and G14 read a project's manuscript, so the paper is put into one made for

@@ -265,7 +265,15 @@ def subject(said: str) -> str:
 
 def statistic(typed: str) -> str:
     """A number or a statistic as typed, as a subject: no spaces, one minus, a point for a
-    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one."""
+    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one. As typed where
+    it holds a key, a token with a number in it: in lower case and without its signs it is
+    known for a key no longer, and the finding, which withholds one from its subject
+    (`findings.withhold`), printed it in its own key."""
+    # Here, not at the top: `sent` imports this module.
+    from manuscript_guard.sent.keys import withheld
+
+    if withheld(typed) is not typed:
+        return typed
     said = unicodedata.normalize("NFKC", typed).translate(_MINUS).replace("·", ".")
     return _UNSEEN.sub("", said.replace("\x00", " ")).casefold().replace("|", "/")
 

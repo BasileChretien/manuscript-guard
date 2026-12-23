@@ -70,6 +70,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard import pdf_program
+from manuscript_guard.said import say
 
 #: The variable that names a pdftotext, asked before PATH for each word's place
 #: (`pdf_program`).
@@ -441,7 +442,7 @@ def markup(path: Path, found: str | None = None) -> tuple[str, str]:
     it answers as it did without running the program again (`_MARKED`)."""
     found = found or program()
     if found is None:
-        raise NotRebuilt("no pdftotext is installed")
+        raise NotRebuilt(say("no pdftotext is installed"))
     try:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         key = (str(path.resolve()), digest, found, pdf_program.stamp(found))
@@ -455,7 +456,7 @@ def markup(path: Path, found: str | None = None) -> tuple[str, str]:
         except _NotAnswered:
             raise
         except NotRebuilt as exc:
-            _MARKED[key] = str(exc)
+            _MARKED[key] = exc.args[0]
     kept = _MARKED[key]
     if isinstance(kept, str):
         raise NotRebuilt(kept)
@@ -476,19 +477,22 @@ def _markup(path: Path, found: str) -> tuple[str, str]:
         done = subprocess.run([found, "-bbox-layout", "-enc", "UTF-8", str(path), "-"],
                               capture_output=True, timeout=PDFTOTEXT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
-        raise _NotAnswered(f"{name} did not answer within {PDFTOTEXT_SECONDS} seconds") \
-            from None
+        raise _NotAnswered(say("{reader} did not answer within {seconds} seconds", reader=name,
+                               seconds=PDFTOTEXT_SECONDS)) from None  # fmt: skip
     except OSError as exc:
-        raise _NotAnswered(f"{found} could not be run ({exc.strerror or exc})") from None
+        raise _NotAnswered(say("{program} could not be run ({error})", program=found,
+                               error=exc.strerror or str(exc))) from None  # fmt: skip
     said = done.stderr.decode("utf-8", errors="replace")
     if done.returncode != 0 and knows_no_bbox(said):
-        raise NotRebuilt(f"{name} gives no word's place (-bbox-layout), which only poppler's "
-                         f"pdftotext gives; install poppler, which is then used wherever it "
-                         f"is on PATH, or name one in {POPPLER} (docs/install.md)")
+        raise NotRebuilt(say("{reader} gives no word's place (-bbox-layout), which only poppler's "
+                             "pdftotext gives; install poppler, which is then used wherever it is "
+                             "on PATH, or name one in {variable} (docs/install.md)", reader=name,
+                             variable=POPPLER))  # fmt: skip
     if done.returncode != 0:
         brief = " ".join(said.split())[:200]
-        raise NotRebuilt(f"{name} failed on it (exit {done.returncode}"
-                         f"{': ' + brief if brief else ''})")
+        raise NotRebuilt(say("{reader} failed on it (exit {code}: {error})" if brief else
+                             "{reader} failed on it (exit {code})", reader=name,
+                             code=done.returncode, error=brief))  # fmt: skip
     return done.stdout.decode("utf-8", errors="replace"), name
 
 
@@ -1687,7 +1691,7 @@ def read_layout(path: Path) -> tuple[Layout, str]:
     text, name = markup(path)
     layout = rebuilt(text)
     if not layout.rows:
-        raise NotRebuilt(f"{name} read no word's place in it")
+        raise NotRebuilt(say("{reader} read no word's place in it", reader=name))
     return layout, name
 
 

@@ -311,7 +311,7 @@ def test_a_draft_says_what_the_author_is_asked_and_the_pdf_and_the_copy_ask_it(
     assert main(["audit", str(background), "--report-draft", "background.md"]) == 0
     capsys.readouterr()
     draft = (tmp_path / "background.md").read_text("utf-8")
-    assert abstract.REFEREE_BACKGROUND.format("15") in draft
+    assert abstract.referee_background("15") in draft
     assert abstract.ask_background("15") not in draft
     pdf = _pdf_text(tmp_path / "report.pdf")
     assert "391 in the Abstract is found only" in pdf and "1 QUESTION " in pdf

@@ -73,12 +73,14 @@ from manuscript_guard.gates.vocabulary import (
     Passage,
     capitals_together,
     context,
+    how_often,
     judge_vocabulary,
 )
 from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
+from manuscript_guard.said import Said, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
@@ -3540,13 +3542,13 @@ def _told_before(mark: _Definition, told: Iterable[_Definition]) -> bool:
 
 
 def _given_again(
-    short: str, definitions: list[_Definition], said
+    short: str, definitions: list[_Definition], stands
 ) -> list[tuple[_Definition, str, str]]:
     """Each definition of `short` after the first that is a finding, with its message and
     hint: one that gives another meaning than the first, wherever it stands; and one that
     gives the same meaning again, unless a caption or a glossary gives it, which may restate
     what the text defines, or none of the text's own came before it. `definitions` are in
-    the order they stand; `said(mark, here)` names where `mark` stands, seen from `here`.
+    the order they stand; `stands(mark, here)` names where `mark` stands, seen from `here`.
 
     Each other meaning is reported once, where it is first given: a later definition with a
     meaning already reported is not reported again, so one long form a paper gives in each
@@ -3565,16 +3567,17 @@ def _given_again(
                     again,
                     # The long forms quoted as typed: `repr` doubled a backslash an escape
                     # had, "d\'Intérêt" (the author's audit, 2026-11-11).
-                    f"{short} is defined as '{again.long}' here and as '{first.long}' "
-                    f"{said(first, again)}",
-                    "one short form, one meaning: a reader keeps the first",
+                    say("{short} is defined as '{long}' here and as '{first}' {place}", short=short,
+                        long=again.long, first=first.long, place=stands(first, again)),
+                    say("one short form, one meaning: a reader keeps the first"),
                 ))  # fmt: skip
         elif (again is not first and not again.restates and not again.passed
                 and given is not None):  # fmt: skip
             found.append((
                 again,
-                f"{short} is defined again; it was defined {said(given, again)}",
-                "define an abbreviation once and use the short form after that",
+                say("{short} is defined again; it was defined {place}", short=short,
+                    place=stands(given, again)),
+                say("define an abbreviation once and use the short form after that"),
             ))  # fmt: skip
         if given is None and not again.restates:
             given = again
@@ -3639,7 +3642,7 @@ def _meant(definitions: list[_Definition]) -> list[_Definition]:
 
 
 def _given_again_apart(
-    short: str, definitions: list[_Definition], said
+    short: str, definitions: list[_Definition], stands
 ) -> list[tuple[_Definition, str, str, bool]]:
     """`_given_again` on the text's definitions of `short` together, and on each table's
     or figure's apart (Basile, 2026-11-21, "Table stands alone"), each a warning; and the
@@ -3649,18 +3652,18 @@ def _given_again_apart(
     for mark in definitions:
         groups.setdefault(mark.display, []).append(mark)
     found = [(*each, False) for group in groups.values()
-             for each in _given_again(short, group, said)]  # fmt: skip
+             for each in _given_again(short, group, stands)]  # fmt: skip
     # A definition its own display already gives another meaning to is warned of there, or
     # was where that meaning was first given in it, and is not asked about besides (rounds 1
     # and 2 of #759).
     warned = frozenset(id(mark) for display, group in groups.items() if display is not None
                        for mark in group[1:] if not _alike(group[0], mark))
-    found += [(*each, True) for each in _asked_of_displays(short, definitions, said, warned)]
+    found += [(*each, True) for each in _asked_of_displays(short, definitions, stands, warned)]
     return sorted(found, key=lambda each: each[0].key)
 
 
 def _asked_of_displays(
-    short: str, definitions: list[_Definition], said, warned: frozenset[int] = frozenset()
+    short: str, definitions: list[_Definition], stands, warned: frozenset[int] = frozenset()
 ) -> list[tuple[_Definition, str, str]]:
     """Each definition of `short` in a table's or a figure's own text that gives another
     meaning than every one the text gives, asked about where that meaning is first given in
@@ -3670,7 +3673,7 @@ def _asked_of_displays(
     whose `id` is in `warned` gives another meaning than its own display's first, which
     that display is warned of, and is passed over here, so the next display to give its
     meaning is asked about; so is one on a line G14 asks nothing of (`_Definition.passed`,
-    round 2 of #1087). `said(mark, here, beside)` names
+    round 2 of #1087). `stands(mark, here, beside)` names
     where `mark` stands, seen from `here`, with `beside` for the same line."""
     text = [mark for mark in definitions if mark.display is None]
     if not text:
@@ -3686,15 +3689,16 @@ def _asked_of_displays(
         told.append(mark)
         # The text's definition may stand later on this line, a LaTeX float typed on one line
         # before the sentence (round 1 of #759).
-        beside = "earlier on the same line" if text[0].key < mark.key else "later on the same line"
+        beside = say("earlier on the same line" if text[0].key < mark.key
+                     else "later on the same line")  # fmt: skip
         found.append((
             mark,
-            f"{short} is defined as '{mark.long}' here, in a table's or a figure's own text, "
-            f"and as '{text[0].long}' {said(text[0], mark, beside)} in the text: is it the "
-            "same thing?",
-            "a table or a figure may define a form for itself; where it means what the text "
-            "does, give the text's long form there too, and where it means something else, "
-            "give it another short form",
+            say("{short} is defined as '{long}' here, in a table's or a figure's own text, and "
+                "as '{first}' {place} in the text: is it the same thing?", short=short,
+                long=mark.long, first=text[0].long, place=stands(text[0], mark, beside)),
+            say("a table or a figure may define a form for itself; where it means what the text "
+                "does, give the text's long form there too, and where it means something else, "
+                "give it another short form"),
         ))  # fmt: skip
     return found
 
@@ -3740,13 +3744,16 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             shown = str(file.path)
         return f"{shown}:{file.line_of(mark.offset)}"
 
-    def placed(mark: _Mark, here: _Mark, at: str, beside: str) -> str:
-        """Where `mark` stands, said from `here`: `beside` where it is on the same line of
-        the same file, which `at` and the place would name as though it were another
-        (corpus round, 2026-10-23: "defined later at main.tex:158" of a use on line 158)."""
+    def together(mark: _Mark, here: _Mark) -> bool:
+        """Whether `mark` and `here` stand on the same line of the same file, which the place
+        would name as though it were another (corpus round, 2026-10-23: "defined later at
+        main.tex:158" of a use on line 158)."""
         one, other = files[mark.order], files[here.order]
-        same = one.path == other.path and one.line_of(mark.offset) == other.line_of(here.offset)
-        return beside if same else f"{at} {where(mark)}"
+        return one.path == other.path and one.line_of(mark.offset) == other.line_of(here.offset)
+
+    def placed(mark: _Mark, here: _Mark, beside: Said) -> Said:
+        """Where `mark` stands, said from `here`: `beside` where the two are `together`."""
+        return beside if together(mark, here) else say("at {place}", place=where(mark))
 
     def listed(mark: _Mark) -> bool:
         """Whether `mark` stands in a list of abbreviations, whose entries are said as such
@@ -3779,7 +3786,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
     findings: list[Finding] = []
     # Each short form used and not defined: its form, how the question lists it, and G14's
     # warning on it, made one question at the end (`_one_question`).
-    undefined: list[tuple[str, str, Finding]] = []
+    undefined: list[tuple[str, Said, Finding]] = []
     everything: set[str] = set()
     defined_anywhere: set[str] = set()
     title_paged = _on_title_pages(files)
@@ -3819,9 +3826,9 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         "abbreviation-used-before-defined",
                         owed[0],
                         short,
-                        f"{short} is used here and not spelt out; only the list of "
-                        "abbreviations defines it, "
-                        + placed(covering[0], owed[0], "at", "on the same line"),
+                        say("{short} is used here and not spelt out; only the list of "
+                            "abbreviations defines it, {place}", short=short,
+                            place=placed(covering[0], owed[0], say("on the same line"))),
                         "spell it out where it first appears, the long form then the short "
                         "form in brackets: most journals ask for that besides the list",
                     )
@@ -3832,8 +3839,10 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         "abbreviation-used-before-defined",
                         owed[0],
                         short,
-                        f"{short} is used here, and defined "
-                        + placed(covering[0], owed[0], "later at", "later on the same line"),
+                        say("{short} is used here, and defined later on the same line"
+                            if together(covering[0], owed[0]) else
+                            "{short} is used here, and defined later at {place}", short=short,
+                            place=where(covering[0])),
                         "define an abbreviation where it first appears: the long form, then "
                         "the short form in brackets",
                     )
@@ -3846,8 +3855,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                 _given_again_apart(
                     short,
                     meant,
-                    lambda mark, here, beside="earlier on the same line": placed(
-                        mark, here, "at", beside),
+                    lambda mark, here, beside=_EARLIER: placed(mark, here, beside),
                 )
             ):
                 findings.append(finding("abbreviation-redefined", again, short, message, hint,
@@ -3870,8 +3878,8 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                             short,
                             # Not "nowhere else": another entry of the list may use it, and
                             # the list's lines are no uses (review of #634).
-                            f"{short} is in the list of abbreviations and not used in the "
-                            f"{scope.name} as G14 reads it",
+                            say("{short} is in the list of abbreviations and not used in the "
+                                "{part} as G14 reads it", short=short, part=_PART_SAID[scope.name]),
                             "take it out of the list, unless a table, a figure, another entry "
                             "of the list or the supplementary material uses it: tables and "
                             "figures are not read here",
@@ -3892,13 +3900,17 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         "abbreviation-unused",
                         first,
                         short,
-                        f"{short} is defined and not used again in the {scope.name} as G14 "
-                        "reads it" + (_A_SYMBOL if asked else ""),
+                        say("{short} is defined and not used again in the {part} as G14 reads "
+                            "it. {question}" if asked else
+                            "{short} is defined and not used again in the {part} as G14 reads it",
+                            short=short, part=_PART_SAID[scope.name], question=_A_SYMBOL),
                         _A_SYMBOL_ANSWERED if asked else
-                        f"write '{first.long}' out and drop the short form, unless a table "
-                        "or a figure uses it: those are not read here"
-                        + ("; the title page uses it, and is not read for abbreviations"
-                           if short in title_paged.get(scope.name, ()) else ""),
+                        say("write '{long}' out and drop the short form, unless a table or a "
+                            "figure uses it: those are not read here; the title page uses it, and "
+                            "is not read for abbreviations"
+                            if short in title_paged.get(scope.name, ()) else
+                            "write '{long}' out and drop the short form, unless a table or a "
+                            "figure uses it: those are not read here", long=first.long),
                         asked=asked,
                     )  # fmt: skip
                 )
@@ -3916,27 +3928,26 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                            if not use.undue), key=lambda mark: mark.key)  # fmt: skip
             if not uses:
                 continue
-            times = "once" if len(uses) == 1 else f"{len(uses)} times"
             # As G14 reads it: not a figure's caption or a LaTeX `comment` (DESIGN.md, Known
             # gaps), so a use or a definition there is not counted (corpus round, 2026-11-10).
-            message = (f"{short} is used {times} in the {scope.name} as G14 reads it, and not "
-                       "defined there")  # fmt: skip
             abstract_defines = scope.name == BODY and any(
                 short in each.defined for each in scopes.values() if each.name == ABSTRACT)
-            if abstract_defines:
-                message += "; the abstract defines it, and is read apart from the paper"
             one = finding(
                 UNDEFINED,
                 uses[0],
                 short,
-                message,
+                say("{short} is used {times} in the {part} as G14 reads it, and not defined "
+                    "there; the abstract defines it, and is read apart from the paper"
+                    if abstract_defines else
+                    "{short} is used {times} in the {part} as G14 reads it, and not defined there",
+                    short=short, times=how_often(len(uses)), part=_PART_SAID[scope.name]),
                 "define it at first use, or list it in quotes under `language: "
                 "known_abbreviations:` in paper.yaml if this journal's readers take it "
                 "for a word or a name",
             )
             findings.append(one)
-            said = _ABSTRACT_DEFINES if abstract_defines else _SCOPE_SAID.get(scope.name, "")
-            undefined.append((short, f"{short} at {where(uses[0])}{said}", one))
+            undefined.append((short, _form_said(short, where(uses[0]), scope.name,
+                                                abstract_defines), one))  # fmt: skip
 
     return Report(
         tuple(_one_question(findings, undefined)),
@@ -3946,8 +3957,8 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
 
 #: What is asked of a short form with a digit in it, defined and not used again
 #: (`_holds_a_digit`).
-_A_SYMBOL = (". Is it a name given once, as a gene's symbol is, to list among the abbreviations "
-             "your readers know, or a short form to drop?")  # fmt: skip
+_A_SYMBOL = say("Is it a name given once, as a gene's symbol is, to list among the abbreviations "
+                "your readers know, or a short form to drop?")  # fmt: skip
 #: How it is answered: a list the project keeps, `--known` in an audit, or the text changed.
 _A_SYMBOL_ANSWERED = (
     "a name stays: list it in quotes under `language: known_abbreviations:` in paper.yaml, or "
@@ -3955,10 +3966,10 @@ _A_SYMBOL_ANSWERED = (
     "it is defined and its short form dropped, unless a table or a figure uses it")
 #: The code of G14's question on the short forms used and never defined.
 UNDEFINED = "abbreviation-undefined"
-#: What the question says of a form used and not defined in a part read apart from the main
-#: text, and of one the abstract alone defines.
-_SCOPE_SAID = {ABSTRACT: " (in the abstract)", SUPPLEMENT: " (in the supplement)"}
-_ABSTRACT_DEFINES = " (the abstract defines it, and is read apart from the paper)"
+#: The parts read apart from each other, as a finding names them.
+_PART_SAID = {ABSTRACT: say("abstract"), BODY: say("main text"), SUPPLEMENT: say("supplement")}
+#: Where a definition stands that comes before another on its line.
+_EARLIER = say("earlier on the same line")
 #: How the question is answered: by the author, form by form.
 #: In quotes: unquoted, YAML reads NO, ON and YES as booleans, and the list then holds
 #: "False" (round 1 of #701).
@@ -3993,8 +4004,21 @@ class Asked(Question):
         return Keyed(self.gate, self.code, NONE)
 
 
+def _form_said(short: str, place: str, part: str, abstract_defines: bool) -> Said:
+    """How the question lists a form used and not defined, first at `place`: with the part it
+    is in where that is read apart from the main text, or that the abstract alone defines it."""
+    if abstract_defines:
+        return say("{short} at {place} (the abstract defines it, and is read apart from the "
+                   "paper)", short=short, place=place)  # fmt: skip
+    if part == ABSTRACT:
+        return say("{short} at {place} (in the abstract)", short=short, place=place)
+    if part == SUPPLEMENT:
+        return say("{short} at {place} (in the supplement)", short=short, place=place)
+    return say("{short} at {place}", short=short, place=place)
+
+
 def _one_question(
-    findings: list[Finding], undefined: list[tuple[str, str, Finding]]
+    findings: list[Finding], undefined: list[tuple[str, Said, Finding]]
 ) -> list[Finding]:
     """`findings` with the warnings on the short forms used and not defined made one question
     (`Asked`) where the first of them stood; as they were where there is none. `undefined`
@@ -4003,9 +4027,11 @@ def _one_question(
         return findings
     first = undefined[0][2]
     count = len({form for form, _said, _warning in undefined})
-    listed = ", ".join(said for _form, said, _warning in undefined)
-    message = (f"{count} short form{'s are' if count != 1 else ' is'} used and never defined as "
-               f"G14 reads the paper: {listed}. Do any of them need defining?")  # fmt: skip
+    message = say("{count} short form is used and never defined as G14 reads the paper: "
+                  "{forms}. Do any of them need defining?" if count == 1 else
+                  "{count} short forms are used and never defined as G14 reads the paper: "
+                  "{forms}. Do any of them need defining?", count=count,
+                  forms=[said for _form, said, _warning in undefined])  # fmt: skip
     question = Asked(gate=GATE, code=UNDEFINED, message=message, path=first.path,
                      line=first.line, context=first.context, hint=ASK_HINT,
                      forms=tuple((form, warning) for form, _said, warning in undefined))
@@ -4227,13 +4253,13 @@ def _not_read(files: list[_File]) -> Report:
             continue
         file, (start, end) = min(found, key=lambda each: each[1])
         typed = file.typed or file.text
-        count = len(found)
-        many = count != 1
         findings.append(Finding(
             gate=GATE, code="tex-words-not-read", severity=WARN, path=path,
-            message=f"{count} word{'s' if many else ''} here hold{'' if many else 's'} an accent "
-            f"command over no letter, and G14 does not read {'them' if many else 'it'}: the "
-            f"first is {typed[start:end]!r}",
+            message=say("{count} word here holds an accent command over no letter, and G14 does "
+                        "not read it: the first is {typed}" if len(found) == 1 else
+                        "{count} words here hold an accent command over no letter, and G14 does "
+                        "not read them: the first is {typed}", count=len(found),
+                        typed=repr(typed[start:end])),
             line=file.line_of(start), context=context(typed, start, end - start),
             hint="put the accent over its letter, `\\'{e}` rather than `\\'{}e`, or type the "
             "accented letter as itself: the file is read as UTF-8",

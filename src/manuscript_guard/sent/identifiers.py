@@ -28,6 +28,8 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
+from manuscript_guard.said import in_turn, say
+
 from . import numbers
 
 #: The suffixes read as delimited text.
@@ -69,10 +71,23 @@ personnummer my_number aadhaar cpf pesel driver_license driving_licence licence_
 _WHOSE = ("patient", "subject", "participant", "respondent", "person", "case",
           "mother", "father", "parent", "child", "spouse", "partner", "contact", "next_of_kin",
           "carer", "caregiver", "doctor", "physician", "gp", "nurse", "reporter", "user")
-NAMED = {"a person's name": frozenset(_PERSON.split()),
-         "a date of birth": frozenset(_BIRTH.split()),
-         "how to reach a person": frozenset(_CONTACT.split()),
-         "a number that is a person's alone": frozenset(_NUMBER.split())}  # fmt: skip
+NAMED = {say("a person's name"): frozenset(_PERSON.split()),
+         say("a date of birth"): frozenset(_BIRTH.split()),
+         say("how to reach a person"): frozenset(_CONTACT.split()),
+         say("a number that is a person's alone"): frozenset(_NUMBER.split())}  # fmt: skip
+
+
+#: Each kind of value a column may hold (`numbers`), as the sentence says it: a translation
+#: changes some of these words, "card number", and keeps others, "NHS number".
+KINDS = {str(kind): kind for kind in (
+    say("e-mail address"), say("card number"), say("IP address"), say("French NIR"),
+    say("Belgian national number"), say("Swiss AHV number"), say("Norwegian birth number"),
+    say("Brazilian CPF"), say("NHS number"), say("Dutch BSN"), say("Canadian SIN"),
+    say("US Social Security number"), say("Japanese My Number"), say("Aadhaar number"),
+    say("Polish PESEL"), say("Turkish identity number"), say("Spanish DNI or NIE"),
+    say("Swedish personal number"), say("Finnish personal identity code"),
+    say("Chinese resident identity number"),
+)}  # fmt: skip
 
 
 def plain(name: str) -> str:
@@ -111,8 +126,8 @@ class Column:
             numbers.weak_of(self.name.strip())  # fmt: skip
         cleaned = "".join(c for c in self.name if c.isprintable()).strip()[:60]
         if value_like or not cleaned:
-            return f"column {self.place}"
-        return f"column {cleaned!r}"
+            return say("column {place}", place=self.place)
+        return say("column {name}", name=repr(cleaned))
 
     def kinds(self) -> list[tuple[str, int]]:
         """Each kind of value the column holds, with how many values: a weak kind only where
@@ -186,10 +201,11 @@ class Identified:
     kinds: tuple[tuple[str, int], ...]
 
     def said(self) -> str:
-        parts = [f"its name says {self.named}"] if self.named else []
-        parts += [f"{kind}, {count} value{'s' if count != 1 else ''}"
+        parts = [say("its name says {what}", what=self.named)] if self.named else []
+        parts += [say("{kind}, {count} value" if count == 1 else "{kind}, {count} values",
+                      kind=KINDS.get(kind, kind), count=count)
                   for kind, count in self.kinds]  # fmt: skip
-        return f"{self.column}: " + "; ".join(parts)
+        return say("{column}: {found}", column=self.column, found=in_turn(parts))
 
 
 def identifiers_in(read, suffix: str) -> list[Identified]:

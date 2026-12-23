@@ -23,6 +23,7 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 from .identifiers import TABLES, UNREAD, identifiers_in
@@ -91,14 +92,16 @@ def key_findings(gate: str, code: str, at: str, place: Path, read,
                  found: Iterable | None = None) -> list[Finding]:  # fmt: skip
     """A failure for each key in one file, read from `read`, or each of `found`."""
     # Keyed by the file and the kind, never by the key, which no finding carries.
-    return [Finding(gate, code, f"{at}, line {key.line}: {_kind(key.kind)}, which would be "
-                    "published with it", path=place, line=key.line, hint=KEY_HINT,
-                    subject=f"{at} {key.kind}")
+    return [Finding(gate, code,
+                    say("{file}, line {line}: {kind}, which would be published with it", file=at,
+                        line=key.line, kind=_kind(key.kind)),
+                    path=place, line=key.line, hint=KEY_HINT, subject=f"{at} {key.kind}")
             for key in (keys_in(read, code=is_code(at)) if found is None else found)]  # fmt: skip
 
 
 def _kind(kind: str) -> str:
-    return kind if kind.startswith("a ") else f"a key of the kind betterleaks names {kind}"
+    return kind if kind.startswith("a ") else say(
+        "a key of the kind betterleaks names {kind}", kind=kind)  # fmt: skip
 
 
 def path_finding(gate: str, code: str, at: str, place: Path, text: str) -> Finding | None:
@@ -106,10 +109,13 @@ def path_finding(gate: str, code: str, at: str, place: Path, text: str) -> Findi
     found = paths_in(text)
     if found is None:
         return None
-    many = f"{found.count} lines name" if found.count > 1 else "a line names"
-    return Finding(gate, code, f"{at}: {many} a path on the author's own computer, the first "
-                   f"on line {found.first}", severity=WARN, path=place, line=found.first,
-                   hint=PATH_HINT, subject=at)  # fmt: skip
+    return Finding(gate, code,
+                   say("{file}: {count} lines name a path on the author's own computer, the first "
+                       "on line {line}" if found.count > 1 else
+                       "{file}: a line names a path on the author's own computer, the first on "
+                       "line {line}", file=at, count=found.count, line=found.first),
+                   severity=WARN, path=place, line=found.first, hint=PATH_HINT,
+                   subject=at)  # fmt: skip
 
 
 def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
@@ -119,9 +125,10 @@ def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
         suffix = PurePosixPath(sent.at).suffix.lower()
         place = _place(project, sent)
         if suffix in UNREAD or suffix not in TABLES:
-            unread.append(Finding(gate, f"{prefix}-data-unread", f"{sent.at} is shared, and is "
-                                  "not a delimited text file the tool reads, so nothing looked "
-                                  "in it for direct identifiers", severity=WARN, path=place,
+            unread.append(Finding(gate, f"{prefix}-data-unread",
+                                  say("{file} is shared, and is not a delimited text file the "
+                                      "tool reads, so nothing looked in it for direct "
+                                      "identifiers", file=sent.at), severity=WARN, path=place,
                                   hint="look in it yourself, or share it as CSV",
                                   subject=sent.at))  # fmt: skip
             continue
@@ -129,8 +136,9 @@ def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
                         lambda sent=sent, suffix=suffix: identifiers_in(sent.opener(), suffix))
         for column in columns:
             signed.append((sent.at, sent.sha256, column.said()))
-            findings.append(Finding(gate, f"{prefix}-identifier", f"{sent.at}, {column.said()}; "
-                                    "the file would be shared whole", path=place,
+            findings.append(Finding(gate, f"{prefix}-identifier",
+                                    say("{file}, {found}; the file would be shared whole",
+                                        file=sent.at, found=column.said()), path=place,
                                     hint=IDENTIFIER_HINT,
                                     subject=f"{sent.at} {column.column}"))  # fmt: skip
     if not findings:

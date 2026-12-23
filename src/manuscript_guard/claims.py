@@ -44,6 +44,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text import blocks
 from manuscript_guard.text.inline import code_spans
@@ -389,15 +390,20 @@ def _beyond(words: Sequence[Word], other: Sequence[Word], by_rung: bool = False)
 
 
 def _listed(shown: Sequence[str]) -> str:
-    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    if len(shown) == 1:
+        return shown[0]
+    return say("{first} and {last}", first=list(shown[:-1]), last=shown[-1])
 
 
 def _change(gone: Sequence[str], new: Sequence[str]) -> str:
     """"'may' is gone", "'only' is new", "'may' is now 'might' and 'possibly'"."""
     if gone and new:
-        return f"{_listed(gone)} {'is' if len(gone) == 1 else 'are'} now {_listed(new)}"
-    words = gone or new
-    return f"{_listed(words)} {'is' if len(words) == 1 else 'are'} {'gone' if gone else 'new'}"
+        return say("{gone} is now {new}" if len(gone) == 1 else "{gone} are now {new}",
+                   gone=_listed(gone), new=_listed(new))  # fmt: skip
+    if gone:
+        return say("{words} is gone" if len(gone) == 1 else "{words} are gone",
+                   words=_listed(gone))  # fmt: skip
+    return say("{words} is new" if len(new) == 1 else "{words} are new", words=_listed(new))
 
 
 def _ladder(was: Sequence[int], now: Sequence[int]) -> str:
@@ -426,15 +432,36 @@ def _ladder(was: Sequence[int], now: Sequence[int]) -> str:
     return STRONGER if low_now > low_was else WEAKER
 
 
-def _lead(code: str, one: bool) -> str:
-    it, claims = ("this sentence", "claims") if one else ("these sentences", "claim")
-    did, said = ("it did", "it said") if one else ("they did", "they said")
-    return {
-        STRONGER: f"{it} {claims} more than {did} before the edit",
-        WEAKER: f"{it} {claims} less than {did} before the edit",
-        MOVED: f"how strongly {it} {claims} changed, and which way cannot be told",
-        NEGATION: f"{it} may now say the opposite of what {said} before the edit",
-    }[code]
+def _lead(code: str, one: bool, versions: bool) -> str:
+    """What `code` says of one sentence, or of a stretch of them, since the edit; or, with
+    `versions`, since the first of two versions (`compare`)."""
+    if code == MOVED:
+        return say("how strongly this sentence claims changed, and which way cannot be told"
+                   if one else
+                   "how strongly these sentences claim changed, and which way cannot be "
+                   "told")  # fmt: skip
+    if versions:
+        return _lead_in_versions(code, one)
+    if code == STRONGER:
+        return say("this sentence claims more than it did before the edit" if one else
+                   "these sentences claim more than they did before the edit")  # fmt: skip
+    if code == WEAKER:
+        return say("this sentence claims less than it did before the edit" if one else
+                   "these sentences claim less than they did before the edit")  # fmt: skip
+    return say("this sentence may now say the opposite of what it said before the edit" if one else
+               "these sentences may now say the opposite of what they said before the "
+               "edit")  # fmt: skip
+
+
+def _lead_in_versions(code: str, one: bool) -> str:
+    if code == STRONGER:
+        return say("this sentence claims more than it did in v1" if one else
+                   "these sentences claim more than they did in v1")  # fmt: skip
+    if code == WEAKER:
+        return say("this sentence claims less than it did in v1" if one else
+                   "these sentences claim less than they did in v1")  # fmt: skip
+    return say("this sentence may now say the opposite of what it said in v1" if one else
+               "these sentences may now say the opposite of what they said in v1")  # fmt: skip
 
 
 _HINT = (
@@ -443,7 +470,7 @@ _HINT = (
 )
 
 
-def _finding(unit: Unit, path: Path | None) -> Finding | None:
+def _finding(unit: Unit, path: Path | None, versions: bool = False) -> Finding | None:
     """What moved between the sentences of `unit` before and after, as one finding."""
     was = [word for sentence in unit[0] for word in sentence.words]
     now = [word for sentence in unit[1] for word in sentence.words]
@@ -470,8 +497,10 @@ def _finding(unit: Unit, path: Path | None) -> Finding | None:
     new = _beyond(ladder_now, ladder_was, by_rung=True)
     if gone or new:
         rungs = lists().rungs
-        parts.append(_change([f"'{word}' ({rungs[rung]})" for word, rung in gone],
-                             [f"'{word}' ({rungs[rung]})" for word, rung in new]))  # fmt: skip
+        parts.append(_change([say("'{word}' ({rung})", word=word, rung=rungs[rung])
+                              for word, rung in gone],
+                             [say("'{word}' ({rung})", word=word, rung=rungs[rung])
+                              for word, rung in new]))  # fmt: skip
         came.update(new)
         ways.append(_ladder([rung for _, rung in ladder_was], [rung for _, rung in ladder_now]))
     if not parts:
@@ -483,7 +512,7 @@ def _finding(unit: Unit, path: Path | None) -> Finding | None:
     else:
         code = ways[0]
     one = len(unit[0]) == len(unit[1]) == 1
-    message = f"{_lead(code, one)}: {'; '.join(parts)}"
+    message = say("{lead}: {moved}", lead=_lead(code, one, versions), moved=in_turn(parts))
     # On the first sentence that holds a word that came, where one came: in a stretch read
     # whole, a sentence added beside the one that changed may stand first.
     line = next(
@@ -508,11 +537,14 @@ def compare_pair(source: str, said: str) -> Finding | None:
 
 
 def moved(before: str, after: str, path: Path | None = None,
-          markdown: tuple[bool, bool] = (True, True)) -> list[Finding]:  # fmt: skip
+          markdown: tuple[bool, bool] = (True, True), *,
+          versions: bool = False) -> list[Finding]:  # fmt: skip
     """A warning for each sentence, or stretch of sentences, whose claim an edit made
     stronger, weaker or turned round, placed on the line where it stands now. `markdown`
-    says of each text whether it is Markdown, false for a PDF's (`block_cuts`)."""
-    found = (_finding(unit, path) for unit in changed(sentences(before, markdown[0]),
-                                                      sentences(after, markdown[1])))
+    says of each text whether it is Markdown, false for a PDF's (`block_cuts`). With
+    `versions`, the texts are two versions of a paper and the message says "in v1"."""
+    found = (_finding(unit, path, versions)
+             for unit in changed(sentences(before, markdown[0]),
+                                 sentences(after, markdown[1])))  # fmt: skip
     return [finding for finding in found if finding is not None]
 

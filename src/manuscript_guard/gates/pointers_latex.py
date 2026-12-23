@@ -43,10 +43,16 @@ from manuscript_guard.gates.pointers import (
     AS_FILES,
     FIGURE,
     TABLE,
+    WORD,
+    WORDS,
     Pointer,
+    _how_many,
     _in_order,
+    _label,
+    _where,
     pointers_at,
 )
+from manuscript_guard.said import say
 from manuscript_guard.text.blocks import find_headings
 
 GATE = "G2"
@@ -321,23 +327,28 @@ def _to_nothing(typed, total, bound, as_files, uncounted) -> Report:
         count = total[key]
         if not count or key in uncounted or 1 <= pointer.number <= count:
             continue
-        where = "the supplement" if pointer.supplementary else "the main text"
-        plural = "" if bound[key] == 1 else "s"
-        files_too = f" and {as_files[key]} sent as files" if as_files[key] else ""
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="pointer-to-nothing",
-                message=f"{pointer.shown!r} points at {pointer.kind} "
-                f"{'S' if pointer.supplementary else ''}{pointer.number}, and {where} "
-                f"numbers {bound[key]} {pointer.kind}{plural}{files_too}",
+                message=say(
+                    "{shown} points at {word} {number}, and {where} numbers {displays}",
+                    shown=repr(pointer.shown),
+                    word=WORD[pointer.kind],
+                    number=_label(pointer),
+                    where=_where(pointer.supplementary),
+                    displays=_how_many(pointer.kind, bound[key], as_files[key]),
+                ),
                 path=pointer.path,
                 line=pointer.line,
-                hint="number tables and figures as the document captions them, or point at one "
-                "with `\\ref` to its `\\label`, and LaTeX prints its number; a table or figure "
-                "moved to the supplement is Table S1 or Figure S1 there; one sent to the "
-                f"journal as a file of its own is declared in paper.yaml, `displays: "
-                f"{{{AS_FILES[key]}: 1}}`",
+                hint=say(
+                    "number tables and figures as the document captions them, or point at one "
+                    "with `\\ref` to its `\\label`, and LaTeX prints its number; a table or "
+                    "figure moved to the supplement is Table S1 or Figure S1 there; one sent to "
+                    "the journal as a file of its own is declared in paper.yaml, `displays: "
+                    "{{{name}: 1}}`",
+                    name=AS_FILES[key],
+                ),
             )
         )
     return report
@@ -366,24 +377,41 @@ def _unchecked(
             mine = [p for p in pointers if (p.supplementary, p.kind) == key]
             if not mine or (total[key] and key not in uncounted):
                 continue
-            where = "the supplement" if supplementary else "the main text"
+            where = _where(supplementary)
             why = (
-                f"{where} has a {kind} no `\\caption` the reader reads numbers"
+                say(
+                    "{where} has a {word} no `\\caption` the reader reads numbers",
+                    where=where,
+                    word=WORD[kind],
+                )
                 if key in uncounted
-                else f"{where} numbers none with a float's `\\caption` and declares none sent "
-                "as files"
+                else say(
+                    "{where} numbers none with a float's `\\caption` and declares none sent as "
+                    "files",
+                    where=where,
+                )
             )
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="pointers-unchecked",
                     severity=INFO,
-                    message=f"{len(mine)} pointer(s) to {where}'s {kind}s were not checked: "
-                    f"{why}, so its {kind}s cannot be counted",
+                    message=say(
+                        "{count} pointer(s) to {where}'s {words} were not checked: {why}, so its "
+                        "{words} cannot be counted",
+                        count=len(mine),
+                        where=where,
+                        words=WORDS[kind],
+                        why=why,
+                    ),
                     path=entry,
-                    hint=f"put each {kind} in a float with a `\\caption`, and declare those "
-                    f"sent as files of their own in paper.yaml (`displays: "
-                    f"{{{AS_FILES[key]}: <how many>}}`), to have its pointers checked",
+                    hint=say(
+                        "put each {word} in a float with a `\\caption`, and declare those sent "
+                        "as files of their own in paper.yaml (`displays: {{{name}: <how many>}}`), "
+                        "to have its pointers checked",
+                        word=WORD[kind],
+                        name=AS_FILES[key],
+                    ),
                 )
             )
     return report

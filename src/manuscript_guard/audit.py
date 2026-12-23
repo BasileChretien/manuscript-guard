@@ -2070,8 +2070,8 @@ def _read_sentences(report: AuditReport, sources: list[_Source], papers: list[Pa
 
 
 #: What is said of a front matter's abstract that is no plain text.
-UNREAD_FRONT_MATTER = ("its front matter's abstract is a list or a mapping, not a plain "
-                       "string, so its sentences were not read")
+UNREAD_FRONT_MATTER = say("its front matter's abstract is a list or a mapping, not a plain "
+                          "string, so its sentences were not read")
 
 
 def _views(source: _Source) -> list:

@@ -27,6 +27,7 @@ import yaml
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 
 DIRECTORY = "approvals"
 SCHEMA = "manuscript-guard/approval/1"
@@ -150,12 +151,14 @@ def check_approvals(project: Project) -> Report:
     current, front = document_digest(project), front_digest(project)
     report = Report()
     for author in authors_of(project):
+        name = name_of(author)
         path = project.root / DIRECTORY / f"{slug_of(author)}.yaml"
         if not path.is_file():
             report = report.with_findings(
-                _finding("approval-missing", f"{name_of(author)} has not approved the "
-                         "manuscript", path, "they run `manuscript-guard approve --as "
-                         f"\"{name_of(author)}\"` once they have read it")  # fmt: skip
+                _finding("approval-missing", say("{author} has not approved the manuscript",
+                                                 author=name), path,
+                         say('they run `manuscript-guard approve --as "{author}"` once they have '
+                             "read it", author=name))  # fmt: skip
             )
             continue
         document = read_structured(path)
@@ -165,22 +168,24 @@ def check_approvals(project: Project) -> Report:
             continue
         if not _names(document, author):
             report = report.with_findings(
-                _finding("approval-missing", f"{name_of(author)} has not approved the "
-                         f"manuscript: {path.name} is {document['author']}'s", path,
+                _finding("approval-missing",
+                         say("{author} has not approved the manuscript: {file} is {other}'s",
+                             author=name, file=path.name, other=str(document["author"])), path,
                          "they run `manuscript-guard approve` as themselves")  # fmt: skip
             )
             continue
         # An approval written before the title page was held to has no `front_sha256`, and is
         # judged by the manuscript alone, as it was given.
         recorded = document.get("front_sha256")
-        changed = ("it has" if document["document_sha256"] != current else
-                   "its title page, CRediT statement or declarations have" if recorded and
-                   recorded != front
-                   else None)  # fmt: skip
-        if changed:
+        text = document["document_sha256"] != current
+        if text or (recorded and recorded != front):
             report = report.with_findings(
-                _finding("approval-stale", f"{name_of(author)} approved the manuscript on "
-                         f"{document['approved_on']}, and {changed} changed since", path,
+                _finding("approval-stale",
+                         say("{author} approved the manuscript on {date}, and it has changed since"
+                             if text else
+                             "{author} approved the manuscript on {date}, and its title page, "
+                             "CRediT statement or declarations have changed since",
+                             author=name, date=str(document["approved_on"])), path,
                          "they read it again and approve it as it stands")  # fmt: skip
             )
     return report

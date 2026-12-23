@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import Said, say
 from manuscript_guard.text.masking import NUL
 
 GATE = "G14"
@@ -143,7 +144,14 @@ def _is(key: str, words: list[str]) -> bool:
 
 def _listed(terms: list[str]) -> str:
     quoted = [repr(term) for term in terms]
-    return quoted[0] if len(quoted) == 1 else ", ".join(quoted[:-1]) + " and " + quoted[-1]
+    if len(quoted) == 1:
+        return quoted[0]
+    return say("{terms} and {last}", terms=quoted[:-1], last=quoted[-1])
+
+
+def how_often(count: int) -> Said:
+    """How often a thing stands in the manuscript, as G14's findings say it."""
+    return say("once") if count == 1 else say("{count} times", count=count)
 
 
 @dataclass(frozen=True)
@@ -153,7 +161,7 @@ class _Vocabulary:
 
     use: dict[str, str]
     avoid: dict[str, tuple[str, str]]  # key -> (the term as the entry writes it, the term to use)
-    conflicts: tuple[str, ...]
+    conflicts: tuple[Said, ...]
     #: The keys by their letters with case folded away: the terms a match's letters can be.
     spelt: dict[str, tuple[str, ...]]
 
@@ -193,25 +201,29 @@ def _vocabulary(entries: Iterable[dict]) -> _Vocabulary:
         return kept[:-1] if kept.endswith("s") and kept[:-1] in use else kept
 
     given_as: dict[str, str] = {}
-    disputed: dict[str, str] = {}
+    disputed: dict[str, Said] = {}
     for key in sorted(written):
         rivals = {one(kept): term for kept, term in chosen[key].items()}
         if len(rivals) > 1:
-            disputed[key] = f"{written[key]!r} is to give way to {_listed(list(rivals.values()))}"
+            disputed[key] = say("{term} is to give way to {terms}", term=repr(written[key]),
+                                terms=_listed(list(rivals.values())))  # fmt: skip
         for form in _found_as(key):
             if form in kept_as:
                 kept = use[kept_as[form]]
-                disputed[key] = (
-                    f"{kept!r} is a term to use and a term to avoid"
+                disputed[key] = say(
+                    "{term} is a term to use and a term to avoid"
                     if kept == written[key]
-                    else f"{kept!r} is a term to use and {written[key]!r} a term to avoid, "
-                    "and the two are read as one term"
+                    else "{term} is a term to use and {avoided} a term to avoid, and the two are "
+                    "read as one term",
+                    term=repr(kept),
+                    avoided=repr(written[key]),
                 )
             other = given_as.setdefault(form, key)
             if other != key and {one(k) for k in chosen[other]} != {one(k) for k in chosen[key]}:
                 both = _listed([written[other], written[key]])
-                disputed[key] = disputed[other] = (
-                    f"{both} are read as one term, and are given up for different terms"
+                disputed[key] = disputed[other] = say(
+                    "{terms} are read as one term, and are given up for different terms",
+                    terms=both,
                 )
     avoid = {
         key: (written[key], next(iter(chosen[key].values())))
@@ -312,13 +324,13 @@ def judge_vocabulary(
 
     for key, (passage, offset, length) in first.items():
         written, kept = vocabulary.avoid[key]
-        count = "once" if times[key] == 1 else f"{times[key]} times"
         findings.append(
             Finding(
                 gate=GATE,
                 code="term-avoided",
                 severity=WARN,
-                message=f"{written!r} is used {count}; this paper's term is {kept!r}",
+                message=say("{term} is used {times}; this paper's term is {kept}",
+                            term=repr(written), times=how_often(times[key]), kept=repr(kept)),
                 path=passage.path,
                 line=passage.line_of(offset),
                 context=context(passage.text, offset, length),

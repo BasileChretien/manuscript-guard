@@ -30,6 +30,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G4"
 CODE = "main-document-format"
@@ -70,7 +71,12 @@ def packed_formats(main: Path, packed_names: Iterable[str]) -> tuple[str, ...]:
 def names(formats: Sequence[str]) -> str:
     """The formats in words: "PDF", "PDF or Word (.docx)"."""
     said = [NAMES.get(name, name) for name in formats]
-    return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " or " + said[-1]
+    return said[0] if len(said) == 1 else say("{some} or {last}", some=said[:-1], last=said[-1])
+
+
+#: The way to a LaTeX manuscript's main document: its PDF, with the source beside it.
+_LATEX_ROUTE = say("run `manuscript-guard submit --latex`, which packs the PDF LaTeX makes, "
+                   "with its source in latex/")
 
 
 def how_to(takes: Sequence[str], formats: Sequence[str], *, latex_manuscript: bool,
@@ -78,30 +84,46 @@ def how_to(takes: Sequence[str], formats: Sequence[str], *, latex_manuscript: bo
     """How to make the main document the journal takes from the one the pack holds; at a
     `revision`, the LaTeX route says it packs no marked-up copy."""
     if latex_manuscript:
-        return (f"manuscript-guard makes no {names(takes)} of a LaTeX source: ask the journal "
-                "whether it takes the PDF, or convert the source in latex/ and read the "
-                "result against the PDF before sending it")
+        return (say(
+            "manuscript-guard makes no {formats} of a LaTeX source: ask the journal "
+            "whether it takes the PDF, or convert the source in latex/ and read the "
+            "result against the PDF before sending it",
+            formats=names(takes),
+        ))
     word = "docx" in formats
     # At a revision a journal wants the changes shown, and the LaTeX route packs no marked-up
     # copy (`submit` says so when it takes it): said here, before the author chooses it.
-    latex_route = ("run `manuscript-guard submit --latex`, which packs the PDF LaTeX makes, "
-                   "with its source in latex/"
-                   + ("; at a revision it packs no marked-up copy, which `build --marked-up` "
-                      "makes as Word documents" if revision else ""))  # fmt: skip
-    save_as = ("open the .docx, refresh its citations (Zotero: Refresh), save it as {} and "
-               "send that as the main document, which the manifest's checksums do not cover")
+    latex_route = _LATEX_ROUTE
+    if revision:
+        latex_route = say(
+            "{route}; at a revision it packs no marked-up copy, which "
+            "`build --marked-up` makes as Word documents",
+            route=_LATEX_ROUTE,
+        )  # fmt: skip
     if "pdf" in takes and word:
-        return f"{latex_route}; or {save_as.format('PDF')}"
+        return say("{route}; or {save_as}", route=latex_route, save_as=_save_as("PDF"))
     # The LaTeX source alone: the .docx saved as PDF is no source (round 1 of #724).
     if "tex" in takes:
         return latex_route
     if "docx" in takes:
-        return "run `manuscript-guard submit` without `--latex`, which packs the .docx"
+        return say("run `manuscript-guard submit` without `--latex`, which packs the .docx")
     # .doc, RTF or OpenDocument: Word saves the .docx as each, and no route here makes one. A
     # `--latex` pack holds no .docx to open, and the route that does comes first (round 1).
-    other = save_as.format(names(takes))
-    return other if word else ("run `manuscript-guard submit` without `--latex`, which packs "
-                               f"the .docx; then {other}")
+    other = _save_as(names(takes))
+    return other if word else (say(
+        "run `manuscript-guard submit` without `--latex`, which packs the .docx; then {other}",
+        other=other,
+    ))
+
+
+def _save_as(formats: str) -> str:
+    """The way to the main document the journal takes in `formats` from the .docx."""
+    return say(
+        "open the .docx, refresh its citations (Zotero: Refresh), save it as {formats} "
+        "and send that as the main document, which the manifest's checksums do not "
+        "cover",
+        formats=formats,
+    )  # fmt: skip
 
 
 def last_pack(project: Project) -> tuple[str, tuple[str, ...]] | None:
@@ -142,12 +164,21 @@ def check_main_document(project: Project, stage: str) -> Report:
     packed = last_pack(project)
     if packed is None:
         formats = LATEX_ROUTE if latex else WORD_ROUTE
-        message = (f"the journal takes its main document as {names(takes)}, and `submit` "
-                   f"packs this manuscript as {names(formats[:1])}")
+        message = (say(
+            "the journal takes its main document as {takes}, and `submit` "
+            "packs this manuscript as {packed}",
+            takes=names(takes),
+            packed=names(formats[:1]),
+        ))
     else:
         file, formats = packed
-        message = (f"the journal takes its main document as {names(takes)}, and the pack on "
-                   f"disk, {file}, is {names(formats[:1])}")
+        message = (say(
+            "the journal takes its main document as {takes}, and the pack on "
+            "disk, {file}, is {packed}",
+            takes=names(takes),
+            file=file,
+            packed=names(formats[:1]),
+        ))
     if set(formats) & set(takes):
         return Report()
     quote = ((document or {}).get("quotes") or {}).get(RULE)
@@ -158,9 +189,13 @@ def check_main_document(project: Project, stage: str) -> Report:
     # `submit` packs: it said "the pack's" as though it were (round 1 of #724).
     # A LaTeX manuscript has one route, its PDF and source (round 2 of #724).
     if packed is not None and not latex:
-        hint += (". G4 reads the pack on disk; the next `submit` by the other route packs "
-                 "another, and says so")
-    hint += f". The journal's words: \"{quote}\"" if quote else ""
+        hint = say(
+            "{hint}. G4 reads the pack on disk; the next `submit` by the other route "
+            "packs another, and says so",
+            hint=hint,
+        )  # fmt: skip
+    if quote:
+        hint = say("{hint}. The journal's words: \"{quote}\"", hint=hint, quote=quote)
     return Report((
         Finding(gate=GATE, code=CODE, severity=WARN if stage == SUBMISSION else INFO,
                 message=message, path=profile_path(project, project.target_journal),

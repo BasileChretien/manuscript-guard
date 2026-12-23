@@ -37,6 +37,7 @@ from typing import Any
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.reviewer_report import passages as passages_of
+from manuscript_guard.said import in_turn, say
 
 #: A registry's word that the work is withdrawn from the record: a failure of the report.
 RETRACTED = frozenset({"reference-retracted", "preprint-withdrawn"})
@@ -86,8 +87,8 @@ def check_report(report: Path, passages: Path | None = None, *, lookup: bool = F
         checked.findings += _unlisted(report, read)
         entries = _cited_entries(rows)
         sent = lookup and not dry_run
-        unasked = "" if sent else ("a dry run sends nothing" if lookup
-                                   else "the check ran without --lookup")  # fmt: skip
+        unasked = "" if sent else say("a dry run sends nothing" if lookup else
+                                      "the check ran without --lookup")  # fmt: skip
         if lookup and dry_run:
             checked.said += _would_send(read, rows, cache)
         looked, titles, abstracts = (_look_up(read, rows, cache, transport) if sent
@@ -214,15 +215,20 @@ def read_report(report: Path) -> Iterator[Any]:
 
 def _unlisted(report: Path, read) -> list[Finding]:
     """A citation with no entry, citations no list can hold, and entries never cited."""
-    found = [Finding(GATE, "report-citation-no-entry", f"{row.written}: {row.why}", FAIL,
+    found = [Finding(GATE, "report-citation-no-entry",
+                     say("{citation}: {why}", citation=row.written, why=row.why), FAIL,
                      report, row.line, context=_shown(row.sentence),
                      hint="add the work to the References under that number, or cite the "
                      "entry that is there")
              for row in read.cited.rows if row.entry is None]  # fmt: skip
-    unread = [f"{read.cited.author_year} by author and year"] if read.cited.author_year else []
-    unread += [f"{read.cited.pandoc} by citation key"] if read.cited.pandoc else []
+    unread = []
+    if read.cited.author_year:
+        unread.append(say("{count} by author and year", count=read.cited.author_year))
+    if read.cited.pandoc:
+        unread.append(say("{count} by citation key", count=read.cited.pandoc))
     unread += [note for _path, note in read.cited.notes]
-    found += [Finding(GATE, "report-citations-unread", f"citations not held to a list: {said}",
+    found += [Finding(GATE, "report-citations-unread",
+                      say("citations not held to a list: {which}", which=said),
                       FAIL, report, hint="number the references under a References heading "
                       "and cite each by its number in brackets, [3]")
               for said in unread]  # fmt: skip
@@ -284,13 +290,15 @@ def _references(report: Path, entries: list, looked: list, titles: list,
         one = by_entry.get(key)
         why = _not_looked_up(one, by_title.get(key), unasked)
         if why:
-            found.append(Finding(GATE, "report-reference-not-looked-up", f"{entry.label}: {why}",
+            found.append(Finding(GATE, "report-reference-not-looked-up",
+                                 say("{entry}: {why}", entry=entry.label, why=why),
                                  FAIL, report, entry.line, hint=_LOOK_UP_HINT))  # fmt: skip
         if one is None:
             continue
         found += [Finding(GATE, "report-reference-partly-looked-up",
-                          f"{entry.label}: {problem.message}; another registry knows the work, "
-                          "and what this one holds of it, a retraction among it, was not read",
+                          say("{entry}: {problem}; another registry knows the work, and what "
+                              "this one holds of it, a retraction among it, was not read",
+                              entry=entry.label, problem=problem.message),
                           WARN, report, entry.line,
                           hint="run the check again once the registry answers")
                   for problem in one.problems
@@ -305,7 +313,8 @@ def _references(report: Path, entries: list, looked: list, titles: list,
                                      WARN, report, entry.line))  # fmt: skip
             elif problem.severity != INFO and problem.code != "lookup-unanswered":
                 found.append(Finding(GATE, "report-reference-record",
-                                     f"{problem.code}: {problem.message}", problem.severity,
+                                     say("{code}: {problem}", code=problem.code,
+                                         problem=problem.message), problem.severity,
                                      report, entry.line, hint=problem.hint))  # fmt: skip
     return found
 
@@ -317,20 +326,20 @@ _LOOK_UP_HINT = ("run `manuscript-guard review --report-check FILE.md --lookup -
 def _not_looked_up(one, searched, unasked: str) -> str:
     """Why a cited entry was not looked up, or "" where a registry knows it."""
     if unasked:
-        return f"not looked up: {unasked}"
+        return say("not looked up: {why}", why=unasked)
     if one is not None and one.came and one.known:
         return ""
     if one is None:
         if searched is not None:
             from manuscript_guard.auditing.by_title import reason
 
-            return (f"it gives no DOI or PMID, and its title was not matched to one work "
-                    f"({reason(searched, True)})")  # fmt: skip
-        return "it gives no DOI or PMID, and it was not looked up by its title"
+            return say("it gives no DOI or PMID, and its title was not matched to one work "
+                       "({why})", why=reason(searched, True))  # fmt: skip
+        return say("it gives no DOI or PMID, and it was not looked up by its title")
     unanswered = [p.message for p in one.problems if p.code == "lookup-unanswered"]
     if unanswered:
-        return "the registries did not answer: " + "; ".join(unanswered)
-    return f"no registry asked knows it ({one.asked})"
+        return say("the registries did not answer: {registries}", registries=in_turn(unanswered))
+    return say("no registry asked knows it ({asked})", asked=one.asked)
 
 
 # ------------------------------------------------------------------------- the passages
@@ -340,27 +349,29 @@ def _citing(rows: list, abstracts: list, lookup: bool, *, path: Path | None = No
             unasked: str = "") -> list[passages_of.Citing]:  # fmt: skip
     """Each sentence and work it cites, at `path` where it is given, with the work's
     abstract where it was asked for, and else why it was not (`unasked`)."""
-    from manuscript_guard.auditing.cited import EUROPE_PMC
-
     by_entry = {(one.entry.line, one.entry.label): one for one in abstracts}
     citing = []
     for row in rows:
         if row.entry is None or row.entry.number is None:
             continue
-        text, why = None, f"its abstract was not asked for ({unasked})" if unasked else ""
+        text, why = None, say("its abstract was not asked for ({why})",
+                              why=unasked) if unasked else ""  # fmt: skip
         if lookup:
             one = by_entry.get((row.entry.line, row.entry.label))
             if one is None:
-                text, why = "", "the entry gives no DOI or PMID, so no abstract was asked for"
+                text, why = "", say("the entry gives no DOI or PMID, so no abstract was asked "
+                                    "for")  # fmt: skip
             elif one.answer.get("status") == "found" and one.answer.get("abstract"):
                 text = str(one.answer["abstract"])
             elif one.answer.get("status") == "found":
-                text, why = "", f"{EUROPE_PMC} holds the work and no abstract"
+                text, why = "", say("Europe PMC holds the work and no abstract")
             elif one.answer.get("status") == "absent":
-                text, why = "", f"{EUROPE_PMC} holds no work of this identifier, so no abstract"
+                text, why = "", say("Europe PMC holds no work of this identifier, so no abstract")
             else:
-                text, why = "", (f"{EUROPE_PMC} did not answer "
-                                 f"({one.answer.get('why', 'no reason given')}), so no abstract")
+                text, why = "", say(
+                    "Europe PMC did not answer ({why}), so no abstract",
+                    why=str(one.answer["why"]) if "why" in one.answer else
+                    say("no reason given"))  # fmt: skip
         citing.append(passages_of.Citing(row.sentence, row.entry.number, path or row.path,
                                          row.line, text, why))  # fmt: skip
     return citing

@@ -43,6 +43,7 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.tokens import find_atoms
@@ -199,8 +200,13 @@ def check_figure_alt(project: Project, namespace: dict[str, Value], stage: str) 
                     gate=GATE,
                     code="figure-alt-long",
                     severity=INFO if early else WARN,
-                    message=f"the alternative text of figure {name!r} is {len(printed)} "
-                    f"characters, and the journal takes {longest}",
+                    message=say(
+                        "the alternative text of figure {name} is {count} "
+                        "characters, and the journal takes {longest}",
+                        name=repr(name),
+                        count=len(printed),
+                        longest=longest,
+                    ),
                     path=sidecar,
                     context=printed[:120],
                     hint="say what the figure shows and its main message, and leave the "
@@ -226,16 +232,23 @@ def alt_text_findings(
 
 
 def _missing(name: str, sidecar: Path, severity: str, required: bool) -> Finding:
-    asks = "the journal requires one" if required else "a screen reader reads nothing else"
+    asks = say("the journal requires one") if required else say(
+        "a screen reader reads nothing else"
+    )
     return Finding(
         gate=GATE,
         code="figure-alt-missing",
         severity=severity,
-        message=f"figure {name!r} has no alternative text, and {asks}",
+        message=say(
+            "figure {name} has no alternative text, and {asks}", name=repr(name), asks=asks
+        ),
         path=sidecar,
-        hint=f"write it in {sidecar.name} under `alt:`: what the figure shows and its main "
-        "message, in a sentence or two, not 'a figure'; quote a result by binding, "
-        + "{{results.key}}; the figure-review skill has a note on writing it",
+        hint=say(
+            "write it in {file} under `alt:`: what the figure shows and its main message, in "
+            "a sentence or two, not 'a figure'; quote a result by binding, "
+            "{{{{results.key}}}}; the figure-review skill has a note on writing it",
+            file=sidecar.name,
+        ),
     )
 
 
@@ -246,11 +259,11 @@ def _bindings(name: str, raw: str, sidecar: Path, namespace: dict[str, Value]) -
         if placeholder.is_value and placeholder.ref in namespace:
             continue
         if placeholder.is_value:
-            why = "names a value nothing emits"
+            why = say("names a value nothing emits")
         else:
-            why = "prints no words: a table, a figure or an anchor has no place in it"
+            why = say("prints no words: a table, a figure or an anchor has no place in it")
         found.append(_binding(name, placeholder.raw, why, sidecar))
-    found += [_binding(name, text, "is not a binding pandoc's build reads", sidecar)
+    found += [_binding(name, text, say("is not a binding pandoc's build reads"), sidecar)
               for text, _start, _line in malformed]  # fmt: skip
     return found
 
@@ -259,7 +272,12 @@ def _binding(name: str, text: str, why: str, sidecar: Path) -> Finding:
     return Finding(
         gate=GATE,
         code="figure-alt-binding",
-        message=f"in the alternative text of figure {name!r}, {text} {why}",
+        message=say(
+            "in the alternative text of figure {name}, {text} {why}",
+            name=repr(name),
+            text=text,
+            why=why,
+        ),
         path=sidecar,
         context=text,
         hint="quote a value the analysis emits, {{results.key}} or {{lit.key}}; "
@@ -292,10 +310,13 @@ def _numbers(
             else typed_choice(atom.text, verdict, choices, chosen)
         )
         if typed is not None:
-            why = f"types {typed.key}, which the analysis declares"
-            hint = f"quote it by binding, {typed.reference}, so the text follows the analysis"
+            why = say("types {key}, which the analysis declares", key=typed.key)
+            hint = say(
+                "quote it by binding, {reference}, so the text follows the analysis",
+                reference=typed.reference,
+            )
         elif verdict.kind == UNCLASSIFIED:
-            why = "is bound to nothing"
+            why = say("is bound to nothing")
             hint = ("quote the result by binding, {{results.key}}, so the text cannot disagree "
                     "with the analysis; a number that is no result is declared in paper.yaml, "
                     "as prose's are")  # fmt: skip
@@ -305,7 +326,12 @@ def _numbers(
             Finding(
                 gate=GATE,
                 code="figure-alt-number",
-                message=f"{atom.text!r} in the alternative text of figure {name!r} {why}",
+                message=say(
+                    "{text} in the alternative text of figure {name} {why}",
+                    text=repr(atom.text),
+                    name=repr(name),
+                    why=why,
+                ),
                 path=sidecar,
                 context=context,
                 hint=hint,

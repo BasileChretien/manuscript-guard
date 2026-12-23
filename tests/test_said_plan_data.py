@@ -3,39 +3,16 @@ English is the one printed before, and a front end can make it again from `--jso
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from said_again import again, told
 
 from manuscript_guard.gates import design, held_out
 from manuscript_guard.gates.controls import _failed
 from manuscript_guard.gates.declarations import Control, HeldOut, read_declarations
-from manuscript_guard.said import PLACE, made_of
-
-
-def again(made: Any) -> str:
-    """A sentence made again from what `--json` gives of it, as a front end makes it: one
-    replacement in the pattern, a value that is a sentence made in its turn, a list said with
-    commas."""
-    if isinstance(made, list):
-        return ", ".join(map(again, made))
-    if not isinstance(made, dict):
-        return str(made)
-
-    def put(found) -> str:
-        return found[0][0] if found[1] is None else again(made["values"][found[1]])
-
-    return PLACE.sub(put, made["pattern"])
-
-
-def told(said: str | None) -> dict[str, Any]:
-    """What `--json` gives of a sentence, which says the whole of it."""
-    made = json.loads(json.dumps(made_of(said)))
-    assert made is not None and again(made) == said, said
-    return made
 
 
 def _control(rule: str, expected: float, null: float | None, distance: float | None = None):

@@ -41,17 +41,21 @@ REVIEWABLE = {".svg", ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".eps", 
 PREFERENCE = [".svg", ".pdf", ".eps", ".png", ".tif", ".tiff", ".jpg", ".jpeg", ".webp"]
 
 REQUIRED_CHECKS = {
-    "values-match-results": "every number shown matches the results file",
-    "axes-labelled-and-scaled": "axes carry units, and any log or truncated scale is declared",
-    "caption-agrees": "the caption describes the figure that is actually drawn, and the "
-    "figure draws the comparison the text headlines, against the same comparator",
-    "legend-and-marks-explained": "every mark, colour, line style and series is accounted "
-    "for, and the legend states n, what the error bars are, any smoothing and what each "
-    "significance marker means",
-    "no-unexplained-number": "nothing appears that is neither a result nor part of the scale",
-    "scale-not-misleading": "the visual encoding does not overstate the finding",
-    "readable-and-accessible": "legible at print size, and not dependent on colour alone",
-}
+    "values-match-results": say("every number shown matches the results file"),
+    "axes-labelled-and-scaled": say(
+        "axes carry units, and any log or truncated scale is declared"),
+    "caption-agrees": say(
+        "the caption describes the figure that is actually drawn, and the figure draws the "
+        "comparison the text headlines, against the same comparator"),
+    "legend-and-marks-explained": say(
+        "every mark, colour, line style and series is accounted for, and the legend states n, "
+        "what the error bars are, any smoothing and what each significance marker means"),
+    "no-unexplained-number": say(
+        "nothing appears that is neither a result nor part of the scale"),
+    "scale-not-misleading": say("the visual encoding does not overstate the finding"),
+    "readable-and-accessible": say(
+        "legible at print size, and not dependent on colour alone"),
+}  # fmt: skip
 
 
 def review_path(figure: Path) -> Path:

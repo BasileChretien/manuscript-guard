@@ -290,8 +290,6 @@ def claimed(checked: Checked) -> list[Finding]:
 
 
 def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) -> Finding:
-    # `compare_pair` says what moved after its lead, as `communicate check` reads it.
-    parts = moved.message.split(": ", 1)[-1]
     return Finding(
         gate=GATE,
         code=CLAIM_CODES[moved.code],
@@ -300,7 +298,7 @@ def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) ->
             "{passage}: {lead}: {moved}",
             passage=passage.named,
             lead=_CLAIM_LEADS[moved.code],
-            moved=parts,
+            moved=moved.message.values["moved"],
         ),
         path=sentence.path,
         line=sentence.line,

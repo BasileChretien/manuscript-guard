@@ -338,7 +338,7 @@ finding whose code names no subject yet is keyed by its context and says `"key_f
 **What a message is made of.** Where a finding's message or hint has values in it and has been
 given a pattern, the same three commands give both apart under `said`, for a front end in another
 language ([serve.md](serve.md#a-finding-in-another-language)). The notes on what
-`audit` read have theirs too. A few messages have none, an error's own words for instance.
+`audit` read have theirs too, and so has each message a finding lists (`forms`, `entries`). A few messages have none, an error's own words for instance.
 
 ## The writing
 

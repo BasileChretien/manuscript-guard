@@ -343,7 +343,7 @@ def _claimed(said: str, source: str, ids: str, path: Path, line: int | None,
     found = []
     moved = claims.compare_pair(source, said)
     if moved is not None:
-        parts = moved.message.split(": ", 1)[-1]
+        parts = moved.message.values["moved"]
         code = CLAIM_CODES[moved.code]
         severity = WARN if code == "comm-claim-weaker" else FAIL
         hint = ("keep the words that set how strongly the paper claims: its hedges, its "

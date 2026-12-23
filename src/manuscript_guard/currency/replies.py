@@ -27,6 +27,7 @@ from manuscript_guard.contracts._schema import validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import records
 from manuscript_guard.currency.records import Entry, Read
+from manuscript_guard.said import say
 
 REPLY_SCHEMA = "manuscript-guard/currency-reply/1"
 ASSESSMENT_SCHEMA = "manuscript-guard/currency-assessment/1"
@@ -81,8 +82,9 @@ def held(project: Project) -> Held:
             said = read.record or {}
             if read.problem is None and (str(said.get("entry")), str(said.get("number"))) != (
                     reply[1], reply[2]):  # fmt: skip
-                read = Read(path, said, f"its name is not that of {said.get('entry')}'s reply "
-                            f"{said.get('number')}", edited=True)  # fmt: skip
+                read = Read(path, said, say(
+                    "its name is not that of {entry}'s reply {number}", entry=said.get("entry"),
+                    number=said.get("number")), edited=True)  # fmt: skip
             found.replies[(reply[1], int(reply[2]))] = read
             if read.problem:
                 found.broken.append(read)
@@ -93,7 +95,7 @@ def held(project: Project) -> Held:
         if read.problem is None and (assessed is None or (
                 str(said.get("entry")), str(said.get("reply")),
                 records.safe_name(str(said.get("reader")))) != assessed.groups()):  # fmt: skip
-            read = Read(path, said, "its name is not that of the assessment it holds",
+            read = Read(path, said, say("its name is not that of the assessment it holds"),
                         edited=True)  # fmt: skip
         if read.problem:
             found.broken.append(read)
@@ -121,11 +123,12 @@ def not_a_person(project: Project, name: str) -> str:
     from manuscript_guard.gates.literature import _MODEL_NAME
 
     if not name.strip():
-        return "Word gives the reply no author's name"
+        return say("Word gives the reply no author's name")
     if _MODEL_NAME.search(name):
-        return f"{name!r} is a model's name, and only a person answers a proposed change"
+        return say("{name} is a model's name, and only a person answers a proposed change",
+                   name=repr(name))  # fmt: skip
     if author_named(project, name) is None:
-        return f"{name!r} is no person of authors.yaml"
+        return say("{name} is no person of authors.yaml", name=repr(name))
     return ""
 
 
@@ -255,7 +258,7 @@ def changed(entry: Entry, reply: dict) -> str:
     from manuscript_guard.currency.comments import decision_digest, is_proposal
 
     if not is_proposal(entry) or decision_digest(entry.decision) != reply["decision"]:
-        return "the proposal changed since the document was written"
+        return say("the proposal changed since the document was written")
     answer = entry.answer
     if answer:
         if answer.get("reply") == reply["number"]:

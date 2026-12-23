@@ -80,7 +80,7 @@ from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
-from manuscript_guard.said import Said, say
+from manuscript_guard.said import Said, say, with_said
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
@@ -3991,11 +3991,11 @@ class Asked(Question):
 
     def as_dict(self) -> dict:
         out = {key: value for key, value in super().as_dict().items() if key != "forms"}
-        out["forms"] = [{"form": form, "message": warning.message,
-                         "path": None if warning.path is None else str(warning.path),
-                         "line": warning.line, "context": warning.context,
-                         "key": warning.key}
-                        for form, warning in self.forms]  # fmt: skip
+        out["forms"] = [with_said({
+            "form": form, "message": warning.message,
+            "path": None if warning.path is None else str(warning.path),
+            "line": warning.line, "context": warning.context, "key": warning.key,
+        }) for form, warning in self.forms]  # fmt: skip
         return out
 
     def keyed(self) -> Keyed:

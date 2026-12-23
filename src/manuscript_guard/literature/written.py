@@ -33,6 +33,7 @@ from manuscript_guard.literature.lookups import (
     read_record,
 )
 from manuscript_guard.literature.title_case import locked_words
+from manuscript_guard.said import ored, say
 
 BIB_FILE = "references.bib"
 BEGIN = ("@comment{manuscript-guard: the entries below are written by lookup from "
@@ -218,12 +219,10 @@ def _status(answers: dict[str, Any], name: str) -> str:
     return (answers.get(name) or {}).get("status", "")
 
 
-_NO_ANSWER = "no answer came from {names} when it was looked up"
-
-
 def _late(answers: dict[str, Any], names: Iterable[str]) -> Unwritten | None:
     late = [_NAMES[name] for name in names if _status(answers, name) == "unresolvable"]
-    return Unwritten(_NO_ANSWER.format(names=" or ".join(late)), again=True) if late else None
+    return Unwritten(say("no answer came from {names} when it was looked up", names=ored(late)),
+                     again=True) if late else None  # fmt: skip
 
 
 _NAMES = {"crossref": "Crossref", "datacite": "DataCite", "doi_org": "doi.org",
@@ -241,10 +240,11 @@ def _from_crossref(citekey: str, record: dict[str, Any]) -> str | Unwritten:
     if _status(answers, "datacite") == "found":
         return _from_datacite(citekey, record, None)
     if _status(answers, "doi_org") == "found":
-        return Unwritten("only doi.org knows the DOI, which another agency registered (JaLC, "
-                         "mEDRA or KISTI, for instance), and it gives nothing to write an "
-                         "entry from")
-    return Unwritten("no registry knows the DOI: Crossref, DataCite and doi.org each said so")
+        return Unwritten(say("only doi.org knows the DOI, which another agency registered (JaLC, "
+                             "mEDRA or KISTI, for instance), and it gives nothing to write an "
+                             "entry from"))  # fmt: skip
+    return Unwritten(say("no registry knows the DOI: Crossref, DataCite and doi.org each said "
+                         "so"))  # fmt: skip
 
 
 def _from_datacite(citekey: str, record: dict[str, Any], cited: str | None) -> str | Unwritten:
@@ -253,7 +253,7 @@ def _from_datacite(citekey: str, record: dict[str, Any], cited: str | None) -> s
     where it names one)."""
     datacite = record["sources"]["datacite"]
     if record["schema"] != SCHEMA:
-        return Unwritten("it was looked up before DataCite's creators were kept",
+        return Unwritten(say("it was looked up before DataCite's creators were kept"),
                          again=True)  # fmt: skip
     doi = datacite.get("doi") or ""
     typed = citekey.partition(":")[2]
@@ -283,8 +283,8 @@ def unknown_version(cited: str, datacite: dict[str, Any]) -> str:
     version is above the last one DataCite knows. "" where it can, or no version is named."""
     version, latest = _version(cited), str(datacite.get("version") or "")
     if version and latest.isdigit() and int(version) > int(latest):
-        return (f"the key names version {version}, and DataCite knows {latest} version(s) "
-                "of the preprint")  # fmt: skip
+        return say("the key names version {version}, and DataCite knows {latest} version(s) of "
+                   "the preprint", version=version, latest=latest)  # fmt: skip
     return ""
 
 
@@ -343,8 +343,9 @@ def _from_arxiv(citekey: str, cited: str, record: dict[str, Any]) -> str | Unwri
         ]
         return _render(citekey, "online", fields)
     if _status(answers, "arxiv") == "refused":
-        return Unwritten(f"DataCite does not know it, and {answers['arxiv']['why']}")
-    return Unwritten("neither DataCite nor arXiv knows the arXiv identifier")
+        return Unwritten(say("DataCite does not know it, and {why}",
+                             why=answers["arxiv"]["why"]))  # fmt: skip
+    return Unwritten(say("neither DataCite nor arXiv knows the arXiv identifier"))
 
 
 def _from_isbn(citekey: str, isbn: str, answers: dict[str, Any]) -> str | Unwritten:
@@ -355,8 +356,8 @@ def _from_isbn(citekey: str, isbn: str, answers: dict[str, Any]) -> str | Unwrit
     found = [r for r in (library, citoid) if r.get("status") == "found"]
     if not found:
         late = _late(answers, ("open_library", "citoid"))
-        return late if late is not None else Unwritten("neither Open Library nor Citoid has the "
-                                                       "ISBN")  # fmt: skip
+        return late if late is not None else Unwritten(
+            say("neither Open Library nor Citoid has the ISBN"))  # fmt: skip
     first = found[0]
     filled = citoid if len(found) == 2 and unconfirmed(answers) is None else {}
     if first is citoid:
@@ -395,15 +396,16 @@ def unconfirmed(answers: dict[str, Any]) -> str | None:
     if statuses == ("found", "found"):
         if _titles_agree(library, citoid.get("title") or ""):
             return None
-        return (f"Open Library names it {library.get('title')!r} and Citoid "
-                f"{citoid.get('title')!r}, titles that disagree")  # fmt: skip
+        return say("Open Library names it {library} and Citoid {citoid}, titles that disagree",
+                   library=repr(library.get("title")),
+                   citoid=repr(citoid.get("title")))  # fmt: skip
     if "found" not in statuses:
         return None
     one, other = (("Open Library", "citoid") if statuses[0] == "found"
                   else ("Citoid", "open_library"))  # fmt: skip
     if _status(answers, other) == "unresolvable":
-        return f"only {one} has it: no answer came from {_NAMES[other]}"
-    return f"only {one} has it, and {_NAMES[other]} does not"
+        return say("only {one} has it: no answer came from {other}", one=one, other=_NAMES[other])
+    return say("only {one} has it, and {other} does not", one=one, other=_NAMES[other])
 
 
 def _titles_agree(library: dict[str, Any], theirs: str) -> bool:
@@ -429,7 +431,7 @@ def _from_pubmed(citekey: str, pmid: str, answers: dict[str, Any]) -> str | Unwr
     if _status(answers, "pubmed") == "found":
         return _render(citekey, *_pubmed_fields(pmid, answers["pubmed"]))
     late = _late(answers, ("pubmed",))
-    return late if late is not None else Unwritten("PubMed does not know the PMID")
+    return late if late is not None else Unwritten(say("PubMed does not know the PMID"))
 
 
 #: Crossref's types of a work, as BibLaTeX names them; any other is `@misc`.

@@ -203,15 +203,15 @@ def latex_displays(folder: Path) -> tuple[int, int]:
 #: sentence: on a paper that is in no project (`audit --journal`, `records=False`) none of
 #: them runs, and the audit says so of each (`auditing.journal`).
 FROM_RECORDS = (
-    "the profile's quotes, held to the journal's stored page",
-    "the profile's rules no gate checks, signed off by the corresponding author (listed "
-    "instead as the editor's checklist)",
-    "the citation style kept for the offline build",
-    "the figure files' artwork",
-    "the LaTeX class rules",
-    "whether the English chosen for the paper is the journal's (G14 holds its spelling to the "
-    "profile's English, or to the one --english chooses)",
-    "the AI-use statement held to the records of a model's work",
+    say("the profile's quotes, held to the journal's stored page"),
+    say("the profile's rules no gate checks, signed off by the corresponding author (listed "
+        "instead as the editor's checklist)"),
+    say("the citation style kept for the offline build"),
+    say("the figure files' artwork"),
+    say("the LaTeX class rules"),
+    say("whether the English chosen for the paper is the journal's (G14 holds its spelling to "
+        "the profile's English, or to the one --english chooses)"),
+    say("the AI-use statement held to the records of a model's work"),
 )
 
 
@@ -436,8 +436,8 @@ def _check_freshness(document: dict, path: Path) -> Report:
         # The block's own page where it names one and no address (round 2 of #464: the hint
         # named the instructions' address).
         source = block.get("source_url") or (
-            f"its page ({block['page_file']})" if name and block.get("page_file")
-            else document.get("source_url", "the instructions"))  # fmt: skip
+            say("its page ({file})", file=block["page_file"]) if name and block.get("page_file")
+            else document.get("source_url", say("the instructions")))  # fmt: skip
         findings.append(
             Finding(
                 gate=GATE,

@@ -24,6 +24,7 @@ import yaml
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import say
 
 RECORDS = ("design", "registrations")
 SCHEMA = "manuscript-guard/registration/1"
@@ -42,7 +43,7 @@ PROSPERO = "prospero"
 ASKED = (CLINICALTRIALS, EU_PAS, OSF, ISRCTN)
 NAMES = {
     CLINICALTRIALS: "ClinicalTrials.gov",
-    EU_PAS: "the EU PAS register (HMA-EMA catalogue)",
+    EU_PAS: say("the EU PAS register (HMA-EMA catalogue)"),
     OSF: "OSF Registries",
     ISRCTN: "ISRCTN",
     PROSPERO: "PROSPERO",
@@ -134,11 +135,12 @@ def refused(named: str | None) -> str:
     """Why `identify` kept no identifier, as a finding or `lookup` says it."""
     key = named.strip().lower() if named else None
     if key in {name for name, _shape, _kept in _SHAPES}:
-        return f"is not written as {NAMES.get(key, named)} writes its identifiers"
+        return say("is not written as {registry} writes its identifiers",
+                   registry=NAMES.get(key, named))  # fmt: skip
     if key:
-        return ('is empty, or holds a line break or a character a file name cannot: '
-                '\\ / : * ? " < > |')
-    return "names no registry by its shape, and no `registry:` is given"
+        return say('is empty, or holds a line break or a character a file name cannot: '
+                   '\\ / : * ? " < > |')  # fmt: skip
+    return say("names no registry by its shape, and no `registry:` is given")
 
 
 def declared(project: Project) -> list[Declared]:

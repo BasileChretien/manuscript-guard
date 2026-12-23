@@ -37,7 +37,7 @@ from typing import Any
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.reviewer_report import passages as passages_of
-from manuscript_guard.said import in_turn, say
+from manuscript_guard.said import in_turn, ours, say
 
 #: A registry's word that the work is withdrawn from the record: a failure of the report.
 RETRACTED = frozenset({"reference-retracted", "preprint-withdrawn"})
@@ -298,7 +298,7 @@ def _references(report: Path, entries: list, looked: list, titles: list,
         found += [Finding(GATE, "report-reference-partly-looked-up",
                           say("{entry}: {problem}; another registry knows the work, and what "
                               "this one holds of it, a retraction among it, was not read",
-                              entry=entry.label, problem=problem.message),
+                              entry=entry.label, problem=ours(problem.message)),
                           WARN, report, entry.line,
                           hint="run the check again once the registry answers")
                   for problem in one.problems
@@ -314,7 +314,7 @@ def _references(report: Path, entries: list, looked: list, titles: list,
             elif problem.severity != INFO and problem.code != "lookup-unanswered":
                 found.append(Finding(GATE, "report-reference-record",
                                      say("{code}: {problem}", code=problem.code,
-                                         problem=problem.message), problem.severity,
+                                         problem=ours(problem.message)), problem.severity,
                                      report, entry.line, hint=problem.hint))  # fmt: skip
     return found
 
@@ -336,7 +336,7 @@ def _not_looked_up(one, searched, unasked: str) -> str:
             return say("it gives no DOI or PMID, and its title was not matched to one work "
                        "({why})", why=reason(searched, True))  # fmt: skip
         return say("it gives no DOI or PMID, and it was not looked up by its title")
-    unanswered = [p.message for p in one.problems if p.code == "lookup-unanswered"]
+    unanswered = [ours(p.message) for p in one.problems if p.code == "lookup-unanswered"]
     if unanswered:
         return say("the registries did not answer: {registries}", registries=in_turn(unanswered))
     return say("no registry asked knows it ({asked})", asked=one.asked)

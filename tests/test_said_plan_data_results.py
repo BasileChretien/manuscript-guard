@@ -19,6 +19,7 @@ from manuscript_guard.gates.relations import check_relations
 from manuscript_guard.gates.reported import Stated, _claim_message
 from manuscript_guard.gates.software import judge_software
 from manuscript_guard.gates.software_methods import judge_named
+from manuscript_guard.said import say
 
 
 def _value(key: str, value: object, display: str | None = None, **more: Any) -> Value:
@@ -192,7 +193,7 @@ def test_the_keys_and_the_places_of_a_claim_are_listed_with_a_last_one(
     keys: list[str], places: int, text: str
 ) -> None:
     held = [(Path(f"manuscript/r{at}.md"), Stated("a", "x", at + 1)) for at in range(places)]
-    moved = SimpleNamespace(message="says more")
+    moved = SimpleNamespace(message=say("{lead}: {moved}", lead="it moved", moved="says more"))
     said = _claim_message(Path("manuscript"), "Abstract", keys, held, moved)
     assert said.endswith(text)
     listed = told(said)["values"]["keys"]

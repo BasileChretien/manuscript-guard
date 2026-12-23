@@ -34,12 +34,13 @@ import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding
 from manuscript_guard.keys import Notice
-from manuscript_guard.said import reworded, say
+from manuscript_guard.said import PLACE, Said, filled, reworded, say
 from manuscript_guard.text.once import texts_once
 
 #: What `--english` says, as paper.yaml spells it.
@@ -47,39 +48,82 @@ ENGLISH = {"british": "en-GB", "american": "en-US"}
 #: The words of `--english` for an English as paper.yaml spells it.
 _ENGLISH_FLAG = {spelt: word for word, spelt in ENGLISH.items()}
 #: An English as paper.yaml spells it, in words.
-_ENGLISH_NAME = {"en-GB": "British", "en-US": "American"}
+_ENGLISH_NAME = {"en-GB": say("British"), "en-US": say("American")}
 #: What a word the readers know is given as, on the page and on the command line.
 KNOWN = 'a known word (on the page, "Words to leave alone"; on the command line, --known)'
 
-#: What G14 tells a project to set in `paper.yaml`, said as an audit sets it: each pattern
-#: with what replaces it. `tests/test_audit.py` holds that each one still matches what the
-#: gate writes, so that a gate reworded is noticed rather than left saying paper.yaml. (G4
-#: under `--journal` reads no English from paper.yaml in an audit, `FROM_RECORDS`.)
-_FOR_AN_AUDIT: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], str]], ...] = (
+#: An English as a gate's message gives it, or the name it has in the message's pattern.
+_AN_ENGLISH = r"(en-GB|en-US|\{\w+\})"
+#: What G14 tells a project to set in `paper.yaml`, said as an audit sets it: each phrase, in a
+#: message or in its pattern, with the pattern of what replaces it, `{chosen}` and `{flag}` made
+#: from the English the phrase names. `tests/test_audit.py` holds that each one still matches
+#: what the gate writes, so that a gate reworded is noticed rather than left saying paper.yaml.
+#: (G4 under `--journal` reads no English from paper.yaml in an audit, `FROM_RECORDS`.)
+_FOR_AN_AUDIT: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"list it in quotes under `language: known_abbreviations:` in paper\.yaml "
                 r"if this journal's readers"),
-     lambda found: f"give it to the audit as {KNOWN} if the paper's readers"),
+     f"give it to the audit as {KNOWN} if the paper's readers"),
     (re.compile(r"list that one word under `language: accepted_spellings:` in paper\.yaml"),
-     lambda found: f"give it to the audit as {KNOWN}"),
+     f"give it to the audit as {KNOWN}"),
     (re.compile(r"list it under `language: code_names_kept:` in paper\.yaml"),
-     lambda found: f"give it to the audit as {KNOWN}"),
-    (re.compile(r"paper\.yaml declares no English"),
-     lambda found: "no English was chosen for this audit"),
-    (re.compile(r"[Ss]et english_variant: (en-GB|en-US)(?: in paper\.yaml)?"),
-     lambda found: f'choose {_ENGLISH_NAME[found[1]]} English (on the page, "English of the '
-                   f'paper"; on the command line, --english {_ENGLISH_FLAG[found[1]]})'),
-    (re.compile(r"paper\.yaml says english_variant: (en-GB|en-US)"),
+     f"give it to the audit as {KNOWN}"),
+    (re.compile(r"paper\.yaml declares no English"), "no English was chosen for this audit"),
+    (re.compile(rf"[Ss]et english_variant: {_AN_ENGLISH}(?: in paper\.yaml)?"),
+     'choose {chosen} English (on the page, "English of the paper"; on the command line, '
+     "--english {flag})"),
+    (re.compile(rf"paper\.yaml says english_variant: {_AN_ENGLISH}"),
      # The English is the reader's (--english) or, under --journal, the profile's.
-     lambda found: f"the audit holds the paper to {_ENGLISH_NAME[found[1]]} English"),
+     "the audit holds the paper to {chosen} English"),
 )  # fmt: skip
+
+
+def _english(spelt: str) -> dict[str, str]:
+    return {"chosen": _ENGLISH_NAME[spelt], "flag": _ENGLISH_FLAG[spelt]}
 
 
 def for_an_audit(text: str) -> str:
     """A gate's message or hint with what it tells a project to set in paper.yaml said as an
     audit sets it (`_FOR_AN_AUDIT`)."""
-    for pattern, said in _FOR_AN_AUDIT:
-        text = pattern.sub(said, text)
+    for phrase, put in _FOR_AN_AUDIT:
+        text = phrase.sub(partial(_named, put), text)
     return text
+
+
+def _named(put: str, found: re.Match[str]) -> str:
+    """What replaces a phrase of a gate's text, with the English the phrase names in it; the
+    phrase itself where it names none, as a paper that quotes a pattern's `{variant}` does."""
+    if not found.re.groups:
+        return put
+    return filled(put, _english(found[1])) if found[1] in _ENGLISH_NAME else found[0]
+
+
+def pattern_for_an_audit(pattern: str) -> tuple[str, str]:
+    """A gate's pattern said as an audit says it, and the name of the English it had in it, ""
+    where it had none: `tools/finding_patterns.py` lists what this makes of each pattern."""
+    named = ""
+    for phrase, put in _FOR_AN_AUDIT:
+        for found in phrase.finditer(pattern):
+            named = found[1].strip("{}") if found.re.groups else named
+        pattern = phrase.sub(put.replace("\\", r"\\"), pattern)
+    return pattern, named
+
+
+def said_for_an_audit(said: str) -> str:
+    """What `for_an_audit` makes of `said`, with a pattern and values where `said` has them;
+    `said` itself where the two would not read the same."""
+    if not isinstance(said, Said):
+        return said
+    values = {name: said_for_an_audit(value) if isinstance(value, str) else value
+              for name, value in said.values.items()}  # fmt: skip
+    pattern, named = pattern_for_an_audit(said.pattern)
+    if named and str(values.get(named)) in _ENGLISH_NAME:
+        values |= _english(str(values[named]))
+    names = {found[1] for found in PLACE.finditer(pattern)}
+    if not names - {None} <= set(values):
+        return said
+    values = {name: value for name, value in values.items() if name in names}
+    made = Said(filled(pattern, values), pattern, values, said.sense)
+    return made if made == for_an_audit(str(said)) else said
 
 
 @dataclass(frozen=True)
@@ -871,11 +915,13 @@ def _putting_back(manuscript: Path, back: dict[str, Path], lines: tuple[int, ...
         return in_the_audit(_RULE_NAME.sub("", text, count=1))
 
     def put_back(finding: Finding) -> Finding:
-        # With its pattern, where the change is in its values alone (`said.reworded`). A
+        # With its pattern, the audit's where it says its own settings, and where what is left
+        # to change is in its values alone (`said.reworded`). A
         # phrasing's is its rule's own text once the rule's name is off, which has no value.
         change = of_a_phrasing if finding.code == "ai-phrasing" else in_the_audit
-        finding = replace(finding, message=reworded(finding.message, change),
-                          hint=finding.hint and reworded(finding.hint, in_the_audit),
+        finding = replace(finding, message=reworded(said_for_an_audit(finding.message), change),
+                          hint=finding.hint and reworded(said_for_an_audit(finding.hint),
+                                                         in_the_audit),
                           context=finding.context and shown(finding.context))  # fmt: skip
         if finding.path is None:
             return finding

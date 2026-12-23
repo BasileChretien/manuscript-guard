@@ -54,9 +54,9 @@ whole (`import ... as q`, then `q.Question(...)`) is still read by its name alon
 from a finding's, as `Question` is from `Finding`, takes its message where that one does. So
 what `import` says of a paragraph it leaves as it was (`merge.Refusal`, which holds no code) and
 the questions `setup` asks are not counted: neither is a finding. What is put after a message,
-"[not due until drafting]", has the message as a value: with its own pattern where it was made
-by `say`, and otherwise as a text, which a front end looks up in the list as it does a whole
-message (rounds 1 and 2 of #1204).
+"[not due until drafting]", has the message as a value, with its own pattern where it was made
+by `say`, and as its own pattern where it was not (`said.ours`): a front end looks it up in the
+list as it does a whole message.
 
 **The audit's notes keep theirs.** What the audit says of the files it read, such as where it
 found the reference list or why it passed a file over, is a `keys.Notice`: a sentence that knows
@@ -72,13 +72,62 @@ change in the values and checks that the text it gives is the text the change gi
 differ, as for a password that shows only in the whole sentence, the text is kept and the pattern
 and the values are dropped. So no value says what the text withholds.
 
+## Words of ours in a value are marked
+
+**A text in a value is the author's or a file's, and is never looked up.** A value was a text
+both where it was the author's word and where it was ours: "randomised trial" from
+`study_types.yaml`, "the EU PAS register". A front end that looked every text up in the list
+would translate the word "abstract" a paper quotes, and one that looked none up would leave our
+words in English. So a word of ours is marked where it is put in: it is a sentence of its own
+with no values, whose pattern is the word, its braces doubled, and `--json` gives it as an object
+with a `pattern`. What a front end does with each kind of value:
+
+| In `values` | What it is | What a front end does |
+| --- | --- | --- |
+| a number | a count, a line, a size | shows it, written as its language writes numbers |
+| a text | the author's words, a file's, a name, a key, a command, a number as the paper prints it | shows it as it is; never looks it up |
+| an object with a `pattern` | words of ours, with `values` that may be empty | looks its `pattern` up, with its `sense` where it has one, and fills in its `values` by this table |
+| a list | several of these | shows each by this table, with its language's commas |
+
+Where a `pattern` has no translation, the front end fills in the English one. A whole `message` or
+`hint` with no `said` is looked up with its braces doubled, and shown as it is where the list has
+no such pattern.
+
+**Our data files are marked as they are read.** `shipped.FIELDS` names the files and, in each, the
+fields a finding says: the sections of a plan and the name of a design (`study_types.yaml`), why a
+phrase is reported (`ai_writing.yaml`), the questions to the authors. `shipped_yaml` marks those
+fields when it reads the file, and `tools/finding_patterns.py` lists them through the same table,
+so a word cannot be marked and left out of the list. Only a file of the package is read so: the
+same words in a project's own file are the author's, and stay a text. **Rejected: marking each at
+the place a finding uses it**, since the list would then need a second table of the same fields.
+In the source, words of ours are written with `say`, and `said.ours` marks a text that is ours
+but comes from a name or a file.
+
+**What stays a text, and why.** A proper name that every language writes the same (Crossref,
+ClinicalTrials.gov, ISRCTN); what a person types or a file holds (a gate, a stage, a role, a
+setting, a file's name, a command); a heading the English manuscript is to have; the title of a
+published standard; and an error's own words. A person who meets one of these in a translation has
+to find it again in a file or on a screen, where it is in English.
+
+**A pattern with two senses says which.** A translation is looked up by the pattern alone, and one
+English word can be two words elsewhere: "abstract" is a part of the paper and a contribution to a
+conference, "high" a picture's height and an interval's upper end. Such a pattern is given with a
+`sense`, `say("abstract", "a part of the paper")`, in every place that says it. The list has the
+senses of each beside the patterns (`senses`), and `--json` gives the `sense` beside the
+`pattern`. A pattern with one meaning has none, and the English is unchanged. The tool refuses a
+pattern given with a sense in one place and without in another. **Rejected: a sense for every
+pattern**, which would be written 3,700 times for two that need it.
+
 ## What verifies it
 
 `tests/test_said.py`: the sentence is the English it was; a copy and a pickle keep it whole;
 `--json` gains `said` and changes nowhere else, the key included; a token is withheld from the
 values, nested and listed too. `tests/test_finding_patterns.py`: the list is what the source
 gives, each call of `say` is given the values its pattern names, and no file has more left than
-before. The suite holds the printed text and the keys, as it did.
+before. `tests/test_our_words.py`: each field of `shipped.FIELDS` is said by a finding that has it
+marked, every word marked is in the list, a paper's own "abstract" stays a text, and no words
+written in the source are given to `say` as a text but those it names, with why. The suite holds
+the printed text and the keys, as it did.
 
 ## The order of the work
 
@@ -95,7 +144,9 @@ quality, dates and custodian, and the data availability statement with the depos
 `audit` and `compare` give `said` too, with what the audit's report says in its own words, of a
 package and of a place in a PDF or a Word file, "page 3, line 12". An audit says a gate's finding
 in its own settings: the pattern stays where only the values change, the paper's name for the
-staged file's, and where the words change the text is given alone (`said.reworded`). Eighth, the
+staged file's, and is the audit's own where a gate names a setting of paper.yaml
+(`auditing.gates.pattern_for_an_audit`, by which the tool lists it); where other words change the
+text is given alone (`said.reworded`). Eighth, the
 Abstract: its questions to the author, the notes on the answers given, and where the Abstract and
 the Results disagree. Then the other gates, the rest of the audit (the arithmetic, the reference
 list, the registration) and of compare, and what is said of a paper's settings and records, until

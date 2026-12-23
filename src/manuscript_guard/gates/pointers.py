@@ -476,7 +476,7 @@ def _bound(text: str, path: Path, numbers: Numbers, found: list[Pointer]) -> Rep
                 Finding(
                     gate=GATE,
                     code=display.code,
-                    message=display.why,
+                    message=display.message,
                     path=path,
                     line=binding.line,
                     col=binding.col,

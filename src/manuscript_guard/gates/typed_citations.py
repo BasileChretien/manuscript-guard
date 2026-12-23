@@ -304,8 +304,8 @@ def hint(typed: Typed, works: Works, *, latex: bool, otherwise: str) -> str:
         return f"\\cite{{{key}}}" if latex else f"[@{key}]"
 
     def listed(keys: list[str]) -> str:
-        return ", ".join(cite(key) for key in keys[:-1]) + f" and {cite(keys[-1])}" \
-            if len(keys) > 1 else cite(keys[0])
+        return say("{keys} and {last}", keys=[cite(key) for key in keys[:-1]],
+                   last=cite(keys[-1])) if len(keys) > 1 else cite(keys[0])  # fmt: skip
 
     keys = keys_for(typed, works)
     if len(keys) == 1:

@@ -200,16 +200,25 @@ pattern:
 ```
 
 To say it in another language, look the pattern up among your translations and put each value in
-the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is a number, a
-text, an object with a `pattern` and `values` of its own, to translate in its turn, or a list of
-these, shown with commas between them. A text is shown as it is, unless it is a sentence of the list below: what a finding not
-due yet says is a value of "{said}  [not due until {due}]".
+the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is one of four
+things:
+
+- a number;
+- a text, which is the author's own words, a file's, a name or a command: show it as it is, and
+  never look it up, or a paper that quotes the word "abstract" would be translated;
+- an object with a `pattern` and `values`, which may be empty: words of the engine's, to translate
+  in their turn, as "randomised trial" in `{"pattern": "randomised trial", "values": {}}`;
+- a list of these, shown with commas between them.
+
+Where an object has a `sense`, the pattern means two things in English, and a language may have two
+words for it: look it up by both. `senses`, in the list below, says what each such pattern can
+mean.
 
 Every pattern is in
 [`finding_patterns.json`](../src/manuscript_guard/data/finding_patterns.json), in the installed
 package too, so a front end's tests can say which it has not translated. A text with no `said` is
 its own pattern where it has no values: look it up with each brace doubled. Where it is not in
-the list, it has values and no pattern yet, as most messages have today
+the list, it has values and no pattern, as a few messages have
 ([Known gaps](design/known-gaps.md)): show the English, as wherever you have no translation.
 
 ## An app's map, and `parity`

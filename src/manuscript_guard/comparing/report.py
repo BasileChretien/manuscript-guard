@@ -29,7 +29,7 @@ from manuscript_guard.comparing.differences import GATE
 from manuscript_guard.comparing.versions import Version, read_version
 from manuscript_guard.findings import INFO, posix_path
 from manuscript_guard.keys import NONE, keyed_json
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 from manuscript_guard.text.once import texts_once
 
 VERSIONS = "Versions"
@@ -143,7 +143,8 @@ def audited(old: Version, new: Version,
         stood[key] -= 1 if stood[key] > 0 else 0
         # With what `--json` lists under a one-line note, its forms, names or entries.
         found.append((Item(AUDITED, item.gate, item.code,
-                           say("{section}: {finding}", section=item.section, finding=item.message),
+                           say("{section}: {finding}", section=item.section,
+                               finding=ours(item.message)),
                            item.severity, False, item.path, item.line, item.context, item.hint,
                            listed=item.listed, subject=item.subject, sentence=item.sentence,
                            at=item.at),

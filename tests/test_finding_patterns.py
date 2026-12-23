@@ -27,7 +27,7 @@ def _tool():
 
 @cache
 def _read():
-    return _tool().Reader().all()
+    return _tool().package()
 
 
 def test_the_list_is_what_the_source_gives() -> None:

@@ -27,7 +27,7 @@ from dataclasses import replace
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts.project import PAPER_FILE
 from manuscript_guard.findings import FAIL, INFO, Report
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 
 DESIGN = "design"
 ANALYSIS = "analysis"
@@ -519,7 +519,7 @@ def apply_stage(report: Report, stage: str) -> tuple[Report, dict[str, int]]:
             replace(
                 finding,
                 severity=INFO,
-                message=say("{said}  [not due until {due}]", said=finding.message, due=due),
+                message=say("{said}  [not due until {due}]", said=ours(finding.message), due=due),
             )
         )
 

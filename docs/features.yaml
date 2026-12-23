@@ -960,12 +960,13 @@ features:
       act in a person's name, so that the front end asks first; holds the front end's map to
       that list, so that one which has not caught up fails its test; runs a command as the
       terminal would, passing on what it prints and the steps it says as they come, and
-      stopping it whole when it is cancelled; and gives the pattern and the values of what a
-      finding says, for a translation.
+      stopping it whole when it is cancelled; gives a key of the person's to the one job that
+      uses it, and to nothing else; and gives the pattern and the values of what a finding says,
+      for a translation.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_declared.py,
-      tests/test_said.py, tests/test_finding_patterns.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
+      tests/test_declared.py, tests/test_said.py, tests/test_finding_patterns.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;

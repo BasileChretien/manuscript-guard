@@ -9,7 +9,8 @@ Every preset was read from the vendor's own documentation on 2026-10-02, and
 `tests/test_review_providers.py` holds the table. **No preset names a model.** Model names
 change faster than this toolkit is released, so the author supplies them: `openai/<model>`.
 
-A key is read from the environment at the moment of a call and goes into one request header.
+A key is read at the moment of a call, from the environment or, in a job a front end gave one
+to, from what it was given (`job_keys`), and goes into one request header.
 It is never written to a file, a record, a log or a message; the functions here only say
 whether a variable is set.
 """
@@ -23,6 +24,8 @@ import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+
+from manuscript_guard import job_keys
 
 OPENAI = "openai"
 ANTHROPIC = "anthropic"
@@ -344,6 +347,11 @@ def configured_models(paper: Mapping) -> tuple[Model, ...]:
     return tuple(found)
 
 
+def _environ(environ: Mapping[str, str] | None) -> Mapping[str, str]:
+    """Where a key is looked for: `environ`, or this job's own keys and then the environment."""
+    return job_keys.over(os.environ) if environ is None else environ
+
+
 def key_is_set(provider: Provider, environ: Mapping[str, str] | None = None) -> bool | None:
     """Whether the provider's key is in the environment. None when it takes no key.
 
@@ -351,8 +359,7 @@ def key_is_set(provider: Provider, environ: Mapping[str, str] | None = None) -> 
     """
     if provider.key_env is None:
         return None
-    environ = os.environ if environ is None else environ
-    return bool(environ.get(provider.key_env, "").strip())
+    return bool(_environ(environ).get(provider.key_env, "").strip())
 
 
 def read_key(provider: Provider, environ: Mapping[str, str] | None = None) -> str | None:
@@ -365,8 +372,7 @@ def read_key(provider: Provider, environ: Mapping[str, str] | None = None) -> st
     """
     if provider.key_env is None:
         return None
-    environ = os.environ if environ is None else environ
-    key = environ.get(provider.key_env, "").strip()
+    key = _environ(environ).get(provider.key_env, "").strip()
     if key and not usable_key(key):
         raise ConfigError(
             f"the key in {provider.key_env} holds a space, a line break or a character "

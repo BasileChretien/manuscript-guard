@@ -634,6 +634,7 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "vault/person.py",
         "hooks_base.py", "editor/spare.py",  # an agent's hook and an editor, no command here
         "gates/declarations.py",  # a file that is an input, by that name
+        "serve/jobs.py", "streams.py",  # a job's keys, written there and read, never a prompt
     }  # fmt: skip
 
 

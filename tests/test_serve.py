@@ -40,7 +40,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "cb4674ff1fd17960c0ca4846569beb22461ac3a02590f6f40f9bf0dba3236fb2"}
+SHAPES = {1: "42cb6fcbc1d101895fd479c679361dcc5f6b11262851d01bc44b0fbcfb6953f3"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -57,6 +57,9 @@ class Serve:
         self.answers: dict[Any, dict] = {}
         #: The notifications the server sent, in order.
         self.notes: list[dict] = []
+        #: Each frame as it came, and what the server wrote on its standard error, its log.
+        self.frames: list[bytes] = []
+        self.said: list[bytes] = []
         self.lock = threading.Condition()
         self.next_id = 0
         threading.Thread(target=self._read, daemon=True).start()
@@ -64,8 +67,8 @@ class Serve:
 
     def _drain(self) -> None:
         assert self.process.stderr is not None
-        for _line in self.process.stderr:
-            pass
+        for line in self.process.stderr:
+            self.said.append(line)
 
     def _read(self) -> None:
         out = self.process.stdout
@@ -82,7 +85,8 @@ class Serve:
                 if name.lower() == "content-length":
                     length = int(value.strip())
             if length is not None:
-                message = json.loads(out.read(length).decode("utf-8"))
+                self.frames.append(out.read(length))
+                message = json.loads(self.frames[-1].decode("utf-8"))
                 with self.lock:
                     if "id" in message and "method" not in message:
                         self.answers[message["id"]] = message

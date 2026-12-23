@@ -17029,6 +17029,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A few arguments that are plain text can hold the name of a file, `harvest`'s and `verify
     --rscript` for instance: they have no `x-path`, and a front end shows a line of text.
     Accepted.
+  - A key given to a job is in `serve`'s memory while the job runs, and in the job's until it
+    ends (DESIGN.md, "A key goes to one job, and into no environment"): a program of the same
+    person that can read another's memory can find it, as in any program that uses a key. Accepted.
+  - What a job prints has its key taken out whole. A part of it quoted by a program the job
+    started, or by a fault of the tool's, stays; what a provider said has every four characters
+    of it in a row taken out. Accepted.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be

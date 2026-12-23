@@ -32,15 +32,18 @@ initials: twelve were "A.I.", as in A.I. Caplan, two the surname Bot, and one Cl
 So a name that holds a model's word is read by the words beside it (`names_a_model` in
 `signatures.py`, the one place that decides; Basile, 2026-12-24):
 
-- **Claude, Gemini, Llama, Mistral, Sonnet and Bot** are a person's beside another name with
-  its capital, before it, after it or joined by a hyphen, and with the family name first. Alone,
-  without capitals, with a number, or beside a word that goes with a model (a family or a size
-  it is sold in, a product, a maker, an agent's part, "with"), they are a model's.
+- **Claude, Gemini, Llama, Mistral, Sonnet, Fable and Bot** are a person's beside another name
+  with its capital, before it, after it or joined by a hyphen, and with the family name first.
+  Alone, without capitals, with a number, or beside a word that goes with a model (a family or
+  a size it is sold in, a product, a maker, an agent's part, "with"), they are a model's.
 - **A.I. with its points** is a person's initials beside a surname. "AI" is always a machine.
 - **LLM** after a comma and a whole name is the degree, and **an assistant** there, or in
   brackets, is a job. "Assistant Professor" is one anywhere.
 - **Each name in a signature is read for itself.** "Ada Example with Claude" and "Ada Example &
   Claude" name a model, and are refused.
+
+The list of models had also fallen behind: "Fable 5.2", signed without "Claude", passed as a
+person. Fable is on it now (Basile, 2026-12-24), and so is Mythos, which nobody is called.
 
 The list of authors would have been exact, and was not taken: a librarian who ran a search and a
 reviewer whose report is checked are on none. What the rule costs is a product it has no word

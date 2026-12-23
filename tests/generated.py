@@ -7191,10 +7191,11 @@ _SIGNATURE_WORDS = {
     "accented": ("L\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}v",
                  "Nu\N{LATIN SMALL LETTER N WITH TILDE}ez",
                  "\N{LATIN CAPITAL LETTER E WITH ACUTE}lan"),
-    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Bot"),
+    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Fable", "Bot"),
     # "Bot" joined by a hyphen is part of a name, and never was a program's word.
-    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet"),
-    "nobody": ("ChatGPT", "Copilot", "Codex", "Opus", "Haiku", "Grok", "DeepSeek", "Qwen"),
+    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Fable"),
+    "nobody": ("ChatGPT", "Copilot", "Codex", "Opus", "Haiku", "Mythos", "Grok", "DeepSeek",
+               "Qwen"),
     "product": ("Fable", "Code", "Large", "Pro", "Flash", "Agent", "Reviewer", "Desktop"),
     "digit": tuple("123456789"),
 }  # fmt: skip

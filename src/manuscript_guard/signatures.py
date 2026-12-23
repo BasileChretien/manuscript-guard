@@ -6,7 +6,7 @@ sentence, that a method is taken, that a topic is left out. A model may draft ea
 sign none, so each place asks `names_a_model` of the name it was given.
 
 The names of models are words people bear. Claude is a given name and a family name; Mistral,
-Sonnet, Llama and Bot are family names; "A.I." are Ana Isabel's initials, LLM is a degree in
+Sonnet, Fable, Llama and Bot are family names; "A.I." are Ana Isabel's initials, LLM is a degree in
 law, and an assistant may be a professor. So a name that holds such a word is read by the
 words beside it: with another name it is a person's, and alone, with a number or beside a
 product's word it is a model's (Basile, 2026-12-24).
@@ -26,10 +26,11 @@ from typing import NamedTuple
 #: The agent tools the plugin runs in, and the models they run (round 1 of #374), that nobody
 #: is called.
 _NOBODY_S = (
-    r"\b(?:gpt|chatgpt|o[1-4]|copilot|codex|opus|haiku|anthropic|openai|deepseek|qwen|grok|llm)\b"
+    r"\b(?:gpt|chatgpt|o[1-4]|copilot|codex|opus|haiku|mythos|anthropic|openai|deepseek|qwen|grok|"
+    r"llm)\b"
 )
 #: Those that are people's names as well.
-_BORNE = frozenset({"claude", "gemini", "llama", "mistral", "sonnet", "bot"})
+_BORNE = frozenset({"claude", "gemini", "llama", "mistral", "sonnet", "fable", "bot"})
 #: Standalone words only, "an assistant" and "a bot", and never as part of a name.
 _ROLE = r"(?<![\w-])(?:assistant|artificial\s+intelligence)(?![\w-])"
 #: The acronym is case-sensitive, which is the whole point: AI is a machine, Ai is a name.
@@ -38,14 +39,15 @@ _ACRONYM = r"(?-i:(?<![\w-])A\.?I\.?(?![\w.-]))"
 _NEVER_A_NAME = re.compile(rf"{_NOBODY_S}|{_ROLE}|{_ACRONYM}", re.IGNORECASE)
 #: Any word a model or a program goes by. A name that holds none is a person's.
 MODEL_WORDS = re.compile(
-    rf"{_NEVER_A_NAME.pattern}|\b(?:claude|gemini|llama|mistral|sonnet)\b|(?<![\w-])bot(?![\w-])",
+    rf"{_NEVER_A_NAME.pattern}|\b(?:claude|gemini|llama|mistral|sonnet|fable)\b"
+    r"|(?<![\w-])bot(?![\w-])",
     re.IGNORECASE,
 )
 
 #: What stands beside a model's name and is no surname.
 _BESIDE_A_MODEL = frozenset({
     # The families, sizes and editions a model is sold in.
-    "fable", "mythos", "instant", "pro", "max", "plus", "ultra", "flash", "lite", "nano",
+    "instant", "pro", "max", "plus", "ultra", "flash", "lite", "nano",
     "mini", "tiny", "small", "medium", "large", "turbo", "next", "preview", "beta",
     "experimental", "exp", "latest", "advanced", "live", "deep", "think", "thinking", "vision",
     "embed", "embedding", "ocr", "instruct", "guard", "scout", "maverick", "behemoth", "nemo",

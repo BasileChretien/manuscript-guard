@@ -22,6 +22,7 @@ BORNE = [
     "Claude Le", "Claude M. Bernard", "Claude B.", "Albert Claude", "K. M. Claude", "K.M. Claude",
     "Dr Claude Martin", "CLAUDE MARTIN", "MARTIN Claude", "李明 Claude", "Claude O'Brien",
     "Gemini Rossi", "Gabriela Mistral", "Martine Sonnet", "Ana Llama-Ruiz", "Ben Bot", "I. Bot",
+    "Jane Fable", "Fable Hartwell", "J. Fable",
 ]  # fmt: skip
 #: The same with what a signature carries beside a name.
 SET_OUT = [
@@ -29,7 +30,7 @@ SET_OUT = [
     "De Bruin, Claude", "Van der Berg, Claude", "Le, Claude", '"Claude Bernard"',
     "Bernard, Claude, MD", "Claude Martin, MD, PhD", "Claude Martin (CHU de Caen)",
     "Claude Martin (0000-0002-1825-0097)", "Ada Example and Claude Martin",
-    "Claude Martin & Ada Example",
+    "Claude Martin & Ada Example", "Fable, Jane", "Jane Fable, MD",
 ]  # fmt: skip
 #: Initials, a degree and a job title that are written as a model's name or a program's is.
 OTHERS = [
@@ -60,7 +61,9 @@ MODELS = [
     "GPT-5", "gpt-4o", "ChatGPT", "OpenAI o3", "Gemini", "Gemini 2.5 Pro", "Gemini Pro",
     "Gemini Flash", "Google Gemini", "Gemini CLI", "Mistral", "Mistral Large", "Mistral Small",
     "Mistral AI", "Llama 3.1", "Meta Llama", "Llama Scout", "GitHub Copilot", "Copilot",
-    "Codex", "Codex CLI", "Opus", "Opus 5.5", "Sonnet", "Haiku", "Grok", "DeepSeek R1", "Qwen 3",
+    "Codex", "Codex CLI", "Opus", "Opus 5.5", "Sonnet", "Haiku", "Fable", "Fable 5", "Fable 5.2",
+    "fable-5-2", "Fable (Anthropic)", "Mythos", "Mythos 1", "Claude Fable 5.2",
+    "Grok", "DeepSeek R1", "Qwen 3",
     "AI", "A.I.", "an AI", "AI agent", "an AI assistant", "A.I. Assistant", "Google A.I.",
     "LLM", "an LLM", "a bot", "the bot", "Bot", "Review Bot", "review bot", "assistant",
     "Assistant", "the assistant", "Research Assistant", "Assistant Professor",
@@ -78,14 +81,14 @@ BESIDE_A_PERSON = [
     "Ada Example + LLM", "Ada Example / LLM", "Ada Example and LLM", "Ada Example (LLM)",
     "Ada Example & assistant", "Ada Example / assistant", "Ada Example and assistant",
     "Ada Example & Kimi, LLM", "Ada Example, LLM-assisted", "Claude (Nagoya)",
-    "Claude <noreply@anthropic.com>",
+    "Claude <noreply@anthropic.com>", "Ada Example with Fable", "Ada Example, Fable 5.2",
 ]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", BORNE + SET_OUT + OTHERS + PLAIN)
 def test_a_person_signs_in_their_own_name(name: str) -> None:
-    """Claude is a given name and a family name, and so are Gemini, Mistral, Sonnet, Llama and
-    Bot; A.I. are Ana Isabel's initials, LLM is a degree in law, and an assistant may be a
+    """Claude is a given name and a family name, and so are Gemini, Mistral, Sonnet, Fable, Llama
+    and Bot; A.I. are Ana Isabel's initials, LLM is a degree in law, and an assistant may be a
     professor (Basile, 2026-12-24)."""
     assert not names_a_model(name)
 
@@ -132,7 +135,7 @@ def test_a_person_whose_name_reads_as_a_model_s_is_still_refused(name: str) -> N
     assert names_a_model(name)
 
 
-@pytest.mark.parametrize("name", ["Fable 5.2", "Kimi K2", "the model", "Perplexity", "review-bot"])
+@pytest.mark.parametrize("name", ["Kimi K2", "the model", "Perplexity", "review-bot"])
 def test_a_model_the_list_does_not_know_passes(name: str) -> None:
     """Pinned (known gaps), and as it was: the list knows the models it names."""
     assert not names_a_model(name)

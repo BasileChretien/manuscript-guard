@@ -11162,9 +11162,8 @@ Open, recorded as each change landed:
     e-mail address with the name in it; and a chair of artificial intelligence. Written in
     full with its capitals, or with initials and their points, "C. Small", it passes. Pinned
     by `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
-  - A model the list does not name passes, as it did before: "Fable 5.2" and "Kimi K2" on
-    their own, "the model", and "review-bot", since "bot" joined by a hyphen is part of a
-    name. Pinned by
+  - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
+    "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by
     `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.
 
 - **A suggested edit is placed only where it can be written exactly.** `review

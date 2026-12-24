@@ -1341,6 +1341,23 @@ def test_take_copies_a_commit_that_holds_no_design_file(project: Path, earlier: 
         _take(project)
 
 
+def test_take_copies_a_project_kept_in_a_folder_of_a_larger_repository(
+    project: Path, earlier: Path
+) -> None:
+    """`git ls-tree <commit>:./results`, asked in a folder of the repository, lists nothing:
+    such a project, a revision named, was said to have no results (review of #1263)."""
+    larger = earlier.parent / "larger"
+    larger.mkdir()
+    shutil.move(earlier, larger / "earlier")
+    _git(larger, "init", "-q")
+    _git(larger, "add", "-A")
+    _git(larger, "commit", "-qm", "as submitted")
+    _git(larger, "tag", "v1")
+    _declare(project, _entry(project="../larger/earlier", revision="v1"))
+    files = yaml.safe_load(_take(project).read_text(encoding="utf-8"))["files"]
+    assert "design/plan.md" in files and "results/01_disproportionality.json" in files
+
+
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(
     project: Path, earlier: Path
 ) -> None:

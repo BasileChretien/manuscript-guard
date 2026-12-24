@@ -41,6 +41,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.review import file_digests
 from manuscript_guard.roundtrip import _INLINE_HTML
+from manuscript_guard.said import Said, say
 
 GATE = "G13"
 REVISION_DIR = "revision"
@@ -53,6 +54,8 @@ PRINTED_COPY = "printed.md"
 MARKER = re.compile(r"\[AUTHOR:[^\]\n]*\]")
 #: The text `respond --open` puts in a new round for the reviewer's words.
 TEMPLATE_COMMENT = "Quote the reviewer here, in their words."
+#: What a response may claim it changed beside the text and the results, as a finding names it.
+_ARTEFACTS = {"figure": say("figure"), "analysis": say("analysis")}
 
 
 def rounds(project: Project) -> list[tuple[int, Path]]:
@@ -112,6 +115,16 @@ def check_revision(project: Project, *, submission: bool = False) -> Report:
     )
 
 
+def _point(number: int, reviewer: str, point: dict) -> Said:
+    """The point a finding is about, as each of them names it."""
+    return say(
+        "round {round}, {reviewer} point {point}",
+        round=number,
+        reviewer=reviewer,
+        point=point["id"],
+    )
+
+
 def _check_point(
     report: Report,
     project: Project,
@@ -124,7 +137,7 @@ def _check_point(
     paragraphs: dict,
     seen: dict,
 ) -> tuple[Report, bool]:
-    where = f"round {number}, {reviewer} point {point['id']}"
+    where = _point(number, reviewer, point)
     response = str(point.get("response", "")).strip()
     rebutted = str(point.get("rebutted", "")).strip()
     changed = point.get("changed") or []
@@ -136,7 +149,7 @@ def _check_point(
                     gate=GATE,
                     code="point-unanswered",
                     severity=severity,
-                    message=f"{where} has no response",
+                    message=say("{point} has no response", point=where),
                     context=str(point["comment"])[:140],
                     hint="every point gets an answer; a reasoned disagreement is one, and "
                     "belongs in `rebutted`",
@@ -152,7 +165,9 @@ def _check_point(
                     gate=GATE,
                     code="response-claims-nothing",
                     severity=severity,
-                    message=f"{where} answers without naming a change or a reason for none",
+                    message=say(
+                        "{point} answers without naming a change or a reason for none", point=where
+                    ),
                     context=response[:140],
                     hint="list what changed in `changed`, or say in `rebutted` why nothing "
                     "did; a response that does neither cannot be checked against the paper",
@@ -173,9 +188,13 @@ def _check_point(
                 gate=GATE,
                 code="anchor-unrecorded",
                 severity=severity,
-                message=f"{where}: the paragraph this point was attached to ({anchor}) is not "
-                f"among the paragraphs the round recorded as submitted, so whether it changed "
-                f"cannot be checked",
+                message=say(
+                    "{point}: the paragraph this point was attached to ({paragraph}) is not among "
+                    "the paragraphs the round recorded as submitted, so whether it changed cannot "
+                    "be checked",
+                    point=where,
+                    paragraph=anchor,
+                ),
                 context=response[:140],
                 hint="read that paragraph against the reviewer's comment yourself. Then delete "
                 "`where` from the point: the claimed change is checked against the whole file",
@@ -189,7 +208,7 @@ def _check_point(
                 gate=GATE,
                 code="claimed-change-missed-the-point",
                 severity=severity,
-                message=f"{where}: {anchored}",
+                message=say("{point}: {why}", point=where, why=anchored),
                 context=response[:140],
                 hint="the reviewer commented on a particular paragraph. Revising elsewhere "
                 "in the same file may well be the right answer - say so in `rebutted` "
@@ -211,7 +230,7 @@ def _check_point(
                 gate=GATE,
                 code="claimed-change-did-not-happen",
                 severity=severity,
-                message=f"{where}: {problem}",
+                message=say("{point}: {why}", point=where, why=problem),
                 context=response[:140],
                 hint="the response tells a journal this changed. Make the change, or say in "
                 "`rebutted` that it was not made and why",
@@ -222,7 +241,7 @@ def _check_point(
 
 def _anchor_unchanged(
     project: Project, point: dict, paragraphs: dict, changed: list, seen: dict
-) -> str | None:
+) -> Said | None:
     """Whether the paragraph the reviewer actually commented on is still as it was.
 
     A response claiming a manuscript revision is satisfied by *any* difference in the file,
@@ -247,9 +266,10 @@ def _anchor_unchanged(
     if "passages" not in seen:
         seen["passages"] = _passages(project)
     if paragraphs[where] in seen["passages"]:
-        return (
-            f"the paragraph this point was attached to ({where}) is unchanged, though the "
-            f"response says the manuscript was revised"
+        return say(
+            "the paragraph this point was attached to ({paragraph}) is unchanged, though the "
+            "response says the manuscript was revised",
+            paragraph=where,
         )
     return None
 
@@ -449,20 +469,29 @@ def _quoted(
     # A quote may hold a binding, as the sentence it quotes does: it is read filled in.
     quote = as_quoted(substitute(str(entry.get("quote", "")), seen["displays"]))
     now = seen["rendered"]
-    problem = None
+    code = None
     if not quoted_in(quote, as_quoted(now)):
-        problem = ("quoted-text-absent", "the manuscript does not now read it")
+        code = "quoted-text-absent"
+        message = say(
+            "{point}: the response says the text now reads this, and the manuscript does not now "
+            "read it",
+            point=where,
+        )
     elif entry.get("section") and not _in_section(now, quote, str(entry["section"])):
-        problem = ("quoted-text-elsewhere", f"it is not in the {entry['section']}")
-    if problem is not None:
-        code, said = problem
+        code = "quoted-text-elsewhere"
+        message = say(
+            "{point}: the response says the text now reads this, and it is not in the {section}",
+            point=where,
+            section=entry["section"],
+        )
+    if code is not None:
         return (
             report.with_findings(
                 Finding(
                     gate=GATE,
                     code=code,
                     severity=severity,
-                    message=f"{where}: the response says the text now reads this, and {said}",
+                    message=message,
                     context=quote[:140],
                     hint="quote the sentence as the paper now prints it, or make the change",
                 )
@@ -477,8 +506,12 @@ def _quoted(
                     gate=GATE,
                     code="quoted-text-unchecked",
                     severity=INFO,
-                    message=f"{where}: whether the quoted text is new cannot be told: round "
-                    f"{number} was opened without a copy of the manuscript as submitted",
+                    message=say(
+                        "{point}: whether the quoted text is new cannot be told: round {round} "
+                        "was opened without a copy of the manuscript as submitted",
+                        point=where,
+                        round=number,
+                    ),
                     context=quote[:140],
                     hint="a round opened with this version of `respond --open` keeps one",
                 )
@@ -492,8 +525,11 @@ def _quoted(
                     gate=GATE,
                     code="quoted-text-not-new",
                     severity=severity,
-                    message=f"{where}: the response offers this as a change, and the "
-                    f"manuscript the journal received already read it",
+                    message=say(
+                        "{point}: the response offers this as a change, and the manuscript the "
+                        "journal received already read it",
+                        point=where,
+                    ),
                     context=quote[:140],
                     hint="make the change, or say in `rebutted` that the text already said "
                     "this, and where",
@@ -527,7 +563,7 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
     """What the authors wrote in this point, read as text that goes to the journal."""
     from manuscript_guard.gates.writing import load_rules
 
-    where = f"round {number}, {reviewer} point {point['id']}"
+    where = _point(number, reviewer, point)
     report = Report()
     if str(point.get("comment", "")).strip() == TEMPLATE_COMMENT:
         report = report.with_findings(
@@ -535,7 +571,10 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
                 gate=GATE,
                 code="response-placeholder",
                 severity=severity,
-                message=f"{where} still holds the template's text where the reviewer's words go",
+                message=say(
+                    "{point} still holds the template's text where the reviewer's words go",
+                    point=where,
+                ),
                 path=path,
                 hint="quote the reviewer, in their words",
             )
@@ -551,7 +590,7 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
     ]
     for field, text in written:
         found: list[tuple[str, str, str]] = [
-            ("response-placeholder", m.group(0), "a place the author still has to write")
+            ("response-placeholder", m.group(0), say("a place the author still has to write"))
             for m in MARKER.finditer(text)
         ]
         for rule in rules.artefacts:
@@ -567,9 +606,9 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
         found += [
             ("response-leak", m.group(0), why)
             for pattern, why in (
-                (_TOOL_NAME, "the name of the tool that checked it"),
-                (_gate_code(), "a gate of the tool that checked it"),
-                (_SOURCE_PLACE, "a place in the source files, which the journal never sees"),
+                (_TOOL_NAME, say("the name of the tool that checked it")),
+                (_gate_code(), say("a gate of the tool that checked it")),
+                (_SOURCE_PLACE, say("a place in the source files, which the journal never sees")),
             )
             for m in pattern.finditer(text)
         ]
@@ -579,7 +618,13 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
                     gate=GATE,
                     code=code,
                     severity=severity,
-                    message=f"{where}, `{field}`: {shown[:60]!r} - {why}",
+                    message=say(
+                        "{point}, `{field}`: {text} - {why}",
+                        point=where,
+                        field=field,
+                        text=repr(shown[:60]),
+                        why=why,
+                    ),
                     path=path,
                     context=text[:140],
                     hint="the letter goes to the journal as written; take it out or "
@@ -589,13 +634,13 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
     return report
 
 
-def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -> str | None:
+def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -> Said | None:
     """Why this claimed change cannot be confirmed, or None if it can."""
     kind, name = entry["kind"], entry["name"]
 
     if kind == "manuscript":
         if name not in current:
-            return f"the response names {name}, which is not a manuscript file"
+            return say("the response names {file}, which is not a manuscript file", file=name)
         if not submitted:
             return None  # nothing to compare against; the round was opened without a baseline
         if name not in submitted:
@@ -603,13 +648,17 @@ def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -
             # equal to a digest, so falling through read as "verified" - a claimed revision
             # of any file the baseline happened not to list passed unconditionally, which is
             # the one thing this function exists to refuse.
-            return (
-                f"the response says {name} was revised, and the round's baseline does not "
-                f"record what it looked like when it was submitted, so nothing can confirm it"
+            return say(
+                "the response says {file} was revised, and the round's baseline does not record "
+                "what it looked like when it was submitted, so nothing can confirm it",
+                file=name,
             )
         if submitted[name] == current[name]:
-            return f"the response says {name} was revised, and it is byte-identical to what "\
-                   f"was submitted"
+            return say(
+                "the response says {file} was revised, and it is byte-identical to what was "
+                "submitted",
+                file=name,
+            )
         return None
 
     if kind == "results":
@@ -617,20 +666,28 @@ def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -
 
         results, _report = load_results(project.path("results"))
         if name not in results.values and name not in results.tables:
-            return f"the response names results key {name}, which nothing emits"
+            return say("the response names results key {key}, which nothing emits", key=name)
         return None
 
     # Contained, not merely joined. `Path / "C:/Windows/win.ini"` discards the left side
     # entirely, and `../paper.yaml` walks out of the directory - so "does this artefact
     # exist" was satisfiable by naming any file on the machine.
+    named = _ARTEFACTS[kind]
     root = project.path("figures" if kind == "figure" else "analysis").resolve()
     try:
         path = (root / name).resolve()
         inside = path.is_relative_to(root)
     except (OSError, ValueError):
-        return f"the response names {kind} {name}, which is not a usable path"
+        return say(
+            "the response names {kind} {file}, which is not a usable path", kind=named, file=name
+        )
     if not inside:
-        return f"the response names {kind} {name}, which is outside {root.name}/"
+        return say(
+            "the response names {kind} {file}, which is outside {folder}/",
+            kind=named,
+            file=name,
+            folder=root.name,
+        )
     if not path.exists():
-        return f"the response names {kind} {name}, which does not exist"
+        return say("the response names {kind} {file}, which does not exist", kind=named, file=name)
     return None

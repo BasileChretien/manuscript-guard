@@ -38,6 +38,7 @@ from manuscript_guard.literature.sources import (
     words_beside,
 )
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.stats.granularity import (
     as_mean,
     as_spread,
@@ -63,26 +64,6 @@ from manuscript_guard.stats.intervals import (
 from manuscript_guard.stats.reported import described, judge, reported_tests
 
 GATE = "G7"
-
-# A model may draft an attestation for a person to sign; it may not be the signatory.
-#
-# `ai\b` used to be on this list, and it refuses `attested_by: "Ai Tanaka"` — a common
-# Japanese given name, and this toolkit is written at a Japanese university. Refusing a real
-# co-author's signature is a worse failure than the one the entry was guarding against: the
-# names it would have caught ("AI", "AI assistant") are covered by the standalone forms
-# below, and anyone setting out to sign as a model can write any name at all. The
-# list is a guard against the careless case, not the determined one, and it should not
-# insult people to do that job.
-_MODEL_NAME = re.compile(
-    # The agent tools the plugin runs in, and the models they run (round 1 of #374).
-    r"\b(claude|gpt|chatgpt|o[1-4]\b|gemini|llama|mistral|copilot|codex|sonnet|opus|haiku|"
-    r"anthropic|openai|deepseek|qwen|grok|llm)\b"
-    # Standalone words only: "an AI", "a bot", "assistant". Never as part of a name.
-    r"|(?<![\w-])(?:bot|assistant|artificial\s+intelligence)(?![\w-])"
-    # The acronym is case-sensitive, which is the whole point: AI is a machine, Ai is a name.
-    r"|(?-i:(?<![\w-])A\.?I\.?(?![\w.-]))",
-    re.IGNORECASE,
-)
 
 
 def check_literature_chain(project: Project, literature: Literature) -> Report:
@@ -443,10 +424,11 @@ def _whole_number_sd(key: str, value, detail: dict) -> Report:
         return Report()
     if verdict is False:
         return _quote_finding(key, value, quote, "quote-sd-not-possible",
-                              f"in the source, {sd_described(mean, sd, n, items)}")  # fmt: skip
-    return _quote_note(key, value, "quote-sd-not-assessable", "whether its SD can go with it "
-                       "for whole numbers is not assessable: "
-                       f"{why or sd_unassessed(mean, n, items)}")  # fmt: skip
+                              say("in the source, {said}",
+                                  said=sd_described(mean, sd, n, items)))  # fmt: skip
+    return _quote_note(key, value, "quote-sd-not-assessable",
+                       say("whether its SD can go with it for whole numbers is not assessable: "
+                           "{why}", why=why or sd_unassessed(mean, n, items)))  # fmt: skip
 
 
 def _binary_mean(key: str, value, detail: dict) -> Report:
@@ -460,20 +442,23 @@ def _binary_mean(key: str, value, detail: dict) -> Report:
     n = int(declared["n"])
     mean, sd = as_mean(value.display), as_spread(str(declared.get("sd", "")))
     quote = str(detail.get("quote", ""))
-    why = (f"{value.display!r} is not printed as a decimal number" if mean is None
+    why = (say("{display} is not printed as a decimal number", display=repr(value.display))
+           if mean is None
            else _spread_unread(sd, quote, "mean_of_binary_data"))  # fmt: skip
     verdict = None if why else binary_possible(mean, sd, n)
     if verdict is True:
         return Report()
     if verdict is False:
         return _quote_finding(key, value, quote, "quote-binary-not-possible",
-                              f"in the source, {binary_described(mean, sd, n)}")  # fmt: skip
-    return _quote_note(key, value, "quote-binary-not-assessable", "whether it and its SD can "
-                       f"be those of numbers each 0 or 1 is not assessable: {why or _MANY_ONES}")
+                              say("in the source, {said}",
+                                  said=binary_described(mean, sd, n)))  # fmt: skip
+    return _quote_note(key, value, "quote-binary-not-assessable",
+                       say("whether it and its SD can be those of numbers each 0 or 1 is not "
+                           "assessable: {why}", why=why or _MANY_ONES))  # fmt: skip
 
 
 #: Why DEBIT says nothing where it would try more than 100,000 counts of ones.
-_MANY_ONES = "more than 100,000 counts of ones would be tried"
+_MANY_ONES = say("more than 100,000 counts of ones would be tried")
 
 
 def _spread_unread(sd: str | None, quote: str, detail: str) -> str | None:
@@ -535,7 +520,7 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
                 "but may not sign it",
             )
         )
-    elif _MODEL_NAME.search(attester):
+    elif names_a_model(attester):
         report = report.with_findings(
             Finding(
                 gate=GATE,

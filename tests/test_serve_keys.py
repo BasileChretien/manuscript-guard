@@ -461,6 +461,7 @@ def served() -> Iterator[Serve]:
     server.end()
 
 
+@pytest.mark.parametrize("request_named", ["run", "line"])
 @pytest.mark.parametrize(
     ("values", "keys", "said"),
     [
@@ -483,11 +484,17 @@ def served() -> Iterator[Serve]:
     ],
 )
 def test_keys_that_cannot_be_used_are_refused_by_the_variable_s_name(
-    served: Serve, values: dict, keys: Any, said: str
+    served: Serve, values: dict, keys: Any, said: str, request_named: str
 ) -> None:
-    error = served.ask("run", command="review", values=values, keys=keys)["error"]
+    error = served.ask(request_named, command="review", values=values, keys=keys)["error"]
     assert error["code"] == -32602 and said in error["message"]
     assert "sk-01234" not in json.dumps(error)
+
+
+def test_the_line_of_a_run_that_is_given_a_key_does_not_have_it(served: Serve) -> None:
+    answer = served.ask("line", command="review", values={"run": True}, keys=_given(key=SHORT))
+    assert answer["result"] == {"line": ["review", "--run"]}
+    assert "sk-01234" not in b"".join(served.frames + served.said).decode("utf-8")
 
 
 def test_an_older_python_gives_a_job_no_key(monkeypatch: pytest.MonkeyPatch) -> None:

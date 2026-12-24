@@ -564,7 +564,8 @@ def read_hidden(path: Path) -> Reading:
 
 
 def _size(count: int) -> str:
-    return f"{count // 1024 // 1024} MB" if count >= 1024 * 1024 else f"{count} bytes"
+    return (say("{count} MB", count=count // 1024 // 1024) if count >= 1024 * 1024
+            else say("{count} bytes", count=count))  # fmt: skip
 
 
 def _read_parts(path: Path, archive, look: _Look, package: Package) -> Reading:

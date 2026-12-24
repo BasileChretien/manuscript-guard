@@ -95,8 +95,7 @@ def table() -> dict[str, Question]:
     """The questions, by id, in the order they are asked."""
     source = resources.files("manuscript_guard").joinpath("data", "author_questions.yaml")
     held = shipped_yaml(source)["questions"]
-    return {one["id"]: Question(**{key: " ".join(str(value).split())
-                                   for key, value in one.items()}) for one in held}  # fmt: skip
+    return {one["id"]: Question(**one) for one in held}
 
 
 def only_a_mark(text: str) -> bool:

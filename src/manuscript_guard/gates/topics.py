@@ -11,7 +11,10 @@ covered well:
 - `topic-not-where-said`: a topic said to be covered in a section the paper does not have, in
   one that never names it, or only where a paper announces what it will say: the Introduction,
   the Abstract, the highlights, the keywords.
-- `topic-not-searched`: nothing found, and none of the queries given names the topic.
+- `topic-not-searched`: nothing found, and none of the queries given names the topic, or the
+  search it names was never run; and, where the paper keeps its searches
+  (`literature/searches.yaml`), a topic that none of them names and that names none, which stops
+  a review and no other paper.
 - `topic-decision-not-human`: left out, by a model.
 - `topic-unlisted`: a reviewer's finding names a subject the paper leaves out (`missing`), and
   no topic says it came from that finding.
@@ -38,6 +41,7 @@ from manuscript_guard.literature import topics as listed
 from manuscript_guard.literature.topics import COVERED, LEFT_OUT, NOTHING_FOUND, Kept, Topic
 from manuscript_guard.policy import DRAFTING, SUBMISSION, stage_index
 from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.text.announcing import (
     announces,
     announces_anywhere,
@@ -86,6 +90,21 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Asked:
+    """The searches the paper keeps: the strategy of each as the list has it, and those each was
+    run with, where a run is on file."""
+
+    listed: dict[str, str]
+    ran: dict[str, tuple[str, ...]]
+
+    @property
+    def strategies(self) -> list[str]:
+        """What each search asked, as it was run. A strategy edited since has found nothing by its
+        new words; one not run yet is taken as the list has it."""
+        return [said for one, now in self.listed.items() for said in self.ran.get(one, (now,))]
+
+
+@dataclass(frozen=True)
 class Missing:
     """A reviewer's finding that the paper leaves a subject out: the reading, by its file under
     `review/` without its suffix, the finding's id there, and what is left out."""
@@ -100,12 +119,15 @@ def check_topics(project: Project, namespace: Mapping[str, object], results, sta
     """The list held to the paper, and the reviewers' findings held to the list."""
     kept, report = listed.read_topics(project)
     path = listed.topics_path(project)
-    if not report.ok:
+    if kept is None and not report.ok:
         return report  # out of shape: which topics it holds cannot be told
     if kept is None:
         return _not_kept(project, stage, path).merge(_unlisted(project, None, stage, path))
     places = read_places(project, namespace, results) if _any(kept, COVERED) else []
-    found = [*_languages(kept, path), *_endings(kept, places, stage, path)]
+    asked = _asked(project)
+    found = [*_languages(kept, path), *_endings(kept, places, stage, path, asked),
+             *(_unnamed(kept, asked, _severity(stage, stops=is_review(project)), path)
+               if asked else ())]  # fmt: skip
     return report.with_findings(*found).merge(_unlisted(project, kept, stage, path)).with_counts(
         topics=len(kept.topics),
         topics_covered=sum(topic.ending == COVERED for topic in kept.topics),
@@ -113,14 +135,30 @@ def check_topics(project: Project, namespace: Mapping[str, object], results, sta
     )
 
 
+def _asked(project: Project) -> Asked | None:
+    """The paper's searches, or None where it keeps none or the list cannot be read, which
+    `gates/searches.py` says."""
+    from manuscript_guard.literature.searches import read_runs, read_searches
+
+    searches, _report = read_searches(project)
+    if searches is None:
+        return None
+    ran: dict[str, tuple[str, ...]] = {}
+    for run in read_runs(project):
+        # One changed since it was filed did run, and `search-record-edited` says the rest.
+        if run.record is not None:
+            ran[run.search] = (*ran.get(run.search, ()), run.record["strategy"])
+    return Asked({one.id: one.strategy for one in searches}, ran)
+
+
 def _any(kept: Kept, ending: str) -> bool:
     return any(topic.ending == ending for topic in kept.topics)
 
 
-def _severity(stage: str) -> str:
+def _severity(stage: str, *, stops: bool = True) -> str:
     """A topic that has not ended: a note while the paper is not being written, a warning while
-    it is, a failure where it is sent."""
-    if stage == SUBMISSION:
+    it is, a failure where it is sent, unless it is a finding that `stops` no paper."""
+    if stage == SUBMISSION and stops:
         return FAIL
     return WARN if stage_index(stage) >= stage_index(DRAFTING) else INFO
 
@@ -373,7 +411,8 @@ def _table(table) -> str:
 # ------------------------------------------------------------------ how each topic ended
 
 
-def _endings(kept: Kept, where: list[Place], stage: str, path: Path) -> Iterator[Finding]:
+def _endings(kept: Kept, where: list[Place], stage: str, path: Path,
+             asked: Asked | None) -> Iterator[Finding]:  # fmt: skip
     """What is wrong with how the topics ended, in the list's order. Before drafting, the topics
     with no ending are one note: none can have one yet."""
     severity = _severity(stage)
@@ -387,7 +426,7 @@ def _endings(kept: Kept, where: list[Place], stage: str, path: Path) -> Iterator
         elif topic.ending == COVERED:
             yield from _covered(topic, where, severity, path, lines)
         elif topic.ending == NOTHING_FOUND:
-            yield from _searched(topic, severity, path, lines)
+            yield from _searched(topic, severity, path, lines, asked)
         else:
             yield from _left_out(topic, severity, path, lines)
     if still_open and severity == INFO:
@@ -477,11 +516,32 @@ def _matched(named: str, where: list[Place]) -> list[Place]:
                      if not place.unheaded and holds(named, plain(place.title))]  # fmt: skip
 
 
-def _searched(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
-              ) -> Iterator[Finding]:  # fmt: skip
-    """A topic nothing was found on: by a query that names it."""
-    queries = [str(one["query"]) for one in topic.said["searches"]]
-    if any(listed.query_names(query, topic.words) for query in queries):
+def _searched(topic: Topic, severity: str, path: Path, lines: Mapping[str, int],
+              asked: Asked | None) -> Iterator[Finding]:  # fmt: skip
+    """A topic nothing was found on: by a query that names it, written out or as a search ran,
+    or by a search meant to find it without naming it."""
+    given = topic.said["searches"]
+    ids = [one for one in given if isinstance(one, str)]
+    if not set(ids) <= set(asked.listed if asked else ()):
+        return  # an id the paper does not list, or a list that cannot be read: said of those
+    ran = asked.ran if asked else {}
+    queries = [str(one["query"]) for one in given if isinstance(one, dict)]
+    queries += [said for one in ids for said in ran.get(one, ())]
+    if any(listed.query_names(query, topic.words) for query in queries) or \
+            any(one in topic.searches and one in ran for one in ids):  # fmt: skip
+        return
+    unrun = [one for one in ids if one not in ran]
+    if unrun:
+        yield Finding(
+            gate=GATE, code="topic-not-searched", severity=severity, path=path,
+            line=lines.get(topic.id), subject=topic.id,
+            message=say(
+                "nothing was found on the topic {name}, and the search it names, {searches}, has "
+                "no run on file" if len(unrun) == 1 else
+                "nothing was found on the topic {name}, and the searches it names, {searches}, "
+                "have no run on file", name=repr(topic.name), searches=unrun),
+            hint="run the search and file it with `manuscript-guard record search`",
+        )  # fmt: skip
         return
     yield Finding(
         gate=GATE, code="topic-not-searched", severity=severity, path=path,
@@ -496,11 +556,50 @@ def _searched(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
     )  # fmt: skip
 
 
+def _unnamed(kept: Kept, asked: Asked, severity: str, path: Path) -> Iterator[Finding]:
+    """The topics no search of the paper's names, and that name none. One left out needs no
+    search, and one nothing was found on is held to its own (`_searched`), in any paper. Before
+    drafting they are one note, as the open topics are. In a paper that is no review it is never
+    a failure: such a paper may cover a topic from what its authors know."""
+    strategies = asked.strategies
+    unnamed = [topic for topic in kept.topics
+               if topic.ending not in (LEFT_OUT, NOTHING_FOUND) and not topic.searches
+               and not any(listed.query_names(one, topic.words) for one in strategies)]
+    if severity == INFO and unnamed:
+        yield Finding(
+            gate=GATE, code="topic-not-searched", severity=INFO, path=path,
+            message=say(
+                "{count} of the {total} topics the paper means to cover is named by no search of "
+                "literature/searches.yaml: {names}" if len(unnamed) == 1 else
+                "{count} of the {total} topics the paper means to cover are named by no search of "
+                "literature/searches.yaml: {names}",
+                count=len(unnamed), total=len(kept.topics), names=_names(unnamed)),
+            hint=_TO_SEARCH,
+        )  # fmt: skip
+        return
+    lines = _lines(path)
+    for topic in unnamed:
+        since = [one for one, said in asked.listed.items()
+                 if one in asked.ran and listed.query_names(said, topic.words)]  # fmt: skip
+        yield Finding(
+            gate=GATE, code="topic-not-searched", severity=severity, path=path,
+            line=lines.get(topic.id), subject=topic.id,
+            message=say("no search of literature/searches.yaml names the topic {name}",
+                        name=repr(topic.name)),
+            hint=say("{searches} names it now and did not when it was run: run it again and file "
+                     "the run with `manuscript-guard record search`", searches=since)
+            if since else _TO_SEARCH,
+        )  # fmt: skip
+
+
+#: What to do for a topic no search names.
+_TO_SEARCH = ("add its words to a search and run it, or give the topic `searches` with the id of "
+              "one meant to find it without naming it")  # fmt: skip
+
+
 def _left_out(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
               ) -> Iterator[Finding]:  # fmt: skip
     """A topic left out: for a reason, and by a person."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if listed.says_nothing(topic.said["why"], listed.NO_REASON):
         yield Finding(
             gate=GATE, code="topic-open", severity=severity, path=path,
@@ -509,7 +608,7 @@ def _left_out(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
                         name=repr(topic.name), why=repr(topic.said["why"])),
             hint="say why a reader would not miss it, or take it up again",
         )  # fmt: skip
-    if _MODEL_NAME.search(topic.said["by"]):
+    if names_a_model(topic.said["by"]):
         yield Finding(
             gate=GATE, code="topic-decision-not-human", severity=severity, path=path,
             line=lines.get(topic.id), subject=topic.id,

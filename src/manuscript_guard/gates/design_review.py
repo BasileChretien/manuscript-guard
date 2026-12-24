@@ -45,7 +45,7 @@ from manuscript_guard.gates.review import (
     reading_word,
     review_root,
 )
-from manuscript_guard.said import anded, say
+from manuscript_guard.said import anded, ours, say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 GATE = "G12"
@@ -226,7 +226,7 @@ def _superseded(readings: list[tuple[int, _Read]]) -> Report:
                 replace(f, code="design-review-superseded", severity=INFO,
                         message=say(
                             "{message} [superseded by design round {later}]",
-                            message=f.message,
+                            message=ours(f.message),
                             later=later,
                         ),
                         hint=say(
@@ -573,7 +573,7 @@ def _reading(
     )  # fmt: skip
     report = report.with_findings(*(
         replace(f, gate=GATE, code=f"design-{f.code}",
-                message=say("design {message}", message=f.message))
+                message=say("design {message}", message=ours(f.message)))
         for f in sealed.findings
     ))  # fmt: skip
     # An override is signed by its finding's id, so two findings of one id share one

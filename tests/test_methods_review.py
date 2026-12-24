@@ -325,13 +325,14 @@ def test_a_decision_a_model_signed_fails_from_analysis(
     assert at_stage(project, "analysis", capsys)["similar-decision-not-human"] == FAIL
 
 
-def test_a_person_whose_name_is_a_model_s_is_refused(project: Path) -> None:
-    """A known gap, pinned (round 1 of #386): the deny-list G7 reads `attested_by` and
-    `judged_by` with knows "Claude" as a model, and Claude is a given name too. The only fix
-    is a guess at which Claude is meant, so it stands, and DESIGN.md says so."""
+def test_a_person_whose_name_is_a_model_s_decides(project: Path) -> None:
+    """Claude is a given name too. The words beside it say which Claude is meant (Basile,
+    2026-12-24), where round 1 of #386 had pinned the refusal."""
     add_to_plan(project, f"The case definition follows [@{COHORT}].")
     with_method(project, decision=dict(DECIDED, decided_by="Claude Martin"))
-    assert ("similar-decision-not-human", FAIL) in said(project)
+    assert "similar-decision-not-human" not in {code for code, _severity in said(project)}
+    counts = check_methods_review(load_project(project)[0]).counts
+    assert counts["similar_methods_decided"] == 1
 
 
 def test_a_person_s_decision_is_counted(project: Path) -> None:

@@ -32,7 +32,7 @@ from manuscript_guard.approvals import NoSuchAuthor, find_author, name_of
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 
 DIRECTORY = f"{APPROVALS}/sign-offs"
 SCHEMA = "manuscript-guard/sign-off/1"
@@ -314,7 +314,7 @@ def _standing(signable: Signable, record: dict, person: Holder,
             finding,
             severity=INFO,
             message=say("{finding}; signed off by {person}, {role}, on {date}",
-                        finding=finding.message, person=person.name, role=role,
+                        finding=ours(finding.message), person=person.name, role=role,
                         date=str(record["signed_on"])),
             hint=say("they said: {note}", note=str(note)) if note else None,
         )
@@ -324,7 +324,7 @@ def _standing(signable: Signable, record: dict, person: Holder,
 
 def _waiting(signable: Signable, why: str) -> tuple[Finding, ...]:
     return tuple(
-        replace(finding, hint=say("{hint}; or {why}", hint=finding.hint, why=why)
+        replace(finding, hint=say("{hint}; or {why}", hint=ours(finding.hint), why=why)
                 if finding.hint else why)  # fmt: skip
         for finding in signable.findings
     )

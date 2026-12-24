@@ -134,7 +134,7 @@ def _dimensions(path: Path, rules: dict) -> list[Finding]:
     width, height = size
     hint = "draw it again at the journal's size (`communicate graphical-abstract`)"
     found = []
-    wide, high = say("wide"), say("high")
+    wide, high = say("wide"), say("high", "a picture's height")
     for key, value, what in (("width_px", width, wide), ("height_px", height, high)):
         wanted = rules.get(key)
         if isinstance(wanted, int) and round(value) != wanted:
@@ -263,7 +263,8 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
     # negation left off a line, or a hedge, draws a claim the paper does not make.
     for name in dict.fromkeys(one.statement for one in drawn if one.statement in statements):
         said = " ".join(one.text for one in drawn if one.statement == name)
-        found += _claimed(said, statements[name].quote, f"the brief's {name}", path, None,
+        found += _claimed(said, statements[name].quote,
+                          say("the brief's {ids}", ids=name), path, None,
                           None)  # fmt: skip
     found += _drawn_numbers(context, path, "\n".join(one.text for one in drawn))
     found += _drawn_story(context, path, drawn)

@@ -154,4 +154,4 @@ def test_a_design_s_own_section_says_what_it_asks_apart_from_its_source() -> Non
     for says in own:
         made = told(says)
         assert made["pattern"] == "{says} ({source})" and says.endswith(
-            f" ({made['values']['source']})")  # fmt: skip
+            f" ({again(made['values']['source'])})")  # fmt: skip

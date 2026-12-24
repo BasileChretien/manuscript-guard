@@ -27,9 +27,9 @@ from manuscript_guard.auditing.report import Item, about, placed
 from manuscript_guard.comparing import differences, letters
 from manuscript_guard.comparing.differences import GATE
 from manuscript_guard.comparing.versions import Version, read_version
-from manuscript_guard.findings import INFO, posix_path
+from manuscript_guard.findings import INFO, lines_withheld, posix_path
 from manuscript_guard.keys import NONE, keyed_json
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 from manuscript_guard.text.once import texts_once
 
 VERSIONS = "Versions"
@@ -83,6 +83,8 @@ def compare(old: Path, new: Path, letter: Path | None = None,
 
 
 def _read(old: Version, new: Version, letter: Path | None, comments: Path | None) -> list[Item]:
+    from manuscript_guard.auditing.pdf import described
+
     def said(version: Version) -> str:
         sections = sum(1 for h in version.sections if h.level)
         if version.pdf is not None:
@@ -99,7 +101,7 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
                         version.path), which, NONE) for version, which in named]  # fmt: skip
     found += [Item(VERSIONS, GATE, "version-not-numbered", note, INFO, False, version.path)
               for version in (old, new) for note in version.notes]  # fmt: skip
-    found += [about(Item(VERSIONS, GATE, "version-pdf", version.pdf.described(), INFO, False,
+    found += [about(Item(VERSIONS, GATE, "version-pdf", described(version.pdf), INFO, False,
                          version.path), which, NONE)
               for version, which in named if version.pdf is not None]  # fmt: skip
     found += [about(Item(VERSIONS, GATE, "file-read",
@@ -127,24 +129,36 @@ def _audit(version: Version) -> list[Item]:
     return items(report)
 
 
+def _said_of(item: Item) -> tuple[str | None, ...]:
+    """What a finding of both versions' audits says alike: its gate, code and message, and what
+    it withholds, since two findings on two keys read alike once each is withheld."""
+    return (item.gate, item.code, item.message, item.withheld_subject,
+            None if item.context else item.keyed_on)  # fmt: skip
+
+
 def audited(old: Version, new: Version,
             exact: list[tuple[Item, str]] | None = None) -> list[tuple[Item, str]]:  # fmt: skip
     """v2's audit, each finding with its mark: whether v1's audit gave the same finding.
     Each that `audit --strict` would count goes into `exact` as well."""
     step("before")
-    stood = Counter((item.gate, item.code, item.message) for item in _audit(old))
+    stood = Counter(map(_said_of, _audit(old)))
     found = []
     step("after")
     for item in _audit(new):
-        key = (item.gate, item.code, item.message)
+        key = _said_of(item)
         mark = STOOD_IN_V1 if stood[key] > 0 else NEW_IN_V2
         stood[key] -= 1 if stood[key] > 0 else 0
+        # A key from the message is made of what is said here, the section before it.
+        was = item.keyed_on
+        if was and not item.context:
+            was = f"{item.section}: {was}"
         # With what `--json` lists under a one-line note, its forms, names or entries.
         found.append((Item(AUDITED, item.gate, item.code,
-                           say("{section}: {finding}", section=item.section, finding=item.message),
+                           say("{section}: {finding}", section=item.section,
+                               finding=ours(item.message)),
                            item.severity, False, item.path, item.line, item.context, item.hint,
                            listed=item.listed, subject=item.subject, sentence=item.sentence,
-                           at=item.at),
+                           at=item.at, keyed_on=was, withheld_subject=item.withheld_subject),
                       mark))  # fmt: skip
         if item.counted and exact is not None:
             exact.append(found[-1])
@@ -204,7 +218,7 @@ def render(found: Comparison, root: Path | None = None) -> str:
             lines.append(f"  {where + ': ' if where else ''}{tag}{item.message}")
             if item.context:
                 lines.append(f"      {item.context}")
-    return "\n".join(lines)
+    return lines_withheld("\n".join(lines))
 
 
 def counts(found: Comparison) -> dict[str, int]:

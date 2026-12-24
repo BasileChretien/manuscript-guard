@@ -30,6 +30,8 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 
 FILE = "exceptions.yaml"
 SCHEMA = "manuscript-guard/exceptions/1"
@@ -78,10 +80,8 @@ class Excepted:
     def signed(self) -> bool:
         """Whether a person signs it: a name, and not a model's, nor a place held for one
         ("TBD", "<author>": round 1 of #1051)."""
-        from manuscript_guard.gates.literature import _MODEL_NAME
-
         name = (self.by or "").strip()
-        return bool(name) and not _MODEL_NAME.search(name) and not _PLACE_HELD.fullmatch(name)
+        return bool(name) and not names_a_model(name) and not _PLACE_HELD.fullmatch(name)
 
     def why(self) -> str:
         """The reason in words, then the author's note."""
@@ -131,7 +131,8 @@ def read_exceptions(project) -> Exceptions:
     # of #1051), and is refused as the schema refuses: no entry counts.
     no_day = tuple(Finding(
         gate="G0", code="schema-violation", path=path,
-        message=f"works/{index}/signed_on: {entry['signed_on']!r} is no day of the calendar",
+        message=say("works/{index}/signed_on: {day} is no day of the calendar", index=index,
+                    day=repr(entry["signed_on"])),
         hint="give the day the person signed, as YYYY-MM-DD",
     ) for index, entry in enumerate(document.get("works") or ())
         if not _a_day(str(entry["signed_on"])))  # fmt: skip
@@ -143,7 +144,7 @@ def read_exceptions(project) -> Exceptions:
         if key in works:
             report = report.with_findings(Finding(
                 gate="G0", code="duplicate-key", path=path,
-                message=f"@{key} has two entries in {FILE}",
+                message=say("@{key} has two entries in {file}", key=key, file=FILE),
                 hint="keep one entry for each work: the first is read, and the second is not",
             ))  # fmt: skip
             continue

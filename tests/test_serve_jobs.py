@@ -350,6 +350,9 @@ def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(
     assert again["error"]["code"] == jobs.BUSY
     running = {"id": first, "command": "verify", "folder": str(project.resolve())}
     assert again["error"]["data"] == running
+    # `line` starts nothing, so it answers all the same.
+    shown = served.ask("line", command="next", folder=str(project))
+    assert shown["result"]["line"][:1] == ["next"], shown
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     assert through_serve(served, "next", {}, elsewhere)[0]["exit"] == 0

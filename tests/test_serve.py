@@ -26,9 +26,11 @@ from jsonschema import Draft202012Validator
 
 pytest.importorskip("pygls")
 
+from pygls.exceptions import JsonRpcInvalidParams  # noqa: E402
+
 from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
 from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
-from manuscript_guard.serve import capabilities, parity  # noqa: E402
+from manuscript_guard.serve import capabilities, jobs, parity  # noqa: E402
 from manuscript_guard.serve.arguments import command_line  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -256,7 +258,13 @@ def test_the_command_line_written_back_parses_to_the_same_values(document: dict)
 
 def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) -> None:
     """In every option that takes several values: the line written has no option that was not
-    asked for. A number below zero is a value, and so is `-`."""
+    asked for. What the parser takes for a value is one, a row's label or a number below zero."""
+
+    def line(name: str, schema: dict, values: dict) -> list[str]:
+        written = command_line(name, schema, values)
+        jobs._read_as_asked(written, schema, values)
+        return written
+
     lists = [(command["name"], command["arguments"], dest)
              for command in document["commands"]
              for dest, prop in command["arguments"]["properties"].items()
@@ -264,12 +272,61 @@ def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) 
              and not prop["x-argv"].get("each")]  # fmt: skip
     assert ("audit", "against") in {(name, dest) for name, _, dest in lists}
     for name, schema, dest in lists:
-        with pytest.raises(ValueError, match="would be read as an option"):
-            command_line(name, schema, {dest: ["results", "--lookup"]})
-        assert command_line(name, schema, {dest: ["-0.5", "-"]})[-2:] == ["-0.5", "-"]
-    known = {"paper": ["a.md"], "known": ["-0.5"]}
+        needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else "a"
+                  for one in schema.get("required", ()) if one != dest}  # fmt: skip
+        for option in ("--help", "-h", "--json", "-12%"):
+            with pytest.raises(JsonRpcInvalidParams, match="would be read as an option"):
+                line(name, schema, {**needed, dest: ["results", option]})
     audit = next(schema for name, schema, _ in lists if name == "audit")
-    assert build_parser().parse_args(command_line("audit", audit, known)).known == ["-0.5"]
+    for value in ("- Female", "-0.5", "-", "-5"):
+        values = {"paper": ["a.md"], "binary": ["Sex", value]}
+        parsed = build_parser().parse_args(line("audit", audit, values))
+        assert parsed.binary == ["Sex", value]
+
+
+def test_what_an_option_given_bare_means_is_a_value_its_own_schema_takes(document: dict) -> None:
+    """The value the document gives for it is taken by `run`, and written as the option bare:
+    `checker --check` said `true`, and took text only."""
+    bare = [(command["name"], dest, prop) for command in document["commands"]
+            for dest, prop in command["arguments"]["properties"].items()
+            if "x-const" in prop]  # fmt: skip
+    assert ("checker", "check") in {(name, dest) for name, dest, _ in bare}
+    for name, dest, prop in bare:
+        errors = list(Draft202012Validator(prop).iter_errors(prop["x-const"]))
+        assert errors == [], (name, dest)
+        line = command_line(name, {"properties": {dest: prop}}, {dest: prop["x-const"]})
+        assert line == [name, prop["x-argv"]["option"]]
+
+
+def test_the_recap_checked_where_no_file_is_named_is_the_one_recap_writes(document: dict) -> None:
+    from manuscript_guard.checking.recap import RECAP
+
+    checker = next(one for one in document["commands"] if one["name"] == "checker")
+    assert checker["arguments"]["properties"]["check"]["x-const"] == RECAP
+
+
+# ------------------------------------------------------------- the line, with nothing run
+
+
+def test_a_command_s_line_is_given_with_nothing_run(served: Serve, tmp_path: Path) -> None:
+    values = {"title": "A study of -x", "path": "new paper"}
+    answer = served.ask("line", command="init", values=values, folder=str(tmp_path))
+    assert answer["result"] == {"line": ["init", "--title=A study of -x", "--", "new paper"]}
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_line_is_the_one_run_answers_with(served: Serve, tmp_path: Path) -> None:
+    asked = {"command": "stages", "values": {}, "folder": str(tmp_path)}
+    ran = served.ask("run", **asked)["result"]
+    assert served.ask("line", **asked)["result"] == {"line": ran["line"]}
+
+
+def test_a_line_that_could_not_be_run_is_refused_as_run_refuses_it(served: Serve) -> None:
+    for asked in ({"command": "nothing"}, {"command": "init", "values": {"loud": True}},
+                  {"command": "search", "values": {}}, {"command": "search"}):  # fmt: skip
+        refused, ran = served.ask("line", **asked)["error"], served.ask("run", **asked)["error"]
+        assert refused["code"] == ran["code"] == -32602
+        assert refused["message"] == ran["message"]
 
 
 # ---------------------------------------------------------------------------- parity

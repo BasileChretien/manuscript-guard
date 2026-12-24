@@ -652,6 +652,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
 - A claim of novelty is held to the record of a search, not to the literature (`novelty-*`).
 - An appraisal of a similar study's method is judgement, not a guarantee.
+- A signature is told from a model's by the words beside the name, not by who wrote it
 - A suggested edit is placed only where it can be written exactly.
 - What was decided in Word is read from the bookmark and the comment.
 - What round 1 of #367's review recorded and left.
@@ -936,3 +937,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
+- The searches a paper keeps are held to themselves, and not to the database

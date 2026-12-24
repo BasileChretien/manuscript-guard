@@ -17,6 +17,12 @@ number, there is a pattern for each, since a language may not make a plural with
 
     say("{count} row is empty" if count == 1 else "{count} rows are empty", count=count)
 
+A text given as a value is the author's or a file's, shown as it is and never looked up. So a
+word of ours that stands in one is a sentence too: `say("a table")`, or `ours(text)` for one
+that is not written where it is put in, a field of `data/*.yaml` (`shipped.FIELDS`) or another
+finding's message. Where one pattern is said in two senses, `say("high", "a picture's height")`
+says which.
+
 `tools/finding_patterns.py` lists every pattern of the package in `data/finding_patterns.json`,
 read from the source, so a pattern is written where `say` is called and never put together.
 """
@@ -33,28 +39,45 @@ PLACE = re.compile(r"\{\{|\}\}|\{([a-z_][a-z0-9_]*)\}")
 
 
 class Said(str):
-    """A sentence, with its `pattern` and its `values`: a string wherever one is used."""
+    """A sentence, with its `pattern` and its `values`: a string wherever one is used. `sense`
+    says which is meant of a pattern that has two, and is empty for any other."""
 
     pattern: str
     values: dict[str, Any]
+    sense: str
 
-    def __new__(cls, said: str, pattern: str, values: dict[str, Any]) -> Said:
+    def __new__(cls, said: str, pattern: str, values: dict[str, Any], sense: str = "") -> Said:
         made = super().__new__(cls, said)
         made.pattern = pattern
         made.values = values
+        made.sense = sense
         return made
 
-    def __getnewargs__(self) -> tuple[str, str, dict[str, Any]]:  # type: ignore[override]
+    def __getnewargs__(self) -> tuple[Any, ...]:  # type: ignore[override]
         # So that a copy, or a pickle, keeps what the sentence was made of.
-        return str(self), self.pattern, self.values
+        return str(self), self.pattern, self.values, self.sense
 
 
-def say(pattern: str, /, **values: Any) -> Said:
+def say(pattern: str, sense: str = "", /, **values: Any) -> Said:
     """The sentence `pattern` makes with `values`. A call that chooses between two patterns
-    gives the values of both, and the sentence keeps those its own pattern names."""
+    gives the values of both, and the sentence keeps those its own pattern names. `sense` is
+    given where the package says the pattern in two senses, and then by each call
+    (`tools/finding_patterns.py` holds them to it)."""
     named = {found[1] for found in PLACE.finditer(pattern)}
     own = {name: value for name, value in values.items() if name in named}
-    return Said(filled(pattern, own), pattern, own)
+    return Said(filled(pattern, own), pattern, own, sense)
+
+
+def doubled(text: str) -> str:
+    """A text with no value, as a pattern: its braces doubled."""
+    return text.replace("{", "{{").replace("}", "}}")
+
+
+def ours(text: str) -> Said:
+    """A text of ours as the sentence it is, for one read from the package's data or made
+    elsewhere: put in another as a plain text, it would be taken for the author's. One made by
+    `say` stays as it is."""
+    return text if isinstance(text, Said) else Said(text, doubled(text), {})
 
 
 def anded(parts: Sequence[str]) -> str:
@@ -102,14 +125,14 @@ def _shown(value: Any) -> str:
 
 def made_of(said: str | None) -> dict[str, Any] | None:
     """A sentence's pattern and values, for `--json`; None for a text with no values, which is
-    its own pattern."""
-    return _made(said) if isinstance(said, Said) and said.values else None
+    its own pattern, unless it has a sense to say."""
+    return _made(said) if isinstance(said, Said) and (said.values or said.sense) else None
 
 
 def with_said(out: dict[str, Any]) -> dict[str, Any]:
-    """A finding as `--json` gives it, with what its message and its hint were made of under
-    `said`, where either has values."""
-    made = {name: made_of(out[name]) for name in ("message", "hint")}
+    """A finding as `--json` gives it, or one a finding lists, with what its message and its
+    hint were made of under `said`, where either has values."""
+    made = {name: made_of(out.get(name)) for name in ("message", "hint")}
     if not any(made.values()):
         return out
     return {**out, "said": {name: what for name, what in made.items() if what}}
@@ -118,7 +141,7 @@ def with_said(out: dict[str, Any]) -> dict[str, Any]:
 def _made(said: Said) -> dict[str, Any]:
     """The same of a sentence inside another, where one with no values says it is a sentence to
     translate, and not a text to show as it is."""
-    return {"pattern": said.pattern,
+    return {"pattern": said.pattern, **({"sense": said.sense} if said.sense else {}),
             "values": {name: _plain(value) for name, value in said.values.items()}}  # fmt: skip
 
 
@@ -144,7 +167,7 @@ def reworded(said: str, change: Callable[[str], str]) -> str:
         return shown
     values = {name: _changed(value, change) for name, value in said.values.items()}
     again = filled(said.pattern, values)
-    return Said(again, said.pattern, values) if again == shown else shown
+    return Said(again, said.pattern, values, said.sense) if again == shown else shown
 
 
 def _changed(value: Any, change: Callable[[str], str]) -> Any:
@@ -159,10 +182,12 @@ __all__ = [
     "PLACE",
     "Said",
     "anded",
+    "doubled",
     "filled",
     "in_turn",
     "made_of",
     "ored",
+    "ours",
     "reworded",
     "say",
     "with_said",

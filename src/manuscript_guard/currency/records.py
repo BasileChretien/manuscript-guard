@@ -33,7 +33,7 @@ from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import rules
 from manuscript_guard.findings import Finding, Report
-from manuscript_guard.said import say
+from manuscript_guard.said import in_turn, say
 
 CURRENCY_FILE = "currency.yaml"
 SCHEMA = "manuscript-guard/currency/1"
@@ -305,12 +305,12 @@ def _sealed(path: Path, schema: str, seal: str) -> Read:
     except ContractError as exc:
         return Read(path, None, str(exc))
     if record is None:
-        return Read(path, None, "no such file")
+        return Read(path, None, say("no such file"))
     report = validate(record, schema, path)
     if not report.ok or not isinstance(record, dict):
-        return Read(path, None, "; ".join(finding.message for finding in report.failures))
+        return Read(path, None, in_turn([finding.message for finding in report.failures]))
     if record.get(seal) != sealed_digest(record, seal):
-        return Read(path, record, f"it no longer matches its `{seal}`", edited=True)
+        return Read(path, record, say("it no longer matches its `{seal}`", seal=seal), edited=True)
     return Read(path, record)
 
 
@@ -321,7 +321,7 @@ def read_work(project: Project, work: str) -> Read | None:
         return None
     found = _sealed(path, "currency-work", "answers_sha256")
     if found.record is not None and found.record.get("work") != work:
-        return Read(path, None, f"it is the record of {found.record.get('work')}")
+        return Read(path, None, say("it is the record of {work}", work=found.record.get("work")))
     return found
 
 
@@ -423,8 +423,9 @@ def read_searches(project: Project) -> list[Read]:
             named = _SEARCH_NAME.fullmatch(path.name)
             said = (str(record.get("entry")), str(record.get("number")))
             if named is None or named.groups() != said:
-                one = Read(path, record, f"its name is not that of {said[0]}'s search "
-                           f"{said[1]}", edited=True)  # fmt: skip
+                one = Read(path, record, say(
+                    "its name is not that of {entry}'s search {number}", entry=said[0],
+                    number=said[1]), edited=True)  # fmt: skip
         read.append(one)
     return read
 
@@ -456,8 +457,10 @@ def read_readings(project: Project) -> list[Read]:
             said = (str(record.get("entry")), safe_name(str(record.get("reader"))),
                     str(record.get("number")))  # fmt: skip
             if named is None or named.groups() != said:
-                one = Read(path, record, f"its name is not that of {said[0]}'s reading "
-                           f"{said[2]} by {record.get('reader')}", edited=True)  # fmt: skip
+                one = Read(path, record, say(
+                    "its name is not that of {entry}'s reading {number} by {reader}",
+                    entry=said[0], number=said[2], reader=record.get("reader")),
+                    edited=True)  # fmt: skip
         read.append(one)
     return read
 

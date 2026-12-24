@@ -92,7 +92,7 @@ def rules() -> tuple[tuple[str, ...], dict[str, tuple[Drawing, ...]]]:
             Drawing(
                 draws=entry["draws"],
                 names=tuple(entry["names"]),
-                what=" ".join(str(entry["what"]).split()),
+                what=entry["what"],
                 when={key: tuple(None if v is None else str(v) for v in values)
                       for key, values in (entry.get("when") or {}).items()},
                 unless={key: tuple(map(str, values))

@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.said import in_turn, say
+from manuscript_guard.said import in_turn, ours, say
 from manuscript_guard.text.reader import LATEX, manuscript_format
 
 #: The namespaces BOUND.md lists, in the order it lists them.
@@ -116,7 +116,7 @@ def _first_refusal(document) -> tuple[tuple[int, ...], str] | None:
         return None
     key, at, refusal = found[0]
     line = read[at].text.count("\n", 0, refusal.offset) + 1
-    return key, say("{place} ({why})", place=f"manuscript/{at}:{line}", why=refusal.message)
+    return key, say("{place} ({why})", place=f"manuscript/{at}:{line}", why=ours(refusal.message))
 
 
 def _documents(project: Project) -> list[tuple[bool, object]]:

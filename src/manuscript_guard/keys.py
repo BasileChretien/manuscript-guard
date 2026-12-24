@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.said import Said
+
 #: The number of the scheme the keys are made by (Basile, 2026-11-20). A commit without it
 #: makes scheme 1. A pull request that changes a key on purpose raises it: a subject, the
 #: digest, the part, the splitter or the normal form. The corpus tool, `tools/corpus.py`,
@@ -48,6 +50,10 @@ from pathlib import Path
 #: (`findings.Finding`), so that the key of G14's `code-name-in-prose` on a token in the
 #: prose does not print it; and a finding whose context held a key, reworded after it was
 #: made, keeps the key of what it first said.
+#: Still 4 since 2026-12-24 (Basile), when an audit's and a comparison's items came to withhold
+#: as 4 says, and `statistic` to leave a subject that holds a key as typed: it was folded
+#: before it was looked at, and not known for a key. No key of the 14,319 findings of the
+#: corpus's recorded run moves.
 SCHEME = 4
 
 #: The parts of a paper a digest is taken in.
@@ -263,25 +269,42 @@ def subject(said: str) -> str:
 
 def statistic(typed: str) -> str:
     """A number or a statistic as typed, as a subject: no spaces, one minus, a point for a
-    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one."""
+    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one. As typed where
+    it holds a key, a token with a number in it: in lower case and without its signs it is
+    known for a key no longer, and the finding, which withholds one from its subject
+    (`findings.withhold`), printed it in its own key."""
+    # Here, not at the top: `sent` imports this module.
+    from manuscript_guard.sent.keys import withheld
+
+    if withheld(typed) is not typed:
+        return typed
     said = unicodedata.normalize("NFKC", typed).translate(_MINUS).replace("·", ".")
     return _UNSEEN.sub("", said.replace("\x00", " ")).casefold().replace("|", "/")
 
 
-class Notice(str):
+class Notice(Said):
     """A note on what was read, said as a sentence, that knows the file or the part it is
-    about, which its key names (`subject`): a string wherever one is used."""
+    about, which its key names (`subject`), and keeps the pattern and the values the sentence
+    was made of, for `--json`: a string wherever one is used. A text with no pattern is given
+    as its own, with no values, and `tools/finding_patterns.py` counts the place."""
 
     subject: str
 
     def __new__(cls, said: str, subject: str = "") -> Notice:
-        made = super().__new__(cls, said)
+        if isinstance(said, Said):
+            made = super().__new__(cls, said, said.pattern, said.values)
+        else:
+            made = super().__new__(cls, said, said.replace("{", "{{").replace("}", "}}"), {})
         made.subject = subject
         return made
 
-    def __getnewargs__(self) -> tuple[str, str]:  # type: ignore[override]
-        # So that a copy, or a pickle, keeps what the note is about.
-        return str(self), self.subject
+    def __getnewargs__(self) -> tuple[Said, str]:  # type: ignore[override]
+        # So that a copy, or a pickle, keeps what the note is about and what it is made of.
+        return Said(str(self), self.pattern, self.values), self.subject
+
+    def again(self, said: str) -> Notice:
+        """The note in other words, about the same file or part: a key in it withheld."""
+        return type(self)(said, self.subject)
 
 
 # ------------------------------------------------------------------------- the keys

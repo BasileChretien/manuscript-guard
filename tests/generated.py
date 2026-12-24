@@ -35,12 +35,15 @@ wants to look harder at a change.
 
 from __future__ import annotations
 
+import csv
+import io
 import itertools
 import json
 import math
 import os
 import re
 import textwrap
+import unicodedata
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, localcontext
@@ -7135,6 +7138,121 @@ def code_names(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[list[Any
     given = {"markdown": markdown, "latex": latex, "keys": sorted(keys), "labels": labels,
              "kept": sorted(kept), "stage": stage}  # fmt: skip
     return given, found
+
+
+#: How a person whose name holds a model's may sign (`signatures.py`; DESIGN.md, "Only a
+#: person can sign an attestation"), with the initials, the degree and the jobs that are
+#: written as a program is, each kind by the ways it is written.
+SIGNED_BY_A_PERSON = {
+    "a surname beside it": ("{borne} {family}",),
+    "joined to a given name": ("{given}-{borne} {family}",),
+    "a given name before it": ("{given} {borne}",),
+    "a small word before the surname": ("{borne} de {family}", "{borne} van der {family}"),
+    "the family name first": ("{family}, {borne}", "{family}, {borne}, MD"),
+    "in capitals": ("{borne} {family}",),
+    "initials before it": ("K. M. {borne}", "J.B. {borne}"),
+    "accents set apart": ("{borne} {accented}",),
+    "a place after it": ("{borne} {family} (Ward {digit})",),
+    "beside another person": ("{given} {family} & {borne} {other}",
+                              "{borne} {other} and {given} {family}"),
+    "initials that spell the acronym": ("A.I. {family}", "{family} A.I.", "{family}, A.I."),
+    "a law degree": ("{given} {family}, LLM", "{family}, {given}, LLM"),
+    "a job": ("{given} {family}, research assistant", "{given} {family}, medical assistant"),
+    "a job in brackets": ("{given} {family} (research assistant)",),
+    "a professor": ("Assistant Professor {family}", "{given} {family}, assistant professor"),
+    "a given name that is a product's word": ("{sold_as} {borne}", "{sold_as} {borne} {family}"),
+    "a name that is an acronym in capitals": ("Ia {borne}", "{borne} Ki"),
+    "their address after it": ("{borne} {family}",),
+    "a name with Fable": ("{given} Fable", "{given} fable", "{letter} Fable", "Fable, {given}",
+                          "Fable, A. I.", "{given} ({letter}.) Fable"),
+    "Fable, and more than a name": ("signed by {given} Fable", "{given} Fable {digit}/12/2026",
+                                    "{family}, Fable {digit}/12/2026",
+                                    "{family} & Fable 2{digit}.12.2026",
+                                    "{given} {family} with Fable", "Fable {product}",
+                                    "{given} {family} <{letter}@fable.studio>"),
+}  # fmt: skip
+#: How a model signs, or a person who names the one they used: alone, with a number, with its
+#: product's or its maker's word, and beside the person.
+SIGNED_BY_A_MODEL = {
+    "alone": ("{borne}", "{nobody}"),
+    "without its capitals": ("{borne} {family}",),
+    "a number": ("{borne} {digit}", "{borne} {family} {digit}.{digit}"),
+    "a product's word": ("{borne} {product}",),
+    "joined to a product's word": ("{sold}-{product}",),
+    "its maker": ("{borne} (Anthropic)", "{borne}, Anthropic", "OpenAI {borne}"),
+    "a name nobody has": ("{nobody} {family}",),
+    "used by a person": ("{given} {family} with {borne}", "{given} {family} via {borne}"),
+    "in brackets after a person": ("{given} {family} ({borne})",),
+    "after a person's whole name": ("{given} {family}, {borne}",),
+    "joined to a person": ("{given} {family} & {borne}", "{borne} and {given} {family}",
+                           "{given} {family} / {borne}", "{borne} - {given} {family}"),
+    "a person's own": ("{given}'s {borne}",),
+    "the acronym without its points": ("{family} AI", "AI {family}"),
+    "the acronym alone": ("AI", "A.I.", "an AI"),
+    "the acronym and a product's word": ("A.I. {product}",),
+    "a degree after one word": ("{family}, LLM",),
+    "a job after one word": ("{family}, research assistant",),
+    "a degree joined to a person": ("{given} {family} + LLM", "{given} {family} and LLM"),
+    "an assistant a person used": ("{given} {family}, with an assistant",
+                                   "{given} {family}, coding assistant"),
+    "the acronym of another language": ("{borne} {acronym}", "{borne} I.A.",
+                                        "{given} {family}, assistant {acronym}"),
+    "on a line or in a cell of its own": ("{given} {family}\n{borne}", "{borne}\n{given} {family}",
+                                          "{given} {family}\t{borne}"),
+    "with an address": ("{borne} <noreply@anthropic.com>", "claude@anthropic.com",
+                        "{given} {family} <claude@example.org>"),
+    "on the other side of an address": ("{given} {family} <{letter}@example.org> {borne}",
+                                        "{borne} <{letter}@example.org> {given} {family}",
+                                        "{family} <{letter}@example.org>, {borne}"),
+    "Fable alone or with its version": ("Fable", "Fable {digit}.{digit}", "fable-{digit}-{digit}",
+                                        "{given} {family}, Fable {digit}.{digit}",
+                                        "Fable {digit} ({given} {family})",
+                                        "Fable {digit}.{digit} 2{digit}/12/2026"),
+    "Fable beside another model's word": ("{borne} Fable", "Fable {borne}", "{sold}-Fable"),
+}  # fmt: skip
+_SIGNATURE_WORDS = {
+    "given": ("Ilse", "Tomas", "Noor", "Yusuf", "Marta", "Edda"),
+    "family": ("Hartwell", "Okafor", "Lindqvist", "Brennan", "Sorola", "O'Dell"),
+    "other": ("Vantongeren", "Ferreira", "Kowalski"),
+    "accented": ("L\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}v",
+                 "Nu\N{LATIN SMALL LETTER N WITH TILDE}ez",
+                 "\N{LATIN CAPITAL LETTER E WITH ACUTE}lan"),
+    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Bot"),
+    # "Bot" joined by a hyphen is part of a name, and never was a program's word.
+    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet"),
+    "nobody": ("ChatGPT", "Copilot", "Codex", "Opus", "Haiku", "Mythos", "Grok", "DeepSeek",
+               "Qwen"),
+    "product": ("Code", "Large", "Pro", "Flash", "Agent", "Reviewer", "Desktop"),
+    "digit": tuple("123456789"),
+    "letter": tuple("JKRTW"),
+    "sold_as": ("Max", "Saba"),
+    "acronym": ("IA", "KI"),
+}  # fmt: skip
+
+
+@st.composite
+def signatures(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
+    """A signature of every kind of the two tables above, in an order drawn, and whether each
+    is a model's."""
+    kinds = [(kind, ways, False) for kind, ways in SIGNED_BY_A_PERSON.items()]
+    kinds += [(kind, ways, True) for kind, ways in SIGNED_BY_A_MODEL.items()]
+    names, expected = [], []
+    for kind, ways, a_model in draw(st.permutations(kinds)):
+        way = draw(st.sampled_from(ways))
+        used = {part for _text, part, _spec, _conversion in Formatter().parse(way) if part}
+        name = way.format(**{part: draw(st.sampled_from(_SIGNATURE_WORDS[part]))
+                             for part in sorted(used)})  # fmt: skip
+        if kind == "in capitals":
+            name = name.upper()
+        elif kind == "without its capitals":
+            name = name.lower()
+        elif kind == "their address after it":
+            name = f"{name} <{name.lower().replace(' ', '.').replace(chr(39), '')}@example.org>"
+        elif kind == "accents set apart":
+            name = unicodedata.normalize(draw(st.sampled_from(("NFD", "NFC"))), name)
+        names.append(name)
+        expected.append(a_model)
+    return names, expected
 
 
 #: How a statement may name a model a record holds, or nearly does (`text/model_names.py`,
@@ -15568,6 +15686,156 @@ def topic_letters(draw: st.DrawFn) -> list[tuple[str, bool]]:
     papers = [(f"{text}\n{one}", covers) for one, covers in after]
     return papers + [("# Old medicines\n\n" + re.sub(r"(?m)^#", "##", one), covers)
                      for one, covers in papers]  # fmt: skip
+
+
+#: How each source writes a record in an export, by the tags that say what the row holds: the
+#: reading of `literature/exports.py` is of these. `other` is the PMID of another work, which an
+#: abstract may name and the record is not.
+EXPORT_DIALECTS = ("scopus", "embase", "cochrane", "medline", "library", "pubmed",
+                   "csv comma", "csv semicolon", "csv tab")  # fmt: skip
+_EXPORT_ENDINGS = ("\n", "\r\n", "\r")
+_EXPORT_AUTHORS = ("Example, Zoé", "van der Berg, M. A.", "O'Brien, S.", "テスト, 花")
+
+
+def _exported(dialect: str, work: dict[str, Any]) -> tuple[list[list[str]], str, str]:
+    """A work's lines in one of the dialects of RIS, in groups that keep their order; and the
+    source's number and the PMID a reader is to find there."""
+    at, pmid, doi = work["at"], work["pmid"], work["doi"]
+    authors, title, year, journal, volume, page = (
+        work[name] for name in ("authors", "title", "year", "journal", "volume", "page"))
+    abstract = [f"AB  - {work['abstract']}", f"  and PMID: {work['other']}, doi:10.9999/other."]
+    if dialect == "scopus":
+        number = f"2-s2.0-{at}"
+        lines = [[f"AU  - {one}" for one in authors], [f"TI  - {title}"], [f"PY  - {year}"],
+                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}"], ["DB  - Scopus"],
+                 [f"UR  - https://www.scopus.com/inward/record.uri?eid={number}&partnerID=40"],
+                 [f"C2  - {pmid}"], [f"DO  - {doi.upper()}"] if doi else []]  # fmt: skip
+    elif dialect == "embase":
+        number = f"L{at}"
+        lines = [[f"A1  - {one}" for one in authors], [f"T1  - {title}"], [f"Y1  - {year}//"],
+                 [f"JF  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}", " EP  - 999"],
+                 ["DB  - Embase", "DB  - Medline"], [f"U2  - {number}"], [f"C5  - {pmid}"],
+                 [f"L2  - http://dx.doi.org/{doi}"] if doi else []]  # fmt: skip
+    elif dialect == "cochrane":
+        number = f"CN-{at}"
+        lines = [[f"A1  -  {one}" for one in authors], [f"T1  -  {title}"], [f"PY  -  {year}"],
+                 [f"JA  -  {journal}"], [f"VL  -  {volume}"], [f"SP  -  {page}"],
+                 [f"AN  -  {number}"], [f"C3  -  PUBMED {pmid}"],
+                 [f"DO  -  {doi}"] if doi else []]  # fmt: skip
+    elif dialect == "medline":
+        number = pmid
+        lines = [[f"A1  - {one}" for one in authors], [f"T1  - {title}"], [f"Y1  - {year}"],
+                 [f"JF  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}"],
+                 ["DB  - Ovid MEDLINE(R) ALL"], [f"ID  - {pmid}"],
+                 [f"DO  - https://dx.doi.org/{doi}"] if doi else []]  # fmt: skip
+    else:
+        # A reference manager's: its own count of the library, or its key, is no source's number.
+        number, pmid = "", ""
+        lines = [[f"AU  - {one}" for one in authors], [f"TI  - {title}"], [f"PY  - {year}"],
+                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {_paged(page, 999)}"],
+                 [f"ID  - {work['kept_as']}"], [f"DO  - {doi}"] if doi else []]  # fmt: skip
+    return [*lines, abstract], number, pmid
+
+
+def _paged(page: str, last: int) -> str:
+    """The page as the first of a range; an article's own number, with a hyphen in it, alone."""
+    return page if "-" in page else f"{page}-{last}"
+
+
+def _exported_csv(dialect: str, works: list[dict[str, Any]], headed: str) -> tuple[str, list]:
+    """The works as a CSV with that separator, under the headings of the rows themselves, of
+    PubMed or of Scopus; and the rows a reader is to find. Under the last two a further column,
+    `Number`, holds the issue's."""
+    separator = {"csv comma": ",", "csv semicolon": ";", "csv tab": "\t"}[dialect]
+    names = {
+        "rows": ("number", "doi", "pmid", "title", "authors", "year", "journal", "volume",
+                 "first_page"),
+        "pubmed": (None, "DOI", "PMID", "Title", "Authors", "Publication Year", "Journal/Book",
+                   None, None),
+        "scopus": ("EID", "DOI", "PubMed ID", "Title", "Authors", "Year", "Source title", "Volume",
+                   "Page start"),
+    }[headed]  # fmt: skip
+    written, rows = io.StringIO(), []
+    writer = csv.writer(written, delimiter=separator, lineterminator="\n")
+    issue = [] if headed == "rows" else ["Number"]
+    writer.writerow(["Citation", *issue, *(name for name in names if name)])
+    for work in works:
+        whole = (f"S-{work['at']}", work["doi"], work["pmid"], work["title"],
+                 "; ".join(work["authors"]), work["year"], work["journal"], work["volume"],
+                 work["page"])  # fmt: skip
+        writer.writerow([f"{work['title']}{separator} PMID: {work['other']}", *("4" for _ in issue),
+                         *(said for name, said in zip(names, whole, strict=True) if name)])
+        row = [said if name else "" for name, said in zip(names, whole, strict=True)]
+        rows.append([row[0] or row[2], *row[1:]])
+    return written.getvalue(), rows
+
+
+@st.composite
+def search_exports(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """The same works as each source of `EXPORT_DIALECTS` exports them, with the rows a reader is
+    to find: `dialect`, `text`, `rows`. The tags stand in an order drawn, an abstract runs over a
+    line and names another work, a text no record holds stands before and between them, a title
+    has a control character, and each ending of a line is there."""
+
+    def said(most: int = 5) -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=most)))
+
+    works = []
+    for at in range(draw(st.integers(2, 3))):
+        works.append({
+            "at": draw(st.integers(10**8, 10**9 - 1)),
+            "pmid": str(draw(st.integers(10, 10**8 - 1))),
+            "other": str(draw(st.integers(10**7, 10**8 - 1))),
+            "title": f"{said()}, {said()}; \"{said(1)}\"", "abstract": said(),
+            "authors": draw(st.lists(st.sampled_from(_EXPORT_AUTHORS), min_size=1, max_size=3)),
+            "year": str(draw(st.integers(1950, 2026))), "journal": said(2).title(),
+            "volume": str(draw(st.integers(1, 400))),
+            # A range starts at the first's, and the second has an article's number.
+            "page": f"e{draw(st.integers(1, 99999)):05d}-{draw(st.integers(10, 26))}" if at == 1
+                    else draw(st.sampled_from(("345", "e12", "S7", "CD001234"))),
+            "kept_as": f"Example{draw(st.integers(1950, 2026))}" if at == 1 else str(at + 1),
+            # The first has a DOI, and the second none.
+            "doi": f"10.1234/{said(1)}.{draw(st.integers(1, 10**6))}" if at != 1 else "",
+        })  # fmt: skip
+    turn, between = draw(st.integers(0, 2)), draw(st.sampled_from(("", "\n", "2. \n\n")))
+    made = []
+    for count, dialect in enumerate(EXPORT_DIALECTS):
+        rows = []
+        if dialect.startswith("csv"):
+            text, rows = _exported_csv(dialect, works,
+                                       ("rows", "pubmed", "scopus")[(count + turn) % 3])
+        elif dialect == "pubmed":
+            text = "\n" + "\n".join(_exported_pubmed(work) for work in works)
+            rows = [[work["pmid"], *_facts(work, work["pmid"])] for work in works]
+        else:
+            text = "Provider: Example\n\n1. \n"
+            for work in works:
+                groups, number, pmid = _exported(dialect, work)
+                lines = [line for group in draw(st.permutations(groups)) for line in group]
+                text += "\n".join(["TY  - JOUR", *lines, "ER  - "]) + f"\n{between}"
+                rows.append([number, *_facts(work, pmid)])
+        # What some exports leave in a title, which no title has.
+        text = text.replace(works[0]["title"], works[0]["title"].replace(",", "\x02,", 1))
+        made.append({"dialect": dialect, "rows": rows,
+                     "text": text.replace("\n", _EXPORT_ENDINGS[(count + turn) % 3])})  # fmt: skip
+    return made
+
+
+def _facts(work: dict[str, Any], pmid: str) -> list[str]:
+    return [work["doi"], pmid, work["title"], "; ".join(work["authors"]), work["year"],
+            work["journal"], work["volume"], work["page"]]  # fmt: skip
+
+
+def _exported_pubmed(work: dict[str, Any]) -> str:
+    """As PubMed saves a record: a title over two lines, a page's range, the DOI marked as one."""
+    first, _space, rest = work["title"].partition(" ")
+    return "\n".join([
+        f"PMID- {work['pmid']}", "OWN - NLM", f"DP  - {work['year']} Jan 5", f"TI  - {first}",
+        f"      {rest}", *([f"LID - {work['doi']} [doi]"] if work["doi"] else []),
+        "LID - S0000-0000(24)00001-1 [pii]", f"AB  - {work['abstract']} (PMID: {work['other']})",
+        *(f"AU  - {one}" for one in work["authors"]), f"JT  - {work['journal']}",
+        f"VI  - {work['volume']}", f"PG  - {_paged(work['page'], 999)}", "",
+    ])  # fmt: skip
 
 
 #: A placeholder of each kind G6 reads, as it is typed and as the rule finds it; the words
@@ -31911,6 +32179,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "audit code names": code_names().map(lambda drawn: drawn[0]),
     "numbers against outputs": name_papers().map(lambda drawn: drawn[0]),
     "model names": model_statements().map(lambda drawn: drawn[0]),
+    "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),
     "data statement": texts(DATA_IDENTIFIERS + TEMPORARY_LINKS + FIXED_LINKS),
@@ -31983,6 +32252,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts(TOPIC_WORDS + tuple(
             f"# {title}" for title in OPENING_HEADINGS + OPENS_LIKE_AN_OPENING)),
     ),
+    "search exports": search_exports().map(lambda drawn: [one["text"] for one in drawn]),
     "placeholders": texts(
         tuple(written for written, _found in PLACEHOLDERS + LOWERED)
         + LOOKALIKES + OPENER_LOOKALIKES + BROKEN_AT_A_LINE_END

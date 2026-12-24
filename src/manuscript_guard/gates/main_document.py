@@ -43,7 +43,7 @@ NAMES = {
     "doc": "Word (.doc)",
     "rtf": "RTF",
     "odt": "OpenDocument (.odt)",
-    "tex": "LaTeX source",
+    "tex": say("LaTeX source"),
 }
 #: What `submit` packs as the main document: the build's .docx for a Markdown manuscript,
 #: and for a LaTeX one, or `submit --latex`, the PDF LaTeX makes with its source in latex/.

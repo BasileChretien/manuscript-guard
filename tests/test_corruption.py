@@ -11901,6 +11901,47 @@ def test_a_key_on_a_line_another_gate_quotes_is_never_printed(project: Path, cap
     assert {"1452", *re.findall(r"\d", _PLANTED_KEY)} <= drawn
 
 
+def test_a_key_typed_in_the_text_is_never_printed(project: Path, capsys) -> None:
+    """G2 takes a token typed in the prose for a number bound to nothing, and keyed its finding
+    by it in lower case and without its signs: `check --json` printed a hex key whole."""
+    from manuscript_guard.sent.keys import WITHHELD
+
+    planted = "SK" + "0123456789abcdef" * 2
+    main = project / "manuscript" / "main.md"
+    main.write_text(main.read_text(encoding="utf-8") + f"\nWe used {planted} for it.\n",
+                    encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    _run_cli(["check", str(project), "--json"])
+    printed = capsys.readouterr().out
+    assert any(f["code"] == "unclassified-number" and WITHHELD in f["message"]
+               and f["key"].startswith(f"G2|unclassified-number|{WITHHELD} ~")
+               for f in json.loads(printed)["findings"])  # fmt: skip
+    assert not any(piece in printed.casefold() for piece in _pieces(planted.casefold()))
+
+
+def test_a_key_on_a_line_an_audit_quotes_is_never_printed(tmp_path: Path, capsys) -> None:
+    """The audit quotes the line of each number in no output, and names a file it did not read:
+    a token on the one or in the other is withheld from its report and from its `--json`
+    (`tests/test_audit_withholds_keys.py` holds every other way out of it)."""
+    from manuscript_guard.sent.keys import WITHHELD
+
+    paper = tmp_path / "papers" / "paper.md"
+    paper.parent.mkdir()
+    paper.write_text(f"# Results\n\nWith {_PLANTED_KEY} we drew 17.35 of them.\n",
+                     encoding="utf-8")  # fmt: skip
+    (paper.parent / f"{_PLANTED_KEY}.doc").write_bytes(b"old")
+    (tmp_path / "t.csv").write_text("n\n55\n", encoding="utf-8")
+    for more in ([], ["--json"]):
+        capsys.readouterr()
+        assert _run_cli(["audit", str(paper.parent), "--against", str(tmp_path / "t.csv"),
+                         *more]) == 0  # fmt: skip
+        out = capsys.readouterr().out
+        assert f"      With {WITHHELD}" in out or f'"context": "With {WITHHELD}' in out
+        assert re.search(re.escape(WITHHELD) + r"\w?\.doc", out), out
+        printed = re.sub(r"[\W_]", "", out.casefold())
+        assert not any(piece in printed for piece in _pieces(_PLANTED_KEY.casefold())), out
+
+
 def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:
     """A data file beside the scripts goes in whole: a column of e-mail addresses in it stops
     the package, said by its column and count, until the data custodian signs it off."""
@@ -19927,6 +19968,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_summaries",
     # G1's of keys and paths in the scripts git tracks: it reads the scripts, not the paper.
     "check_sent_scripts",
+    # G7's of the searches: it reads literature/searches.yaml and the runs filed beside it.
+    "check_searches",
 )  # fmt: skip
 #: The checks that read LaTeX: they run on a LaTeX manuscript as on any. G12's
 #: registration looks for an identifier and a sentence, which a `.tex` file holds
@@ -26895,6 +26938,40 @@ def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project:
     document["entries"][0]["attested_by"] = "Claude Code"
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     assert "attestation-not-human" in codes(_literature_report(project))
+
+
+@pytest.mark.parametrize(
+    ("by", "refused"),
+    [
+        ("Claude Opus", True), ("Claude (Anthropic)", True), ("claude-opus-5-6", True),
+        ("Ada Example with Claude", True), ("Ada Example, Claude Code", True),
+        ("Mistral Large", True), ("Review Bot", True), ("A.I.", True), ("Fable 5.2", True),
+        ("Claude IA", True), ("Ada Example\tClaude", True),
+        ("Max Fable", False), ("Jane Fable", False), ("Claude Bernard", False),
+        ("Dupont, Jean-Claude", False), ("Ben Bot", False), ("A.I. Caplan", False),
+        ("Jane Smith, LLM", False), ("Anna Keller, research assistant", False),
+    ],
+)  # fmt: skip
+def test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name(
+    project: Path, by: str, refused: bool
+) -> None:
+    """The records only a person signs, each signed by a model, and by a person whose name
+    or title holds a model's: an attestation, a judgement of a passage, an exception for a
+    work nobody can store. The model is refused in each, and the person in none."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["attested_by"] = by
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert ("attestation-not-human" in codes(_literature_report(project))) is refused
+
+    _excepted(project, by=by)
+    unsigned = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert bool(unsigned) is refused
+
+    _recorded(project, '    locator: "Abstract, Results"\n',
+              '    locator: "Abstract, Results"\n    support: supports\n'
+              f'    judged_by: "{by}"\n    judged_on: 2026-10-20\n')  # fmt: skip
+    assert _passage_findings(project) == ([("judgement-not-human", "fail")] if refused else [])
 
 
 def _literature_report(root: Path, change=None):
@@ -55105,6 +55182,87 @@ def test_a_subject_a_reviewer_missed_is_caught_however_it_was_answered(
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     assert _topic_findings(project, "drafting") == [("topic-unlisted", "warn")]
     assert _topic_findings(project, "submission") == [("topic-unlisted", "fail")]
+
+
+# ------------------------------------------------- the searches the paper rests on, G7
+
+
+def _search_ran(root: Path, strategy: str = "example-drug AND liver", titles: int = 2) -> Path:
+    """A search on the list, and a run of it filed with an export of that many records."""
+    from manuscript_guard import cli
+
+    (root / "literature" / "searches.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/searches/1", "searches": [
+            {"id": "pubmed", "source": "PubMed", "kind": "database", "strategy": strategy}]}),
+        encoding="utf-8")  # fmt: skip
+    export = root / "export.nbib"
+    export.write_text("".join(f"PMID- 3100000{at}\nTI  - Report {at}\nDP  - 2020\n\n"
+                              for at in range(titles)), encoding="utf-8")  # fmt: skip
+    assert cli.main(["record", "search", str(root), "--search", "pubmed", "--file", str(export),
+                     "--records", str(titles), "--on", "2026-03-01", "--as", "Ada Example"]) == 0
+    export.unlink()
+    return root / "literature" / "searches" / "pubmed-1.yaml"
+
+
+def _search_findings(root: Path, stage: str) -> list[tuple[str, str]]:
+    from manuscript_guard.running import gate_run
+
+    report = gate_run(root, stage=stage)[0]
+    return [(one.code, one.severity) for one in report.findings
+            if one.code.startswith("search-") or one.code == "topic-not-searched"]  # fmt: skip
+
+
+@pytest.mark.parametrize("stage", ["drafting", "submission"])
+def test_a_search_changed_after_it_was_run_is_caught(project: Path, stage: str) -> None:
+    """The count a database showed, made rounder; the strategy, made broader; and a record taken
+    out of what it gave, which a flow diagram would then never count."""
+    run = _search_ran(project)
+    rows = run.with_suffix(".csv")
+    assert _search_findings(project, stage) == []
+    for path, old, new in ((run, "\nrecords: 2", "\nrecords: 3"), (run, "AND liver", "OR liver"),
+                           (rows, rows.read_text("utf-8").splitlines()[-1], "")):  # fmt: skip
+        whole = path.read_text(encoding="utf-8")
+        assert old in whole
+        path.write_text(whole.replace(old, new, 1), encoding="utf-8")
+        assert _search_findings(project, stage) == [("search-record-edited", "fail")], new
+        path.write_text(whole, encoding="utf-8")
+    assert _search_findings(project, stage) == []
+
+
+@pytest.mark.parametrize(("stage", "severity"), [("drafting", "warn"), ("submission", "fail")])
+def test_an_export_that_stops_short_of_the_count_is_caught(
+    project: Path, stage: str, severity: str
+) -> None:
+    """A database that gives 500 records at a time, and a second file nobody saved: refused as it
+    is recorded, and said of a record another tool wrote."""
+    from manuscript_guard.currency.records import sealed_digest
+
+    run = _search_ran(project)
+    record = {**yaml.safe_load(run.read_text(encoding="utf-8")), "records": 640}
+    record["run_sha256"] = sealed_digest(record, "run_sha256")
+    run.write_text(yaml.safe_dump(record), encoding="utf-8")
+    assert _search_findings(project, stage) == [("search-count-mismatch", severity)]
+
+
+@pytest.mark.parametrize(("review", "stage", "severity"), [
+    (True, "drafting", "warn"), (True, "submission", "fail"),
+    (False, "drafting", "warn"), (False, "submission", "warn"),
+])  # fmt: skip
+def test_a_topic_no_search_asked_for_is_caught(
+    project: Path, review: bool, stage: str, severity: str
+) -> None:
+    """The review covers it, from the works its authors knew: nobody looked for the others. A
+    paper that is no review is told, and not stopped."""
+    if review:
+        paper = project / "paper.yaml"
+        text = re.sub(r"(?m)^study_type:.*\n", "", paper.read_text(encoding="utf-8"))
+        paper.write_text(text + "\nstudy_type: systematic-review\n", encoding="utf-8")
+    _topics_kept(project, _LIVER)
+    _search_ran(project, "example-drug AND kidney")
+    assert _search_findings(project, stage) == [("topic-not-searched", severity)]
+    shutil.rmtree(project / "literature" / "searches")
+    _search_ran(project, 'example-drug AND "hepatic injury"')
+    assert _search_findings(project, stage) == []
 
 
 def test_a_review_with_no_list_of_topics_is_told(project: Path) -> None:

@@ -105,7 +105,7 @@ NOUN = {ARTICLE: say("an article"), BOOK: say("a book"), CHAPTER: say("a chapter
 #: What a search came to, by what the report says of it.
 FOUND = "found"
 #: Found in OpenAlex, which gives it no DOI.
-FOUND_WITH_NO_DOI = "found by its title, with no DOI"
+FOUND_WITH_NO_DOI = say("found by its title, with no DOI")
 TO_CHECK = "to check by hand"
 EXPECTED = say("no DOI expected")
 PENDING = say("not yet looked up")

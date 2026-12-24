@@ -382,7 +382,7 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 )
             )
             continue
-        for end, value in ((say("low"), low), (say("high"), high)):
+        for end, value in ((say("low"), low), (say("high", "an interval's upper end"), high)):
             if value is None:
                 continue
             outside = (

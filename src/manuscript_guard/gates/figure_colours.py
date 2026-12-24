@@ -70,6 +70,9 @@ PAGE = "#ffffff"
 OFFERED = "okabe-ito"
 #: What a hint that offers a palette says of a copy of it with other colours in.
 _COPIES = {"okabe-ito": say("R's `palette.colors()` adds a grey that is not one of them")}
+#: Each deficiency of `colour.DEFICIENCIES`, as a finding names it.
+_WAYS = {"protanopia": say("protanopia"), "deuteranopia": say("deuteranopia"),
+         "tritanopia": say("tritanopia")}  # fmt: skip
 #: A colour as `allow_colours` may write one: a hex code, `rgb()`, `hsl()` or a name.
 _WRITTEN = re.compile(r"#[0-9A-Fa-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)|[A-Za-z]+", re.IGNORECASE)
 
@@ -255,7 +258,8 @@ def _confused(
         )
         for c in worst[:NAMED]
     ])  # fmt: skip
-    who = say("printed in grey") if way == GREYSCALE else say("to a reader with {way}", way=way)
+    who = (say("printed in grey") if way == GREYSCALE
+           else say("to a reader with {way}", way=_WAYS[way]))  # fmt: skip
     reasons = sorted({r for c in pairs if (r := _reason(c, allowed)) is not None})
     if severity == INFO and reasons:
         hint = say("the figure's guard file gives the reason: {reasons}", reasons=in_turn(reasons))
@@ -287,7 +291,7 @@ def _advice(way: str, sidecar: Path | None) -> str:
     where its own colours stay apart that way: Okabe and Ito's were offered for grey, where
     their orange and sky blue are one. And the check sees no marker or line style, so a
     figure whose series differ by one as well says so in its guard file."""
-    where = say("in grey") if way == GREYSCALE else say("for a reader with {way}", way=way)
+    where = say("in grey") if way == GREYSCALE else say("for a reader with {way}", way=_WAYS[way])
     offered = _offered(way)
     if offered is None:
         palette = (say(

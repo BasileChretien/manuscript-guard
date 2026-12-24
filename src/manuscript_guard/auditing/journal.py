@@ -246,7 +246,7 @@ def look_for_authors(run: JournalRun, papers: list[tuple[Path, object]], profile
     its LaTeX tree where it is one, where the profile says the review is blind and the
     authors are given; else why nobody was looked for. A review that is not blind, with no
     authors given, is said nothing of."""
-    from manuscript_guard.build.blinding import BLIND, found_in, sought
+    from manuscript_guard.build.blinding import _KIND, BLIND, found_in, sought
 
     kind = profile.get("blinding")
     if kind not in BLIND:
@@ -255,12 +255,12 @@ def look_for_authors(run: JournalRun, papers: list[tuple[Path, object]], profile
                 "the profile says the journal's review is {kind}, so the authors were not looked "
                 "for" if kind else
                 "the profile says the journal's review is not blind, so the authors were not "
-                "looked for", kind=kind)  # fmt: skip
+                "looked for", kind=_KIND.get(kind, kind))  # fmt: skip
         return
     if authors is None:
         run.blind_note = say("the journal's review is {kind}-blind, and the authors were not "
                              "looked for: --authors names them; the names Word keeps are listed "
-                             "in the Document section", kind=kind)  # fmt: skip
+                             "in the Document section", kind=_KIND.get(kind, kind))  # fmt: skip
         run.unsearched = True
         return
     run.looked = kind
@@ -279,7 +279,7 @@ def look_for_authors(run: JournalRun, papers: list[tuple[Path, object]], profile
 
 
 #: What a tracked change deleted is called among the places a name is looked for.
-DELETED = "the text a tracked change deleted"
+DELETED = say("the text a tracked change deleted")
 
 
 def _pdf_places(paper: Path, unread: list[str]) -> list[tuple[str, str]] | str:
@@ -290,22 +290,27 @@ def _pdf_places(paper: Path, unread: list[str]) -> list[tuple[str, str]] | str:
     fields, its XMP metadata, its annotations (DESIGN.md, Known gaps)."""
     from manuscript_guard.audit import _blank, pdf_spans
     from manuscript_guard.auditing.pdf import AUTHOR_FIELD, UnreadablePdf, author, read_pdf
+    from manuscript_guard.build.blinding import _THE_TEXT
 
     try:
         pdf = read_pdf(paper)
     except UnreadablePdf as exc:
         return say("{file} could not be read for the authors' names: {why}", file=paper.name,
                    why=str(exc))  # fmt: skip
-    places = [("the text", _blank(pdf.text, pdf_spans(pdf)))]
+    places: list[tuple[str, str]] = [(_THE_TEXT, _blank(pdf.text, pdf_spans(pdf)))]
     # Each running head and foot the reading took out of the text, once for each wording, at
     # the first page it stands on.
     pages: dict[tuple[str, str], list[int]] = {}
     for page, side, text in pdf.running:
         pages.setdefault((side, text), []).append(page)
     for (side, text), on in pages.items():
-        more = (f" (and of {len(on) - 1} more page{'s' if len(on) > 2 else ''})"
-                if len(on) > 1 else "")  # fmt: skip
-        places.append((f"the running {side} of page {on[0]}{more}", text))
+        place = say("the running head of page {page}" if side == "head" else
+                    "the running foot of page {page}", page=on[0])  # fmt: skip
+        if len(on) > 1:
+            place = say("{place} (and of {count} more page)" if len(on) == 2 else
+                        "{place} (and of {count} more pages)", place=place,
+                        count=len(on) - 1)  # fmt: skip
+        places.append((place, text))
     name, why = author(paper)
     if name is None:
         unread.append(say("{file}: its Author field was not read for the authors' names: {why}",
@@ -327,7 +332,7 @@ def _places(paper: Path, tree) -> list[tuple[str, str]] | str:
     `thebibliography` left out, and the pictures it places (`_placed_pictures`). Markdown:
     its text, its list cut."""
     from manuscript_guard.audit import read_paper
-    from manuscript_guard.build.blinding import deleted_text, docx_places, latex_places
+    from manuscript_guard.build.blinding import _THE_TEXT, deleted_text, docx_places, latex_places
     from manuscript_guard.safexml import UnsafeDocument
     from manuscript_guard.text.docx import NotADocx
 
@@ -338,8 +343,8 @@ def _places(paper: Path, tree) -> list[tuple[str, str]] | str:
             texts = {path: source.text for path, source in tree.files}
             return latex_places(list(dict.fromkeys([*texts, *_placed_pictures(tree)])), texts)
         if paper.suffix.lower() != ".docx":
-            return [("the text", read_paper(paper)[0])]
-        return [*docx_places(paper, body=False), ("the text", _docx_text(paper)),
+            return [(_THE_TEXT, read_paper(paper)[0])]
+        return [*docx_places(paper, body=False), (_THE_TEXT, _docx_text(paper)),
                 (DELETED, deleted_text(paper))]
     except (UnsafeDocument, NotADocx, OSError, ValueError) as exc:
         return say("{file} could not be read for the authors' names: {why}", file=paper.name,

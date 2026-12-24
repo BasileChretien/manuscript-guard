@@ -22,12 +22,14 @@ import pytest
 import manuscript_guard
 from manuscript_guard.auditing.report import INPUTS, Item, _from_finding
 from manuscript_guard.cli import main
+from manuscript_guard.contracts import load_project
 from manuscript_guard.currency.records import Entry
 from manuscript_guard.findings import WARN, Cut, Finding, cut, first_words, on_one_line
 from manuscript_guard.gates.methods import _pair_finding
 from manuscript_guard.keys import NONE, digest
 from manuscript_guard.literature.passages import Passage
 from manuscript_guard.said import say
+from manuscript_guard.sent import Sent, check_sent
 from manuscript_guard.sent.keys import BESIDE, WITHHELD, keys_in_text, withheld
 
 
@@ -284,6 +286,15 @@ def test_a_subject_cut_through_a_key_says_none() -> None:
     one, other = (Finding("G14", "c", "a name", subject=cut(line, end)) for end in (40, 41))
     assert one.subject.startswith(LINE[:23] + WITHHELD + " ~")
     assert one.key != other.key and _shown(one.key, ANTHROPIC) == []
+
+
+def test_two_columns_headed_by_two_tokens_have_two_keys(project: Path) -> None:
+    heads = [invented("sk_" + "live_", size) for size in (28, 29)]
+    sent = Sent("data.csv", "0" * 64, data=f"{','.join(heads)}\na@b.org,c@d.org\n".encode(),
+                shared_data=True)  # fmt: skip
+    found, _ = check_sent(load_project(project)[0], [sent], gate="G", prefix="deposit")
+    keys = [one.key for one in found if one.code == "deposit-identifier"]
+    assert len(set(keys)) == 2 and all(f"data.csv column '{WITHHELD}' ~" in key for key in keys)
 
 
 @pytest.mark.parametrize("pattern", ["{file}: not read", "terms: [{file}]", "\\cite{{{file}}}",
@@ -586,10 +597,11 @@ def lost_in(files: dict[str, _File]) -> set[tuple[str, int, str]]:
     return lost
 
 
-def test_a_cut_text_is_made_plain_nowhere_a_finding_is_made_of_it() -> None:
+def test_no_cut_text_the_scan_follows_is_made_plain() -> None:
     """`f"was: {cut(line, 160)}"` says no more what the cut text was, and the finding's key is
     made of `[key withheld]`; `"was: " + cut(line, 160)` does. A text that is printed, or
-    compared, is added to `PRINTED`."""
+    compared, is added to `PRINTED`. One is followed through names, functions and properties,
+    and not in a value of `say`, an object's field, a method or an exception."""
     apart = tuple(name for names in ELSEWHERE.values() for name in names)
     files = {path.relative_to(SOURCE).as_posix(): _file(path.read_text(encoding="utf-8"))
              for path in SOURCE.rglob("*.py")}  # fmt: skip

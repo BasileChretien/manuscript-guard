@@ -16681,9 +16681,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     last together. Where the lines a quoted part stands on do not hold both, that part is
     printed. Pinned by
     `tests/test_cuts.py::test_a_part_of_a_key_over_several_lines_is_printed`.
-  - Where a finding repeats the error of a program, cut at some hundred characters, its key is
-    made of the error as printed: two errors that differ only in the key they are cut
-    through give one key. Accepted.
+  - Where a finding repeats the text of an exception that holds a program's error, cut at some
+    hundred characters, its key is made of that text as printed: two that differ only in the
+    key they are cut through give one key. Accepted.
   - Three of the 221 rules ask for a space, the end of the text or a sign of their own after
     the key, as betterleaks writes them, where the others end a key at any character that is
     no letter and no digit: a name and password or a header given to `curl`, and a Sidekiq

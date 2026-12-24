@@ -3189,6 +3189,7 @@
 "{file}, passage {passage} (entry {number}): no sentence of the report that cites the entry has these words now",
 "{file}, {found}; the file would be shared whole",
 "{file}, {lines}",
+"{file}: --against names it as an output, so it was not audited as a paper",
 "{file}: G6 and G14 read its lines as pdftotext gives them, not rebuilt into paragraphs, its tables and legends as its text: {why}",
 "{file}: G6 and G14 read its lines rebuilt into paragraphs from where each word is set ({reader}), its tables and legends as displays, as a Word paper's; their findings' places count the lines down each page in reading order, left column first",
 "{file}: G6 and G14 read its lines rebuilt into paragraphs from where each word is set ({reader}), its tables and legends as displays, as a Word paper's; their findings' places count the lines down each page in reading order, left column first; they leave out the publisher's matter: {taken}",

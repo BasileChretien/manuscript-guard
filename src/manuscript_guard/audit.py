@@ -33,6 +33,7 @@ import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import takewhile
 from pathlib import Path
 
 from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
@@ -513,6 +514,25 @@ def _one_file(path: Path) -> tuple[int, int] | str:
     """The file `path` leads to, the same however it is written: through a link, a short name
     or other capitals. Its real path tells it where the disk numbers no file."""
     return file_identity(path) or os.path.normcase(os.path.realpath(path))
+
+
+def outputs_in_papers(
+    found: dict[Path, Path], named: Sequence[Path], backing: Sequence[Path]
+) -> list[Path]:
+    """Each file `found` in a folder given as the paper that `backing` names more closely, alone
+    or by a folder further in: it is an output and no paper, as results/summary.txt is of
+    `audit . --against results/`. `found` gives the innermost folder given that holds each; one
+    `named` as a paper is one."""
+    outputs, papers = ({_one_file(path) for path in given} for given in (backing, named))
+    closer = []
+    for path, folder in found.items() if outputs else ():
+        if path.suffix.lower() not in BACKING_SUFFIXES or _one_file(path) in papers:
+            continue
+        top, real = _one_file(folder), Path(os.path.realpath(path))
+        inside = takewhile(lambda at, top=top: at != top, map(_one_file, (real, *real.parents)))
+        if any(at in outputs for at in inside):
+            closer.append(path)
+    return closer
 
 
 def load_backing(

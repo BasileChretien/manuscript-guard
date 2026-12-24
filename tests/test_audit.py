@@ -1533,6 +1533,46 @@ def test_the_paper_is_known_where_the_disk_numbers_no_file(tmp_path: Path, monke
 
 
 @pytest.mark.parametrize(
+    "against", ["results", "results/summary.txt", "results/../results"], ids=["in", "named", "dots"]
+)
+def test_an_output_further_in_than_the_paper_s_folder_is_an_output_and_no_paper(
+    tmp_path: Path, monkeypatch, capsys, against: str
+) -> None:
+    """`audit . --against results/`: a text output lies in the paper's folder too, and
+    --against names it more closely. It is compared with, and is not audited."""
+    from manuscript_guard.cli import main
+
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "summary.txt").write_text("120 patients, 46 improved\n",
+                                                      encoding="utf-8")  # fmt: skip
+    make_docx(tmp_path / "paper.docx", para("Of 120 patients, 45 improved."))
+    monkeypatch.chdir(tmp_path)
+    assert main(["audit", ".", "--against", against, "--json"]) == 0
+    read = json.loads(capsys.readouterr().out)
+    assert (read["counts"]["files"], read["counts"]["outputs"]) == (1, 1)
+    assert (read["counts"]["matched"], read["counts"]["not_found"]) == (1, 1)
+    assert [found["message"] for found in read["findings"] if found["code"] == "passed-over"] == [
+        "results/summary.txt: --against names it as an output, so it was not audited as a paper"]
+    # Named as a paper as well, it is one, and no output is left.
+    assert main(["audit", ".", "results/summary.txt", "--against", against]) == 2
+    assert AS_THE_PAPER.format(name="summary.txt") in capsys.readouterr().err
+
+
+def test_a_folder_that_is_an_output_whole_leaves_no_paper(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """The one paper of a folder named as an output is no paper of it: refused, with why."""
+    from manuscript_guard.cli import main
+
+    _beside_its_results(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["audit", ".", "--against", "paper.md"]) == 2
+    said = capsys.readouterr().err
+    assert "nothing to audit" in said
+    assert "paper.md: --against names it as an output, so it was not audited as a paper" in said
+
+
+@pytest.mark.parametrize(
     ("name", "text"),
     [
         ("paper.md", ONE_OFF),

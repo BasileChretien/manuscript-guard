@@ -56,7 +56,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import records, rules
 from manuscript_guard.currency.records import Entry, Read
 from manuscript_guard.currency.survey import Claim, Survey, survey
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, SUBMISSION, stage_index
 from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.signatures import names_a_model
@@ -92,7 +92,7 @@ def _finding(code: str, message: str, path: Path, hint: str, severity: str = FAI
 
 def _shown(text: str) -> str:
     shown = " ".join(text.split())
-    return shown if len(shown) <= 140 else shown[:137] + "..."
+    return shown if len(shown) <= 140 else cut(shown, 137) + "..."
 
 
 class _Records:

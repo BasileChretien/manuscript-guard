@@ -25,7 +25,7 @@ from pathlib import Path
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import PAPER_FILE, Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut, first_words
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.paths import SHIPPED_CHECKLISTS, recipes
 from manuscript_guard.said import anded, in_turn, ored, say
@@ -547,7 +547,7 @@ def _check_completion(
                     code="checklist-item-missing",
                     message=say("{label} is not in the completed checklist", label=label),
                     path=path,
-                    context=item["text"][:140],
+                    context=cut(item["text"], 140),
                     hint=say(
                         "re-run `manuscript-guard checklist {name}` to add new items", name=name
                     ),
@@ -566,7 +566,7 @@ def _check_completion(
                     code="checklist-item-unanswered",
                     message=say("{label} is neither addressed nor excluded", label=label),
                     path=path,
-                    context=item["text"][:140],
+                    context=cut(item["text"], 140),
                 )
             )
             continue
@@ -699,8 +699,7 @@ _SHOWN_WORDS = 8
 
 
 def _first_words(quote: str) -> str:
-    said = quote.split()
-    return " ".join(said[:_SHOWN_WORDS]) + (" ..." if len(said) > _SHOWN_WORDS else "")
+    return first_words(quote, _SHOWN_WORDS)
 
 
 def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path: Path
@@ -768,7 +767,7 @@ def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path
                 "values the build prints, with `...` for words left out; where no sentence "
                 "addresses the item, it is not addressed yet")  # fmt: skip
     return [Finding(gate=GATE, code="checklist-quote-not-found", severity=severity, path=path,
-                    message=message, context=quote[:140], hint=hint)]  # fmt: skip
+                    message=message, context=cut(quote, 140), hint=hint)]  # fmt: skip
 
 
 def _several_titles(where: str, reason: str, quoting: _Quoting | None) -> tuple[str, ...]:

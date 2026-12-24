@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -3364,6 +3365,73 @@ def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
     assert document["vcs"]["dirty"] is False
 
 
+def test_r_does_not_record_a_tree_git_did_not_answer_for_as_clean(tmp_path: Path) -> None:
+    """As in Python (tests/test_figures.py): a `git status` that failed was read as one that
+    listed no file, so a changed tree was recorded as clean, in a figure's record and in a
+    results fragment. Neither says whether it was, both name the commit, and the record is
+    Python's byte for byte. Nor does R start the repository's file system monitor."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / "forest.R"
+    script.write_bytes(b"plot(1:10)\n")
+    output = root / "figures" / "forest.png"
+    output.write_bytes(b"png")
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, text=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    def recorded() -> tuple[dict, dict]:
+        """What R writes as `vcs` in a figure's record and in a results fragment."""
+        manifest_path(output).unlink(missing_ok=True)
+        runner = tmp_path / "both.R"
+        runner.write_text(
+            RECORD_R % {"emit": EMIT_R.as_posix(), "render": RENDER_R.as_posix(),
+                        "root": root.as_posix(),
+                        "arguments": '"analysis/forest.R", "figures/forest.png"'}
+            + 'em <- mg_emitter("analysis/forest.R")\nem$value("n", 1L)\nem$write()\n',
+            encoding="utf-8")  # fmt: skip
+        out = _run_r(runner, root)
+        assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+        path = root / "results" / "forest.json"
+        fragment = json.loads(path.read_text(encoding="utf-8"))
+        assert validate(fragment, "results", path).ok
+        figure = json.loads(manifest_path(output).read_text(encoding="utf-8"))
+        return figure["vcs"], fragment["provenance"]["vcs"]
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    named = {"sha": git("rev-parse", "HEAD"), "branch": git("rev-parse", "--abbrev-ref", "HEAD")}
+    monitor = root / ".git" / "monitor"
+    monitor.write_bytes(b"#!/bin/sh\necho ran >> .git/monitor-ran\nexit 1\n")
+    monitor.chmod(0o755)
+    git("config", "core.fsmonitor", ".git/monitor")
+    figure, fragment = recorded()
+    # The figure is recorded first, on the clean tree; its record is then the change.
+    assert figure == {**named, "dirty": False} and fragment == {**named, "dirty": True}
+    assert not (root / ".git" / "monitor-ran").exists()
+
+    script.write_bytes(b"plot(1:20)\n")
+    (root / ".git" / "index").write_bytes(b"no index")
+    figure, fragment = recorded()
+    assert figure == named and fragment == named
+    written_by_r = manifest_path(output).read_bytes()
+    manifest_path(output).unlink()
+    record(script, output)
+    assert written_by_r == manifest_path(output).read_bytes()
+
+
 def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged(
     tmp_path: Path,
 ) -> None:
@@ -3665,3 +3733,67 @@ def test_r_refuses_a_place_python_refuses(tmp_path: Path, at: str, said: str) ->
                                      "call": call}, encoding="utf-8")  # fmt: skip
     out = _run_r(script, root)
     assert out.returncode != 0 and said in out.stderr, out.stderr
+
+
+@pytest.mark.parametrize(
+    ("branch", "locale"),
+    [("解析".encode(), "C"), ("données".encode(), "C"), ("données".encode("latin-1"), "")],
+    ids=["Japanese, in the C locale", "French, in the C locale", "not UTF-8"],
+)
+def test_r_reads_what_git_prints_as_python_does(tmp_path: Path, branch: bytes, locale: str) -> None:
+    """git writes names in UTF-8, and R read them in its locale's encoding: in one that is not
+    UTF-8 another branch was recorded, and in one that is, a name that is no UTF-8 stopped the
+    analysis. A figure's record is Python's byte for byte, and a fragment names the same
+    branch."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    if sys.platform == "darwin" and branch.decode("utf-8", errors="ignore").encode() != branch:
+        pytest.skip("macOS opens no file by a name that is not UTF-8, and git asks it to")
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / "forest.R"
+    script.write_bytes(b"plot(1:10)\n")
+    output = root / "figures" / "forest.png"
+    output.write_bytes(b"png")
+
+    def git(*arguments: str) -> bytes:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    # The branch as git keeps it, in bytes no command line could carry on every system.
+    head = git("rev-parse", "HEAD")
+    (root / ".git" / "packed-refs").write_bytes(head + b" refs/heads/" + branch + b"\n")
+    (root / ".git" / "HEAD").write_bytes(b"ref: refs/heads/" + branch + b"\n")
+    assert git("rev-parse", "--abbrev-ref", "HEAD") == branch
+
+    runner = tmp_path / "both.R"
+    runner.write_text(
+        (f'invisible(Sys.setlocale("LC_CTYPE", "{locale}"))\n' if locale else "")
+        + RECORD_R % {"emit": EMIT_R.as_posix(), "render": RENDER_R.as_posix(),
+                      "root": root.as_posix(),
+                      "arguments": '"analysis/forest.R", "figures/forest.png"'}
+        + 'em <- mg_emitter("analysis/forest.R")\nem$value("n", 1L)\nem$write()\n',
+        encoding="utf-8")  # fmt: skip
+    out = _run_r(runner, root)
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    manifest = manifest_path(output)
+    written_by_r = manifest.read_bytes()
+    named = {"sha": head.decode(), "branch": branch.decode("utf-8", errors="replace")}
+    fragment = json.loads((root / "results" / "forest.json").read_text(encoding="utf-8"))
+    assert fragment["provenance"]["vcs"] == {**named, "dirty": True}
+    # Without what R wrote, so that Python finds the tree as R found it.
+    git("clean", "-fdq")
+    record(script, output)
+    assert written_by_r == manifest.read_bytes()
+    assert json.loads(written_by_r.decode("utf-8"))["vcs"] == {**named, "dirty": False}

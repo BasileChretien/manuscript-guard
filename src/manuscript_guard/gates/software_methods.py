@@ -39,7 +39,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.gates.software import (
     INTERPRETERS,
     PYTHON,
@@ -314,7 +314,7 @@ def judge_cited(root: Path, used: list[Used], main: str | None,
                 package=name,
             ),
             severity=WARN, path=root / PLAN, line=package.item.line,
-            context=" ".join(part.text[low:high].split())[:_CONTEXT],
+            context=cut(" ".join(part.text[low:high].split()), _CONTEXT),
             hint=say(
                 "in a sentence that names it, cite {citing}: a citation in the sentence "
                 "before is that sentence's, and one typed just after the stop counts for "

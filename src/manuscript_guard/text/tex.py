@@ -52,6 +52,8 @@ import re
 import unicodedata
 from typing import NamedTuple
 
+from manuscript_guard.findings import cut
+
 _BACKSLASH = chr(92)
 #: Signs that can hold a `$` which opens no maths.
 _HOLDS_A_DOLLAR = "`<[@"
@@ -124,7 +126,7 @@ def _reference(stretch: str) -> str | None:
     another reference can stand inside one that pandoc resolves a script later."""
     at = stretch.find("&")
     end = -1 if at == -1 else stretch.find(";", at + 1)
-    return None if end == -1 else stretch[at : end + 1][:_SHOWN]
+    return None if end == -1 else cut(stretch, min(end + 1, at + _SHOWN), at)
 
 
 def _brace_pairs(line: str) -> dict[int, int]:

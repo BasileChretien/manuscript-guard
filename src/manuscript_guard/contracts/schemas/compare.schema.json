@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/compare/1",
+  "title": "manuscript-guard compare --json",
+  "description": "What `manuscript-guard compare --json` prints, or writes with `--out`: what differs between two versions of a paper, or why there is no report. None of it says whether a change answers a comment. The exit status is 0 once the comparison ran, whatever it found. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "counts": {
+      "description": "What was read and found, by name. A name is there only where its part of the reading was done, and names are added as the engine learns to count more.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/count" }
+    },
+    "severity": {
+      "description": "fail, warn, or info for a note and for a question to the author.",
+      "enum": ["fail", "warn", "info"]
+    },
+    "path": { "description": "The file it is about, null for none.", "type": ["string", "null"] },
+    "line": { "description": "The line it is at, from 1, null for none.", "type": ["integer", "null"] },
+    "key": {
+      "description": "gate|code|subject|digest, by which the findings of two runs are paired (docs/audit.md).",
+      "type": "string",
+      "minLength": 1
+    },
+    "key_from": {
+      "description": "There where the key is made from the context, for a code that names no subject yet.",
+      "const": "context"
+    },
+    "said": {
+      "description": "What the message and the hint are made of, each where it has values: for a front end in another language (docs/serve.md).",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": { "message": { "$ref": "#/$defs/made" }, "hint": { "$ref": "#/$defs/made" } }
+    },
+    "made": {
+      "description": "A sentence of the engine's, taken apart.",
+      "type": "object",
+      "required": ["pattern", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "description": "The sentence, with {name} for each value, and {{ or }} for a brace.",
+          "type": "string"
+        },
+        "sense": {
+          "description": "There where the engine says the pattern in two senses: which is meant.",
+          "type": "string",
+          "minLength": 1
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z_][a-z0-9_]*$" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        }
+      }
+    },
+    "value": {
+      "description": "A number; a text shown as it is; a sentence of the engine's, to translate; or a list of these, said with commas.",
+      "anyOf": [
+        { "type": "number" },
+        { "type": "string" },
+        { "$ref": "#/$defs/made" },
+        { "type": "array", "items": { "$ref": "#/$defs/value" } }
+      ]
+    },
+    "form": {
+      "description": "One of the words a finding gathers, a short form never defined or a name from the code, with the warning it had and its place.",
+      "type": "object",
+      "required": ["form", "message", "path", "line", "context", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "form": { "description": "The word.", "type": "string", "minLength": 1 },
+        "message": { "$ref": "#/$defs/text" },
+        "path": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "context": { "type": ["string", "null"] },
+        "key": { "$ref": "#/$defs/key" },
+        "said": { "$ref": "#/$defs/said" },
+        "page": {
+          "description": "In a PDF: the page, from 1. `line` is then the line counted down that page.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "printed_line": {
+          "description": "In a PDF: the number the page prints in front of the line, null where it prints none.",
+          "type": ["integer", "null"]
+        },
+        "heading": {
+          "description": "In a Word document: the heading it stands under, null before the first.",
+          "type": ["string", "null"]
+        },
+        "paragraph": {
+          "description": "In a Word document: the paragraph under that heading, from 1, and 0 for the heading itself.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "dependentRequired": {
+        "page": ["printed_line"],
+        "printed_line": ["page"],
+        "heading": ["paragraph"],
+        "paragraph": ["heading"]
+      }
+    },
+    "comparison": {
+      "description": "Two versions read.",
+      "type": "object",
+      "required": ["ok", "old", "new", "letter", "comments", "counts", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "description": "True: the comparison ran.", "const": true },
+        "old": {
+          "description": "The file of the first version (v1).",
+          "type": "string",
+          "minLength": 1
+        },
+        "new": {
+          "description": "The file of the second version (v2).",
+          "type": "string",
+          "minLength": 1
+        },
+        "letter": {
+          "description": "The authors' response letter, null where none was given.",
+          "type": ["string", "null"]
+        },
+        "comments": {
+          "description": "The file of the reviewers' comments, null where none was given.",
+          "type": ["string", "null"]
+        },
+        "counts": { "$ref": "#/$defs/counts" },
+        "findings": {
+          "description": "In the order of the report's sections.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/finding" }
+        }
+      }
+    },
+    "refused": {
+      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together, or a file asked for that cannot be written. The exit status is 2.",
+      "type": "object",
+      "required": ["ok", "error", "details"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "const": false },
+        "error": { "description": "Why, in a sentence.", "type": "string", "minLength": 1 },
+        "details": {
+          "description": "What else was said of it, a line each.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "entry": {
+      "description": "One entry of a paper's reference list, with its note and its place.",
+      "type": "object",
+      "required": ["entry", "message", "path", "line"],
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "description": "The entry's label, as the list numbers it or as its text begins.",
+          "type": "string"
+        },
+        "message": { "$ref": "#/$defs/text" },
+        "path": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "said": { "$ref": "#/$defs/said" },
+        "page": {
+          "description": "In a PDF: the page, from 1. `line` is then the line counted down that page.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "printed_line": {
+          "description": "In a PDF: the number the page prints in front of the line, null where it prints none.",
+          "type": ["integer", "null"]
+        },
+        "heading": {
+          "description": "In a Word document: the heading it stands under, null before the first.",
+          "type": ["string", "null"]
+        },
+        "paragraph": {
+          "description": "In a Word document: the paragraph under that heading, from 1, and 0 for the heading itself.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "dependentRequired": {
+        "page": ["printed_line"],
+        "printed_line": ["page"],
+        "heading": ["paragraph"],
+        "paragraph": ["heading"]
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "section",
+        "gate",
+        "code",
+        "severity",
+        "counted",
+        "question",
+        "message",
+        "path",
+        "line",
+        "context",
+        "hint",
+        "key",
+        "mark"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "section": {
+          "description": "The section of the report it is in, as the text heads it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "gate": {
+          "description": "The gate that says it, or `audit`, `compare` or another step that is not one.",
+          "type": "string",
+          "minLength": 1
+        },
+        "code": { "$ref": "#/$defs/text" },
+        "severity": { "$ref": "#/$defs/severity" },
+        "counted": { "description": "Whether it counts as a problem: always false, since `compare` has no `--strict`.", "const": false },
+        "question": {
+          "description": "Whether it is a question to the author, which never fails and is never counted.",
+          "type": "boolean"
+        },
+        "message": { "$ref": "#/$defs/text" },
+        "path": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "context": {
+          "description": "The words of the paper it is about, or null.",
+          "type": ["string", "null"]
+        },
+        "hint": { "description": "What to do about it, or null.", "type": ["string", "null"] },
+        "key": { "$ref": "#/$defs/key" },
+        "key_from": { "$ref": "#/$defs/key_from" },
+        "said": { "$ref": "#/$defs/said" },
+        "page": {
+          "description": "In a PDF: the page, from 1. `line` is then the line counted down that page.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "printed_line": {
+          "description": "In a PDF: the number the page prints in front of the line, null where it prints none.",
+          "type": ["integer", "null"]
+        },
+        "heading": {
+          "description": "In a Word document: the heading it stands under, null before the first.",
+          "type": ["string", "null"]
+        },
+        "paragraph": {
+          "description": "In a Word document: the paragraph under that heading, from 1, and 0 for the heading itself.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "forms": {
+          "description": "Where one finding gathers several words: each of them.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/form" }
+        },
+        "passed_over": {
+          "description": "Short forms not defined that are left out of `forms`, since the lists of journals' style guides hold them.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "passed_over_by": {
+          "description": "The file of the engine that holds that list.",
+          "type": "string",
+          "minLength": 1
+        },
+        "entries": {
+          "description": "Where one finding gathers several entries of the reference list: each of them.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/entry" }
+        },
+        "mark": {
+          "description": "For what the audit of the second version finds: whether the first had it. Null for any other finding.",
+          "enum": ["new in v2", "stood in v1", null]
+        }
+      },
+      "dependentRequired": {
+        "page": ["printed_line"],
+        "printed_line": ["page"],
+        "heading": ["paragraph"],
+        "paragraph": ["heading"],
+        "passed_over": ["forms", "passed_over_by"],
+        "passed_over_by": ["passed_over"]
+      }
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/comparison"}, {"$ref": "#/$defs/refused"}]
+}

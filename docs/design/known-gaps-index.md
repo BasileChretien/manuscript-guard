@@ -384,6 +384,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An earlier output's data dictionary is compared by variable name, and by what defines and codes a variable.
 - What a comparison read from a PDF cannot see.
 - The copy holds the earlier project's results as they were, unprinted ones included.
+- A copy's record does not say that its files are the commit's.
 - A sentence that explains or discloses is looked for as text, not as a sentence.
 - A disclosure is a citation or a sentence, and the covering letter is not read.
 - A table, a caption or a heading-styled cell ends a reference list.
@@ -908,7 +909,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - G7 takes a `nocite` of every entry for what the build prints, as typed, and a live build prints only the works cited.
 - The audit tells a name with a digit in it by four shapes
 - A key is found in text, by a shape or a name the rules know.
-- A finding withholds a key only where the key is whole in what it says.
+- What a finding says of a part of a key is printed.
 - Direct identifiers are read in delimited text, by a column's name or a value's shape.
 - Only the package's shared data are read for identifiers.
 - A path is a home folder, or a root in a quoted string.
@@ -934,6 +935,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
 - The VS Code and Positron extension starts the server, and no test starts an editor
 - `serve` lists what the engine's source declares, and runs a command as the terminal would
+- On Windows, a program that can run long ends with the command that started it, within limits.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag

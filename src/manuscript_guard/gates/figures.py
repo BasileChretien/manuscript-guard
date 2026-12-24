@@ -25,7 +25,7 @@ from pathlib import Path
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.gates.figure_source import check_figure_source
 from manuscript_guard.paths import FIGURE_SCRIPT_SUFFIXES
 from manuscript_guard.render import same_render
@@ -197,7 +197,7 @@ def check_figures(project: Project, results: Results) -> Report:
                         file=path.name,
                     ),
                     path=path,
-                    context=atom.line_text.strip()[:160],
+                    context=cut(atom.line_text.strip(), 160),
                     hint=_unbound_hint(atom.text, path.stem),
                 )
             )

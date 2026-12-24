@@ -34,6 +34,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.build import pandoc_run
 from manuscript_guard.build.styles import reference_with
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import (
@@ -47,7 +48,7 @@ from manuscript_guard.contracts.project import (
     outside_maths,
     unprintable_character,
 )
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 
 GATE = "BUILD"
@@ -1130,7 +1131,7 @@ def build_document(
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]
                 command.append(beside_the_style(project, csl))
 
-        finished = subprocess.run(command, capture_output=True, text=True, cwd=root,
+        finished = pandoc_run.run(command, cwd=root,
                                   env=_zotero_here() if mode == LIVE else None)  # fmt: skip
         boxes: list[Path] = []
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside
@@ -1151,7 +1152,7 @@ def build_document(
                 gate=GATE,
                 code="pandoc-warning",
                 severity=WARN,
-                message=finished.stderr.strip()[:400],
+                message=cut(finished.stderr.strip(), 400),
                 path=output,
             )
         )

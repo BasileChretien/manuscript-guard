@@ -8,8 +8,9 @@ author, and an agent is not to answer it (docs/design/known-gaps.md).
 
 The package manager's command runs as printed, with the person's terminal its own, so that
 winget's and apt's progress shows and sudo asks its password itself. Each command has a
-time limit, long, since a LaTeX distribution is gigabytes. R's packages are installed by R,
-once R is there: where winget has just installed it, R is found where its installer put it.
+time limit, long, since a LaTeX distribution is gigabytes, and on Windows is ended where doctor
+is (`process_tree.run`). R's packages are installed by R, once R is there: where winget has
+just installed it, R is found where its installer put it.
 Better BibTeX's file is fetched from its latest release on GitHub, the address read from
 GitHub's own description of that release and held to the project's release folder, its
 SHA-256 held to the one that description gives, and saved to the Downloads folder, or the home
@@ -37,6 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import process_tree
 from manuscript_guard.doctor.pieces import BETTER_BIBTEX_RELEASES, BY_KEY
 from manuscript_guard.doctor.planning import Plan
 
@@ -177,7 +179,7 @@ def _updated(plan: Plan, run: Callable, out: Callable, recheck: Callable[[], dic
 
 def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             terminal: Callable[[], bool] = lambda: sys.stdin.isatty(),
-            run: Callable = subprocess.run, find_rscript: Callable[[], str | None],
+            run: Callable = process_tree.run, find_rscript: Callable[[], str | None],
             transport=None, out: Callable = print, err: Callable | None = None,
             recheck: Callable[[], dict] | None = None, agreed: bool = False) -> int:
     """Carry out `plan` after the person's yes: 0 where everything it ran worked, 1 where

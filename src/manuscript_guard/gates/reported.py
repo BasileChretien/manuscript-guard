@@ -66,7 +66,7 @@ from manuscript_guard import claims
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.keys import ABSTRACT, MAIN, digest
 from manuscript_guard.said import say
@@ -732,7 +732,7 @@ def _claimed(root: Path, given: list[tuple[Path, Given]], stated: list[tuple[Pat
         found.append(Finding(
             gate=GATE, code=CLAIM_CODE, severity=WARN, path=path, line=ones[0].line,
             message=_claim_message(root, ones[0].heading, keys, list(held.values()), moved),
-            context=" ".join(ones[0].sentence.split())[:160],
+            context=cut(" ".join(ones[0].sentence.split()), 160),
             hint="a summary claims what the Results claim: keep their hedges, their limits "
             "and their negations, and their word for the claim, \"associated\" where they "
             "found an association; where the summary's words are the right ones, the "

@@ -32,7 +32,7 @@ from typing import Any
 
 from manuscript_guard.contracts._schema import Unreadable, read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.text.boxes import (
     BoxRule,
@@ -217,7 +217,7 @@ def _between(least: int | None, most: int | None) -> str:
 
 
 def _short(text: str, width: int = 60) -> str:
-    return text if len(text) <= width else text[: width - 3] + "..."
+    return text if len(text) <= width else cut(text, width - 3) + "..."
 
 
 def _where(path: Path, project: Project) -> str:

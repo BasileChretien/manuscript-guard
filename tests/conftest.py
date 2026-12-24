@@ -244,6 +244,21 @@ def zotero_kept_away(request: pytest.FixtureRequest):
 
 
 @pytest.fixture(autouse=True)
+def json_held_to_its_schema(request: pytest.FixtureRequest):
+    """What a test has `check`, `audit` or `compare` write as `--json` is what the schema of it
+    says (tests/held_json.py), unless the test is timed. With a patch of its own, as
+    `zotero_kept_away` has, for the reason it gives."""
+    if request.node.get_closest_marker(TIMING) is not None:
+        yield
+        return
+    from held_json import hold
+
+    with pytest.MonkeyPatch.context() as patch:
+        hold(patch)
+        yield
+
+
+@pytest.fixture(autouse=True)
 def pdftotext_chosen_afresh():
     """Each test chooses its pdftotext afresh and runs it afresh (`pdf_program.forget`,
     `pdf_layout.forget`). The choice, what each program says of itself and the markup it

@@ -76,6 +76,7 @@ from functools import cache
 from math import ceil, floor
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.keys import ABSTRACT as ABSTRACT_PART
 from manuscript_guard.keys import digest, sentence_at
 from manuscript_guard.said import anded, ored, say
@@ -1681,7 +1682,7 @@ def _whole_line(text: str, at: int) -> str:
     """The line `at` stands on, as the report quotes one."""
     start = text.rfind("\n", 0, at) + 1
     end = text.find("\n", at)
-    return " ".join(text[start : end if end >= 0 else len(text)].split())[:140]
+    return cut(" ".join(text[start : end if end >= 0 else len(text)].split()), 140)
 
 
 def _conflicts(read: AbstractRead, piece: Piece, abstract: str, intervals: list,

@@ -747,7 +747,9 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
 
     `--run` sends the round's panel to the models in `review.models`, and asks the person at
     the terminal first; `--yes` is the answer given in advance. It is for a script the author
-    wrote. An agent that types it answers for the author. `--dry-run` sends nothing.
+    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. `--agreed`
+    goes with a yes alone and is taken for one: its value comes from another `review`, and
+    written as `$(...)` that one ends the reading before a `--yes` that follows.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
@@ -757,8 +759,8 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
         rest = joined[found.end() :]
         end = _INVOCATION_END.search(rest)
         arguments = rest[: end.start() if end else len(rest)]
-        flags = set(re.findall(r"(?<![\w-])--(run|yes|dry-run|design)\b", arguments))
-        if {"run", "yes"} <= flags and "dry-run" not in flags:
+        flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
+        if "run" in flags and flags & {"yes", "agreed"} and "dry-run" not in flags:
             return _what_is_sent(payload, design="design" in flags)
     return None
 

@@ -91,7 +91,7 @@ def test_every_provider_built_in_has_its_terms_and_no_other() -> None:
 
 def test_the_page_shows_the_terms_the_command_gives() -> None:
     """docs/review-panel.md has them as a table, a row for each provider: the same words, the
-    same pages and the same day."""
+    same pages and the same day, and below it what is easy to miss."""
     page = (REPO / "docs" / "review-panel.md").read_text(encoding="utf-8")
     section = page.split("\n## What a provider keeps\n", 1)[1].split("\n## ", 1)[0]
     rows = [
@@ -110,6 +110,9 @@ def test_the_page_shows_the_terms_the_command_gives() -> None:
     for name in PRESETS:
         assert any(f"`{name}`" in row[0] for row in rows), name
     assert document["read"].isoformat() in section
+    said = " ".join(section.split())
+    for one in document["providers"].values():
+        assert one.get("mind") is None or f"** {one['mind']}" in said
 
 
 def test_a_provider_the_author_adds_has_no_terms_even_under_a_known_host() -> None:
@@ -254,6 +257,11 @@ def test_a_round_that_is_read_has_nothing_to_send(
     asked["reviewers"][0]["readers"].append("A. Person")
     panel.write_text(yaml.safe_dump(asked), encoding="utf-8")
     document = said(capsys, str(unreviewed), "--run", "--dry-run", "--round", "1", code=1)
+    assert [one["reader"] for one in document["waiting"]] == ["A. Person"]
+    # And where a run would ask somebody, what it asks for is not what the round waits for.
+    readings(unreviewed)[0].unlink()
+    document = said(capsys, str(unreviewed), "--run", "--dry-run", "--round", "1")
+    assert len(document["calls"]) == 1
     assert [one["reader"] for one in document["waiting"]] == ["A. Person"]
 
 

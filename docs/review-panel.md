@@ -224,19 +224,21 @@ when you add a provider.
 | Ollama cloud (`ollama`, a model whose name ends in `-cloud` or `:cloud`) | not kept beyond the request, it says; some models are hosted by partners it holds to no logging | no | nothing to ask for, since it says it keeps nothing | [Privacy policy](https://ollama.com/privacy), [Cloud](https://docs.ollama.com/cloud), [Questions on the cloud](https://docs.ollama.com/cloud/faq) |
 | Ollama on your machine (`ollama`, any other model) | nothing leaves the machine, unless the server there passes it on | no | nothing to ask for | none needed |
 
-Three things in it are easy to miss.
+What is easy to miss in it:
 
-- A Gemini key from a project with no billing account is the unpaid service. Google uses
-  what it is sent to improve its products, its human reviewers may read it, and its terms say to
-  send it nothing confidential. They put free use from the European Economic Area, Switzerland
-  and the UK under the paid terms.
+- **Gemini.** A key from a project with no billing account is the unpaid service, and its terms
+  say to send it nothing confidential. Free use from the European Economic Area, Switzerland
+  and the UK is under the paid terms.
+- **Mistral.** The switch is in Mistral's admin panel, under Privacy. Look at it before the
+  first run.
+- **Moonshot in mainland China.** Both pages are in Chinese, and neither names
+  `api.moonshot.cn`, the address the panel calls.
+- **OpenRouter.** OpenRouter passes each request on to another provider, and the panel sends no
+  routing instructions. In your OpenRouter account's privacy settings, route to no provider
+  that trains on what it receives, or only to zero-retention endpoints.
 - Where zero data retention needs the provider's approval (OpenAI, Anthropic, Mistral, and
   Moonshot outside mainland China), it is agreed account by account. Until the provider has
   agreed it for yours, a request is kept as the second column says.
-- OpenRouter passes each request on to another provider, whose terms then apply.
-  `review --run` sends no routing instructions, so set it in your OpenRouter account's
-  privacy settings: route to no provider that trains on what it receives, or only to
-  zero-retention endpoints.
 
 Where the data custodian decides which providers the manuscript may go to, the table and its
 pages are what to show them.

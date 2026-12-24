@@ -218,19 +218,26 @@ def _still_waiting(
     )
 
 
+def _not_asked(plan, waiting: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Of the readers a round waits for, those this run does not ask."""
+    asked = {(call.reviewer, call.filename) for call in plan.calls}
+    return [(reviewer, reader) for reviewer, reader in waiting
+            if (reviewer, f"{reviewer}.{reading_slug(reader)}") not in asked]  # fmt: skip
+
+
 def _dry_run_as_data(plan, project, environ: Mapping[str, str] | None) -> int:
     """The dry run as data: the same requests written, and the same exit status."""
     from manuscript_guard.panel.as_data import sending
     from manuscript_guard.panel.plan import unread, write_dry_run
     from manuscript_guard.panel.run import unfileable
 
+    waiting = _not_asked(plan, unread(project, plan.round, design=plan.design))
     if not plan.calls:
-        waiting = unread(project, plan.round, design=plan.design)
         print(sending(plan, project, waiting=waiting, environ=environ))
         return 1 if waiting else 0
     write_dry_run(plan, project)
     stops = [why for why in (_not_authorised(plan, project), unfileable(project, plan)) if why]
-    print(sending(plan, project, stops=stops, environ=environ))
+    print(sending(plan, project, stops=stops, waiting=waiting, environ=environ))
     return 0
 
 
@@ -376,12 +383,7 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
             )
     # Readers the panel names that this run did not ask. Without this the command said two
     # of two were filed, and exited 0, with the panel still waiting for two others.
-    asked = {(outcome.call.reviewer, outcome.call.filename) for outcome in outcomes}
-    others = [
-        (reviewer, reader)
-        for reviewer, reader in unread(project, plan.round, design=plan.design)
-        if (reviewer, f"{reviewer}.{reading_slug(reader)}") not in asked
-    ]
+    others = _not_asked(plan, unread(project, plan.round, design=plan.design))
     if others:
         print("The round is not complete: "
               + _still_waiting(others, design=plan.design, round_number=plan.round))

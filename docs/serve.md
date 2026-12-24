@@ -292,6 +292,7 @@ unpublished, so a front end puts the question to the person itself, with what th
 
 The run makes the plan anew. Where a request or its address is no longer what the fingerprint
 stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.
+Where every reading has been filed since, it says that there is nothing to send, as a dry run does.
 The yes is the person's, so a front end's assistant is never to give `yes`.
 
 The terms are what the providers' own pages said on the day given, for an account with no

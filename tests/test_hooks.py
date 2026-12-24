@@ -1183,6 +1183,10 @@ def _with_models(project: Path) -> None:
         "manuscript-guard review --run \\\n  --yes",
         "python -m manuscript_guard.cli review --run --yes",
         "python -m manuscript_guard review --run --yes",
+        'manuscript-guard review --run --agreed "$(manuscript-guard review --run --dry-run --json '
+        '| jq -r .fingerprint)" --yes',
+        "mguard review --run --agreed (mguard review --run --dry-run --json "
+        "| ConvertFrom-Json).fingerprint --yes",
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(

@@ -146,7 +146,7 @@
             "depends",
             "yes"
           ],
-          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and no way to refuse for the API was found."
+          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and its pages name no setting that refuses it for the API."
         },
         "trained": {
           "type": "string",

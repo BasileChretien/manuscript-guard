@@ -1,14 +1,14 @@
 # What each built-in provider's own pages say it does with what the review panel sends it, for an
 # account that has a key and no agreement beyond the standard terms. `panel.terms` reads it, for
 # `review --providers --json` and `review --run --dry-run --json`, and `docs/review-panel.md`
-# shows the same words as a table (`tests/test_review_data.py` holds the two together).
+# shows the same words (`tests/test_review_data.py` holds the two together).
 #
 # A provider's terms are read again, at its own pages, before a line here is changed, and `read`
 # is the day they all were. What a page does not say is said to be not said.
 #
 #   who           the provider as a person knows it
 #   trains        no: not unless you opt in. depends: on your plan, a setting or who it passes the
-#                 request to. yes: it says so, and no way to refuse for the API was found
+#                 request to. yes: it says so, and names no setting that refuses it for the API
 #   trained       the same in a sentence
 #   kept          how long it keeps a request, and where
 #   nothing_kept  whether it can be asked to keep nothing

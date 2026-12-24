@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/compare/1",
   "title": "manuscript-guard compare --json",
-  "description": "What `manuscript-guard compare --json` prints, or writes with `--out`: what differs between two versions of a paper, or why nothing was read. None of it says whether a change answers a comment. The exit status is 0 once the comparison ran, whatever it found. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "description": "What `manuscript-guard compare --json` prints, or writes with `--out`: what differs between two versions of a paper, or why there is no report. None of it says whether a change answers a comment. The exit status is 0 once the comparison ran, whatever it found. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
     "count": { "type": "integer", "minimum": 0 },

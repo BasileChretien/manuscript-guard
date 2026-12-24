@@ -23,6 +23,7 @@ from functools import lru_cache
 from itertools import accumulate
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import without_spans
 from manuscript_guard.text.blocks import Unprinted, read_blocks
@@ -191,7 +192,7 @@ class Classifier:
             structural = tuple(r for r in structural if not r.audit_only)
         project_rules = tuple(
             Rule(
-                id=f"project:{item.get('id', item['pattern'][:24])}",
+                id=f"project:{item.get('id', cut(item['pattern'], 24))}",
                 why=item["why"],
                 pattern=re.compile(item["pattern"], re.MULTILINE),
                 kind=CONVENTION,

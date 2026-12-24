@@ -1425,7 +1425,9 @@ features:
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
       - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
       - tests/test_audit_withholds_keys.py
+      - tests/test_cuts.py
       - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
+      - tests/test_properties.py::test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
     docs: docs/audit.md
 

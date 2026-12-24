@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from generated import SIGNS_AFTER, SIGNS_BEFORE
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -451,15 +452,13 @@ def test_a_long_text_is_read_whole_and_not_remembered() -> None:
     assert keys._remembered.cache_info().currsize == 0
 
 
-def test_every_rule_s_key_is_withheld_whole() -> None:
-    """The key each rule finds, drawn from its pattern as above, is gone from a finding's text
-    once withheld, none of it left beside the mark, with none of the rule's words beside it:
-    a gate quotes one line, and the word may stand on another (round 1 of #947). A draw is
-    one the rule takes for a key in it alone: curl's rules otherwise begin their match at
-    the word on a line before it."""
+def _keys_drawn() -> list[tuple[str, str, str, str]]:
+    """For each rule, by its id: a text drawn from its pattern, what the rule matches of it and
+    the key. A draw is one the rule takes for a key in it alone: curl's rules otherwise begin
+    their match at the word on a line before it."""
     rules, placeholders, lacks = keys._rules()
     by_name = {rule.name: rule for rule in rules}
-    left = []
+    out = []
     for rule in _rules():
         compiled = by_name[rule["id"]]
         for attempt in range(300):
@@ -467,14 +466,79 @@ def test_every_rule_s_key_is_withheld_whole() -> None:
             found = compiled.pattern.search(drawn)
             secret = found and keys._secret(compiled, found)
             if secret and keys._is_key(compiled, secret, placeholders, lacks):
+                out.append((rule["id"], drawn, found[0].strip(), secret))
                 break
-        else:
-            left.append(f"{rule['id']} (never drawn)")
-            continue
-        shown = keys.withheld(drawn)
+    return out
+
+
+def test_every_rule_s_key_is_withheld_whole() -> None:
+    """The key each rule finds, drawn from its pattern as above, is gone from a finding's text
+    once withheld, none of it left beside the mark, with none of the rule's words beside it:
+    a gate quotes one line, and the word may stand on another (round 1 of #947)."""
+    drawn = _keys_drawn()
+    assert [name for name, *_ in drawn] == [rule["id"] for rule in _rules()]
+    left = []
+    for name, text, _matched, secret in drawn:
+        shown = keys.withheld(text)
         if secret in shown or WITHHELD not in shown:
-            left.append(rule["id"])
+            left.append(name)
     assert left == []
+
+
+def test_every_rule_s_key_is_withheld_beside_any_sign() -> None:
+    """In a sentence a key stands before a full stop, a bracket or the `_` of emphasis, where
+    betterleaks, which reads code, ends 129 of its rules at a quotation mark, a space or the
+    like. Three stay as they are, for a command line and an address: `curl -u name:password`,
+    a header given to `curl`, and a Sidekiq address, that a space or a sign of its own ends."""
+    left = set()
+    for name, _text, matched, secret in _keys_drawn():
+        pieces = {secret[at : at + 8] for at in range(max(1, len(secret) - 7))}
+        for at, after in enumerate(SIGNS_AFTER):
+            before = SIGNS_BEFORE[at % len(SIGNS_BEFORE)]
+            shown = keys.withheld(f"see {before}{matched}{after} here")
+            if WITHHELD not in shown or any(piece in shown for piece in pieces):
+                left.add(name)
+    assert left == {"curl-auth-header", "curl-auth-user", "sidekiq-sensitive-url"}
+
+
+def _without_a_word(pattern, words: list[str], before: set[str]) -> set[str]:
+    """What a match of `pattern`, parsed, may end on, in lower case, where it holds none of
+    `words` yet: `""` after a character that may be any; no text at all where each match
+    holds one."""
+    code, ends = sre_constants, before
+    for op, value in pattern:
+        if op is code.SUBPATTERN:
+            ends = _without_a_word(value[3], words, ends)
+        elif op is code.BRANCH:
+            ends = set().union(*(_without_a_word(one, words, ends) for one in value[1]))
+        elif op is code.LITERAL:
+            ends = {one + chr(value).lower() for one in ends}
+        elif op in (code.MAX_REPEAT, code.MIN_REPEAT):
+            least, most, item = value
+            once = _without_a_word(item, words, ends) if ends else set()
+            if (least, most) == (0, 1):
+                ends = ends | once
+            elif (least, most) == (1, 1) or not once:
+                ends = once if least else ends
+            else:
+                ends = {""}
+        elif op is code.IN and len(value) <= 4 and all(one is code.LITERAL for one, _ in value):
+            ends = {one + chr(sign).lower() for one in ends for _, sign in value}
+        elif op not in (code.AT, code.ASSERT, code.ASSERT_NOT):
+            ends = {""} if ends else set()
+        ends = {one[-40:] for one in ends if not any(word in one for word in words)}
+    return ends
+
+
+def test_the_rules_whose_key_need_not_hold_their_word_are_named() -> None:
+    """A rule is tried on a text that holds one of its words, and a finding quotes one line:
+    the rules whose key may stand on a line without one are tried on every text the tool
+    prints, and any other's key brings its word with it."""
+    may = set()
+    for rule in _rules():
+        if _without_a_word(sre_parse.parse(rule["pattern"]), rule["keywords"], {""}):
+            may.add(rule["id"])
+    assert may == keys._WORD_ELSEWHERE
 
 
 def test_a_finding_withholds_a_key_in_all_it_says_and_keeps_its_key() -> None:
@@ -575,16 +639,19 @@ def test_a_text_withheld_again_may_lose_the_sign_before_the_mark() -> None:
     assert copied.key == said.key
 
 
-def test_a_key_cut_where_a_context_ends_is_not_withheld() -> None:
+def test_a_key_cut_where_a_context_ends_is_withheld() -> None:
     """A gate that quotes a line or a window of the text cuts it (G3 a line at 160
-    characters), and a key the cut runs through, at either end, no longer reads as one: the
-    part inside is printed (DESIGN.md, Known gaps)."""
+    characters), and what is left of a key the cut runs through, at either end, no longer
+    reads as one: the cut looks for it in the whole line (`tests/test_cuts.py`)."""
+    from manuscript_guard.findings import cut
+
     line = "plt.title('" + "word " * 22 + f"', loc=AUTH := '{GITHUB}')"
-    cut = line.strip()[:160]
-    assert GITHUB not in cut and GITHUB[:10] in cut
-    assert keys.withheld(cut) is cut
-    window = f"{GITHUB[13:]} and the name run_id_7 after it"
-    assert keys.withheld(window) is window
+    assert GITHUB not in line[:160] and GITHUB[:10] in line[:160]
+    assert keys.withheld(line[:160]) == line[:160]
+    assert cut(line, 160) == line[: line.index(GITHUB)] + WITHHELD
+    window = f"auth {GITHUB} and the name run_id_7 after it"
+    assert keys.withheld(window[18:]) == window[18:]
+    assert cut(window, start=18) == f"{WITHHELD} and the name run_id_7 after it"
 
 
 # -- held over generated scripts -----------------------------------------------------------

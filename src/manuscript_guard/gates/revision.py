@@ -38,7 +38,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.review import file_digests
 from manuscript_guard.roundtrip import _INLINE_HTML
 from manuscript_guard.said import Said, say
@@ -150,7 +150,7 @@ def _check_point(
                     code="point-unanswered",
                     severity=severity,
                     message=say("{point} has no response", point=where),
-                    context=str(point["comment"])[:140],
+                    context=cut(str(point["comment"]), 140),
                     hint="every point gets an answer; a reasoned disagreement is one, and "
                     "belongs in `rebutted`",
                 )
@@ -168,7 +168,7 @@ def _check_point(
                     message=say(
                         "{point} answers without naming a change or a reason for none", point=where
                     ),
-                    context=response[:140],
+                    context=cut(response, 140),
                     hint="list what changed in `changed`, or say in `rebutted` why nothing "
                     "did; a response that does neither cannot be checked against the paper",
                 )
@@ -195,7 +195,7 @@ def _check_point(
                     point=where,
                     paragraph=anchor,
                 ),
-                context=response[:140],
+                context=cut(response, 140),
                 hint="read that paragraph against the reviewer's comment yourself. Then delete "
                 "`where` from the point: the claimed change is checked against the whole file",
             )
@@ -209,7 +209,7 @@ def _check_point(
                 code="claimed-change-missed-the-point",
                 severity=severity,
                 message=say("{point}: {why}", point=where, why=anchored),
-                context=response[:140],
+                context=cut(response, 140),
                 hint="the reviewer commented on a particular paragraph. Revising elsewhere "
                 "in the same file may well be the right answer - say so in `rebutted` "
                 "rather than letting the response imply the paragraph was addressed",
@@ -231,7 +231,7 @@ def _check_point(
                 code="claimed-change-did-not-happen",
                 severity=severity,
                 message=say("{point}: {why}", point=where, why=problem),
-                context=response[:140],
+                context=cut(response, 140),
                 hint="the response tells a journal this changed. Make the change, or say in "
                 "`rebutted` that it was not made and why",
             )
@@ -492,7 +492,7 @@ def _quoted(
                     code=code,
                     severity=severity,
                     message=message,
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="quote the sentence as the paper now prints it, or make the change",
                 )
             ),
@@ -512,7 +512,7 @@ def _quoted(
                         point=where,
                         round=number,
                     ),
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="a round opened with this version of `respond --open` keeps one",
                 )
             ),
@@ -530,7 +530,7 @@ def _quoted(
                         "journal received already read it",
                         point=where,
                     ),
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="make the change, or say in `rebutted` that the text already said "
                     "this, and where",
                 )
@@ -622,11 +622,11 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
                         "{point}, `{field}`: {text} - {why}",
                         point=where,
                         field=field,
-                        text=repr(shown[:60]),
+                        text=repr(cut(shown, 60)),
                         why=why,
                     ),
                     path=path,
-                    context=text[:140],
+                    context=cut(text, 140),
                     hint="the letter goes to the journal as written; take it out or "
                     "write what it stands for",
                 )

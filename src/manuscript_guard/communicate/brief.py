@@ -47,7 +47,7 @@ from manuscript_guard.claims import sentence_spans
 from manuscript_guard.communicate import GATE, brief_path
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES, parse
 from manuscript_guard.text.section_names import (
@@ -606,7 +606,7 @@ def quote_findings(project, brief: Brief) -> list[Finding]:
             continue
         found.append(
             Finding(GATE, "brief-quote-not-in-source", said, path=brief.path,
-                    context=fold(statement.quote)[:160],
+                    context=cut(fold(statement.quote), 160),
                     hint="copy the sentence from the file as it stands now, or write the "
                     "brief again (`communicate brief --force`) after the manuscript changed")
         )  # fmt: skip

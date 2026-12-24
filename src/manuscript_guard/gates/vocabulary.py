@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut, on_one_line
 from manuscript_guard.said import Said, say
 from manuscript_guard.text.masking import NUL
 
@@ -77,7 +77,7 @@ class Passage:
 def context(text: str, offset: int, length: int) -> str:
     """The words around a finding, on one line."""
     left = max(0, offset - 40)
-    return re.sub(r"\s+", " ", text[left : offset + length + 40]).strip()
+    return on_one_line(cut(text, offset + length + 40, left))
 
 
 def capitals_together(form: str) -> bool:

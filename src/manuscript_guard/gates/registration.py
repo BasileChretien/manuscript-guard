@@ -42,7 +42,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured, r
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.emit import FROZEN_PLAN
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates import design
 from manuscript_guard.registrations import (
     ASKED,
@@ -505,7 +505,7 @@ def _matched(quotes: list[str], sections: list[dict]) -> set[int]:
 
 def _short(text: str, width: int = 90) -> str:
     line = " ".join(text.split())
-    return line if len(line) <= width else line[: width - 1].rstrip() + "…"
+    return line if len(line) <= width else cut(line, width - 1).rstrip() + "…"
 
 
 def _outcomes(context: _Context, entry: Declared, record: dict, path: Path) -> Report:

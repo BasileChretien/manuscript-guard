@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import anded, ored, say
 from manuscript_guard.stats.shares import _N, _NOTE, _clean, _columns, _whole
 from manuscript_guard.text.tables import Table, TableCell
@@ -656,7 +657,7 @@ def table_means(table: Table, labels: tuple[str, ...]) -> list[Mean]:
         means = named and any(_MEAN.fullmatch(_clean(cell.text)[0]) for _c, cell in placed[1:])
         context = " | ".join(" ".join(cell.text.split()) for cell in row)
         if len(context) > _CONTEXT:
-            context = context[: _CONTEXT - 1] + "\N{HORIZONTAL ELLIPSIS}"
+            context = cut(context, _CONTEXT - 1) + "\N{HORIZONTAL ELLIPSIS}"
         for column, cell in placed[1:]:
             text, noted = _clean(cell.text)
             shaped = _MEAN.fullmatch(text) if named else None

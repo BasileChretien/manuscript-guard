@@ -16669,16 +16669,30 @@ What papers converted from Word showed (see "What papers converted from Word sho
     every file, so a password that opens so, `"&Tr0ub4dor9"`, is missed. Pinned by
     `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
-- **A finding withholds a key only where the key is whole in what it says.** A gate quotes
-  a line, or a window of the text, cut to a length, and a key the cut runs through no
-  longer reads as one: the part inside is printed, at either end. For instance G3 cuts a
-  line at 160 characters, and G14's window around a code name may start inside a token
-  written before it. Pinned by
-  `tests/test_sent.py::test_a_key_cut_where_a_context_ends_is_not_withheld`.
+- **What a finding says of a part of a key is printed.** A key is looked for in each text a
+  finding says, and, where a finding quotes a part of a text, in the lines that part stands
+  on, 4,000 characters or more to either side of it. A gate that takes a part of a key for a
+  number or for a word of the paper names that part, and by itself it is no key. For instance `audit` says that a token typed after its name, `REDCAP_TOKEN =
+  "..."`, is in no output given, and names it whole: nothing but the name says that it is
+  one. G2 does the same, and G14 may name a part of a token as a short form. The line quoted
+  beside it withholds the key. Pinned by
+  `tests/test_cuts.py::test_a_token_known_by_its_name_alone_is_named_as_a_number`.
+  - A private key written over several lines, a PEM block, is known by its first line and its
+    last together. Where the lines a quoted part stands on do not hold both, that part is
+    printed. Pinned by
+    `tests/test_cuts.py::test_a_part_of_a_key_over_several_lines_is_printed`.
+  - Where a finding repeats the text of an exception that holds a program's error, cut at some
+    hundred characters, its key is made of that text as printed: two that differ only in the
+    key they are cut through give one key. Accepted.
+  - Three of the 221 rules ask for a space, the end of the text or a sign of their own after
+    the key, as betterleaks writes them, where the others end a key at any character that is
+    no letter and no digit: a name and password or a header given to `curl`, and a Sidekiq
+    address. `curl -u 'name:password'.`, with a full stop, is printed as it is. Pinned by
+    `tests/test_sent.py::test_every_rule_s_key_is_withheld_beside_any_sign`.
   - A finding's text is read with every rule, its word there or not, since a gate quotes
     one line of a file and the word may stand on another, and as configuration is read:
-    a key the reading above finds is withheld where a gate quotes its line whole. A key it
-    does not find is printed as the gate quotes it. Read so, a finding withholds more than
+    a key the reading above finds is withheld where a gate quotes its line, whole or cut. A
+    key it does not find is printed as the gate quotes it. Read so, a finding withholds more than
     a file of code is found to hold: a value without quotes given to a key's name, `token
     = tokenizer2.encode`, is said as `token = [key withheld]`, though it names a variable,
     and a rule whose word its key need not hold withholds a value that names no provider,
@@ -16706,7 +16720,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
     was: neither prints the key, but a short password could be confirmed by trying guesses
-    against the line printed and the digest. Accepted.
+    against the line printed and the digest. The digest goes wherever a finding's `key` is
+    kept, by a program that files answers under it and commits them with the paper, for
+    instance, and stays there once the password is taken out of the text. Accepted.
   - G3 takes each digit inside a token on a figure script's line for a number the figure
     draws, and says each in a finding of its own, `'8' is written into text that the
     figure draws`: one character of the key apiece, beside the line withheld. Pinned by

@@ -41,6 +41,7 @@ import itertools
 import json
 import math
 import os
+import random
 import re
 import textwrap
 import unicodedata
@@ -32543,6 +32544,52 @@ def quoted_keys(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         parts += [draw(st.sampled_from(KEY_PLACES[kind])), draw(words)]
     line = draw(st.sampled_from(("; ", ", ", " "))).join(p for p in parts if p).strip()
     return line, [made[kind] for kind in kinds], kinds
+
+
+#: What a sentence, or its Markdown, sets directly before a key and directly after one, `_`
+#: among them, which a word's edge does not part from a letter.
+SIGNS_BEFORE = (" ", "(", "[", "{", "<", "/", "*", "_", "`", '"', "\N{LEFT DOUBLE QUOTATION MARK}")
+SIGNS_AFTER = (" ", ".", ",", ":", ";", "]", "}", ")", ">", "/", "|", "*", "_", "`", '"', "\\", "!",
+               "?", "\N{HORIZONTAL ELLIPSIS}", "\N{RIGHT DOUBLE QUOTATION MARK}")  # fmt: skip
+#: Our own words around a value, `{value}`, as a message or a hint puts them.
+OUR_WORDS = ("{value}: not read", "terms: [{value}]", "`{value}`, twice", "drawn, in {value}")
+
+
+@st.composite
+def keys_in_sentences(draw: st.DrawFn) -> dict[str, Any]:
+    """Keys as a sentence holds them. `lines` has one for each sign of `SIGNS_AFTER`, those of
+    `SIGNS_BEFORE` in turn, each the words before the key with the sign, the key, and the sign
+    with the words after it: long enough before it, in one of two, for a quote to be cut in
+    the key. `values` has, for each of `OUR_WORDS`, a value that is a key by its shape, and
+    one that is a line of a settings file, `REDCAP_TOKEN=...`, known for one by itself alone.
+    `inside` is how far into a key a cut falls. Every key is made at run time, of a drawn
+    seed: characters drawn one by one shrink to the alphabet in order, which stands for a key
+    and is none."""
+    seeded = random.Random(draw(st.integers(0, 2**32 - 1)))
+
+    def random_part(size: int) -> str:
+        return "".join(seeded.choices(KEY_CHARACTERS, k=size))
+
+    def hexadecimal(size: int) -> str:
+        return "".join(seeded.choices("0123456789abcdef", k=size))
+
+    made = {
+        "Anthropic": "sk-ant-" + "api03-" + random_part(93) + "AA",
+        "OpenRouter": "sk-or-" + "v1-" + hexadecimal(64),
+        "Stripe": "sk_" + "live_" + random_part(28),
+        "GitHub": "ghp_" + random_part(36),
+    }
+    keys = [made[kind] for kind in draw(st.permutations(sorted(made)))]
+    before, after = draw(st.permutations(SIGNS_BEFORE)), draw(st.permutations(SIGNS_AFTER))
+    words = st.lists(st.sampled_from(FILLER), min_size=1, max_size=4).map(" ".join)
+    lines = []
+    for at, sign in enumerate(after):
+        opening = " ".join(draw(words) for _ in range(8 if at % 2 else 1))
+        lines.append((f"{opening} {before[at % len(before)]}", keys[at % len(keys)],
+                      f"{sign} {draw(words)}"))  # fmt: skip
+    setting = f"REDCAP_TOKEN={hexadecimal(32).upper()}"
+    return {"lines": lines, "inside": draw(st.integers(1, 30)), "setting": setting,
+            "values": [(pattern, keys[at % len(keys)]) for at, pattern in enumerate(OUR_WORDS)]}
 
 
 #: A cited author's family name as a style prints a citation, one of each in every example

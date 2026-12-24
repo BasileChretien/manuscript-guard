@@ -42,6 +42,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.colour import RGB, contrast, hex_of
+from manuscript_guard.findings import cut
 from manuscript_guard.hidden.package import NOTES, Package, Shown, package_of, shown
 from manuscript_guard.hidden.styles import (
     WHITE,
@@ -155,7 +156,7 @@ class Reading:
 def quoted(text: str) -> str:
     """What a place holds, its spaces folded and cut to `QUOTED` characters."""
     folded = " ".join(text.split())
-    return folded if len(folded) <= QUOTED else folded[: QUOTED - 3].rstrip() + "..."
+    return folded if len(folded) <= QUOTED else cut(folded, QUOTED - 3).rstrip() + "..."
 
 
 @dataclass
@@ -385,7 +386,7 @@ def _spans(pieces) -> list[tuple[int, int, str, str, int]]:
 def _where(label: str, paragraph: _Paragraph) -> str:
     shown = "".join(p for p, unseen in paragraph.pieces if unseen is None)
     opening = " ".join(shown.split()[:8])
-    opening = opening if len(opening) <= _OPENING else opening[: _OPENING - 3] + "..."
+    opening = opening if len(opening) <= _OPENING else cut(opening, _OPENING - 3) + "..."
     return say("{part}, paragraph {number}, which begins {words}" if opening
                else "{part}, paragraph {number}", part=label, number=paragraph.number,
                words=repr(opening))  # fmt: skip

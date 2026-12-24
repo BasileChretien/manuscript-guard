@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from operator import is_
 from pathlib import PurePath
 from typing import Any
 
@@ -170,6 +171,28 @@ def reworded(said: str, change: Callable[[str], str]) -> str:
     return Said(again, said.pattern, values, said.sense) if again == shown else shown
 
 
+def revalued(said: Said, change: Callable[[str], str]) -> Said:
+    """`said` with `change` made in each of its values, read by itself and not in the words
+    the pattern puts around it, a sentence inside it after its own values: `said` itself where
+    none changes."""
+    values = {name: _each(value, change) for name, value in said.values.items()}
+    if all(values[name] is value for name, value in said.values.items()):
+        return said
+    return Said(filled(said.pattern, values), said.pattern, values, said.sense)
+
+
+def _each(value: Any, change: Callable[[str], str]) -> Any:
+    if isinstance(value, (list, tuple)):
+        listed = [_each(one, change) for one in value]
+        return value if all(map(is_, listed, value)) else listed
+    if isinstance(value, Said):
+        return change(revalued(value, change))
+    if isinstance(value, PurePath):
+        now = change(str(value))
+        return value if now == str(value) else now
+    return change(value) if isinstance(value, str) else value
+
+
 def _changed(value: Any, change: Callable[[str], str]) -> Any:
     if isinstance(value, (list, tuple)):
         return [_changed(one, change) for one in value]
@@ -188,6 +211,7 @@ __all__ = [
     "made_of",
     "ored",
     "ours",
+    "revalued",
     "reworded",
     "say",
     "with_said",

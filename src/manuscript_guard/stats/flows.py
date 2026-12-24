@@ -51,6 +51,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, field, replace
 
 from manuscript_guard.emit import flow_problem
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 
 #: A count as a flow prints it: `n = 412`, `(n = 412)`, `N = 1,204`, and `n = 12 345` with
@@ -170,7 +171,7 @@ def counts_in(text: str) -> list[int]:
 def label(item: Item) -> str:
     """An item's text as a message quotes it: its marker and its count taken off."""
     said = " ".join(COUNT.sub(" ", _MARKER.sub("", item.text)).split()).strip(" ()[],;:-")
-    return said if len(said) <= _LABEL else said[: _LABEL - 3].rstrip() + "..."
+    return said if len(said) <= _LABEL else cut(said, _LABEL - 3).rstrip() + "..."
 
 
 def _tree(entries: list[tuple[int, str, int]]) -> tuple[Item, ...]:
@@ -369,7 +370,7 @@ def read_flow(items: tuple[Item, ...]) -> FlowRead | None:
     if not any(counted.values()):
         return None
     first = items[0]
-    context = " ".join(first.text.split())[:140]
+    context = cut(" ".join(first.text.split()), 140)
     odd = next((item for item in every if len(counted[id(item)]) != 1), None)
     if odd is not None:
         many = len(counted[id(odd)])

@@ -21,6 +21,8 @@ import re
 from dataclasses import dataclass
 from xml.sax.saxutils import unescape
 
+from manuscript_guard.findings import cut
+
 #: A citation field's code. Word may split it over several `instrText` runs; it is read
 #: whole, joined, before it is matched.
 _CITATION = re.compile(r"\A\s*ADDIN\s+ZOTERO_ITEM\s+CSL_CITATION\s+(\{.*\})\s*\Z", re.DOTALL)
@@ -100,9 +102,9 @@ class Work:
 
     def __str__(self) -> str:
         said = " ".join(part for part in (self.author, self.year) if part)
-        title = self.title if len(self.title) <= 80 else self.title[:77] + "..."
+        title = self.title if len(self.title) <= 80 else cut(self.title, 77) + "..."
         if title:
-            said = f'{said}, "{title}"' if said else f'"{title}"'
+            said = (said + ', "' if said else '"') + title + '"'
         return said or "a work it does not name"
 
 

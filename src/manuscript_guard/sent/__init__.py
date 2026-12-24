@@ -140,7 +140,8 @@ def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
                                     say("{file}, {found}; the file would be shared whole",
                                         file=sent.at, found=column.said()), path=place,
                                     hint=IDENTIFIER_HINT,
-                                    subject=f"{sent.at} {column.column}"))  # fmt: skip
+                                    subject=say("{file} {column}", file=sent.at,
+                                                column=column.column)))  # fmt: skip
     if not findings:
         return unread, None
     signable = Signable(ROLE, IDENTIFIERS, digest_of("identifiers", sorted(signed)),

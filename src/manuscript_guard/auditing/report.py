@@ -63,6 +63,7 @@ from manuscript_guard.findings import (
     WARN,
     Finding,
     Report,
+    cut,
     lines_withheld,
     placed_at,
     posix_path,
@@ -835,13 +836,16 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
 
 
 def _from_finding(section: str, finding: Finding, placer: object = None) -> Item:
+    """A gate's finding on the paper as the audit's own. One with no subject whose line holds a
+    key is keyed by the line as the gate quoted it, as in `check`, and not as it is printed:
+    two lines that differ in their keys alone read alike, `[key withheld]`, and had one key."""
     from manuscript_guard.auditing.undefined import listed
 
     keyed = finding.keyed()
     return Item(section, finding.gate, finding.code, finding.message, finding.severity, False,
                 finding.path, finding.line, finding.context, finding.hint,
                 placer, listed(finding) or None, finding.question, subject=keyed.subject,
-                sentence=keyed.sentence, at=keyed.at,
+                sentence=keyed.sentence, at=keyed.at, keyed_on=finding.keyed_on,
                 withheld_subject=finding.withheld_subject)  # fmt: skip
 
 
@@ -1986,7 +1990,7 @@ def _unlooked(census, show, titles: list | None = None, *, unreached: bool = Fal
             # Only a list whose numbers are typed has its entry's taken off (round 2 of #632:
             # an unnumbered entry, or one Word numbers, may open on its year).
             typed = _LIST_NUMBER.sub("", typed, count=1)
-        quoted = typed if len(typed) <= ENTRY_QUOTED else typed[:ENTRY_QUOTED].rstrip() + "…"
+        quoted = typed if len(typed) <= ENTRY_QUOTED else cut(typed, ENTRY_QUOTED).rstrip() + "…"
         lines.append(f"      {_at(entry.path, entry.line, census.path, show)}{entry.label}"
                      + (f": {quoted}" if quoted else ""))  # fmt: skip
         lines.append(f"        {by_title.said(one, looked_up, unreached=unreached)}")

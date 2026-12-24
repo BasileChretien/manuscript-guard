@@ -35,7 +35,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import anded, in_turn, ours, say
 from manuscript_guard.text.reader import manuscript_files
 
@@ -483,7 +483,7 @@ def _readings(
                         reader=reader,
                     ),
                     path=panel_path(project, number),
-                    context=reviewer["remit"][:140],
+                    context=cut(reviewer["remit"], 140),
                     hint="a reader's name needs a letter or a digit: it names the file the "
                     "reading is filed in. Give this reader a name in the panel",
                 )
@@ -530,7 +530,7 @@ def _readings(
                         reader=reader,
                     ),
                     path=reading_path(project, number, name, reader),
-                    context=reviewer["remit"][:140],
+                    context=cut(reviewer["remit"], 140),
                     hint="the panel names this reader for the remit. File its reading, or "
                     "take the reader out of the panel if it is not going to report",
                 )
@@ -602,7 +602,7 @@ def _readings(
                 severity=severity,
                 message=say("round {number}: {name} has not reported", number=number, name=name),
                 path=reading_path(project, number, name),
-                context=reviewer["remit"][:140],
+                context=cut(reviewer["remit"], 140),
             )
         )
     return filed, report, unfinished
@@ -806,7 +806,7 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                 gate=GATE,
                 code="open-major-finding",
                 severity=severity,
-                message=say("{finding}: {text}", finding=raised, text=item.text[:120]),
+                message=say("{finding}: {text}", finding=raised, text=cut(item.text, 120)),
                 hint=(
                     "record what was done in `resolution`, or why it was not in `overridden`. "
                     "Its quote is not in what its reader read: weigh it so, and answer it as "

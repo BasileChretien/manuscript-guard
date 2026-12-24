@@ -17125,6 +17125,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and
     a byte it cannot read so arrives as the replacement character. Accepted.
 
+- **On Windows, a program that can run long ends with the command that started it, within
+  limits.** The scripts `verify` runs, with `--receipt` and `--package` too, those `vault run`
+  runs, the LaTeX build and `doctor`'s installs each run in a job object that the command's
+  process holds (DESIGN.md, "A command run through `serve` is the command line the terminal
+  runs"). Accepted.
+  - The programs that end by themselves, pandoc, git and pdftotext among them, are in no job of
+    their own. Inside the desktop app's package a cancel leaves one to finish. Accepted.
+  - What a program has a Windows service do for it, as an installer has Windows Installer
+    install an `.msi`, is not in the job, and goes on after a cancel. An installer that asks for
+    administrator's rights was not tried. Accepted.
+  - What a program left running when it ended is left alone where the command then ends by
+    itself, as the terminal leaves it, and is ended where the command is ended by force. The
+    LaTeX build ends it at once. Pinned by
+    `tests/test_process_tree.py::test_what_a_program_left_running_is_left_where_the_process_ends_by_itself`
+    and `tests/test_process_tree.py::test_what_a_program_left_running_ends_with_the_process_ended_by_force`.
+  - A program that asks Windows to start another outside its job is refused, at the terminal
+    too, and one that does not then ask again without it fails there. Where the job allowed it,
+    what the shell of Rtools starts would leave the job unasked. Pinned by
+    `tests/test_process_tree.py::test_a_program_cannot_leave_its_job`.
+  - A program is made suspended, put in its job and then let run. A command ended by force
+    between the first two leaves a program that has run nothing and never will, until the
+    person ends it or signs out. Accepted.
+  - Where Windows gives no job, or refuses it the program, the program runs without one, and
+    inside the package a cancel then leaves it running. Pinned by
+    `tests/test_process_tree.py::test_a_program_runs_once_where_a_step_of_its_start_fails`.
+  - Elsewhere, a `verify` that is killed leaves the script it was running, as before: a cancel
+    through `serve` stops both. Accepted.
+
 - **An agent given manuscript-guard's tools over MCP is held by the tools alone.**
   `manuscript-guard mcp` gives an agent such as Claude Desktop a closed list of commands in one
   folder, and the plugin's hooks do not run there. Accepted.

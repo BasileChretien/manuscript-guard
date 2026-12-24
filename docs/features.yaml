@@ -382,11 +382,13 @@ features:
       recorded results, value by value, saying which R or Python ran each script; given a
       package, runs it from the package alone and says which scripts its withheld data stop,
       after asking the person before an agent runs a package the project did not write.
+      On Windows, a script it runs ends when it is ended.
     status: works
     commands: [verify]
     hooks: [guard-submission]
     tests:
       - tests/test_verify.py
+      - tests/test_process_tree.py
       - tests/test_package_alone.py
       - tests/test_hooks.py::test_running_a_package_this_project_did_not_write_is_put_to_the_person
 
@@ -989,13 +991,14 @@ features:
       it; holds the front end's map to that list, so that one which has not caught up fails
       its test; gives the line a person would type for a command, before it is run; runs a
       command as the terminal would, passing on what it prints and the steps it says as they
-      come, and stopping it whole when it is cancelled; says what the report of a check, an
+      come, and stopping it whole when it is cancelled, the R or the installer it started
+      with it; says what the report of a check, an
       audit or a comparison holds, so that a program can read it; and gives the pattern and the
       values of what a finding says, for a translation.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_output_schemas.py,
-      tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_process_tree.py,
+      tests/test_output_schemas.py, tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;

@@ -35,6 +35,7 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from manuscript_guard import process_tree
 from manuscript_guard.build.document import BuildError, MisreadError
 from manuscript_guard.process_tree import Job
 
@@ -333,16 +334,15 @@ def _run(command: list[str], folder: Path, env: dict[str, str]) -> tuple[bool, s
     stopped alone left its engine running, which held the pipes open; and under MiKTeX, where
     the engine is no child of latexmk's by the time it runs, stopping latexmk's tree missed it
     (round 1 of step 9). So what it says goes to a file, and on Windows it runs in a job that
-    is ended whole, elsewhere in a process group of its own. An interrupt stops them too."""
+    is ended whole, which it is in before it starts anything, elsewhere in a process group of
+    its own. An interrupt stops them too."""
     said = folder / "latexmk.out"
     job = Job() if sys.platform == "win32" else None
     try:
         with said.open("w", encoding="utf-8", errors="replace") as out:
-            process = subprocess.Popen(command, cwd=folder, env=env, stdout=out,
-                                       stderr=subprocess.STDOUT,
-                                       start_new_session=job is None)  # fmt: skip
-            if job is not None:
-                job.take(process)
+            process = process_tree.start(command, job, cwd=folder, env=env, stdout=out,
+                                         stderr=subprocess.STDOUT,
+                                         start_new_session=job is None)  # fmt: skip
             try:
                 process.wait(timeout=TIMEOUT)
                 stopped = False

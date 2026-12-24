@@ -289,6 +289,9 @@ item in either list.
 - On Windows, a program the command starts before it is put in its job object, as soon as it
   has started, is not stopped with it. Elsewhere, a program started between the moment `ps`
   lists the processes and the stop, or whose parent ended before it, is not.
+- On Windows, what a program has a Windows service do for it, as an installer has Windows
+  Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
+  program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
 - Only `audit` and `compare` say steps.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.

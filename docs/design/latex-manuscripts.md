@@ -1128,8 +1128,6 @@ The result is compiled and packed by the code above, and checked three times:
   looks on past the reader's headings that LaTeX does not number: so a macro's heading stands
   for a later heading of the reader's whose words it holds, or one the reader reads as empty
   (rounds 2 and 3 of step 9).
-- On Windows, a program latexmk starts before latexmk is put in the build's job is outside
-  the job, and is not stopped at the limit with the rest (round 2 of step 9).
 - The submission folder holds every file under its own name, and only `\includegraphics` is
   written with that name. A file another command names by a path into a folder
   (`\documentclass{cls/journal}`, `\usepackage{sty/mine}`) is in the folder but not where

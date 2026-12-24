@@ -381,6 +381,15 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   its finding's key in `--json`, and a token in the prose that G14 reads as a code name
   (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
   4.
+- **Inside the desktop app's package, Stop left R running (2026-12-24).** Windows starts a
+  program that is not the package's outside it, and takes it out of every job object its parent
+  was in. So a cancel ended the command, and the app said the job was stopped, while the R
+  script `verify` had started went on writing in the paper's folder; so it did after a crash of
+  the app. A program that can run long is now put in a job object of its own, held by the
+  command's process, before its first instruction (`process_tree.start`): the analyses, the
+  LaTeX build and the installs. The LaTeX build had such a job, and took latexmk into it only
+  once it had started, so what latexmk started before was outside it. What is left is the entry
+  "On Windows, a program that can run long ends with the command that started it, within limits".
 - **An audit printed a key, and a number's key in `--json` held one (2026-12-24).** What
   `audit` and `compare` say is made of items of their own (`auditing.report.Item`), not of
   findings, and an audit's text, page and PDF print much from the report itself: a token on a

@@ -7,12 +7,32 @@ once, and elsewhere in a process group of its own (`start_new_session`), which `
 ends. `Job` is the Windows half; `build.latex` and `serve`'s jobs use it. A group holds only
 the programs that did not start a group of their own, so `serve`'s jobs also stop every process
 `descendants` finds below the command.
+
+A program that can run long (an analysis, latexmk, an installer) is started by `start`, or by
+`run`, so that on Windows it ends when this process does, however it ends. The job `serve` runs
+a command in is not enough: inside the desktop app's package Windows starts a program that is
+not the package's outside it, and takes it out of every job its parent was in, so Stop ended
+the command and left R running (2026-12-24). A program that ends by itself within its limit
+(pandoc, git, pdftotext) is run by `subprocess.run`, and one that is to outlive the command (a
+page opened in the browser, the daily update) is never started here.
 """
 
 from __future__ import annotations
 
+import atexit
 import contextlib
+import signal
 import subprocess
+import sys
+import threading
+from collections.abc import Iterator, Sequence
+
+#: Windows' CREATE_SUSPENDED: the program is made, and runs nothing until it is let go.
+_SUSPENDED = 0x4
+#: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE. A program may not leave the job by asking to
+#: (JOB_OBJECT_LIMIT_BREAKAWAY_OK): an MSYS program, as the shell of Rtools is, asks for every
+#: program it starts wherever the job allows it (tried with Git's shell on 2026-12-24).
+_KILL_ON_CLOSE = 0x2000
 
 
 class Job:
@@ -39,6 +59,14 @@ class Job:
         self._handle = kernel.CreateJobObjectW(None, None)
         self._taken = False
 
+        if self._handle and kill_on_close and not self._limit(_KILL_ON_CLOSE):
+            self.close()
+
+    def _limit(self, flags: int) -> bool:
+        """Set the job's limits to `flags` alone."""
+        import ctypes
+        from ctypes import wintypes
+
         class _Basic(ctypes.Structure):
             _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64),
                         ("PerJobUserTimeLimit", ctypes.c_int64),
@@ -56,17 +84,14 @@ class Job:
                         ("PeakJobMemoryUsed", ctypes.c_size_t)]  # fmt: skip
 
         limits = _Extended()
-        limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        limits.BasicLimitInformation.LimitFlags = flags
         # 9 is JobObjectExtendedLimitInformation.
-        if (
-            self._handle
-            and kill_on_close
-            and not kernel.SetInformationJobObject(
-                self._handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)
-            )
-        ):
-            kernel.CloseHandle(self._handle)
-            self._handle = None
+        return bool(self._kernel.SetInformationJobObject(
+            self._handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)))  # fmt: skip
+
+    @property
+    def made(self) -> bool:
+        return bool(self._handle)
 
     def take(self, process: subprocess.Popen) -> None:
         self._taken = bool(self._handle) and bool(
@@ -84,6 +109,171 @@ class Job:
         if self._handle:
             self._kernel.CloseHandle(self._handle)
             self._handle = None
+
+    def leave(self) -> None:
+        """Close the job, and end nothing that is in it."""
+        if self._handle and self._limit(0):
+            self.close()
+
+
+#: The job of each program `start` was given none for, held until this process ends: the only
+#: handle to it is this process's, so Windows ends all that is in it where this one is ended.
+_HELD: list[tuple[Job, subprocess.Popen]] = []
+
+
+def start(command: Sequence[str], job: Job | None = None, **options) -> subprocess.Popen:
+    """`subprocess.Popen(command, **options)` for a program that can run long. On Windows it is
+    in a job before it runs anything: `job`, which the caller ends or closes, or else one that
+    ends it, and every program it started, when this process ends, however that ends. Where
+    this process ends by itself, what a program that has ended left running is left alone, as
+    the terminal leaves it. Where there is no job, or Windows refuses it the program, the
+    program runs without one."""
+    if sys.platform != "win32":
+        return subprocess.Popen(command, **options)
+    held = Job() if job is None else job
+    started: list[subprocess.Popen] = []
+    try:
+        with _ctrl_c_after():
+            started.append(_start_in(held, command, options))
+    except BaseException:
+        # Ctrl+C as it was started: the caller has no program to stop.
+        for process in started:
+            held.end(process)
+        if job is None:
+            held.close()
+        raise
+    if job is None:
+        _HELD.append((held, started[0]))
+    return started[0]
+
+
+def run(command: Sequence[str], *, timeout: float, check: bool = False
+        ) -> subprocess.CompletedProcess:  # fmt: skip
+    """`subprocess.run(command, timeout=timeout, check=check)`, for a program that can run long
+    and has the terminal as its own."""
+    if sys.platform != "win32":
+        return subprocess.run(command, timeout=timeout, check=check)
+    with start(command) as process:
+        try:
+            process.communicate(timeout=timeout)
+        except BaseException:
+            process.kill()
+            raise
+    done = subprocess.CompletedProcess(process.args, process.returncode)
+    if check:
+        done.check_returncode()
+    return done
+
+
+@atexit.register
+def _leave_what_was_left() -> None:
+    """This process ends by itself. What an ended program left running is left alone: an
+    update that finishes once the program it replaces has ended, for one. The job of a program
+    that still runs is left as it is, and ends it."""
+    for job, process in _HELD:
+        if process.poll() is not None:
+            job.leave()
+
+
+def _start_in(job: Job, command: Sequence[str], options: dict) -> subprocess.Popen:
+    """Start `command`, take it into `job`, and only then let it run."""
+    if job.made:
+        flags = options.get("creationflags", 0) | _SUSPENDED
+        process = subprocess.Popen(command, **{**options, "creationflags": flags})
+        gone = False
+        try:
+            job.take(process)
+            gone = _let_go(process)
+        finally:
+            if not gone:
+                # Never left suspended: it has run nothing, so it is ended, and started again
+                # as if there were no job.
+                process.kill()
+                with process:
+                    pass
+        if gone:
+            return process
+    process = subprocess.Popen(command, **options)
+    job.take(process)
+    return process
+
+
+@contextlib.contextmanager
+def _ctrl_c_after() -> Iterator[None]:
+    """Hold a Ctrl+C until the block is done. Python raises it as soon as Windows has made the
+    program, before `Popen` has kept a handle to it, and a program made suspended would then be
+    left so, with nothing to let it go. Only the main thread is ever interrupted."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    came: list[int] = []
+    before = signal.signal(signal.SIGINT, lambda number, _frame: came.append(number))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_DFL if before is None else before)
+        if came:
+            signal.raise_signal(signal.SIGINT)
+
+
+def _let_go(process: subprocess.Popen) -> bool:
+    """Let `process`, started suspended, run; False where it could not be. `Popen` keeps no
+    handle to its first thread, which is what `ResumeThread` takes. The threads are read from a
+    snapshot of this one process (`PssCaptureSnapshot`, Windows 8.1): the one of every thread
+    of the machine, `CreateToolhelp32Snapshot`, took half a second to read through where 11,000
+    ran."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _Entry(ctypes.Structure):  # PSS_THREAD_ENTRY
+        _fields_ = [("ExitStatus", wintypes.DWORD), ("TebBaseAddress", wintypes.LPVOID),
+                    ("ProcessId", wintypes.DWORD), ("ThreadId", wintypes.DWORD),
+                    ("AffinityMask", ctypes.c_size_t), ("Priority", ctypes.c_int),
+                    ("BasePriority", ctypes.c_int), ("LastSyscallFirstArgument", wintypes.LPVOID),
+                    ("LastSyscallNumber", wintypes.WORD), ("CreateTime", wintypes.FILETIME),
+                    ("ExitTime", wintypes.FILETIME), ("KernelTime", wintypes.FILETIME),
+                    ("UserTime", wintypes.FILETIME), ("Win32StartAddress", wintypes.LPVOID),
+                    ("CaptureTime", wintypes.FILETIME), ("Flags", ctypes.c_int),
+                    ("SuspendCount", wintypes.WORD), ("SizeOfContextRecord", wintypes.WORD),
+                    ("ContextRecord", wintypes.LPVOID)]  # fmt: skip
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle, to_handle = wintypes.HANDLE, ctypes.POINTER(wintypes.HANDLE)
+    try:
+        for name, arguments, returned in (
+            ("PssCaptureSnapshot", [handle, ctypes.c_int, wintypes.DWORD, to_handle],
+             wintypes.DWORD),
+            ("PssWalkMarkerCreate", [wintypes.LPVOID, to_handle], wintypes.DWORD),
+            ("PssWalkSnapshot",
+             [handle, ctypes.c_int, handle, wintypes.LPVOID, wintypes.DWORD], wintypes.DWORD),
+            ("PssWalkMarkerFree", [handle], wintypes.DWORD),
+            ("PssFreeSnapshot", [handle, handle], wintypes.DWORD),
+            ("GetCurrentProcess", [], handle),
+            ("OpenThread", [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], handle),
+            ("ResumeThread", [handle], wintypes.DWORD),
+            ("CloseHandle", [handle], wintypes.BOOL),
+        ):  # fmt: skip
+            getattr(kernel, name).argtypes = arguments
+            getattr(kernel, name).restype = returned
+    except AttributeError:  # a Windows before 8.1
+        return False
+    snapshot, marker, entry = handle(), handle(), _Entry()
+    # 0x80 is PSS_CAPTURE_THREADS, and 3 is PSS_WALK_THREADS; each answers 0 where it worked.
+    if kernel.PssCaptureSnapshot(int(process._handle), 0x80, 0, ctypes.byref(snapshot)):
+        return False
+    gone = False
+    if not kernel.PssWalkMarkerCreate(None, ctypes.byref(marker)):
+        while not kernel.PssWalkSnapshot(snapshot, 3, marker, ctypes.byref(entry),
+                                         ctypes.sizeof(entry)):  # fmt: skip
+            thread = kernel.OpenThread(0x2, False, entry.ThreadId)  # THREAD_SUSPEND_RESUME
+            if thread:
+                # How often it was suspended before: 1, by us; 0, a thread that was running;
+                # 0xFFFFFFFF, refused.
+                gone |= kernel.ResumeThread(thread) not in (0, 0xFFFFFFFF)
+                kernel.CloseHandle(thread)
+        kernel.PssWalkMarkerFree(marker)
+    kernel.PssFreeSnapshot(kernel.GetCurrentProcess(), snapshot)
+    return gone
 
 
 def descendants(pid: int) -> list[int]:

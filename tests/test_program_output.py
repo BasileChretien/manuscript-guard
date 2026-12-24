@@ -1,9 +1,10 @@
 """What a program prints is read in an encoding the call names.
 
-pandoc and git write UTF-8 on every system. A call that asks for text and names no encoding
-reads it in the system's, which on Windows is a code page: a character the page lacks stops
-the reading, and any other is misread. It was put right one call at a time (#1262, and the
-build here), so the last test looks for the next one in the source.
+git writes UTF-8 on every system, and so does pandoc, but for an error of its runtime on
+Windows (`build/pandoc_run.py`). A call that asks for text and names no encoding reads it in
+the system's, which on Windows is a code page: a byte the page has no character for stops the
+reading, and any other is misread. It was put right one call at a time (#1262, and the build
+here), so the last test looks for the next one in the source.
 """
 
 from __future__ import annotations
@@ -25,8 +26,8 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "manuscript_guard"
 needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
-#: Windows' Western code page has no character for a byte of the first name, and misreads the
-#: second.
+#: Windows' Western code page has no character for a byte of the first name in UTF-8, and
+#: misreads the second.
 NAMES = pytest.mark.parametrize("name", ["解析", "données"])
 
 
@@ -81,24 +82,24 @@ def test_a_box_pandoc_cannot_make_is_refused_with_what_pandoc_said(
         write_boxes(loaded, [box], output, project / "données.docx", shutil.which("pandoc"), "en")
 
 
-def test_a_run_that_prints_two_encodings_has_each_line_read_in_its_own(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("name", "page"), [("données", "cp850"), ("摘要", "cp936")])
+def test_an_error_of_pandoc_s_runtime_is_read_in_the_console_s_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, page: str
 ) -> None:
-    """pandoc's warning in UTF-8, then its runtime's error in a console's page 850: the
-    document Word holds open is known by its name."""
+    """pandoc's warning in UTF-8, then its runtime's error in the console's page: the document
+    Word holds open is known by its name. `摘要` in the Chinese page is also valid UTF-8, for
+    two other letters, so what tells the two apart is the program's name before the error
+    (review of #1264)."""
     from manuscript_guard.build import pandoc_run
     from manuscript_guard.build.document import DocumentHeldOpen, _pandoc_failed
 
-    monkeypatch.setattr(pandoc_run, "_from_the_runtime", lambda line: line.decode("cp850"))
-    warned = "[WARNING] Could not fetch resource 解析.png\r\n".encode()
-    held = "pandoc.EXE: données.docx: withBinaryFile: permission denied\r\n".encode("cp850")
-    said = pandoc_run.as_text(warned + held)
-    assert said.splitlines() == [
-        "[WARNING] Could not fetch resource 解析.png",
-        "pandoc.EXE: données.docx: withBinaryFile: permission denied",
-    ]
-    output = tmp_path / "données.docx"
-    assert isinstance(_pandoc_failed(pandoc_run.as_text(held), output), DocumentHeldOpen)
+    monkeypatch.setattr(pandoc_run, "_from_the_runtime", lambda line: line.decode(page))
+    warned = f"[WARNING] Could not fetch resource {name}.png\r\n"
+    held = f"pandoc.EXE: {name}.docx: withBinaryFile: permission denied\r\n"
+    printed = warned.encode() + held.encode(page)
+    assert pandoc_run.as_text(printed, "pandoc.exe") == (warned + held).replace("\r\n", "\n")
+    said = pandoc_run.as_text(held.encode(page), "pandoc.exe")
+    assert isinstance(_pandoc_failed(said, tmp_path / f"{name}.docx"), DocumentHeldOpen)
 
 
 @needs_git
@@ -141,5 +142,5 @@ def test_a_call_that_reads_a_program_s_text_names_the_encoding() -> None:
                     unnamed.add(f"{path.relative_to(SRC).as_posix()}:{scope.name}")
     assert unnamed == set(IN_THE_SYSTEM_S), (
         "name the encoding the program writes in (encoding=\"utf-8\", errors=\"replace\" for "
-        "git and pandoc), or list the call here with the reason"
+        "git), run pandoc by `pandoc_run.run`, or list the call here with the reason"
     )

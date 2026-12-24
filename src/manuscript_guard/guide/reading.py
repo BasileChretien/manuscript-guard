@@ -80,16 +80,17 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
     return read
 
 
-#: Set, `next` looks for no program. The suite sets it, so that no test reads the machine it
-#: runs on; a test of the step hands in its own machine or lifts it.
+#: Set, `next` and `check --next` look for no program. The suite sets it, so that no test reads
+#: the machine it runs on; a test of the step hands in its own machine or lifts it.
 NO_PROGRAMS = "MANUSCRIPT_GUARD_NO_PROGRAMS"
 
 
 def with_programs(state: State, machine=None) -> State:
-    """`state` with the programs its project needs that this computer lacks, for `next`: found
-    as `doctor` finds them, but asking no program anything and Zotero only its ping, so that R's
-    packages, and Better BibTeX while Zotero runs, are left to `doctor`. Only a project needs
-    anything; what cannot be read is a note, and `next` decides on the rest."""
+    """`state` with the programs its project needs that this computer lacks, for `next`
+    and `check --next`: found as `doctor` finds them, but asking no program anything and Zotero
+    only its ping, so that R's packages, and Better BibTeX while Zotero runs, are left to
+    `doctor`. Only a project needs anything; what cannot be read is a note, and `next` decides
+    on the rest."""
     if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
         return state
     notes = list(state.notes)

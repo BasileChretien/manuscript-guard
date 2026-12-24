@@ -845,11 +845,38 @@ def test_a_search_by_hand_is_a_named_persons_and_adds_to_the_record(
     'manuscript-guard references --novelty "reported to the sponsor" --not-a-claim --why x '
     '--as "Ada Example"',
     "manuscript-guard references --hand-search c1 embase.yaml --as 'Ada Example'",
+    "manuscript-guard record search --search embase --records 640 --on 2026-11-02 "
+    "--as 'Ada Example' --file embase.ris",
+    "manuscript-guard record --as 'Ada Example' --records 640 search --search embase",
+    "python -m manuscript_guard record 'search' --search embase --as Ada",
+    'manuscript-guard "record" search --search embase --as Ada',
+    "mguard record --why '5; 6' --abstract search --search embase --as=Ada",
+    "uv run manuscript-guard record --as Ada search --search embase",
+    "manuscript-guard record value --citekey x && manuscript-guard record search --search e",
+    # What stands before it leaves a quote open, or touches the kind.
+    "# File the author's Embase search\nmanuscript-guard record search --search embase --as Ada",
+    "cat > s.txt <<'E'\nCrohn's disease\nE\nmanuscript-guard record search --search embase",
+    "(cd paper && manuscript-guard record --search embase --as Ada search)",
+    "manuscript-guard record --search embase --as Ada search>log.txt",
 ])  # fmt: skip
 def test_the_hook_asks_before_an_agent_writes_a_persons_word(line: str) -> None:
     from manuscript_guard.hooks import _approves
 
     assert _approves(line) is not None
+
+
+@pytest.mark.parametrize("line", [
+    "manuscript-guard record value --citekey smith2020 --why 'a search of the tables'",
+    "manuscript-guard record passage --citekey smith2020 --passage 'We ran a search.'",
+    "manuscript-guard search 'lithium' && manuscript-guard record value --citekey x",
+    "manuscript-guard record --citekey smith2020 passage --passage 'We ran a search.'",
+    "manuscript-guard record --why=search --abstract-only value --citekey smith2020",
+    "manuscript-guard references --search c1",
+])  # fmt: skip
+def test_the_hook_lets_an_agent_record_what_a_source_says(line: str) -> None:
+    from manuscript_guard.hooks import _approves
+
+    assert _approves(line) is None
 
 
 def test_the_hook_asks_before_id_puts_a_claim_into_a_no_claim_entry(tmp_path: Path) -> None:

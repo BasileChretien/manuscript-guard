@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
+from listening import listening
 
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.gates import check_citations
@@ -339,7 +341,7 @@ def test_a_timeout_says_zotero_is_busy_not_that_it_is_not_running(monkeypatch) -
         raise urllib.error.URLError(TimeoutError("timed out"))
 
     monkeypatch.delenv(client.NO_ZOTERO, raising=False)  # the transport is a fake
-    monkeypatch.setattr(client.urllib.request, "urlopen", slow)
+    monkeypatch.setattr(client, "_open_here", slow)
     with pytest.raises(ZoteroUnavailable) as caught:
         client.rpc("item.search", [""], timeout=1)
     assert "did not answer" in str(caught.value)
@@ -354,11 +356,31 @@ def test_a_refused_connection_asks_whether_zotero_is_running(monkeypatch) -> Non
         raise urllib.error.URLError(ConnectionRefusedError(10061, "refused"))
 
     monkeypatch.delenv(client.NO_ZOTERO, raising=False)  # the transport is a fake
-    monkeypatch.setattr(client.urllib.request, "urlopen", refused)
+    monkeypatch.setattr(client, "_open_here", refused)
     with pytest.raises(ZoteroUnavailable) as caught:
         client.rpc("item.search", [""], timeout=1)
     assert "Is Zotero running" in str(caught.value)
     assert len(asked) == 1, "the refusal came from the fake, not from the switch"
+
+
+def test_a_proxy_the_environment_names_is_never_asked_for_zotero(monkeypatch) -> None:
+    """Zotero is on this computer. With `http_proxy` set, as on a hospital's network, `urllib`
+    sent the citation keys and the searches of the library to the proxy, and an open Zotero was
+    said to be closed."""
+    here, proxy = [], []
+    with listening(here, b'{"result": "ready"}') as zotero, listening(proxy) as elsewhere:
+        monkeypatch.delenv(client.NO_ZOTERO, raising=False)  # its address is a stand-in's
+        for name in ("no_proxy", "NO_PROXY"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("http_proxy", elsewhere)
+        # `urlopen` keeps the first opener it made: this is the first call of a process.
+        monkeypatch.setattr(urllib.request, "_opener", None)
+        monkeypatch.setattr(client, "PING", f"{zotero}/connector/ping")
+        monkeypatch.setattr(client, "ENDPOINT", f"{zotero}/better-bibtex/json-rpc")
+        assert client._ping(5)
+        assert client.rpc("api.ready", [], timeout=5) == "ready"
+    assert here == ["/connector/ping", "/better-bibtex/json-rpc"]
+    assert proxy == []
 
 
 # ---------------------------------------------------------------- G7 with Zotero running
@@ -548,7 +570,7 @@ def test_a_zotero_without_better_bibtex_is_said_as_such(monkeypatch) -> None:
 
     monkeypatch.setattr(client, "_ping", lambda timeout: True)
     monkeypatch.delenv(client.NO_ZOTERO, raising=False)  # the transport is a fake
-    monkeypatch.setattr(client.urllib.request, "urlopen", not_found)
+    monkeypatch.setattr(client, "_open_here", not_found)
     assert readiness(("a",)).state == NO_BETTER_BIBTEX
 
 
@@ -560,7 +582,7 @@ def test_a_better_bibtex_that_does_not_answer_in_time_is_said_as_busy(monkeypatc
 
     monkeypatch.setattr(client, "_ping", lambda timeout: True)
     monkeypatch.delenv(client.NO_ZOTERO, raising=False)  # the transport is a fake
-    monkeypatch.setattr(client.urllib.request, "urlopen", slow)
+    monkeypatch.setattr(client, "_open_here", slow)
     found = readiness(("a",))
     assert found.state == BUSY
     assert "did not answer" in found.detail

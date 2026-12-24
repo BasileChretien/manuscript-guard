@@ -530,6 +530,26 @@ def relative_to_root(project, path: Path) -> str:
         return path.resolve().as_posix()
 
 
+def beside_the_style(project, csl: Path) -> str:
+    """The argument that has pandoc look for a style's parent beside it. A dependent style names
+    its parent, and pandoc looks for `<parent>.csl` on the resource path before it would fetch
+    it: `style` keeps the parent beside the style. The working directory stays first, as it is
+    by default."""
+    return f"--resource-path=.{os.pathsep}{relative_to_root(project, csl.resolve().parent)}"
+
+
+def _zotero_here() -> dict[str, str]:
+    """The environment pandoc runs in for a live build, without `http_proxy`: pandoc sends every
+    request to the proxy it names, whatever `no_proxy` says (measured, 3.9.0.2), and the filter
+    asks Zotero, on this computer. What is fetched over https still goes by a proxy, the one
+    `https_proxy` names or else this one."""
+    kept = {name: value for name, value in os.environ.items() if name.lower() != "http_proxy"}
+    named = next((value for name, value in os.environ.items() if name.lower() == "http_proxy"), "")
+    if named and not any(name.lower() == "https_proxy" for name in kept):
+        return {**kept, "https_proxy": named}
+    return kept
+
+
 def ensure_zotero_lua(cache_dir: Path) -> Path:
     """Fetch and cache Better BibTeX's pandoc filter.
 
@@ -1106,13 +1126,10 @@ def build_document(
                         for one in (bib, added) if one is not None and one.exists()]  # fmt: skip
             if csl is not None:
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]
-                # A dependent style names its parent, and pandoc looks for `<parent>.csl` on
-                # the resource path before it would fetch it: `style` keeps the parent beside
-                # the style. The working directory stays first, as it is by default.
-                folder = relative_to_root(project, csl.resolve().parent)
-                command += [f"--resource-path=.{os.pathsep}{folder}"]
+                command.append(beside_the_style(project, csl))
 
-        finished = subprocess.run(command, capture_output=True, text=True, cwd=root)
+        finished = subprocess.run(command, capture_output=True, text=True, cwd=root,
+                                  env=_zotero_here() if mode == LIVE else None)  # fmt: skip
         boxes: list[Path] = []
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside
         # the document that may be sent.

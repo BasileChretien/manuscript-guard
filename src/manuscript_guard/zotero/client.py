@@ -57,11 +57,18 @@ PINNED_CONDITION = [["extra", "contains", "Citation Key:"]]
 NO_ZOTERO = "MANUSCRIPT_GUARD_NO_ZOTERO"
 
 
+def _open_here(target, timeout: float):
+    """`urllib.request.urlopen` with no proxy: Zotero is on this computer, and the proxy
+    `http_proxy` names, most often on another, was sent the citation keys."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(target, timeout=timeout)
+
+
 def _urlopen(target, timeout: float):
-    """`urllib.request.urlopen`, unless `NO_ZOTERO` is set."""
+    """`_open_here`, unless `NO_ZOTERO` is set."""
     if os.environ.get(NO_ZOTERO):
         raise urllib.error.URLError(f"{NO_ZOTERO} is set, so Zotero is not asked")
-    return urllib.request.urlopen(target, timeout=timeout)
+    return _open_here(target, timeout=timeout)
 
 
 class ZoteroUnavailable(Exception):

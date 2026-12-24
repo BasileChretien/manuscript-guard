@@ -527,10 +527,15 @@ CALLED = {
     "api.datacite.org": "DataCite", "clinicaltrials.gov": "ClinicalTrials.gov",
     "raw.githubusercontent.com": "GitHub", "api.github.com": "GitHub", "github.com": "GitHub",
     "pub.orcid.org": "ORCID", "api.openai.com": "the model providers paper.yaml lists",
+    "api.anaconda.org": "conda-forge",
     "journal.example": "from its publisher's address, or the one given",
 }  # fmt: skip
 #: What pandoc fetches by itself, which no watched line sees: `FETCHED` below does.
 BY_PANDOC = declared.COMMANDS["import"].effects[0].says
+#: What `doctor` asks through a program it starts, `apt list --upgradable` for one. It opens a
+#: connection of its own only where something is missing that conda-forge would bring, so on a
+#: machine that has it all, as CI's, the program is all there is to see.
+BY_PROGRAM = declared.COMMANDS["doctor"].effects[0].says
 
 
 def _wrong(saw: dict[str, Any], effects: list[dict[str, Any]], values: dict[str, Any]) -> list[str]:
@@ -540,7 +545,8 @@ def _wrong(saw: dict[str, Any], effects: list[dict[str, Any]], values: dict[str,
             or (one["yes"] and not values.get(one["yes"]))]  # fmt: skip
     kinds = {one["kind"] for one in effects if one not in asks}
     wrong = []
-    if bool(saw["sent"]) != (declared.SENDS in kinds):
+    by_program = saw["ran"] and any(one["says"] == BY_PROGRAM for one in effects)
+    if bool(saw["sent"] or by_program) != (declared.SENDS in kinds):
         wrong.append(f"it reached for {saw['sent']}")
     said = " ".join(one["says"] for one in effects if one["kind"] == declared.SENDS)
     wrong += [f"nobody is told that it asks {host}" for host in saw["sent"]

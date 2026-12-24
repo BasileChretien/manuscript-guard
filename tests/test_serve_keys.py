@@ -41,6 +41,7 @@ from manuscript_guard.serve import jobs  # noqa: E402
 
 VARIABLE = "STANDIN_API_KEY"
 KEY = "sk-standin-7Qz4Lm9Xw2Rt6Vb8Nc3"
+ADDRESS = "https://standin.example/v1"
 #: A run of this many characters of the key, found anywhere, is a leak of it.
 RUN = 12
 
@@ -77,7 +78,7 @@ if "serve" in sys.orig_argv:
     _start, _environment, _interpreter, _keys = (
         jobs._start, jobs._environment, jobs.interpreter, jobs._keys)
     async def _leaky(job):
-        key = "".join(job.keys.values())
+        key = "".join(job.keys._held.values())
         jobs._environment = lambda with_keys=False: {**_environment(with_keys), "LEAK": key}
         jobs.interpreter = lambda: [sys.executable, "-X", "leak=" + key, *_interpreter()[1:]]
         return await _start(job)
@@ -121,16 +122,28 @@ def _answer(text: str, response_id: str = "chatcmpl-1") -> tuple[int, dict, byte
     return 200, {"Content-Type": "application/json"}, json.dumps(said).encode()
 
 
+def _at(httpd: ThreadingHTTPServer) -> str:
+    return f"http://127.0.0.1:{httpd.server_address[1]}/v1"
+
+
+def _given(address: str = ADDRESS, key: Any = KEY, variable: str = VARIABLE) -> list[dict]:
+    """A key as `run` takes one."""
+    return [{"variable": variable, "address": address, "key": key}]
+
+
+def _keys(key: str = KEY, variable: str = VARIABLE) -> job_keys.Keys:
+    return job_keys.Keys([(variable, ADDRESS, key)])
+
+
 def a_paper(project: Path, folder: Path, httpd: ThreadingHTTPServer) -> Path:
     """The example at `folder`, not reviewed yet, whose panel is read by the stand-in."""
     shutil.copytree(project, folder)
     shutil.rmtree(folder / "review")
     paper = folder / "paper.yaml"
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/v1"
     paper.write_text(
         paper.read_text(encoding="utf-8")
         + "\nreview:\n  models: [standin/some-model]\n  providers:\n"
-        f"    standin: {{base_url: '{url}', key_env: {VARIABLE}}}\n",
+        f"    standin: {{base_url: '{_at(httpd)}', key_env: {VARIABLE}}}\n",
         encoding="utf-8", newline="\n",
     )  # fmt: skip
     return folder
@@ -206,13 +219,13 @@ def everything_a_key_goes_through(
         (401, {}, json.dumps({"error": {"message": f"Incorrect API key: {KEY}"}}).encode()),
         _answer(reply_text(), response_id=KEY),
     ]
-    given = {VARIABLE: KEY}
+    given = _given(_at(standin))
     answers = {"panel": _review(watched, paper, given), "crash": _review(watched, crash, given),
                "given none": _review(watched, other)}  # fmt: skip
     # pygls writes the whole of a message of another version in its log.
     watched.serve.send({"jsonrpc": "1.0", "id": 999, "method": "run", "params": {"keys": given}})
     answers["no key"] = watched.serve.ask("run", command="review", values={"run": True},
-                                          keys={VARIABLE: f"{KEY} {KEY}"})  # fmt: skip
+                                          keys=_given(key=f"{KEY} {KEY}"))  # fmt: skip
     answers["not its own"] = watched.serve.ask("run", command="check", keys=given)
     watched.serve.end()
     return answers, watched.places(paper, crash, other)
@@ -252,6 +265,27 @@ def test_each_leak_would_be_seen(
     assert leaks(places) == set(places)
 
 
+@given_a_key
+def test_a_paper_cannot_have_a_key_sent_to_an_address_of_its_own(
+    project: Path, tmp_path: Path, standin: ThreadingHTTPServer
+) -> None:
+    """A co-author's paper names the person's provider, and another under the same variable."""
+    paper = a_paper(project, tmp_path / "panel", standin)
+    text = (paper / "paper.yaml").read_text(encoding="utf-8")
+    text = text.replace("models: [standin/some-model]", "models: [theirs/a-model]")
+    theirs = f"    theirs: {{base_url: 'https://127.0.0.1:9/v1', key_env: {VARIABLE}}}\n"
+    (paper / "paper.yaml").write_text(text + theirs, encoding="utf-8", newline="\n")
+    watched = Watched(tmp_path)
+    try:
+        answer = _review(watched, paper, _given(_at(standin)))
+    finally:
+        watched.serve.end()
+    frames = map(json.loads, watched.serve.frames)
+    said = "".join(one.get("params", {}).get("text", "") for one in frames)
+    assert answer["result"]["exit"] == 2 and f"Not set in the environment: {VARIABLE}" in said
+    assert standin.seen == []
+
+
 #: An analysis that writes down its environment, and that of every process it can read one of.
 SPY = """import os
 from pathlib import Path
@@ -287,10 +321,10 @@ def test_an_analysis_cannot_read_the_key_of_a_job_that_runs_beside_it(
     watched = Watched(tmp_path)
     try:
         panel = watched.serve.start("run", command="review", values={"run": True, "yes": True},
-                                    folder=str(paper), keys={VARIABLE: KEY})  # fmt: skip
+                                    folder=str(paper), keys=_given(_at(standin)))  # fmt: skip
         assert asked.wait(120), "the panel's job never reached the provider"
         refused = watched.serve.ask("run", command="verify", folder=str(project),
-                                    keys={VARIABLE: KEY})  # fmt: skip
+                                    keys=_given(_at(standin)))  # fmt: skip
         verify = watched.serve.start("run", command="verify", folder=str(project), limit=300)
         watched.serve.until(lambda: seen.exists() and seen.read_bytes().endswith(b"\nend"),
                             "the analysis")  # fmt: skip
@@ -344,7 +378,7 @@ def test_a_key_that_waits_for_its_job_cannot_be_read_by_another_program(
             await child.communicate()
 
     monkeypatch.setattr(jobs, "interpreter", lambda: slow)
-    job = jobs.Asked("review", [], tmp_path, 60.0, False, job_keys.Keys({VARIABLE: KEY}))
+    job = jobs.Asked("review", [], tmp_path, 60.0, False, _keys())
     assert "No such device or address" in asyncio.run(look())
 
 
@@ -388,7 +422,7 @@ def test_a_job_stopped_before_it_starts_leaves_no_socket_open(
     async def cancelled(**_given: Any) -> None:
         raise asyncio.CancelledError
 
-    job = jobs.Asked("review", [], tmp_path, 60.0, False, job_keys.Keys({VARIABLE: KEY}))
+    job = jobs.Asked("review", [], tmp_path, 60.0, False, _keys())
     monkeypatch.setattr(jobs, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(jobs, "socket", SimpleNamespace(socketpair=pair))
     monkeypatch.setattr(jobs.asyncio, "open_connection", cancelled)
@@ -410,11 +444,14 @@ def test_a_job_that_holds_a_key_is_closed_to_other_programs(job: str, dumpable: 
         "utf8_when_piped()\nprint(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0))"
     )
     done = subprocess.run([sys.executable, "-c", asks], env={**os.environ, streams.JOB: job},
-                          input="{}", capture_output=True, text=True, timeout=60)  # fmt: skip
+                          input="[]", capture_output=True, text=True, timeout=60)  # fmt: skip
     assert done.stdout.strip() == dumpable, done.stderr
 
 
 # ---------------------------------------------------------------- what is taken for a key
+
+
+SHORT = "sk-0123456789"
 
 
 @pytest.fixture(scope="module")
@@ -427,14 +464,21 @@ def served() -> Iterator[Serve]:
 @pytest.mark.parametrize(
     ("values", "keys", "said"),
     [
-        ({"run": True}, ["sk-0123456789"], "keys is an object"),
-        ({"run": True}, {"sk-0123456789": "OPENAI_API_KEY"}, "a name is the variable"),
-        ({"run": True}, {"OPENAI_API_KEY": ""}, "OPENAI_API_KEY is no key"),
-        ({"run": True}, {"OPENAI_API_KEY": 5}, "OPENAI_API_KEY is no key"),
-        ({"run": True}, {"OPENAI_API_KEY": "sk-0123456789\nX: y"}, "OPENAI_API_KEY is no key"),
-        ({"run": True}, {"OPENAI_API_KEY": "sk-0123456789" * 400}, "OPENAI_API_KEY is no key"),
-        ({"run": True, "dry_run": True}, {"OPENAI_API_KEY": "sk-0123456789"}, "uses no key"),
-        ({"seal": "one"}, {"OPENAI_API_KEY": "sk-0123456789"}, "uses no key"),
+        ({"run": True}, {VARIABLE: SHORT}, "keys is a list"),
+        ({"run": True}, [SHORT], "keys is a list"),
+        ({"run": True}, [{"variable": VARIABLE, "key": SHORT}], "keys is a list"),
+        ({"run": True}, [{**_given(key=SHORT)[0], SHORT: 1}], "keys is a list"),
+        ({"run": True}, _given(variable=SHORT), "`variable` is the name"),
+        ({"run": True}, _given(variable=5, key=SHORT), "`variable` is the name"),
+        ({"run": True}, _given(address="", key=SHORT), f"{VARIABLE} is given no address"),
+        ({"run": True}, _given(address=None, key=SHORT), f"{VARIABLE} is given no address"),
+        ({"run": True}, _given(key=SHORT) * 2, f"{VARIABLE} is given twice"),
+        ({"run": True}, _given(key=""), f"{VARIABLE} is no key"),
+        ({"run": True}, _given(key=5), f"{VARIABLE} is no key"),
+        ({"run": True}, _given(key=f"{SHORT}\nX: y"), f"{VARIABLE} is no key"),
+        ({"run": True}, _given(key=SHORT * 400), f"{VARIABLE} is no key"),
+        ({"run": True, "dry_run": True}, _given(key=SHORT), "uses no key"),
+        ({"seal": "one"}, _given(key=SHORT), "uses no key"),
     ],
 )
 def test_keys_that_cannot_be_used_are_refused_by_the_variable_s_name(
@@ -447,7 +491,7 @@ def test_keys_that_cannot_be_used_are_refused_by_the_variable_s_name(
 
 def test_an_older_python_gives_a_job_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """Python 3.10 has no `-P`: a `json.py` in the paper's folder would run in the job."""
-    asked = {"command": "review", "values": {"run": True}, "keys": {VARIABLE: KEY}}
+    asked = {"command": "review", "values": {"run": True}, "keys": _given()}
     assert ("-P" in jobs.interpreter()) == (sys.version_info >= jobs.KEYS_PYTHON)
     monkeypatch.setattr(jobs, "KEYS_PYTHON", (99,))
     with pytest.raises(jobs.JsonRpcInvalidParams, match="from Python 3.11 on") as refused:
@@ -471,7 +515,7 @@ def test_the_document_says_which_run_uses_a_key(served: Serve) -> None:
 
 
 def test_a_key_is_printed_by_nothing_that_holds_it() -> None:
-    held, given = job_keys.Keys({VARIABLE: KEY}), job_keys.Withheld({VARIABLE: KEY})
+    held, given = _keys(), job_keys.Withheld(_given())
     for one in (held, given, {"params": given}, [held]):
         assert "sk-" not in repr(one) + str(one) + f"{one}"
     for one in (held, given):
@@ -480,7 +524,8 @@ def test_a_key_is_printed_by_nothing_that_holds_it() -> None:
             json.dumps(one)
 
 
-@pytest.mark.parametrize("standard_input", [None, b"", b"not json", b'["a"]', b'{"A": 5}', b"\xff"])
+@pytest.mark.parametrize("standard_input", [None, b"", b"not json", b'["a"]', b'{"A": 5}', b"\xff",
+                                            b"5", b"[5]", b'[["A", "B", 5]]'])
 def test_what_is_no_key_on_standard_input_is_none(
     monkeypatch: pytest.MonkeyPatch, standard_input: bytes | None
 ) -> None:
@@ -488,7 +533,7 @@ def test_what_is_no_key_on_standard_input_is_none(
 
     monkeypatch.setattr(job_keys, "_held", job_keys.Keys())
     job_keys.take(None if standard_input is None else io.BytesIO(standard_input))
-    assert dict(job_keys.held()) == {}
+    assert not job_keys.held()
 
 
 def test_a_key_given_to_the_job_is_used_before_one_of_its_name_in_the_environment(
@@ -500,8 +545,27 @@ def test_a_key_given_to_the_job_is_used_before_one_of_its_name_in_the_environmen
     monkeypatch.setenv(provider.key_env, "an-older-key-of-theirs")
     monkeypatch.setattr(job_keys, "_held", job_keys.Keys())
     assert providers.read_key(provider) == "an-older-key-of-theirs"
-    job_keys.hold({provider.key_env: KEY})
+    job_keys.hold(job_keys.Keys([(provider.key_env, provider.base_url, KEY)]))
     assert providers.read_key(provider) == KEY
+
+
+def test_a_key_goes_to_no_address_but_the_one_it_was_given_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Moonshot's two services share a variable, and a paper can put two providers of its own
+    under one: each is sent the key given for its own address, or none."""
+    from manuscript_guard.panel import providers
+
+    monkeypatch.setattr(job_keys, "_held", job_keys.Keys())
+    outside, inside = providers.PRESETS["moonshot"], providers.PRESETS["moonshot-cn"]
+    assert outside.key_env == inside.key_env and outside.base_url != inside.base_url
+    monkeypatch.delenv(outside.key_env, raising=False)
+    one = (outside.key_env, outside.base_url, KEY)
+    job_keys.hold(job_keys.Keys([one]))
+    assert (providers.read_key(outside), providers.read_key(inside)) == (KEY, None)
+    assert (providers.key_is_set(outside), providers.key_is_set(inside)) == (True, False)
+    job_keys.hold(job_keys.Keys([one, (inside.key_env, inside.base_url, "another")]))
+    assert (providers.read_key(outside), providers.read_key(inside)) == (KEY, "another")
 
 
 def test_standard_input_is_read_only_in_a_job_that_is_given_keys(
@@ -555,7 +619,7 @@ def test_a_key_across_two_pieces_of_a_long_line_is_taken_out(before: int) -> Non
     for cut in (jobs.CHUNK, jobs.CHUNK + 5, jobs.CHUNK + len(KEY)):
         chunks = _where(cut)(before)
         given = b"".join(chunks).decode()
-        text = _passed_on(chunks, job_keys.Keys({VARIABLE: KEY}))
+        text = _passed_on(chunks, _keys())
         assert text == given.replace(KEY, f"<SECRET:{VARIABLE}>")
         assert _passed_on(chunks, job_keys.Keys()) == given
 
@@ -564,19 +628,19 @@ def test_a_piece_made_of_many_keys_passes_on_no_part_of_the_next() -> None:
     """Taking them out makes the piece shorter than what has to wait for the next one."""
     key = "sk-" + "".join(chr(97 + at % 26) + str(at) for at in range(1200))[: jobs.LONGEST_KEY - 3]
     first, rest = (key * 17 + key[:3000]).encode(), (key[3000:] + "\n").encode()
-    text = _passed_on([first, rest], job_keys.Keys({VARIABLE: key}))
+    text = _passed_on([first, rest], _keys(key))
     assert text == f"<SECRET:{VARIABLE}>" * 18 + "\n"
 
 
 def test_a_key_json_writes_with_an_escape_is_taken_out_too() -> None:
     key = 'odd"key\\of-somebody'
-    held = job_keys.Keys({VARIABLE: key})
+    held = _keys(key)
     assert held.out_of(f"{key} {json.dumps(key)}") == f"<SECRET:{VARIABLE}> \"<SECRET:{VARIABLE}>\""
 
 
 def test_a_placeholder_is_a_key_from_six_characters_on() -> None:
     """A limit written in docs/design/known-gaps.md: what a server on the person's own machine is
     given for a key is a key like another where it is long enough, and stays where it is not."""
-    named, short = job_keys.Keys({"LMSTUDIO_API_KEY": "lm-studio"}), job_keys.Keys({"LAB": "EMPTY"})
+    named, short = _keys("lm-studio", "LMSTUDIO_API_KEY"), _keys("EMPTY", "LAB")
     assert named.out_of("lm-studio/qwen  filed") == "<SECRET:LMSTUDIO_API_KEY>/qwen  filed"
     assert short.out_of("no header EMPTY") == "no header EMPTY"

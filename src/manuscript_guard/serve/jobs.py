@@ -73,6 +73,8 @@ BUSY = -32001
 OVERRAN = -32002
 #: The most characters a key may have: the longest a provider gives are a few hundred.
 LONGEST_KEY = 4096
+#: What a request gives for each key.
+KEY_PARTS = {"variable", "address", "key"}
 #: The first Python that has `-P` (`interpreter`). Before it a job takes a module from the paper's
 #: folder before its own, and a `json.py` there would run in the process that holds the key.
 KEYS_PYTHON = (3, 11)
@@ -138,9 +140,9 @@ def _limit(given: Any) -> float:
 
 
 def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_keys.Keys:
-    """The keys the request gives, for a run that uses one. What is wrong with them is said by
-    the variable's name, and where that is no variable's name it is not said either: it may be
-    the key."""
+    """The keys the request gives, each with the address it is for, for a run that uses one. What
+    is wrong with them is said by the variable's name, and where that is no variable's name it is
+    not said either: it may be the key."""
     from manuscript_guard.panel.providers import KEY_ENV, usable_key
     from manuscript_guard.serve import declared
 
@@ -148,16 +150,26 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
         given = given.given
     if given is None:
         return job_keys.Keys()
-    if not isinstance(given, dict):
-        raise JsonRpcInvalidParams("keys is an object: a variable's name, and its key")
-    if not all(isinstance(name, str) and KEY_ENV.fullmatch(name) for name in given):
-        raise JsonRpcInvalidParams("keys: a name is the variable the key is read from at the "
-                                   "terminal: upper-case letters, digits and _")  # fmt: skip
-    for name, key in given.items():
+    if not isinstance(given, list) or not all(
+        isinstance(one, dict) and one.keys() == KEY_PARTS for one in given
+    ):
+        raise JsonRpcInvalidParams("keys is a list, each {variable, address, key}")
+    held: dict[tuple[str, str], str] = {}
+    for name, address, key in ((one["variable"], one["address"], one["key"]) for one in given):
+        if not isinstance(name, str) or not KEY_ENV.fullmatch(name):
+            raise JsonRpcInvalidParams("keys: `variable` is the name of the one the key is read "
+                                       "from at the terminal: upper-case letters, digits and "
+                                       "_")  # fmt: skip
+        if not isinstance(address, str) or not address:
+            raise JsonRpcInvalidParams(f"keys: {name} is given no address, the provider's "
+                                       "`base_url`")  # fmt: skip
+        if (name, address) in held:
+            raise JsonRpcInvalidParams(f"keys: {name} is given twice for one address")
         if not isinstance(key, str) or not 0 < len(key) <= LONGEST_KEY or not usable_key(key):
             raise JsonRpcInvalidParams(f"keys: what is given for {name} is no key: it is empty, "
                                        "too long, or holds a space, a line break or a "
                                        "character outside ASCII")  # fmt: skip
+        held[name, address] = key
     if given and not any(one.get("keys") for one in declared.applying(command, values)):
         raise JsonRpcInvalidParams(f"keys: this run of {command['name']} uses no key, so it is "
                                    "given none")  # fmt: skip
@@ -165,7 +177,7 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
         raise JsonRpcInvalidParams("keys: a job is given one from Python 3.11 on, and this engine "
                                    "runs on an older one, where a file in the paper's folder can "
                                    "take the place of a module of its own")  # fmt: skip
-    return job_keys.Keys(given)
+    return job_keys.Keys((*place, key) for place, key in held.items())
 
 
 def asked(params: Any) -> Asked:

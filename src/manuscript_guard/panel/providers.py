@@ -347,9 +347,11 @@ def configured_models(paper: Mapping) -> tuple[Model, ...]:
     return tuple(found)
 
 
-def _environ(environ: Mapping[str, str] | None) -> Mapping[str, str]:
-    """Where a key is looked for: `environ`, or this job's own keys and then the environment."""
-    return job_keys.over(os.environ) if environ is None else environ
+def _key(variable: str, address: str, environ: Mapping[str, str] | None) -> str:
+    """What `variable` holds in `environ`: where none is given, the key this job was given for
+    the provider's own address, and without one what the environment has."""
+    own = job_keys.held().at(variable, address) if environ is None else None
+    return (own or (os.environ if environ is None else environ).get(variable, "")).strip()
 
 
 def key_is_set(provider: Provider, environ: Mapping[str, str] | None = None) -> bool | None:
@@ -359,7 +361,7 @@ def key_is_set(provider: Provider, environ: Mapping[str, str] | None = None) -> 
     """
     if provider.key_env is None:
         return None
-    return bool(_environ(environ).get(provider.key_env, "").strip())
+    return bool(_key(provider.key_env, provider.base_url, environ))
 
 
 def read_key(provider: Provider, environ: Mapping[str, str] | None = None) -> str | None:
@@ -372,7 +374,7 @@ def read_key(provider: Provider, environ: Mapping[str, str] | None = None) -> st
     """
     if provider.key_env is None:
         return None
-    key = _environ(environ).get(provider.key_env, "").strip()
+    key = _key(provider.key_env, provider.base_url, environ)
     if key and not usable_key(key):
         raise ConfigError(
             f"the key in {provider.key_env} holds a space, a line break or a character "

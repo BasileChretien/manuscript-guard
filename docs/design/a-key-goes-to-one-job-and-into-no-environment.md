@@ -41,6 +41,13 @@ done under a key of the person's, and `run` refuses `keys` for any other: `revie
 its `--dry-run` and `verify` do not. So a front end that gives too much is told, and an analysis
 cannot be given one by a mistake.
 
+**To one address.** Each key comes with the address it is for, the provider's `base_url`, and the
+job reads it for a provider at that address alone. A variable's name is not enough: Moonshot's two
+services share one, and a co-author's `paper.yaml` can put a provider of its own, at any address,
+under the variable of another it adds. The first version took a key by its variable, and the desktop
+app's security review sent one key to two addresses with either paper. A front end cannot hold a key
+to its address alone: it hands the key on, and the engine reads `paper.yaml` when the job runs.
+
 ## What it is kept out of
 
 - **The log.** pygls writes the parameters of a request it refuses, and the whole of a message of
@@ -62,7 +69,8 @@ the error's message; and sends requests that are refused. Then it looks for any 
 of the key in the command line and the environment of every program started, the log, the errors,
 the frames, the crash's record and every file. A second test makes each of those leaks on purpose,
 and expects each to be found. A third runs an analysis beside the panel that writes down every
-environment it can read. On Linux, another program tries to open the standard input of a job that
+environment it can read. A fourth gives the key for one address to a paper that puts another
+provider under its variable, and nothing is sent. On Linux, another program tries to open the standard input of a job that
 has not read its key yet, and both ends of `serve`'s, and reads a key from a plain pipe the same way.
 
 ## Limits

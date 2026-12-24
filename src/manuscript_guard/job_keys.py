@@ -6,6 +6,10 @@ cannot put it there: `serve`'s environment is every job's, and the environment o
 an analysis is that analysis's. So `run` takes `keys`, and `serve` hands them to the one job over
 its standard input, before anything else is on it, and then closes it (`serve.jobs`).
 
+Each is for one address, and is read for a provider at that address alone: a variable's name is
+not enough, since `paper.yaml` can name any address for a provider of its own, under any variable,
+and Moonshot's two services share one.
+
 They are in no environment and on no command line, which other programs of the same person can
 read, and a program the job starts inherits nothing of them. The job takes them as it starts
 (`streams.utf8_when_piped`) and holds them here, where `panel.providers` looks before the
@@ -22,8 +26,7 @@ from __future__ import annotations
 import contextlib
 import json
 import sys
-from collections import ChainMap
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable
 from typing import Any, BinaryIO
 
 #: A shorter value is not looked for in a text: "test" or "none", which some servers on a
@@ -43,30 +46,30 @@ class Withheld:
         return "<withheld>"
 
 
-class Keys(Mapping[str, str]):
-    """Keys by the name of the variable each is read from at the terminal."""
+class Keys:
+    """Keys, each by the variable it is read from at the terminal and the address it is for."""
 
     __slots__ = ("_held",)
 
-    def __init__(self, held: Mapping[str, str] | None = None) -> None:
-        self._held = dict(held or {})
+    def __init__(self, held: Iterable[tuple[str, str, str]] = ()) -> None:
+        self._held = {(variable, address): key for variable, address, key in held}
 
-    def __getitem__(self, name: str) -> str:
-        return self._held[name]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._held)
+    def at(self, variable: str, address: str) -> str | None:
+        """The key given for `variable` at `address`, and for no other address."""
+        return self._held.get((variable, address))
 
     def __len__(self) -> int:
         return len(self._held)
 
     def __repr__(self) -> str:
-        return f"<withheld: {', '.join(self._held)}>" if self._held else "<no keys>"
+        if not self._held:
+            return "<no keys>"
+        return f"<withheld: {', '.join(variable for variable, _address in self._held)}>"
 
     def _spellings(self) -> list[tuple[str, str]]:
         """Each key as it may stand in a text, and as JSON writes it, longest first."""
         found = {}
-        for name, key in self._held.items():
+        for (name, _address), key in self._held.items():
             if len(key) >= SHORTEST:
                 found[key] = found[json.dumps(key)[1:-1]] = f"<SECRET:{name}>"
         return sorted(found.items(), key=lambda pair: -len(pair[0]))
@@ -84,7 +87,7 @@ class Keys(Mapping[str, str]):
 
     def as_sent(self) -> bytes:
         """The keys as the job's standard input carries them."""
-        return json.dumps(self._held).encode("utf-8")
+        return json.dumps([[*place, key] for place, key in self._held.items()]).encode("utf-8")
 
 
 _held = Keys()
@@ -95,9 +98,9 @@ def held() -> Keys:
     return _held
 
 
-def hold(keys: Mapping[str, str]) -> None:
+def hold(keys: Keys) -> None:
     global _held
-    _held = Keys(keys)
+    _held = keys
 
 
 def take(stream: BinaryIO | None) -> None:
@@ -105,10 +108,10 @@ def take(stream: BinaryIO | None) -> None:
     the command then says which variable is not set, as at the terminal."""
     if stream is None:
         return
-    with contextlib.suppress(OSError, ValueError):
-        given = json.loads(stream.read().decode("utf-8"))
-        if isinstance(given, dict):
-            hold({name: key for name, key in given.items() if isinstance(key, str)})
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        given = [(variable, address, key) for variable, address, key in json.loads(stream.read())]
+        if all(isinstance(part, str) for one in given for part in one):
+            hold(Keys(given))
 
 
 def close_to_others() -> None:
@@ -125,8 +128,3 @@ def close_to_others() -> None:
 
         # prctl(PR_SET_DUMPABLE, 0), which man 2 prctl describes.
         ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
-
-
-def over(environ: Mapping[str, str]) -> Mapping[str, str]:
-    """`environ` with this job's keys before it: a key given for this job is the one it uses."""
-    return ChainMap(_held, environ)  # type: ignore[arg-type]

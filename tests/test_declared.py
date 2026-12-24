@@ -338,7 +338,21 @@ def refuse(where, *args, **kwargs):
 
 
 socket.getaddrinfo = socket.create_connection = refuse
+connect, paired = socket.socket.connect, socket.socketpair
 socket.socket.connect = socket.socket.connect_ex = lambda self, where: refuse(where)
+
+
+def pair(*args, **kwargs):
+    # Windows has no pair of sockets of its own: Python connects one to the other, and asyncio,
+    # which `mcp` runs on, starts by asking for one.
+    refused, socket.socket.connect = socket.socket.connect, connect
+    try:
+        return paired(*args, **kwargs)
+    finally:
+        socket.socket.connect = refused
+
+
+socket.socketpair = pair
 opened = urllib.request.OpenerDirector.open
 
 

@@ -45,6 +45,7 @@ wrote code to deceive their own toolkit. It does not reach the second.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -220,14 +221,32 @@ def _named(script: Path, rscript: str | None, python: str | None) -> tuple[str, 
 
 
 def _within(program: str, folder: Path) -> bool:
-    """Whether `program` is in `folder`, as it is written, through the links on its way, or
-    where it leads. An environment's Python is a link out of it, so its folder is followed too."""
-    written = os.path.abspath(program)
-    above, name = os.path.split(written)
-    places = (written, os.path.realpath(written), os.path.join(os.path.realpath(above), name))
-    folders = (os.path.abspath(folder), os.path.realpath(folder))
-    return any(os.path.normcase(place).startswith(os.path.normcase(one).rstrip(os.sep) + os.sep)
-               for place in places for one in folders)  # fmt: skip
+    """Whether opening `program` passes through `folder`: the path is followed a step at a time,
+    each link on the way read, as the system opens it, since who writes in the folder can change
+    whatever lies in it, a link out of it too. The folder is known by its identity, not its
+    name, which a system may take in either case."""
+    # Windows takes `..` by the words before it opens anything; elsewhere it is a step.
+    path = Path(os.path.normpath(program) if os.name == "nt" else program)
+    at, steps = Path(path.anchor), list(path.parts[1:])
+    for _ in range(4096):  # links that go round in a circle open nothing
+        if not steps:
+            return False
+        step = steps.pop(0)
+        if step == os.pardir:
+            at = at.parent
+            continue
+        with contextlib.suppress(OSError):
+            if os.path.samefile(at, folder):
+                return True
+        try:
+            leads = Path(os.readlink(at / step))
+        except (OSError, ValueError):
+            at = at / step
+            continue
+        if leads.is_absolute():
+            at = Path(leads.anchor)
+        steps = [one for one in leads.parts if one != leads.anchor] + steps
+    return True
 
 
 def named_problem(script: Path, rscript: str | None = None, *, python: str | None = None,
@@ -250,7 +269,7 @@ def named_problem(script: Path, rscript: str | None = None, *, python: str | Non
         if not os.path.isabs(given):
             return (f"{by} names {given!r}, which is not a whole path: give the one of a Python "
                     f"outside {called}")  # fmt: skip
-        if _within(given, folder):
+        if _within(shutil.which(given) or given, folder):
             return (f"{by} names {given!r}, which is inside {called}: what is there is not "
                     "yours alone to change. Name a Python outside it")  # fmt: skip
     if shutil.which(given) is None:

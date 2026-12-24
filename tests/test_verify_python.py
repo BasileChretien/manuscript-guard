@@ -20,6 +20,7 @@ from manuscript_guard.vault.run import RunRefused, command_for, programs_of, scr
 from manuscript_guard.verify import (
     PYTHON_VARIABLE,
     VerifyError,
+    _within,
     interpreter_of,
     project_python,
     runner_for,
@@ -246,7 +247,7 @@ def test_the_vault_takes_a_python_named_and_no_environment_it_finds(
         scripts_to_run(root, ["analysis/01.py"])
 
 
-@pytest.mark.parametrize("how", ["whole", "with ..", "relative", "bare", "through a link"])
+@pytest.mark.parametrize("how", ["whole", "with ..", "relative", "bare"])
 def test_the_vault_refuses_a_python_an_agent_could_have_put_in_the_project(
     tmp_path: Path, how: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -255,26 +256,68 @@ def test_the_vault_refuses_a_python_an_agent_could_have_put_in_the_project(
     root = _project(tmp_path)
     own = _stand_in(root / ".venv")
     monkeypatch.chdir(root)
+    (tmp_path / "elsewhere").mkdir()
     named, why = {
         "whole": (str(own), "is inside the project"),
         "with ..": (str(tmp_path / "elsewhere" / ".." / own.relative_to(tmp_path)),
                     "is inside the project"),
         "relative": (str(own.relative_to(root)), "not a whole path"),
         "bare": ("python", "not a whole path"),
-        "through a link": (str(tmp_path / "linked" / own.relative_to(root)),
-                           "is inside the project"),
     }[how]  # fmt: skip
-    if how == "through a link":
-        try:
-            (tmp_path / "linked").symlink_to(root, target_is_directory=True)
-        except OSError:
-            pytest.skip("this account may make no link")
     monkeypatch.setenv(PYTHON_VARIABLE, named)
     with pytest.raises(RunRefused, match=why):
         scripts_to_run(root, ["analysis/01.py"])
     # `verify` runs the person's own project with what they name, as they name it.
     if how != "bare":
         assert Path(runner_for(root / "analysis" / "01.py", root=root)[0]).samefile(own)
+
+
+def _linked(link: Path, to: Path, *, folder: bool = False) -> Path:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(to, target_is_directory=folder)
+    except OSError:
+        if not folder or os.name != "nt":
+            pytest.skip("this account may make no link")
+        import _winapi
+
+        _winapi.CreateJunction(str(to), str(link))
+    return link
+
+
+def test_a_python_is_inside_the_project_wherever_its_path_passes_through_it(
+    tmp_path: Path
+) -> None:
+    root = tmp_path / "Paper"
+    mine = _stand_in(tmp_path / "mine")
+    own = _stand_in(root / ".venv")
+    assert _within(str(own), root) and not _within(str(mine), root)
+    # The project by a link to it, a folder of it by one, and one whose name begins as its own.
+    linked = _linked(tmp_path / "linked", root, folder=True)
+    assert _within(str(linked / own.relative_to(root)), root)
+    assert _within(str(own), linked)
+    inner = _linked(tmp_path / "inner", root / ".venv", folder=True)
+    assert _within(str(inner / own.relative_to(root / ".venv")), root)
+    assert not _within(str(_stand_in(tmp_path / "Paper2")), root)
+    # Out of the project by a link that who writes in it can change, and by `..`, which nobody can.
+    away = _linked(root / "away", tmp_path / "mine", folder=True)
+    assert _within(str(away / mine.relative_to(tmp_path / "mine")), root)
+    assert not _within(str(root / ".." / mine.relative_to(tmp_path)), root)
+    other = tmp_path / "pAPER"
+    if other.exists():  # a disk that takes a name in either case
+        assert _within(str(other / own.relative_to(root)), root)
+
+
+def test_a_python_that_leads_out_of_the_project_is_inside_it(tmp_path: Path) -> None:
+    """The Python of an environment is a link to the system's, and a link outside the project to
+    it opens through the project (round 2 of #1260)."""
+    root = tmp_path / "paper"
+    own = _linked(root / ".venv" / "bin" / "python", Path(sys.executable))
+    assert _within(str(own), root)
+    assert _within(str(_linked(tmp_path / "bin" / "py", own)), root)
+    assert not _within(str(_linked(tmp_path / "bin" / "other", Path(sys.executable))), root)
+    round_ = _linked(tmp_path / "round", tmp_path / "round")
+    assert _within(str(round_ / "python"), root)  # opens nothing, so nothing is lost by refusing
 
 
 def test_another_python_is_asked_its_version(tmp_path: Path) -> None:

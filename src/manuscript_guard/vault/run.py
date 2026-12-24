@@ -330,7 +330,8 @@ def programs_of(root: Path, scripts: list[str]) -> list[str]:
     from manuscript_guard.verify import runner_for
 
     runners = [runner_for(root / script) for script in scripts]
-    return list(dict.fromkeys(shutil.which(one[0]) or one[0] for one in runners if one))
+    return list(dict.fromkeys(os.path.abspath(shutil.which(one[0]) or one[0])
+                              for one in runners if one))  # fmt: skip
 
 
 def changes(sources: dict[str, str], last: dict | None) -> list[Change]:

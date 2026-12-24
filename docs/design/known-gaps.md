@@ -3203,8 +3203,9 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   virtual environment of another name (`venv`, `env`, one Poetry keeps elsewhere) is not looked
   for, nor one conda made, which has no `pyvenv.cfg`; and a `.venv` that is not the analysis's
   makes `verify` fail until the right Python is named. The `.venv` is copied with the rest of
-  the project, which takes a while where it is large. `verify --package` runs no Python
-  of the package, nor `vault run` one of the project, whether found or named; but
+  the project, which takes a while where it is large. `verify --package` starts no
+  script with a Python of the package, nor `vault run` with one of the project, whether found or
+  named; but
   manuscript-guard installed in the project's `.venv` runs from it, and MANUSCRIPT_GUARD_RSCRIPT
   may name an R inside the project, or on Windows one found through the current folder.
   `vault run` says which programs it will run, and refuses neither. A program is asked its

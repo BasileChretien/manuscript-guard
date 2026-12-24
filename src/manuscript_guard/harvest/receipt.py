@@ -226,17 +226,17 @@ def _run_entry(project, root: Path, work: Path, entry: Entry, run, runner_for
         finished = run(script, work, None)
     except (OSError, subprocess.SubprocessError) as exc:
         raise HarvestError(f"{entry.script} could not run: {exc}") from exc
+    named = "" if script.suffix.lower() not in PYTHON_SUFFIXES else (
+        f". It ran with {command[0]}: where the analysis uses another Python, name that one by "
+        f"--python PATH or {PYTHON_VARIABLE}")  # fmt: skip
     if finished.returncode != 0:
         # Not what it printed: a script run on the data can print a row of them, and this
         # error is printed wherever the command was started (Task F, part 2).
-        named = "" if script.suffix.lower() not in PYTHON_SUFFIXES else (
-            f". It ran with {command[0]}: where the analysis uses another Python, name that one "
-            f"by --python PATH or {PYTHON_VARIABLE}")  # fmt: skip
         raise HarvestError(f"{entry.script} exited {finished.returncode}. What it printed is "
                            "not repeated here, since it can hold the data: run it yourself "
                            f"where the data are to read it{named}")  # fmt: skip
     if not output.is_file():
-        raise HarvestError(f"{entry.script} ran but wrote no {entry.output}")
+        raise HarvestError(f"{entry.script} ran but wrote no {entry.output}{named}")
     forbidden, warnings = _counts_held(project, entry, output)
     if forbidden:
         raise HarvestError(f"{entry.output} holds what the data custodian forbids leaving the "

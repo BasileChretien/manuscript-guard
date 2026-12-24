@@ -199,7 +199,7 @@
       }
     },
     "refused": {
-      "description": "Nothing was read: a file that is not there, or that cannot be read. The exit status is 2.",
+      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together, or a file asked for that cannot be written. The exit status is 2.",
       "type": "object",
       "required": ["ok", "error", "details"],
       "additionalProperties": false,
@@ -355,8 +355,8 @@
           "items": { "$ref": "#/$defs/entry" }
         },
         "part": {
-          "description": "With `--editor`: the part of the editor's report it is in.",
-          "enum": ["look", "ask", "copyedit", "read"]
+          "description": "With `--editor`: the part of the editor's report it is in. `summary` is its summary line, which `editor.parts` does not count.",
+          "enum": ["look", "ask", "copyedit", "read", "summary"]
         },
         "kind": {
           "description": "With `--editor`: its kind within that part.",

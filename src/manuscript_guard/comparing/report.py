@@ -157,7 +157,8 @@ def audited(old: Version, new: Version,
                            say("{section}: {finding}", section=item.section,
                                finding=ours(item.message)),
                            item.severity, False, item.path, item.line, item.context, item.hint,
-                           listed=item.listed, subject=item.subject, sentence=item.sentence,
+                           listed=item.listed, question=item.question, subject=item.subject,
+                           sentence=item.sentence,
                            at=item.at, keyed_on=was, withheld_subject=item.withheld_subject),
                       mark))  # fmt: skip
         if item.counted and exact is not None:

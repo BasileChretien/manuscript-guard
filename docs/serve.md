@@ -203,9 +203,10 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
   path they were given, with forward slashes.
 - `check` says a question to the author with `"question": true`, and says nothing of it on any
   other finding. In `audit` and `compare` every finding has `question`, true or false.
-- `audit` and `compare` answer in another shape where nothing could be read:
-  `{"ok": false, "error": …, "details": […]}`, with exit status 2. `check` prints nothing there, so
-  `json` is null and the reason is in the `stderr` it wrote.
+- `audit` and `compare` answer in another shape where they have no report to give, a paper that
+  cannot be read for one: `{"ok": false, "error": …, "details": […]}`, with exit status 2. `check`
+  prints nothing there, nor does `audit` where another file asked of it, such as `--pdf`'s, cannot
+  be written. `json` is then null, and the reason is in the `stderr` it wrote.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
 
 ## A finding in another language

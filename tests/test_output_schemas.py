@@ -107,6 +107,10 @@ def test_compare_prints_what_its_schema_says(paper: Path, tmp_path: Path, capsys
     assert code == 0 and said["findings"] and said["letter"] is None
     marks = {one["mark"] for one in said["findings"]}
     assert marks <= {compared.NEW_IN_V2, compared.STOOD_IN_V1, None} and len(marks) > 1
+    # A question of v2's audit is one here too: `compare` said `false` of every finding.
+    alone = json.loads(_printed(capsys, "audit", revised, "--json")[1])
+    asked = {one["code"] for one in alone["findings"] if one["question"]}
+    assert asked and asked == {one["code"] for one in said["findings"] if one["question"]}
 
 
 @pytest.mark.parametrize("name", ["audit", "compare"])
@@ -183,6 +187,7 @@ def test_the_fixed_lists_are_the_engine_s() -> None:
     check, audit, compare = (load_schema(name) for name in ("check", "audit", "compare"))
     assert check["properties"]["stage"]["enum"] == list(policy.STAGES)
     finding = audit["$defs"]["finding"]["properties"]
-    assert finding["part"]["enum"] == [key for key, _title in editor.PARTS]
+    assert finding["part"]["enum"] == [*(key for key, _title in editor.PARTS), editor.SUMMARY]
+    assert {kind.part for kind in editor.KINDS} == set(finding["part"]["enum"])
     mark = compare["$defs"]["finding"]["properties"]["mark"]["enum"]
     assert mark == [compared.NEW_IN_V2, compared.STOOD_IN_V1, None]

@@ -32,7 +32,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.literature.passages import (
     ABSENT,
     NO_SOURCE,
@@ -111,7 +111,7 @@ def _passage_findings(
     method: Method, outcome: str, looked_in: tuple[str, ...], why: str | None, path: Path,
     abstracts: tuple[str, ...] = (),
 ) -> list[Finding]:
-    context = method.passage[:140]
+    context = cut(method.passage, 140)
     found: list[Finding] = []
     if outcome == ABSENT:
         missing = say(
@@ -225,7 +225,7 @@ def _decided_by_a_person(method: Method) -> bool:
 def _appraisal_findings(review: Review, method: Method, path: Path) -> list[Finding]:
     found: list[Finding] = []
     for one in method.appraisals:
-        context = " ".join(one.says.split())[:140]
+        context = cut(" ".join(one.says.split()), 140)
         standard = review.standard(one.standard)
         if not one.standard:
             found.append(Finding(

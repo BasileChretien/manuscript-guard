@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.said import ored, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import Token, lex
@@ -227,7 +227,7 @@ def check_figure_estimates(script: Path, text: str, language: str, allowed: dict
                 message=say("{call}(...) {what}", call=name, what=estimate.rule.what),
                 path=script,
                 line=line,
-                context=line_at(text, line).strip()[:160],
+                context=cut(line_at(text, line).strip(), 160),
                 hint=say(
                     "compute it in the analysis and emit it, so that the text and the "
                     "figure show one result; or {ways}; or give the reason in "

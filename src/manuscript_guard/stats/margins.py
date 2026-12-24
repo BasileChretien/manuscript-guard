@@ -63,6 +63,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 
+from manuscript_guard.findings import cut
 from manuscript_guard.gates.custodian import _HELD_BACK, held_largest
 from manuscript_guard.said import say
 from manuscript_guard.stats import shares
@@ -397,7 +398,7 @@ def _rows(table: Table) -> list[_Row]:
             continue
         context = " | ".join(" ".join(cell.text.split()) for cell in row)
         if len(context) > _CONTEXT:
-            context = context[: _CONTEXT - 1] + "\N{HORIZONTAL ELLIPSIS}"
+            context = cut(context, _CONTEXT - 1) + "\N{HORIZONTAL ELLIPSIS}"
         total = is_total(label.text)
         rows.append(_Row(" ".join(label.text.split()), start, counts, total, group,
                          categories, run, dict(head.names), frozenset(head.totals),

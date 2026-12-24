@@ -344,10 +344,10 @@ language ([serve.md](serve.md#a-finding-in-another-language)). The notes on what
 password, as `check` knows one ([deposit.md](deposit.md#keys-direct-identifiers-and-paths-on-your-computer)), `audit` and
 `compare` say `[key withheld]` in its place: in the report as text, as a PDF and on the page, in
 `--json`, `said` and the finding's key included, in the drafts and in the comments of a commented
-copy. The copy itself keeps the author's text, and the table `--cited` writes quotes each sentence
-as the paper has it. In `--json`, `path`, and `compare`'s `old`, `new`, `letter` and `comments`,
-name a file as it is, for a program to open, and so does the line that says which file you named
-was written.
+copy, and where a quote is cut inside the key. The copy itself keeps the author's text, and the
+table `--cited` writes quotes each sentence as the paper has it. In `--json`, `path`, and
+`compare`'s `old`, `new`, `letter` and `comments`, name a file as it is, for a program to open,
+and so does the line that says which file you named was written.
 
 ## The writing
 

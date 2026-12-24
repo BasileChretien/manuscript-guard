@@ -16,7 +16,7 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.gates.numbers_said import GATE, _hint_for, unresolved
 from manuscript_guard.keys import placed, statistic
 from manuscript_guard.said import say
@@ -182,7 +182,7 @@ def reply_numbers(
                     "{where}: {text} is not bound to any source", where=where, text=repr(atom.text)
                 ),
                 path=path,
-                context=atom.line_text.strip()[:160],
+                context=cut(atom.line_text.strip(), 160),
                 hint=say("{bind} The letter fills a binding in as the paper does.",
                          bind=_hint_for(atom)),  # fmt: skip
                 subject=statistic(atom.text), at=atom.start, sentence=placed(text, atom.start),

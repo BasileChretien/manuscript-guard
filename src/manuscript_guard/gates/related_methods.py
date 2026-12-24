@@ -26,6 +26,7 @@ from manuscript_guard.contracts.dictionary import (
 )
 from manuscript_guard.contracts.models import Model
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.findings import lines_withheld
 from manuscript_guard.gates import design
 from manuscript_guard.gates.design import _HYPHENS, PLANNED, _plan_sections, _read_plan
 from manuscript_guard.gates.revision import as_quoted
@@ -150,10 +151,13 @@ def sections_compared(then: str, now: str) -> list[tuple[str, str, str, str]]:
     earlier, here = _by_title(then), _by_title(now)
     twice = earlier.twice | here.twice
     found = []
+    # In small letters a key is known for one no longer: withheld before the words are read.
+    quoted_then, quoted_now = (_by_title(lines_withheld(plan)).sections for plan in (then, now))
     for key, (title, words) in here.sections.items():
         if key in twice or key not in earlier.sections or earlier.sections[key][1] == words:
             continue
-        then_words = earlier.sections[key][1]
+        then_words = quoted_then.get(key, earlier.sections[key])[1]
+        words = quoted_now.get(key, (title, words))[1]
         parted = _parting(then_words, words)
         found.append((title, key, " ".join(then_words[parted:parted + SHOWN]),
                       " ".join(words[parted:parted + SHOWN])))  # fmt: skip
@@ -341,10 +345,11 @@ def _reworded(part: str, then: str | None, now: str | None) -> Differs:
     """A few words of each side from where they part, or from a little before where one
     only runs on past the other."""
     if then is None or now is None:
-        shown = (f"'{' '.join(_text_words(text)[:SHOWN])}'" if text else _NOT_GIVEN
-                 for text in (then, now))  # fmt: skip
+        shown = (f"'{' '.join(_text_words(lines_withheld(text))[:SHOWN])}'" if text
+                 else _NOT_GIVEN for text in (then, now))  # fmt: skip
         return Differs(part, *shown)
-    a, b = _text_words(then), _text_words(now)
+    # As in `sections_compared`.
+    a, b = _text_words(lines_withheld(then)), _text_words(lines_withheld(now))
     start = min(_parting(a, b), max(0, min(len(a), len(b)) - _BEFORE_THE_END))
     return Differs(part, f"'{' '.join(a[start:start + SHOWN])}'",
                    f"'{' '.join(b[start:start + SHOWN])}'")  # fmt: skip

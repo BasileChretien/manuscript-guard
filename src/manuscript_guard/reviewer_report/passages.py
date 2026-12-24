@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import claims
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, cut
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.said import say
 from manuscript_guard.signatures import names_a_model
@@ -172,7 +172,7 @@ def check(citing: list[Citing], passages: list[Passage], file: Path) -> list[Fin
 
 
 def _shown(text: str) -> str:
-    return " ".join(text.split())[:140]
+    return cut(" ".join(text.split()), 140)
 
 
 def _passage(one: Citing, passage: Passage, file: Path,

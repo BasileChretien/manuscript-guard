@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import unicodedata
 
+from manuscript_guard.findings import cut
+
 #: The bidirectional controls, which reorder what follows them on screen.
 _BIDI = frozenset(map(chr, (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F),
                             *range(0x2066, 0x206A))))  # fmt: skip
@@ -28,4 +30,4 @@ def printable(text: str) -> str:
 def one_line(text: str, limit: int) -> str:
     """`text` as `printable` shows it, on one line, cut at `limit` characters."""
     shown = " ".join(printable(text).split())
-    return shown if len(shown) <= limit else shown[:limit] + " [...]"
+    return shown if len(shown) <= limit else cut(shown, limit) + " [...]"

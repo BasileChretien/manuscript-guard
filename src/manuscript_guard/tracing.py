@@ -38,6 +38,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.places import described, kind_of, sheet_and_cell
 
 CHECKED = "checked"
@@ -170,7 +171,7 @@ def _not_held(place: Mapping, texts: list[str], printed: str) -> str:
         return f"{described(place)} does not print {printed}"
     shown = " ".join(texts[0].split()) if texts else ""
     if len(shown) > QUOTED_AT_MOST:
-        shown = shown[: QUOTED_AT_MOST - 3] + "..."
+        shown = cut(shown, QUOTED_AT_MOST - 3) + "..."
     return f"{described(place)} holds {shown!r}, not {printed}"
 
 
@@ -360,7 +361,7 @@ def _pdftotext(found: str, path: Path, pages: list[str], page: int, seconds: int
     except OSError as exc:
         raise Unread(f"{found} could not be run ({exc.strerror or exc})") from None
     if done.returncode != 0:
-        said = " ".join(done.stderr.decode("utf-8", errors="replace").split())[:200]
+        said = cut(" ".join(done.stderr.decode("utf-8", errors="replace").split()), 200)
         raise Unread(f"pdftotext could not read page {page} (exit {done.returncode}"
                      f"{': ' + said if said else ''})")  # fmt: skip
     return done.stdout.decode("utf-8", errors="replace")

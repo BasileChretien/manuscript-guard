@@ -63,6 +63,7 @@ from manuscript_guard.findings import (
     WARN,
     Finding,
     Report,
+    cut,
     lines_withheld,
     placed_at,
     posix_path,
@@ -1986,7 +1987,7 @@ def _unlooked(census, show, titles: list | None = None, *, unreached: bool = Fal
             # Only a list whose numbers are typed has its entry's taken off (round 2 of #632:
             # an unnumbered entry, or one Word numbers, may open on its year).
             typed = _LIST_NUMBER.sub("", typed, count=1)
-        quoted = typed if len(typed) <= ENTRY_QUOTED else typed[:ENTRY_QUOTED].rstrip() + "…"
+        quoted = typed if len(typed) <= ENTRY_QUOTED else cut(typed, ENTRY_QUOTED).rstrip() + "…"
         lines.append(f"      {_at(entry.path, entry.line, census.path, show)}{entry.label}"
                      + (f": {quoted}" if quoted else ""))  # fmt: skip
         lines.append(f"        {by_title.said(one, looked_up, unreached=unreached)}")

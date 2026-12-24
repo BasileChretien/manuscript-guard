@@ -15,7 +15,7 @@ from pathlib import Path, PurePath
 
 from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
-from manuscript_guard.said import reworded, with_said
+from manuscript_guard.said import Said, revalued, reworded, with_said
 
 FAIL = "fail"
 WARN = "warn"
@@ -30,16 +30,22 @@ _SHOWN = ("message", "context", "hint")
 def _withheld(said: str | None) -> str | None:
     """`said` with each key in it withheld (`sent.keys.withheld`), a note on what was read
     still knowing its subject (`Notice`); `said` itself where it holds none, or where it is
-    no text."""
+    no text. Of a sentence made of a pattern, each value is read by itself first: the words
+    around it are ours, and a key that stood in them, `terms: [sk-ant-...]`, was read with
+    them and not known for one."""
     if not isinstance(said, str) or not said:
         return said
-    # Here, not at the top: the package `sent` makes findings, and imports this module.
-    from manuscript_guard.sent.keys import withheld
-
-    shown = reworded(said, withheld)
+    shown = _read_whole(revalued(said, _read_whole) if isinstance(said, Said) else said)
     if shown is said or not isinstance(said, Notice):
         return shown
     return said.again(shown)
+
+
+def _read_whole(said: str) -> str:
+    # Here, not at the top: the package `sent` makes findings, and imports this module.
+    from manuscript_guard.sent.keys import withheld
+
+    return reworded(said, withheld)
 
 
 def _withheld_subject(said: str | None) -> str | None:
@@ -53,11 +59,93 @@ def _withheld_subject(said: str | None) -> str | None:
     3); nothing else is folded, and a `|`, a letter's width or its case still tell two keys
     apart (round 2).
     A finding copied keeps the subject withheld as it was (`Finding.withheld_subject`)."""
-    shown = _withheld(said)
-    if shown is said or said is None:
+    shown, typed = _withheld(said), _typed(said)
+    if said is None or shown == typed:
         return shown
-    typed = unicodedata.normalize("NFC", " ".join(said.split()))
+    typed = unicodedata.normalize("NFC", " ".join(typed.split()))
     return f"{shown} ~{hashlib.sha256(typed.encode()).hexdigest()[:12]}"
+
+
+class Cut(str):
+    """A text cut to a length, each key in it withheld (`cut`), and `typed`, the same cut of
+    the text as it was: what a finding's key is made of, so that the key does not move."""
+
+    typed: str
+
+    def __new__(cls, shown: str, typed: str) -> Cut:
+        made = super().__new__(cls, shown)
+        made.typed = typed
+        return made
+
+    def __getnewargs__(self) -> tuple[str, str]:  # type: ignore[override]
+        return str(self), self.typed
+
+    # What a gate does with a text it has cut, and says it in: the rest makes a plain text.
+    def __add__(self, more: str) -> Cut:
+        return Cut(str(self) + str(more), self.typed + _plain(more))
+
+    def __radd__(self, before: str) -> Cut:
+        return Cut(str(before) + str(self), _plain(before) + self.typed)
+
+    def __repr__(self) -> str:
+        return Cut(repr(str(self)), repr(self.typed))
+
+    def rstrip(self, chars: str | None = None) -> Cut:  # type: ignore[override]
+        return Cut(str(self).rstrip(chars), self.typed.rstrip(chars))
+
+
+def _plain(said: str) -> str:
+    return said.typed if isinstance(said, Cut) else str(said)
+
+
+def cut(text: str, end: int | None = None, start: int | None = None) -> str:
+    """`text[start:end]` as a finding or a report quotes it: the one way a text is cut to a
+    length, or a window taken of it, for what `check`, `audit` and `compare` print
+    (`tests/test_cuts.py` reads the source for any other). A key is known by the whole of it,
+    or by the name before it, so it is looked for in the text and not in what is left of it: a
+    key that stands in the part shown, whole or not, is said as `[key withheld]` there. The
+    slice itself where none does."""
+    # Here, not at the top, as in `_read_whole`.
+    from manuscript_guard.sent.keys import withheld_between
+
+    first, last, _ = slice(start, end).indices(len(text))
+    typed = str(text[first:last])
+    shown = withheld_between(text, first, last)
+    return typed if shown == typed else Cut(shown, typed)
+
+
+def on_one_line(said: str) -> str:
+    """`said` with the spaces and line breaks between its words made one space each: a text cut
+    (`cut`) still knows what it was."""
+    folded = " ".join(said.split())
+    return Cut(folded, " ".join(said.typed.split())) if isinstance(said, Cut) else folded
+
+
+def first_words(text: str, count: int) -> str:
+    """The first `count` words of `text`, and " ..." where it has more, cut as `cut` cuts."""
+    said = " ".join(text.split())
+    words = said.split(" ")
+    return said if len(words) <= count else cut(said, len(" ".join(words[:count]))) + " ..."
+
+
+def _typed(said: str | None) -> str | None:
+    """What `said` was before a key was withheld from a cut of it (`Cut`), its own or one of
+    its values'; `said` itself where none was."""
+    if isinstance(said, Said):
+        return revalued(said, _typed)
+    return said.typed if isinstance(said, Cut) else said
+
+
+def _settled(said: str | None) -> str | None:
+    """`said`, each `Cut` in it what a finding made of this one is keyed by, an audit's item
+    (`auditing.report`): the text as it stands, `[key withheld]` in it, for a key that is
+    whole in the cut; for one the cut goes through, the cut as it was."""
+    if isinstance(said, Said):
+        return revalued(said, _settled)
+    if not isinstance(said, Cut):
+        return said
+    alone = _read_whole(said.typed)
+    return str(said) if alone == said else said if alone == said.typed else Cut(str(said), alone)
 
 
 def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:
@@ -72,15 +160,17 @@ def withhold(said: Finding, *more: str) -> None:
     a comparison's `Item` (`auditing.report`), which has the same fields for it. A key made
     from the context is made of what was said before (`keyed_on`), and stays the key it was; a
     subject withheld says the digest of what it was (`_withheld_subject`), and stays as it is
-    when `said` is copied (`withheld_subject`)."""
-    shown = {name: _withheld(getattr(said, name)) for name in (*_SHOWN, *more)}
+    when `said` is copied (`withheld_subject`). A text cut through a key (`cut`) has it withheld
+    before it comes here, and is keyed the same way by what it was (`_settled`)."""
+    shown = {name: _settled(_withheld(getattr(said, name))) for name in (*_SHOWN, *more)}
     if not _subject_kept(said.subject, said.withheld_subject):
         shown["subject"] = _withheld_subject(said.subject)
     changed = {name: now for name, now in shown.items() if now is not getattr(said, name)}
+    typed = _typed(said.context) or _typed(said.message)
+    if said.keyed_on is None and typed != (shown["context"] or shown["message"]):
+        object.__setattr__(said, "keyed_on", str(typed))
     if not changed:
         return
-    if said.keyed_on is None and changed.keys() & {"context", "message"}:
-        object.__setattr__(said, "keyed_on", said.context or said.message)
     if "subject" in changed:
         object.__setattr__(said, "withheld_subject", changed["subject"])
     for name, now in changed.items():

@@ -30,7 +30,7 @@ from manuscript_guard.communicate.checking import (
     journal_rules,
 )
 from manuscript_guard.contracts._schema import read_text
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 from manuscript_guard.text.tokens import find_atoms
 
@@ -210,7 +210,7 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
             if value is None:
                 found.append(_finding("comm-binding-unknown", say(
                     "a line of {file} prints {ref}, a value nothing emits", file=path.name, ref=ref
-                ), path, context=one.text[:160]))  # fmt: skip
+                ), path, context=cut(one.text, 160)))  # fmt: skip
             elif value.display not in one.text:
                 found.append(_finding(
                     "comm-ga-stale",
@@ -221,7 +221,7 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
                         ref=ref,
                         display=value.display,
                     ),
-                    path, context=one.text[:160],
+                    path, context=cut(one.text, 160),
                     hint="draw it again from the results as they stand "
                     "(`communicate graphical-abstract`)",
                 ))  # fmt: skip
@@ -232,7 +232,7 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
                     "a line of {file} names {statement}, which is no statement of the brief",
                     file=path.name,
                     statement=one.statement,
-                ), path, context=one.text[:160]))  # fmt: skip
+                ), path, context=cut(one.text, 160)))  # fmt: skip
             elif fold(one.text) not in fold(printed(statement.text, shown)):
                 found.append(_finding(
                     "comm-ga-text-not-in-statement",
@@ -241,7 +241,7 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
                         file=path.name,
                         statement=one.statement,
                     ),
-                    path, context=one.text[:160],
+                    path, context=cut(one.text, 160),
                     hint="change the statement's text in the brief and draw it again, rather "
                     "than the words in the SVG",
                 ))  # fmt: skip
@@ -255,7 +255,7 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
                         "a label of {file} claims ({why}) and names no statement of the brief",
                         file=path.name,
                         why=why,
-                    ), path, context=one.text[:160],
+                    ), path, context=cut(one.text, 160),
                     hint="draw it from a statement of the brief (data-statement), or say it "
                     "without the claim",
                 ))  # fmt: skip
@@ -309,7 +309,7 @@ def _drawn_numbers(context: Context, path: Path, text: str) -> list[Finding]:
             "{text} is drawn in {file} and is no value of the results",
             text=repr(atom.text),
             file=path.name,
-        ), path, context=atom.line_text.strip()[:160],
+        ), path, context=cut(atom.line_text.strip(), 160),
             hint="draw it from a statement that binds the value"))  # fmt: skip
     return found
 
@@ -371,6 +371,6 @@ def _alt(context: Context, rules: dict) -> list[Finding]:
             "and the journal takes {longest}",
             count=len(shown),
             longest=longest,
-        ), path, severity=WARN, context=shown[:120],
+        ), path, severity=WARN, context=cut(shown, 120),
             hint="say what it shows and its main message, no more"))  # fmt: skip
     return found

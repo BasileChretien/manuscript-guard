@@ -38276,11 +38276,12 @@ def _a_row_may_state_its_value_twice(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------------------ a key in what a finding says
 
-from generated import quoted_keys  # noqa: E402
+from generated import keys_in_sentences, quoted_keys  # noqa: E402
 
 from manuscript_guard import findings as findings_module  # noqa: E402
 from manuscript_guard import keys as finding_keys  # noqa: E402
 from manuscript_guard.auditing import report as audit_items  # noqa: E402
+from manuscript_guard.said import say  # noqa: E402
 from manuscript_guard.sent import keys as sent_keys  # noqa: E402
 
 
@@ -38343,6 +38344,53 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     assert findings_module.lines_withheld(f"{line}\n    {line}") == f"{shown}\n    {shown}"
 
 
+@holds(30, keys_in_sentences())
+def test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld(
+    drawn: dict[str, Any],
+) -> None:
+    """A key is withheld whole whatever stands beside it, a full stop or the `_` of emphasis;
+    from a quote cut inside it at either end (`findings.cut`), whose finding keeps the key its
+    raw words gave it; and from a value our own words stand around, whose pattern stays. All
+    else is as it was."""
+    withheld = sent_keys.WITHHELD
+    inside = drawn["inside"]
+    for before, key, after in drawn["lines"]:
+        line, start = before + key + after, len(before)
+        quoting = findings_module.Finding("G2", "unclassified-number", line, context=line)
+        assert quoting.message == quoting.context == before + withheld + after, line
+        shown = findings_module.cut(line, start + inside)
+        assert shown == before + withheld, line
+        assert findings_module.cut(line, start=start + inside) == withheld + after, line
+        assert findings_module.cut(line, start) == before
+        cut_short = findings_module.Finding("G2", "unclassified-number", "7", context=shown)
+        raw = finding_keys.Keyed("G2", "unclassified-number", None, message="7",
+                                 context=line[: start + inside])  # fmt: skip
+        assert (cut_short.context, cut_short.key) == (before + withheld, finding_keys.key(raw))
+    setting = drawn["setting"]
+    name = setting.partition("=")[0]
+    for pattern, key in drawn["values"]:
+        for value, shown in ((key, withheld), (setting, f"{name}={withheld}")):
+            said = findings_module.Finding("G2", "unclassified-number",
+                                           say(pattern, value=value)).message  # fmt: skip
+            assert said == say(pattern, value=shown), (pattern, value)
+            assert (said.pattern, said.values) == (pattern, {"value": shown})
+
+
+def _a_text_is_cut_before_a_key_is_looked_for(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "cut", lambda text, end=None, start=None: text[start:end])
+
+
+def _a_value_is_read_in_our_words_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(findings_module, "revalued", lambda said, change: said)
+
+
+def _a_key_ends_only_where_code_ends_one(patch: pytest.MonkeyPatch) -> None:
+    """As betterleaks writes its rules, for files of code."""
+    _unremembered(patch)
+    patch.setattr(sent_keys, "_widened", lambda pattern: pattern)
+    patch.setattr(sent_keys, "_rules", cache(sent_keys._rules.__wrapped__))
+
+
 def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(sent_keys, "withheld", lambda text: text)
 
@@ -38402,6 +38450,7 @@ def _unremembered(patch: pytest.MonkeyPatch) -> None:
     """The keys of each text read again, so that a rule broken here is not hidden by what
     the unbroken one remembered of the same text."""
     patch.setattr(sent_keys, "_remembered", sent_keys._merged)
+    patch.setattr(sent_keys, "_around", sent_keys._merged)
 
 
 def _a_password_is_no_key(patch: pytest.MonkeyPatch) -> None:
@@ -38451,9 +38500,7 @@ def _a_withheld_subject_says_nothing_of_what_it_was(patch: pytest.MonkeyPatch) -
 
 def _a_rule_s_word_is_asked_of_what_a_finding_says(patch: pytest.MonkeyPatch) -> None:
     _unremembered(patch)
-    real = sent_keys._scan
-    patch.setattr(sent_keys, "_scan", lambda text, present, *args, **kwargs: real(
-        text, sent_keys._present(text.lower()), *args, **kwargs))  # fmt: skip
+    patch.setattr(sent_keys, "_words_elsewhere", frozenset)
 
 
 #: A rule broken in one place, and the property that has to fail for it. Each is a way one
@@ -51882,6 +51929,18 @@ BROKEN = {
     "a tag in a saved page is a space": (
         _a_tag_in_a_saved_page_is_a_space,
         test_a_saved_page_keeps_the_words_of_each_paragraph_and_nothing_unshown,
+    ),
+    "a text is cut before a key is looked for": (
+        _a_text_is_cut_before_a_key_is_looked_for,
+        test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld,
+    ),
+    "a value is read in our words alone": (
+        _a_value_is_read_in_our_words_alone,
+        test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld,
+    ),
+    "a key ends only where code ends one": (
+        _a_key_ends_only_where_code_ends_one,
+        test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld,
     ),
     "nothing a finding says is withheld": (
         _nothing_a_finding_says_is_withheld,

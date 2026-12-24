@@ -28,7 +28,7 @@ from manuscript_guard.contracts.literature import Literature
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates import numbers_intervals
 from manuscript_guard.gates.data_dates import data_dates, dates_in_english
 from manuscript_guard.gates.labels import labelled
@@ -466,7 +466,7 @@ def _fenced_code(path: Path, text: str, classifier: Classifier, headings=()) -> 
                     ),
                     path=path,
                     line=line,
-                    context=body.strip()[:160],
+                    context=cut(body.strip(), 160),
                     hint="write it as Markdown so the gates can read it; a raw block is a "
                     "hole in every check this toolkit performs",
                 )
@@ -547,7 +547,7 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
                             key=key,
                         ),
                         path=project.root / "paper.yaml",
-                        context=text[:160],
+                        context=cut(text, 160),
                         hint=_in_a_setting(atom, key),
                         # The setting's value is its sentence (`keys`).
                         subject=statistic(atom.text), at=atom.start,
@@ -591,7 +591,7 @@ def abstract_in_header(path: Path, line: int, words: str, gate: str) -> Finding:
         ),
         path=path,
         line=line,
-        context=words[:120],
+        context=cut(words, 120),
         hint="move it out of the front matter and under a `# Abstract` heading, where "
         "the build prints it and the journal's abstract limit counts it",
     )
@@ -628,7 +628,7 @@ def _prose_as_value(namespace: dict[str, Value], referenced: set[str]) -> Report
                 message=say(
                     "{{{{{ref}}}}} substitutes words rather than a number: {display}",
                     ref=ref,
-                    display=repr(value.display[:60]),
+                    display=repr(cut(value.display, 60)),
                 ),
                 path=value.source,
                 hint="prose belongs in the manuscript, where the writing gate reads it and a "

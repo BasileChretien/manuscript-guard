@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 
@@ -132,7 +133,7 @@ def zero_width_in(text: str) -> list[Spot]:
             end += 1
         if tagged and not _a_flag(text, at, end):
             spelt = _spelt(text[at:end])
-            shown = spelt if len(spelt) <= _WORD_SHOWN else spelt[: _WORD_SHOWN - 3] + "..."
+            shown = spelt if len(spelt) <= _WORD_SHOWN else cut(spelt, _WORD_SHOWN - 3) + "..."
             spots.append(Spot(at, end, "zero-width", spelt,
                               say("{count} tag character(s), which spell {text}",
                                   count=end - at, text=repr(shown))))  # fmt: skip
@@ -149,7 +150,7 @@ def zero_width_in(text: str) -> list[Spot]:
 def _inside_a_word(written: str, start: int, end: int) -> Spot:
     codes = sorted({f"U+{ord(c):04X}" for c in written if c in ZERO_WIDTH})
     word = "".join(c for c in written if c not in ZERO_WIDTH)
-    shown = word if len(word) <= _WORD_SHOWN else word[: _WORD_SHOWN - 3] + "..."
+    shown = word if len(word) <= _WORD_SHOWN else cut(word, _WORD_SHOWN - 3) + "..."
     return Spot(start, end, "zero-width", word,
                 say("{characters} inside the word {word}", characters=codes,
                     word=repr(shown)))  # fmt: skip

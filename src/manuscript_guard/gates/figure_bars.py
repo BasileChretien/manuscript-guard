@@ -38,7 +38,7 @@ from pathlib import Path
 
 import yaml
 
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.figure_estimates import NOT_GIVEN, Call, calls_in, named
 from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
@@ -263,7 +263,7 @@ def check_figure_bars(script: Path, text: str, language: str) -> Report:
                 message=say("{call}(...) {said}", call=bar.call.name, said=_said(bar, means)),
                 path=script,
                 line=line,
-                context=lines[line - 1].strip()[:160] if line <= len(lines) else "",
+                context=cut(lines[line - 1].strip(), 160) if line <= len(lines) else "",
                 hint=_hint(means, sidecar.name),
             )  # fmt: skip
         )

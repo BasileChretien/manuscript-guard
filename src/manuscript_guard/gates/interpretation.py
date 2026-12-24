@@ -38,7 +38,7 @@ from pathlib import Path
 from manuscript_guard import claims
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.findings import INFO, Finding, Report, cut
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.gates.reported import GATE, Walk, supplement_part, supplement_parts
 from manuscript_guard.said import say
@@ -395,7 +395,7 @@ def check_interpretation(project: Project) -> Report:
                         "that hold a word of the claim ladder rest on neither a result nor a "
                         "citation: the paper's interpretation, which no gate checks",
                         count=len(bare), total=len(ones)),
-            context=bare[0].sentence[:160],
+            context=cut(bare[0].sentence, 160),
             hint=say("`manuscript-guard explain {file}` lists them; a reader of the review "
                      "panel can be sent the list and asked whether each follows from the results "
                      "the paper reports (the review-panel skill's interpretation remit). Many "

@@ -32,8 +32,7 @@ IN_TEXT = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"
 IN_A_NAME = "ghp_" + "Z9y8X7w6V5" * 3 + "u4T3s2"
 
 #: Its number 1.93, in no output, stands beside a token, and so does the interval that does not
-#: hold its estimate. No short form does: G14 quotes a window of the text around one, which may
-#: start inside a token, and a token cut is not known for one (DESIGN.md, Known gaps).
+#: hold its estimate. What is cut inside a token is in `tests/test_cuts.py`.
 PAPER = f"""# Abstract
 
 The odds ratio was 1.87 (95% confidence interval 1.42 to 2.46).

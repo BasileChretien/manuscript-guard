@@ -45,7 +45,7 @@ from functools import cache, lru_cache
 from pathlib import Path
 
 from manuscript_guard.contracts.project import AUTHORS_FILE, Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import in_turn, ored, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.once import read_once
@@ -381,7 +381,7 @@ def _of(found: Iterable[Place], *kinds: str) -> list[Place]:
 
 def _shown(text: str, limit: int = 200) -> str:
     said = " ".join(text.split())
-    return said if len(said) <= limit else said[: limit - 1].rstrip() + "\N{HORIZONTAL ELLIPSIS}"
+    return said if len(said) <= limit else cut(said, limit - 1).rstrip() + "\N{HORIZONTAL ELLIPSIS}"
 
 
 def _saying(found: Iterable[Place], patterns: Iterable[str]) -> str | None:

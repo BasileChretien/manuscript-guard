@@ -49,7 +49,7 @@ import yaml
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.figure_pdf import read_pdf
 from manuscript_guard.gates.figure_svg import clipped, points_per_unit, read_svg
 from manuscript_guard.gates.numbers import is_supplementary, source_files
@@ -438,7 +438,7 @@ def _vector(path: Path, rules: dict, side: dict) -> list[Finding]:
                 "{file}: the text '{text}' is anchored at ({x}, {y}), outside what the figure "
                 "shows (its viewBox, {view}), and is cut off where it prints",
                 file=path.name,
-                text=mark.text[:40],
+                text=cut(mark.text, 40),
                 x=format(mark.at[0], ".0f"),
                 y=format(mark.at[1], ".0f"),
                 view=" ".join(f"{v:g}" for v in svg.view or ()),
@@ -542,7 +542,7 @@ def _too_small(
         if what != "text":
             mark = say("its thinnest line")
         elif text:
-            mark = say("its smallest text '{text}'", text=text[:40])
+            mark = say("its smallest text '{text}'", text=cut(text, 40))
         else:
             mark = say("its smallest text")
         message = say(

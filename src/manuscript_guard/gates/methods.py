@@ -54,7 +54,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Step
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.digests import sha256_of
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import is_supplementary, source_files
 from manuscript_guard.paths import SOURCE_SUFFIXES
 from manuscript_guard.said import say
@@ -161,8 +161,8 @@ def _paragraphs(
         spans.append((start, at))
     if typed is not None:
         spans = [part for first, last in spans for part in _printed_from(text, first, last)]
-    for cut in cuts:
-        spans = [piece for span in spans for piece in _cut(text, span, cut)]
+    for taken in cuts:
+        spans = [piece for span in spans for piece in _cut(text, span, taken)]
     return spans
 
 
@@ -767,7 +767,7 @@ def pairs_of(project: Project, results: Results, lock: dict | None) -> list[Pair
 
 
 def _excerpt(text: str, width: int = 90) -> str:
-    return text if len(text) <= width else text[: width - 3].rstrip() + "..."
+    return text if len(text) <= width else cut(text, width - 3).rstrip() + "..."
 
 
 def _pairs(project: Project, results: Results, lock: dict | None) -> Report:

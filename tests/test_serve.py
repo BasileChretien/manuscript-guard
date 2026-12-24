@@ -406,9 +406,12 @@ def test_the_end_of_standard_input_ends_the_server() -> None:
 def test_without_pygls_serve_says_which_command_installs_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    from manuscript_guard import job_keys
     from manuscript_guard.cli import main
     from manuscript_guard.cli_editor import INSTALL_WITH
 
+    # On Linux it would close this process, the tests' own, for good.
+    monkeypatch.setattr(job_keys, "close_to_others", lambda: None)
     monkeypatch.setitem(sys.modules, "pygls", None)
     assert main(["serve"]) == 2
     said = capsys.readouterr().err.splitlines()

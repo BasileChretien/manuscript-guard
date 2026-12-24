@@ -393,7 +393,7 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
             _finding(
                 model,
                 "model-not-converged",
-                "the fit did not converge, so its estimates are not estimates",
+                say("the fit did not converge, so its estimates are not estimates"),
                 "look for separation or a sparse level, then refit",
             )
         )

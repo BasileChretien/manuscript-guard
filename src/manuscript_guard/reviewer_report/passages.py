@@ -24,6 +24,7 @@ from manuscript_guard import claims
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 
 SCHEMA = "manuscript-guard/report-passages/1"
 ABSTRACT = "abstract"
@@ -252,11 +253,9 @@ def _source_text(one: Citing, passage: Passage, file: Path,
 
 
 def _judged(passage: Passage, one: Citing) -> list[Finding]:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if not passage.support:
         return []
-    if _MODEL_NAME.search(passage.judged_by):
+    if names_a_model(passage.judged_by):
         return [_of(one, "report-judgement-not-human",
                     say("entry {number}: {judge} cannot judge a passage: only a person can",
                         number=one.number, judge=repr(passage.judged_by)),

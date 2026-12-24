@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from manuscript_guard import keys
 from manuscript_guard.findings import WARN, Finding, Report
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 from manuscript_guard.text.latex.mask import Refusal
 from manuscript_guard.text.latex.structure import (
     SECOND_DOCUMENT,
@@ -159,8 +159,8 @@ def _said(path: str, refusal: Refusal, targets: list[str]) -> str:
     """A refusal's finding: the file, what the reader says, and what it says of the files
     input past it, or inside the block it skipped, where there are any."""
     if not targets:
-        return say("manuscript/{path}: {refusal}", path=path, refusal=refusal.message)
-    return say("manuscript/{path}: {refusal}; {inputs}", path=path, refusal=refusal.message,
+        return say("manuscript/{path}: {refusal}", path=path, refusal=ours(refusal.message))
+    return say("manuscript/{path}: {refusal}; {inputs}", path=path, refusal=ours(refusal.message),
                inputs=_inputs_said(refusal, targets))
 
 

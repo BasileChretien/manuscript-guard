@@ -729,7 +729,7 @@ def write_figure_review(
                 "reviewed_on": today.isoformat(),
                 "verdict": verdict,
                 "checks": [
-                    {"id": check, "ok": False, "note": question}
+                    {"id": check, "ok": False, "note": str(question)}
                     for check, question in REQUIRED_CHECKS.items()
                 ],
             }

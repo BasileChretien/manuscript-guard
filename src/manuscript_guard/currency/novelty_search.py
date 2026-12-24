@@ -47,6 +47,7 @@ from manuscript_guard.currency.searching import (
 from manuscript_guard.lookup import search, sources
 from manuscript_guard.lookup.http import Transport
 from manuscript_guard.lookup.run import Credentials, Pacer, _never_kept
+from manuscript_guard.signatures import names_a_model
 
 #: The step of the search for the earlier study, and of the look forward from the nearest.
 EARLIER, FORWARD = "N1", "N2"
@@ -339,12 +340,10 @@ def hand_search(project: Project, entry_id: str, path: Path, by: str | None) -> 
     """`references --hand-search ID FILE --as PERSON`: file a search a person ran by hand, in
     a database the tool cannot reach, as a record of its own, sealed. It adds to the record
     and never counts as N1 or N2."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     entry, _raw = _entry(project, entry_id)
     if by is None or not by.strip():
         raise Refused("--as names the person who ran the search")
-    if _MODEL_NAME.search(by):
+    if names_a_model(by):
         raise Refused(f"{by!r} cannot file a search by hand: it is a person's word for what "
                       "they searched, and a model's search is run by the tool")
     try:

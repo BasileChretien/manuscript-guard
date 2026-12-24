@@ -827,6 +827,20 @@ features:
     skills: [literature-verify]
     tests: [tests/test_passages.py, tests/test_record_entry.py]
 
+  - id: signatures
+    stage: cite
+    title: Who may sign
+    says: >-
+      Takes what only a person can say (that they read a source, that a passage supports a
+      sentence, that a method is taken or a topic left out) under a person's name and never
+      under a model's, and tells a co-author called Claude Bernard from Claude.
+    status: works
+    gates: [G7, G12]
+    tests:
+      - tests/test_signatures.py
+      - tests/test_corruption.py::test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name
+    docs: docs/design/only-a-person-can-sign-an-attestation.md
+
   - id: search
     stage: cite
     title: Works a claim could cite
@@ -974,14 +988,15 @@ features:
       gate, feature and finding code, so that it can offer each one the day the engine has
       it; says what each command may do beyond the paper's folder, send, install, run code or
       act in a person's name, so that the front end asks first; holds the front end's map to
-      that list, so that one which has not caught up fails its test; runs a command as the
-      terminal would, passing on what it prints and the steps it says as they come, and
-      stopping it whole when it is cancelled; and gives the pattern and the values of what a
-      finding says, for a translation.
+      that list, so that one which has not caught up fails its test; gives the line a person
+      would type for a command, before it is run; runs a command as the terminal would, passing
+      on what it prints and the steps it says as they come, and stopping it whole when it is
+      cancelled; and gives the pattern and the values of what a finding says, for a
+      translation.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_declared.py,
-      tests/test_said.py, tests/test_finding_patterns.py]
+      tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
@@ -1323,6 +1338,7 @@ features:
       - tests/test_sent.py
       - tests/test_corruption.py::test_a_key_planted_in_a_script_stops_the_package_and_is_never_printed
       - tests/test_corruption.py::test_a_key_on_a_line_another_gate_quotes_is_never_printed
+      - tests/test_corruption.py::test_a_key_typed_in_the_text_is_never_printed
       - tests/test_corruption.py::test_an_email_column_planted_in_shared_data_stops_the_package
     docs: docs/deposit.md
 
@@ -1379,7 +1395,8 @@ features:
       lacks it, and where none reads one the refusal says what each did and gives the
       person the command that installs poppler. A PDF's Abstract ends at a line under it that
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
-      heading named so.
+      heading named so. A key, token or password in the paper's text or in a file's name is
+      withheld from what the audit prints, as from a finding of `check`.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1408,6 +1425,9 @@ features:
       - tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
       - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
+      - tests/test_audit_withholds_keys.py
+      - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
+      - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

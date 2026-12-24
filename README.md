@@ -46,7 +46,7 @@ are illustrated, and the checks' findings are the worked example's.
 
 [Start with an agent](#try-it) ·
 [Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
-[All 102 features](docs/features.md) · [An invented paper, audited](docs/showcase.md) ·
+[All 103 features](docs/features.md) · [An invented paper, audited](docs/showcase.md) ·
 [For supervisors and groups](docs/teams.md)
 
 **Why.** In eight psychology journals from 1985 to 2013, half the papers that used
@@ -238,12 +238,12 @@ and rebuild, and every bound number in the paper and its supplement follows.
 ## Everything it does
 
 Each stage of a paper, from the plan to the deposit, and other people's papers beside them:
-102 features, of which 89 work, 11 work in part and 2 are planned.
+103 features, of which 90 work, 11 work in part and 2 are planned.
 [Features](docs/features.md) gives each with its commands and the tests that hold it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/features-dark.svg">
-  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 11 work in part and 2 are planned.">
+  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 11 work in part and 2 are planned.">
 </picture>
 
 ## Commands

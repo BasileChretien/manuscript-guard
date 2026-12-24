@@ -882,8 +882,9 @@ def _of_layout(path: Path, layout, name: str) -> PdfText:
     texts = [row.text for row in rows]
     headings, run_in = headings_of(texts)
     places = tuple(Place(row.page, row.line, row.printed) for row in rows)
-    return PdfText(path, f"{name}, each word where it is set (-bbox-layout), the lines "
-                   "rebuilt into paragraphs", layout.pages, "\n".join(texts), places, headings,
+    return PdfText(path, say("{program}, each word where it is set (-bbox-layout), the lines "
+                             "rebuilt into paragraphs", program=name), layout.pages,
+                   "\n".join(texts), places, headings,
                    layout.furniture, any(row.printed is not None for row in rows),
                    layout.running, run_in, paragraphs=tuple(row.paragraph for row in rows),
                    of_display=tuple(row.display for row in rows), displays=layout.displays,
@@ -973,7 +974,7 @@ def _opens_entry(rows: tuple, at: int) -> bool:
 
 
 #: Where the name `author` gives was read.
-AUTHOR_FIELD = "the PDF's author (the Author of its Info dictionary, read by pdfinfo)"
+AUTHOR_FIELD = say("the PDF's author (the Author of its Info dictionary, read by pdfinfo)")
 
 
 def author(path: Path) -> tuple[str | None, str]:
@@ -982,18 +983,18 @@ def author(path: Path) -> tuple[str | None, str]:
     took too long."""
     found = pdf_program.beside("pdfinfo")
     if found is None:
-        return None, "pdfinfo is not installed"
+        return None, say("pdfinfo is not installed")
     try:
         done = subprocess.run(
             [found, "-enc", "UTF-8", str(path)], capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=PDFINFO_SECONDS, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
-        return None, f"pdfinfo took more than {PDFINFO_SECONDS} seconds"
+        return None, say("pdfinfo took more than {seconds} seconds", seconds=PDFINFO_SECONDS)
     except (OSError, subprocess.SubprocessError) as exc:
-        return None, f"pdfinfo could not be run ({exc})"
+        return None, say("pdfinfo could not be run ({error})", error=str(exc))
     if done.returncode != 0:
-        return None, "pdfinfo could not read it"
+        return None, say("pdfinfo could not read it")
     for line in (done.stdout or "").splitlines():
         found = re.match(r"Author:[ \t]*(.*)$", line)
         if found:

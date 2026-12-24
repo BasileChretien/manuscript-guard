@@ -371,7 +371,9 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   logs and pasted into issues, and a key printed there is public. A finding now says a key
   in its message, its context, its hint or its subject as `[key withheld]` from the moment
   it is made (`findings.Finding`, `sent.keys.withheld`), so nothing that prints a finding
-  prints one: the text, `--json`, the audit's page, a CI job's report, a hook. Every rule
+  prints one: the text, `--json`, a CI job's report, a hook. The audit's page was named here
+  too, and what `audit` and `compare` say of their own was not withheld until 2026-12-24
+  ("An audit printed a key" below). Every rule
   is tried on what a finding says, its word there or not: Twilio's key, found in a script
   that names Twilio on another line, was otherwise printed where G3 quoted its line
   (round 1 of #947). A key made from the context is made of what the gate said, and stays
@@ -379,6 +381,18 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   its finding's key in `--json`, and a token in the prose that G14 reads as a code name
   (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
   4.
+- **An audit printed a key, and a number's key in `--json` held one (2026-12-24).** What
+  `audit` and `compare` say is made of items of their own (`auditing.report.Item`), not of
+  findings, and an audit's text, page and PDF print much from the report itself: a token on a
+  quoted line, or in the name of a file a note is about, was printed whole, though the entry
+  above said the audit's page printed none. An item now withholds a key as a finding does
+  (`findings.withhold`), and each text a report is written as is read again a line at a time
+  (`findings.lines_withheld`). A second way was open in `check` too: the subject of a finding
+  about a number is the number in lower case and without its signs (`keys.statistic`), and G2
+  and the audit both take a token with digits in it for a number, so `--json` printed
+  `G2|unclassified-number|sk0123...`, which no rule knows for a key any more. A subject that
+  holds a key is now left as typed, for the finding to withhold. What still names a key is the
+  open point "A finding withholds a key only where the key is whole in what it says".
 - **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
   audited paper's tables and figures": the name of a picture's file
   (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash

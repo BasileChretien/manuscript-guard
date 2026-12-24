@@ -220,12 +220,12 @@ def test_what_check_would_fail_is_not_recorded(root: Path, capsys, given: dict, 
     assert held(root) == before
 
 
-def test_a_person_named_as_a_model_is_gives_initials(root: Path, capsys) -> None:
-    """Pinned: Claude is a given name too, and the names of models are matched as words."""
-    assert record(root, by="Claude Bernard") == 2
-    assert "gives initials" in capsys.readouterr().err
-    assert record(root, by="C. Bernard") == 0
-    assert read(root)["run_by"] == "C. Bernard"
+def test_a_person_named_as_a_model_is_files_a_search(root: Path, capsys) -> None:
+    """Claude is a given name too (`signatures.py`). It was refused, and told to give initials."""
+    assert record(root, by="Claude Opus") == 2
+    assert "cannot file a search by hand" in capsys.readouterr().err
+    assert record(root, by="Claude Bernard") == 0
+    assert read(root)["run_by"] == "Claude Bernard"
 
 
 @pytest.mark.parametrize("why", ["noted", "n/a", " "])

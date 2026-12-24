@@ -24,6 +24,7 @@ import yaml
 
 from manuscript_guard import __version__
 from manuscript_guard.auditing import editor
+from manuscript_guard.findings import lines_withheld
 from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "letter.yaml"
@@ -132,4 +133,4 @@ def for_audit(report, root: Path | None = None) -> str:
             lines += [CHECK_SAID, ""]
         lines += _asked(held, root, placers, editors)
     lines += [CLOSING, "", *SIGNED]
-    return "\n".join(lines) + "\n"
+    return lines_withheld("\n".join(lines) + "\n")

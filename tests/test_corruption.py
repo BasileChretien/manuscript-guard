@@ -11901,6 +11901,47 @@ def test_a_key_on_a_line_another_gate_quotes_is_never_printed(project: Path, cap
     assert {"1452", *re.findall(r"\d", _PLANTED_KEY)} <= drawn
 
 
+def test_a_key_typed_in_the_text_is_never_printed(project: Path, capsys) -> None:
+    """G2 takes a token typed in the prose for a number bound to nothing, and keyed its finding
+    by it in lower case and without its signs: `check --json` printed a hex key whole."""
+    from manuscript_guard.sent.keys import WITHHELD
+
+    planted = "SK" + "0123456789abcdef" * 2
+    main = project / "manuscript" / "main.md"
+    main.write_text(main.read_text(encoding="utf-8") + f"\nWe used {planted} for it.\n",
+                    encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    _run_cli(["check", str(project), "--json"])
+    printed = capsys.readouterr().out
+    assert any(f["code"] == "unclassified-number" and WITHHELD in f["message"]
+               and f["key"].startswith(f"G2|unclassified-number|{WITHHELD} ~")
+               for f in json.loads(printed)["findings"])  # fmt: skip
+    assert not any(piece in printed.casefold() for piece in _pieces(planted.casefold()))
+
+
+def test_a_key_on_a_line_an_audit_quotes_is_never_printed(tmp_path: Path, capsys) -> None:
+    """The audit quotes the line of each number in no output, and names a file it did not read:
+    a token on the one or in the other is withheld from its report and from its `--json`
+    (`tests/test_audit_withholds_keys.py` holds every other way out of it)."""
+    from manuscript_guard.sent.keys import WITHHELD
+
+    paper = tmp_path / "papers" / "paper.md"
+    paper.parent.mkdir()
+    paper.write_text(f"# Results\n\nWith {_PLANTED_KEY} we drew 17.35 of them.\n",
+                     encoding="utf-8")  # fmt: skip
+    (paper.parent / f"{_PLANTED_KEY}.doc").write_bytes(b"old")
+    (tmp_path / "t.csv").write_text("n\n55\n", encoding="utf-8")
+    for more in ([], ["--json"]):
+        capsys.readouterr()
+        assert _run_cli(["audit", str(paper.parent), "--against", str(tmp_path / "t.csv"),
+                         *more]) == 0  # fmt: skip
+        out = capsys.readouterr().out
+        assert f"      With {WITHHELD}" in out or f'"context": "With {WITHHELD}' in out
+        assert re.search(re.escape(WITHHELD) + r"\w?\.doc", out), out
+        printed = re.sub(r"[\W_]", "", out.casefold())
+        assert not any(piece in printed for piece in _pieces(_PLANTED_KEY.casefold())), out
+
+
 def test_an_email_column_planted_in_shared_data_stops_the_package(project: Path, capsys) -> None:
     """A data file beside the scripts goes in whole: a column of e-mail addresses in it stops
     the package, said by its column and count, until the data custodian signs it off."""
@@ -26897,6 +26938,40 @@ def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project:
     document["entries"][0]["attested_by"] = "Claude Code"
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     assert "attestation-not-human" in codes(_literature_report(project))
+
+
+@pytest.mark.parametrize(
+    ("by", "refused"),
+    [
+        ("Claude Opus", True), ("Claude (Anthropic)", True), ("claude-opus-5-6", True),
+        ("Ada Example with Claude", True), ("Ada Example, Claude Code", True),
+        ("Mistral Large", True), ("Review Bot", True), ("A.I.", True), ("Fable 5.2", True),
+        ("Claude IA", True), ("Ada Example\tClaude", True),
+        ("Max Fable", False), ("Jane Fable", False), ("Claude Bernard", False),
+        ("Dupont, Jean-Claude", False), ("Ben Bot", False), ("A.I. Caplan", False),
+        ("Jane Smith, LLM", False), ("Anna Keller, research assistant", False),
+    ],
+)  # fmt: skip
+def test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name(
+    project: Path, by: str, refused: bool
+) -> None:
+    """The records only a person signs, each signed by a model, and by a person whose name
+    or title holds a model's: an attestation, a judgement of a passage, an exception for a
+    work nobody can store. The model is refused in each, and the person in none."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["attested_by"] = by
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert ("attestation-not-human" in codes(_literature_report(project))) is refused
+
+    _excepted(project, by=by)
+    unsigned = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert bool(unsigned) is refused
+
+    _recorded(project, '    locator: "Abstract, Results"\n',
+              '    locator: "Abstract, Results"\n    support: supports\n'
+              f'    judged_by: "{by}"\n    judged_on: 2026-10-20\n')  # fmt: skip
+    assert _passage_findings(project) == ([("judgement-not-human", "fail")] if refused else [])
 
 
 def _literature_report(root: Path, change=None):

@@ -150,9 +150,9 @@ def test_a_real_name_is_not_mistaken_for_a_model(name: str) -> None:
     guarded against — the acronym is now matched case-sensitively, because AI is a machine
     and Ai is a person.
     """
-    from manuscript_guard.gates.literature import _MODEL_NAME
+    from manuscript_guard.signatures import names_a_model
 
-    assert not _MODEL_NAME.search(name)
+    assert not names_a_model(name)
 
 
 @pytest.mark.parametrize(
@@ -162,9 +162,9 @@ def test_a_real_name_is_not_mistaken_for_a_model(name: str) -> None:
      "Opus 5.5", "Haiku"],
 )  # fmt: skip
 def test_a_model_is_still_recognised(name: str) -> None:
-    from manuscript_guard.gates.literature import _MODEL_NAME
+    from manuscript_guard.signatures import names_a_model
 
-    assert _MODEL_NAME.search(name)
+    assert names_a_model(name)
 
 
 def test_a_person_may_sign_an_attestation(project: Path) -> None:

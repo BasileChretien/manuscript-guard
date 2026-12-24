@@ -139,7 +139,7 @@ def latex_captions(source, path: Path) -> list[Caption]:
 
     text = source.text
     return [Caption(path, text.count("\n", 0, start) + 1, start, text[start:end],
-                    text[start:end], "the caption") for start, end in caption_spans(source)]
+                    text[start:end], say("the caption")) for start, end in caption_spans(source)]
 
 
 def captions(project: Project, results: Results | None) -> list[Caption]:
@@ -159,11 +159,11 @@ def captions(project: Project, results: Results | None) -> list[Caption]:
                     found += latex_captions(source, root / source.path)
     else:
         for path in source_files(root):
-            found += markdown_captions(read_text(path), path, "the caption")
+            found += markdown_captions(read_text(path), path, say("the caption"))
     for key, table in sorted((results.tables if results else {}).items()):
         if table.caption:
             found.append(Caption(table.source, None, 0, table.caption, table.caption,
-                                 f"the caption of table {key!r}"))  # fmt: skip
+                                 say("the caption of table {key}", key=repr(key))))  # fmt: skip
     return found
 
 

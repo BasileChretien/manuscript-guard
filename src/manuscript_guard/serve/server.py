@@ -30,6 +30,7 @@ from pygls.server import JsonRPCServer
 #: The requests the server answers.
 CAPABILITIES = "capabilities"
 PARITY = "parity"
+LINE = "line"
 RUN = "run"
 SHUTDOWN = "shutdown"
 EXIT = "exit"
@@ -94,6 +95,10 @@ def build() -> Server:
             return parity.compare(capabilities.document(), app_map)
         except parity.MapRefused as refused:
             raise JsonRpcInvalidParams(f"the map is refused: {refused}") from None
+
+    @server.feature(LINE)
+    def _line(_server: Server, params: Any) -> dict[str, Any]:
+        return {"line": jobs.asked(params, LINE).line}
 
     @server.feature(RUN)
     async def _run(ls: Server, params: Any) -> dict[str, Any]:

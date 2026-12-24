@@ -38,12 +38,12 @@ from manuscript_guard.text.tables import Table
 #: Central's pages refused an automated reader that day, so the rule as worded here, and its
 #: floor other than zero, were read in the Cochrane Handbook's section 10.5.3, which gives it
 #: from this note.
-CITATION = "Altman and Bland, BMJ 1996;313:1200"
+CITATION = say("Altman and Bland, BMJ 1996;313:1200")
 #: The source of the check from a floor other than 0, as a message cites it: the Handbook's
 #: chapter 10 (Deeks, Higgins, Altman, McKenzie, Veroniki and Simmonds, editors), read on
 #: 2026-11-12 at cochrane.org/handbook, whose suggested citation gives version 6.5.1.
-HANDBOOK = ("Cochrane Handbook for Systematic Reviews of Interventions, version 6.5.1, "
-            "section 10.5.3")
+HANDBOOK = say("Cochrane Handbook for Systematic Reviews of Interventions, version 6.5.1, "
+               "section 10.5.3")
 #: How many SDs above the floor a mean has to be.
 TIMES = 2
 

@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.keys import Notice
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 from manuscript_guard.text.latex.mask import NUL, Refusal
 from manuscript_guard.text.latex.structure import (
     SECOND_DOCUMENT,
@@ -256,7 +256,7 @@ def read_latex(entries: list[Path], found: list[Path] = ()) -> LatexRead:
                 # A block skipped to its end, and the file read on past it (2026-11-13).
                 read.unreadable.append(say(
                     "{file}: {lines} skipped, which no check read: {why}", file=where,
-                    lines=_lines(text, refusal), why=refusal.message))  # fmt: skip
+                    lines=_lines(text, refusal), why=ours(refusal.message)))  # fmt: skip
                 continue
             # One the tree makes, an input it cannot follow or an encoding, leaves the file
             # read past it (round 1 of #637: it was said not to be).
@@ -266,7 +266,7 @@ def read_latex(entries: list[Path], found: list[Path] = ()) -> LatexRead:
                 "{file}, line {line}: {why}; the rest of the file was read to line {end}, past "
                 "which it was not" if where in ends else
                 "{file}, line {line}: {why}; the rest of the file was read",
-                file=where, line=line, why=refusal.message, end=ends.get(where),
+                file=where, line=line, why=ours(refusal.message), end=ends.get(where),
             ))  # fmt: skip
     for path in sorted({*found, *(p for folder in folders for p in folder.rglob("*.tex"))}):
         if path in seen or path in entries:

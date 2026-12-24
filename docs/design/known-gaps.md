@@ -10860,8 +10860,8 @@ Open, recorded as each change landed:
   by its lines, and not an edit made by a shell command, as for `attested_by`, nor a patch
   that deletes `passages.yaml`; and a rewording of the manuscript's sentence, which is no
   edit of the file, leaves a judgement stale and its `does-not` with it, unasked. A model's
-  name is the deny-list G7 reads `attested_by` with, which knows the agent tools and models
-  by the names they are sold under and not every name an agent could sign. G7 reads a
+  name is told as in `attested_by`, by the names the agent tools and models are sold under
+  and not by every name an agent could sign. G7 reads a
   work's stored files once for the passages and once for the quotations in the prose, so a
   PDF goes through `pdftotext` twice a `check`. Accepted.
 - **A cited sentence is held to its passage by a list of words (`passage-claim-stronger`,
@@ -11144,12 +11144,50 @@ Open, recorded as each change landed:
   the review, are not put to the person. On a LaTeX manuscript the Methods are not read for
   the citation, so a method cited there and not in the plan is said to be cited nowhere (a
   warning). `sync-sources --from` finds a study's file by the DOI in `references.bib`, which
-  at the design stage may not yet hold it. The deny-list a decision's `decided_by` is read
-  with is #374's, and it refuses a person whose name is a model's: `Claude Martin` fails
-  `similar-decision-not-human`, as it fails `attested_by` and `judged_by`, and only a guess
-  at which Claude is meant would tell them apart (round 1 of #386; pinned in
-  `tests/test_methods_review.py`).
-  Pinned by `tests/test_methods_review.py::test_a_person_whose_name_is_a_model_s_is_refused`.
+  at the design stage may not yet hold it. A decision's `decided_by` is read as every
+  signature is, with the limits of the next entry. Accepted.
+- **A signature is told from a model's by the words beside the name, not by who wrote it**
+  (`signatures.py`; "Only a person can sign an attestation"). A person's name typed by an
+  agent passes, and the write guard's question is what stands before it. Accepted.
+  - A model's signature passes, refused before 2026-12-24, beside a word the lists do not have:
+    a product signed without its version, "Claude Aurora"; a part an agent plays, "Claude
+    Referee", "Claude Proofreader", "Claude Explore", "Claude Instance"; a version in words,
+    "Claude Four"; a joining word or a role in another language, "田中 と Claude", "李明 和
+    Claude", "Claude 助手", "Claude von Ada Example"; an acronym that is initials too, "Claude SI",
+    AI in Polish. Basile chose the words beside the name over the list of authors, which a
+    librarian or a reviewer is not on (2026-12-24). Pinned by
+    `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
+  - Two names read as one where nothing the rule reads sets them apart, and a model's passes
+    there too, refused before 2026-12-24: written one against the other, "Ada Example Claude";
+    with a comma after one word, "Basile, Claude", "Claude, Nagoya", "Claude, Max"; with a full
+    stop, "Ada Example. Claude", or a dash with a space on one side, "Ada Example -Claude". A
+    possessive without its s, "James' Claude", is a name. Pinned by
+    `tests/test_signatures.py::test_a_model_written_as_a_person_s_name_is_passes`.
+  - A person's name with the maker's own address passes, refused before 2026-12-24: "Claude
+    Martin <noreply@claude.ai>". The address has no word that the name has not. Pinned by
+    `tests/test_signatures.py::test_a_person_with_the_maker_s_address_passes`.
+  - Fable passes, as it did before, wherever more is said than its version or a date: "Ada
+    Example with Fable", "Ada Example Fable 5.2", "Ada Example, Fable", "Fable on behalf of Ada
+    Example", "Fable Reviewer", "Fable Max", "the Fable", "Fable IA". Beside a person whose own
+    name is on the list it passes too, and did not before: "Claude Martin, Fable". Pinned by
+    `tests/test_signatures.py::test_fable_in_a_longer_signature_passes`.
+  - A person is still refused where their name is written as a model's is: a surname that is a
+    product's word, "Claude Small"; a name without its capitals; initials without their
+    points, "Caplan AI", which "Perplexity AI" is written as; a family name of two words
+    before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; a
+    name over two lines or two cells; a given name that is a maker's too, "Meta Sonnet"; and a
+    chair of artificial intelligence. A person who signs Fable and nothing more is refused, and
+    was not before 2026-12-24; nor was one whose date reads as a version. Where Fable stands in
+    a part of its own, as with the family name first, a date in figures is sure to be read as a
+    date only straight after the name, with one mark throughout and no spaces, and with a year
+    of four figures, or of two with slashes. In another form its first figures may read as a
+    version, and the person is refused: "Smith, Fable 24.12.26", "Smith, Fable 24-12-26",
+    "Smith, Fable 24 / 12 / 2026". Written in full with its capitals, or with initials and their
+    points, "C. Small", a name passes. Pinned by
+    `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
+  - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
+    "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by
+    `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.
 
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the
@@ -16639,6 +16677,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     context is made of what the gate quoted, and a copy keeps its subject as it was
     withheld (`Finding.withheld_subject`). Pinned by
     `tests/test_sent.py::test_a_text_withheld_again_may_lose_the_sign_before_the_mark`.
+  - The place of a finding names its file as it is, a token in the name with it: in `check`'s
+    text and `--json`, and in the `path` of `audit --json` and `compare --json`, and `compare`'s
+    `old`, `new`, `letter` and `comments`; so does the line that says a file the command was
+    told to write is written. This is meant, and stays: a program opens the file by it. What `audit`
+    and `compare` print as text withholds it. Pinned by
+    `tests/test_audit_withholds_keys.py::test_a_place_a_program_opens_names_its_file_as_it_is`.
+  - The table `audit --cited` writes quotes each cited sentence as the paper has it, a token in
+    it too. This is meant, and stays: it is a file of the referee's own, who judges the
+    sentence by its words. Pinned by
+    `tests/test_audit_withholds_keys.py::test_the_table_of_cited_sentences_quotes_them_as_they_are`.
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
     was: neither prints the key, but a short password could be confirmed by trying guesses
@@ -17033,17 +17081,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be
     looked up by (DESIGN.md, "A finding keeps the pattern and the values of what it says"):
-    `tests/data/findings_left.json` counts them by file, and a front end shows the English.
-    So it does for a gate's finding whose words `audit` changes, as one that names paper.yaml.
-    Pinned by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
-    `tests/test_said.py::test_a_gate_s_finding_keeps_its_pattern_in_an_audit`.
-  - What `import` says of a paragraph it leaves as it was, and the questions `setup` asks, are not
-    findings: they have no pattern, and the count does not hold them. Pinned by
+    `tests/data/findings_left.json` counts them by file, and a front end shows the English. Pinned
+    by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern`.
+  - What `import` says of a paragraph it leaves as it was, what `next` says to do, and the
+    questions `setup` asks, are not findings: they have no pattern, and the count does not hold
+    them. A finding `next` lists has its pattern in `check --json`. Pinned by
     `tests/test_finding_patterns.py::test_a_call_is_of_the_class_its_own_file_means`.
-  - A value given with a pattern may itself hold English words, which a translation then shows
-    as they are: what breaks a paragraph ("display maths"), for instance. The count does not see
-    them (round 1 of #1204). Pinned by
-    `tests/test_said.py::test_some_values_are_words_of_the_english_yet`.
+  - A value given with a pattern may be an error's own words, which a translation then shows in
+    English: what a YAML file is refused for, for instance, or what a schema says of a field. The
+    count does not see them (round 1 of #1204). Pinned by
+    `tests/test_our_words.py::test_an_error_s_own_words_stay_a_text`.
+  - Where a gate puts another finding's message in its own, and that message has no pattern yet,
+    the whole of it is given as words of ours: its pattern holds the file's own words, and is not
+    in the list. `related-snapshot-unreadable`, on a copied result with neither `display` nor
+    `digits`, is one. A front end that finds no translation shows the English, as for any other
+    (round 1 of #1251). Pinned by
+    `tests/test_our_words.py::test_a_message_with_no_pattern_put_in_another_is_not_in_the_list`.
+  - A word of ours the source keeps in a field of a class and puts in a message from there as a
+    text is not found by the tool that lists the patterns, and a translation shows it in English:
+    many calls give a field of that name, and most are of another class. Nor is one that three
+    functions hand on, or a word alone, which cannot be told from a key. Pinned by
+    `tests/test_our_words.py::test_the_tool_finds_words_given_as_a_text_through_a_name_a_table_and_a_list`.
   - What a job's Python prints before the tool has started (a message of Python's own while it
     loads it), and what a program the command starts writes straight into the command's output,
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and
@@ -17185,9 +17243,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The digests say that a record was changed by hand or by a spreadsheet, and not that somebody
     meant to: a record written again with its own digest passes. Pinned by
     `tests/test_search_log.py::test_a_record_sealed_again_passes`.
-  - A person whose own name holds a model's, Claude Bernard, is refused as a model would be, and
-    files the search under initials. Pinned by
-    `tests/test_search_log.py::test_a_person_named_as_a_model_is_gives_initials`.
   - A model named as the writer or the checker of a strategy is not held to what the paper says of
     AI use. Pinned by
     `tests/test_search_log.py::test_a_model_that_wrote_a_strategy_is_not_asked_to_be_disclosed`.

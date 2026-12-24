@@ -29,6 +29,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates import design
 from manuscript_guard.gates.design import _HYPHENS, PLANNED, _plan_sections, _read_plan
 from manuscript_guard.gates.revision import as_quoted
+from manuscript_guard.said import anded, say
 from manuscript_guard.text.sections import subsections
 
 
@@ -269,11 +270,12 @@ def read_dictionaries(
         # The loader says "cannot be read: <the parser's lines>" of a file YAML cannot
         # parse: said once, every line kept on one (rounds 1 and 2 of #415).
         why = then_read.findings[0].message if then_read.findings else ""
-        why = " ".join(why.removeprefix("cannot be read: ").split()) or "no reason is given"
-        said.append(f"its copied data dictionary cannot be read ({why})")
+        why = " ".join(why.removeprefix("cannot be read: ").split()) or say(
+            "no reason is given")  # fmt: skip
+        said.append(say("its copied data dictionary cannot be read ({why})", why=why))
     if now is None:
-        said.append("this paper's data dictionary cannot be read (G12 says why)")
-    return None, " and ".join(said)
+        said.append(say("this paper's data dictionary cannot be read (G12 says why)"))
+    return None, anded(said)
 
 
 def shown(differs: list[Differs]) -> tuple[str, str]:

@@ -17,6 +17,7 @@ from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import records, rules
 from manuscript_guard.currency.survey import Survey, find_sentence, survey
+from manuscript_guard.signatures import names_a_model
 
 
 class Refused(Exception):
@@ -548,11 +549,9 @@ def _check_answered(entry: records.Entry, given: rules.Decision | None) -> None:
 
 def refuse(project: Project, entry_id: str, why: str, by: str) -> str:
     """Record a person's refusal of an entry's proposed change, with the reason."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if not why.strip() or not by.strip():
         raise Refused("a refusal names the person (--as) and the reason (--why)")
-    if _MODEL_NAME.search(by):
+    if names_a_model(by):
         raise Refused(f"{by!r} cannot answer a proposed change: only a named person does")
     document, raw = _entry_of(project, entry_id)
     decision = raw.get("decision") or {}

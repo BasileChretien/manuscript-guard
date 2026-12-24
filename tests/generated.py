@@ -43,6 +43,7 @@ import math
 import os
 import re
 import textwrap
+import unicodedata
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, localcontext
@@ -7137,6 +7138,121 @@ def code_names(draw: st.DrawFn) -> tuple[dict[str, Any], dict[str, list[list[Any
     given = {"markdown": markdown, "latex": latex, "keys": sorted(keys), "labels": labels,
              "kept": sorted(kept), "stage": stage}  # fmt: skip
     return given, found
+
+
+#: How a person whose name holds a model's may sign (`signatures.py`; DESIGN.md, "Only a
+#: person can sign an attestation"), with the initials, the degree and the jobs that are
+#: written as a program is, each kind by the ways it is written.
+SIGNED_BY_A_PERSON = {
+    "a surname beside it": ("{borne} {family}",),
+    "joined to a given name": ("{given}-{borne} {family}",),
+    "a given name before it": ("{given} {borne}",),
+    "a small word before the surname": ("{borne} de {family}", "{borne} van der {family}"),
+    "the family name first": ("{family}, {borne}", "{family}, {borne}, MD"),
+    "in capitals": ("{borne} {family}",),
+    "initials before it": ("K. M. {borne}", "J.B. {borne}"),
+    "accents set apart": ("{borne} {accented}",),
+    "a place after it": ("{borne} {family} (Ward {digit})",),
+    "beside another person": ("{given} {family} & {borne} {other}",
+                              "{borne} {other} and {given} {family}"),
+    "initials that spell the acronym": ("A.I. {family}", "{family} A.I.", "{family}, A.I."),
+    "a law degree": ("{given} {family}, LLM", "{family}, {given}, LLM"),
+    "a job": ("{given} {family}, research assistant", "{given} {family}, medical assistant"),
+    "a job in brackets": ("{given} {family} (research assistant)",),
+    "a professor": ("Assistant Professor {family}", "{given} {family}, assistant professor"),
+    "a given name that is a product's word": ("{sold_as} {borne}", "{sold_as} {borne} {family}"),
+    "a name that is an acronym in capitals": ("Ia {borne}", "{borne} Ki"),
+    "their address after it": ("{borne} {family}",),
+    "a name with Fable": ("{given} Fable", "{given} fable", "{letter} Fable", "Fable, {given}",
+                          "Fable, A. I.", "{given} ({letter}.) Fable"),
+    "Fable, and more than a name": ("signed by {given} Fable", "{given} Fable {digit}/12/2026",
+                                    "{family}, Fable {digit}/12/2026",
+                                    "{family} & Fable 2{digit}.12.2026",
+                                    "{given} {family} with Fable", "Fable {product}",
+                                    "{given} {family} <{letter}@fable.studio>"),
+}  # fmt: skip
+#: How a model signs, or a person who names the one they used: alone, with a number, with its
+#: product's or its maker's word, and beside the person.
+SIGNED_BY_A_MODEL = {
+    "alone": ("{borne}", "{nobody}"),
+    "without its capitals": ("{borne} {family}",),
+    "a number": ("{borne} {digit}", "{borne} {family} {digit}.{digit}"),
+    "a product's word": ("{borne} {product}",),
+    "joined to a product's word": ("{sold}-{product}",),
+    "its maker": ("{borne} (Anthropic)", "{borne}, Anthropic", "OpenAI {borne}"),
+    "a name nobody has": ("{nobody} {family}",),
+    "used by a person": ("{given} {family} with {borne}", "{given} {family} via {borne}"),
+    "in brackets after a person": ("{given} {family} ({borne})",),
+    "after a person's whole name": ("{given} {family}, {borne}",),
+    "joined to a person": ("{given} {family} & {borne}", "{borne} and {given} {family}",
+                           "{given} {family} / {borne}", "{borne} - {given} {family}"),
+    "a person's own": ("{given}'s {borne}",),
+    "the acronym without its points": ("{family} AI", "AI {family}"),
+    "the acronym alone": ("AI", "A.I.", "an AI"),
+    "the acronym and a product's word": ("A.I. {product}",),
+    "a degree after one word": ("{family}, LLM",),
+    "a job after one word": ("{family}, research assistant",),
+    "a degree joined to a person": ("{given} {family} + LLM", "{given} {family} and LLM"),
+    "an assistant a person used": ("{given} {family}, with an assistant",
+                                   "{given} {family}, coding assistant"),
+    "the acronym of another language": ("{borne} {acronym}", "{borne} I.A.",
+                                        "{given} {family}, assistant {acronym}"),
+    "on a line or in a cell of its own": ("{given} {family}\n{borne}", "{borne}\n{given} {family}",
+                                          "{given} {family}\t{borne}"),
+    "with an address": ("{borne} <noreply@anthropic.com>", "claude@anthropic.com",
+                        "{given} {family} <claude@example.org>"),
+    "on the other side of an address": ("{given} {family} <{letter}@example.org> {borne}",
+                                        "{borne} <{letter}@example.org> {given} {family}",
+                                        "{family} <{letter}@example.org>, {borne}"),
+    "Fable alone or with its version": ("Fable", "Fable {digit}.{digit}", "fable-{digit}-{digit}",
+                                        "{given} {family}, Fable {digit}.{digit}",
+                                        "Fable {digit} ({given} {family})",
+                                        "Fable {digit}.{digit} 2{digit}/12/2026"),
+    "Fable beside another model's word": ("{borne} Fable", "Fable {borne}", "{sold}-Fable"),
+}  # fmt: skip
+_SIGNATURE_WORDS = {
+    "given": ("Ilse", "Tomas", "Noor", "Yusuf", "Marta", "Edda"),
+    "family": ("Hartwell", "Okafor", "Lindqvist", "Brennan", "Sorola", "O'Dell"),
+    "other": ("Vantongeren", "Ferreira", "Kowalski"),
+    "accented": ("L\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}v",
+                 "Nu\N{LATIN SMALL LETTER N WITH TILDE}ez",
+                 "\N{LATIN CAPITAL LETTER E WITH ACUTE}lan"),
+    "borne": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet", "Bot"),
+    # "Bot" joined by a hyphen is part of a name, and never was a program's word.
+    "sold": ("Claude", "Gemini", "Llama", "Mistral", "Sonnet"),
+    "nobody": ("ChatGPT", "Copilot", "Codex", "Opus", "Haiku", "Mythos", "Grok", "DeepSeek",
+               "Qwen"),
+    "product": ("Code", "Large", "Pro", "Flash", "Agent", "Reviewer", "Desktop"),
+    "digit": tuple("123456789"),
+    "letter": tuple("JKRTW"),
+    "sold_as": ("Max", "Saba"),
+    "acronym": ("IA", "KI"),
+}  # fmt: skip
+
+
+@st.composite
+def signatures(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
+    """A signature of every kind of the two tables above, in an order drawn, and whether each
+    is a model's."""
+    kinds = [(kind, ways, False) for kind, ways in SIGNED_BY_A_PERSON.items()]
+    kinds += [(kind, ways, True) for kind, ways in SIGNED_BY_A_MODEL.items()]
+    names, expected = [], []
+    for kind, ways, a_model in draw(st.permutations(kinds)):
+        way = draw(st.sampled_from(ways))
+        used = {part for _text, part, _spec, _conversion in Formatter().parse(way) if part}
+        name = way.format(**{part: draw(st.sampled_from(_SIGNATURE_WORDS[part]))
+                             for part in sorted(used)})  # fmt: skip
+        if kind == "in capitals":
+            name = name.upper()
+        elif kind == "without its capitals":
+            name = name.lower()
+        elif kind == "their address after it":
+            name = f"{name} <{name.lower().replace(' ', '.').replace(chr(39), '')}@example.org>"
+        elif kind == "accents set apart":
+            name = unicodedata.normalize(draw(st.sampled_from(("NFD", "NFC"))), name)
+        names.append(name)
+        expected.append(a_model)
+    return names, expected
 
 
 #: How a statement may name a model a record holds, or nearly does (`text/model_names.py`,
@@ -32063,6 +32179,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "audit code names": code_names().map(lambda drawn: drawn[0]),
     "numbers against outputs": name_papers().map(lambda drawn: drawn[0]),
     "model names": model_statements().map(lambda drawn: drawn[0]),
+    "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),
     "data statement": texts(DATA_IDENTIFIERS + TEMPORARY_LINKS + FIXED_LINKS),

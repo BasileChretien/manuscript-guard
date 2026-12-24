@@ -33594,6 +33594,92 @@ def _a_synthetic_copy_is_drawn_unseeded(patch: pytest.MonkeyPatch) -> None:
         Random=lambda _seed: random.Random(), SystemRandom=random.SystemRandom))  # fmt: skip
 
 
+# ------------------------------------------------- a person's signature told from a model's
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import SIGNED_BY_A_MODEL, SIGNED_BY_A_PERSON, signatures  # noqa: E402
+
+
+@holds(40, signatures())
+def test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name(
+    planted: tuple[list[str], list[bool]],
+) -> None:
+    """A name that is a model's too is a person's beside another name, whichever comes first
+    and whatever follows, and so are initials that spell the acronym, a degree in law and an
+    assistant's job after a whole name. Alone, without its capitals, with a number, with a
+    product's or a maker's word or the acronym of another language, or beside the person it
+    worked for, on their line or the next, it is a model's. Fable is one alone, with its version
+    or beside another model's word, and a word like any other wherever more is said (DESIGN.md,
+    "Only a person can sign an attestation")."""
+    names, expected = planted
+    assert len(names) == len(SIGNED_BY_A_PERSON) + len(SIGNED_BY_A_MODEL)
+    answered = answer(READINGS["signatures"](), names)
+    assert "raised" not in answered, answered
+    assert answered["answer"] == expected, [
+        (name, got, wanted) for name, got, wanted
+        in zip(names, answered["answer"], expected, strict=True) if got != wanted
+    ]  # fmt: skip
+
+
+def _signatures_changed(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """One part of the rule that reads a signature, put in place of the package's."""
+
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import signatures as rule
+
+        patch.setattr(rule, name, broken)
+
+    return change
+
+
+def _the_words_alone_tell_a_model(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it was until 2026-12-24."""
+    from manuscript_guard import signatures as rule
+
+    patch.setattr(rule, "names_a_model", lambda name: bool(rule.MODEL_WORDS.search(name)))
+
+
+def _fable_is_a_model_s_everywhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import signatures as rule
+
+    patch.setattr(rule, "MODEL_WORDS", re.compile(
+        rf"{rule.MODEL_WORDS.pattern}|\bfable\b", re.IGNORECASE))  # fmt: skip
+
+
+#: Each part of the rule, and what stands in for it when it is broken.
+_SIGNATURES_BROKEN = {
+    "the words alone tell a model": _the_words_alone_tell_a_model,
+    "a product's word is a surname": _signatures_changed("_BESIDE_A_MODEL", frozenset()),
+    "a name without its capitals signs": _signatures_changed("_has_a_capital", lambda _word: True),
+    "a number is part of a person's name": _signatures_changed("_NUMBER", re.compile(r"(?!)")),
+    "a model's maker is a surname": _signatures_changed("_NEVER_A_NAME", re.compile(r"(?!)")),
+    "a family name before a comma is somebody else": _signatures_changed(
+        "_given_name_first", lambda parts: parts),
+    "nothing but a comma sets two names apart": _signatures_changed(
+        "_APART", re.compile(r"((?!))")),
+    "whatever follows a person is their title": _signatures_changed(
+        "_is_a_title", lambda part: bool(part.follows)),
+    "a title needs no person before it": _signatures_changed(
+        "_is_a_full_name", lambda _part: True),
+    "an assistant a person used is their job": _signatures_changed("_USED", re.compile(r"(?!)")),
+    "initials with their points are the acronym": _signatures_changed(
+        "_INITIALS_A_I", re.compile(r"(?!)")),
+    "initials need no points": _signatures_changed(
+        "_INITIALS_A_I", re.compile(r"(?<![\w-])A\.?\s*I\.?(?![\w.-])")),
+    "a professor is a program": _signatures_changed("_PROFESSOR", re.compile(r"(?!)")),
+    "a surname's small word is no part of a name": _signatures_changed("_PARTICLES", frozenset()),
+    "a name needs no other beside it": _signatures_changed("_BORNE", frozenset()),
+    "no product's word is a given name": _signatures_changed("_GIVEN_NAMES", frozenset()),
+    "an address is one more name": _signatures_changed("_ADDRESS", re.compile(r"(?!)")),
+    "Fable is a model's wherever it stands": _fable_is_a_model_s_everywhere,
+    "Fable is nobody's version": _signatures_changed("_FABLE", re.compile(r"(?!)")),
+    "the day of a date is Fable's version": _signatures_changed("_DATE", re.compile(r"(?!)")),
+    "AI is said in English alone": _signatures_changed("_ACRONYMS", frozenset()),
+    "the end of a line sets nobody apart": _signatures_changed(
+        "_APART", re.compile(r"([^\w\s.,'-]+|\s-+\s|\s(?:and|et|und|y)\s)", re.IGNORECASE)),
+}  # fmt: skip
+
+
 # ------------------------------------------------------ a model named in a statement, G4
 
 # Imported here, not at the top, to keep clear of the import block other branches edit.
@@ -38194,6 +38280,7 @@ from generated import quoted_keys  # noqa: E402
 
 from manuscript_guard import findings as findings_module  # noqa: E402
 from manuscript_guard import keys as finding_keys  # noqa: E402
+from manuscript_guard.auditing import report as audit_items  # noqa: E402
 from manuscript_guard.sent import keys as sent_keys  # noqa: E402
 
 
@@ -38207,7 +38294,9 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
     line it stands, and every other character as it was. Nothing printed holds a key, nor a
     piece of a random one, as text or as `--json`; a key made from the context is the one
     the line gave it, and a subject's key says the subject withheld and the digest of what
-    it was, so that two subjects keep two keys. A copy keeps its key and its subject."""
+    it was, so that two subjects keep two keys. A copy keeps its key and its subject. An
+    item of an audit or a comparison says and keys the same line the same (`report.Item`), and
+    so does a report's text, a line at a time."""
     template, planted, kinds = drawn
     line = template.format(*planted)
     shown = template.format(*[sent_keys.WITHHELD] * len(planted))
@@ -38240,10 +38329,45 @@ def test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else(
                              message=said, paths=finding_keys.paths_of(path))  # fmt: skip
     assert quoting.key == finding_keys.key(raw)
     assert naming.key == f"G3|code-name-in-prose|{finding_keys.subject(told_apart)}|-"
+    for finding in (quoting, naming):
+        # Of a number, by which its subject is folded, and a key in it known for one no more.
+        item = audit_items.Item("Writing", "G3", finding.code, said, findings_module.WARN, False,
+                                path, 3, line, line, refereed=line, listed={"forms": [
+                                    {"form": line, "message": said}]},
+                                subject=None if finding is quoting else finding_keys.statistic(
+                                    line))  # fmt: skip
+        assert (item.message, item.context, item.hint, item.refereed) == (
+            finding.message, shown, shown, shown), line
+        assert item.listed == {"forms": [{"form": shown, "message": finding.message}]}, line
+        assert finding_keys.key(item.keyed()) == finding.key, line
+    assert findings_module.lines_withheld(f"{line}\n    {line}") == f"{shown}\n    {shown}"
 
 
 def _nothing_a_finding_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(sent_keys, "withheld", lambda text: text)
+
+
+def _nothing_an_item_says_is_withheld(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_items, "withhold", lambda said, *more: None)
+
+
+def _what_is_listed_beside_an_item_is_not_withheld(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_items, "_all_withheld", lambda said: said)
+
+
+def _what_a_referee_is_told_is_not_withheld(patch: pytest.MonkeyPatch) -> None:
+    real = audit_items.withhold
+    patch.setattr(audit_items, "withhold", lambda said, *more: real(said))
+
+
+def _an_item_s_key_is_made_of_what_is_shown(patch: pytest.MonkeyPatch) -> None:
+    real = audit_items.Item.keyed
+    patch.setattr(audit_items.Item, "keyed", lambda self: dataclasses.replace(
+        real(self), context=self.context))  # fmt: skip
+
+
+def _a_number_s_subject_is_folded_with_a_key_in_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(finding_keys, "statistic", lambda typed: re.sub(r"\s", "", typed).casefold())
 
 
 def _a_copy_s_subject_is_withheld_again(patch: pytest.MonkeyPatch) -> None:
@@ -41361,6 +41485,8 @@ BROKEN = {
         _a_split_list_loses_its_items_after_a_title,
         test_a_paragraph_that_names_a_section_alone_is_made_a_heading,
     ),
+    **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
+       for case, broken in _SIGNATURES_BROKEN.items()},
     "a model is named whatever its version": (
         _a_model_s_version_is_dropped,
         test_a_statement_names_a_model_where_its_parts_stand_in_a_row_and_nowhere_else,
@@ -51759,6 +51885,26 @@ BROKEN = {
     ),
     "nothing a finding says is withheld": (
         _nothing_a_finding_says_is_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "nothing an audit's item says is withheld": (
+        _nothing_an_item_says_is_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "what is listed beside an item is not withheld": (
+        _what_is_listed_beside_an_item_is_not_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "what a referee is told is not withheld": (
+        _what_a_referee_is_told_is_not_withheld,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "an item's key is made of what is shown": (
+        _an_item_s_key_is_made_of_what_is_shown,
+        test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
+    ),
+    "a number's subject is folded with a key in it": (
+        _a_number_s_subject_is_folded_with_a_key_in_it,
         test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else,
     ),
     "a password is no key": (

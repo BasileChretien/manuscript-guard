@@ -16,19 +16,19 @@ from datetime import date
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import novelty, records
 from manuscript_guard.currency.command import Refused, Row, _search_line, _where
+from manuscript_guard.signatures import names_a_model
 
 
 def mark(project: Project, words: str, by: str | None, entry_id: str | None = None,
          question: str | None = None, not_a_claim: str | None = None) -> str:  # fmt: skip
     """Mark the claim that holds `words` as an entry of kind `novelty`, or with `entry_id`
     put it into that entry; with `not_a_claim`, a person's word that it is no claim."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
     from manuscript_guard.literature.passages import statement_words
 
     if by is not None and not by.strip():
         raise Refused("--as names the person who marks the claim")
     if not_a_claim is not None:
-        if not by or _MODEL_NAME.search(by):
+        if not by or names_a_model(by):
             raise Refused("--not-a-claim is a person's word that the sentence makes no claim "
                           "about the literature: --as names that person, never a model")
         if not not_a_claim.strip():

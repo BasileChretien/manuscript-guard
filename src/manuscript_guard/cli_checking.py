@@ -26,7 +26,7 @@ from manuscript_guard import __version__, last_check, running
 from manuscript_guard.assurance import assurance
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
-from manuscript_guard.findings import Report
+from manuscript_guard.findings import Report, lines_withheld
 from manuscript_guard.policy import DESCRIPTIONS, STAGES, summarise_deferred
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
@@ -242,7 +242,9 @@ def _no_document(tex: Path) -> str:
 def _audit_refused(args: argparse.Namespace, said: str, *details: str) -> int:
     """An audit that did not happen, exit 2: why, on stderr, and under `--json` on stdout as
     well, as an object whose `ok` is false, so that a script reading stdout is told rather
-    than handed nothing (round 1 of #463)."""
+    than handed nothing (round 1 of #463). A key in a file's name is withheld, as in a
+    report."""
+    said, *details = map(lines_withheld, (said, *details))
     for line in (said, *details):
         print(line, file=sys.stderr)
     if args.json:
@@ -346,8 +348,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
         written = write(paper, target, notes_of(report, paper), date=date,
                         corrections=corrections)  # fmt: skip
     except (CommentedError, UnsafeDocument, OSError, ValueError) as exc:
-        print(f"manuscript-guard audit: {flag} {target} could not be written: {exc}",
-              file=sys.stderr)  # fmt: skip
+        print(f"manuscript-guard audit: {flag} {target} could not be written: "
+              f"{lines_withheld(str(exc))}", file=sys.stderr)  # fmt: skip
         return False
     listed = len(written.listed)
     changes = ""
@@ -358,7 +360,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
                    "tracked changes, "
                    + (f"{left} that could not be placed left to the comments, " if left
                       else ""))  # fmt: skip
-    print(f"manuscript-guard audit: wrote {target}, a copy of {paper.name} with {changes}"
+    print(f"manuscript-guard audit: wrote {target}, a copy of "
+          f"{lines_withheld(paper.name)} with {changes}"
           f"{written.placed} finding{'s' if written.placed != 1 else ''} as comments at their "
           f"places" + (f" and {listed} with no place listed in a comment on its first "
                        "paragraph" if listed else ""), file=sys.stderr)  # fmt: skip

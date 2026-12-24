@@ -665,6 +665,11 @@ mg_git <- function(root, args) {
   # with no commit yet, `rev-parse HEAD` prints `HEAD` and fails.
   status <- attr(out, "status")
   if (is.null(out) || (!is.null(status) && status != 0)) return(NULL)
+  # git writes names in UTF-8 whatever R's locale is. A byte that is no UTF-8 is replaced by
+  # U+FFFD, as in Python, which writes one for a character cut short where this writes one for
+  # each of its bytes. It is given as bytes: a locale that is not UTF-8 would respell it.
+  replacement <- rawToChar(as.raw(c(0xef, 0xbf, 0xbd)))
+  out <- iconv(out, "UTF-8", "UTF-8", sub = replacement)
   trimws(paste(out, collapse = "\n"))
 }
 

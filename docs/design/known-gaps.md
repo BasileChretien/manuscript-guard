@@ -3204,15 +3204,17 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   for, nor one conda made, which has no `pyvenv.cfg`; and a `.venv` that is not the analysis's
   makes `verify` fail until the right Python is named. The `.venv` is copied with the rest of
   the project, which takes a while where it is large. `verify --package` starts no
-  script with a Python of the package, nor `vault run` with one of the project, whether found or
-  named; but
-  manuscript-guard installed in the project's `.venv` runs from it, and MANUSCRIPT_GUARD_RSCRIPT
-  may name an R inside the project, or on Windows one found through the current folder.
-  `vault run` says which programs it will run, and refuses neither. A program is asked its
-  version in the folder `verify` was started from, so a pyenv shim, which chooses by the folder,
-  may name another than the one that ran. The analysis inherits the environment, so MANUSCRIPT_GUARD_RSCRIPT,
-  MANUSCRIPT_GUARD_PYTHON or MANUSCRIPT_GUARD_VERIFY_TIMEOUT set for one run of `verify` only is
-  one more way for it to tell that run from an ordinary one; the flags are not seen. An R's
+  script with a Python of the package, nor `vault run` with one of the project, found or named.
+  Four are not refused: one of an unpacked copy beside the .zip that is run, one named for a
+  script that an earlier script of the package writes, one on a drive that begins inside the
+  folder (`subst`, a bind mount), and the one of a `.venv` manuscript-guard itself is installed in.
+  MANUSCRIPT_GUARD_RSCRIPT may name an R inside the project, or on Windows one found through the
+  current folder. `vault run` says which programs it will run. A program is asked its version in
+  the folder `verify` was started from, so a pyenv shim, which chooses by the folder, may name
+  another than the one that ran. The analysis inherits the environment, so
+  MANUSCRIPT_GUARD_RSCRIPT, MANUSCRIPT_GUARD_PYTHON or MANUSCRIPT_GUARD_VERIFY_TIMEOUT set for one
+  run of `verify` only is one more way for it to tell that run from an ordinary one; the flags are
+  not seen. An R's
   version is what `Rscript --version` prints, and renv.lock's R is held to it by major and minor
   version alone, renv's library being kept by them. Accepted.
 - **What says a re-run was another R's.** `check` says that `verify` re-ran the analysis with

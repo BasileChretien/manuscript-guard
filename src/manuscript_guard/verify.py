@@ -270,7 +270,8 @@ def named_problem(script: Path, rscript: str | None = None, *, python: str | Non
         if not os.path.isabs(given):
             return (f"{by} names {given!r}, which is not a whole path: give the one of a Python "
                     f"outside {called}")  # fmt: skip
-        if _within(shutil.which(given) or given, folder):
+        # The path `runner_for` starts it by, `..` taken by the words.
+        if _within(os.path.abspath(shutil.which(given) or given), folder):
             return (f"{by} names {given!r}, which is inside {called}: what is there is not "
                     "yours alone to change. Name a Python outside it")  # fmt: skip
     if shutil.which(given) is None:

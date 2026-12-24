@@ -546,7 +546,8 @@ def add_verify(sub: argparse._SubParsersAction) -> None:
     harvest.add_argument("--row-key", help="the column whose cells name the rows")
     harvest.add_argument("--columns", nargs="+", metavar="COLUMN",
                          help="the columns to take in, by header; all where absent")
-    harvest.add_argument("--digits", type=int,
+    # As harvest.yaml's own schema holds an entry's `digits`.
+    harvest.add_argument("--digits", type=_cli().Whole(0, 12),
                          help="decimal places to show each number to; the output's own text "
                          "where absent")
     harvest.add_argument("--receipt", metavar="SITE",
@@ -624,7 +625,9 @@ def add_palettes(sub: argparse._SubParsersAction) -> None:
     )
     palettes_.add_argument("--kind", choices=("qualitative", "sequential", "diverging",
                                               "multi-sequential", "cyclic"))  # fmt: skip
-    palettes_.add_argument("--colours", type=int, help="how many colours the figure needs")
+    palettes_.add_argument(
+        "--colours", type=_cli().Whole(1), help="how many colours the figure needs"
+    )
     palettes_.add_argument("--safe", action="store_true",
                            help="only those every reader can read for that use")  # fmt: skip
     palettes_.add_argument("--collection", help="e.g. MetBrewer, Crameri, ColorBrewer")

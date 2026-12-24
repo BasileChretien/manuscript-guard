@@ -485,8 +485,9 @@ def test_a_latex_tables_total_is_held_to_its_counts(tmp_path: Path, capsys) -> N
 def test_a_minimum_below_one_is_refused(tmp_path: Path, capsys) -> None:
     paper = tmp_path / "paper.md"
     paper.write_text(TOTALS, encoding="utf-8")
-    assert main(["audit", str(paper), "--minimum-cell-count", "0"]) == 2
-    assert "--minimum-cell-count is a whole number from 1" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="2"):
+        main(["audit", str(paper), "--minimum-cell-count", "0"])
+    assert "--minimum-cell-count: '0' is not a whole number, 1 or more" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------- G6 and G14

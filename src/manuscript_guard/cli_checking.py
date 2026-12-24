@@ -752,9 +752,6 @@ def _audit(args: argparse.Namespace, package) -> int:
     if (args.dry_run or args.lookup_cache) and not args.lookup:
         return _audit_refused(args, "manuscript-guard audit: --dry-run and --lookup-cache go "
                               "with --lookup")  # fmt: skip
-    if args.minimum_cell_count is not None and args.minimum_cell_count < 1:
-        return _audit_refused(args, "manuscript-guard audit: --minimum-cell-count is a whole "
-                              "number from 1")  # fmt: skip
     # A `.tex` in a folder is a paper only where it starts a document; the others are read
     # where one inputs them, and named where none does. `in_folder` gives each file found in
     # a folder the innermost folder given that holds it.
@@ -1623,7 +1620,7 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     )
     audit.add_argument(
         "--minimum-cell-count",
-        type=int,
+        type=_cli().Whole(1),
         metavar="N",
         help="the data custodian's minimum: a count held back that a total gives away is "
         "said where it is from 1 to below N; without it, any from 1",

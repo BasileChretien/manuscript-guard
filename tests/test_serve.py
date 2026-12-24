@@ -26,7 +26,7 @@ from jsonschema import Draft202012Validator
 
 pytest.importorskip("pygls")
 
-from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
+from manuscript_guard.cli import HIDDEN_COMMANDS, Whole, build_parser  # noqa: E402
 from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
 from manuscript_guard.serve import capabilities, parity  # noqa: E402
 from manuscript_guard.serve.arguments import command_line  # noqa: E402
@@ -231,7 +231,8 @@ def test_every_type_an_argument_takes_has_a_kind_and_a_sample() -> None:
     known = {None, str, int, float, *_kinds(), *_typed_samples()}
     for name, command in _commands().items():
         for action in command._actions:
-            assert action.type in known, (name, action.dest, action.type)
+            held = isinstance(action.type, Whole) or action.type in known
+            assert held, (name, action.dest, action.type)
 
 
 def test_the_command_line_written_back_parses_to_the_same_values(document: dict) -> None:

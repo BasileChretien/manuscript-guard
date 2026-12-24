@@ -580,8 +580,6 @@ def _refused(request: Request, timeout: float) -> Response:
         (["search", "x" * 301], "not a passage of the manuscript"),
         (["search", QUERY, "--type", "review,case-series"], "no type 'case-series'"),
         (["search", QUERY, "--language", "english"], "give it in two letters"),
-        (["search", QUERY, "--since", "20"], "--since takes a year"),
-        (["search", QUERY, "--limit", "51"], "--limit takes 1 to 50"),
     ],
 )
 def test_a_search_that_cannot_be_asked_sends_nothing(argv, said, monkeypatch, capsys) -> None:

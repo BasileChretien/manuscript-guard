@@ -81,14 +81,19 @@ read from where the engine keeps it, and nothing in it is written by hand.
 
 A command's `arguments` are a JSON Schema object with one property for each argument, keyed by
 the name the parser keeps it under (its `dest`). JSON Schema's own words say what each takes:
-`type`, `enum`, `items`, `minItems`, `default`, `required` and `description`. These say the rest:
+`type`, `enum`, `items`, `minItems`, `default`, `required` and `description`. These say the rest,
+and what a number's limits are:
 
 - `x-argv`: how the argument is written. `{"option": "--stage"}` is an option, always in full,
   since the engine takes no abbreviation; `{"position": 0}` is the first positional. An option
   written once for each of its values has `"each": true`, and a flag has `"sets"`, the value it
   gives when it is written.
-- `x-kind`: what a string is: `path`, `seconds` or `text`. The front end checks nothing of it;
-  the command does.
+- `x-kind`: what a string is, `path` or `text`, of which the front end checks nothing: the
+  command does. A number of seconds has `seconds`.
+- `minimum` and `maximum`: the limits of a number, as the command's own parser holds it to them.
+  `run` and `line` refuse a value past one, as a form may before the person says yes. A limit
+  that depends on something else is the command's to say: `palettes --colours` takes no more
+  than the palette named has.
 - `x-const`: for an option that can be given without its value, the value it then means.
 - `x-default`: a default said in words where it is no value JSON holds. Most commands take the
   folder they run in as their project, and the document says so rather than giving the path

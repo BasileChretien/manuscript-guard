@@ -264,6 +264,24 @@ AUDITED: Callable[[object, object], None] | None = None
 #: report is the same either way.
 CORRECTED = False
 
+
+class Whole(NamedTuple):
+    """The type of an option that takes a whole number, `least` or more, and `most` at most
+    where there is a most. What a front end is told of the option holds both
+    (`serve.arguments`), so that its form refuses what the parser would."""
+
+    least: int
+    most: int | None = None
+
+    def __call__(self, given: str) -> int:
+        with contextlib.suppress(ValueError):
+            number = int(given)
+            if self.least <= number and (self.most is None or number <= self.most):
+                return number
+        limits = f"{self.least} or more" if self.most is None else f"{self.least} to {self.most}"
+        raise argparse.ArgumentTypeError(f"{given!r} is not a whole number, {limits}")
+
+
 def _seconds(given: str) -> int:
     """`--timeout`'s value: a whole number of seconds, from 1 to seven days."""
     from manuscript_guard.verify import VerifyError, seconds

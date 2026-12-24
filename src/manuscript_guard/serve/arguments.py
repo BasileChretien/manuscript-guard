@@ -9,10 +9,11 @@ holds `x-argv`, which says how it is written: `{"option": "--stage"}` in full (t
 no abbreviation, `cli._Parser`) or `{"position": 0}` among the positionals, with `"each": true`
 for an option written once for each of its values, and `"sets"` for a flag, the value it gives
 when it is written; `x-kind` for a
-string, which says what the text is (`path`, `seconds` or `text`); `x-const` for an option
-that can be given without its value, and then means that value; and `x-default` in words
-where the default is no value JSON holds. The options argparse holds apart are listed in
-`x-exclusive`.
+string, which says what the text is (`path` or `text`), and for a number of `seconds`;
+`x-const` for an option that can be given without its value, and then means that value; and
+`x-default` in words where the default is no value JSON holds. A number's `minimum` and
+`maximum` are the limits its parser holds (`cli.Whole`). The options argparse holds apart are
+listed in `x-exclusive`.
 """
 
 from __future__ import annotations
@@ -28,9 +29,21 @@ HERE = "the folder the command runs in"
 def _kinds() -> dict[Any, str]:
     """What the text of an argument of each type is. A type no row names is plain text, which
     `tests/test_serve.py` holds: a new type joins this table and the sampler's."""
-    from manuscript_guard import cli
+    return {Path: "path"}
 
-    return {Path: "path", cli._seconds: "seconds"}
+
+def _whole(given: Any) -> dict[str, Any] | None:
+    """The schema of a whole number with the limits its type holds, or None where `given` is
+    another type."""
+    from manuscript_guard import cli, verify
+
+    if given is cli._seconds:
+        return {"type": "integer", "x-kind": "seconds", "minimum": 1,
+                "maximum": verify.MOST_SECONDS}  # fmt: skip
+    if isinstance(given, cli.Whole):
+        most = {} if given.most is None else {"maximum": given.most}
+        return {"type": "integer", "minimum": given.least, **most}
+    return None
 
 
 def _item(action: argparse.Action) -> dict[str, Any]:
@@ -39,8 +52,9 @@ def _item(action: argparse.Action) -> dict[str, Any]:
         values = list(action.choices)
         kind = "integer" if all(isinstance(v, int) for v in values) else "string"
         return {"type": kind, "enum": values}
-    if action.type is int:
-        return {"type": "integer"}
+    whole = _whole(action.type)
+    if whole is not None:
+        return whole
     if action.type is float:
         return {"type": "number"}
     return {"type": "string", "x-kind": _kinds().get(action.type, "text")}

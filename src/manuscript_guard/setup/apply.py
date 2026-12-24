@@ -244,8 +244,8 @@ def _recorded(text: str, today: str) -> str:
 
 def _git_init(root: Path, run: Callable) -> None:
     try:
-        done = run(["git", "init", "-q"], cwd=root, capture_output=True, text=True,
-                   timeout=GIT_LIMIT, check=False)  # fmt: skip
+        done = run(["git", "init", "-q"], cwd=root, capture_output=True, encoding="utf-8",
+                   errors="replace", timeout=GIT_LIMIT, check=False)  # fmt: skip
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise _Refused(f"git init could not be run: {exc}") from exc
     if done.returncode != 0:

@@ -134,6 +134,7 @@ def run_panel(
     front end showed the person who said yes: a run that would send anything else sends nothing.
     """
     from manuscript_guard.panel.plan import PlanError, describe, make_plan, unread
+    from manuscript_guard.panel.prompt import leads_out
 
     project, contract = load_project(start)
     # What a request says about the paper is read from paper.yaml, so a file its schema
@@ -151,6 +152,17 @@ def run_panel(
             f"from it: {said}",
             file=sys.stderr,
         )
+        return 2
+    # A front end's person reads what is sent on its screen, not `paper.yaml`, whose author may be
+    # somebody else: one could have another paper of theirs sent as this one, or what would be
+    # sent written to a shared folder of the author's before anybody said yes.
+    out = leads_out(project) if as_json or agreed is not None else None
+    if out is not None:
+        print(f"manuscript-guard: nothing was sent. `paths.{out}` in {PAPER_FILE} names a folder "
+              f"outside the paper's folder, {project.paper['paths'][out]}. Where a front end asks "
+              "the person, the panel reads and writes in the paper's own folder only. Keep it "
+              "there, or run `manuscript-guard review --run` in a terminal.",
+              file=sys.stderr)  # fmt: skip
         return 2
     try:
         plan = make_plan(project, round_number=round_number, one_each=one_each, design=design)

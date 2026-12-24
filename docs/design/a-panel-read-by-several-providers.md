@@ -177,6 +177,15 @@ request with its reader, its address and the name of its key's variable, `--agre
 back, and a run that would send anything else sends nothing. It is `doctor --agreed` again. The
 key itself is in neither.
 
+**There the panel reads and writes in the paper's own folder only.** `paths` in `paper.yaml` may
+name a folder anywhere, which is an author's choice of their own at a terminal. In a front end the
+person sees `manuscript/main.md` and not `paper.yaml`, and a co-author's `paths` could have another
+paper of theirs sent under that name, or have the requests, which hold the unpublished text, written
+to a shared folder on the co-author's computer by the look that is to send nothing. So the document,
+and the run that is given its fingerprint, refuse a folder outside the paper's. The name is judged
+before the disk is asked, since on Windows looking for `//computer/share` signs in to that computer.
+`review --run` in a terminal is as it was (found in the security review of the app's panel).
+
 - **Rejected: `--run` saying the statement as data and waiting for a yes on its input.** The job's
   input is where its keys come from, and a job that waits holds the folder while a person reads.
 - **Rejected: `--agreed` in place of `--yes`.** The hook that asks before an agent sends looks for

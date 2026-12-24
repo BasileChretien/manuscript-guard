@@ -4225,7 +4225,9 @@ Open, recorded as each change landed:
   A built-in provider's variable is refused, but nothing can list every variable that
   holds a secret: `key_env: GITHUB_TOKEN` under a provider in a `paper.yaml` somebody else
   wrote would send that token to its host. The statement before a run names the host and
-  the variable for every provider, which is the place to notice. Accepted.
+  the variable for every provider, which is the place to notice. As data the statement says
+  `builtin`, and `docs/serve.md` asks a front end to count what the environment holds for a
+  built-in provider only. Accepted.
 - **Taking a key out of a message can take a word with it.** Any four characters in a row
   that the key also holds are replaced, so a provider's message that happens to share four
   with the key loses them. Fewer than four of the key's characters in a row are not

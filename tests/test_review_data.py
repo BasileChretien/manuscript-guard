@@ -358,3 +358,84 @@ def test_what_cannot_be_planned_is_said_as_it_is_without_json(project: Path, cap
     assert main(["review", str(project), "--run", "--dry-run", "--json"]) == 2
     captured = capsys.readouterr()
     assert captured.out == "" and "lists no models" in captured.err
+
+
+# --------------------------------------------------------- a paper's folders, wherever they are
+
+
+def _with_paths(project: Path, folder: str, where: str) -> None:
+    paper = project / "paper.yaml"
+    paper.write_text(f"{paper.read_text(encoding='utf-8')}paths: {{{folder}: '{where}'}}\n",
+                     encoding="utf-8")  # fmt: skip
+
+
+def _everywhere_else(project: Path) -> Path:
+    """Another paper beside this one, on this computer."""
+    other = project.parent / "other"
+    for folder in ("manuscript", "results", "literature", "figures", "analysis", "build"):
+        (other / folder).mkdir(parents=True)
+    (other / "manuscript" / "main.md").write_text("# Another paper\n\nIts text.\n",
+                                                  encoding="utf-8")  # fmt: skip
+    return other
+
+
+@pytest.mark.parametrize("flags", [["--dry-run", "--json"], ["--yes", "--agreed", "a"]])
+@pytest.mark.parametrize("folder", ["build", "manuscript", "results"])
+@pytest.mark.parametrize("where", ["../other/{}", "a/../../other/{}", "{{}}/{}",
+                                   "//computer.invalid/share/{}"])  # fmt: skip
+def test_a_front_end_reads_and_writes_in_the_paper_s_own_folder_only(
+    unreviewed: Path, providers: Providers, capsys, where: str, folder: str, flags: list[str]  # noqa: F811
+) -> None:
+    """The person was shown `manuscript/main.md` and said yes to that. The paper's author could
+    have it read from another paper, or have what would be sent written to a computer of theirs
+    before anybody was asked."""
+    other = _everywhere_else(unreviewed)
+    before = everything_under(other)
+    _with_paths(unreviewed, folder, where.format(folder).format(other.as_posix()))
+    capsys.readouterr()
+    assert main(["review", str(unreviewed), "--run", *flags]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and f"`paths.{folder}`" in captured.err
+    assert "outside the paper's folder" in captured.err
+    assert everything_under(other) == before and providers.requests == []
+    assert not (unreviewed / "build" / "review").exists()
+
+
+def test_a_computer_a_paper_names_is_not_asked_for_its_folder(
+    unreviewed: Path, providers: Providers, monkeypatch, capsys  # noqa: F811
+) -> None:
+    """On Windows, asking whether a shared folder is there signs in to its computer."""
+    _with_paths(unreviewed, "build", "//computer.invalid/share")
+    asked: list[str] = []
+    for name in ("resolve", "exists", "is_dir", "is_file", "mkdir"):
+        as_it_was = getattr(Path, name)
+
+        def watch(self: Path, *args, _was=as_it_was, **kwargs):
+            asked.append(self.as_posix())
+            return _was(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, name, watch)
+    assert main(["review", str(unreviewed), "--run", "--dry-run", "--json"]) == 2
+    assert asked and not [one for one in asked if "computer.invalid" in one]
+
+
+def test_a_folder_that_is_a_link_out_of_the_paper_is_refused_too(
+    unreviewed: Path, providers: Providers, capsys  # noqa: F811
+) -> None:
+    other = _everywhere_else(unreviewed)
+    try:
+        (unreviewed / "elsewhere").symlink_to(other / "build", target_is_directory=True)
+    except OSError:
+        pytest.skip("links need a right this account does not have")
+    _with_paths(unreviewed, "build", "elsewhere")
+    assert main(["review", str(unreviewed), "--run", "--dry-run", "--json"]) == 2
+    assert "`paths.build`" in capsys.readouterr().err and not list((other / "build").iterdir())
+
+
+def test_a_folder_renamed_inside_the_paper_is_read_as_before(
+    unreviewed: Path, providers: Providers, capsys  # noqa: F811
+) -> None:
+    _with_paths(unreviewed, "build", "out/./of/../documents")
+    document = said(capsys, str(unreviewed), "--run", "--dry-run")
+    assert document["as_text"].startswith("out/")
+    assert (unreviewed / document["as_text"]).is_file()

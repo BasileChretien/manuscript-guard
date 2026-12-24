@@ -248,10 +248,11 @@ def test_every_path_says_what_it_is_and_nothing_else_does(commands: dict) -> Non
 # ------------------------------------------------------------ what the hooks put to a person
 
 #: Lines the plugin's hook stops that have no effect here. It stops an agent's reading of a
-#: manuscript somebody sent in confidence; and it reads `communicate brief --post` as a post,
-#: which it is not.
+#: manuscript somebody sent in confidence; it reads `communicate brief --post` as a post, which it
+#: is not; and it stops any line with a fingerprint, which without `--run` the command refuses.
 CONFIDENTIAL = "an agent would read a manuscript the journal sent in confidence"
 READ_AS_A_POST = "the hook takes any `communicate` with these for one that posts"
+A_YES = "a fingerprint stands for the person's yes, whatever else the line has"
 
 
 def _stopped(line: list[str], folder: Path, capsys) -> bool:
@@ -269,6 +270,8 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return CONFIDENTIAL
     if line[:2] == ["communicate", "brief"]:
         return READ_AS_A_POST
+    if line[0] == "review" and "--agreed" in line and "--run" not in line:
+        return A_YES
     return None
 
 

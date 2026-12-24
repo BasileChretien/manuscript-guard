@@ -38,9 +38,10 @@ the text. The reply carries those tests, so a reading that attacked nothing show
 from __future__ import annotations
 
 import hashlib
+import posixpath
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
 from manuscript_guard.anchoring import titles_read
@@ -400,6 +401,22 @@ def _inside(path: Path, directory: Path) -> bool:
     except (ValueError, OSError):
         return False
     return True
+
+
+def leads_out(project: Project) -> str | None:
+    """The folder of `paths` that is not under the paper's own, as `paper.yaml` has it, or None.
+
+    Its text is asked before the disk is, on either system's rules: on Windows, looking whether
+    `//computer/share` is there signs in to that computer.
+    """
+    for which, folder in project.paper.get("paths", {}).items():
+        written = PureWindowsPath(folder)
+        steps = posixpath.normpath(written.as_posix()).split("/")
+        if written.drive or written.root or steps[0] == "..":
+            return which
+        if not _inside(project.path(which), project.root):
+            return which
+    return None
 
 
 def _profile(project: Project, key: str, name: object, kind: str, find) -> Path | None:

@@ -380,6 +380,20 @@ def test_an_offline_build_formats_with_the_kept_style_and_finds_its_parent_offli
 
 
 @needs_pandoc
+def test_the_latex_build_finds_the_parent_beside_the_style_too(project: Path) -> None:
+    """The Word build does (item 51), and `--latex` had pandoc fetch the parent from the address
+    the style names, which here listens to nothing, so it failed."""
+    from manuscript_guard.build import latex_out
+
+    keep_style(project, DEPENDENT)
+    csl = project / "profiles" / "journals" / "styles" / DEPENDENT / f"{DEPENDENT}.csl"
+    loaded, _ = load_project(project)
+    citing = latex_out._citing(loaded, latex_out.Citations("citeproc", csl=csl))
+    printed = latex_out._pandoc(loaded, "Shown before [@fictionalClassSignal2019].", citing)
+    assert r"{[}{[}\citeproc{ref-fictionalClassSignal2019}{1}{]}{]}" in printed, printed
+
+
+@needs_pandoc
 def test_csl_given_by_hand_wins_over_the_kept_style(
     project: Path, tmp_path: Path, capsys
 ) -> None:

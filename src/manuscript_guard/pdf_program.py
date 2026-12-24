@@ -41,6 +41,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.findings import cut
+
 #: The variable that names a pdftotext, asked first for each word's place.
 POPPLER = "MANUSCRIPT_GUARD_POPPLER"
 NAME = "pdftotext"
@@ -295,11 +297,11 @@ def reads(program: str, run: Callable | None = None, started: str | None = None)
         return f"it could not be started ({getattr(exc, 'strerror', None) or exc})"
     finally:
         shutil.rmtree(folder, ignore_errors=True)
-    said = " ".join(f"{done.stderr or ''} {done.stdout or ''}".split())[:200]
+    said = cut(" ".join(f"{done.stderr or ''} {done.stdout or ''}".split()), 200)
     if done.returncode != 0:
-        return f"it stopped with {_code(done.returncode)}{': ' + said if said else ''}"
+        return f"it stopped with {_code(done.returncode)}" + (": " + said if said else "")
     if not (done.stdout or "").strip():
-        return "it gave no text for a page that holds a line" + (f" ({said})" if said else "")
+        return "it gave no text for a page that holds a line" + (" (" + said + ")" if said else "")
     return ""
 
 

@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 
 from manuscript_guard.communicate import GATE
-from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.findings import WARN, Finding, cut
 from manuscript_guard.said import say
 
 #: The statuses after which the paper is out, and a text may link it.
@@ -183,7 +183,7 @@ def status_findings(project, path: Path, text: str) -> list[Finding]:
             found.append(Finding(
                 GATE, "comm-status-words",
                 say("its words read as this paper being out, '{sentence}', and paper.yaml's "
-                    "publication status is {status}", sentence=sentence[:120], status=status),
+                    "publication status is {status}", sentence=cut(sentence, 120), status=status),
                 severity=WARN, path=path, line=_line(text, at),
                 hint="if it says this paper is out, hold it until the paper is online and set "
                 "`publication: {status: published-online}`; words are read broadly, and a "

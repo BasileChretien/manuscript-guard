@@ -81,13 +81,53 @@ def _document() -> dict:
     return json.loads(text)
 
 
+#: How betterleaks ends a rule whose key runs to some length: before a quotation mark, a
+#: space, a `;`, a `)`, an escaped line break or the end of the text, or before a character its
+#: key is not made of.
+_ENDS = re.compile(
+    r"\(\?:\\\\\?\['\"\\x60\]\|\[\\s;\)?\]\|\\\\\[nr\]\|\$\)\Z"
+    r"|\(\?:\[\^[^\]]+\]\|(?:\$|\\Z)\)\Z"
+    r"|\(\?:\$\|\[\^[^\]]+\]\)\Z"
+)
+#: How it begins one, at a word's edge or after a character its key is not made of; and any
+#: other word's edge.
+_BEGINS = re.compile(r"\A((?:\(\?i\))?)(?:\\b|\(\?:\^\|\[\^[^\]]+\]\))")
+_EDGE = re.compile(r"(?<!\\)((?:\\\\)*)\\b")
+#: A word's edge, where a `_` meets a letter or a digit as well.
+_ANY_EDGE = r"(?:\b|(?<=_)(?=[0-9A-Za-z])|(?<=[0-9A-Za-z])(?=_))"
+
+
+def _widened(pattern: str) -> str:
+    """A rule's pattern with its key beginning and ending wherever no letter and no digit
+    stands beside it, so that it finds each key the rule finds and more. betterleaks reads
+    code, where a key stands between quotation marks: 129 of the 221 rules as it writes them
+    know no key in a sentence, before a full stop, a comma, a `]` or a `/`, and those that end
+    or begin at a word's edge none beside the `_` of emphasis (2026-12-24)."""
+    ended = _ENDS.sub(lambda found: "(?![0-9A-Za-z])", pattern)
+    begun = _BEGINS.sub(lambda found: found[1] + "(?<![0-9A-Za-z])", ended)
+    return _EDGE.sub(lambda found: found[1] + _ANY_EDGE, begun)
+
+
+#: The rules whose first group is a part of the key, not the key, which is said whole.
+_WHOLE = frozenset({"jwt-base64", "microsoft-teams-webhook"})
+#: The rules whose key need not hold one of the words they are tried for, Twilio's `SK` and 32
+#: hex digits: tried on every text the tool prints (`_merged`). A key of any other rule holds
+#: one (`tests/test_sent.py` reads each pattern for it).
+_WORD_ELSEWHERE = frozenset({
+    "airtable-personnal-access-token", "facebook-access-token",
+    "gcp-application-default-credentials", "ionic-personal-access-token", "jwt",
+    "miro-access-token", "resend-api-key.1", "sidekiq-sensitive-url",
+    "slack-config-access-token", "slack-webhook-url", "twilio-api-key", "vault-service-token",
+})  # fmt: skip
+
+
 @cache
 def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]]:
     document = _document()
     rules = tuple(
-        _Rule(r["id"], re.compile(r["pattern"], re.ASCII), tuple(r["keywords"]), r.get("group"),
-              r.get("entropy_at_most"), r.get("entropy_below"), _compiled(r.get("not")),
-              _compiled(r.get("only")), tuple(r.get("lacks") or ()),
+        _Rule(r["id"], re.compile(_widened(r["pattern"]), re.ASCII), tuple(r["keywords"]),
+              r.get("group"), r.get("entropy_at_most"), r.get("entropy_below"),
+              _compiled(r.get("not")), _compiled(r.get("only")), tuple(r.get("lacks") or ()),
               frozenset(r.get("not_sha256") or ()))
         for r in document["rules"]
     )  # fmt: skip
@@ -95,11 +135,25 @@ def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]
     return rules, _compiled(placeholders.get("not")), tuple(placeholders.get("lacks") or ())
 
 
+@lru_cache(maxsize=256)
+def _tried(present: frozenset[str]) -> tuple[_Rule, ...]:
+    """The rules of the words in `present`, in their order. Most texts a finding holds have the
+    same few, and choosing among all the rules was near half of the reading of one."""
+    return tuple(rule for rule in _rules()[0] if present.intersection(rule.keywords))
+
+
 @cache
 def _keywords() -> frozenset[str]:
     """Every rule's words, each looked for once in a file however many rules have it: read
     without compiling a pattern."""
     return frozenset(w for rule in _document()["rules"] for w in rule["keywords"])
+
+
+@cache
+def _words_elsewhere() -> frozenset[str]:
+    """The words of the rules of `_WORD_ELSEWHERE`."""
+    return frozenset(w for rule in _document()["rules"] if rule["id"] in _WORD_ELSEWHERE
+                     for w in rule["keywords"])  # fmt: skip
 
 
 @cache
@@ -294,12 +348,18 @@ def _assigned(text: str, code: bool = False) -> list[tuple[int, int, str]]:
     return found
 
 
-def _lines(text: str) -> list[tuple[int, str]]:
+#: The length from which a line of a file is data, and no longer code: it is not read for a
+#: literal given to a key's name. What a finding says or quotes is read however long it is: a
+#: paragraph of a .docx is one line (round 1 of #1258).
+DATA_LINE = 4000
+
+
+def _lines(text: str, data_line: float) -> list[tuple[int, str]]:
     """The lines of `text` worth the assignment's patterns, those that name a key and are
-    not too long to be code, each with its offset."""
+    shorter than `data_line`, each with its offset."""
     out, offset = [], 0
     for line in text.split("\n"):
-        if len(line) < 4000 and _WORDS.search(line):
+        if len(line) < data_line and _WORDS.search(line):
             # A line of a file written on Windows ends in "\r" before its "\n".
             out.append((offset, line.removesuffix("\r")))
         offset += len(line) + 1
@@ -307,25 +367,23 @@ def _lines(text: str) -> list[tuple[int, str]]:
 
 
 def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
-          code: bool = False) -> tuple[dict[int, str], list[tuple[int, int]]]:
-    """Each key in `text`, by the rules of the words in `present` (those `text` holds,
-    `_present`, or every rule's, `_keywords`): the offset its
-    finding names with its kind, and where the key itself stands. `start_line` and `code` as
-    `keys_in_text` takes them."""
-    rules, placeholders, lacks = _rules()
+          code: bool = False,
+          data_line: float = DATA_LINE) -> tuple[dict[int, str], list[tuple[int, int]]]:
+    """Each key in `text`, by the rules of the words in `present`, those `text` holds
+    (`_present`): the offset its finding names with its kind, and where the key itself
+    stands. `start_line` and `code` as `keys_in_text` takes them, `data_line` as `_lines`."""
+    _all, placeholders, lacks = _rules()
     at: dict[int, str] = {}
     spans: list[tuple[int, int]] = []
-    for rule in rules:
-        if not present.intersection(rule.keywords):
-            continue
+    for rule in _tried(frozenset(present)):
         for found in rule.pattern.finditer(text):
             if _is_key(rule, _secret(rule, found), placeholders, lacks):
                 at.setdefault(found.start(), rule.name)
-                spans.append(_secret_span(rule, found))
+                spans.append(found.span() if rule.name in _WHOLE else _secret_span(rule, found))
     if _WORDS.search(text):
         header = _HEADER.match(text) if code and start_line == 1 else None
         configured = header.end() if header else 0
-        for offset, line in _lines(text):
+        for offset, line in _lines(text, data_line):
             for start, end, kind in _assigned(line, code and offset >= configured):
                 at.setdefault(offset + start, kind)
                 spans.append((offset + start, offset + end))
@@ -346,20 +404,31 @@ def keys_in_text(text: str, start_line: int = 1, *, code: bool = False) -> list[
 #: The longest text whose keys are remembered (`_remembered`): a finding's message, context
 #: or hint, which repeat from one finding to the next.
 REMEMBERED = 2000
+#: How far from the part of a line a finding quotes a key that stands in it may begin or end
+#: (`withheld_between`): the longest are a few thousand characters.
+BESIDE = 4000
 
 
-@lru_cache(maxsize=4096)
+# Room for some 4,000 findings: each value of a sentence is read by itself, and then the whole.
+@lru_cache(maxsize=16384)
 def _remembered(text: str) -> tuple[tuple[int, int], ...]:
     return _merged(text)
 
 
+@lru_cache(maxsize=256)
+def _around(text: str) -> tuple[tuple[int, int], ...]:
+    """The same of the lines a finding quotes a part of (`withheld_between`), which are
+    longer, and which the findings of one paragraph share."""
+    return _merged(text)
+
+
 def _merged(text: str) -> tuple[tuple[int, int], ...]:
-    """Where each key in `text` stands, those that overlap made one, in order. Every rule
-    is tried, its word in `text` or not: a rule asks for its word anywhere in the piece of
-    a file it reads, and a gate quotes one line of it, so that Twilio's `SK` and 32 hex
-    digits, found in a script that names Twilio on another line, was printed whole where
-    G3 quoted its line (round 1 of #947)."""
-    _at, spans = _scan(text, _keywords())
+    """Where each key in `text` stands, those that overlap made one, in order. A rule whose
+    word its key need not hold is tried all the same (`_WORD_ELSEWHERE`): a rule asks for its
+    word anywhere in the piece of a file it reads, and a gate quotes one line of it, so that
+    Twilio's `SK` and 32 hex digits, found in a script that names Twilio on another line, was
+    printed whole where G3 quoted its line (round 1 of #947)."""
+    _at, spans = _scan(text, _present(text.lower()) | _words_elsewhere(), data_line=math.inf)
     out: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if out and start <= out[-1][1]:
@@ -367,6 +436,10 @@ def _merged(text: str) -> tuple[tuple[int, int], ...]:
         else:
             out.append((start, end))
     return tuple(out)
+
+
+def _spans(text: str) -> tuple[tuple[int, int], ...]:
+    return _remembered(text) if len(text) <= REMEMBERED else _merged(text)
 
 
 def withheld(text: str) -> str:
@@ -379,7 +452,7 @@ def withheld(text: str) -> str:
     `password = "&[key withheld]"` reads as a password's value (round 1 of #948)."""
     if not text:
         return text
-    spans = _remembered(text) if len(text) <= REMEMBERED else _merged(text)
+    spans = _spans(text)
     if not spans:
         return text
     out, last = [], 0
@@ -388,6 +461,24 @@ def withheld(text: str) -> str:
         last = end
     shown = "".join(out) + text[last:]
     return text if shown == text else shown
+
+
+def withheld_between(text: str, start: int, end: int) -> str:
+    """`text[start:end]`, each key of `text` that stands in it, whole or in part, said as
+    `WITHHELD`: a key cut short, or parted from the name it is given to, is known for one no
+    longer. It is looked for in the lines the part stands on, `BESIDE` characters or more to
+    either side of it where they run so far."""
+    # By whole stretches of `BESIDE`, so that the windows of one paragraph read it once.
+    first = max(text.rfind("\n", 0, start) + 1, (start // BESIDE - 1) * BESIDE)
+    stop = text.find("\n", end)
+    last = min(len(text) if stop < 0 else stop, (end // BESIDE + 2) * BESIDE)
+    out, at = [], start
+    for low, high in _around(text[first:last]):
+        low, high = max(low + first, start), min(high + first, end)
+        if low < high:
+            out += [text[at:low], WITHHELD]
+            at = high
+    return "".join(out) + text[at:end]
 
 
 def decoded(data: bytes) -> str | None:
@@ -428,4 +519,4 @@ def keys_in(read, *, code: bool = False) -> list[Key]:
 
 
 __all__ = ["ASSIGNED", "CODE_SUFFIXES", "WITHHELD", "Key", "decoded", "entropy", "is_code",
-           "keys_in", "keys_in_text", "rule_names", "withheld", "word_like"]
+           "keys_in", "keys_in_text", "rule_names", "withheld", "withheld_between", "word_like"]

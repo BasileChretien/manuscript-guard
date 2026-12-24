@@ -26,7 +26,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut, first_words
 from manuscript_guard.said import in_turn, say
 
 GATE = "G10"
@@ -264,7 +264,7 @@ def _answers(figure: Path, findings: list[dict]) -> tuple[dict[str, dict], Repor
                     name=figure.name,
                 ),
                 path=path,
-                context=said[:140],
+                context=cut(said, 140),
                 subject=said,
                 hint="copy the finding's `message` from the review as it stands now; a fresh "
                 "review's findings are answered afresh",
@@ -313,8 +313,7 @@ _SHOWN_WORDS = 8
 
 
 def _first_words(quote: str) -> str:
-    said = quote.split()
-    return " ".join(said[:_SHOWN_WORDS]) + (" ..." if len(said) > _SHOWN_WORDS else "")
+    return first_words(quote, _SHOWN_WORDS)
 
 
 def _review_finding(name: str, path: Path, finding: dict, answer: dict | None, built) -> Finding:

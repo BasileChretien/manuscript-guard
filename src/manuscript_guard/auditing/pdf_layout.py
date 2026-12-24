@@ -70,6 +70,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard import pdf_program
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 
 #: The variable that names a pdftotext, asked before PATH for each word's place
@@ -489,7 +490,7 @@ def _markup(path: Path, found: str) -> tuple[str, str]:
                              "on PATH, or name one in {variable} (docs/install.md)", reader=name,
                              variable=POPPLER))  # fmt: skip
     if done.returncode != 0:
-        brief = " ".join(said.split())[:200]
+        brief = cut(" ".join(said.split()), 200)
         raise NotRebuilt(say("{reader} failed on it (exit {code}: {error})" if brief else
                              "{reader} failed on it (exit {code})", reader=name,
                              code=done.returncode, error=brief))  # fmt: skip

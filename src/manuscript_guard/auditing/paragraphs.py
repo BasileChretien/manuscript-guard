@@ -21,7 +21,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from manuscript_guard.findings import lines_withheld
+from manuscript_guard.findings import cut, lines_withheld
 from manuscript_guard.said import say
 
 #: What the lines before the first heading, and a document's notes, are said to be under.
@@ -114,7 +114,7 @@ def _title(title: str) -> str:
     known for one no longer. Its attributes, "{#methods .unnumbered}", `split_sections` has
     taken off already."""
     plain = lines_withheld(" ".join(_ESCAPED.sub(r"\1", title.replace("*", "")).split()))
-    return plain if len(plain) <= TITLE else plain[: TITLE - 3].rstrip() + "..."
+    return plain if len(plain) <= TITLE else cut(plain, TITLE - 3).rstrip() + "..."
 
 
 def counted(lines: list[str], headings: dict[int, str], tables: frozenset[int] = frozenset(),

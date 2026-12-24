@@ -422,6 +422,57 @@ def test_a_record_asks_git_without_its_file_system_monitor(tmp_path: Path) -> No
     assert ran.exists(), "git runs this monitor where it is not turned off"
 
 
+#: What git says of a repository, asked where the system's encoding is not git's.
+ASKED_OF_GIT = """
+import json, sys
+from pathlib import Path
+from manuscript_guard.emit import vcs_of
+from manuscript_guard.render import _holds
+root = Path(sys.argv[1])
+vcs = vcs_of(root)
+print(json.dumps([vcs, _holds(root, vcs["sha"], sys.argv[2])]))
+"""
+
+
+@pytest.mark.parametrize("branch", ["解析", "données"])
+def test_a_record_reads_what_git_prints_as_utf_8(tmp_path: Path, branch: str) -> None:
+    """git writes names in UTF-8, and they were read in the system's encoding: on Windows an
+    analysis stopped on a branch called 解析, or with a changed file of that name listed by
+    `git status`, and `données` was recorded as `donnÃ©es`. Asked in the C locale, whose
+    encoding is not UTF-8 on Linux and macOS either. What git complains of names the file too."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    root = tmp_path / "paper"
+    _paper_with_a_figure(root)
+    head = _committed(root)
+    _git(root, "checkout", "-q", "-b", branch)
+    _git(root, "config", "core.quotepath", "false")
+    (root / "解析.csv").write_text("a\n", encoding="utf-8")
+    asked = subprocess.run(
+        [sys.executable, "-c", ASKED_OF_GIT, str(root), "解析.csv"],
+        env={**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"},
+        capture_output=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert asked.stderr.decode("utf-8", errors="replace") == ""
+    assert json.loads(asked.stdout) == [{"sha": head, "dirty": True, "branch": branch}, False]
+
+
+def test_a_name_git_prints_that_is_no_utf_8_does_not_stop_a_record(tmp_path: Path, monkeypatch):
+    """git keeps a branch's name as the bytes it was given: `données` in Latin-1, here."""
+    import subprocess
+    import sys
+
+    from manuscript_guard import emit
+
+    run = subprocess.run
+    says = [sys.executable, "-c", r"import sys; sys.stdout.buffer.write(b'donn\xe9es\n')"]
+    monkeypatch.setattr(emit.subprocess, "run", lambda _command, **options: run(says, **options))
+    assert emit._git(tmp_path, "rev-parse", "--abbrev-ref", "HEAD") == "donn\ufffdes"
+
+
 def test_a_figure_drawn_again_unchanged_keeps_its_record(tmp_path: Path) -> None:
     """Round 1 of #1103: the record named the commit checked out, so drawing the same figure
     again after any other commit rewrote it, and committing it moved HEAD again. Where the

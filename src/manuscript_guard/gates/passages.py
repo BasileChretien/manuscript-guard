@@ -37,7 +37,7 @@ from manuscript_guard import claims
 from manuscript_guard.checking.produce import CitedSentence, cited_sentences, citing_document
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.literature.passages import (
     ABSENT,
@@ -192,7 +192,7 @@ def _findings(checked: Checked, path: Path) -> list[Finding]:
     """What G7 says of one passage."""
     passage = checked.passage
     found: list[Finding] = []
-    context = passage.passage[:140]
+    context = cut(passage.passage, 140)
     if checked.found == ABSENT:
         found.append(Finding(
             gate=GATE,
@@ -300,7 +300,7 @@ def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) ->
         ),
         path=sentence.path,
         line=sentence.line,
-        context=" ".join(sentence.text.split())[:140],
+        context=cut(" ".join(sentence.text.split()), 140),
         hint="keep the words that set how strongly the work claims: its hedges, its limits, "
         "its negations, and association where it found an association; or record the "
         "passage of the work that says what the sentence says. If the move is meant, nothing "
@@ -342,7 +342,7 @@ def _judged(checked: Checked, path: Path) -> list[Finding]:
                 date=passage.judged_on,
             ),
             path=path,
-            context=" ".join(passage.sentence.split())[:140],
+            context=cut(" ".join(passage.sentence.split()), 140),
             hint="reword the sentence to say what the work says, find the passage that "
             "supports it, or cite another work",
         ))  # fmt: skip
@@ -359,7 +359,7 @@ def _judged(checked: Checked, path: Path) -> list[Finding]:
                 date=passage.judged_on,
             ),
             path=path,
-            context=" ".join(passage.sentence.split())[:140],
+            context=cut(" ".join(passage.sentence.split()), 140),
             hint="say in the sentence only what the work says, or cite the work that says the "
             "rest",
         ))  # fmt: skip
@@ -374,7 +374,7 @@ def _stale(checked: Checked, path: Path) -> Finding:
         why = say("its sentence no longer cites @{citekey}", citekey=passage.citekey)
     elif checked.stale == CHANGED and checked.near is not None:
         shown = " ".join(checked.near.text.split())
-        shown = shown if len(shown) <= 120 else shown[:117] + "..."
+        shown = shown if len(shown) <= 120 else cut(shown, 117) + "..."
         why = say(
             "its sentence was reworded; it may now read {sentence} ({file}, paragraph at line "
             "{line})",

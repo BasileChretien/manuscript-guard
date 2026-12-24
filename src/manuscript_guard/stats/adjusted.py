@@ -32,6 +32,7 @@ import re
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 from manuscript_guard.stats.reported import Reported, Verdict, _places, _shown
 
@@ -187,10 +188,13 @@ def quoted(text: str, found: re.Match[str], *, lines: bool = False,
     before = _plain(text[start : found.start()])
     words = _plain(found.group(0))
     after = _plain(text[found.end() : stop])
-    head = before[-_SIDE:].partition(" ")[2] if len(before) > _SIDE else before
-    tail = after[:_SIDE].rpartition(" ")[0] if len(after) > _SIDE else after
-    return ("..." if head != before else "") + " ".join(
-        part for part in (head, words, tail) if part) + ("..." if tail != after else "")
+    first = before.find(" ", len(before) - _SIDE) + 1 if len(before) > _SIDE else 0
+    last = max(after.rfind(" ", 0, _SIDE), 0) if len(after) > _SIDE else len(after)
+    whole = " ".join(part for part in (before, words, after) if part)
+    ends = len(whole) - len(after) + last if last else len(whole) - len(after) - bool(after)
+    starts = first if first or len(before) <= _SIDE else len(before) + bool(before)
+    return ("..." if starts else "") + cut(whole, ends, starts) + (
+        "..." if last < len(after) else "")  # fmt: skip
 
 
 def _plain(text: str) -> str:

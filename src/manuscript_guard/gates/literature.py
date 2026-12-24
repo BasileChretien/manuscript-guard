@@ -24,7 +24,7 @@ import re
 
 from manuscript_guard.contracts.literature import ABSTRACT_ONLY, ATTESTED, Literature
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.literature.placement import why_not_found
 from manuscript_guard.literature.sources import (
     WORDS_BESIDE,
@@ -137,7 +137,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                         key=key, file=source_file, why=why,
                     ),  # fmt: skip
                     path=value.source,
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="copy the sentence from the source rather than retyping it; if the "
                     "source was replaced, re-extract the value",
                 )
@@ -157,7 +157,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                         display=repr(value.display),
                     ),
                     path=value.source,
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="quote the sentence that states the value, or record the value as "
                     "the source writes it",
                 )
@@ -196,7 +196,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                         display=repr(value.display),
                     ),
                     path=value.source,
-                    context=quote[:140],
+                    context=cut(quote, 140),
                     hint="quote the sentence that says what the value is of: the measure, the "
                     "population and the outcome; where the quote is a table's row, record its "
                     "label as `row:` and its column's heading as `column:`, as the source "
@@ -235,7 +235,7 @@ def _table_row(key: str, value, detail: dict, quote: str, text: str | None) -> R
             gate=GATE, code="row-not-in-quote",
             message=say("{key}: the row's label {label} is not in the quote", key=key,
                         label=repr(row)),
-            path=value.source, context=quote[:140],
+            path=value.source, context=cut(quote, 140),
             hint="quote the row from its label, or record the label as the source prints it",
         ))  # fmt: skip
     if column and text is not None and not contains(text, column):
@@ -246,7 +246,7 @@ def _table_row(key: str, value, detail: dict, quote: str, text: str | None) -> R
                 key=key,
                 heading=repr(column),
             ),
-            path=value.source, context=column[:140],
+            path=value.source, context=cut(column, 140),
             hint="copy the heading from the source, as its text gives it, rather than retyping it",
         ))  # fmt: skip
     return Report().with_findings(*findings) if findings else Report()
@@ -277,7 +277,7 @@ def _stated_once(key: str, value, detail: dict, quote: str) -> Report:
             display=repr(value.display),
             times=times,
         ),
-        path=value.source, context=quote[:140],
+        path=value.source, context=cut(quote, 140),
         hint="say which column it is in `column:`, and check the value is the cell under it",
     ))  # fmt: skip
 
@@ -312,7 +312,7 @@ def _tests_in_quote(key: str, value, quote: str) -> Report:
                     said=described(test, verdict),
                 ),
                 path=value.source,
-                context=quote[:140],
+                context=cut(quote, 140),
                 hint="the source may carry a misprint; read its tables before citing a value "
                 "this sentence supports",
             )
@@ -334,7 +334,7 @@ def _tests_in_quote(key: str, value, quote: str) -> Report:
                 severity=WARN,
                 message=say("{key}: in the source, {said}", key=key, said=message),
                 path=value.source,
-                context=quote[:140],
+                context=cut(quote, 140),
                 hint="the source may carry a misprint; read its tables before citing a value "
                 "this sentence supports",
             )
@@ -369,7 +369,7 @@ def _whole_number_mean(key: str, value, detail: dict) -> Report:
                     said=described_mean(mean, n, items),
                 ),
                 path=value.source,
-                context=str(detail.get("quote", ""))[:140],
+                context=cut(str(detail.get("quote", "")), 140),
                 hint="the source may carry a misprint, or the mean may be of fewer people "
                 "than its n (those with data); read its tables before citing it",
             ),
@@ -477,7 +477,7 @@ def _quote_finding(key: str, value, quote: str, code: str, said: str) -> Report:
         Finding(
             gate=GATE, code=code, severity=WARN,
             message=say("{key}: {said}", key=key, said=said), path=value.source,
-            context=quote[:140],
+            context=cut(quote, 140),
             hint="the source may carry a misprint, or the mean may be of fewer people than "
             "its n (those with data); read its tables before citing it",
         ),
@@ -546,7 +546,7 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
                 severity=WARN,
                 message=say("{key}: the attestation says very little", key=key),
                 path=value.source,
-                context=statement[:120],
+                context=cut(statement, 120),
                 hint="say what was read and why it could not be stored, so a reader in two "
                 "years can judge the value without asking you",
             )

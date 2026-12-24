@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, cut
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.reviewer_report import passages as passages_of
 from manuscript_guard.said import in_turn, ours, say
@@ -240,7 +240,7 @@ def _unlisted(report: Path, read) -> list[Finding]:
 
 
 def _shown(text: str) -> str:
-    return " ".join(text.split())[:140]
+    return cut(" ".join(text.split()), 140)
 
 
 def _cited_entries(rows: list) -> list:

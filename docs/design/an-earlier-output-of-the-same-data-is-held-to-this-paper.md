@@ -20,7 +20,10 @@ project, its analysis outputs copied in. The path is the author's answer and is 
 looked for. `manuscript-guard related --take <id>` copies the project's results fragments,
 its frozen plan, its plan and its data dictionary, as git holds them at that revision (or as
 they stand, with HEAD recorded, and a difference from it where git lists one), into
-`literature/related/<id>/`, with a record of each file's digest. `check` reads the copy and
+`literature/related/<id>/`, with a record of each file's digest. A file that revision holds
+and git does not hand back, its object lost or git past its time, stops the copy and is
+named, and an earlier copy stays as it was: left out, it would take its numbers out of the
+comparison and nothing would say so. `check` reads the copy and
 never the project, so CI and a co-author's machine, where the earlier project is not, give
 the author's answer: the lookup's pattern of asking once and keeping what came back. A
 copied file whose digest changed, or a file added beside them, fails from drafting

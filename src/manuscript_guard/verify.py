@@ -60,7 +60,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
-from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 
 GATE = "VERIFY"
@@ -568,7 +568,7 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                          error=str(exc))))  # fmt: skip
                 continue
             if finished.returncode != 0:
-                tail = (finished.stderr or finished.stdout or "").strip()[-400:]
+                tail = cut((finished.stderr or finished.stdout or "").strip(), start=-400)
                 ran(
                     Comparison(
                         fragment.name,

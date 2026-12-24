@@ -42,7 +42,7 @@ from typing import NamedTuple
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
@@ -208,7 +208,7 @@ def check_figure_alt(project: Project, namespace: dict[str, Value], stage: str) 
                         longest=longest,
                     ),
                     path=sidecar,
-                    context=printed[:120],
+                    context=cut(printed, 120),
                     hint="say what the figure shows and its main message, and leave the "
                     "detail to the legend and the text",
                 )
@@ -299,7 +299,7 @@ def _numbers(
     chosen = chosen_rules(classifier)
     text = literal(raw)
     releases = typed_releases(text, dictionaries)
-    context = fold(raw)[:120]
+    context = cut(fold(raw), 120)
     found = []
     for atom in find_atoms(text, mask(text)):
         release = next((value for start, end, value in releases

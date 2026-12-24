@@ -18,7 +18,7 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts.literature import Literature
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.gates import numbers_typed
 from manuscript_guard.gates.numbers_intervals import _interval_order, in_sentences
 from manuscript_guard.gates.numbers_said import (
@@ -267,7 +267,7 @@ def _unbound(reading: Reading, read: _Read, atom) -> Finding:
         path=path,
         line=atom.line,
         col=atom.col,
-        context=atom.line_text.strip()[:160],
+        context=cut(atom.line_text.strip(), 160),
         hint=read.spell(
             say(
                 "tables are generated from results; replace the table with {binding} and emit it "

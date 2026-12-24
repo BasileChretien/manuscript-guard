@@ -529,11 +529,13 @@ def _first_reads_shaped(record: object) -> bool:
 def _git(root: Path, *args: str) -> str | None:
     """What git prints, or None where it failed, could not be run or did not answer in time:
     never to be read as an empty answer. The file system monitor is turned off for the call:
-    git waits for the one it starts, past the limit on a busy machine."""
+    git waits for the one it starts, past the limit on a busy machine. git writes names in
+    UTF-8 whatever the system's encoding is, and a byte that is no UTF-8 is replaced."""
     try:
         out = subprocess.run(
             ["git", "-c", "core.fsmonitor=false", *args],
-            cwd=root, capture_output=True, text=True, timeout=10, check=False,
+            cwd=root, capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+            check=False,
         )  # fmt: skip
         return out.stdout.strip() if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):

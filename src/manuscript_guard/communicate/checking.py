@@ -72,7 +72,7 @@ from manuscript_guard.communicate.brief import Brief, fold, load, quote_findings
 from manuscript_guard.communicate.status import paper_doi_findings, status_findings
 from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts._schema import read_text
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.reworded import facts
 from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
@@ -302,7 +302,7 @@ def _numbers(context: Context, text: str, path: Path) -> list[Finding]:
             "comm-number-unbound",
             say("{number} is typed, and bound to nothing: a number a communication gives "
                 "is the paper's, and is quoted by binding", number=repr(atom.text)),
-            path, line=atom.line, context=atom.line_text.strip()[:160],
+            path, line=atom.line, context=cut(atom.line_text.strip(), 160),
             hint="write {{results.key}} for the value, so the text cannot disagree with the "
             "analysis; a number that is no result is declared in paper.yaml, as in the paper",
         ))  # fmt: skip
@@ -330,7 +330,7 @@ def _fidelity(context: Context, said: str, source: str, ids: str, path: Path, li
         found.append(_finding(
             "comm-fact-not-in-source",
             say("it gives {facts}, which {ids} does not", facts=_shown(beyond), ids=ids),
-            path, line=line, context=fold(said)[:160],
+            path, line=line, context=cut(fold(said), 160),
             hint="say only what the statement says, or anchor the sentence to the statement "
             "that gives it",
         ))  # fmt: skip
@@ -359,8 +359,8 @@ def _claimed(said: str, source: str, ids: str, path: Path, line: int | None,
         message = say("it claims more than {ids}: {parts}" if code == "comm-claim-stronger"
                       else "it claims less than {ids}: {parts}" if code == "comm-claim-weaker"
                       else "it claims otherwise than {ids}: {parts}", ids=ids, parts=parts)
-        found.append(_finding(code, message, path, line=line,
-                              severity=severity, context=fold(said)[:160], hint=hint))  # fmt: skip
+        found.append(_finding(code, message, path, line=line, severity=severity,
+                              context=cut(fold(said), 160), hint=hint))  # fmt: skip
     return found
 
 
@@ -532,7 +532,7 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
                 "comm-claim-unanchored",
                 say("this sentence claims ({why}) and names no statement of the brief it "
                     "restates", why=sentence.why),
-                path, line=sentence.line, context=sentence.text[:160],
+                path, line=sentence.line, context=cut(sentence.text, 160),
                 hint="anchor it to the statement it restates, [](#brief:findings.1), which "
                 "prints nothing; or say it without the claim",
             ))  # fmt: skip

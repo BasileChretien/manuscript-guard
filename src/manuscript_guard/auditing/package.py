@@ -27,7 +27,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from manuscript_guard.auditing.report import PACKAGE, Item
 from manuscript_guard.auditing.unpack import MANIFEST
-from manuscript_guard.findings import FAIL, INFO, WARN, lines_withheld
+from manuscript_guard.findings import FAIL, INFO, WARN, cut, lines_withheld
 from manuscript_guard.said import in_turn, ours, say
 
 GATE = "audit"
@@ -219,7 +219,7 @@ def _sums(read: PackageRead) -> dict[str, str] | None:
             read.tell(
                 "package-sums-differ",
                 say("{sums} line {number} is not a digest and a path", sums=SUMS, number=number),
-                context=line[:120],
+                context=cut(line, 120),
             )
         elif found is not None:
             sums[found[2]] = found[1]

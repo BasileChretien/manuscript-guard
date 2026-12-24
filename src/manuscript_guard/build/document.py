@@ -48,7 +48,7 @@ from manuscript_guard.contracts.project import (
     outside_maths,
     unprintable_character,
 )
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 
 GATE = "BUILD"
@@ -1152,7 +1152,7 @@ def build_document(
                 gate=GATE,
                 code="pandoc-warning",
                 severity=WARN,
-                message=finished.stderr.strip()[:400],
+                message=cut(finished.stderr.strip(), 400),
                 path=output,
             )
         )

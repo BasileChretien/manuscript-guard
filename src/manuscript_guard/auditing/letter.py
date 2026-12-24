@@ -24,7 +24,7 @@ import yaml
 
 from manuscript_guard import __version__
 from manuscript_guard.auditing import editor
-from manuscript_guard.findings import lines_withheld
+from manuscript_guard.findings import cut, lines_withheld
 from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "letter.yaml"
@@ -89,8 +89,8 @@ def _quoted(context: str) -> str:
     text = " ".join(context.split())
     if len(text) <= QUOTED:
         return text
-    cut = text.rfind(" ", 0, QUOTED)
-    return text[:cut if cut > 0 else QUOTED] + " ..."
+    space = text.rfind(" ", 0, QUOTED)
+    return cut(text, space if space > 0 else QUOTED) + " ..."
 
 
 def _asked(found: list, root: Path | None, placers: dict, editors: frozenset) -> list[str]:

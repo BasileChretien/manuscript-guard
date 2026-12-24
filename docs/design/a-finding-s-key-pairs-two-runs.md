@@ -61,7 +61,8 @@ shifted by one word, and a true finding read as lost. So every finding `check --
   subject canonically normalised (NFC), nothing else folded, so that two tokens with no
   sentence keep two keys (`findings.Finding`); a finding copied keeps its subject as it was
   withheld. A key from the context is still the digest of what the gate quoted, the key with
-  it, so no key made that way moved when it was made; a finding a gate rewords after it is
+  it, in `check` and, since 2026-12-24, in an audit's item made of the same finding, so no key
+  of `check`'s made that way moved when it was made; a finding a gate rewords after it is
   made (the audit's escapes put back for Word, a count filled in) keeps the key of what it
   first said, where before it took the key of the words reworded. Only a finding whose text
   held a key is keyed so.

@@ -572,6 +572,18 @@ def _wrong_paths(saw: dict[str, Any], roles: dict[str, tuple[str, ...]]) -> list
     return wrong
 
 
+def test_the_filter_s_sentence_is_of_the_filter_that_runs() -> None:
+    """Better BibTeX's filter is not in the repository, so what it asks of the web was read in
+    the file at this commit: a `mediabag.fetch` of Zotero's address on this computer, and one of
+    https://retorque.re. When the pin moves, read the new file's, and then move it here."""
+    from manuscript_guard.build import document
+
+    assert document.LUA_COMMIT == "736265327bf5673d495730a3884dafe84f450788"
+    for name in ("build", "submit"):
+        said = [one.says for one in declared.COMMANDS[name].effects if "filter" in one.says]
+        assert len(said) == 1 and "GitHub" in said[0] and "retorque.re" in said[0], name
+
+
 def test_the_audit_s_sentence_names_the_registries_it_asks_and_no_other() -> None:
     """A recipient named and not asked would have the person think the registration was looked
     up there."""

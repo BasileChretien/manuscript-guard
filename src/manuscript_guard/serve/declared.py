@@ -125,8 +125,9 @@ _AS_A_PERSON = "Only that person can say so."
 
 def _zotero_filter(*unless: str) -> Effect:
     return Effect(SENDS, "For live Zotero citations it downloads, once a project, Better BibTeX's "
-                  "filter from GitHub, held to a recorded SHA-256, and pandoc runs it. Nothing of "
-                  "the paper is sent.", unless=_given(*unless))  # fmt: skip
+                  "filter from GitHub, held to a recorded SHA-256, and pandoc runs it. The filter "
+                  "asks retorque.re, Better BibTeX's site, whether there is a newer one, at each "
+                  "build. Nothing of the paper is sent.", unless=_given(*unless))  # fmt: skip
 
 
 COMMANDS: dict[str, Declared] = {
@@ -275,8 +276,11 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, source=FOLDER, inbox=FOLDER,
     ),  # fmt: skip
     "passages": _row("missing json", path=FOLDER),
-    "record": _row("kind citekey locator key value display unit quote row column abstract_only "
-                   "sentence passage", path=FOLDER),  # fmt: skip
+    "record": _row(
+        "kind citekey locator key value display unit quote row column abstract_only sentence "
+        "passage search records on as_ why",
+        path=FOLDER, file=READ,
+    ),  # fmt: skip
     "references": _row(
         "explain readings mark novelty assess reply quote why replaces as_ terms against forward "
         "not_searched question json",

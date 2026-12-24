@@ -51,6 +51,7 @@ from manuscript_guard.methods_review import (
     review_path,
 )
 from manuscript_guard.said import in_turn, say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.zotero.citations import find_citations
 
@@ -217,10 +218,8 @@ def _rests_on_a_standard(review: Review, method: Method) -> bool:
 
 
 def _decided_by_a_person(method: Method) -> bool:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     decision = method.decision
-    return decision is not None and not _MODEL_NAME.search(decision.decided_by)
+    return decision is not None and not names_a_model(decision.decided_by)
 
 
 def _appraisal_findings(review: Review, method: Method, path: Path) -> list[Finding]:
@@ -289,13 +288,11 @@ def _appraisal_findings(review: Review, method: Method, path: Path) -> list[Find
 def _decision_findings(
     review: Review, method: Method, cited: set[str], where: str, path: Path
 ) -> list[Finding]:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     decision = method.decision
     if decision is None:
         return []
     found: list[Finding] = []
-    if _MODEL_NAME.search(decision.decided_by):
+    if names_a_model(decision.decided_by):
         found.append(Finding(
             gate="G12",
             code="similar-decision-not-human",

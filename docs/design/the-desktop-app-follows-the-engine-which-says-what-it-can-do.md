@@ -159,7 +159,9 @@ by hand.
   it is (`guide.routes`). The codes made at run time are listed by the start they are made
   with; there is one today, `design-`.
 - **`output_schemas`**: the JSON Schemas, from `contracts/schemas/`, of the outputs the
-  commands name.
+  commands name. `check`, `audit` and `compare` have theirs since 0.1 of the app needed them. The
+  test suite holds to its schema every report any of its tests has the three write
+  (`tests/held_json.py`), so a field added is one the schema names.
 
 **Arguments.** Each command's arguments become one JSON Schema object, with a property for
 each argument argparse holds, keyed by its `dest`, and `--help` left out. A flag

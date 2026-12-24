@@ -189,6 +189,25 @@ person's, so a front end's assistant is never to give it. `agreed` is taken only
 terminal the yes is typed. An installer may show a window of its own, as Windows' question about
 an administrator's rights.
 
+## What `check`, `audit` and `compare` print
+
+Each has a schema, which the capabilities document gives with the command:
+[`check.schema.json`](../src/manuscript_guard/contracts/schemas/check.schema.json),
+[`audit.schema.json`](../src/manuscript_guard/contracts/schemas/audit.schema.json) and
+[`compare.schema.json`](../src/manuscript_guard/contracts/schemas/compare.schema.json). A field added keeps a
+schema's number, and one renamed or removed raises it, so take the schema from the engine you
+started rather than keeping a copy. The three say a finding's `severity`, `path`, `line`, `key`,
+`said` and `forms` alike, and differ in the rest:
+
+- `check` names a file by its whole path, as the system writes it; `audit` and `compare` by the
+  path they were given, with forward slashes.
+- `check` says a question to the author with `"question": true`, and says nothing of it on any
+  other finding. In `audit` and `compare` every finding has `question`, true or false.
+- `audit` and `compare` answer in another shape where nothing could be read:
+  `{"ok": false, "error": …, "details": […]}`, with exit status 2. `check` prints nothing there, so
+  `json` is null and the reason is in the `stderr` it wrote.
+- `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
+
 ## A finding in another language
 
 The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose

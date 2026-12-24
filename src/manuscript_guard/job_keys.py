@@ -7,8 +7,8 @@ an analysis is that analysis's. So `run` takes `keys`, and `serve` hands them to
 its standard input, before anything else is on it, and then closes it (`serve.jobs`).
 
 Each is for one address, and is read for a provider at that address alone: a variable's name is
-not enough, since `paper.yaml` can name any address for a provider of its own, under any variable,
-and Moonshot's two services share one.
+not enough, since `paper.yaml` can name any address for a provider it adds, two of them under one
+variable, and Moonshot's two services share one.
 
 They are in no environment and on no command line, which other programs of the same person can
 read, and a program the job starts inherits nothing of them. The job takes them as it starts
@@ -109,8 +109,9 @@ def take(stream: BinaryIO | None) -> None:
     if stream is None:
         return
     with contextlib.suppress(OSError, ValueError, TypeError):
-        given = [(variable, address, key) for variable, address, key in json.loads(stream.read())]
-        if all(isinstance(part, str) for one in given for part in one):
+        given = json.loads(stream.read())
+        if all(isinstance(one, list) and all(isinstance(part, str) for part in one)
+               for one in given):  # fmt: skip
             hold(Keys(given))
 
 

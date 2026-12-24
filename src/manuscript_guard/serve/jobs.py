@@ -14,8 +14,8 @@ Its standard input is closed: nobody is at a prompt, as under a script, so a com
 ask the person refuses or takes no, and names the flag that says yes. The front end asks the
 person on its own screen and gives the flag only on their yes (Basile, 2026-12-19).
 
-`keys` gives one job the keys it needs, by the name of the variable each is read from at the
-terminal. They go to that job alone, over its standard input, which is then closed: not in the
+`keys` gives one job the keys it needs, each by the variable it is read from at the terminal and
+the address it may be sent to. They go to that job alone, over its standard input, which is then closed: not in the
 environment, which an analysis `verify` runs inherits and another program of the person's can
 read, nor on the command line (`job_keys`). Outside Windows that input is a socket, since on
 Linux another program can open a pipe that waits to be read (`_start`). They are taken only for a
@@ -163,6 +163,7 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
         if not isinstance(address, str) or not address:
             raise JsonRpcInvalidParams(f"keys: {name} is given no address, the provider's "
                                        "`base_url`")  # fmt: skip
+        address = address.rstrip("/")  # as `providers` reads a `base_url`
         if (name, address) in held:
             raise JsonRpcInvalidParams(f"keys: {name} is given twice for one address")
         if not isinstance(key, str) or not 0 < len(key) <= LONGEST_KEY or not usable_key(key):

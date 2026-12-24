@@ -273,7 +273,7 @@ def test_a_paper_cannot_have_a_key_sent_to_an_address_of_its_own(
     paper = a_paper(project, tmp_path / "panel", standin)
     text = (paper / "paper.yaml").read_text(encoding="utf-8")
     text = text.replace("models: [standin/some-model]", "models: [theirs/a-model]")
-    theirs = f"    theirs: {{base_url: 'https://127.0.0.1:9/v1', key_env: {VARIABLE}}}\n"
+    theirs = f"    theirs: {{base_url: '{_at(standin)}/theirs', key_env: {VARIABLE}}}\n"
     (paper / "paper.yaml").write_text(text + theirs, encoding="utf-8", newline="\n")
     watched = Watched(tmp_path)
     try:
@@ -473,6 +473,7 @@ def served() -> Iterator[Serve]:
         ({"run": True}, _given(address="", key=SHORT), f"{VARIABLE} is given no address"),
         ({"run": True}, _given(address=None, key=SHORT), f"{VARIABLE} is given no address"),
         ({"run": True}, _given(key=SHORT) * 2, f"{VARIABLE} is given twice"),
+        ({"run": True}, _given(key=SHORT) + _given(f"{ADDRESS}/", SHORT), "is given twice"),
         ({"run": True}, _given(key=""), f"{VARIABLE} is no key"),
         ({"run": True}, _given(key=5), f"{VARIABLE} is no key"),
         ({"run": True}, _given(key=f"{SHORT}\nX: y"), f"{VARIABLE} is no key"),
@@ -525,7 +526,7 @@ def test_a_key_is_printed_by_nothing_that_holds_it() -> None:
 
 
 @pytest.mark.parametrize("standard_input", [None, b"", b"not json", b'["a"]', b'{"A": 5}', b"\xff",
-                                            b"5", b"[5]", b'[["A", "B", 5]]'])
+                                            b"5", b"[5]", b'[["A", "B", 5]]', b'["abc"]'])
 def test_what_is_no_key_on_standard_input_is_none(
     monkeypatch: pytest.MonkeyPatch, standard_input: bytes | None
 ) -> None:
@@ -547,6 +548,22 @@ def test_a_key_given_to_the_job_is_used_before_one_of_its_name_in_the_environmen
     assert providers.read_key(provider) == "an-older-key-of-theirs"
     job_keys.hold(job_keys.Keys([(provider.key_env, provider.base_url, KEY)]))
     assert providers.read_key(provider) == KEY
+
+
+def test_the_address_of_a_provider_the_paper_adds_can_end_in_a_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.panel import providers
+
+    monkeypatch.setattr(job_keys, "_held", job_keys.Keys())
+    monkeypatch.setattr(jobs, "KEYS_PYTHON", (3, 0))
+    monkeypatch.delenv(VARIABLE, raising=False)
+    entry = {"base_url": f"{ADDRESS}/", "key_env": VARIABLE}
+    provider = providers.known_providers({"review": {"providers": {"lab": entry}}})["lab"]
+    for address in (f"{ADDRESS}/", ADDRESS):
+        asked = {"command": "review", "values": {"run": True}, "keys": _given(address)}
+        job_keys.hold(jobs.asked(asked).keys)
+        assert providers.read_key(provider) == KEY
 
 
 def test_a_key_goes_to_no_address_but_the_one_it_was_given_for(

@@ -219,10 +219,11 @@ environment, which every job and every program a job starts can read:
  "keys": [{"variable": "MISTRAL_API_KEY", "address": "https://api.mistral.ai/v1", "key": "..."}]}
 ```
 
-- `variable` is the name the key is read from at a terminal, and `address` the one place it may be
-  sent: the provider's `base_url`, letter for letter. The job uses it for a provider of `paper.yaml`
-  that has both, before a key of the same name in the environment, and sends it nowhere else.
-  Moonshot's two services share a variable: give one key for each.
+- `variable` is the name the key is read from at a terminal, which `review --providers` lists, and
+  `address` the one place it may be sent: the provider's `base_url`, letter for letter but for a
+  slash at its end. The job uses it for a provider that has both, before a key of the same name in
+  the environment, and sends it nowhere else. Moonshot's two services share a variable: give one
+  key for each.
 - They are taken only for a run one of whose effects says `keys`: `review --run`, without
   `--dry-run`. Given to any other, the request is refused with -32602.
 - `serve` hands them to the job over its standard input. They are in no environment and on no
@@ -235,7 +236,8 @@ environment, which every job and every program a job starts can read:
   a `json.py` of the paper's folder inside the job.
 - A provider that `paper.yaml` adds is at the address `paper.yaml` names, whoever wrote it. Keep a
   key with the address the person gave it for, and give the job that address. Where the paper now
-  names another, the job has no key for it and says that the variable is not set.
+  names another, the job does not use the key. It then has what the environment has, as at a
+  terminal, or says that the variable is not set.
 - `serve` never says one back. It is taken out of what the job prints, where
   `<SECRET:MISTRAL_API_KEY>` stands in its place, and out of `serve`'s log, its errors and the
   record of a crash. What is wrong with one is said by the variable's name. A value of fewer than

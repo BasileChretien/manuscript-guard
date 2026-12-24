@@ -421,7 +421,9 @@ class _Reader:
             self.commit = head.decode("ascii").strip() if head else None
 
     def uncommitted(self, *folders: str) -> bool:
-        """Whether the files copied as they stand differ from the commit recorded."""
+        """Whether git lists a difference from the commit recorded in the folders copied from.
+        False says nothing of the files: git lists none it ignores, and may not have answered.
+        So the record says `uncommitted: true` or nothing."""
         if self.revision is not None or self.commit is None:
             return False
         changed = _git(self.source, "status", "--porcelain", "--", *folders)
@@ -448,10 +450,11 @@ class _Reader:
 
 
 def _git(source: Path, *args: str) -> bytes | None:
-    """What git prints, or None where it fails or is not there."""
+    """What git prints, or None where it fails, is not there or does not answer in time. The
+    file system monitor is turned off for the call: git waits for the one it starts."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(source), *args],
+            ["git", "-c", "core.fsmonitor=false", "-C", str(source), *args],
             capture_output=True,
             timeout=GIT_SECONDS,
             check=False,

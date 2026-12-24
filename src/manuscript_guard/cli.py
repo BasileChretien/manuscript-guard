@@ -268,18 +268,22 @@ CORRECTED = False
 class Whole(NamedTuple):
     """The type of an option that takes a whole number, `least` or more, and `most` at most
     where there is a most. What a front end is told of the option holds both
-    (`serve.arguments`), so that its form refuses what the parser would."""
+    (`serve.arguments`), so that its form refuses what the engine would. With `later`, a whole
+    number past them is left to the command, which says so in its own `--json`."""
 
     least: int
     most: int | None = None
+    later: bool = False
 
     def __call__(self, given: str) -> int:
         with contextlib.suppress(ValueError):
             number = int(given)
-            if self.least <= number and (self.most is None or number <= self.most):
+            within = self.least <= number and (self.most is None or number <= self.most)
+            if within or self.later:
                 return number
-        limits = f"{self.least} or more" if self.most is None else f"{self.least} to {self.most}"
-        raise argparse.ArgumentTypeError(f"{given!r} is not a whole number, {limits}")
+        limits = (f"of {self.least} or more" if self.most is None
+                  else f"from {self.least} to {self.most}")  # fmt: skip
+        raise argparse.ArgumentTypeError(f"{given!r} is not a whole number {limits}")
 
 
 def _seconds(given: str) -> int:

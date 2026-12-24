@@ -59,7 +59,7 @@
           "help": { "type": "string" },
           "description": { "type": "string" },
           "arguments": {
-            "description": "A JSON Schema of the command's arguments, one property for each, keyed by its dest. `x-argv` says how each is written, `x-kind` what a string is, `x-path` what a path is, `x-const` the value an option given bare means, `x-default` a default in words, and `x-exclusive` the arguments held apart.",
+            "description": "A JSON Schema of the command's arguments, one property for each, keyed by its dest. `x-argv` says how each is written, `x-kind` what a string is, or `seconds` for a number of them, `minimum` and `maximum` a number's limits, `x-path` what a path is, `x-const` the value an option given bare means, `x-default` a default in words, and `x-exclusive` the arguments held apart.",
             "type": "object",
             "required": ["type", "properties"],
             "properties": {

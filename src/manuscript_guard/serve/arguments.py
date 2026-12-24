@@ -12,7 +12,7 @@ when it is written; `x-kind` for a
 string, which says what the text is (`path` or `text`), and for a number of `seconds`;
 `x-const` for an option that can be given without its value, and then means that value; and
 `x-default` in words where the default is no value JSON holds. A number's `minimum` and
-`maximum` are the limits its parser holds (`cli.Whole`). The options argparse holds apart are
+`maximum` are those of its type in the parser (`cli.Whole`). The options argparse holds apart are
 listed in `x-exclusive`.
 """
 
@@ -144,6 +144,9 @@ def schema_of(command: argparse.ArgumentParser) -> dict[str, Any]:
 
 
 def _text(value: Any) -> str:
+    # JSON Schema takes `3600.0` for an integer, and the parser does not.
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
     return value.as_posix() if isinstance(value, Path) else str(value)
 
 

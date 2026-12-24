@@ -92,10 +92,10 @@ and what a number's limits are:
   gives when it is written.
 - `x-kind`: what a string is, `path` or `text`, of which the front end checks nothing: the
   command does. A number of seconds has `seconds`.
-- `minimum` and `maximum`: the limits of a number, as the command's own parser holds it to them.
-  `run` and `line` refuse a value past one, as a form may before the person says yes. A limit
-  that depends on something else is the command's to say: `palettes --colours` takes no more
-  than the palette named has.
+- `minimum` and `maximum`: the limits the command holds a number to. `run` and `line` refuse a
+  value past one, as a form may before the person says yes. A limit that depends on something
+  else is the command's to say: `palettes --colours` takes no more than the palette named has,
+  where that palette is a set of colours.
 - `x-path`: what a path is, a list of `read` (a file that is read), `folder`, and `write` (a file
   to be written, which need not exist). Two of them mean the argument takes either: `audit`'s
   paper is a file or a folder. Every `path` has one. Where the engine gives none, let the person

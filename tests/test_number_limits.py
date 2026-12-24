@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from manuscript_guard.cli import build_parser
+from manuscript_guard.cli import Whole, build_parser
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.serve import capabilities
 
@@ -26,6 +26,15 @@ def _parsed(command: str, name: str, value: int) -> object:
     positional = {"harvest": ["out.csv"], "record": ["search"], "search": ["words"]}
     line = [command, f"{said['x-argv']['option']}={value}", *positional.get(command, ())]
     return getattr(build_parser().parse_args(line), name)
+
+
+def test_only_the_options_named_here_leave_a_limit_to_their_command() -> None:
+    from argparse import _SubParsersAction
+
+    (sub,) = [a for a in build_parser()._actions if isinstance(a, _SubParsersAction)]
+    assert {(name, action.dest) for name, command in sub.choices.items()
+            for action in command._actions
+            if isinstance(action.type, Whole) and action.type.later} == LATER  # fmt: skip
 
 
 def test_each_number_says_its_limits() -> None:
@@ -61,7 +70,12 @@ def test_the_limits_are_those_the_engine_holds_elsewhere() -> None:
             key: held[key] for key in ("minimum", "maximum")}  # fmt: skip
 
 
-@pytest.mark.parametrize("key", sorted(_numbers()), ids=lambda key: "-".join(key))
+#: Refused by the command, whose `--json` says why (`cli.Whole`, `later`): test_audit_sections.py,
+#: `test_a_minimum_below_one_is_refused`.
+LATER = {("audit", "minimum_cell_count")}
+
+
+@pytest.mark.parametrize("key", sorted(set(_numbers()) - LATER), ids=lambda key: "-".join(key))
 def test_the_parser_takes_each_limit_and_nothing_past_it(key: tuple[str, str], capsys) -> None:
     said = _numbers()[key]
     for end, step in (("minimum", -1), ("maximum", 1)):
@@ -88,3 +102,6 @@ def test_a_number_past_its_limit_is_refused_before_the_line_is_written() -> None
         jobs.asked(asked, "line")
     taken = jobs.asked({**asked, "values": {"timeout": 604800}}, "line")
     assert taken.line == ["verify", "--timeout=604800"]
+    # An integer to JSON Schema, which the parser would not read as written.
+    taken = jobs.asked({**asked, "values": {"timeout": 3600.0}}, "line")
+    assert taken.line == ["verify", "--timeout=3600"]

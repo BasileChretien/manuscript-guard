@@ -104,9 +104,9 @@ features:
     title: Say what to do now
     says: >-
       Runs every check once and says what to do next, with the command to run and the
-      skill that helps.
+      skill that helps; or says it after the findings, from the same run.
     status: works
-    commands: [next]
+    commands: [next, check]
     skills: [guide]
     tests: [tests/test_guide.py]
     docs: docs/next.md

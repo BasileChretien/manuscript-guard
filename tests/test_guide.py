@@ -540,7 +540,7 @@ def test_next_names_a_missing_program_and_the_suite_keeps_it_from_this_machine(
 
 def test_only_next_looks_for_programs() -> None:
     """`check`, the hooks and the status line decide without them (Basile, 2026-12-11): the
-    one call that reads them is `next`'s."""
+    calls that read them are `next`'s and, for the same answer, `check --next`'s."""
     callers = set()
     for path in SRC.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -550,7 +550,18 @@ def test_only_next_looks_for_programs() -> None:
                 if isinstance(call, ast.Call) and "with_programs" in (
                         getattr(call.func, "attr", None), getattr(call.func, "id", None)):
                     callers.add((path.name, node.name))
-    assert callers == {("cli_setup.py", "cmd_next")}
+    assert callers == {("cli_setup.py", "cmd_next"), ("cli_checking.py", "cmd_check")}
+
+
+def test_check_looks_for_programs_only_where_the_next_step_is_asked(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard.guide import reading
+
+    asked: list[str] = []
+    monkeypatch.setattr(reading, "with_programs", lambda state: asked.append("asked") or state)
+    assert main(["check", str(project)]) == 0 and not asked
+    assert main(["check", str(project), "--next"]) == 0 and asked == ["asked"]
 
 
 def test_next_lists_the_works_with_no_stored_source_before_the_co_author_s_page(
@@ -1093,6 +1104,62 @@ def test_next_on_the_example_writes_nothing_and_its_json_is_the_schemas(
         words += [option["argv"] for option in (action["choice"] or {}).get("options", ())]
         for argv in words:
             parser.parse_args(_filled(tuple(argv)))
+
+
+@pytest.mark.parametrize("asked", [[], ["--stage", "internal-review"], ["--submission"]])
+def test_check_next_says_what_both_commands_say_from_one_run_of_the_gates(
+    project: Path, asked: list[str], capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """The desktop app ran both, and waited for every gate twice (its design of 0.1)."""
+    from manuscript_guard import running
+
+    main_text = project / "manuscript" / "main.md"
+    main_text.write_text(main_text.read_text(encoding="utf-8") + "\nA stray 7.31.\n",
+                         encoding="utf-8")  # fmt: skip
+    as_next = ["--stage", "submission"] if asked == ["--submission"] else asked
+
+    def printed(*line: str) -> tuple[int, dict]:
+        code = main([line[0], str(project), *line[1:], "--json"])
+        return code, json.loads(capsys.readouterr().out)
+
+    code, checked = printed("check", *asked)
+    _, decided = printed("next", *as_next)
+    runs: list[Path] = []
+    run = running.gate_run
+    monkeypatch.setattr(running, "gate_run",
+                        lambda start, **how: runs.append(start) or run(start, **how))
+    both_code, both = printed("check", *asked, "--next")
+    assert both.pop("next") == decided and decided["actions"]
+    assert both == checked and "next" not in checked
+    assert both_code == code == 1 and len(runs) == 1
+
+
+def test_check_next_prints_the_step_after_the_report(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["check", str(project)])
+    report = capsys.readouterr().out
+    main(["next", str(project)])
+    decision = capsys.readouterr().out
+    assert main(["check", str(project), "--next"]) == 0
+    both = capsys.readouterr().out
+    assert both.startswith(report.rstrip("\n"))
+    step = both[len(report.rstrip("\n")):].strip("\n")
+    # What `next` prints, less the lines that say again where the project stands.
+    assert step.startswith("What to do now")
+    first = decision[decision.index("\n1. "):].strip("\n")
+    assert step.endswith(first) and "failing" not in step.splitlines()[0]
+
+
+def test_check_next_says_nothing_of_a_step_where_the_settings_cannot_be_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """As `check` alone: the reason on standard error, and exit 2. `next` still answers there."""
+    (tmp_path / "paper.yaml").write_text("stage: [unclosed\n", encoding="utf-8")
+    assert main(["check", str(tmp_path), "--next", "--json"]) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and "paper.yaml" in said.err
 
 
 @pytest.mark.parametrize("kind", ["none", "authors-only", "unreadable"])

@@ -241,10 +241,12 @@ class Report:
             ),
         )
 
-    def to_json(self, *, stage: str | None = None, assurance: list[str] | None = None) -> str:
+    def to_json(self, *, stage: str | None = None, assurance: list[str] | None = None,
+                decided: dict | None = None) -> str:  # fmt: skip
         """The report as `check --json` prints it. `check` adds the stage it held the
         manuscript to and the lines its text output ends with, so that a report kept apart
-        from its run, a CI job's artefact, says both. Never the tool's version: the reading
+        from its run, a CI job's artefact, says both; and with `--next` what `next --json`
+        prints, `decided`, under `next`. Never the tool's version: the reading
         of `check` in tests/readings.py compares this whole, and would differ on every
         release."""
         said: dict = {"ok": self.ok}
@@ -255,6 +257,8 @@ class Report:
         said["findings"] = keyed_json([f.keyed() for f in found], [f.as_dict() for f in found])
         if assurance is not None:
             said["assurance"] = assurance
+        if decided is not None:
+            said["next"] = decided
         return json.dumps(
             said,
             indent=2,

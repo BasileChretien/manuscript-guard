@@ -255,6 +255,9 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
 - After exit status 2, of any of the three, `json` can be null: the reason is then in the `stderr`
   it wrote. It always is where `check` ends with 2.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
+- `check --next` gives the findings and the next step from one run of the gates: its `next` is what
+  `next --json` prints, which
+  [`next.schema.json`](../src/manuscript_guard/contracts/schemas/next.schema.json) describes.
 
 ## A finding in another language
 

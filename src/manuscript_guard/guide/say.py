@@ -94,9 +94,8 @@ def to_json(state: State, actions: list[Action]) -> str:
     return json.dumps(to_dict(state, actions), indent=2, ensure_ascii=True)
 
 
-def render(state: State, actions: list[Action], *, every: bool = False, shown_at_most: int = 3
-           ) -> str:  # fmt: skip
-    """The decision as text: the first actions in full, the rest by title unless `every`."""
+def _standing(state: State) -> list[str]:
+    """Where the project stands: the stage and the counts, or why there is nothing to count."""
     counts = _counts(state)
     lines = [f"manuscript-guard {__version__} — {state.root.as_posix()}"]
     if state.kind == PROJECT:
@@ -114,6 +113,15 @@ def render(state: State, actions: list[Action], *, every: bool = False, shown_at
         lines.append(f"nothing read: {state.error}")
     else:
         lines.append("no manuscript-guard project here")
+    return lines
+
+
+def render(state: State, actions: list[Action], *, every: bool = False, shown_at_most: int = 3,
+           headed: bool = True) -> str:  # fmt: skip
+    """The decision as text: the first actions in full, the rest by title unless `every`.
+    Without `headed`, for `check --next`, the report above it has said where the project
+    stands, and one line stands in its place."""
+    lines = _standing(state) if headed else ["What to do now:"]
     lines += [f"note: {note}" for note in state.notes]
     if not actions and state.kind == MISSING:
         lines.append("\nNothing is offered: name the folder that holds the paper.")

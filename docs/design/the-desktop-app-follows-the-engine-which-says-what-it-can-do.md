@@ -332,6 +332,19 @@ option each time:
 5. The document's shape numbered, and the number raised only for a change an app would misread.
 6. The parity rule in the engine, as a request of `serve`.
 
+## Basile's answer of 2026-12-24: the joined run
+
+The app shows a project's findings and its next step together, and ran `check` and then `next`,
+each of which runs every gate: about 50 seconds for both on the example. He was asked in a
+question box what the joined run is called, and chose the recommended option, **`check --next`**.
+`check`'s object gains one field, `next`, which holds what `next --json` prints, and the exit
+stays `check`'s. The answer is made by the reader `next` itself uses, on the run `check` has made
+(`guide.reading.of_run`), so a test can hold the two to the same words.
+
+**Rejected: `next --findings`.** `next` exits 0 whatever it found, so a script could not tell a
+pass from a failure by it. **Rejected: a command of its own**, a third one to learn and to keep in
+step with the two.
+
 ## Not in this design
 
 Running commands through `serve` (E2). Findings carrying their values, the `doctor` that asks,

@@ -10,6 +10,7 @@ manuscript-guard next              # the first three actions in full, then the r
 manuscript-guard next --all        # every action in full
 manuscript-guard next --json       # the same decision, for an agent
 manuscript-guard next --stage internal-review   # decide as at another stage
+manuscript-guard check --next      # the findings, then this answer, from one run of the gates
 ```
 
 It writes nothing but the digests of large inputs and the text of each stored PDF, in
@@ -80,6 +81,12 @@ methods decision, an approval, a sign-off, a person's reading of the figures, or
 reviewer's or co-author's finding left as it stands (whose record names who decided), is the
 author's (`who: author`): an agent may draft it, and an agent that wrote the person's name
 would pass the gate with nobody behind it.
+
+`check --next` is for whoever wants both. The two commands run every gate each, so the one run
+takes about half the time of the two. It prints `check`'s report and then the actions, and its
+exit is `check`'s. With `--json` it prints `check --json`'s object with one field more, `next`,
+which is the object below. Where `paper.yaml` cannot be read, or there is no project, it says why
+and stops with exit 2, as `check` does: `next` alone still answers there.
 
 A choice is put to the author: `next` recommends an option where one follows from the
 project (the journal's English, the guideline of the design declared), and never picks.

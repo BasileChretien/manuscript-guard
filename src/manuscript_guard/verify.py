@@ -60,6 +60,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from manuscript_guard import process_tree
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.said import say
 
@@ -415,7 +416,7 @@ def _run(script: Path, cwd: Path, env: dict[str, str] | None, *, timeout: int = 
         else {"start_new_session": True}
     )
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=err, env=env, **group)
+        process = process_tree.start(command, cwd=cwd, stdout=out, stderr=err, env=env, **group)
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:

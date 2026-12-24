@@ -41,7 +41,13 @@ nearly always true, since each run rewrites its results file with the time it ra
 withheld whenever it is true would be withheld from nearly every figure. So a link claims what
 the digest proves: this file, at this commit, is the script that ran. It does not claim that a
 module the script imported was the same, nor its data. The page says whether the tree was
-clean when it ran.
+clean when it ran, and "not recorded" where git did not say. A `git status` that failed or ran
+past its limit, ten seconds in Python, was read as one that listed no file, and the record
+called a changed tree clean. `dirty` is now left out there, by the Python and the R emitter
+alike, rather than written as null, which the schema refuses and an older copy of the tool
+would fail the results for. git is asked with `core.fsmonitor` off, as in most of the
+package's calls: with it on for every repository, the first `git status` in one starts a monitor and
+waits for it, past the limit in 15 of 40 repositories asked eight at once (2026-12-24).
 
 **The address.** `git remote get-url origin` is turned into a web address for three hosts,
 github.com, gitlab.com and codeberg.org, from an `https://`, `ssh://` or `git@host:` remote.

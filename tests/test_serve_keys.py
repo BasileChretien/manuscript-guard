@@ -525,8 +525,11 @@ def test_a_key_is_printed_by_nothing_that_holds_it() -> None:
             json.dumps(one)
 
 
-@pytest.mark.parametrize("standard_input", [None, b"", b"not json", b'["a"]', b'{"A": 5}', b"\xff",
-                                            b"5", b"[5]", b'[["A", "B", 5]]', b'["abc"]'])
+@pytest.mark.parametrize(
+    "standard_input",
+    [None, b"", b"not json", b'["a"]', b'["abc"]', b'{"A": 5}', b"\xff", b"5", b"[5]",
+     b'[["A", "B", 5]]'],
+)  # fmt: skip
 def test_what_is_no_key_on_standard_input_is_none(
     monkeypatch: pytest.MonkeyPatch, standard_input: bytes | None
 ) -> None:

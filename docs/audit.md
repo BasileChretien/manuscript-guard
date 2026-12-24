@@ -349,6 +349,13 @@ table `--cited` writes quotes each sentence as the paper has it. In `--json`, `p
 `compare`'s `old`, `new`, `letter` and `comments`, name a file as it is, for a program to open,
 and so does the line that says which file you named was written.
 
+Two findings that differ only in what is withheld have two keys, each with a digest of what it
+was. The `key` of some findings on such a line changed on 2026-12-24: it could print the token
+itself, or be one for two tokens. manuscript-guard files no answer and no sign-off under a
+finding's `key`. A program that does, or that pairs two runs by it, meets such a finding once
+more as a new one, and asks again whoever had answered or accepted it. No finding on a line
+without a token changed its `key`.
+
 ## The writing
 
 G6 and G14 read a project's manuscript, so the paper is put into one made for

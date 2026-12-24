@@ -136,16 +136,11 @@ def _typed(said: str | None) -> str | None:
     return said.typed if isinstance(said, Cut) else said
 
 
-def _settled(said: str | None) -> str | None:
-    """`said`, each `Cut` in it what a finding made of this one is keyed by, an audit's item
-    (`auditing.report`): the text as it stands, `[key withheld]` in it, for a key that is
-    whole in the cut; for one the cut goes through, the cut as it was."""
+def _as_shown(said: str | None) -> str | None:
+    """`said` with nothing left of what a cut in it was (`Cut.typed`)."""
     if isinstance(said, Said):
-        return revalued(said, _settled)
-    if not isinstance(said, Cut):
-        return said
-    alone = _read_whole(said.typed)
-    return str(said) if alone == said else said if alone == said.typed else Cut(str(said), alone)
+        return revalued(said, _as_shown)
+    return str(said) if isinstance(said, Cut) else said
 
 
 def _subject_kept(subject: str | None, withheld_subject: str | None) -> bool:
@@ -161,8 +156,8 @@ def withhold(said: Finding, *more: str) -> None:
     from the context is made of what was said before (`keyed_on`), and stays the key it was; a
     subject withheld says the digest of what it was (`_withheld_subject`), and stays as it is
     when `said` is copied (`withheld_subject`). A text cut through a key (`cut`) has it withheld
-    before it comes here, and is keyed the same way by what it was (`_settled`)."""
-    shown = {name: _settled(_withheld(getattr(said, name))) for name in (*_SHOWN, *more)}
+    before it comes here, and is keyed the same way by what it was (`Cut.typed`)."""
+    shown = {name: _as_shown(_withheld(getattr(said, name))) for name in (*_SHOWN, *more)}
     if not _subject_kept(said.subject, said.withheld_subject):
         shown["subject"] = _withheld_subject(said.subject)
     changed = {name: now for name, now in shown.items() if now is not getattr(said, name)}

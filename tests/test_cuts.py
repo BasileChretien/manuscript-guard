@@ -193,12 +193,10 @@ def test_a_cut_text_keeps_what_it_was_through_what_a_gate_does_with_it() -> None
 
 
 def test_a_finding_that_quotes_a_line_cut_through_a_key_keeps_its_own() -> None:
-    """The finding's key is made of what the gate quoted before the key was withheld, and an
-    audit's item made of the finding of what the audit printed: the same words where the cut
-    went through the key, `[key withheld]` for it where it was whole."""
+    """The finding's key is made of what the gate quoted before the key was withheld, cut
+    through it or not, and so is that of an audit's item made of the finding."""
     line = LINE.format(ANTHROPIC)
-    through, whole = line[:60], line[: 23 + len(ANTHROPIC) + 4]
-    for typed, item_s in ((through, through), (whole, withheld(whole))):
+    for typed in (line[:60], line[: 23 + len(ANTHROPIC) + 4]):
         shown = cut(line, len(typed))
         for finding in (
             Finding("G3", "figure-source-text-number", "'7' is drawn", context=shown),
@@ -210,8 +208,27 @@ def test_a_finding_that_quotes_a_line_cut_through_a_key_keeps_its_own() -> None:
             assert finding.key == f"G3|figure-source-text-number|~{digest(NONE, quoted + typed)}|-"
             assert replace(finding, severity=WARN).key == finding.key
             item = _from_finding("Figures", finding)
-            assert (item.keyed_on or item.context or item.message) == quoted + item_s
-            assert ANTHROPIC[:12] not in json.dumps(finding.as_dict())
+            assert item.as_dict()["key"] == finding.key
+            for one in (finding, item):
+                assert ANTHROPIC[:12] not in json.dumps(one.as_dict())
+
+
+@pytest.mark.parametrize("line", ["We used {}. See Figure 9.", "We used '{}' (Figure 9)",
+                                  "word " * 28 + "and {} in Figure 9"])  # fmt: skip
+def test_two_lines_that_differ_in_their_key_alone_keep_two_keys(line: str) -> None:
+    """They read alike once each is withheld. A finding keyed by its line, in `check` and as an
+    audit's item, tells them apart by the digest, and so does one keyed by its subject."""
+    keys, shown = [], []
+    for size in (28, 29):
+        quoted = cut(line.format(invented("sk_" + "live_", size)), 160)
+        for finding in (Finding("G2", "pointer-to-nothing", "no Figure 9", context=quoted),
+                        Finding("G2", "unclassified-number", "a number", subject=quoted)):
+            for one in (finding, _from_finding("Figures", finding)):
+                keys.append(one.as_dict()["key"])
+                shown.append(one.context)
+    assert len(set(keys)) == 4 and keys[::2] == keys[1::2]
+    [alike] = {one for one in shown if one}
+    assert WITHHELD in alike
 
 
 def test_a_subject_cut_through_a_key_says_none() -> None:

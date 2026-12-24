@@ -16697,7 +16697,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A key from the context is the digest of the line as the gate quoted it, the key with
     it, 12 hex characters of SHA-256, and a withheld subject says the digest of what it
     was: neither prints the key, but a short password could be confirmed by trying guesses
-    against the line printed and the digest. Accepted.
+    against the line printed and the digest. The digest goes wherever a finding's `key` is
+    kept, by a program that files answers under it and commits them with the paper, for
+    instance, and stays there once the password is taken out of the text. Accepted.
   - G3 takes each digit inside a token on a figure script's line for a number the figure
     draws, and says each in a finding of its own, `'8' is written into text that the
     figure draws`: one character of the key apiece, beside the line withheld. Pinned by

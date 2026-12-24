@@ -396,7 +396,9 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   in files too, so `key-in-script`, `package-key` and `deposit-key` find a key before a full
   stop in a comment or a README: 148,819 files of Python's library, of R's packages and of
   `node_modules` gave no find more. A key from the context stays the digest of what the gate
-  quoted. A subject that held a key so written says `[key withheld]` and its digest now.
+  quoted. A subject that held a key so written says `[key withheld]` and its digest now. An
+  audit's item with no subject was keyed by the line as printed, so that two lines that
+  differed in their keys alone had one key: it is keyed by the line as quoted, as in `check`.
 - **An audit printed a key, and a number's key in `--json` held one (2026-12-24).** What
   `audit` and `compare` say is made of items of their own (`auditing.report.Item`), not of
   findings, and an audit's text, page and PDF print much from the report itself: a token on a

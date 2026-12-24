@@ -836,13 +836,16 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
 
 
 def _from_finding(section: str, finding: Finding, placer: object = None) -> Item:
+    """A gate's finding on the paper as the audit's own. One with no subject whose line holds a
+    key is keyed by the line as the gate quoted it, as in `check`, and not as it is printed:
+    two lines that differ in their keys alone read alike, `[key withheld]`, and had one key."""
     from manuscript_guard.auditing.undefined import listed
 
     keyed = finding.keyed()
     return Item(section, finding.gate, finding.code, finding.message, finding.severity, False,
                 finding.path, finding.line, finding.context, finding.hint,
                 placer, listed(finding) or None, finding.question, subject=keyed.subject,
-                sentence=keyed.sentence, at=keyed.at,
+                sentence=keyed.sentence, at=keyed.at, keyed_on=finding.keyed_on,
                 withheld_subject=finding.withheld_subject)  # fmt: skip
 
 

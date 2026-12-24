@@ -1248,6 +1248,38 @@ def test_a_copy_says_whether_its_files_were_committed_only_where_git_said(
     assert _found(_check(project)) == [("related-number-differs", WARN)]
 
 
+@pytest.mark.parametrize(
+    ("ignored", "settings", "added", "uncommitted"),
+    [
+        ("results/", {}, None, True),
+        ("", {"status.showUntrackedFiles": "no"}, "results/02_more.json", True),
+        ("*.sha256\nnotes.md\n", {}, "design/notes.md", False),
+        ("", {}, "design/notes.md", False),
+    ],
+    ids=["results git ignores", "a new file git is set not to list", "an ignored file beside them",
+         "a new file beside them"],
+)  # fmt: skip
+def test_a_copy_is_said_to_be_the_commit_s_only_where_the_commit_holds_each_file_copied(
+    project: Path, earlier: Path, ignored: str, settings: dict[str, str], added: str | None,
+    uncommitted: bool,
+) -> None:  # fmt: skip
+    """Round 1 of #1256: `git status` lists no file git ignores, so a copy of results that no
+    commit holds was said to be the commit's. git is asked of the files copied and of no
+    other: a file beside them that is not committed is no part of the copy."""
+    (earlier / ".gitignore").write_text(ignored, encoding="utf-8")
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    for name, value in settings.items():
+        _git(earlier, "config", name, value)
+    if added is not None:
+        source = earlier / "results" / "01_disproportionality.json"
+        (earlier / added).write_bytes(source.read_bytes())
+    _declare(project, _entry(project="../earlier"))
+    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
+    assert manifest["uncommitted"] is uncommitted
+
+
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(
     project: Path, earlier: Path
 ) -> None:

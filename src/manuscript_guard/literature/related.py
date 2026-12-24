@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -339,7 +340,7 @@ def take(project: Project, output: Output, *, today: date | None = None) -> Path
         )
     wanted.update({f"design/{name}": f"design/{name}" for name in DESIGN_FILES})
     copied = {name: data for name, there in wanted.items() if (data := read(there)) is not None}
-    stamp = (read.commit, read.uncommitted(results_dir, "design"))
+    stamp = (read.commit, read.uncommitted(wanted[name] for name in copied))
     return _write(project, output, copied, stamp, today or date.today())
 
 
@@ -420,12 +421,15 @@ class _Reader:
             head = _git(source, "rev-parse", "--verify", "--quiet", "HEAD")
             self.commit = head.decode("ascii").strip() if head else None
 
-    def uncommitted(self, *folders: str) -> bool | None:
-        """Whether the files copied as they stand differ from the commit recorded; None where
-        there is nothing to ask, a revision named or no commit, or git did not say."""
+    def uncommitted(self, copied: Iterable[str]) -> bool | None:
+        """Whether any of the files `copied` as they stand differs from the commit recorded, or
+        is not in it: one git ignores is listed only when asked for, and one it has not been
+        given only where its settings say so. None where there is nothing to ask, a revision
+        named or no commit, or git did not say."""
         if self.revision is not None or self.commit is None:
             return None
-        changed = _git(self.source, "status", "--porcelain", "--", *folders)
+        changed = _git(self.source, "--literal-pathspecs", "status", "--porcelain", "--ignored",
+                       "--untracked-files=all", "--", *copied)  # fmt: skip
         return None if changed is None else bool(changed.strip())
 
     def __call__(self, name: str) -> bytes | None:

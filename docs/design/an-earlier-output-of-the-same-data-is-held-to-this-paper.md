@@ -19,7 +19,8 @@ files: its manuscript-guard project, at the revision the output was made from, o
 project, its analysis outputs copied in. The path is the author's answer and is never
 looked for. `manuscript-guard related --take <id>` copies the project's results fragments,
 its frozen plan, its plan and its data dictionary, as git holds them at that revision (or as
-they stand, with HEAD recorded and whether they differ from it, where git says), into
+they stand, with HEAD recorded and whether any file copied differs from it or is not in it,
+where git says), into
 `literature/related/<id>/`, with a record of each file's digest. `check` reads the copy and
 never the project, so CI and a co-author's machine, where the earlier project is not, give
 the author's answer: the lookup's pattern of asking once and keeping what came back. A

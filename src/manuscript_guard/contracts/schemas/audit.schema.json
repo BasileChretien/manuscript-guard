@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/audit/1",
   "title": "manuscript-guard audit --json",
-  "description": "What `manuscript-guard audit --json` prints, in one of three shapes: the report on a paper; the report on a package read with no paper (`--package` alone); or why nothing was read. The exit status is 0 even where numbers are found in no output, unless `--strict` asks: read `ok`. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it. docs/audit.md describes the report.",
+  "description": "What `manuscript-guard audit --json` prints, in one of three shapes: the report on a paper; the report on a package read with no paper (`--package` alone); or why there is no report. The exit status is 0 even where numbers are found in no output, unless `--strict` asks: read `ok`. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it. docs/audit.md describes the report.",
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
     "count": { "type": "integer", "minimum": 0 },

@@ -104,7 +104,7 @@ class Work:
         said = " ".join(part for part in (self.author, self.year) if part)
         title = self.title if len(self.title) <= 80 else cut(self.title, 77) + "..."
         if title:
-            said = f'{said}, "{title}"' if said else f'"{title}"'
+            said = (said + ', "' if said else '"') + title + '"'
         return said or "a work it does not name"
 
 

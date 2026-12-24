@@ -299,9 +299,9 @@ def reads(program: str, run: Callable | None = None, started: str | None = None)
         shutil.rmtree(folder, ignore_errors=True)
     said = cut(" ".join(f"{done.stderr or ''} {done.stdout or ''}".split()), 200)
     if done.returncode != 0:
-        return f"it stopped with {_code(done.returncode)}{': ' + said if said else ''}"
+        return f"it stopped with {_code(done.returncode)}" + (": " + said if said else "")
     if not (done.stdout or "").strip():
-        return "it gave no text for a page that holds a line" + (f" ({said})" if said else "")
+        return "it gave no text for a page that holds a line" + (" (" + said + ")" if said else "")
     return ""
 
 

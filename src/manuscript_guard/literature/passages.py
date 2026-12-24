@@ -88,7 +88,7 @@ class Passage:
         """How a finding names the entry: its number, its work and its sentence's opening."""
         opening = " ".join(self.sentence.split())
         opening = opening if len(opening) <= 60 else cut(opening, 57) + "..."
-        return f"passage {self.number} (@{self.citekey}, {opening!r})"
+        return f"passage {self.number} (@{self.citekey}, " + repr(opening) + ")"
 
 
 def read_passages(literature_dir: Path) -> tuple[tuple[Passage, ...], Report]:

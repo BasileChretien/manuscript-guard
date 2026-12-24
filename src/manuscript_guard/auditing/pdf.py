@@ -733,7 +733,8 @@ def _pdftotext(path: Path, extra: list[str]) -> tuple[str | None, str]:
         return None, f"pdftotext could not be run ({exc})"
     if done.returncode != 0:
         said = cut(" ".join((done.stderr or "").split()), 200)
-        return None, f"pdftotext failed on it (exit {done.returncode}{': ' + said if said else ''})"
+        more = ": " + said if said else ""
+        return None, f"pdftotext failed on it (exit {done.returncode}" + more + ")"
     return done.stdout or "", ""
 
 

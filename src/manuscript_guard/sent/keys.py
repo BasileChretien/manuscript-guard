@@ -341,12 +341,18 @@ def _assigned(text: str, code: bool = False) -> list[tuple[int, int, str]]:
     return found
 
 
-def _lines(text: str) -> list[tuple[int, str]]:
+#: The length from which a line of a file is data, and no longer code: it is not read for a
+#: literal given to a key's name. What a finding says or quotes is read however long it is: a
+#: paragraph of a .docx is one line (round 1 of #1258).
+DATA_LINE = 4000
+
+
+def _lines(text: str, data_line: float) -> list[tuple[int, str]]:
     """The lines of `text` worth the assignment's patterns, those that name a key and are
-    not too long to be code, each with its offset."""
+    shorter than `data_line`, each with its offset."""
     out, offset = [], 0
     for line in text.split("\n"):
-        if len(line) < 4000 and _WORDS.search(line):
+        if len(line) < data_line and _WORDS.search(line):
             # A line of a file written on Windows ends in "\r" before its "\n".
             out.append((offset, line.removesuffix("\r")))
         offset += len(line) + 1
@@ -354,10 +360,11 @@ def _lines(text: str) -> list[tuple[int, str]]:
 
 
 def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
-          code: bool = False) -> tuple[dict[int, str], list[tuple[int, int]]]:
+          code: bool = False,
+          data_line: float = DATA_LINE) -> tuple[dict[int, str], list[tuple[int, int]]]:
     """Each key in `text`, by the rules of the words in `present`, those `text` holds
     (`_present`): the offset its finding names with its kind, and where the key itself
-    stands. `start_line` and `code` as `keys_in_text` takes them."""
+    stands. `start_line` and `code` as `keys_in_text` takes them, `data_line` as `_lines`."""
     rules, placeholders, lacks = _rules()
     at: dict[int, str] = {}
     spans: list[tuple[int, int]] = []
@@ -371,7 +378,7 @@ def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
     if _WORDS.search(text):
         header = _HEADER.match(text) if code and start_line == 1 else None
         configured = header.end() if header else 0
-        for offset, line in _lines(text):
+        for offset, line in _lines(text, data_line):
             for start, end, kind in _assigned(line, code and offset >= configured):
                 at.setdefault(offset + start, kind)
                 spans.append((offset + start, offset + end))
@@ -415,7 +422,7 @@ def _merged(text: str) -> tuple[tuple[int, int], ...]:
     word anywhere in the piece of a file it reads, and a gate quotes one line of it, so that
     Twilio's `SK` and 32 hex digits, found in a script that names Twilio on another line, was
     printed whole where G3 quoted its line (round 1 of #947)."""
-    _at, spans = _scan(text, _present(text.lower()) | _words_elsewhere())
+    _at, spans = _scan(text, _present(text.lower()) | _words_elsewhere(), data_line=math.inf)
     out: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if out and start <= out[-1][1]:

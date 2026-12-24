@@ -1,7 +1,8 @@
 """What `check`, `audit` and `compare` print holds no key, however the key stands in it: cut
 short with the text a finding quotes, beside the words a message puts around it, or before a
-full stop. A text is cut to a length by `findings.cut` alone, which looks for a key in the whole
-of the text first, and the source is read here for any other way.
+full stop. A text is cut to a length by `findings.cut` alone, which looks for a key in the text
+around the part shown first, and the source is read here for any other way, and for a cut text
+made a plain one, which says no more what it was.
 
 The keys are invented, and put together at run time: none is written in the repository."""
 
@@ -12,18 +13,22 @@ import json
 import random
 import string
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import manuscript_guard
 from manuscript_guard.auditing.report import INPUTS, Item, _from_finding
 from manuscript_guard.cli import main
+from manuscript_guard.currency.records import Entry
 from manuscript_guard.findings import WARN, Cut, Finding, cut, first_words, on_one_line
+from manuscript_guard.gates.methods import _pair_finding
 from manuscript_guard.keys import NONE, digest
+from manuscript_guard.literature.passages import Passage
 from manuscript_guard.said import say
-from manuscript_guard.sent.keys import BESIDE, WITHHELD, withheld
+from manuscript_guard.sent.keys import BESIDE, WITHHELD, keys_in_text, withheld
 
 
 def invented(prefix: str, size: int, end: str = "") -> str:
@@ -168,6 +173,29 @@ def test_a_key_is_known_by_the_name_before_the_cut_and_the_quote_after_it() -> N
     assert cut(line, start=25) == f'{WITHHELD}"  # the ward\'s'
 
 
+@pytest.mark.parametrize("size", [300, 3_900, 4_180, 9_000, 40_000])
+@pytest.mark.parametrize("at", [130, 5_000])
+def test_a_token_known_by_its_name_is_withheld_however_long_its_line(at: int, size: int) -> None:
+    """A paragraph of a .docx is one line. One of 4,000 characters or more was not read for a
+    token its name alone tells (round 1 of #1258), as a line of a file is not, which is data."""
+    token = "".join(random.Random(5).choices("0123456789abcdef", k=32))
+    before = ("word " * at)[:at]
+    line = f'{before}REDCAP_TOKEN = "{token}" ' + "word " * ((size - at) // 5)
+    shown = cut(line, at + 30, at - 130)
+    assert shown == f'{line[at - 130 : at + 16]}{WITHHELD}'
+    assert token[:8] not in withheld(line)
+    assert (keys_in_text(line) == []) is (len(line) >= 4_000)
+
+
+def test_a_part_of_a_key_over_several_lines_is_printed() -> None:
+    """What stays printed: a PEM block is known by its first line and its last (Known gaps)."""
+    lines = [invented("", 64) for _ in range(3)]
+    kind = "PRIVATE " + "KEY-----"
+    block = "\n".join([f"-----BEGIN {kind}", *lines, f"-----END {kind}"])
+    assert withheld(block) == cut(block, -9) == cut(block.replace("\n", " "), 100) == WITHHELD
+    assert cut(block, 100, 60) == block[60:100]
+
+
 def test_a_key_is_looked_for_in_the_lines_around_the_part_shown() -> None:
     """Not in the whole text, which may be a supplement of a million characters."""
     before, after = "a word " * BESIDE, " and more" * BESIDE
@@ -211,6 +239,26 @@ def test_a_finding_that_quotes_a_line_cut_through_a_key_keeps_its_own() -> None:
             assert item.as_dict()["key"] == finding.key
             for one in (finding, item):
                 assert ANTHROPIC[:12] not in json.dumps(one.as_dict())
+
+
+def test_a_gate_that_names_a_cut_text_in_its_own_words_keeps_what_it_was() -> None:
+    """Put in an f-string, it is a plain text, `[key withheld]` in it, of which the finding's key
+    was made: it moved, and two tokens had one (round 1 of #1258)."""
+    for size in (28, 29):
+        line = f"We used {invented('sk_' + 'live_', size)} for the whole of the analysis here."
+        opening = repr(line[:27] + "...")
+        entry = Entry("c1", line, "smith")
+        for named, was in (
+            (entry.named, f"c1 (@smith, {opening})"),
+            (replace(entry, kind="novelty").named, f"c1 (a claim of novelty, {opening})"),
+            (Passage(1, line, "smith", "words", "p. 1").named, f"passage 1 (@smith, {opening})"),
+        ):
+            assert named.typed == was.replace(line[:27], line[:57]) and WITHHELD in named
+    changed = SimpleNamespace(standing="claim", step="fit", claim=None, found=None,
+                              was="word " * 8 + ANTHROPIC)  # fmt: skip
+    finding = _pair_finding(changed, {})
+    assert WITHHELD in finding.context and finding.keyed_on.startswith("was: word")
+    assert ANTHROPIC[:4] in finding.keyed_on
 
 
 @pytest.mark.parametrize("line", ["We used {}. See Figure 9.", "We used '{}' (Figure 9)",
@@ -411,3 +459,165 @@ def test_the_scan_finds_a_cut_written_another_way(source: str) -> None:
 def test_the_scan_passes_over_what_is_no_cut() -> None:
     assert cuts_in("a = found[:LISTED]\nb = text[2:]\nc = name[len(PREFIX):]\nd = text[at:end]\n"
                    "e = sha256(data).hexdigest()[:16]\nf = rows[1:12]\n") == []  # fmt: skip
+
+
+#: What cuts a text (`Cut`), a program's own functions that give one apart.
+CUTS = frozenset({"cut", "first_words", "on_one_line"})
+#: What makes a plain text of a cut one, as an f-string and a slice do.
+LOSING = frozenset({
+    "capitalize", "casefold", "format", "join", "lower", "lstrip", "removeprefix",
+    "removesuffix", "replace", "split", "strip", "title", "translate", "upper",
+})  # fmt: skip
+
+#: A cut text made a plain one where no finding is made of it: the file, and the text.
+PRINTED = {
+    "auditing/letter.py": ("_quoted(item.context)",),
+    "auditing/report.py": ("quoted",),
+    "currency/command.py": ("_shown(quote)",),
+    # Compared with the words a file does not print.
+    "hidden/word.py": ("quoted(spot.said).casefold()",),
+    "literature/recording.py": ("held.named",),
+    # What a program answers of a page of the tool's own.
+    "pdf_program.py": ("failed",),
+    "quote_places.py": ("words",),
+}
+
+
+@dataclass(frozen=True)
+class _File:
+    """One file of the package: its functions, each with the names it reads, and what it
+    imports, the file it comes from and the name it has there and here."""
+
+    functions: tuple[tuple[ast.FunctionDef, frozenset[str]], ...]
+    imports: tuple[tuple[str, str, str], ...]
+
+
+def _file(source: str) -> _File:
+    functions, imports = [], []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.FunctionDef):
+            read = {one.id if isinstance(one, ast.Name) else f".{one.attr}"
+                    for one in ast.walk(node) if isinstance(one, (ast.Name, ast.Attribute))}
+            functions.append((node, frozenset(read)))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            where = node.module.removeprefix("manuscript_guard").lstrip(".").replace(".", "/")
+            imports += [(where, one.name, one.asname or one.name) for one in node.names]
+    return _File(tuple(functions), tuple(imports))
+
+
+def _is_cut(node: ast.AST, held: set[str], makers: set[str]) -> bool:
+    """Whether an expression gives a cut text: a name that holds one, a call of a function or a
+    property that gives one (`makers`, a property's name after a `.`), or a text put before or
+    after one with `+`."""
+    if isinstance(node, ast.Name):
+        return node.id in held
+    if isinstance(node, ast.Attribute):
+        return f".{node.attr}" in makers
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Attribute):
+            return node.func.attr == "rstrip" and _is_cut(node.func.value, held, makers)
+        named = node.func.id if isinstance(node.func, ast.Name) else ""
+        return named in makers or named == "repr" and _is_cut(node.args[0], held, makers)
+    parts = {ast.IfExp: ("body", "orelse"), ast.BinOp: ("left", "right"), ast.NamedExpr: ("value",)}
+    return any(_is_cut(getattr(node, name), held, makers) for name in parts.get(type(node), ()))
+
+
+def _names_cut(function: ast.FunctionDef, makers: set[str]) -> set[str]:
+    """The names a function gives a cut text to."""
+    given = [(target, node.value) for node in ast.walk(function) if isinstance(node, ast.Assign)
+             for target in node.targets if isinstance(target, ast.Name)]  # fmt: skip
+    held: set[str] = set()
+    while new := {name.id for name, value in given if _is_cut(value, held, makers)} - held:
+        held |= new
+    return held
+
+
+def _known(name: str, file: _File, makers: set[tuple[str, str]]) -> set[str]:
+    """What gives a cut text in one file: its own functions and properties, the functions it
+    imports, and the properties of a file it imports from."""
+    known = {what for where, what in makers if where == name}
+    for where, there, here in file.imports:
+        known |= {here} if (f"{where}.py", there) in makers else set()
+        known |= {what for at, what in makers
+                  if what.startswith(".") and at in (f"{where}.py", f"{where}/{there}.py")}
+    return known
+
+
+def _all_makers(files: dict[str, _File]) -> dict[str, set[str]]:
+    """What gives a cut text in each file (`_known`)."""
+    makers = {("findings.py", one) for one in CUTS}
+    while True:
+        known = {name: _known(name, file, makers) for name, file in files.items()}
+        new = set()
+        for name, file in files.items():
+            for one, read in file.functions:
+                if read.isdisjoint(known[name]):
+                    continue
+                held = _names_cut(one, known[name])
+                if any(isinstance(node, ast.Return) and node.value is not None
+                       and _is_cut(node.value, held, known[name]) for node in ast.walk(one)):
+                    is_property = any(ast.unparse(d) == "property" for d in one.decorator_list)
+                    new.add((name, f".{one.name}" if is_property else one.name))
+        if new <= makers:
+            return known
+        makers |= new
+
+
+def lost_in(files: dict[str, _File]) -> set[tuple[str, int, str]]:
+    """Each cut text made a plain one: its file and line, and the text."""
+    lost = set()
+    for name, makers in _all_makers(files).items():
+        for one, read in files[name].functions:
+            if read.isdisjoint(makers):
+                continue
+            held = _names_cut(one, makers)
+            for node in ast.walk(one):
+                texts: list[ast.AST] = []
+                if isinstance(node, ast.FormattedValue) or \
+                        isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice):
+                    texts = [node.value]
+                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                        and node.func.attr in LOSING:  # fmt: skip
+                    texts = [node.func.value, *(part for given in node.args
+                                                for part in ast.walk(given))]  # fmt: skip
+                if any(_is_cut(text, held, makers) for text in texts):
+                    said = node.value if isinstance(node, ast.FormattedValue) else node
+                    lost.add((name, node.lineno, ast.unparse(said)))
+    return lost
+
+
+def test_a_cut_text_is_made_plain_nowhere_a_finding_is_made_of_it() -> None:
+    """`f"was: {cut(line, 160)}"` says no more what the cut text was, and the finding's key is
+    made of `[key withheld]`; `"was: " + cut(line, 160)` does. A text that is printed, or
+    compared, is added to `PRINTED`."""
+    apart = tuple(name for names in ELSEWHERE.values() for name in names)
+    files = {path.relative_to(SOURCE).as_posix(): _file(path.read_text(encoding="utf-8"))
+             for path in SOURCE.rglob("*.py")}  # fmt: skip
+    lost = {one for one in lost_in(files) if not one[0].startswith(apart)}
+    listed = {(name, said) for name, texts in PRINTED.items() for said in texts}
+    assert sorted(one for one in lost if (one[0], one[2]) not in listed) == []
+    assert listed - {(name, said) for name, _line, said in lost} == set()
+
+
+@pytest.mark.parametrize("body", [
+    "return f'was: {cut(text, 9)}'", "return f'{_short(text)!r}'",
+    "shown = text if small else cut(text, 9) + '...'\n    return f'{shown}'",
+    "return ' '.join([cut(text, 9), 'more'])", "return '{}'.format(cut(text, 9))",
+    "return cut(text, 9).strip()", "return cut(text, 9)[:4]", "return f'{one.named}'",
+])  # fmt: skip
+def test_the_scan_finds_a_cut_text_made_plain(body: str) -> None:
+    other = ("from manuscript_guard.findings import cut\ndef one_line(text):\n"
+             "    return cut(text, 9)\nclass One:\n    @property\n    def named(self):\n"
+             "        return 'the ' + cut(self.text, 9)\n")  # fmt: skip
+    files = {"text/shown.py": _file(other), "gates/one.py": _file(
+        "from manuscript_guard.findings import cut\n"
+        "from manuscript_guard.text.shown import one_line as _short\n"
+        f"def gate(text, small, one):\n    {body}\n")}  # fmt: skip
+    assert {name for name, _line, _said in lost_in(files)} == {"gates/one.py"}
+
+
+def test_the_scan_passes_over_a_cut_text_kept_as_it_is() -> None:
+    kept = ("from manuscript_guard.findings import cut\ndef gate(text):\n"
+            "    shown = 'was: ' + cut(text, 9).rstrip() + '...'\n"
+            "    return say('{it}: {n}', it=repr(shown), n=f'{len(text)}')\n")  # fmt: skip
+    assert lost_in({"gates/one.py": _file(kept)}) == set()

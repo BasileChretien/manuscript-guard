@@ -1006,7 +1006,7 @@ def _pair_finding(pair: Pair, where: dict) -> Finding | None:
                 "the text pointing at step {step} changed after it was last read against the code",
                 step=repr(step),
             ),
-            context=f"was: {_excerpt(pair.was or '')}",
+            context="was: " + _excerpt(pair.was or ""),
             hint=again,
             **where,
         )

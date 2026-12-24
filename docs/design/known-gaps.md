@@ -16670,13 +16670,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_sent.py::test_what_stands_for_a_key_or_is_no_key_is_not_found` and
     `tests/test_sent.py::test_a_reports_yaml_header_is_read_as_configuration`.
 - **What a finding says of a part of a key is printed.** A key is looked for in each text a
-  finding says, and in the whole of a text a finding quotes a part of. A gate that takes a
-  part of a key for a number or for a word of the paper names that part, and by itself it
-  is no key. For instance `audit` says that a token typed after its name, `REDCAP_TOKEN =
+  finding says, and, where a finding quotes a part of a text, in the lines that part stands
+  on, 4,000 characters or more to either side of it. A gate that takes a part of a key for a
+  number or for a word of the paper names that part, and by itself it is no key. For instance `audit` says that a token typed after its name, `REDCAP_TOKEN =
   "..."`, is in no output given, and names it whole: nothing but the name says that it is
   one. G2 does the same, and G14 may name a part of a token as a short form. The line quoted
   beside it withholds the key. Pinned by
   `tests/test_cuts.py::test_a_token_known_by_its_name_alone_is_named_as_a_number`.
+  - A private key written over several lines, a PEM block, is known by its first line and its
+    last together. Where the lines a quoted part stands on do not hold both, that part is
+    printed. Pinned by
+    `tests/test_cuts.py::test_a_part_of_a_key_over_several_lines_is_printed`.
+  - Where a finding repeats the error of a program, cut at some hundred characters, its key is
+    made of the error as printed: two errors that differ only in the key they are cut
+    through give one key. Accepted.
   - Three of the 221 rules ask for a space, the end of the text or a sign of their own after
     the key, as betterleaks writes them, where the others end a key at any character that is
     no letter and no digit: a name and password or a header given to `curl`, and a Sidekiq

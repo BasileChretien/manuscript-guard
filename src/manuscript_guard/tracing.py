@@ -172,7 +172,7 @@ def _not_held(place: Mapping, texts: list[str], printed: str) -> str:
     shown = " ".join(texts[0].split()) if texts else ""
     if len(shown) > QUOTED_AT_MOST:
         shown = cut(shown, QUOTED_AT_MOST - 3) + "..."
-    return f"{described(place)} holds {shown!r}, not {printed}"
+    return f"{described(place)} holds " + repr(shown) + f", not {printed}"
 
 
 # --------------------------------------------------------------- what a place holds
@@ -363,7 +363,7 @@ def _pdftotext(found: str, path: Path, pages: list[str], page: int, seconds: int
     if done.returncode != 0:
         said = cut(" ".join(done.stderr.decode("utf-8", errors="replace").split()), 200)
         raise Unread(f"pdftotext could not read page {page} (exit {done.returncode}"
-                     f"{': ' + said if said else ''})")  # fmt: skip
+                     + (": " + said if said else "") + ")")  # fmt: skip
     return done.stdout.decode("utf-8", errors="replace")
 
 

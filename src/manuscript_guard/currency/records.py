@@ -136,9 +136,8 @@ class Entry:
     def named(self) -> str:
         opening = " ".join(self.sentence.split())
         opening = opening if len(opening) <= 60 else cut(opening, 57) + "..."
-        if self.novelty:
-            return f"{self.id} (a claim of novelty, {opening!r})"
-        return f"{self.id} (@{self.citekey}, {opening!r})"
+        about = "a claim of novelty" if self.novelty else f"@{self.citekey}"
+        return f"{self.id} ({about}, " + repr(opening) + ")"
 
 
 def read_document(project: Project) -> tuple[dict | None, Report]:

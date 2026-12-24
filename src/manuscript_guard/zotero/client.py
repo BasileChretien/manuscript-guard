@@ -58,8 +58,8 @@ NO_ZOTERO = "MANUSCRIPT_GUARD_NO_ZOTERO"
 
 
 def _open_here(target, timeout: float):
-    """`urllib.request.urlopen` with no proxy: Zotero is on this computer, and the one
-    `http_proxy` names was sent the citation keys and could not have reached it."""
+    """`urllib.request.urlopen` with no proxy: Zotero is on this computer, and the proxy
+    `http_proxy` names, most often on another, was sent the citation keys."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     return opener.open(target, timeout=timeout)
 

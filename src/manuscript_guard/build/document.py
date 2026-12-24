@@ -542,12 +542,14 @@ def _zotero_here() -> dict[str, str]:
     """The environment pandoc runs in for a live build, without `http_proxy`: pandoc sends every
     request to the proxy it names, whatever `no_proxy` says (measured, 3.9.0.2), and the filter
     asks Zotero, on this computer. What is fetched over https still goes by a proxy, the one
-    `https_proxy` names or else this one."""
-    kept = {name: value for name, value in os.environ.items() if name.lower() != "http_proxy"}
-    named = next((value for name, value in os.environ.items() if name.lower() == "http_proxy"), "")
-    if named and not any(name.lower() == "https_proxy" for name in kept):
-        return {**kept, "https_proxy": named}
-    return kept
+    `https_proxy` names or else this one; what is fetched over http is asked for directly
+    (Known gaps)."""
+    others = {name: value for name, value in os.environ.items()
+              if name.lower() not in ("http_proxy", "https_proxy")}  # fmt: skip
+    # Linux and macOS can hold both spellings, and pandoc reads the first.
+    spelled = ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY")
+    proxy = next((os.environ[name] for name in spelled if os.environ.get(name)), None)
+    return others if proxy is None else {**others, "https_proxy": proxy}
 
 
 def ensure_zotero_lua(cache_dir: Path) -> Path:

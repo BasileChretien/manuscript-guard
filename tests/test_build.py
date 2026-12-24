@@ -464,7 +464,8 @@ def test_the_live_build_s_filter_asks_zotero_and_no_proxy(
 ) -> None:
     """Better BibTeX's filter asks Zotero through pandoc, which sends every request to the proxy
     `http_proxy` names, `no_proxy` or not: the citation keys left the computer and no field was
-    made. A picture on the web still goes by the proxy, which may be the only way out."""
+    made. A picture at an https address still goes by the proxy, which may be the only way out,
+    and one at an http address is asked for directly (Known gaps)."""
     from manuscript_guard.build import document
     from manuscript_guard.zotero import BUSY, Readiness, client
 
@@ -473,8 +474,9 @@ def test_the_live_build_s_filter_asks_zotero_and_no_proxy(
         lua = tmp_path / "zotero.lua"
         lua.write_text(f'pcall(pandoc.mediabag.fetch, "{zotero}/better-bibtex")\n'
                        'pcall(pandoc.mediabag.fetch, "https://images.invalid/a.png")\n'
+                       'pcall(pandoc.mediabag.fetch, "http://images.invalid/b.png")\n'
                        "return {}", encoding="utf-8")  # fmt: skip
-        for name in ("https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"):
+        for name in ("HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "no_proxy", "NO_PROXY"):
             monkeypatch.delenv(name, raising=False)
         monkeypatch.setenv("http_proxy", elsewhere)
         monkeypatch.setattr(document, "ensure_zotero_lua", lambda _cache: lua)
@@ -485,6 +487,28 @@ def test_the_live_build_s_filter_asks_zotero_and_no_proxy(
         build_document(proj, assembled, mode=LIVE)
     assert here == ["/better-bibtex"]
     assert proxy == ["images.invalid:443"]
+
+
+@pytest.mark.parametrize(("named", "used"), [
+    ({"http_proxy": "http://a:1"}, "http://a:1"),
+    ({"HTTP_PROXY": "http://a:1"}, "http://a:1"),
+    # Both spellings, as Linux and macOS can hold: the lower-case one is pandoc's.
+    ({"HTTP_PROXY": "http://old:1", "http_proxy": "http://a:1"}, "http://a:1"),
+    ({"HTTP_PROXY": "", "http_proxy": "http://a:1"}, "http://a:1"),
+    # Named and left empty, it names none.
+    ({"http_proxy": "http://a:1", "HTTPS_PROXY": ""}, "http://a:1"),
+    ({"http_proxy": "http://a:1", "HTTPS_PROXY": "http://b:2"}, "http://b:2"),
+    ({}, None),
+])  # fmt: skip
+def test_https_keeps_the_proxy_it_had_in_a_live_build(monkeypatch, named: dict, used) -> None:
+    from manuscript_guard.build import document
+
+    with monkeypatch.context() as patched:
+        patched.setattr(document.os, "environ", {"PATH": "x", **named})
+        runs_in = document._zotero_here()
+    proxies = {name.lower(): value for name, value in runs_in.items() if "proxy" in name.lower()}
+    assert proxies == ({} if used is None else {"https_proxy": used})
+    assert runs_in["PATH"] == "x"
 
 
 #: Two entries nothing in the example cites, for a `nocite` to print.

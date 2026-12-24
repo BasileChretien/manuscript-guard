@@ -20,11 +20,13 @@ the same files. Jobs in different folders run side by side.
 
 `$/cancelRequest` stops the command and every program it started at once, as `build.latex` stops
 LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
-command as well (`process_tree`). The answer, once the
-command has ended, is JSON-RPC's error -32800. A job runs for `LIMIT` seconds unless the request
-gives its own `limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`.
-A command ended so may leave a file it was writing half written, as one stopped at the terminal
-does. Programs a command left running after it ended are left as the terminal leaves them.
+command as well (`process_tree`). Inside the desktop app's package the job object does not hold
+a program that is not the package's: the command holds each that can run long in one of its own
+(`process_tree.start`), which ends with it. The answer, once the command has ended, is
+JSON-RPC's error -32800. A job runs for `LIMIT` seconds unless the request gives its own
+`limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`. A command
+ended so may leave a file it was writing half written, as one stopped at the terminal does.
+Programs a command left running after it ended are left as the terminal leaves them.
 """
 
 from __future__ import annotations

@@ -326,7 +326,7 @@
     "verify": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How `manuscript-guard verify` re-runs the analysis. Which R runs it is the machine's, not the project's, and is not written here: `--rscript PATH` names it for a run, MANUSCRIPT_GUARD_RSCRIPT for the machine.",
+      "description": "How `manuscript-guard verify` re-runs the analysis. Which R or Python runs it is the machine's, not the project's, and is not written here: `--rscript PATH` and `--python PATH` name them for a run, MANUSCRIPT_GUARD_RSCRIPT and MANUSCRIPT_GUARD_PYTHON for the machine.",
       "properties": {
         "timeout": {
           "type": "integer",

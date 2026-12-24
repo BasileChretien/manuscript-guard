@@ -334,6 +334,21 @@ Running commands through `serve` (E2). Findings carrying their values, the `doct
 and the MCP server (E3). Anything of the app's repository: the shell's code, the screens, the
 packaging, the signing, the map itself and the bot.
 
+## Which Python runs the analysis: Basile's answer of 2026-12-24
+
+`verify` ran a Python script with the Python manuscript-guard runs in. In the app that is the one
+it carries, and after `pipx install` one of its own: neither has the packages an analysis uses.
+`--python PATH` names one for a run and `MANUSCRIPT_GUARD_PYTHON` for the machine, as `--rscript`
+and `MANUSCRIPT_GUARD_RSCRIPT` name the R. He was asked in a question box which Python runs where
+nobody names one, and chose the recommended option: **the project's `.venv`**, and the same Python
+as before where there is none. He was told the cost: someone whose `.venv` is not the analysis's
+sees `verify` fail until they name the right Python, and the failure says how.
+
+Two commands take a Python that is named, and no `.venv` they find. `verify --package` runs a
+package somebody else may have made, and a Python that came in it is a program of theirs. `vault
+run` shows the person each script that changed before it reads the data, and lists nothing of a
+hidden folder, so an environment made there by an agent would run on the real data unseen.
+
 ## The order of the work
 
 This page first. Then stage 1, in one pull request: the codes tool and its file,

@@ -83,6 +83,18 @@ R_SUFFIXES = frozenset({".r", ".rmd"})
 #: `--rscript` names an R for one run without the analysis seeing it.
 RSCRIPT_VARIABLE = "MANUSCRIPT_GUARD_RSCRIPT"
 
+#: The suffix of the scripts `--python` and `PYTHON_VARIABLE` choose the Python for.
+PYTHON_SUFFIXES = frozenset({".py"})
+#: The variable naming the Python this machine runs a Python script with. Where neither it nor
+#: `--python` names one, the project's own `.venv` runs it, and manuscript-guard's own Python
+#: where there is none (Basile, 2026-12-24): manuscript-guard installed by pipx, or inside the
+#: desktop app, has none of the packages an analysis uses.
+PYTHON_VARIABLE = "MANUSCRIPT_GUARD_PYTHON"
+#: The virtual environment a project keeps beside its paper, as `python -m venv .venv`, uv and
+#: the editors name it, and where its Python is on this system.
+ENVIRONMENT = ".venv"
+_ITS_PYTHON = "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
+
 #: Seconds one script may run, where `--timeout`, `TIMEOUT_VARIABLE` and paper.yaml's
 #: `verify: {timeout: N}` say nothing, in that order.
 TIMEOUT = 1800
@@ -153,42 +165,68 @@ class VerifyReport:
         return not self.comparisons
 
 
-def runner_for(script: Path, rscript: str | None = None) -> list[str] | None:
+def runner_for(script: Path, rscript: str | None = None, *, python: str | None = None,
+               root: Path | None = None) -> list[str] | None:  # fmt: skip
     """The command that runs this script, or None when nothing here knows how. An R script
     runs with `rscript` where it is given, else with the Rscript `RSCRIPT_VARIABLE` names,
     else with the first on PATH; one named is made absolute, since the script runs in a
-    copy of the project and not where it was named (round 1 of #820)."""
+    copy of the project and not where it was named (round 1 of #820).
+
+    A Python script runs with `python`, else with the Python `PYTHON_VARIABLE` names, else with
+    the one of the `.venv` of the project at `root`, else with this one. `root` is given for
+    the person's own project alone: a package is somebody else's, and `vault run` shows the
+    person every script changed before it reads the data, and nothing of a hidden folder."""
     template = RUNNERS.get(script.suffix.lower())
     if template is None:
         return None
-    named = _named(rscript)
-    if named is not None and script.suffix.lower() in R_SUFFIXES:
+    named = _named(script, rscript, python)
+    if named is not None:
         found = shutil.which(named[0])
         if found is None:
             return None
         template = [os.path.abspath(found), *template[1:]]
+    elif root is not None and script.suffix.lower() in PYTHON_SUFFIXES:
+        template = [project_python(root) or template[0], *template[1:]]
     if shutil.which(template[0]) is None and template[0] != sys.executable:
         return None
     return template
 
 
-def _named(rscript: str | None) -> tuple[str, str] | None:
-    """The R named for this run and what named it: `rscript` (`--rscript`), else the
-    variable; None where neither names one."""
-    for given, by in ((rscript, "--rscript"), (os.environ.get(RSCRIPT_VARIABLE), RSCRIPT_VARIABLE)):
+def project_python(root: Path) -> str | None:
+    """The Python of the project's own `.venv`, where it holds one this system can run: not
+    the folder of another system's, nor one whose Python has been removed. Its path is not
+    resolved, since a link followed to the Python it was made from is no longer the
+    environment's."""
+    environment = Path(os.path.abspath(root)) / ENVIRONMENT
+    python = environment / _ITS_PYTHON
+    return str(python) if (environment / "pyvenv.cfg").is_file() and python.is_file() else None
+
+
+def _named(script: Path, rscript: str | None, python: str | None) -> tuple[str, str] | None:
+    """The R or the Python named to run `script`, and what named it: `--rscript` or
+    `--python`, else the variable; None where neither names one."""
+    suffix = script.suffix.lower()
+    if suffix in R_SUFFIXES:
+        by_flag, flag, variable = rscript, "--rscript", RSCRIPT_VARIABLE
+    elif suffix in PYTHON_SUFFIXES:
+        by_flag, flag, variable = python, "--python", PYTHON_VARIABLE
+    else:
+        return None
+    for given, by in ((by_flag, flag), (os.environ.get(variable), variable)):
         if given:
             return given, by
     return None
 
 
-def named_r_problem(script: Path, rscript: str | None = None) -> str | None:
-    """What is wrong with the R named to run `script`: that it is no program here. None for
-    a script R does not run, where no R is named, or where the one named is there. Read
-    only where an R script is to run, so that a project of Python alone is not refused for a
-    variable it never needed (round 1 of #820); `verify`, its receipt and `vault run` say
-    the same words."""
-    named = _named(rscript)
-    if script.suffix.lower() not in R_SUFFIXES or named is None:
+def named_problem(script: Path, rscript: str | None = None, *, python: str | None = None
+                  ) -> str | None:  # fmt: skip
+    """What is wrong with the R or the Python named to run `script`: that it is no program
+    here. None where none is named for a script of its kind, or where the one named is there.
+    An R is read only where an R script is to run, and a Python where a Python one is, so that a
+    project is not refused for a variable it never needed (round 1 of #820); `verify`, its
+    receipt and `vault run` say the same words."""
+    named = _named(script, rscript, python)
+    if named is None:
         return None
     given, by = named
     if shutil.which(given) is None:
@@ -249,26 +287,32 @@ def timed_out(script: str, limit: int, source: str) -> str:
 #: The version each program said, by program: asked once in a process.
 _VERSIONS: dict[str, str | None] = {}
 _VERSION = re.compile(r"\d+\.\d+\.\d+")
+#: As `python --version` says it, with what a pre-release has after its numbers.
+_PYTHON_VERSION = re.compile(r"\d+\.\d+\.\d+\S*")
 
 
 def interpreter_of(runner: list[str], script: Path) -> tuple[str, str | None, str]:
-    """The language, the version and the program that run `script` with `runner`. Python is
-    this one; an R is asked (`Rscript --version`), and a version it does not say is None."""
+    """The language, the version and the program that run `script` with `runner`. This Python
+    is not asked; another one and an R are (`--version`), and a version one does not say is
+    None."""
     if runner[0] == sys.executable:
         return "Python", platform.python_version(), sys.executable
-    if script.suffix.lower() not in R_SUFFIXES:
+    suffix = script.suffix.lower()
+    if suffix not in R_SUFFIXES | PYTHON_SUFFIXES:
         return Path(runner[0]).stem, None, runner[0]
+    language, version = (("R", _VERSION) if suffix in R_SUFFIXES
+                         else ("Python", _PYTHON_VERSION))  # fmt: skip
     program = shutil.which(runner[0]) or runner[0]
     if program not in _VERSIONS:
         try:
             said = subprocess.run([program, "--version"], capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=60, check=False)
-            found = _VERSION.search(f"{said.stdout}\n{said.stderr}")
+            found = version.search(f"{said.stdout}\n{said.stderr}")
             _VERSIONS[program] = found.group(0) if found else None
         except (OSError, subprocess.SubprocessError):
             _VERSIONS[program] = None
     # As the runner holds it: the R named, made absolute, or "Rscript" as PATH finds it.
-    return "R", _VERSIONS[program], runner[0]
+    return language, _VERSIONS[program], runner[0]
 
 
 def renv_r_version(root: Path) -> str | None:
@@ -358,6 +402,15 @@ def _is_junction(path: str) -> bool:
         return False
 
 
+def _skip_in(root: Path, directory: str, names: list[str]) -> set[str]:
+    """`_skip`, and at the project's top its own environment: its Python runs from where it
+    stands, and a copy of it is hundreds of megabytes, in paths too long for some systems."""
+    skipped = _skip(directory, names)
+    if Path(directory) == root and project_python(root) is not None:
+        skipped |= {ENVIRONMENT} & set(names)
+    return skipped
+
+
 def _skip(directory: str, names: list[str]) -> set[str]:
     """What `copytree` must not descend into: the build tree, .git, and any junction."""
     return {name for name in names if name in IGNORED_DIRS} | {
@@ -440,7 +493,8 @@ def _run(script: Path, cwd: Path, env: dict[str, str] | None, *, timeout: int = 
 
 def verify(project, *, only: list[str] | None = None, rscript: str | None = None,
            timeout: int | None = None, not_run: Mapping[str, str] | None = None,
-           env: Mapping[str, str] | None = None) -> VerifyReport:
+           env: Mapping[str, str] | None = None, python: str | None = None,
+           own: bool = True) -> VerifyReport:
     """Re-run each analysis into a copy of the project and compare the fragments.
 
     The copy is what makes this safe to run on a project you care about: the analysis writes
@@ -448,8 +502,9 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
     analysis that reads a relative path still finds its data.
 
     An R script runs with `rscript`, else the Rscript `RSCRIPT_VARIABLE` names, else the first
-    on PATH; each script may run for `time_limit`'s seconds. Each comparison says what ran
-    its script.
+    on PATH; a Python script with `python`, else the Python `PYTHON_VARIABLE` names, else the
+    one of the project's `.venv` where the project is the person's `own`, else this one. Each
+    script may run for `time_limit`'s seconds. Each comparison says what ran its script.
 
     `not_run` names the fragments whose scripts are not run, each with why, and their files
     stay in the copy as they are, for a script that reads one; `env` is the environment each
@@ -471,11 +526,12 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                 f"--only names no fragment: {', '.join(unknown)}. "
                 f"Available: {', '.join(sorted(f.stem for f in fragments))}"
             )
-    # A bad R is refused before any script runs, where an R script is among those to run:
-    # refused at the first, the scripts sorted before it ran in full (round 2 of #820).
+    # A bad R or Python is refused before any script runs, where a script of its kind is among
+    # those to run: refused at the first, the scripts sorted before it ran in full (round 2 of
+    # #820).
     to_run = [fragment for fragment in fragments if fragment.name not in not_run]
     for named in _scripts_to_run(to_run, only, root):
-        problem = named_r_problem(Path(named), rscript)
+        problem = named_problem(Path(named), rscript, python=python)
         if problem is not None:
             raise VerifyError(problem)
 
@@ -492,7 +548,8 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
             # False for one, `copytree` walks straight into it, and the recursion the
             # comment here claimed to have fixed was still reachable by any unprivileged
             # `mklink /J`. Junctions are skipped explicitly instead.
-            shutil.copytree(root, work, symlinks=True, ignore=_skip)
+            shutil.copytree(root, work, symlinks=True,
+                            ignore=partial(_skip_in, root) if own else _skip)  # fmt: skip
         except (OSError, shutil.Error) as exc:
             raise VerifyError(f"could not stage a copy of the project: {exc}") from exc
         # Emptied rather than left in place, so a script that fails to write is not silently
@@ -543,7 +600,7 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                error=say("{script} does not exist", script=named))  # fmt: skip
                 )
                 continue
-            runner = runner_for(script, rscript)
+            runner = runner_for(script, rscript, python=python, root=root if own else None)
             if runner is None:
                 report.skipped.append(
                     (fragment.name, f"no runner for {script.suffix} on this machine")
@@ -716,8 +773,7 @@ def to_report(result: VerifyReport) -> Report:
                     code="rerun-failed",
                     message=say("{fragment}: {error}", fragment=comparison.fragment,
                                 error=comparison.error),
-                    hint="an analysis that cannot be re-run cannot be verified; that is "
-                    "worth knowing regardless of whether anything was tampered with",
+                    hint=_failed_hint(comparison),
                 )
             )
             continue
@@ -808,12 +864,29 @@ def _unseeded(seeds: tuple[str, ...]) -> str:
     )
 
 
+def _failed_hint(comparison: Comparison) -> str:
+    """What to do about a script that did not run to its end. Where a package it imports is
+    missing, that is most often a Python other than the analysis's."""
+    if (comparison.interpreter is not None and comparison.interpreter[0] == "Python"
+            and "ModuleNotFoundError" in comparison.error):  # fmt: skip
+        return say(
+            "it ran with {program}, which has no such package: install it there, or name the "
+            "Python this analysis uses by --python PATH or {variable}",
+            program=comparison.interpreter[2], variable=PYTHON_VARIABLE)  # fmt: skip
+    return ("an analysis that cannot be re-run cannot be verified; that is "
+            "worth knowing regardless of whether anything was tampered with")
+
+
 def _other_interpreter_hint(language: str) -> str:
     """How to re-run with the interpreter the results were written with."""
     if language == "R":
         return say("the values agree or are reported above; name the R the results were written "
                    "with by --rscript PATH or {variable}, and run verify again",
                    variable=RSCRIPT_VARIABLE)  # fmt: skip
+    if language == "Python":
+        return say("the values agree or are reported above; name the Python the results were "
+                   "written with by --python PATH or {variable}, and run verify again",
+                   variable=PYTHON_VARIABLE)  # fmt: skip
     return ("the values agree or are reported above; run verify with the interpreter the "
             "results were written with")
 

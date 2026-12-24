@@ -152,6 +152,9 @@ agent. It does this, in order:
    any value of the data. On a no, or a Ctrl-C, the copy is removed.
 3. It runs the scripts there in order, with `MANUSCRIPT_GUARD_VAULT` set and Python told
    to write no compiled file, and stops at the first that fails.
+   A Python script runs with the Python `MANUSCRIPT_GUARD_PYTHON` names, else with
+   manuscript-guard's own, and never with a `.venv` of the project, as `verify` would: the list
+   above shows nothing of a hidden folder.
 4. What they print goes to your terminal as it comes, and into `<vault>/.runs/<run>/log.txt`.
 5. Where every script finished, it moves everything they wrote into `<vault>/outbox/<run>/`:
    results files, harvested outputs, figures, anything else. A link or a junction a

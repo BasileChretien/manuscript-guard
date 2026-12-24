@@ -219,9 +219,9 @@ environment, which every job and every program a job starts can read:
  "keys": [{"variable": "MISTRAL_API_KEY", "address": "https://api.mistral.ai/v1", "key": "..."}]}
 ```
 
-- `variable` is the name the key is read from at a terminal, which `review --providers` lists, and
-  `address` the one place it may be sent: the provider's `base_url`, letter for letter but for a
-  slash at its end. The job uses it for a provider that has both, before a key of the same name in
+- `variable` is the name the key is read from at a terminal, and `address` the one place it may be
+  sent: the provider's `base_url`, letter for letter but for a slash at its end. `review --providers
+  --json` gives both. The job uses it for a provider that has both, before a key of the same name in
   the environment, and sends it nowhere else. Moonshot's two services share a variable: give one
   key for each.
 - They are taken only for a run one of whose effects says `keys`: `review --run`, without

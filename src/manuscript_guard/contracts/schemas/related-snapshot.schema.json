@@ -17,11 +17,11 @@
     "commit": {
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$",
-      "description": "The commit that revision named when it was copied, or the project's HEAD where none was named; null outside git."
+      "description": "The commit that revision named when it was copied, or the project's HEAD where none was named; null outside git, or where git did not answer."
     },
     "uncommitted": {
       "type": "boolean",
-      "description": "Copied as the files stood, and some of them differed from HEAD."
+      "description": "Copied as the files stood, and whether any of them differed from HEAD. Left out where a revision was named, where there is no commit, and where git did not say; a copy taken before 2026-12-24 left it out also where none differed."
     },
     "taken_on": { "type": "string", "format": "date" },
     "files": {

@@ -1225,6 +1225,29 @@ def test_a_revision_is_copied_as_it_was_committed(project: Path, earlier: Path) 
     assert _found(_check(project)) == [("related-number-differs", WARN)]
 
 
+def test_a_copy_says_whether_its_files_were_committed_only_where_git_said(
+    project: Path, earlier: Path
+) -> None:
+    """A `git status` that failed was read as one that listed no file, and the copy's record
+    said nothing in either case. It now says that the files were those of the commit, and
+    says nothing only where git did not answer."""
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    head = subprocess.run(["git", "-C", str(earlier), "rev-parse", "HEAD"],
+                          capture_output=True, text=True, check=True).stdout.strip()  # fmt: skip
+    _declare(project, _entry(project="../earlier"))
+    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
+    assert manifest["commit"] == head and manifest["uncommitted"] is False
+    assert _found(_check(project)) == []
+
+    _set(earlier, "cohort.n_reports", 4100, "4100")
+    (earlier / ".git" / "index").write_bytes(b"no index")
+    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
+    assert manifest["commit"] == head and "uncommitted" not in manifest
+    assert _found(_check(project)) == [("related-number-differs", WARN)]
+
+
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(
     project: Path, earlier: Path
 ) -> None:

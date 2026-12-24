@@ -357,7 +357,7 @@ def _write(
     project: Project,
     output: Output,
     copied: dict[str, bytes],
-    stamp: tuple[str | None, bool],
+    stamp: tuple[str | None, bool | None],
     today: date,
 ) -> Path:
     """Write the copy, replacing only what an earlier copy of this one wrote."""
@@ -393,8 +393,8 @@ def _write(
         "revision": output.revision,
         "commit": commit,
     }
-    if output.revision is None and uncommitted:
-        manifest["uncommitted"] = True
+    if uncommitted is not None:
+        manifest["uncommitted"] = uncommitted
     manifest["taken_on"] = today.isoformat()
     manifest["files"] = {name: input_digest(folder / name) for name in sorted(copied)}
     text = yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True, width=100)
@@ -420,12 +420,13 @@ class _Reader:
             head = _git(source, "rev-parse", "--verify", "--quiet", "HEAD")
             self.commit = head.decode("ascii").strip() if head else None
 
-    def uncommitted(self, *folders: str) -> bool:
-        """Whether the files copied as they stand differ from the commit recorded."""
+    def uncommitted(self, *folders: str) -> bool | None:
+        """Whether the files copied as they stand differ from the commit recorded; None where
+        there is nothing to ask, a revision named or no commit, or git did not say."""
         if self.revision is not None or self.commit is None:
-            return False
+            return None
         changed = _git(self.source, "status", "--porcelain", "--", *folders)
-        return bool(changed and changed.strip())
+        return None if changed is None else bool(changed.strip())
 
     def __call__(self, name: str) -> bytes | None:
         if self.revision is None:
@@ -448,10 +449,11 @@ class _Reader:
 
 
 def _git(source: Path, *args: str) -> bytes | None:
-    """What git prints, or None where it fails or is not there."""
+    """What git prints, or None where it fails, is not there or does not answer in time. The
+    file system monitor is turned off for the call: git waits for the one it starts."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(source), *args],
+            ["git", "-c", "core.fsmonitor=false", "-C", str(source), *args],
             capture_output=True,
             timeout=GIT_SECONDS,
             check=False,

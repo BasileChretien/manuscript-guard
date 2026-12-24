@@ -5636,6 +5636,15 @@ Open, recorded as each change landed:
   and counts its custodian may forbid outside the team, are committed with this paper. The
   review panel's route B sends nothing under `literature/`; a public repository publishes
   the copy. Which values a project may copy is not yet decided here. Accepted.
+- **A copy's record does not say that its files are the commit's.** `related --take`, with no
+  revision named, writes the project's HEAD and `uncommitted: true` where git lists a
+  difference in the two folders it copies from. Where git lists none the record says nothing,
+  whether the files are the commit's, git ignores them, or git failed or ran past its limit.
+  Saying that they are the commit's was tried in #1256 and was wrong twice: git lists no file
+  it ignores, and, asked about each file by its path, nothing for one committed under another
+  case of its name on Windows, or inside an embedded repository. A revision named in
+  `related.yaml` copies the files from that commit. Pinned by
+  `tests/test_related.py::test_a_copy_says_its_files_were_uncommitted_only_where_git_lists_one`.
 - **A sentence that explains or discloses is looked for as text, not as a sentence.**
   `manuscript_says` and `disclosed_by` are found where their words stand together anywhere
   in the manuscript, as G13 finds a quoted change, so `manuscript_says: "2026"` or
@@ -16277,6 +16286,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
     its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
     cut at each line opening on `|`. Accepted.
+- **A live build asks for a picture at an `http://` address without the proxy.** Pandoc sends
+  every request to the proxy `http_proxy` names, whatever `no_proxy` says, and Better BibTeX's
+  filter asks Zotero, on this computer, through pandoc: so pandoc runs without `http_proxy`
+  there. Where the proxy is the only way out, such a picture is not fetched, pandoc's warning is
+  in the report (`pandoc-warning`), and the picture is not in the document. One at an `https://`
+  address, or kept in the project, is not concerned. Pinned by
+  `tests/test_build.py::test_the_live_build_s_filter_asks_zotero_and_no_proxy`.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the

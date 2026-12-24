@@ -384,6 +384,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An earlier output's data dictionary is compared by variable name, and by what defines and codes a variable.
 - What a comparison read from a PDF cannot see.
 - The copy holds the earlier project's results as they were, unprinted ones included.
+- A copy's record does not say that its files are the commit's.
 - A sentence that explains or discloses is looked for as text, not as a sentence.
 - A disclosure is a citation or a sentence, and the covering letter is not read.
 - A table, a caption or a heading-styled cell ends a reference list.
@@ -887,6 +888,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A finding's key is as stable as its subject and its sentence, and some codes name no subject yet.
 - A re-wrap that begins a line with what opens a block cuts the sentence there.
 - A sentence is cut at a line opening on a block's mark only where the walk sees a block open.
+- A live build asks for a picture at an `http://` address without the proxy.
 - What says a citation is not a Zotero field reads the source and the document.
 - The editor's report parts each finding by its code.
 - The letter asks what the editor's report parts, and in English.

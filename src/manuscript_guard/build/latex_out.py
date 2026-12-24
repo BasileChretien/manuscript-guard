@@ -326,7 +326,7 @@ def _citing(project, cited: Citations) -> list[str]:
     if cited.kind == "biblatex":
         options = [f"--variable=biblatexoptions:style={cited.style}"] if cited.style else []
         return ["--biblatex", "--metadata=bibliography:references.bib", *options]
-    from manuscript_guard.build.document import relative_to_root
+    from manuscript_guard.build.document import beside_the_style, relative_to_root
 
     bib = project.path("literature") / "references.bib"
     arguments = ["--citeproc", "--metadata=link-citations:true"]
@@ -338,7 +338,8 @@ def _citing(project, cited: Citations) -> list[str]:
     if added is not None:
         arguments.append(f"--bibliography={relative_to_root(project, added)}")
     if cited.csl is not None:
-        arguments.append(f"--csl={relative_to_root(project, cited.csl.resolve())}")
+        arguments += [f"--csl={relative_to_root(project, cited.csl.resolve())}",
+                      beside_the_style(project, cited.csl)]  # fmt: skip
     return arguments
 
 

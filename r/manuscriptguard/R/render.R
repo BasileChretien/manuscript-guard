@@ -114,8 +114,7 @@ mg_git_holds <- function(root, sha, script) {
 #' @noRd
 mg_git_ok <- function(root, args) {
   status <- tryCatch(
-    suppressWarnings(system2("git", c("-C", shQuote(root), args), stdout = FALSE,
-                             stderr = FALSE)),
+    suppressWarnings(system2("git", mg_git_args(root, args), stdout = FALSE, stderr = FALSE)),
     error = function(e) 127L
   )
   identical(as.integer(status), 0L)
@@ -125,9 +124,9 @@ mg_git_ok <- function(root, args) {
 #' root, and the commit checked out there, as Python's `render.record` writes them
 #'
 #' Each is "" where it has nothing to say: a script in no project, or a project in no
-#' repository. The commit, whether the tree differs from it and the branch are read as the
-#' emitter reads them for a results fragment. `root` and `script`, the project's root and the
-#' script's path from it, are what `mg_drawn_as_recorded` asks git about.
+#' repository. The commit, whether the tree differs from it and the branch are what the
+#' emitter writes in a results fragment (`mg_vcs`). `root` and `script`, the project's root and
+#' the script's path from it, are what `mg_drawn_as_recorded` asks git about.
 #' @noRd
 mg_render_where <- function(script_path) {
   root <- tryCatch(mg_find_root(dirname(script_path)), error = function(e) NULL)
@@ -136,13 +135,13 @@ mg_render_where <- function(script_path) {
   if (!startsWith(script_path, prefix)) return(list(path = "", vcs = ""))
   script <- enc2utf8(substring(script_path, nchar(prefix) + 1L))
   path <- paste0('  "rendered_by_path": ', mg_json_text(script), ",\n")
-  sha <- mg_git(root, c("rev-parse", "HEAD"))
-  if (is.null(sha)) return(list(path = path, vcs = "", root = root, script = script))
-  dirty <- !is.null(mg_git(root, c("status", "--porcelain")))
-  branch <- mg_git(root, c("rev-parse", "--abbrev-ref", "HEAD"))
-  fields <- c(paste0('    "sha": ', mg_json_text(sha)),
-              paste0('    "dirty": ', if (dirty) "true" else "false"))
-  if (!is.null(branch)) fields <- c(fields, paste0('    "branch": ', mg_json_text(branch)))
+  found <- mg_vcs(root)
+  if (length(found) == 0) return(list(path = path, vcs = "", root = root, script = script))
+  fields <- vapply(names(found), function(name) {
+    said <- found[[name]]
+    paste0('    "', name, '": ',
+           if (is.logical(said)) (if (said) "true" else "false") else mg_json_text(said))
+  }, character(1))
   vcs <- paste0('  "vcs": {\n', paste(fields, collapse = ",\n"), "\n  },\n")
   list(path = path, vcs = vcs, root = root, script = script)
 }

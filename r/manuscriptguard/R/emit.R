@@ -650,16 +650,37 @@ mg_cell <- function(template, ...) {
 #' @noRd
 mg_verbatim <- function(text) structure(list(text = text), class = "mg_verbatim")
 
+# What git, run at `root`, is given before a command of ours. The file system monitor is
+# turned off for the call, as in Python: git waits for the one it starts.
+mg_git_args <- function(root, args) c("-c", "core.fsmonitor=false", "-C", shQuote(root), args)
+
+# What git prints, "" where it prints nothing, or NULL where it failed or could not be run:
+# NULL is never to be read as an empty answer.
 mg_git <- function(root, args) {
   out <- tryCatch(
-    suppressWarnings(system2("git", c("-C", shQuote(root), args), stdout = TRUE, stderr = FALSE)),
+    suppressWarnings(system2("git", mg_git_args(root, args), stdout = TRUE, stderr = FALSE)),
     error = function(e) NULL
   )
   # What a failing git printed is no answer, as Python's `_git` reads it: in a repository
   # with no commit yet, `rev-parse HEAD` prints `HEAD` and fails.
   status <- attr(out, "status")
-  if (!is.null(status) && status != 0) return(NULL)
-  if (is.null(out) || length(out) == 0) NULL else trimws(paste(out, collapse = "\n"))
+  if (is.null(out) || (!is.null(status) && status != 0)) return(NULL)
+  trimws(paste(out, collapse = "\n"))
+}
+
+# The commit checked out at `root`, whether anything in the tree differs from it, and the
+# branch, as Python's `vcs_of` gives them: an empty list where `root` is in no repository or
+# git cannot be run, and no `dirty` where git did not say what differs.
+mg_vcs <- function(root) {
+  vcs <- list()
+  sha <- mg_git(root, c("rev-parse", "HEAD"))
+  if (is.null(sha) || !nzchar(sha)) return(vcs)
+  vcs$sha <- sha
+  changed <- mg_git(root, c("status", "--porcelain"))
+  if (!is.null(changed)) vcs$dirty <- nzchar(changed)
+  branch <- mg_git(root, c("rev-parse", "--abbrev-ref", "HEAD"))
+  if (!is.null(branch) && nzchar(branch)) vcs$branch <- branch
+  vcs
 }
 
 # Whether the value `parameter(key, ...)` hands back is read again by the script, after
@@ -2630,14 +2651,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     })
     input_records <- c(input_records, vault_records)
 
-    sha <- mg_git(project_root, c("rev-parse", "HEAD"))
-    vcs <- list()
-    if (!is.null(sha)) {
-      vcs$sha <- sha
-      vcs$dirty <- !is.null(mg_git(project_root, c("status", "--porcelain")))
-      branch <- mg_git(project_root, c("rev-parse", "--abbrev-ref", "HEAD"))
-      if (!is.null(branch)) vcs$branch <- branch
-    }
+    vcs <- mg_vcs(project_root)
 
     packages <- vapply(
       sessionInfo()$otherPkgs,

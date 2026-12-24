@@ -346,6 +346,82 @@ def _git(root: Path, *arguments: str) -> str:
     ).stdout.strip()  # fmt: skip
 
 
+@pytest.mark.parametrize("failure", ["out of time", "an index git cannot read"])
+def test_a_tree_git_did_not_answer_for_is_not_recorded_as_clean(
+    tmp_path: Path, monkeypatch, failure: str
+) -> None:
+    """`git status` past its time limit, or failing, was read as one that listed no file, so a
+    figure's record and a results fragment said a changed tree was clean. Neither now says
+    whether it was, and both still name the commit; the fragment reads as before."""
+    import json
+    import subprocess
+
+    from manuscript_guard import emit
+    from manuscript_guard.contracts import validate
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    head = _committed(root)
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    script.write_text("print(2)\n", encoding="utf-8")
+    assert emit.vcs_of(root) == {"sha": head, "dirty": True, "branch": branch}
+
+    if failure == "out of time":
+        run = subprocess.run
+
+        def late(command, **options):
+            if "status" in command:
+                raise subprocess.TimeoutExpired(command, options["timeout"])
+            return run(command, **options)
+
+        monkeypatch.setattr(emit.subprocess, "run", late)
+    else:
+        (root / ".git" / "index").write_bytes(b"no index")
+
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"] == {"sha": head, "branch": branch}
+    em = emit.Emitter(script, root=root)
+    em.value("n", 1)
+    path = em.write()
+    fragment = json.loads(path.read_text(encoding="utf-8"))
+    assert fragment["provenance"]["vcs"] == {"sha": head, "branch": branch}
+    assert validate(fragment, "results", path).ok
+
+
+def _monitored(root: Path) -> Path:
+    """The repository at `root` given a file system monitor of its own, a program git runs
+    when it asks what changed; the file that program leaves behind it."""
+    monitor = root / ".git" / "monitor"
+    monitor.write_text("#!/bin/sh\necho ran >> .git/monitor-ran\nexit 1\n", encoding="utf-8",
+                       newline="\n")  # fmt: skip
+    monitor.chmod(0o755)
+    _git(root, "config", "core.fsmonitor", ".git/monitor")
+    return root / ".git" / "monitor-ran"
+
+
+def test_a_record_asks_git_without_its_file_system_monitor(tmp_path: Path) -> None:
+    """With `core.fsmonitor` on for every repository, as Git for Windows' installer offers,
+    the first `git status` in one starts a monitor and waits for it: on a busy machine, past
+    the time limit in 15 of 40 repositories, each recorded as clean with a file changed
+    (2026-12-24). It is turned off for the call, as in most of the package's."""
+    import subprocess
+
+    from manuscript_guard.render import record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    _committed(root)
+    ran = _monitored(root)
+    record(script, svg)
+    record(script, svg)
+    assert not ran.exists()
+    subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, timeout=60,
+                   check=True)  # fmt: skip
+    assert ran.exists(), "git runs this monitor where it is not turned off"
+
+
 def test_a_figure_drawn_again_unchanged_keeps_its_record(tmp_path: Path) -> None:
     """Round 1 of #1103: the record named the commit checked out, so drawing the same figure
     again after any other commit rewrote it, and committing it moved HEAD again. Where the

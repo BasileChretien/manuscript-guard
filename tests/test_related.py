@@ -1225,6 +1225,42 @@ def test_a_revision_is_copied_as_it_was_committed(project: Path, earlier: Path) 
     assert _found(_check(project)) == [("related-number-differs", WARN)]
 
 
+@pytest.mark.parametrize("why", ["they are the commit's", "git ignores them", "git fails"])
+def test_a_copy_says_its_files_were_uncommitted_only_where_git_lists_one(
+    project: Path, earlier: Path, why: str
+) -> None:
+    """Rounds 1 and 2 of #1256: the record says `uncommitted: true` or nothing. Nothing is no
+    statement that the files are the commit's, which `git status` cannot support: it lists no
+    file git ignores, and may fail."""
+    if why == "git ignores them":
+        (earlier / ".gitignore").write_text("results/\n", encoding="utf-8")
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    if why == "git fails":
+        _set(earlier, "cohort.n_reports", 4100, "4100")
+        (earlier / ".git" / "index").write_bytes(b"no index")
+    _declare(project, _entry(project="../earlier"))
+    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
+    assert manifest["commit"] and "uncommitted" not in manifest
+
+
+def test_a_copy_asks_git_without_the_file_system_monitor(project: Path, earlier: Path) -> None:
+    """As the emitters do (tests/test_figures.py): git waits for the monitor it starts."""
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    monitor = earlier / ".git" / "monitor"
+    monitor.write_bytes(b"#!/bin/sh\necho ran >> .git/monitor-ran\nexit 1\n")
+    monitor.chmod(0o755)
+    _git(earlier, "config", "core.fsmonitor", ".git/monitor")
+    _set(earlier, "cohort.n_reports", 4100, "4100")
+    _declare(project, _entry(project="../earlier"))
+    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
+    assert manifest["uncommitted"] is True
+    assert not (earlier / ".git" / "monitor-ran").exists()
+
+
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(
     project: Path, earlier: Path
 ) -> None:

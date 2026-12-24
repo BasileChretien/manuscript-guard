@@ -135,6 +135,13 @@ def _rules() -> tuple[tuple[_Rule, ...], tuple[re.Pattern, ...], tuple[str, ...]
     return rules, _compiled(placeholders.get("not")), tuple(placeholders.get("lacks") or ())
 
 
+@lru_cache(maxsize=256)
+def _tried(present: frozenset[str]) -> tuple[_Rule, ...]:
+    """The rules of the words in `present`, in their order. Most texts a finding holds have the
+    same few, and choosing among all the rules was near half of the reading of one."""
+    return tuple(rule for rule in _rules()[0] if present.intersection(rule.keywords))
+
+
 @cache
 def _keywords() -> frozenset[str]:
     """Every rule's words, each looked for once in a file however many rules have it: read
@@ -365,12 +372,10 @@ def _scan(text: str, present: set[str] | frozenset[str], start_line: int = 1, *,
     """Each key in `text`, by the rules of the words in `present`, those `text` holds
     (`_present`): the offset its finding names with its kind, and where the key itself
     stands. `start_line` and `code` as `keys_in_text` takes them, `data_line` as `_lines`."""
-    rules, placeholders, lacks = _rules()
+    _all, placeholders, lacks = _rules()
     at: dict[int, str] = {}
     spans: list[tuple[int, int]] = []
-    for rule in rules:
-        if not present.intersection(rule.keywords):
-            continue
+    for rule in _tried(frozenset(present)):
         for found in rule.pattern.finditer(text):
             if _is_key(rule, _secret(rule, found), placeholders, lacks):
                 at.setdefault(found.start(), rule.name)
@@ -404,7 +409,8 @@ REMEMBERED = 2000
 BESIDE = 4000
 
 
-@lru_cache(maxsize=4096)
+# Room for some 4,000 findings: each value of a sentence is read by itself, and then the whole.
+@lru_cache(maxsize=16384)
 def _remembered(text: str) -> tuple[tuple[int, int], ...]:
     return _merged(text)
 

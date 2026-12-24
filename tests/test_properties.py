@@ -38451,6 +38451,7 @@ def _unremembered(patch: pytest.MonkeyPatch) -> None:
     the unbroken one remembered of the same text."""
     patch.setattr(sent_keys, "_remembered", sent_keys._merged)
     patch.setattr(sent_keys, "_around", sent_keys._merged)
+    patch.setattr(sent_keys, "_tried", sent_keys._tried.__wrapped__)
 
 
 def _a_password_is_no_key(patch: pytest.MonkeyPatch) -> None:

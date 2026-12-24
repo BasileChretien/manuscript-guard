@@ -92,6 +92,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import pdf_program
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 from manuscript_guard.text.section_names import (
     ABSTRACT_PARTS,
@@ -731,8 +732,9 @@ def _pdftotext(path: Path, extra: list[str]) -> tuple[str | None, str]:
     except (OSError, subprocess.SubprocessError) as exc:
         return None, f"pdftotext could not be run ({exc})"
     if done.returncode != 0:
-        said = " ".join((done.stderr or "").split())[:200]
-        return None, f"pdftotext failed on it (exit {done.returncode}{': ' + said if said else ''})"
+        said = cut(" ".join((done.stderr or "").split()), 200)
+        more = ": " + said if said else ""
+        return None, f"pdftotext failed on it (exit {done.returncode}" + more + ")"
     return done.stdout or "", ""
 
 

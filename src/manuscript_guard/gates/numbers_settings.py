@@ -12,7 +12,7 @@ from __future__ import annotations
 from manuscript_guard import statement
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.gates.numbers_said import GATE, _nearest_hint, _statement_hint
 from manuscript_guard.keys import MAIN, digest
 from manuscript_guard.roundtrip import splits_a_paragraph
@@ -53,7 +53,7 @@ def _judged(
     refs: set[str] = set()
 
     def finding(code: str, message: str, hint: str, subject: str, at: int) -> Finding:
-        return Finding(gate=GATE, code=code, message=message, path=path, context=text[:160],
+        return Finding(gate=GATE, code=code, message=message, path=path, context=cut(text, 160),
                        hint=hint, subject=subject, at=at, sentence=sentence)  # fmt: skip
 
     for raw, offset, _line in malformed:
@@ -97,7 +97,7 @@ def _judged(
                     "{raw} in paper.yaml `{key}` prints what cannot stand in a title, {display}",
                     raw=one.raw,
                     key=key,
-                    display=repr(value.display[:60]),
+                    display=repr(cut(value.display, 60)),
                 ),
                 "a title is one line of text; bind only a number or a short label in it",
                 one.ref, one.start,

@@ -355,8 +355,8 @@ def commit_of(root: Path) -> str | None:
     """The project's git commit, or None where git cannot say."""
     try:
         said = subprocess.run(["git", "-c", "core.fsmonitor=false", "rev-parse", "HEAD"],
-                              cwd=root, capture_output=True, text=True, check=False,
-                              timeout=GIT_SECONDS)  # fmt: skip
+                              cwd=root, capture_output=True, encoding="utf-8",
+                              errors="replace", check=False, timeout=GIT_SECONDS)  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return None
     sha = said.stdout.strip()

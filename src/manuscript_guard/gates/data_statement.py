@@ -25,7 +25,7 @@ import re
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.said import anded, in_turn, ored, say
 from manuscript_guard.text.sections import scannable, split_sections
 
@@ -116,7 +116,7 @@ def judge_statement(statement: str, policy: dict, cited: set[str] | None,
                     found=repr(found.group(0)),
                 ),
                 path=path,
-                context=" ".join(statement.split())[:160],
+                context=cut(" ".join(statement.split()), 160),
                 hint=rule.get("why") or say(
                     "the profile forbids {pattern}", pattern=repr(rule["pattern"])
                 ),
@@ -130,7 +130,7 @@ def judge_statement(statement: str, policy: dict, cited: set[str] | None,
                 message="the data availability statement names no persistent identifier, "
                 "and the journal requires one",
                 path=path,
-                context=" ".join(statement.split())[:160],
+                context=cut(" ".join(statement.split()), 160),
                 hint="name the repository and the dataset's DOI or accession number, or use "
                 "one of the journal's own forms for an article with no data",
             )
@@ -344,7 +344,7 @@ def check_package_doi(project: Project, *, submission: bool = False) -> Report:
                 "DOI paper.yaml gives the deposited package",
                 doi=doi,
             ),
-            context=" ".join(statement.split())[:160],
+            context=cut(" ".join(statement.split()), 160),
             hint="name the deposit and its DOI in the statement, and cite it in the reference "
             "list; or put package.doi right if the deposit has another",
         ))  # fmt: skip

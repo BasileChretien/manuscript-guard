@@ -53,7 +53,9 @@ from manuscript_guard.said import Said
 #: Still 4 since 2026-12-24 (Basile), when an audit's and a comparison's items came to withhold
 #: as 4 says, and `statistic` to leave a subject that holds a key as typed: it was folded
 #: before it was looked at, and not known for a key. No key of the 14,319 findings of the
-#: corpus's recorded run moves.
+#: corpus's recorded run moves. And still 4, by the same decision, when a key came to be known
+#: before a full stop and where a quote is cut, and an audit's item with no subject to be keyed
+#: by the line as its gate quoted it: only findings on a line with a key in it move.
 SCHEME = 4
 
 #: The parts of a paper a digest is taken in.

@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, Finding
+from manuscript_guard.findings import INFO, Finding, cut
 from manuscript_guard.gates.identifier_keys import _NAMES, looked_up
 from manuscript_guard.said import say
 from manuscript_guard.sign_offs import ANY_AUTHOR, Signable, digest_of, settle
@@ -58,7 +58,7 @@ class Work:
 
     @property
     def said(self) -> str:
-        title = self.title if len(self.title) <= _TITLE else self.title[: _TITLE - 3] + "..."
+        title = self.title if len(self.title) <= _TITLE else cut(self.title, _TITLE - 3) + "..."
         who = ", ".join(part for part in (self.author, self.year) if part)
         return say('"{title}" ({who})' if who else '"{title}"',
                    title=title or say("a work with no title"), who=who)  # fmt: skip

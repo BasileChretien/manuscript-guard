@@ -861,7 +861,10 @@
           "properties": {
             "sha": { "type": "string" },
             "branch": { "type": "string" },
-            "dirty": { "type": "boolean" }
+            "dirty": {
+              "type": "boolean",
+              "description": "Whether anything in the tree differed from that commit. Left out where git did not say, failing or past its time limit: absent, it says nothing of the tree."
+            }
           }
         },
         "inputs": {

@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.literature.jats import is_jats
 from manuscript_guard.literature.sources import (
     _EQUIVALENT,
@@ -245,7 +246,7 @@ def _line(source: str, at: int) -> int:
 
 def _shown(text: str) -> str:
     text = _SPACE.sub(" ", text).strip()
-    return text if len(text) <= SHOWN else text[: SHOWN - 3].rstrip() + "..."
+    return text if len(text) <= SHOWN else cut(text, SHOWN - 3).rstrip() + "..."
 
 
 def _placement(

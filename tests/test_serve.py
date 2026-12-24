@@ -270,7 +270,8 @@ def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) 
              and not prop["x-argv"].get("each")]  # fmt: skip
     assert ("audit", "against") in {(name, dest) for name, _, dest in lists}
     for name, schema, dest in lists:
-        needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else "a"
+        taken = {one: prop.get("enum", ["a"])[0] for one, prop in schema["properties"].items()}
+        needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else taken[one]
                   for one in schema.get("required", ()) if one != dest}  # fmt: skip
         exactly = schema["properties"][dest].get("maxItems")
         for option in ("--help", "-h", "--json", "-12%"):

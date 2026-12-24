@@ -119,7 +119,8 @@ environment, and revoke it with its provider, since a key in a pushed commit is 
 already. No key is ever sent to be tried, and nothing here opens a connection. `check` reads
 the scripts git tracks for the same (G1, `key-in-script`), at every stage. Any other finding
 that would quote a key, such as G3's quoting of a figure script's line, says
-`[key withheld]` in its place, in the text, in `--json` and in a CI job's report, and so do
+`[key withheld]` in its place, in the text, in `--json` and in a CI job's report, the part of a
+key where the quote is cut included, and so do
 [`audit` and `compare`](audit.md#the-key-of-each-finding).
 
 **Direct identifiers.** Each column of a shared data file is read for its name and its

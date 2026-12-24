@@ -3184,6 +3184,7 @@
 "{file} was signed by {signer}, and authors.yaml lists no one author of that name and ORCID iD; an author signs it off with {command}",
 "{file} was signed by {signer}, and authors.yaml lists no one author of that name; an author signs it off with {command}",
 "{file} was signed by {signer}, who is not {role}; {person} signs it off with {command}",
+"{file} {column}",
 "{file}, line {line}: {kind}, which would be published with it",
 "{file}, line {line}: {why}; the rest of the file was read",
 "{file}, line {line}: {why}; the rest of the file was read to line {end}, past which it was not",

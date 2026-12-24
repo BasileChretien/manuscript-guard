@@ -25,6 +25,7 @@ from pathlib import Path
 
 from manuscript_guard.annotate import TIERS, Mark
 from manuscript_guard.checking.bundle import IMAGE_TYPES, MAX_IMAGE_BYTES
+from manuscript_guard.findings import cut
 
 #: How long pandoc may take over one document, reading or writing it.
 PANDOC_SECONDS = 120
@@ -422,7 +423,7 @@ def _pandoc(exe: str, project, arguments: list[str], given: str, said: list[str]
                               timeout=PANDOC_SECONDS, check=False)  # fmt: skip
     if finished.returncode != 0:
         raise BuildError(f"pandoc could not put the paper in the pages: "
-                         f"{finished.stderr.strip()[:400]}")  # fmt: skip
+                         f"{cut(finished.stderr.strip(), 400)}")  # fmt: skip
     said += [f"Pandoc, putting the paper in the pages, says: {line.strip()}"
              for line in finished.stderr.splitlines() if line.strip()][:5]
     return finished.stdout

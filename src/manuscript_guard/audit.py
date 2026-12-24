@@ -36,6 +36,7 @@ from pathlib import Path
 
 from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
+from manuscript_guard.findings import cut, on_one_line
 from manuscript_guard.keys import MAIN, Notice, digest, in_table, placed
 from manuscript_guard.safexml import COMPOUND_FILE, compound_file_said, is_compound_file
 from manuscript_guard.said import say
@@ -335,6 +336,9 @@ class AuditReport:
 
 #: How many characters of its line a number's quote holds on each side of it, at most.
 AROUND = 60
+#: The word a quote opens with, and the one it ends with, where another stands beside it.
+_FIRST_WORD = re.compile(r"\s*\S+\s+(?=\S)")
+_LAST_WORD = re.compile(r"\S(\s+\S+\s*)\Z")
 
 
 def around(atom: Atom, width: int = AROUND) -> str:
@@ -344,12 +348,13 @@ def around(atom: Atom, width: int = AROUND) -> str:
     author's audit, 2026-11-10: the Abstract, a paragraph to a line in a .docx)."""
     line = atom.line_text
     start, end = atom.start - atom.line_start, atom.end - atom.line_start
-    left, right = line[max(0, start - width) : start], line[end : end + width]
-    if start > width:
-        left = "..." + (left.split(None, 1)[1] if len(left.split(None, 1)) > 1 else left)
-    if end + width < len(line):
-        right = (right.rsplit(None, 1)[0] if len(right.rsplit(None, 1)) > 1 else right) + "..."
-    return " ".join(f"{left}{line[start:end]}{right}".split())
+    first, last = max(0, start - width), min(len(line), end + width)
+    if first and (word := _FIRST_WORD.match(line, first, start)):
+        first = word.end()
+    if last < len(line) and (word := _LAST_WORD.search(line, end, last)):
+        last = word.start(1)
+    return on_one_line(("..." if start > width else "") + cut(line, last, first)
+                       + ("..." if end + width < len(line) else ""))  # fmt: skip
 
 
 def normalise_number(text: str) -> str:

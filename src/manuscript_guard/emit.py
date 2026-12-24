@@ -527,10 +527,16 @@ def _first_reads_shaped(record: object) -> bool:
 
 
 def _git(root: Path, *args: str) -> str | None:
+    """What git prints, or None where it failed, could not be run or did not answer in time:
+    never to be read as an empty answer. The file system monitor is turned off for the call:
+    git waits for the one it starts, past the limit on a busy machine. git writes names in
+    UTF-8 whatever the system's encoding is, and a byte that is no UTF-8 is replaced."""
     try:
         out = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, timeout=10, check=False
-        )
+            ["git", "-c", "core.fsmonitor=false", *args],
+            cwd=root, capture_output=True, encoding="utf-8", errors="replace", timeout=10,
+            check=False,
+        )  # fmt: skip
         return out.stdout.strip() if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
@@ -539,11 +545,15 @@ def _git(root: Path, *args: str) -> str | None:
 def vcs_of(root: Path) -> dict:
     """The commit checked out at `root`, whether anything in the tree differs from it, and
     the branch: what a results fragment and a figure's record of drawing write as `vcs`.
-    Empty where `root` is in no repository, or git cannot be run."""
+    Empty where `root` is in no repository, or git cannot be run. `dirty` is left out where
+    git did not say what differs: no answer is not a clean tree. R's `mg_vcs` is the same."""
     sha = _git(root, "rev-parse", "HEAD")
     if not sha:
         return {}
-    vcs: dict = {"sha": sha, "dirty": bool(_git(root, "status", "--porcelain"))}
+    vcs: dict = {"sha": sha}
+    changed = _git(root, "status", "--porcelain")
+    if changed is not None:
+        vcs["dirty"] = bool(changed)
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
     if branch:
         vcs["branch"] = branch

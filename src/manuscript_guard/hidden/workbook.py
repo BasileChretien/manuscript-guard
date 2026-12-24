@@ -49,6 +49,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.colour import RGB, contrast, hex_of
+from manuscript_guard.findings import cut
 from manuscript_guard.hidden.package import canonical, held_parts, relationships
 from manuscript_guard.hidden.styles import WHITE, Theme, hex_colour
 from manuscript_guard.hidden.word import (
@@ -659,7 +660,7 @@ def _unprinted(text: str, where: str, how: str, part: str) -> list[Hidden]:
     if not text.strip():
         return []
     if len(text) > PARAGRAPH_AT_MOST:
-        return [Hidden(HIDDEN, where, quoted(text[:QUOTED]), how, part)]
+        return [Hidden(HIDDEN, where, quoted(cut(text, QUOTED)), how, part)]
     model = next((spot.rule for spot in to_a_model_in(text)), "")
     return [Hidden(HIDDEN, where, quoted(text), how, part, model=model),
             *_zero_widths(text, where, part)]  # fmt: skip

@@ -807,6 +807,11 @@ def test_the_references_of_each_author_and_of_the_journal_are_counted(
                                   str(profile(tmp_path)), "--authors", str(authors(tmp_path)),
                                   "--lookup")  # fmt: skip
     said = [(f["code"], f["message"]) for f in section(report, "Self-citation")]
+    # The editor's report has them on its summary line, a part of its own (its schema too).
+    _code, for_editor, _err = audited(capsys, str(paper_md(tmp_path)), "--journal",
+                                      str(profile(tmp_path)), "--authors", str(authors(tmp_path)),
+                                      "--lookup", "--editor")  # fmt: skip
+    assert "summary" in {f["part"] for f in section(for_editor, "Self-citation")}
     assert said == [
         ("self-citation-read", "2 entries looked up, 0 of them with no author list from a "
          "registry and 0 with no journal; 0 not looked up, having no DOI or PMID, and not "

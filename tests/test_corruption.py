@@ -11901,6 +11901,24 @@ def test_a_key_on_a_line_another_gate_quotes_is_never_printed(project: Path, cap
     assert {"1452", *re.findall(r"\d", _PLANTED_KEY)} <= drawn
 
 
+def test_a_key_cut_short_or_before_a_full_stop_is_never_printed(project: Path, capsys) -> None:
+    """An Anthropic key in a sentence: before a full stop, where the rule for code knows none;
+    where G2 cuts the line it quotes at 160 characters, inside it; and in G2's hint, between
+    our own ``terms: [`` and `]`."""
+    from manuscript_guard.sent.keys import WITHHELD
+
+    planted = "sk-ant-" + "api03-" + "Zx8Wv6Ut4Sr2Qp0On8Ml6Kj4Ih2Gf0E" * 3 + "AA"
+    main = project / "manuscript" / "main.md"
+    typed = f"We used {planted}. {'Then ' * 22}12.7 of them had {planted} again.\n"
+    main.write_text(main.read_text(encoding="utf-8") + f"\n{typed}", encoding="utf-8")
+    for more in ([], ["--json"]):
+        capsys.readouterr()
+        _run_cli(["check", str(project), *more])
+        out = capsys.readouterr().out
+        assert f"We used {WITHHELD}. Then" in out and f"terms: [{WITHHELD}]" in out
+        assert not any(piece in out.casefold() for piece in _pieces(planted.casefold())), out
+
+
 def test_a_key_typed_in_the_text_is_never_printed(project: Path, capsys) -> None:
     """G2 takes a token typed in the prose for a number bound to nothing, and keyed its finding
     by it in lower case and without its signs: `check --json` printed a hex key whole."""

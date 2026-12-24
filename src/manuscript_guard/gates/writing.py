@@ -45,7 +45,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
-from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut, on_one_line
 from manuscript_guard.gates.figures import TEXT_FORMATS, _extract_text
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.gates.recycling import (
@@ -439,7 +439,7 @@ def _keyed(rule: dict, match: re.Match[str], text: str, path: Path | None) -> di
 
 def _context(text: str, start: int, end: int) -> str:
     left = max(0, start - 40)
-    return re.sub(r"\s+", " ", text[left : end + 40]).strip()
+    return on_one_line(cut(text, end + 40, left))
 
 
 def artefacts_in(
@@ -505,7 +505,7 @@ def _artefacts(rules: Rules, path: Path, text: str, totals: dict) -> Report:
                 gate=GATE,
                 code="model-artefact",
                 # The words, not the blank lines a paragraph's rule reads through to them.
-                message=say("{found} — {why}", found=repr(match.group(0).strip()[:60]),
+                message=say("{found} — {why}", found=repr(cut(match.group(0).strip(), 60)),
                             why=rule["why"]),
                 path=path,
                 line=_line_of(text, match),
@@ -585,7 +585,7 @@ def _artefacts_elsewhere(rules: Rules, where: Elsewhere, totals: dict) -> Report
             Finding(
                 gate=GATE,
                 code="model-artefact",
-                message=say("{found} in {where} — {why}", found=repr(match.group(0)[:60]),
+                message=say("{found} in {where} — {why}", found=repr(cut(match.group(0), 60)),
                             where=where.named(), why=rule["why"]),
                 path=where.path,
                 line=where.line,
@@ -695,7 +695,7 @@ def _residue(
                     "reports; it fails at submission")  # fmt: skip
         else:
             hint = "say it in the response to the reviewers, unless the paper is about peer review"
-        shown = " ".join(match.group(0).split())[:60]
+        shown = cut(" ".join(match.group(0).split()), 60)
         report = report.with_findings(
             Finding(
                 gate=GATE,

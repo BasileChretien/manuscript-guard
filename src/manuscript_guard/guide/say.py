@@ -102,8 +102,7 @@ def _standing(state: State) -> list[str]:
         following = _next_stage(state)
         lines.append(f"stage: {state.stage} ({DESCRIPTIONS[state.stage]})"
                      + (f"; next: {following}" if following else ""))  # fmt: skip
-        if state.declared_stage and state.declared_stage != state.stage:
-            lines.append(f"(decided as at {state.stage}; paper.yaml says {state.declared_stage})")
+        lines += _as_at(state)
         waiting = sum(counts["deferred"].values())
         lines.append(f"{counts[FAIL]} failing, {counts[WARN]} warnings, {counts[INFO]} notes"
                      + (f"; {waiting} not due yet" if waiting else ""))  # fmt: skip
@@ -116,12 +115,19 @@ def _standing(state: State) -> list[str]:
     return lines
 
 
+def _as_at(state: State) -> list[str]:
+    """That the decision is for another stage than the one paper.yaml declares, where it is."""
+    if state.kind != PROJECT or state.declared_stage in (None, "", state.stage):
+        return []
+    return [f"(decided as at {state.stage}; paper.yaml says {state.declared_stage})"]
+
+
 def render(state: State, actions: list[Action], *, every: bool = False, shown_at_most: int = 3,
            headed: bool = True) -> str:  # fmt: skip
     """The decision as text: the first actions in full, the rest by title unless `every`.
     Without `headed`, for `check --next`, the report above it has said where the project
-    stands, and one line stands in its place."""
-    lines = _standing(state) if headed else ["What to do now:"]
+    stands, but not that paper.yaml declares another stage."""
+    lines = _standing(state) if headed else ["What to do now:", *_as_at(state)]
     lines += [f"note: {note}" for note in state.notes]
     if not actions and state.kind == MISSING:
         lines.append("\nNothing is offered: name the folder that holds the paper.")

@@ -43,7 +43,8 @@ Within a tier, actions go in gate order, upstream first, then by code, file and 
 `next` looks for the programs as `doctor` does, but asks no program anything and Zotero only
 its ping: R's packages, and Better BibTeX while Zotero runs, are left to `doctor`. It looks
 only in a project, for what that project uses, and not at all while
-`MANUSCRIPT_GUARD_NO_PROGRAMS` is set. `check`, the hooks and the status line never look. The
+`MANUSCRIPT_GUARD_NO_PROGRAMS` is set. `check` looks with `--next` alone, and the hooks and the
+status line never look. The
 step offers `doctor`, which installs nothing, and `doctor --install`, whose yes is the
 author's to type, not an agent's.
 
@@ -86,7 +87,9 @@ would pass the gate with nobody behind it.
 takes about half the time of the two. It prints `check`'s report and then the actions, and its
 exit is `check`'s. With `--json` it prints `check --json`'s object with one field more, `next`,
 which is the object below. Where `paper.yaml` cannot be read, or there is no project, it says why
-and stops with exit 2, as `check` does: `next` alone still answers there.
+and stops with exit 2, as `check` does: `next` alone still answers there. And where the folder named
+is not there but would be inside a project, `check` reads that project, and so does `check --next`;
+`next` alone says that the folder is missing.
 
 A choice is put to the author: `next` recommends an option where one follows from the
 project (the journal's English, the guideline of the design declared), and never picks.

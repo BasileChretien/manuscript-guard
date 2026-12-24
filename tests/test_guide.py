@@ -1152,6 +1152,30 @@ def test_check_next_prints_the_step_after_the_report(
     assert step.endswith(first) and "failing" not in step.splitlines()[0]
 
 
+def test_check_next_says_that_the_step_is_for_another_stage_than_the_paper_s(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = "(decided as at internal-review; paper.yaml says drafting)"
+    main(["next", str(project), "--stage", "internal-review"])
+    assert said in capsys.readouterr().out
+    main(["check", str(project), "--next", "--stage", "internal-review"])
+    assert said in capsys.readouterr().out
+    main(["check", str(project), "--next"])
+    assert "paper.yaml says" not in capsys.readouterr().out
+
+
+def test_check_next_reads_the_project_around_a_folder_that_is_not_there(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """As `check` does without it, so that the step is of the findings above it. `next` alone
+    says the folder is missing (Known gaps)."""
+    absent = str(project / "papre")
+    main(["next", absent, "--json"])
+    assert json.loads(capsys.readouterr().out)["project"]["kind"] == "missing"
+    main(["check", absent, "--next", "--json"])
+    assert json.loads(capsys.readouterr().out)["next"]["project"]["kind"] == "project"
+
+
 def test_check_next_says_nothing_of_a_step_where_the_settings_cannot_be_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

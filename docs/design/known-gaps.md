@@ -3196,6 +3196,10 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_assurance.py::test_panel_rounds_are_counted_without_their_panel_and_never_said_stale`,
   `tests/test_verify.py::test_verify_raises_after_its_report_where_it_cannot_record_the_run`
   and `tests/test_verify.py::test_a_fragment_whose_values_are_a_list_raises_after_the_report`.
+- **A folder that is not there, given to `check --next`.** `next` says that the folder is missing
+  and offers nothing. `check` reads the project the folder would be inside, as it does without
+  `--next`, and the step it prints is that project's. Pinned by
+  `tests/test_guide.py::test_check_next_reads_the_project_around_a_folder_that_is_not_there`.
 - **Which interpreter verify runs.** An R script runs with `--rscript`, else the Rscript
   MANUSCRIPT_GUARD_RSCRIPT names, else the first on PATH; a Python script always with the
   Python manuscript-guard runs in, and a Quarto document with the first `quarto` on PATH. The

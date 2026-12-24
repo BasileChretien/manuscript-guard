@@ -219,6 +219,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
+- A folder that is not there, given to `check --next`.
 - Which interpreter verify runs.
 - What says a re-run was another R's.
 - The plugin's own tests.

@@ -60,8 +60,8 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
 
 
 def of_run(project, report, stage: str, deferred, namespace, *, cwd: Path | None = None) -> State:
-    """The state `inspect` reads, of a gate run the caller has already made: `check --next`
-    says what `next` would, without running the gates again."""
+    """The state `inspect` reads of a project, from a gate run the caller has already made:
+    `check --next` says what `next` would of it, without running the gates again."""
     here = (cwd or Path.cwd()).resolve()
     return _project_state(project, report.findings, stage, deferred, namespace, here)
 

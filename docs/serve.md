@@ -256,7 +256,7 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
   it wrote. It always is where `check` ends with 2.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
 - `check --next` gives the findings and the next step from one run of the gates: its `next` is what
-  `next --json` prints, which
+  `next --json` prints of the project checked, which
   [`next.schema.json`](../src/manuscript_guard/contracts/schemas/next.schema.json) describes.
 
 ## A finding in another language

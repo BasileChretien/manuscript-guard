@@ -84,8 +84,8 @@ class State:
     #: DOI's link, "" where it has none. Read at internal review and later, where nothing fails.
     sources_wanted: tuple[tuple[str, str], ...] = ()
     #: The programs the project needs that this computer lacks or cannot find, each its key and
-    #: its short name, as `doctor` finds them without asking any program: read for `next` alone
-    #: (`reading.with_programs`), never for `check`, a hook or the status line.
+    #: its short name, as `doctor` finds them without asking any program: read for `next` and
+    #: `check --next` (`reading.with_programs`), never for `check` alone, a hook or the status line.
     programs: tuple[tuple[str, str], ...] = ()
     notes: tuple[str, ...] = ()
     target_journal: str | None = None

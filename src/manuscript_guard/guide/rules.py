@@ -580,7 +580,8 @@ _PROGRAMS_WHY = (
 
 def _programs(state: State) -> list[Action]:
     """The programs the project needs that this computer lacks, first of the optional steps:
-    only `next` names them unasked (Basile, 2026-12-11), and installing them is the author's."""
+    only `next` names them unasked (Basile, 2026-12-11), alone or by `check --next`, and
+    installing them is the author's."""
     if state.kind != PROJECT or not state.programs:
         return []
     names = [name for _, name in state.programs]

@@ -1261,6 +1261,86 @@ def test_a_copy_asks_git_without_the_file_system_monitor(project: Path, earlier:
     assert not (earlier / ".git" / "monitor-ran").exists()
 
 
+def _committed_without(earlier: Path, *lost: str) -> None:
+    """The earlier project committed and tagged `v1`, then the objects of `lost`, each a file
+    or a folder of that commit, removed from the repository."""
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    _git(earlier, "tag", "v1")
+    for name in lost:
+        asked = ["git", "-C", str(earlier), "rev-parse", f"v1:{name}"]
+        found = subprocess.run(asked, capture_output=True, text=True, check=True).stdout.strip()
+        stored = earlier / ".git" / "objects" / found[:2] / found[2:]
+        stored.chmod(0o666)
+        stored.unlink()
+
+
+def _held_by(folder: Path) -> dict[str, bytes]:
+    return {p.relative_to(folder).as_posix(): p.read_bytes()
+            for p in folder.rglob("*") if p.is_file()}  # fmt: skip
+
+
+@pytest.mark.parametrize("lost", ["results/second.json", "design/plan.md", "results", "design",
+                                  "paper.yaml"])  # fmt: skip
+def test_take_refuses_what_git_holds_and_does_not_hand_back(
+    project: Path, earlier: Path, lost: str
+) -> None:
+    """A file git listed and could not give was left out of the copy without a word, so this
+    paper was compared with fewer of the earlier one's numbers; a results folder it could not
+    list was a project with no results. The refusal names what is missing, and an earlier copy
+    stays as it was."""
+    (earlier / "results" / "second.json").write_bytes(b"{}")
+    _declare(project, _entry(project="../earlier"))
+    folder = _take(project).parent
+    before = _held_by(folder)
+    _committed_without(earlier, lost)
+    _declare(project, _entry(project="../earlier", revision="v1"))
+    with pytest.raises(TakeError, match=f"git could not read .*{lost}.* at v1"):
+        _take(project)
+    assert _held_by(folder) == before
+    shutil.rmtree(folder)
+    with pytest.raises(TakeError, match="nothing was copied"):
+        _take(project)
+    assert not folder.exists()
+
+
+def test_take_refuses_a_file_git_is_too_slow_to_hand_back(
+    project: Path, earlier: Path, monkeypatch
+) -> None:
+    _committed_without(earlier)
+    _declare(project, _entry(project="../earlier", revision="v1"))
+    run = subprocess.run
+
+    def slow(command, **options):
+        if command[-1].endswith("/plan.md") and "cat-file" in command:
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return run(command, **options)
+
+    monkeypatch.setattr("manuscript_guard.literature.related.subprocess.run", slow)
+    with pytest.raises(TakeError, match=r"git could not read design/plan\.md at v1"):
+        _take(project)
+
+
+def test_take_copies_a_commit_that_holds_no_design_file(project: Path, earlier: Path) -> None:
+    """A design file a commit does not hold is no failure of git's, and is left out; nor is a
+    folder named as a fragment is. A commit with no results is said to have none."""
+    shutil.rmtree(earlier / "design")
+    (earlier / "results" / "old.json").mkdir()
+    (earlier / "results" / "old.json" / "note.txt").write_bytes(b"x")
+    _committed_without(earlier)
+    _declare(project, _entry(project="../earlier", revision="v1"))
+    files = yaml.safe_load(_take(project).read_text(encoding="utf-8"))["files"]
+    assert files and all(name.startswith("results/") for name in files)
+    assert "results/old.json" not in files
+    shutil.rmtree(earlier / "results")
+    _git(earlier, "commit", "-qam", "no results")
+    _git(earlier, "tag", "v2")
+    _declare(project, _entry(project="../earlier", revision="v2"))
+    with pytest.raises(TakeError, match="has no results in results/ at v2"):
+        _take(project)
+
+
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(
     project: Path, earlier: Path
 ) -> None:

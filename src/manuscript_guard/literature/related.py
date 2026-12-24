@@ -430,10 +430,15 @@ class _Reader:
         return bool(changed and changed.strip())
 
     def __call__(self, name: str) -> bytes | None:
+        """The file's content, or None where there is no such file. One the commit holds and
+        git does not hand back is refused: left out, nothing would say it is missing."""
         if self.revision is None:
             path = self.source / name
             return path.read_bytes() if path.is_file() else None
-        return _git(self.source, "cat-file", "blob", f"{self.commit}:./{name}")
+        data = _git(self.source, "cat-file", "blob", f"{self.commit}:./{name}")
+        if data is None and self._held(name):
+            raise self._unread(name)
+        return data
 
     def listed(self, folder: str) -> list[str]:
         """The names of the files directly in `folder`."""
@@ -442,11 +447,24 @@ class _Reader:
             if not path.is_dir():
                 return []
             return [p.name for p in _visible(path.glob("*")) if p.is_file()]
-        found = _git(self.source, "ls-tree", "--name-only", "-z", f"{self.commit}:./{folder}")
+        return sorted(name for name in self._held(f"{folder}/") if not name.startswith("."))
+
+    def _held(self, path: str) -> list[str]:
+        """The names of the files the commit holds at `path`: that file's own, or, where it
+        ends in `/`, those of the files directly in that folder. Given a path, `ls-tree`
+        prints nothing and succeeds where the commit has nothing there: a failure is git's."""
+        found = _git(self.source, "ls-tree", "-z", str(self.commit), f"./{path}")
         if found is None:
-            return []
-        names = found.decode("utf-8").split("\0")
-        return sorted(name for name in names if name and not name.startswith("."))
+            raise self._unread(path)
+        entries = (entry.partition("\t") for entry in found.decode("utf-8").split("\0"))
+        return [name.rpartition("/")[2] for kind, _, name in entries if " blob " in kind]
+
+    def _unread(self, path: str) -> TakeError:
+        return TakeError(
+            f"{self.source}: git could not read {path} at {self.revision}, or not within "
+            f"{GIT_SECONDS} seconds, so nothing was copied; try again, and run `git fsck` "
+            "there if it fails again"
+        )
 
 
 def _git(source: Path, *args: str) -> bytes | None:

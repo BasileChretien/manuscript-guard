@@ -27,7 +27,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import (
@@ -272,7 +272,7 @@ def judge_code_numbers(
                 ),
                 path=path,
                 line=line_offset + number.line,
-                context=number.line_text.strip()[:160],
+                context=cut(number.line_text.strip(), 160),
                 hint="a listing may show code; a number it prints is a claim like any "
                 "other, so bind it or take it out of the example",
             )
@@ -365,7 +365,7 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
                     ),
                     path=script,
                     line=number.line,
-                    context=number.line_text.strip()[:160],
+                    context=cut(number.line_text.strip(), 160),
                     hint="read the value from the results file and format it into the "
                     "label, so the figure cannot disagree with the manuscript",
                 )
@@ -395,7 +395,7 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
                     ),
                     path=script,
                     line=number.line,
-                    context=number.line_text.strip()[:160],
+                    context=cut(number.line_text.strip(), 160),
                     hint="a figure script may read results/ and the raw data; it may not "
                     "contain the data",
                 )
@@ -406,6 +406,7 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
             counts["presentation"] += 1
             continue
 
+        where = f"in {number.context}: "
         report = report.with_findings(
             Finding(
                 gate=GATE,
@@ -416,7 +417,7 @@ def _judge_source(script: Path, text: str, language: str, classifier: Classifier
                 ),
                 path=script,
                 line=number.line,
-                context=f"in {number.context}: {number.line_text.strip()[:120]}",
+                context=cut(where + number.line_text.strip(), len(where) + 120),
                 hint=say(
                     "read it from the results file, or declare it in "
                     "{stem}.guard.yaml under allow_source with a reason",

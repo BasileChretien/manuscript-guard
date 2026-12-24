@@ -24,7 +24,7 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Table
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import (
     abstract_in_header,
     is_supplementary,
@@ -155,7 +155,7 @@ def rule_findings(path: Path, text: str) -> tuple[Finding, ...]:
         # it is blank, and `lines[line]` the one under it.
         above = lines[line - 2].strip() if line >= 2 else ""
         under = lines[line].strip() if line < len(lines) else ""
-        return (above or under)[:120]
+        return cut(above or under, 120)
 
     return tuple(
         Finding(
@@ -197,7 +197,7 @@ def fence_findings(path: Path, text: str) -> tuple[Finding, ...]:
             ),
             path=path,
             line=line,
-            context=lines[line - 1].strip()[:120],
+            context=cut(lines[line - 1].strip(), 120),
             hint="open a listing at the margin, under a blank line, outside any comment or "
             "raw block, with at most a language word or `{.class}` attributes after the "
             "fence on the same line, and close it; move a listing out of a list item, "
@@ -227,7 +227,7 @@ def comment_findings(path: Path, text: str) -> tuple[Finding, ...]:
             ),
             path=path,
             line=line,
-            context=lines[line - 1].strip()[:120],
+            context=cut(lines[line - 1].strip(), 120),
             hint="put the `<!--` at the margin under a blank line, outside the list, "
             "quotation or definition, or close the comment on the item's own lines, before "
             "a blank line or a marker short of the item's text; a backtick left unpaired in "
@@ -291,7 +291,7 @@ def title_findings(project: Project, path: Path, text: str) -> tuple[Finding, ..
             message=say("{file} declares a different title from paper.yaml", file=path.name),
             path=path,
             line=line,
-            context=declared[:120],
+            context=cut(declared, 120),
             hint=hint,
         ),
         *unprinted,

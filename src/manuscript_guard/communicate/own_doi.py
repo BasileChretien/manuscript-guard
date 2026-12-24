@@ -34,7 +34,7 @@ from manuscript_guard.communicate import GATE, folder
 from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
-from manuscript_guard.findings import INFO, WARN, Finding
+from manuscript_guard.findings import INFO, WARN, Finding, cut
 from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
@@ -134,7 +134,7 @@ def findings(project) -> list[Finding]:
                         say("Crossref's title for {doi} is '{title}', and paper.yaml's title is "
                             "not that one: the DOI may be another paper's", doi=doi,
                             title=str(answer.get("title", ""))),
-                        WARN, path, context=title[:160],
+                        WARN, path, context=cut(title, 160),
                         hint="check the DOI against the publisher's page; where the title "
                         "changed at the journal, write its title in paper.yaml")]  # fmt: skip
     return []

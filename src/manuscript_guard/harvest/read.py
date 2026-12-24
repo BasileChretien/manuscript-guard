@@ -32,6 +32,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from manuscript_guard.contracts.values import _NUMERIC_DISPLAY, _number_of
+from manuscript_guard.findings import cut
 from manuscript_guard.harvest.config import Entry, HarvestError
 
 #: The name of an object's members, and of their values, read as a table.
@@ -123,7 +124,8 @@ def _scalar(value: object, where: str) -> str | None:
         return None
     if isinstance(value, str):
         return str(value)
-    raise HarvestError(f"{where} is {json.dumps(value)[:40]}, which is no number, text or null")
+    raise HarvestError(f"{where} is " + cut(json.dumps(value), 40)
+                       + ", which is no number, text or null")  # fmt: skip
 
 
 def _unique(pairs: list[tuple[str, object]]) -> dict:
@@ -212,7 +214,7 @@ def cell(text: str | None, digits: int | None, *, label: bool = False) -> Cell |
         value: int | float = int(number) if "." not in number and not exponent else float(number)
         finite = math.isfinite(value)  # an int past a float's range raises here, not above
     except (ValueError, OverflowError) as exc:  # longer than Python converts
-        raise HarvestError(f"{shown[:20]!r}... is too long a number to read") from exc
+        raise HarvestError(repr(cut(shown, 20)) + "... is too long a number to read") from exc
     if not finite:
         raise HarvestError(f"{shown!r} is no finite number")
     if digits is None:

@@ -26,6 +26,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from manuscript_guard.findings import cut
 from manuscript_guard.registrations import (
     CLINICALTRIALS,
     EU_PAS,
@@ -94,7 +95,7 @@ def named_in(path: Path, hidden: str, text: str) -> list[Named]:
         if registry is None or identifier is None:
             continue
         line = text.count("\n", 0, match.start()) + 1
-        found.append(Named(identifier, registry, path, line, lines[line - 1].strip()[:200]))
+        found.append(Named(identifier, registry, path, line, cut(lines[line - 1].strip(), 200)))
     return found
 
 
@@ -198,7 +199,8 @@ def _primary(record: dict) -> str:
     first = "; ".join(" ".join(part.split()) for part in str(listed[0]["text"]).splitlines()
                       if part.strip())
     if len(first) > QUOTED:
-        first = first[:QUOTED].rsplit(" ", 1)[0] + "…"
+        space = first.rfind(" ", 0, QUOTED)
+        first = cut(first, space if space >= 0 else QUOTED) + "…"
     return say("its primary outcome: {outcome} (and {more} more)" if len(listed) > 1 else
                "its primary outcome: {outcome}", outcome=first, more=len(listed) - 1)  # fmt: skip
 

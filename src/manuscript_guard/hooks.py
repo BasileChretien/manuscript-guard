@@ -345,6 +345,13 @@ def _approves(command: str) -> str | None:
             "hand, in their name, as their word for what they searched and what it found. Only "
             "that person can say so: run it yourself, as yourself."
         )
+    if _FILES_A_SEARCH.search(joined):
+        return (
+            "`manuscript-guard record search` files a search in the name of the person who ran "
+            "it, with the number of records they read on the database's page. Only that person "
+            "can say so: run it yourself, as yourself, or allow it if this is what you told the "
+            "agent."
+        )
     if _imports_answers(joined):
         return (
             "`manuscript-guard checker import` records a co-author's answers under their name "
@@ -659,6 +666,12 @@ _NOT_A_CLAIM = re.compile(
 _HAND_SEARCH = re.compile(
     _TOOL + r"references\b" + _SAME_COMMAND + r"(?<![\w-])--hand-search\b", re.IGNORECASE
 )
+#: `record search`, a person's word for a search they ran and what the database showed. The
+#: other kinds, a value and a passage, are read from a source anyone can open.
+_FILES_A_SEARCH = re.compile(
+    _TOOL + r"record\b(?!\s+[\"']?(?:value|passage)\b)" + _SAME_COMMAND
+    + r"(?<![\w-])search(?![\w-])", re.IGNORECASE
+)  # fmt: skip
 #: `references --mark ... --id <id>` (or `--novelty ... --id <id>`), in one invocation: it
 #: puts an entry, and whatever a person decided or answered of it, on another sentence.
 _PLACES_AGAIN = re.compile(

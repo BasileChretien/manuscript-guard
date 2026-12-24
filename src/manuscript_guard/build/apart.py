@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from manuscript_guard.build import pandoc_run
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.boxes import BoxRule, box_of, box_rules
@@ -169,8 +169,7 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
                           encoding="utf-8", newline="\n")  # fmt: skip
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
                    f"--reference-doc={reference.resolve()}"]  # fmt: skip
-        finished = subprocess.run(command, capture_output=True, text=True,
-                                  cwd=project.root.resolve(), timeout=300)  # fmt: skip
+        finished = pandoc_run.run(command, cwd=project.root.resolve(), timeout=300)
         if finished.returncode != 0:
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
         written.append(target)

@@ -28,6 +28,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import _NUMBER, names
 from manuscript_guard.stats.shares import _clean, _columns
@@ -320,5 +321,5 @@ def caption_of(lines: list[str], table: Table) -> str:
 def _context(row) -> str:
     context = " | ".join(" ".join(cell.text.split()) for cell in row)
     if len(context) > _CONTEXT:
-        context = context[: _CONTEXT - 1] + "\N{HORIZONTAL ELLIPSIS}"
+        context = cut(context, _CONTEXT - 1) + "\N{HORIZONTAL ELLIPSIS}"
     return context

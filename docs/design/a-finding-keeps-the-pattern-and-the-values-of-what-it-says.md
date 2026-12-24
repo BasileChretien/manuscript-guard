@@ -68,7 +68,7 @@ withholds a key from its subject too, as a finding does. A `Notice(...)` given a
 pattern is counted among what is left, as a message is, and none is.
 
 **A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
-and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a
+from each value by itself first, since our own words around one may hide it, and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a
 change in the values and checks that the text it gives is the text the change gives. Where they
 differ, as for a password that shows only in the whole sentence, the text is kept and the pattern
 and the values are dropped. So no value says what the text withholds.

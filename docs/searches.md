@@ -50,6 +50,9 @@ each file it gave. Three formats are read:
   typed for a website. It is saved as UTF-8. A workbook is not read. In one you type, a source's
   own number for a record goes under `accession number`: many files keep the issue's in `number`.
 
+The run is filed in your name, as your word for what you searched and what the page showed. So
+where an agent is about to run the command for you, the plugin's hook asks you first.
+
 The command writes three things and changes none of them later:
 
 | File | What it holds |

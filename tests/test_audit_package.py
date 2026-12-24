@@ -456,8 +456,14 @@ def test_a_member_that_cannot_be_written_is_a_refusal(tmp_path, capsys, monkeypa
 
     archive = zipped(small_package(tmp_path), tmp_path / "pkg.zip")
 
-    def cannot(*_args, **_kwargs):
-        raise OSError(22, "Invalid argument")
+    opened = unpack.Path.open
+
+    def cannot(path, mode="r", *args, **kwargs):
+        # Writing alone: what the refusal says is read for keys, by rules that are read from
+        # their file where no test before this one has asked for them.
+        if "x" in mode:
+            raise OSError(22, "Invalid argument")
+        return opened(path, mode, *args, **kwargs)
 
     monkeypatch.setattr(unpack.Path, "open", cannot)
     code, report, err = audited(capsys, "--package", str(archive))

@@ -50,7 +50,8 @@ every job still running first, as a cancel does.
 Its schema is
 [`capabilities.schema.json`](../src/manuscript_guard/contracts/schemas/capabilities.schema.json).
 Each part is
-read from where the engine keeps it, and nothing in it is written by hand.
+read from where the engine keeps it. What a command may do and what each path is are written in
+the engine beside its code, and its tests hold them to what the commands do.
 
 - `version`: the number of the document's shape, which the schema's `$id` ends with. It is
   raised only when the shape changes so that a front end that read the old one would misread
@@ -61,7 +62,8 @@ read from where the engine keeps it, and nothing in it is written by hand.
 - `groups`: the six groups `--help` lists the commands in, in order.
 - `commands`: every command `--help` lists, in the order of its groups. Each has its `group`,
   whether it is one of the commands of every day (`daily`), its line of help, its
-  description, its `arguments`, its `output` (whether it takes `--json`, and the schemas of
+  description, its `arguments`, its `effects` and `undeclared` (what it may do beyond the paper's
+  folder, below), its `output` (whether it takes `--json`, and the schemas of
   what it prints where they are written) and the `features` that name it.
 - `gates`: each gate, with what it checks (`says`).
 - `work_stages` and `features`: the stages and the entries of
@@ -94,6 +96,10 @@ and what a number's limits are:
   `run` and `line` refuse a value past one, as a form may before the person says yes. A limit
   that depends on something else is the command's to say: `palettes --colours` takes no more
   than the palette named has.
+- `x-path`: what a path is, a list of `read` (a file that is read), `folder`, and `write` (a file
+  to be written, which need not exist). Two of them mean the argument takes either: `audit`'s
+  paper is a file or a folder. Every `path` has one. Where the engine gives none, let the person
+  pick or type any path.
 - `x-const`: for an option that can be given without its value, the value it then means.
 - `x-default`: a default said in words where it is no value JSON holds. Most commands take the
   folder they run in as their project, and the document says so rather than giving the path
@@ -104,6 +110,46 @@ and what a number's limits are:
 `manuscript_guard.serve.arguments.command_line` does: the options first, each that takes one
 value as `--option=value`, then `--`, then the positionals.
 
+### What a command may do: `effects`
+
+Most commands read the paper's folder and write in it. `effects` lists what a command may do
+beyond that, or in a person's name, so that a front end asks the person first:
+
+| `kind` | The command may |
+|---|---|
+| `sends` | send a request to another computer. `says` tells what is sent and to whom, and it may be no more than the name of a file to fetch |
+| `installs` | install or update programs, packages or an agent's skills on this computer |
+| `act` | record or do, in a person's name, what only that person can: approve the manuscript, publish it. No assistant and no automatic run is to start it |
+| `terminal` | wait for an answer typed at a terminal, or for a program at its other end. A job has neither, so there the command refuses or leaves that part undone |
+| `runs` | run code that is not the engine's: the project's analysis scripts, whose own effects the engine cannot say |
+
+```json
+{"kind": "sends", "says": "Asks the CSL style repository, on GitHub, for ...",
+ "when": [], "unless": [{"argument": "dry_run"}], "yes": null}
+```
+
+An effect applies to a run where every item of `when` holds and none of `unless` does. An item
+holds where its `argument` is given: a flag that is on, or any value; where it has `among`, one of
+those values. `yes` names the argument that gives the person's yes, where the command asks for one
+itself: a front end asks on its own screen, showing `says`, and gives that argument only on their
+yes. `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
+plan's fingerprint ([below](#asking-before-an-install-doctor)).
+`manuscript_guard.serve.declared.applying` works this out in Python.
+
+- An effect listed may not happen. `lookup` sends nothing where every work was looked up
+  already, and `build --offline` fetches an image only where the manuscript names one by a web
+  address, or a citation style only where the one given depends on it and it is not kept beside
+  it. One not listed does not happen.
+- **What is not said is not "none".** `effects` is `null` for a command the engine has not said
+  anything of, and `undeclared` lists the arguments it has not. Ask the person before running
+  such a command, or one given such an argument, and before a `kind` you do not know. The
+  engine's tests let neither into a release.
+- They are the effects of a command run as a job. From a terminal, any command may also start
+  the [daily update](install.md).
+- What another program does by its own settings is not listed: Zotero, asked on this computer,
+  syncs when it likes, and git, in a clone made without its older files, may fetch one from the
+  project's own remote when it is asked for it.
+
 ## Running a command: `run`
 
 ```json
@@ -112,7 +158,8 @@ value as `--option=value`, then `--`, then the positionals.
 
 - `command`: a command of the capabilities document.
 - `values`: the values of its arguments, keyed as its `arguments` key them, and checked against
-  that schema. Left out, none is given.
+  that schema. Left out, none is given. Among the several values of one option, one the command
+  would read as an option, such as `--lookup`, is refused: what is run is what was asked for.
 - `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
   `serve` was started in. Relative paths among the values are read from it.
 - `limit`: the seconds the job may run, up to 604800 (seven days); left out, six hours.
@@ -306,3 +353,7 @@ item in either list.
   route names the skill that answers the code.
 - A path, a date or a duration is a string to a front end, which checks nothing of it before the
   command does.
+- An effect depends on the arguments only, not on the project: `set stage` is said to be a
+  person's act though only moving the paper back is.
+- A few arguments that are plain text can hold the name of a file, such as `harvest`'s; they
+  have no `x-path`.

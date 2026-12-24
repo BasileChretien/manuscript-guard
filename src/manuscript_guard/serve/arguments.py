@@ -154,7 +154,8 @@ def command_line(name: str, schema: dict[str, Any], values: dict[str, Any]) -> l
     one value is written as `--option=value`, so that a value starting with `-` is not read
     as an option. The positionals come after the options, behind `--`, so that an option that
     takes several values does not take them too, and a positional starting with `-` is not
-    read as an option.
+    read as an option. Among the several values of one option nothing keeps a value from being
+    read as an option: `jobs.asked` refuses one that would be.
     """
     options: list[str] = []
     positionals: list[tuple[int, list[str]]] = []

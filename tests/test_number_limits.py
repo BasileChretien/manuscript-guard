@@ -7,7 +7,7 @@ import pytest
 
 from manuscript_guard.cli import build_parser
 from manuscript_guard.contracts._schema import load_schema
-from manuscript_guard.serve import capabilities, jobs
+from manuscript_guard.serve import capabilities
 
 
 def _numbers() -> dict[tuple[str, str], dict]:
@@ -78,8 +78,13 @@ def test_the_parser_takes_each_limit_and_nothing_past_it(key: tuple[str, str], c
 
 def test_a_number_past_its_limit_is_refused_before_the_line_is_written() -> None:
     """The form let 604801 seconds through, and `verify` refused it after the person said yes."""
+    pytest.importorskip("pygls")
+    from pygls.exceptions import JsonRpcInvalidParams
+
+    from manuscript_guard.serve import jobs
+
     asked = {"command": "verify", "values": {"timeout": 604801}}
-    with pytest.raises(jobs.JsonRpcInvalidParams, match="timeout: 604801 is greater than"):
+    with pytest.raises(JsonRpcInvalidParams, match="timeout: 604801 is greater than"):
         jobs.asked(asked, "line")
     taken = jobs.asked({**asked, "values": {"timeout": 604800}}, "line")
     assert taken.line == ["verify", "--timeout=604800"]

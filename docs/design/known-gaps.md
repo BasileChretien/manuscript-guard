@@ -3200,11 +3200,16 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   MANUSCRIPT_GUARD_RSCRIPT names, else the first on PATH; a Python script with `--python`, else
   the Python MANUSCRIPT_GUARD_PYTHON names, else the one of the project's `.venv`, else the
   Python manuscript-guard runs in; and a Quarto document with the first `quarto` on PATH. A
-  virtual environment of another name (`venv`, `env`, one conda or Poetry keeps elsewhere) is
-  not looked for, and a `.venv` that is not the analysis's makes `verify` fail until the right
-  Python is named. The `.venv` it runs is not copied with the project, so a script that reads a
-  file of it by a relative path does not find it. `verify --package` and `vault run` take no
-  `.venv`. The analysis inherits the environment, so MANUSCRIPT_GUARD_RSCRIPT,
+  virtual environment of another name (`venv`, `env`, one Poetry keeps elsewhere) is not looked
+  for, nor one conda made, which has no `pyvenv.cfg`; and a `.venv` that is not the analysis's
+  makes `verify` fail until the right Python is named. The `.venv` is copied with the rest of
+  the project, which takes a while where it is large. `verify --package` runs no Python
+  of the package, nor `vault run` one of the project, whether found or named; but
+  manuscript-guard installed in the project's `.venv` runs from it, and MANUSCRIPT_GUARD_RSCRIPT
+  may name an R inside the project, or on Windows one found through the current folder.
+  `vault run` says which programs it will run, and refuses neither. A program is asked its
+  version in the folder `verify` was started from, so a pyenv shim, which chooses by the folder,
+  may name another than the one that ran. The analysis inherits the environment, so MANUSCRIPT_GUARD_RSCRIPT,
   MANUSCRIPT_GUARD_PYTHON or MANUSCRIPT_GUARD_VERIFY_TIMEOUT set for one run of `verify` only is
   one more way for it to tell that run from an ordinary one; the flags are not seen. An R's
   version is what `Rscript --version` prints, and renv.lock's R is held to it by major and minor

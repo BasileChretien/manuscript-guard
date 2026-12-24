@@ -28,7 +28,6 @@ import subprocess
 import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
-from functools import partial
 from pathlib import Path
 
 from manuscript_guard import __version__
@@ -138,7 +137,7 @@ def make_receipt(project, site: str, *, rscript: str | None = None, python: str 
     from manuscript_guard.verify import (
         VerifyError,
         _run,
-        _skip_in,
+        _skip,
         named_problem,
         runner_for,
         time_limit,
@@ -164,8 +163,8 @@ def make_receipt(project, site: str, *, rscript: str | None = None, python: str 
     entries = [entry for entry in load_entries(root) if entry.receipt == site]
     if not entries:
         raise HarvestError(f"no entry of harvest.yaml names the site {site!r} as its receipt")
-    # Every entry's R or Python, before anything is copied or run: checked entry by entry, a Python
-    # entry before the R one ran in full before the receipt was refused (round 3 of #820).
+    # Every entry's R or Python, before anything is copied or run: checked entry by entry, a
+    # Python entry before the R one ran in full before the receipt was refused (round 3 of #820).
     for entry in entries:
         problem = named_problem(root / entry.script, rscript, python=python)
         if problem is not None:
@@ -174,7 +173,7 @@ def make_receipt(project, site: str, *, rscript: str | None = None, python: str 
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch) / root.name
         try:
-            shutil.copytree(root, work, symlinks=True, ignore=partial(_skip_in, root))
+            shutil.copytree(root, work, symlinks=True, ignore=_skip)
         except (OSError, shutil.Error) as exc:
             raise HarvestError(f"could not stage a copy of the project: {exc}") from exc
         for entry in entries:
@@ -205,6 +204,8 @@ def _run_entry(project, root: Path, work: Path, entry: Entry, run, runner_for
                ) -> tuple[dict, list[str]]:  # fmt: skip
     """One entry run in the scratch copy `work`, as its receipt records it, and the
     custodian's warnings of its output."""
+    from manuscript_guard.verify import PYTHON_SUFFIXES, PYTHON_VARIABLE
+
     script = work / entry.script
     if not script.is_file():
         raise HarvestError(f"{entry.script}, the script of {entry.key}, is not there")
@@ -228,9 +229,12 @@ def _run_entry(project, root: Path, work: Path, entry: Entry, run, runner_for
     if finished.returncode != 0:
         # Not what it printed: a script run on the data can print a row of them, and this
         # error is printed wherever the command was started (Task F, part 2).
+        named = "" if script.suffix.lower() not in PYTHON_SUFFIXES else (
+            f". It ran with {command[0]}: where the analysis uses another Python, name that one "
+            f"by --python PATH or {PYTHON_VARIABLE}")  # fmt: skip
         raise HarvestError(f"{entry.script} exited {finished.returncode}. What it printed is "
                            "not repeated here, since it can hold the data: run it yourself "
-                           "where the data are to read it")  # fmt: skip
+                           f"where the data are to read it{named}")  # fmt: skip
     if not output.is_file():
         raise HarvestError(f"{entry.script} ran but wrote no {entry.output}")
     forbidden, warnings = _counts_held(project, entry, output)

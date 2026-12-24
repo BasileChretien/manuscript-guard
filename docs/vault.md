@@ -153,8 +153,10 @@ agent. It does this, in order:
 3. It runs the scripts there in order, with `MANUSCRIPT_GUARD_VAULT` set and Python told
    to write no compiled file, and stops at the first that fails.
    A Python script runs with the Python `MANUSCRIPT_GUARD_PYTHON` names, else with
-   manuscript-guard's own, and never with a `.venv` of the project, as `verify` would: the list
-   above shows nothing of a hidden folder.
+   manuscript-guard's own, and the list of step 2 says which. The variable holds a whole path, and
+   a Python inside the project is refused, its `.venv`'s among them: an agent writes there, and
+   the list shows nothing of a hidden folder. Keep the environment the analysis needs outside the
+   project, and manuscript-guard too.
 4. What they print goes to your terminal as it comes, and into `<vault>/.runs/<run>/log.txt`.
 5. Where every script finished, it moves everything they wrote into `<vault>/outbox/<run>/`:
    results files, harvested outputs, figures, anything else. A link or a junction a

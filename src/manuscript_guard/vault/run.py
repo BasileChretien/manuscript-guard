@@ -297,8 +297,9 @@ def default_scripts(root: Path) -> list[str]:
 
 def scripts_to_run(root: Path, named: list[str]) -> list[str]:
     """The scripts to run, by their paths from the root, each one there with a runner here;
-    refused otherwise. A project's own `.venv` is not one of them: what is listed for the person
-    before the data are read holds nothing of a hidden folder, so it would run unseen."""
+    refused otherwise. No Python of the project runs them, named or found in its `.venv`: an agent
+    writes there, and what is listed for the person before the data are read holds nothing of a
+    hidden folder."""
     from manuscript_guard.verify import named_problem, runner_for
 
     chosen = []
@@ -311,7 +312,7 @@ def scripts_to_run(root: Path, named: list[str]) -> list[str]:
             raise RunRefused(f"{given} is not a file of the project") from exc
         if not (root / relative).is_file():
             raise RunRefused(f"{given} is not there")
-        problem = named_problem(root / relative)
+        problem = named_problem(root / relative, apart=(root, "the project"))
         if problem is not None:
             raise RunRefused(problem)
         if runner_for(root / relative) is None:
@@ -321,6 +322,15 @@ def scripts_to_run(root: Path, named: list[str]) -> list[str]:
     if not chosen:
         raise RunRefused("no script to run: name them, or put them directly in analysis/")
     return list(dict.fromkeys(chosen))
+
+
+def programs_of(root: Path, scripts: list[str]) -> list[str]:
+    """The programs that run the scripts, each once and by its whole path: shown to the person
+    before the data are read."""
+    from manuscript_guard.verify import runner_for
+
+    runners = [runner_for(root / script) for script in scripts]
+    return list(dict.fromkeys(shutil.which(one[0]) or one[0] for one in runners if one))
 
 
 def changes(sources: dict[str, str], last: dict | None) -> list[Change]:

@@ -16,7 +16,7 @@ import pytest
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.harvest import Entry, HarvestError, append_entry, make_receipt
-from manuscript_guard.vault.run import RunRefused, command_for, scripts_to_run
+from manuscript_guard.vault.run import RunRefused, command_for, programs_of, scripts_to_run
 from manuscript_guard.verify import (
     PYTHON_VARIABLE,
     VerifyError,
@@ -89,16 +89,18 @@ def test_the_project_s_own_environment_runs_its_analysis(tmp_path: Path) -> None
     assert version == ".".join(map(str, sys.version_info[:3]))
 
 
-def test_the_environment_is_not_copied_with_the_project(tmp_path: Path) -> None:
-    """Hundreds of megabytes, and on Windows paths too long for the scratch folder."""
-    body = SAYS_ITS_PYTHON.replace("sys.prefix", 'str(Path(".venv").exists())')
+def test_a_script_still_finds_the_environment_by_a_relative_path(tmp_path: Path) -> None:
+    """As before `verify` ran it: an R script may name it to reticulate, and a Python one start
+    its Python. Leaving it out of the copy broke both (round 1 of #1260)."""
+    body = SAYS_ITS_PYTHON.replace("sys.prefix", 'str(Path(".venv/pyvenv.cfg").exists())')
     root = _project(tmp_path, body)
     fragment = root / "results" / "01.json"
     fragment.write_text(json.dumps({"provenance": {"generated_by": "analysis/01.py"},
                                     "values": {"prefix": {"value": "as recorded"}}}),
                         encoding="utf-8")  # fmt: skip
     _venv(root / ".venv")
-    assert _prefix(verify(load_project(root)[0])) == "False"
+    assert _prefix(verify(load_project(root)[0])) == "True"
+    assert _prefix(verify(load_project(root)[0], python=sys.executable)) == "True"
 
 
 def test_the_python_named_comes_first_the_flag_over_the_variable(
@@ -148,14 +150,31 @@ def test_a_python_named_that_is_no_program_stops_the_run_before_any_script(
     assert not (tmp_path / "ran").exists()
 
 
-def test_a_package_that_is_missing_says_which_python_ran_and_how_to_name_another(
-    tmp_path: Path,
+@pytest.mark.parametrize("body", [
+    "import a_package_nobody_has\n",
+    "from json import a_name_only_a_later_json_has\n",
+    "this is no Python any version reads\n",
+])  # fmt: skip
+def test_a_script_that_fails_says_which_python_ran_and_how_to_name_another(
+    tmp_path: Path, body: str
 ) -> None:
-    root = _project(tmp_path, "import a_package_nobody_has\n")
+    root = _project(tmp_path, body)
     [failed] = to_report(verify(load_project(root)[0])).failures
-    assert failed.code == "rerun-failed" and "a_package_nobody_has" in failed.message
+    assert failed.code == "rerun-failed"
     assert sys.executable in failed.hint
     assert "--python" in failed.hint and PYTHON_VARIABLE in failed.hint
+
+
+def test_a_receipt_that_fails_says_it_too_and_repeats_nothing_printed(tmp_path: Path) -> None:
+    from test_verify import _receipted_bare
+
+    root = _receipted_bare(tmp_path, "analysis/02_est.py",
+                           "print('a row of the data')\nimport a_package_nobody_has\n")  # fmt: skip
+    with pytest.raises(HarvestError) as refused:
+        make_receipt(load_project(root)[0], "site-a")
+    said = str(refused.value)
+    assert sys.executable in said and "--python" in said and PYTHON_VARIABLE in said
+    assert "a row of the data" not in said and "a_package_nobody_has" not in said
 
 
 def test_a_receipt_is_made_with_the_project_s_own_environment(tmp_path: Path) -> None:
@@ -191,13 +210,20 @@ def test_a_package_s_own_environment_is_never_run(
     from manuscript_guard.verify_package import verify_package
 
     root = _two_scripts(tmp_path)
-    _stand_in(root / ".venv")
+    own = _stand_in(root / ".venv")
     sign(root)
     ran = [one.interpreter[2] for one in verify_package(root).result.comparisons]
     assert ran and set(ran) == {sys.executable}
     named = _venv(tmp_path / "mine")
     for one in verify_package(root, python=str(named)).result.comparisons:
         assert one.interpreter[2] == str(named)
+    # Nor where it is the one named, as a variable set for a person's own projects may name it.
+    with pytest.raises(VerifyError, match="is inside the package"):
+        verify_package(root, python=str(own))
+    monkeypatch.chdir(root)
+    monkeypatch.setenv(PYTHON_VARIABLE, str(own.relative_to(root)))
+    with pytest.raises(VerifyError, match="not a whole path"):
+        verify_package(root)
 
 
 def test_the_vault_takes_a_python_named_and_no_environment_it_finds(
@@ -212,10 +238,43 @@ def test_the_vault_takes_a_python_named_and_no_environment_it_finds(
     assert command_for(script, tmp_path / "s", tmp_path / "w", root)[0] == sys.executable
     named = _stand_in(tmp_path / "mine")
     monkeypatch.setenv(PYTHON_VARIABLE, str(named))
+    assert scripts_to_run(root, ["analysis/01.py"]) == ["analysis/01.py"]
     assert command_for(script, tmp_path / "s", tmp_path / "w", root)[0] == str(named)
+    assert programs_of(root, ["analysis/01.py"]) == [str(named)]
     monkeypatch.setenv(PYTHON_VARIABLE, str(tmp_path / "gone"))
     with pytest.raises(RunRefused, match=f"{PYTHON_VARIABLE} names .*, which is not a program"):
         scripts_to_run(root, ["analysis/01.py"])
+
+
+@pytest.mark.parametrize("how", ["whole", "with ..", "relative", "bare", "through a link"])
+def test_the_vault_refuses_a_python_an_agent_could_have_put_in_the_project(
+    tmp_path: Path, how: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Naming the project's own `.venv` is the first thing to try where `vault run` lacks a
+    package, and an agent writes there (security reading of #1260)."""
+    root = _project(tmp_path)
+    own = _stand_in(root / ".venv")
+    monkeypatch.chdir(root)
+    named, why = {
+        "whole": (str(own), "is inside the project"),
+        "with ..": (str(tmp_path / "elsewhere" / ".." / own.relative_to(tmp_path)),
+                    "is inside the project"),
+        "relative": (str(own.relative_to(root)), "not a whole path"),
+        "bare": ("python", "not a whole path"),
+        "through a link": (str(tmp_path / "linked" / own.relative_to(root)),
+                           "is inside the project"),
+    }[how]  # fmt: skip
+    if how == "through a link":
+        try:
+            (tmp_path / "linked").symlink_to(root, target_is_directory=True)
+        except OSError:
+            pytest.skip("this account may make no link")
+    monkeypatch.setenv(PYTHON_VARIABLE, named)
+    with pytest.raises(RunRefused, match=why):
+        scripts_to_run(root, ["analysis/01.py"])
+    # `verify` runs the person's own project with what they name, as they name it.
+    if how != "bare":
+        assert Path(runner_for(root / "analysis" / "01.py", root=root)[0]).samefile(own)
 
 
 def test_another_python_is_asked_its_version(tmp_path: Path) -> None:

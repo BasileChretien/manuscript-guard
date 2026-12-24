@@ -1258,7 +1258,7 @@
 "it prints a file no gate reads; bind a table with \\mg{{table.key}} instead",
 "it prints nothing and no reader sees it: type the word again",
 "it prints nothing and no reader sees it: type the word again; it fails at submission",
-"it ran with {program}, which has no such package: install it there, or name the Python this analysis uses by --python PATH or {variable}",
+"it ran with {program}: where the analysis uses another Python, name that one by --python PATH or {variable}. An analysis that cannot be re-run cannot be verified, which is worth knowing whether or not anything was tampered with",
 "it reads '{there}' there and '{here}' here",
 "it runs over more than one line",
 "it says it was released, and no record of a release holds it",

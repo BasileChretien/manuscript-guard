@@ -1315,6 +1315,9 @@ def test_where_the_tool_cannot_ask_a_reader_s_audit_is_refused(
         "manuscript-guard verify --package $PKG",
         "manuscript-guard verify --only 01_x --package",
         "manuscript-guard verify --package build/package/demo.zip; mguard verify --package /tmp/x",
+        # A mark in quotes ends no command (security reading of #1260).
+        'manuscript-guard verify --python "/opt/R&D/bin/python" --package other.zip',
+        "manuscript-guard verify --only 'a;b|c' --package other.zip",
     ],
 )
 def test_running_a_package_this_project_did_not_write_is_put_to_the_person(

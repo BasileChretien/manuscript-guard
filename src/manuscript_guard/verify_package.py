@@ -162,7 +162,7 @@ def verify_package(given: Path, *, only: list[str] | None = None, rscript: str |
                 said = "; ".join(f.message for f in report.failures[:3]) or "no paper.yaml"
                 raise VerifyError(f"{given.name} holds no project file verify can read: {said}")
             away = withheld_inputs(project, read.withheld)
-            result = verify(project, only=only, rscript=rscript, python=python, own=False,
+            result = verify(project, only=only, rscript=rscript, python=python, package=given,
                             timeout=timeout,
                             not_run=_not_run(project, away),
                             env=_environment(owner(given)))  # fmt: skip

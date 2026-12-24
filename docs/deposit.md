@@ -59,8 +59,8 @@ cannot read, or a listed file missing, for instance), copies it to a
 folder outside any project and runs there what `verify` runs, comparing each results file
 with the one packaged. What else `audit --package` finds does not stop the run: a file the
 records do not name, for instance, is run with the rest. It takes `--only`, `--rscript`,
-`--python` and `--timeout` as `verify` does, but never runs a `.venv` the package holds: name the
-Python that has the packages its scripts import.
+`--python` and `--timeout` as `verify` does, but runs no Python the package holds, its `.venv`'s
+or another: name one of yours, by its whole path, that has the packages its scripts import.
 
 A script that declared an input the package withholds is not run, and is said not to have
 been, with the input and why: nothing is wrong with it, and it cannot run. Its results stay

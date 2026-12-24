@@ -344,10 +344,13 @@ nobody names one, and chose the recommended option: **the project's `.venv`**, a
 as before where there is none. He was told the cost: someone whose `.venv` is not the analysis's
 sees `verify` fail until they name the right Python, and the failure says how.
 
-Two commands take a Python that is named, and no `.venv` they find. `verify --package` runs a
+Two commands take a Python that is named and look for no `.venv`. `verify --package` runs a
 package somebody else may have made, and a Python that came in it is a program of theirs. `vault
 run` shows the person each script that changed before it reads the data, and lists nothing of a
-hidden folder, so an environment made there by an agent would run on the real data unseen.
+hidden folder, so an environment made there by an agent would run on the real data unseen. Both
+refuse a Python named that is inside the package or the project, and one named by less than its
+whole path, which is looked for from the current folder. `vault run` prints the program it will
+run before it asks.
 
 ## The order of the work
 

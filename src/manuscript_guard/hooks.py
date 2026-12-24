@@ -345,7 +345,7 @@ def _approves(command: str) -> str | None:
             "hand, in their name, as their word for what they searched and what it found. Only "
             "that person can say so: run it yourself, as yourself."
         )
-    if _FILES_A_SEARCH.search(joined):
+    if _files_a_search(joined):
         return (
             "`manuscript-guard record search` files a search in the name of the person who ran "
             "it, with the number of records they read on the database's page. Only that person "
@@ -672,6 +672,35 @@ _FILES_A_SEARCH = re.compile(
     _TOOL + r"record\b(?!\s+[\"']?(?:value|passage)\b)" + _SAME_COMMAND
     + r"(?<![\w-])search(?![\w-])", re.IGNORECASE
 )  # fmt: skip
+
+
+def _files_a_search(command: str) -> bool:
+    """Whether this command files a `record search`. Where an invocation is plainly the tool
+    its words say what it records, in either shell's reading, so that a passage holding the
+    word is left alone and a kind in quotes is not; any other is read by its text."""
+    for posix in (True, False):
+        for words in _command_words(command, posix=posix)[0]:
+            tool = _tool_words(words)
+            if tool is None:
+                if _FILES_A_SEARCH.search(" ".join(words)):
+                    return True
+            elif tool and tool[0].casefold() == "record" and _kind_recorded(tool[1:]) == "search":
+                return True
+    return False
+
+
+def _kind_recorded(words: list[str]) -> str | None:
+    """The first of `record`'s words that is no option and no option's value. Each option but
+    `--abstract-only`, which argparse takes shortened, has a value."""
+    rest = iter(words)
+    for word in rest:
+        if not word.startswith("-"):
+            return word.casefold()
+        if "=" not in word and word != "--" and not "--abstract-only".startswith(word):
+            next(rest, None)
+    return None
+
+
 #: `references --mark ... --id <id>` (or `--novelty ... --id <id>`), in one invocation: it
 #: puts an entry, and whatever a person decided or answered of it, on another sentence.
 _PLACES_AGAIN = re.compile(

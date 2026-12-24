@@ -1,5 +1,6 @@
 """The limits of the numbers a command takes: in the capabilities document (docs/serve.md), so
-that a form refuses what the engine would, and refused by the command's own parser."""
+that a form refuses what the engine would, and refused by the command's own parser, or by the
+command itself for those of `LATER`."""
 
 from __future__ import annotations
 

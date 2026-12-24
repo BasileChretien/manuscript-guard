@@ -145,6 +145,8 @@ SAID: dict[str, str] = {
     "references --not-a-claim x --as Ada": "act",
     "references --hand-search c1 a.csv --as Ada": "act",
     "references --mark x @y": "", "references --mark x @y --id c1": "act",
+    "record value --citekey x": "",
+    "record search --search e --records 1 --on 2026-11-02 --as Ada": "act",
     "review": "", "review --run": "sends", "review --run --yes": "sends",
     "review --run --dry-run": "",
     "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",

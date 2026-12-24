@@ -899,7 +899,9 @@ features:
     commands: [record]
     gates: [G7]
     skills: [literature-topics]
-    tests: [tests/test_search_log.py, tests/test_search_exports.py]
+    hooks: [guard-submission]
+    tests: [tests/test_search_log.py, tests/test_search_exports.py,
+      tests/test_novelty.py::test_the_hook_asks_before_an_agent_writes_a_persons_word]
     docs: docs/searches.md
     limits: >-
       A person runs each search. The tool's own searches of PubMed, Europe PMC and OpenAlex are

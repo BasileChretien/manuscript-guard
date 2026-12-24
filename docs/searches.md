@@ -51,7 +51,8 @@ each file it gave. Three formats are read:
   own number for a record goes under `accession number`: many files keep the issue's in `number`.
 
 The run is filed in your name, as your word for what you searched and what the page showed. So
-where an agent is about to run the command for you, the plugin's hook asks you first.
+where an agent is about to run the command for you, the plugin's hook asks you first, or refuses
+it where the agent's tool cannot ask, as Codex cannot: you then run the command yourself.
 
 The command writes three things and changes none of them later:
 

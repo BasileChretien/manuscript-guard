@@ -182,8 +182,8 @@ name a folder anywhere, which is an author's choice of their own at a terminal. 
 person sees `manuscript/main.md` and not `paper.yaml`, and a co-author's `paths` could have another
 paper of theirs sent under that name, or have the requests, which hold the unpublished text, written
 to a shared folder on the co-author's computer by the look that is to send nothing. So the document,
-and the run that is given its fingerprint, refuse a folder outside the paper's. The name is judged
-before the disk is asked, since on Windows looking for `//computer/share` signs in to that computer.
+and the run that is given its fingerprint, refuse a folder outside the paper's, named so or reached
+by a link. The names are judged before the disk is asked, since on Windows looking for `//computer/share` signs in to that computer.
 `review --run` in a terminal is as it was (found in the security review of the app's panel).
 
 - **Rejected: `--run` saying the statement as data and waiting for a yes on its input.** The job's

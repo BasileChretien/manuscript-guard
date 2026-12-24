@@ -4228,6 +4228,11 @@ Open, recorded as each change landed:
   the variable for every provider, which is the place to notice. As data the statement says
   `builtin`, and `docs/serve.md` asks a front end to count what the environment holds for a
   built-in provider only. Accepted.
+- **A link in a paper is followed to see where it leads.** Where a front end asks, the panel
+  refuses a paper with a folder outside its own. A shared computer that `paths` names is judged by
+  its name and not contacted, but one a link inside the paper leads to is looked at first, and on
+  Windows that signs in to it. Making such a link takes a right most accounts do not have, and
+  nothing is written there. Accepted.
 - **Taking a key out of a message can take a word with it.** Any four characters in a row
   that the key also holds are replaced, so a provider's message that happens to share four
   with the key loses them. Fewer than four of the key's characters in a row are not

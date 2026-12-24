@@ -419,17 +419,35 @@ def test_a_computer_a_paper_names_is_not_asked_for_its_folder(
     assert asked and not [one for one in asked if "computer.invalid" in one]
 
 
+def _link(at: Path, to: Path) -> None:
+    """A link to a folder, as any account can make one."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(to), str(at))
+    else:
+        at.symlink_to(to, target_is_directory=True)
+
+
+@pytest.mark.parametrize("folder", ["build", "manuscript"])
+@pytest.mark.parametrize("renamed", [False, True])
 def test_a_folder_that_is_a_link_out_of_the_paper_is_refused_too(
-    unreviewed: Path, providers: Providers, capsys  # noqa: F811
+    unreviewed: Path, providers: Providers, capsys, folder: str, renamed: bool  # noqa: F811
 ) -> None:
+    """Whatever it is called: a paper is copied with the links in it."""
     other = _everywhere_else(unreviewed)
-    try:
-        (unreviewed / "elsewhere").symlink_to(other / "build", target_is_directory=True)
-    except OSError:
-        pytest.skip("links need a right this account does not have")
-    _with_paths(unreviewed, "build", "elsewhere")
+    before = everything_under(other)
+    at = unreviewed / ("elsewhere" if renamed else folder)
+    if at.exists():
+        shutil.rmtree(at)
+    _link(at, other / folder)
+    if renamed:
+        _with_paths(unreviewed, folder, "elsewhere")
+    capsys.readouterr()
     assert main(["review", str(unreviewed), "--run", "--dry-run", "--json"]) == 2
-    assert "`paths.build`" in capsys.readouterr().err and not list((other / "build").iterdir())
+    captured = capsys.readouterr()
+    assert captured.out == "" and f"`paths.{folder}`" in captured.err
+    assert everything_under(other) == before
 
 
 def test_a_folder_renamed_inside_the_paper_is_read_as_before(

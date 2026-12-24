@@ -47,7 +47,7 @@ from types import SimpleNamespace
 from manuscript_guard.anchoring import titles_read
 from manuscript_guard.build.assemble import render_table, strip_front_matter
 from manuscript_guard.contracts import load_namespace
-from manuscript_guard.contracts.project import Project
+from manuscript_guard.contracts.project import DEFAULT_PATHS, Project
 from manuscript_guard.contracts.values import STATEMENT
 from manuscript_guard.gates.journal import profile_path
 from manuscript_guard.gates.numbers import is_supplementary, printed_order
@@ -403,20 +403,21 @@ def _inside(path: Path, directory: Path) -> bool:
     return True
 
 
-def leads_out(project: Project) -> str | None:
-    """The folder of `paths` that is not under the paper's own, as `paper.yaml` has it, or None.
+def leads_out(project: Project) -> tuple[str, str] | None:
+    """The first of the paper's folders that is not under its own, by its key in `paths` and as it
+    is written, or None. One that `paper.yaml` does not name can still be a link.
 
-    Its text is asked before the disk is, on either system's rules: on Windows, looking whether
+    The names are asked before the disk is, on either system's rules: on Windows, looking whether
     `//computer/share` is there signs in to that computer.
     """
-    for which, folder in project.paper.get("paths", {}).items():
+    folders = {**DEFAULT_PATHS, **project.paper.get("paths", {})}
+    for which, folder in folders.items():
         written = PureWindowsPath(folder)
         steps = posixpath.normpath(written.as_posix()).split("/")
         if written.drive or written.root or steps[0] == "..":
-            return which
-        if not _inside(project.path(which), project.root):
-            return which
-    return None
+            return which, folder
+    linked = (one for one in folders if not _inside(project.path(one), project.root))
+    return next(((which, folders[which]) for which in linked), None)
 
 
 def _profile(project: Project, key: str, name: object, kind: str, find) -> Path | None:

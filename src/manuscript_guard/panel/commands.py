@@ -158,10 +158,11 @@ def run_panel(
     # sent written to a shared folder of the author's before anybody said yes.
     out = leads_out(project) if as_json or agreed is not None else None
     if out is not None:
-        print(f"manuscript-guard: nothing was sent. `paths.{out}` in {PAPER_FILE} names a folder "
-              f"outside the paper's folder, {project.paper['paths'][out]}. Where a front end asks "
-              "the person, the panel reads and writes in the paper's own folder only. Keep it "
-              "there, or run `manuscript-guard review --run` in a terminal.",
+        which, folder = out
+        print(f"manuscript-guard: nothing was sent. {folder}, which is `paths.{which}` in "
+              f"{PAPER_FILE}, is outside the paper's folder, or is a link that leads out of it. "
+              "Where a front end asks the person, the panel reads and writes in the paper's own "
+              "folder only. Keep it there, or run `manuscript-guard review --run` in a terminal.",
               file=sys.stderr)  # fmt: skip
         return 2
     try:

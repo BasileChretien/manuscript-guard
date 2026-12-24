@@ -297,8 +297,9 @@ unpublished, so a front end puts the question to the person itself, with what th
    Where `stops` is not empty a run sends nothing, for the reason it gives.
    A paper may come from somebody else, and its `paper.yaml` with it. Where `builtin` is false,
    `paper.yaml` chose the address and the variable: `set` there may be a token of the person's for
-   something else, so ask them for the key rather than count on the environment. Where `paths` in
-   `paper.yaml` names a folder outside the paper's, both this step and the next exit 2.
+   something else, so ask them for the key rather than count on the environment. Where one
+   of the paper's folders is outside its own, by `paths` in `paper.yaml` or by a link, both this
+   step and the next exit 2.
 3. On their yes, run `review` with
    `{"run": true, "yes": true, "agreed": "<fingerprint>"}` and the job's `keys`
    ([above](#a-key-for-one-job-keys)). Give the same `one_each` and `design` as in step 2, and the

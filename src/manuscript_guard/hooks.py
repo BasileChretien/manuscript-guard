@@ -677,18 +677,24 @@ _FILES_A_SEARCH = re.compile(
 
 
 def _files_a_search(command: str) -> bool:
-    """Whether this command files a `record search`. Where an invocation is plainly the tool
-    its words say what it records, in either shell's reading, so that a passage holding the
-    word is left alone and a kind in quotes is not; any other is read by its text."""
-    for posix in (True, False):
-        for words in _command_words(command, posix=posix)[0]:
-            tool = _tool_words(words)
-            if tool is None:
-                if _FILES_A_SEARCH.search(" ".join(words)):
-                    return True
-            elif tool and tool[0].casefold() == "record" and _kind_recorded(tool[1:]) == "search":
-                return True
-    return False
+    """Whether this command files a `record search`. The words of an invocation that is plainly
+    the tool say what it records, so that a kind in quotes is seen. The pattern reads the whole
+    command too, and is set aside, as for a passage holding the word, only where both shells'
+    readings are clean: an apostrophe in a comment hides what follows it from the words."""
+    if "record" not in command.casefold():
+        return False  # the guard reads every shell command, a long heredoc too
+    readings = [_command_words(command, posix=posix) for posix in (True, False)]
+    texts = []
+    for words in (words for invocations, _clean in readings for words in invocations):
+        tool = _tool_words(words)
+        if tool is None:
+            texts.append(" ".join(words))
+        elif tool and tool[0].casefold() == "record" \
+                and re.match(r"search(?![\w-])", _kind_recorded(tool[1:]) or ""):  # fmt: skip
+            return True
+    if not all(clean for _invocations, clean in readings):
+        texts.append(command)
+    return any(_FILES_A_SEARCH.search(text) for text in texts)
 
 
 def _kind_recorded(words: list[str]) -> str | None:

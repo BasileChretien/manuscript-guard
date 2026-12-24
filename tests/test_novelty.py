@@ -853,6 +853,11 @@ def test_a_search_by_hand_is_a_named_persons_and_adds_to_the_record(
     "mguard record --why '5; 6' --abstract search --search embase --as=Ada",
     "uv run manuscript-guard record --as Ada search --search embase",
     "manuscript-guard record value --citekey x && manuscript-guard record search --search e",
+    # What stands before it leaves a quote open, or touches the kind.
+    "# File the author's Embase search\nmanuscript-guard record search --search embase --as Ada",
+    "cat > s.txt <<'E'\nCrohn's disease\nE\nmanuscript-guard record search --search embase",
+    "(cd paper && manuscript-guard record --search embase --as Ada search)",
+    "manuscript-guard record --search embase --as Ada search>log.txt",
 ])  # fmt: skip
 def test_the_hook_asks_before_an_agent_writes_a_persons_word(line: str) -> None:
     from manuscript_guard.hooks import _approves

@@ -258,7 +258,9 @@ def test_the_command_line_written_back_parses_to_the_same_values(document: dict)
 
 def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) -> None:
     """In every option that takes several values: the line written has no option that was not
-    asked for. What the parser takes for a value is one, a row's label or a number below zero."""
+    asked for. What the parser takes for a value is one, a row's label or a number below zero;
+    and, since a later release of Python 3.13, whatever stands second after an option that takes
+    exactly two (`references --mark WORDS @KEY`)."""
 
     def line(name: str, schema: dict, values: dict) -> list[str]:
         written = command_line(name, schema, values)
@@ -274,9 +276,18 @@ def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) 
     for name, schema, dest in lists:
         needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else "a"
                   for one in schema.get("required", ()) if one != dest}  # fmt: skip
+        exactly = schema["properties"][dest].get("maxItems")
         for option in ("--help", "-h", "--json", "-12%"):
-            with pytest.raises(JsonRpcInvalidParams, match="would be read as an option"):
-                line(name, schema, {**needed, dest: ["results", option]})
+            given = {**needed, dest: ["results", option]}
+            try:
+                written = line(name, schema, given)
+            except JsonRpcInvalidParams as refused:
+                assert "would be read as an option" in str(refused)
+                continue
+            assert exactly == 2, (name, dest, option)
+            read = vars(build_parser().parse_args(written))
+            bare = vars(build_parser().parse_args(line(name, schema, {**given, dest: ["a", "b"]})))
+            assert read == {**bare, dest: ["results", option]}, (name, dest, option)
     audit = next(schema for name, schema, _ in lists if name == "audit")
     for value in ("- Female", "-0.5", "-", "-5"):
         values = {"paper": ["a.md"], "binary": ["Sex", value]}

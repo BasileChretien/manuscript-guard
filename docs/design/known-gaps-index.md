@@ -888,6 +888,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A finding's key is as stable as its subject and its sentence, and some codes name no subject yet.
 - A re-wrap that begins a line with what opens a block cuts the sentence there.
 - A sentence is cut at a line opening on a block's mark only where the walk sees a block open.
+- A live build asks for a picture at an `http://` address without the proxy.
 - What says a citation is not a Zotero field reads the source and the document.
 - The editor's report parts each finding by its code.
 - The letter asks what the editor's report parts, and in English.

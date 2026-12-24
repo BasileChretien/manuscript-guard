@@ -4277,8 +4277,7 @@ Open, recorded as each change landed:
 - **`--yes` is whoever typed it, where no hook reads the command.** The tool cannot tell an
   author's `--yes` from an agent's. Under Claude Code the hook puts a `review --run --yes`
   it reads to the person, and under Codex refuses it, but it reads the command as typed: a
-  script that runs it, a variable that holds `--yes`, a `--yes` after a `$(...)` with a pipe or a
-  semicolon in it (but for `--agreed`'s), or a shell the hooks are not
+  script that runs it, a variable that holds `--yes`, or a shell the hooks are not
   registered for is not held. Nor is an `attested_by` written by a shell command, a
   script, or under a tool with no hooks. The `review-panel` skill still tells the agent to
   show the dry run and wait for the author's word. The command is read as typed, quotes

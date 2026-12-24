@@ -747,22 +747,31 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
 
     `--run` sends the round's panel to the models in `review.models`, and asks the person at
     the terminal first; `--yes` is the answer given in advance. It is for a script the author
-    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. `--agreed`
-    goes with a yes alone and is taken for one: its value comes from another `review`, and
-    written as `$(...)` that one ends the reading before a `--yes` that follows.
+    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. The
+    fingerprint `--agreed` takes comes from another `review`, which can stand in the command as
+    `$(...)`, so the command is read with what is nested in it taken out, and then whole.
+    `--agreed` goes with a yes alone, and is taken for one.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
-    for found in _REVIEW.finditer(joined):
-        rest = joined[found.end() :]
-        end = _INVOCATION_END.search(rest)
-        arguments = rest[: end.start() if end else len(rest)]
-        flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
-        if "run" in flags and flags & {"yes", "agreed"} and "dry-run" not in flags:
-            return _what_is_sent(payload, design="design" in flags)
+    for text in (_without_nested(joined), joined):
+        for found in _REVIEW.finditer(text):
+            rest = text[found.end() :]
+            end = _INVOCATION_END.search(rest)
+            arguments = rest[: end.start() if end else len(rest)]
+            flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
+            if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
+                return _what_is_sent(payload, design="design" in flags)
     return None
+
+
+def _without_nested(command: str) -> str:
+    """`command` without what stands in `$(...)`, `(...)` or backquotes, to twenty levels."""
+    for _level in range(20):
+        command = re.sub(r"\$?\([^()]*\)|`[^`]*`", " ", command)
+    return command
 
 
 def _what_is_sent(payload: dict, *, design: bool = False) -> str:

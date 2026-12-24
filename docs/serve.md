@@ -288,7 +288,8 @@ unpublished, so a front end puts the question to the person itself, with what th
    Where `stops` is not empty a run sends nothing, for the reason it gives.
 3. On their yes, run `review` with
    `{"run": true, "yes": true, "agreed": "<fingerprint>"}` and the job's `keys`
-   ([above](#a-key-for-one-job-keys)). Give the same `one_each`, `design` and `round` as in step 2.
+   ([above](#a-key-for-one-job-keys)). Give the same `one_each` and `design` as in step 2, and the
+   `round` its document says.
 
 The run makes the plan anew. Where a request or its address is no longer what the fingerprint
 stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.

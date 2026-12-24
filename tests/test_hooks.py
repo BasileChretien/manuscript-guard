@@ -1187,6 +1187,11 @@ def _with_models(project: Path) -> None:
         '| jq -r .fingerprint)" --yes',
         "mguard review --run --agreed (mguard review --run --dry-run --json "
         "| ConvertFrom-Json).fingerprint --yes",
+        'mguard review --agreed "$(mguard review --run --dry-run --json | jq -r .fingerprint)" '
+        "--run --yes",
+        "mguard review --agreed `mguard review --run --dry-run --json | jq .f` --run --yes",
+        'mguard review --run --round "$(echo $(ls review | wc -l) | cat)" --yes',
+        "(cd paper; mguard review --run --yes)",
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(
@@ -1204,10 +1209,14 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
 ) -> None:
     """Item 46: a design round sends the plan, and the question put says so."""
     _with_models(in_claude_code)
-    command = "manuscript-guard review --design --run --yes"
-    result = run("guard-submission", _shell(in_claude_code, command), capsys)
-    assert decision(result) == "ask"
-    assert "with the analysis plan and the feasibility results" in reason(result)
+    nested = "$(mguard review --design --run --dry-run --json | jq -r .fingerprint)"
+    for command in (
+        "manuscript-guard review --design --run --yes",
+        f'manuscript-guard review --run --agreed "{nested}" --design --yes',
+    ):
+        result = run("guard-submission", _shell(in_claude_code, command), capsys)
+        assert decision(result) == "ask"
+        assert "with the analysis plan and the feasibility results" in reason(result)
 
 
 @pytest.mark.parametrize(
@@ -1218,6 +1227,7 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
         "manuscript-guard review --run; manuscript-guard review --yes",
         "manuscript-guard review --providers",
         'git commit -m "manuscript-guard review --run --yes"',
+        "F=$(manuscript-guard review --run --dry-run --json | jq -r .fingerprint); echo $F --yes",
     ],
 )
 def test_a_panel_that_asks_or_sends_nothing_is_let_through(

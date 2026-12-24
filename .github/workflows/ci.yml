@@ -258,12 +258,13 @@ jobs:
     env:
       MANUSCRIPT_GUARD_REQUIRE_POPPLER: "24.04.0"
     # A suite that stalls would hold its runner for GitHub's own six hours, so a job is
-    # stopped at about twice its slowest healthy run. In the healthy runs of 15 and 16
-    # October 2026, a Windows job took 59 to 81 minutes, a macOS job up to 45 and an Ubuntu
-    # job up to 30: Windows is stopped at 160 and the others at 90. The suite grows with the
-    # gates: on main the Windows tests took 11 minutes on 26 September, 53 on 8 October and
-    # 69 on 15 October, so these limits will need raising again.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 160 || 90 }}
+    # stopped at about twice its slowest healthy run. In the healthy runs of 24 December
+    # 2026, a Windows job took up to 111 minutes, a macOS job up to 82 and an Ubuntu job up
+    # to 80: Windows is stopped at 220 and the others at 160. The suite grows with the
+    # gates: the slowest Windows job took 81 minutes in the middle of October, and at the
+    # limit of 90 set then, two macOS jobs were stopped on 24 December with every test passed
+    # or the last ones running. So these limits will need raising again.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 220 || 160 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

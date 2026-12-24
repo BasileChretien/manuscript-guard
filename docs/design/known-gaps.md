@@ -17110,13 +17110,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     a byte it cannot read so arrives as the replacement character. Accepted.
 
 - **On Windows, a program that can run long ends with the command that started it, within
-  limits.** The scripts `verify` and `vault run` run, the LaTeX build and `doctor`'s installs
-  each run in a job object that the command's process holds (DESIGN.md, "A command run through
-  `serve` is the command line the terminal runs"). Accepted.
+  limits.** The scripts `verify` runs, with `--receipt` and `--package` too, those `vault run`
+  runs, the LaTeX build and `doctor`'s installs each run in a job object that the command's
+  process holds (DESIGN.md, "A command run through `serve` is the command line the terminal
+  runs"). Accepted.
   - The programs that end by themselves, pandoc, git and pdftotext among them, are in no job of
     their own. Inside the desktop app's package a cancel leaves one to finish. Accepted.
   - What a program has a Windows service do for it, as an installer has Windows Installer
-    install an `.msi`, is not in the job, and goes on after a cancel. Accepted.
+    install an `.msi`, is not in the job, and goes on after a cancel. An installer that asks for
+    administrator's rights was not tried. Accepted.
   - What a program left running when it ended is left alone where the command then ends by
     itself, as the terminal leaves it, and is ended where the command is ended by force. The
     LaTeX build ends it at once. Pinned by

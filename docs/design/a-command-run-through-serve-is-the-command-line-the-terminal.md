@@ -74,8 +74,8 @@ of its own that ends all that is in it when its last handle is closed. The progr
 suspended, put in the job and only then let run, so that nothing it starts is outside; the
 command's process holds the only handle, and no program can inherit it. However that process
 ends, a cancel, a limit, a crash or the Task Manager, the program ends with it. This holds for
-the scripts `verify` and `vault run` run, for latexmk and for `doctor`'s installs, at the
-terminal as in the app. Where the command ends by itself, what a program that has ended left
+the scripts `verify` runs, with `--receipt` and `--package` too, for those `vault run` runs, for
+latexmk and for `doctor`'s installs, at the terminal as in the app. Where the command ends by itself, what a program that has ended left
 running is left alone, as before: an update may finish once the program it replaces has ended.
 The page opened in the browser and the daily update are not started so, since they are to
 outlive the command. **Rejected: starting everything inside the package**, which Windows allows

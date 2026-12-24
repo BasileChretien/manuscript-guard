@@ -87,6 +87,12 @@ reads:
       0.2 to 230 ms against 2 s across the seven, measured idle and beside a full suite. The
       slowest, 8,000 definitions, has about 9x; the rest 17x or more.
 
+  - where: tests/test_process_tree.py::Scene
+    kind: timestamp
+    why: >-
+      The deadline for a program the test started to say it runs, a limit on waiting that
+      fails the test with what it waited for. Times nothing.
+
   - where: tests/test_serve.py::Serve
     kind: timestamp
     why: >-

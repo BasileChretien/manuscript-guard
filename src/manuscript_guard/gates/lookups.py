@@ -559,10 +559,30 @@ def _pointed(link: dict[str, str]) -> str:
     return pmid + (f" ({link['reference']})" if link.get("reference") else "")
 
 
+#: Crossref's kinds of update, as a finding names each.
+_NOTICE = {
+    "addendum": say("addendum"), "clarification": say("clarification"),
+    "correction": say("correction"), "corrigendum": say("corrigendum"),
+    "erratum": say("erratum"), "expression_of_concern": say("expression of concern"),
+    "new_edition": say("new edition"), "new_version": say("new version"),
+    "partial_retraction": say("partial retraction"), "reinstatement": say("reinstatement"),
+    "removal": say("removal"), "retraction": say("retraction"), "withdrawal": say("withdrawal"),
+}  # fmt: skip
+#: Crossref's types that are no one work (`SERIES`, `VOLUMES`, a component), as one names each.
+_TYPE = {
+    "book-series": say("book series"), "book-set": say("book set"),
+    "component": say("component"), "journal": say("journal"),
+    "journal-issue": say("journal issue"), "journal-volume": say("journal volume"),
+    "proceedings": say("proceedings"), "proceedings-series": say("proceedings series"),
+    "report-series": say("report series"),
+}  # fmt: skip
+
+
 def _a(kind: str) -> str:
     """A kind of notice with its article, chosen by its first letter, which suits every one
     of Crossref's kinds: "an erratum", "an addendum", "a correction" (round 1 of #493)."""
-    return ("an " if kind[:1].lower() in "aeiou" else "a ") + kind
+    return say("an {notice}" if kind[:1].lower() in "aeiou" else "a {notice}",
+               notice=_NOTICE[kind])  # fmt: skip
 
 
 def _since(citekey: str, answers: dict[str, Any], path: Path, looked_on: str) -> list[Finding]:
@@ -580,7 +600,7 @@ def _since(citekey: str, answers: dict[str, Any], path: Path, looked_on: str) ->
     ):  # fmt: skip
         where = [
             say("Crossref's `updated-by` lists {notice}{at}",
-                notice=_a(n["type"].replace("_", " ")),
+                notice=_a(n["type"]),
                 at=f" (doi:{n['doi']}{', ' + n['date'] if n.get('date') else ''})"
                 if n.get("doi") else "")
             for n in notices if n["type"] in kinds
@@ -801,7 +821,7 @@ def _standing(citekey, fields, answers, path, excuse) -> list[Finding]:
             ),
             path, "cite the published version if there is one, or other evidence", WARN,
         ))  # fmt: skip
-    concerns = sorted({n["type"].replace("_", " ") for n in notices if n["type"] in CONCERNING})
+    concerns = sorted({_NOTICE[n["type"]] for n in notices if n["type"] in CONCERNING})
     # PubMed's own link to an expression of concern, said with where it was read.
     linked = [say("PubMed's \"Expression of concern in\"{at}", at=_pointed(link))
               for _label, link in _links(answers, "Expression of concern in")]  # fmt: skip
@@ -926,13 +946,13 @@ def _not_the_work(fields, crossref, pubmed) -> str:
         return say(
             "the DOI is a {notice} notice for doi:{doi}, not the work" if notice.get("doi")
             else "the DOI is a {notice} notice, not the work",
-            notice=notice["type"].replace("_", " "), doi=notice.get("doi"),
+            notice=_NOTICE[notice["type"]], doi=notice.get("doi"),
         )  # fmt: skip
     registered = crossref.get("type", "")
     if registered in SERIES or registered == "component" or (
         registered in VOLUMES and kind not in CITES_A_VOLUME
     ):
-        return say("the DOI is a {type}, not one work in it", type=registered.replace("-", " "))
+        return say("the DOI is a {type}, not one work in it", type=_TYPE[registered])
     notices = sorted(PUBMED_NOTICES & set(pubmed.get("pubtypes", [])))
     if notices:
         return say("the PMID is a notice ({types}), not the work", types=notices)

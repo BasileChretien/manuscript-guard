@@ -32,6 +32,11 @@
       },
       "dependentRequired": { "review": ["finding"], "finding": ["review"] }
     },
+    "search_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "A search of literature/searches.yaml, by its id."
+    },
     "search": {
       "type": "object",
       "required": ["source", "query", "searched_on"],
@@ -58,6 +63,13 @@
           "description": "The words that name the topic, by language: a class, its members, its brand names, its abbreviation. The paper and the queries are read for them, whatever the case, the accents, the hyphens, the number and the ending."
         },
         "from": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/origin" } },
+        "searches": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/search_id" },
+          "description": "The searches of literature/searches.yaml meant to find the topic without naming it, as a search for every cause of an injury does. A topic a strategy names needs none."
+        },
         "covered": {
           "type": "object",
           "required": ["where"],
@@ -76,9 +88,13 @@
           "type": "object",
           "required": ["searches"],
           "additionalProperties": false,
-          "description": "It was searched for and nothing the paper could use came back: the queries, one of which at least names the topic.",
+          "description": "It was searched for and nothing the paper could use came back: the queries, one of which at least names the topic, each written out or named by its id in literature/searches.yaml.",
           "properties": {
-            "searches": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/search" } },
+            "searches": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "if": { "type": "string" }, "then": { "$ref": "#/$defs/search_id" }, "else": { "$ref": "#/$defs/search" } }
+            },
             "why": { "$ref": "#/$defs/text", "description": "What the records that came back were, where some did." }
           }
         },

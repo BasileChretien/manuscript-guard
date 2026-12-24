@@ -51,8 +51,8 @@ reader can go to the place it rests on. The methods with no appraisal are counte
 (`similar-unappraised`), and so are those appraised and not decided (`similar-undecided`).
 
 **A decision is a person's.** `decision` holds the choice (adopt, adapt, reject), why, who
-decided and when. A model's name may not sign it (`similar-decision-not-human`, the deny-list
-G7 reads `attested_by` with), failing from the analysis stage on. The plugin's write guard
+decided and when. A model's name may not sign it (`similar-decision-not-human`, told as for
+`attested_by`), failing from the analysis stage on. The plugin's write guard
 puts to the person an agent's edit after which the decided methods are not the ones the file
 held before, word for word in their study, field, label, passage and decision, and as many:
 a decision recorded, changed or taken away, or the method under one changed. Where the file

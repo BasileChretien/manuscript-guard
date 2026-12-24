@@ -18,7 +18,6 @@ where the default is no value JSON holds. The options argparse holds apart are l
 from __future__ import annotations
 
 import argparse
-import re
 from pathlib import Path
 from typing import Any
 
@@ -130,10 +129,6 @@ def schema_of(command: argparse.ArgumentParser) -> dict[str, Any]:
     return schema
 
 
-#: What the parser takes for an option: not `-` alone, nor a number below zero.
-_AN_OPTION = re.compile(r"-[^\d.]")
-
-
 def _text(value: Any) -> str:
     return value.as_posix() if isinstance(value, Path) else str(value)
 
@@ -146,8 +141,7 @@ def command_line(name: str, schema: dict[str, Any], values: dict[str, Any]) -> l
     as an option. The positionals come after the options, behind `--`, so that an option that
     takes several values does not take them too, and a positional starting with `-` is not
     read as an option. Among the several values of one option nothing keeps a value from being
-    read as an option, so one that would be is refused, with `ValueError`: what is run is what
-    was asked for, and a front end asks the person about no more than that.
+    read as an option: `jobs.asked` refuses one that would be.
     """
     options: list[str] = []
     positionals: list[tuple[int, list[str]]] = []
@@ -167,9 +161,6 @@ def command_line(name: str, schema: dict[str, Any], values: dict[str, Any]) -> l
         elif "x-const" in prop and value == prop["x-const"]:
             options.append(option)
         elif prop["type"] == "array":
-            read_as_option = next((one for one in map(_text, value) if _AN_OPTION.match(one)), None)
-            if read_as_option is not None and not written.get("each"):
-                raise ValueError(f"{dest}: {read_as_option!r} would be read as an option")
             options.extend(_many_values(option, written, prop, value))
         else:
             options.append(f"{option}={_text(value)}")

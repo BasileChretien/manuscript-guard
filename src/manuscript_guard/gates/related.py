@@ -65,7 +65,7 @@ from manuscript_guard.literature.sources import (
     read_unfolded,
     states_value,
 )
-from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.said import anded, in_turn, ours, say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import substitute
 from manuscript_guard.text.reader import LATEX, citation_uses, manuscript_format
@@ -383,7 +383,7 @@ def _against_copy(
                 say(
                     "{name}: its copied results cannot be read: {message}",
                     name=output.name,
-                    message=first.message,
+                    message=ours(first.message),
                 ),
                 severity=strict,
                 line=output.line,

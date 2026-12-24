@@ -9,9 +9,11 @@ import pickle
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from manuscript_guard.auditing import abstract
 from manuscript_guard.auditing.cited import CitedRead
-from manuscript_guard.auditing.gates import _putting_back
+from manuscript_guard.auditing.gates import KNOWN, _putting_back, for_an_audit
 from manuscript_guard.auditing.paragraphs import Paragraph
 from manuscript_guard.auditing.pdf import Place
 from manuscript_guard.auditing.report import Item, _cited_said, _entries_said
@@ -269,11 +271,15 @@ def test_a_finding_not_due_yet_keeps_the_pattern_of_what_it_says() -> None:
         "values": {"said": made_of(text), "due": "drafting"}}  # fmt: skip
 
 
-def test_some_values_are_words_of_the_english_yet() -> None:
-    """A value's display maths is named by a text and not by a sentence of its own."""
-    assert made_of(_splits(_value("a\nb"))) is None
-    assert isinstance(_splits(_value("a\nb")), Said)
-    assert not isinstance(_splits(_value("$$x$$")), Said)
+@pytest.mark.parametrize(("display", "said"), [
+    ("a\nb", "a line break"),
+    ("$$x$$", "display maths"),
+    ("a <div> b", "an HTML block tag"),
+    ("\\begin{align} b", "a LaTeX environment"),
+])  # fmt: skip
+def test_what_splits_a_paragraph_is_said_in_words_of_ours(display: str, said: str) -> None:
+    assert _splits(_value(display)) == said
+    assert isinstance(_splits(_value(display)), Said)
 
 
 def _value(display: str) -> Value:
@@ -445,7 +451,7 @@ def test_compare_s_letter_comments_and_versions_give_their_pattern() -> None:
     """A comment's name, the lines a letter names a table on, what a quotation is, a
     paragraph whose quotations cannot be paired, a version's displays not numbered and how a
     PDF was read: the numbers, the names and the file are values, and each kind its pattern."""
-    from manuscript_guard.auditing.pdf import PdfText
+    from manuscript_guard.auditing import pdf
     from manuscript_guard.comparing import letters, versions
 
     names = [name for name, _line, _text in letters.comment_items_of("1. One.\n2. Two.\n")]
@@ -465,7 +471,7 @@ def test_compare_s_letter_comments_and_versions_give_their_pattern() -> None:
     assert note.pattern == note and made_of(note) is None
     read = SimpleNamespace(pages=1, numbered=False, paragraphs=False, path=Path("v2.pdf"),
                            reader="pdftotext 4.04")  # fmt: skip
-    described = PdfText.described(read)
+    described = pdf.described(read)
     assert described == ("v2.pdf: read by pdftotext 4.04, 1 page; each place is a page and a line "
                          "counted down that page's text as read, its running head and page "
                          "number left out")  # fmt: skip
@@ -485,6 +491,43 @@ def test_a_gate_s_finding_keeps_its_pattern_in_an_audit(tmp_path) -> None:
                                     "values": {"place": "paper.md:26"}}  # fmt: skip
     worded = back(_finding(say("at manuscript/main.md:26, {count} words", count=3)))
     assert worded.message == "at paper.md:26, 3 words" and made_of(worded.message) is None
+
+
+@pytest.mark.parametrize(("said", "text", "made"), [
+    (say("{respell}. If the paper is in {theirs} English, set english_variant: {variant} in "
+         "paper.yaml", respell=say("respell it, or list that one word under `language: "
+                                   "accepted_spellings:` in paper.yaml if it is a name"),
+         theirs=say("British"), variant="en-GB"),
+     f"respell it, or give it to the audit as {KNOWN} if it is a name. If the paper is in "
+     'British English, choose British English (on the page, "English of the paper"; on the '
+     "command line, --english british)",
+     {"pattern": "{respell}. If the paper is in {theirs} English, choose {chosen} English (on the "
+                 'page, "English of the paper"; on the command line, --english {flag})',
+      "values": {"respell": {"pattern": f"respell it, or give it to the audit as {KNOWN} if it is "
+                                        "a name", "values": {}},
+                 "theirs": {"pattern": "British", "values": {}},
+                 "chosen": {"pattern": "British", "values": {}}, "flag": "british"}}),
+    (say("{count} words; paper.yaml says english_variant: {variant}", count=3, variant="en-US"),
+     "3 words; the audit holds the paper to American English",
+     {"pattern": "{count} words; the audit holds the paper to {chosen} English",
+      "values": {"count": 3, "chosen": {"pattern": "American", "values": {}}}}),
+    # A value in which the author's own words name the setting, or no English: as before.
+    (say("the hint is '{quoted}'", quoted="set english_variant: {variant}"),
+     "the hint is 'set english_variant: {variant}'",
+     {"pattern": "the hint is '{quoted}'", "values": {"quoted": "set english_variant: {variant}"}}),
+    (say("the hint is '{quoted}'", quoted="Set english_variant: en-GB"),
+     'the hint is \'choose British English (on the page, "English of the paper"; on the command '
+     "line, --english british)'",
+     {"pattern": "the hint is '{quoted}'",
+      "values": {"quoted": 'choose British English (on the page, "English of the paper"; on the '
+                           'command line, --english british)'}}),
+])  # fmt: skip
+def test_an_audit_s_own_setting_is_in_the_pattern(tmp_path, said, text, made) -> None:
+    """Where a gate tells a project to set something in paper.yaml, an audit names its own
+    setting: the pattern says it too, and the text is what it was."""
+    put = _putting_back(tmp_path / "manuscript", {})(_finding(said))
+    assert put.message == text == for_an_audit(str(said))
+    assert made_of(put.message) == made
 
 
 def test_communicate_check_s_findings_give_their_pattern() -> None:

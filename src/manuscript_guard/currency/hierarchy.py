@@ -13,6 +13,7 @@ from pathlib import Path
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import say
 
 BUILT_IN = Path(__file__).resolve().parent.parent / "data" / "evidence_hierarchies.yaml"
 
@@ -66,13 +67,16 @@ def level_problem(found: dict[str, Hierarchy], hierarchy: str, scale: str,
                   levels: list[int]) -> str | None:  # fmt: skip
     """Why a reading's hierarchy, scale or levels are not ones `found` holds, or None."""
     if hierarchy not in found:
-        return f"no hierarchy {hierarchy!r} (there are: {', '.join(sorted(found))})"
+        return say("no hierarchy {hierarchy} (there are: {known})", hierarchy=repr(hierarchy),
+                   known=sorted(found))  # fmt: skip
     scales = found[hierarchy].scales
     if scale not in scales:
-        return f"{hierarchy} has no scale {scale!r} (it has: {', '.join(scales)})"
+        return say("{hierarchy} has no scale {scale} (it has: {known})", hierarchy=hierarchy,
+                   scale=repr(scale), known=list(scales))  # fmt: skip
     off = sorted({level for level in levels if level not in scales[scale]})
     if off:
-        return f"{hierarchy}, {scale} has no level {', '.join(map(str, off))}"
+        return say("{hierarchy}, {scale} has no level {levels}", hierarchy=hierarchy, scale=scale,
+                   levels=off)  # fmt: skip
     return None
 
 

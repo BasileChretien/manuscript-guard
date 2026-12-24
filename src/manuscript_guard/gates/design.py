@@ -40,7 +40,7 @@ from manuscript_guard.digests import source_digest_matches
 from manuscript_guard.emit import FEASIBILITY, FROZEN_PLAN, QUALITY, counts_only
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.methods import analysis_digests
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import heading_identifier
 from manuscript_guard.text.blocks import list_items
@@ -504,7 +504,8 @@ def _declared(text: str, path: Path, stage: str | None) -> Report:
             gate=GATE,
             code="plan-declarations-unreadable",
             severity=FAIL if stage == SUBMISSION else WARN,
-            message=say("the plan's declaration is not read: {problem}", problem=problem.message),
+            message=say("the plan's declaration is not read: {problem}",
+                        problem=ours(problem.message)),
             path=path,
             line=problem.line,
             hint="write each control with its key, kind, of, expected and rule, and its null "
@@ -866,7 +867,7 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                     severity=WARN,
                     message=say("the plan says nothing about {name}", name=name),
                     path=path,
-                    hint=purpose if name in UNNAMED else say(
+                    hint=ours(purpose) if name in UNNAMED else say(
                         "{purpose}; where a heading of the plan says it in other words, name "
                         "the section on that heading: {{#{identifier}}}",
                         purpose=purpose,
@@ -886,7 +887,7 @@ def _check_plan(project: Project, results: Results | None, stage: str | None) ->
                     ),
                     path=path,
                     line=sections[matching[0]].line,
-                    hint=purpose,
+                    hint=ours(purpose),
                 )
             )
             continue

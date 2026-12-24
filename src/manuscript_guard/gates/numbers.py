@@ -39,7 +39,7 @@ from manuscript_guard.gates.numbers_said import GATE, _how_to_declare
 from manuscript_guard.gates.numbers_settings import setting_bindings
 from manuscript_guard.gates.numbers_typed import _unread_parameters
 from manuscript_guard.keys import MAIN, NONE, digest, statistic
-from manuscript_guard.said import reworded, say
+from manuscript_guard.said import ours, reworded, say
 from manuscript_guard.text.latex import views as latex_views
 from manuscript_guard.text.masking import (
     NUL,
@@ -415,7 +415,7 @@ def _listings(path: Path, source, classifier: Classifier) -> Report:
                 line_offset=breaks,
                 gate=GATE,
                 classifier=classifier,
-                what=f"listing at line {breaks + 1}",
+                what=say("listing at line {line}", line=breaks + 1),
                 section=latex_views.chain(source, listing.start),
             )
         )
@@ -481,7 +481,7 @@ def _fenced_code(path: Path, text: str, classifier: Classifier, headings=()) -> 
                 line_offset=text.count("\n", 0, fence.body_start),
                 gate=GATE,
                 classifier=classifier,
-                what=f"fenced block at line {line}",
+                what=say("fenced block at line {line}", line=line),
                 # A listing inside a manuscript sits under real headings, so a `p < 0.001`
                 # printed from one in the Results is a finding. A figure legend has no
                 # heading chain and keeps every rule, which is why this is passed rather
@@ -680,7 +680,8 @@ def _emitted_tables(results: Results, classifier: Classifier) -> Report:
                 Finding(
                     gate=GATE,
                     code=problem.code,
-                    message=say("{where}: {message}", where=problem.where, message=problem.message),
+                    message=say("{where}: {message}", where=problem.where,
+                                message=ours(problem.message)),
                     path=table.source,
                     hint=_BINDING_HINT if problem.code == "binding-in-table" else _TABLE_HINT,
                 )

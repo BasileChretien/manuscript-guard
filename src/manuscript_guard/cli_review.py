@@ -2095,7 +2095,7 @@ def _checker_recap(project, items, args) -> int:
         if args.check is not None:
             # A file named relative to the project, as every path in it is; an absolute
             # one stands as given.
-            path = project.root / (recap.RECAP if args.check is True else args.check)
+            path = project.root / args.check
             code, said = recap.check(project, items, path)
             for line in said:
                 print(line)
@@ -2450,7 +2450,7 @@ def add_checker(sub: argparse._SubParsersAction) -> None:
         "working folder, where --check's is read under the project",
     )
     checker.add_argument(
-        "--check", nargs="?", const=True, default=None, metavar="FILE",
+        "--check", nargs="?", const="checks/recap.md", default=None, metavar="FILE",
         help="recap: make the recap in FILE (checks/recap.md unless given; a relative FILE "
         "is under the project) again from the record and the manuscript, and exit 1 at the "
         "first line that differs; name the project before --check",

@@ -43,6 +43,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.gates.review import reading_slug, review_root
+from manuscript_guard.said import say
 
 SCHEMA = "manuscript-guard/comments/1"
 COMMENTS_DIR = "comments"
@@ -56,8 +57,17 @@ MANUSCRIPT, SUPPLEMENTARY = "manuscript", "supplementary"
 #: The kind of block a comment was made on, by the role `docxtext` reads from its style.
 _BLOCKS = {"heading": "heading", "caption": "caption", "reference": "reference list",
        "list": "list item", "quote": "quotation"}  # fmt: skip
-#: What a comment was made on, where "on a <block>" does not read.
-_MADE_ON = {"text": "on text", "reference list": "on the reference list"}
+#: What a comment was made on, for each kind of block the record's schema takes.
+_MADE_ON = {
+    "paragraph": say("on a paragraph"),
+    "heading": say("on a heading"),
+    "caption": say("on a caption"),
+    "table": say("on a table"),
+    "list item": say("on a list item"),
+    "quotation": say("on a quotation"),
+    "reference list": say("on the reference list"),
+    "text": say("on text"),
+}
 #: A finding's fields that are the commenter's, and sealed. The author answers in the others.
 WORDS = ("id", "key", "date", "block", "where", "paragraph_sha256", "unmatched", "anchored",
          "resolved_in_word", "finding", "replies")  # fmt: skip

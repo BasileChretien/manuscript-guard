@@ -36,7 +36,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
-from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.said import anded, in_turn, ours, say
 from manuscript_guard.text.reader import manuscript_files
 
 GATE = "G11"
@@ -666,7 +666,7 @@ def _superseded(round_: _Round, latest: int) -> Report:
                 severity=INFO,
                 message=say(
                     "{message}  [superseded by round {latest}]",
-                    message=finding.message,
+                    message=ours(finding.message),
                     latest=latest,
                 ),
                 hint=say(
@@ -679,7 +679,7 @@ def _superseded(round_: _Round, latest: int) -> Report:
             return replace(
                 finding, severity=INFO, message=say(
                     "{message}  [superseded by round {latest}]",
-                    message=finding.message,
+                    message=ours(finding.message),
                     latest=latest,
                 )
             )

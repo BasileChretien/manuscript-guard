@@ -47,6 +47,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.docxtext import TOKEN, spaced
 from manuscript_guard.safexml import UnsafeDocument, parse_xml, read_member
+from manuscript_guard.said import say
 from manuscript_guard.text.fences import fenced_spans
 from manuscript_guard.text.placeholders import INLINE_NAMESPACES, PLACEHOLDER, parse
 
@@ -1092,11 +1093,11 @@ def splits_a_paragraph(text: str) -> str | None:
     value is substituted after that, so G2 asks the same of every value a paragraph prints.
     """
     if _unescaped(_TEX_ENVIRONMENT, text) is not None:
-        return "a LaTeX environment"
+        return say("a LaTeX environment")
     if _unescaped(_HTML_BLOCK_TAG, text) is not None:
-        return "an HTML block tag"
+        return say("an HTML block tag")
     if "$$" in text:
-        return "display maths"
+        return say("display maths")
     return None
 
 

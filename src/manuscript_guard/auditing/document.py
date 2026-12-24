@@ -40,8 +40,8 @@ _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _CORE = {
-    "{http://purl.org/dc/elements/1.1/}creator": "the document's author (dc:creator)",
-    "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}lastModifiedBy": (
+    "{http://purl.org/dc/elements/1.1/}creator": say("the document's author (dc:creator)"),
+    "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}lastModifiedBy": say(
         "the document's last editor (cp:lastModifiedBy)"
     ),
 }
@@ -147,7 +147,7 @@ def document_facts(path: Path) -> DocumentFacts:
                 for node in read_part(archive, "docProps/core.xml"):
                     if node.tag in _CORE and node.text and node.text.strip():
                         facts.people.append((_CORE[node.tag], node.text.strip()))
-            facts.people += [("the author of a tracked change or a comment (w:author)", a)
+            facts.people += [(say("the author of a tracked change or a comment (w:author)"), a)
                              for a in authors]  # fmt: skip
             if "word/people.xml" in names:
                 listed = []
@@ -155,7 +155,7 @@ def document_facts(path: Path) -> DocumentFacts:
                     person = (node.get(f"{_W15}author") or "").strip()
                     if person and person not in listed:
                         listed.append(person)
-                facts.people += [("the people who edited it (word/people.xml)", p)
+                facts.people += [(say("the people who edited it (word/people.xml)"), p)
                                  for p in listed]  # fmt: skip
         _hidden_facts(facts)
     except UnsafeDocument as exc:

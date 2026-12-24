@@ -35,7 +35,7 @@ FRAGMENT_GLOB = "*.json"
 
 #: How an analysis publishes its results, in the words every message uses. Three messages
 #: said "emit()", which exists in neither language.
-HOW_TO_EMIT = (
+HOW_TO_EMIT = say(
     "Emitter(__file__, inputs=[...]) and .write() in Python, "
     "mg_emitter(script, inputs) and em$write() in R"
 )

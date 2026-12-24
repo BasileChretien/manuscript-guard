@@ -59,6 +59,7 @@ from manuscript_guard.literature.passages import (
 )
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, stage_index
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 from manuscript_guard.text.reader import LATEX, manuscript_format
 
 GATE = "G7"
@@ -121,12 +122,11 @@ def current_judges(project: Project) -> list[str]:
     """Who judged a passage of a sentence the manuscript has, by a person's name: those
     `passages_judged` counts, matched as `survey` matches them, and no source read (round 2
     of #374: the names of stale judgements were given beside a count that left them out)."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
     from manuscript_guard.literature.passages import Belonging
 
     passages, _report = read_passages(project.path("literature"))
     judged = [passage for passage in passages if passage.support is not None
-              and not _MODEL_NAME.search(passage.judged_by or "")]  # fmt: skip
+              and not names_a_model(passage.judged_by or "")]  # fmt: skip
     if not judged:
         return []
     belonging = Belonging(judged)
@@ -183,11 +183,9 @@ def check_passages(project: Project, stage: str = DRAFTING) -> Report:
 
 def _judged_now(checked: Checked) -> bool:
     """Whether a passage holds a person's judgement of the sentence the manuscript has."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     judge = checked.passage.judged_by or ""
     return (checked.passage.support is not None and checked.stale is None
-            and not _MODEL_NAME.search(judge))  # fmt: skip
+            and not names_a_model(judge))  # fmt: skip
 
 
 def _findings(checked: Checked, path: Path) -> list[Finding]:
@@ -290,8 +288,6 @@ def claimed(checked: Checked) -> list[Finding]:
 
 
 def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) -> Finding:
-    # `compare_pair` says what moved after its lead, as `communicate check` reads it.
-    parts = moved.message.split(": ", 1)[-1]
     return Finding(
         gate=GATE,
         code=CLAIM_CODES[moved.code],
@@ -300,7 +296,7 @@ def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) ->
             "{passage}: {lead}: {moved}",
             passage=passage.named,
             lead=_CLAIM_LEADS[moved.code],
-            moved=parts,
+            moved=moved.message.values["moved"],
         ),
         path=sentence.path,
         line=sentence.line,
@@ -314,13 +310,11 @@ def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) ->
 
 def _judged(checked: Checked, path: Path) -> list[Finding]:
     """What G7 says of a person's judgement of a passage."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     passage = checked.passage
     if passage.support is None:
         return []
     found: list[Finding] = []
-    if _MODEL_NAME.search(passage.judged_by or ""):
+    if names_a_model(passage.judged_by or ""):
         found.append(Finding(
             gate=GATE,
             code="judgement-not-human",

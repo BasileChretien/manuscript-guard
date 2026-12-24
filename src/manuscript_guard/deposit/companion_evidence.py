@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from manuscript_guard.signatures import names_a_model
+
 from .companion import WITHHELD, Page, Texts, abstract_of, esc, filled, sentences
 
 
@@ -175,7 +177,6 @@ def supporting_passages(page: Page) -> tuple[list[dict], dict[str, list[dict]]]:
     """Each cited sentence with a passage of a work it cites that was found in the work's
     stored copy and that a person judged to support the sentence as it now reads: where the
     sentence stands, the work and the place in it; and the same, by the sentence's words."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
     from manuscript_guard.gates.passages import survey_of
     from manuscript_guard.literature.passages import SUPPORTS, VERIFIED, statement_words
 
@@ -188,7 +189,7 @@ def supporting_passages(page: Page) -> tuple[list[dict], dict[str, list[dict]]]:
                 passage = checked.passage
                 if (checked.found != VERIFIED or passage.support != SUPPORTS
                         or checked.stale is not None
-                        or _MODEL_NAME.search(passage.judged_by or "")):  # fmt: skip
+                        or names_a_model(passage.judged_by or "")):  # fmt: skip
                     continue
                 row = {"id": f"passage-{len(rows) + 1}", "file": page.rel(cited.path),
                        "line": cited.line, "sentence": cited.text, "work": f"@{key}",

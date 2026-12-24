@@ -26,8 +26,9 @@ from manuscript_guard import __version__, last_check, running
 from manuscript_guard.assurance import assurance
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
-from manuscript_guard.findings import Report
+from manuscript_guard.findings import Report, lines_withheld
 from manuscript_guard.policy import DESCRIPTIONS, STAGES, summarise_deferred
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
@@ -241,7 +242,9 @@ def _no_document(tex: Path) -> str:
 def _audit_refused(args: argparse.Namespace, said: str, *details: str) -> int:
     """An audit that did not happen, exit 2: why, on stderr, and under `--json` on stdout as
     well, as an object whose `ok` is false, so that a script reading stdout is told rather
-    than handed nothing (round 1 of #463)."""
+    than handed nothing (round 1 of #463). A key in a file's name is withheld, as in a
+    report."""
+    said, *details = map(lines_withheld, (said, *details))
     for line in (said, *details):
         print(line, file=sys.stderr)
     if args.json:
@@ -345,8 +348,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
         written = write(paper, target, notes_of(report, paper), date=date,
                         corrections=corrections)  # fmt: skip
     except (CommentedError, UnsafeDocument, OSError, ValueError) as exc:
-        print(f"manuscript-guard audit: {flag} {target} could not be written: {exc}",
-              file=sys.stderr)  # fmt: skip
+        print(f"manuscript-guard audit: {flag} {target} could not be written: "
+              f"{lines_withheld(str(exc))}", file=sys.stderr)  # fmt: skip
         return False
     listed = len(written.listed)
     changes = ""
@@ -357,7 +360,8 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
                    "tracked changes, "
                    + (f"{left} that could not be placed left to the comments, " if left
                       else ""))  # fmt: skip
-    print(f"manuscript-guard audit: wrote {target}, a copy of {paper.name} with {changes}"
+    print(f"manuscript-guard audit: wrote {target}, a copy of "
+          f"{lines_withheld(paper.name)} with {changes}"
           f"{written.placed} finding{'s' if written.placed != 1 else ''} as comments at their "
           f"places" + (f" and {listed} with no place listed in a comment on its first "
                        "paragraph" if listed else ""), file=sys.stderr)  # fmt: skip
@@ -452,8 +456,8 @@ def _unreached(report, why: str) -> None:
 
     report.lookups = report.titles = report.registration = None
     report.unreached = why
-    report.not_audited.append(Notice(f"The registries: nothing was looked up: {why}.",
-                                     "registries"))  # fmt: skip
+    report.not_audited.append(Notice(say("The registries: nothing was looked up: {why}.",
+                                         why=why), "registries"))  # fmt: skip
     print(f"manuscript-guard audit: --lookup looked nothing up: {why}", file=sys.stderr)
 
 
@@ -463,8 +467,8 @@ def _kept_only(report, why: str) -> None:
     from manuscript_guard.keys import Notice
 
     report.not_audited.append(Notice(
-        f"The registries: only what the lookup cache held was read, and nothing else was "
-        f"looked up: {why}.", "registries"))  # fmt: skip
+        say("The registries: only what the lookup cache held was read, and nothing else was "
+            "looked up: {why}.", why=why), "registries"))  # fmt: skip
     print(f"manuscript-guard audit: --lookup read only what the lookup cache held: {why}",
           file=sys.stderr)  # fmt: skip
 
@@ -740,7 +744,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     from manuscript_guard.auditing import report as sections
     from manuscript_guard.auditing.abstract import Answers
     from manuscript_guard.auditing.gates import run_gates
-    from manuscript_guard.auditing.latex import is_entry, set_aside
+    from manuscript_guard.auditing.latex import aside_said, is_entry, set_aside
     from manuscript_guard.auditing.pdf import can_read as can_read_pdf
     from manuscript_guard.auditing.pdf import is_pdf, not_readable
     from manuscript_guard.keys import Notice
@@ -828,9 +832,10 @@ def _audit(args: argparse.Namespace, package) -> int:
     in_folders = [p for folder in args.paper if folder.is_dir() for p in sorted(folder.rglob("*"))
                   if p.is_file() and p.suffix.lower() == ".pdf"]  # fmt: skip
     pdfs_said = [] if not in_folders else [Notice(
-        f"{len(in_folders)} PDF file{'s' if len(in_folders) != 1 else ''} in the folder given "
-        "{was} not read: a PDF is audited only where it is named on its own".format(
-            was="was" if len(in_folders) == 1 else "were"),
+        say("{count} PDF file in the folder given was not read: a PDF is audited only where it "
+            "is named on its own" if len(in_folders) == 1 else
+            "{count} PDF files in the folder given were not read: a PDF is audited only where it "
+            "is named on its own", count=len(in_folders)),
         "pdfs in the folder given")]  # fmt: skip
     if not papers and not figures:
         return _audit_refused(
@@ -857,7 +862,8 @@ def _audit(args: argparse.Namespace, package) -> int:
                    answers=Answers(args.no_abstract, args.no_results,
                                    tuple(args.results)),
                    known=known)  # fmt: skip
-    report.passed_over += [Notice(said, subject) for said, subject in aside.values()]
+    report.passed_over += [Notice(aside_said(path, paper), shown)
+                           for path, (paper, shown) in aside.items()]  # fmt: skip
     report.passed_over += pdfs_said
     report.package = package
     if args.against and not report.backing_files:
@@ -889,8 +895,7 @@ def _audit(args: argparse.Namespace, package) -> int:
           for tree in report.trees),
     ]  # fmt: skip
     # What G6 and G14 read of a PDF, its lines rebuilt into paragraphs or not and why.
-    report.not_audited += [Notice(run.read, f"{Path(run.paper).name} paragraphs")
-                           for run in report.gates if run.read]  # fmt: skip
+    report.not_audited += [run.read for run in report.gates if run.read]
     watch = _look_up(report, args) if args.lookup else None
     if reader is not None:
         _read_as_reader(report, reader, args.paper[0], papers, english)

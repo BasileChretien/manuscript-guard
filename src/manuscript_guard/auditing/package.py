@@ -27,8 +27,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from manuscript_guard.auditing.report import PACKAGE, Item
 from manuscript_guard.auditing.unpack import MANIFEST
-from manuscript_guard.findings import FAIL, INFO, WARN
-from manuscript_guard.said import in_turn, say
+from manuscript_guard.findings import FAIL, INFO, WARN, lines_withheld
+from manuscript_guard.said import in_turn, ours, say
 
 GATE = "audit"
 SUMS = "SHA256SUMS"
@@ -155,7 +155,7 @@ def _manifest(read: PackageRead) -> dict | None:
                 "{manifest} is not a manifest of the shape {schema}: {why}",
                 manifest=MANIFEST,
                 schema=SCHEMA,
-                why=in_turn([f.message for f in report.findings[:5]]),
+                why=in_turn([ours(f.message) for f in report.findings[:5]]),
             ),
             FAIL,
             True,
@@ -591,7 +591,7 @@ def render(read: PackageRead, show) -> list[str]:
     elif not counted:
         lines.append("  Each file listed was read with the bytes and SHA-256 listed, and no "
                      "result read records a script other than the one packaged.")  # fmt: skip
-    return [*lines, "", WORDING]
+    return [*map(lines_withheld, lines), "", WORDING]
 
 
 __all__ = ["PACKAGE", "WORDING", "PackageRead", "check", "counts", "render", "summary"]

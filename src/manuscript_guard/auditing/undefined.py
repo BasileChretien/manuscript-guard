@@ -40,7 +40,7 @@ from pathlib import Path
 
 from manuscript_guard.findings import INFO, Finding, posix_path
 from manuscript_guard.keys import NONE, Keyed
-from manuscript_guard.said import anded, say
+from manuscript_guard.said import anded, say, with_said
 from manuscript_guard.shipped import shipped_yaml
 
 #: The code of G14's warning for one short form used and not defined.
@@ -123,10 +123,11 @@ def listed(finding: Finding) -> dict:
     if not isinstance(finding, Listed):
         return {}
     out: dict = {
-        "forms": [{"form": form, "message": warning.message,
-                   "path": None if warning.path is None else posix_path(warning.path),
-                   "line": warning.line, "context": warning.context, "key": warning.key}
-                  for form, warning in finding.forms],
+        "forms": [with_said({
+            "form": form, "message": warning.message,
+            "path": None if warning.path is None else posix_path(warning.path),
+            "line": warning.line, "context": warning.context, "key": warning.key,
+        }) for form, warning in finding.forms],
     }  # fmt: skip
     if isinstance(finding, Undefined):
         out |= {"passed_over": list(finding.passed_over), "passed_over_by": LIST.name}
@@ -160,7 +161,7 @@ def gathered(
 def _list() -> tuple[frozenset[str], tuple[str, ...]]:
     """The forms on the list, and the names of its sources."""
     read = shipped_yaml(LIST)
-    names = tuple(str(source["name"]) for source in read.get("sources", {}).values())
+    names = tuple(source["name"] for source in read.get("sources", {}).values())
     return frozenset(str(form) for form in read.get("exempt", {})), names
 
 

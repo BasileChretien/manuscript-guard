@@ -1640,6 +1640,27 @@ def _topics() -> Reading:
     return read
 
 
+@reading("search exports")
+def _search_exports() -> Reading:
+    from manuscript_guard.literature.exports import UnreadableExport, read_export
+    from manuscript_guard.literature.searches import rows_digest
+
+    def read(texts: list[str]) -> list[Any]:
+        """The rows of each export and their digest, whole and cut short, or why it is refused."""
+        said: list[Any] = []
+        for text in (cut for one in texts for cut in (one, one[:len(one) * 2 // 3])):
+            try:
+                export = read_export(text.encode("utf-8"), "export")
+            except UnreadableExport as refused:
+                said.append(str(refused))
+            else:
+                said.append([export.format, [list(row) for row in export.rows],
+                             rows_digest(export.rows)])  # fmt: skip
+        return said
+
+    return read
+
+
 def whole_namespace() -> dict[str, Any]:
     """Results that say what they belong to: two p values of one estimate, its interval, and
     two shares of one denominator."""
@@ -2496,6 +2517,17 @@ def _model_names() -> Reading:
         return [named(case["text"], case["spellings"]) for case in given["cases"]]
 
     return model_names
+
+
+@reading("signatures")
+def _signatures() -> Reading:
+    from manuscript_guard.signatures import names_a_model
+
+    def signatures(names: list[str]) -> list[bool]:
+        """Whether each name signs as a model, as every record only a person signs asks."""
+        return [names_a_model(name) for name in names]
+
+    return signatures
 
 
 @reading("reported tests")

@@ -50,9 +50,9 @@ from manuscript_guard.datasets import slug
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.custodian import minimum_cell_count
 from manuscript_guard.gates.journal_quotes import _on_page
-from manuscript_guard.gates.literature import _MODEL_NAME
 from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
 from manuscript_guard.said import in_turn, say
+from manuscript_guard.signatures import names_a_model
 
 GATE = "G12"
 STATEMENT_GATE = "G4"
@@ -364,7 +364,7 @@ def _people(document: dict[str, Any], path) -> Report:
                 "agent proposes and drafts. Write the person's name",
             )
             for where, who in said
-            if _MODEL_NAME.search(who)
+            if names_a_model(who)
         )
     )
 

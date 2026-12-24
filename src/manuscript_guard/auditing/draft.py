@@ -19,7 +19,7 @@ from manuscript_guard import __version__
 from manuscript_guard.auditing import report as sections
 from manuscript_guard.auditing.report import Item
 from manuscript_guard.auditing.summary import questions_open
-from manuscript_guard.findings import INFO
+from manuscript_guard.findings import INFO, lines_withheld
 
 FIRST = (f"Draft from manuscript-guard {__version__}: findings and their places only; the "
          "judgement is yours.")  # fmt: skip
@@ -170,7 +170,7 @@ def _compose(read: list[str], unchecked: list[str], exact: list[tuple[Item, str]
     lines += _by_section(further, show) if further else ["", "- None."]
     lines += ["", "## References", "", *references, "", "## Language and notation", "",
               *language, "", "## Checks that ran and found nothing", "", *nothing, ""]
-    return "\n".join(lines)
+    return lines_withheld("\n".join(lines))
 
 
 # ----------------------------------------------------------------------------------- audit

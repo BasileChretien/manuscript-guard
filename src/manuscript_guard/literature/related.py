@@ -27,6 +27,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured, r
 from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.digests import input_digest, input_digest_matches
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 
 GATE = "G8"
 RELATED_FILE = "related.yaml"
@@ -165,7 +166,7 @@ def load_related(project: Project) -> tuple[Related | None, Report]:
                 Finding(
                     gate=GATE,
                     code="related-id-repeated",
-                    message=f"two earlier outputs are named {output.id!r}",
+                    message=say("two earlier outputs are named {output}", output=repr(output.id)),
                     path=path,
                     line=output.line,
                     hint="give each its own id: its copy is kept under that name",

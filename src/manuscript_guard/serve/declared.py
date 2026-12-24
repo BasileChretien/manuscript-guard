@@ -128,8 +128,9 @@ _AS_A_PERSON = "Only that person can say so."
 
 def _zotero_filter(*unless: str) -> Effect:
     return Effect(SENDS, "For live Zotero citations it downloads, once a project, Better BibTeX's "
-                  "filter from GitHub, held to a recorded SHA-256, and pandoc runs it. Nothing of "
-                  "the paper is sent.", unless=_given(*unless))  # fmt: skip
+                  "filter from GitHub, held to a recorded SHA-256, and pandoc runs it. The filter "
+                  "asks retorque.re, Better BibTeX's site, whether there is a newer one, at each "
+                  "build. Nothing of the paper is sent.", unless=_given(*unless))  # fmt: skip
 
 
 COMMANDS: dict[str, Declared] = {
@@ -196,9 +197,9 @@ COMMANDS: dict[str, Declared] = {
         "english known no_abstract no_results results submission_residue json whole_numbers "
         "binary non_negative minimum_cell_count design details editor strict",
         Effect(SENDS, "Asks Crossref, OpenAlex, DataCite, doi.org, PubMed and, with the "
-               "citations written out, Europe PMC about each reference, and ClinicalTrials.gov, "
-               "OSF, ISRCTN or the EU PAS register about the study's registration: the DOIs, "
-               "PubMed IDs and registration numbers, and for a "
+               "citations written out, Europe PMC about each reference, and ClinicalTrials.gov "
+               "or ISRCTN about a trial's registration: the DOIs, PubMed IDs and registration "
+               "numbers, and for a "
                "reference with neither its title, first author and year." + _CONTACT,
                _given("lookup"), _DRY),
         paper=f"{READ} {FOLDER}", against=f"{READ} {FOLDER}", lookup_cache=FOLDER, figures=READ,
@@ -255,8 +256,10 @@ COMMANDS: dict[str, Declared] = {
         "again journals registrations paper resources",
         Effect(SENDS, "Asks the registries about each work cited: PubMed, Crossref, OpenAlex, "
                "DataCite, doi.org, arXiv, Open Library and Citoid are sent its identifiers, or "
-               "its title where it has none. With the option for it, about the journals, the "
-               "registrations, the paper's own DOI or the RRIDs instead." + _CONTACT,
+               "its title, first author and year where it has none. With the option for it, "
+               "asks instead about the journals (PubMed's catalogue and DOAJ), the "
+               "registrations (ClinicalTrials.gov, OSF, ISRCTN and the EU PAS register), the "
+               "paper's own DOI (Crossref) or the RRIDs (SciCrunch and Cellosaurus)." + _CONTACT,
                unless=_DRY),
         path=FOLDER,
     ),  # fmt: skip
@@ -276,8 +279,11 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, source=FOLDER, inbox=FOLDER,
     ),  # fmt: skip
     "passages": _row("missing json", path=FOLDER),
-    "record": _row("kind citekey locator key value display unit quote row column abstract_only "
-                   "sentence passage", path=FOLDER),  # fmt: skip
+    "record": _row(
+        "kind citekey locator key value display unit quote row column abstract_only sentence "
+        "passage search records on as_ why",
+        path=FOLDER, file=READ,
+    ),  # fmt: skip
     "references": _row(
         "explain readings mark novelty assess reply quote why replaces as_ terms against forward "
         "not_searched question json",
@@ -312,7 +318,8 @@ COMMANDS: dict[str, Declared] = {
                "review.models. `review --run --dry-run` says which files go to which host.",
                _given("run"), _DRY, yes="yes", keys=True),
         Effect(SENDS, "Asks the registries about each work the report cites, and Europe PMC for "
-               "its abstract: only the report's own DOIs, PubMed IDs and titles are sent."
+               "its abstract: the DOIs and PubMed IDs the report gives, and for a work with "
+               "neither its title, first author and year. No other words of it are sent."
                + _CONTACT, _given("lookup"), _DRY),
         _from_the_web(*_given("suggestions")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,

@@ -27,7 +27,7 @@ from dataclasses import replace
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts.project import PAPER_FILE
 from manuscript_guard.findings import FAIL, INFO, Report
-from manuscript_guard.said import say
+from manuscript_guard.said import ours, say
 
 DESIGN = "design"
 ANALYSIS = "analysis"
@@ -279,6 +279,11 @@ BINDS_AT = {
     "topic-not-searched": SUBMISSION,
     "topic-decision-not-human": SUBMISSION,
     "topic-unlisted": SUBMISSION,
+    # A run of a search changed since it was filed is not the author's to edit; one whose files
+    # hold another number of records than the source showed, unexplained, is a note before
+    # drafting and a warning from it (`gates/searches.py` reads the stage).
+    "search-record-edited": DRAFTING,
+    "search-count-mismatch": SUBMISSION,
     "journal-profile-missing": INTERNAL_REVIEW,
     # How many rows a model lost to missing values is for the finished draft to say.
     "model-rows-dropped": INTERNAL_REVIEW,
@@ -519,7 +524,7 @@ def apply_stage(report: Report, stage: str) -> tuple[Report, dict[str, int]]:
             replace(
                 finding,
                 severity=INFO,
-                message=say("{said}  [not due until {due}]", said=finding.message, due=due),
+                message=say("{said}  [not due until {due}]", said=ours(finding.message), due=due),
             )
         )
 

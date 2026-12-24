@@ -112,7 +112,7 @@ def rules() -> dict[str, tuple[Estimating, ...]]:
             Estimating(
                 names=tuple(entry.get("names", ())),
                 prefixes=tuple(entry.get("prefix", ())),
-                what=" ".join(str(entry["what"]).split()),
+                what=entry["what"],
                 unless={key: tuple(map(str, values))
                         for key, values in (entry.get("unless") or {}).items()},
                 stated=entry.get("stated"),

@@ -1398,7 +1398,8 @@ features:
       person the command that installs poppler. A PDF's Abstract ends at a line under it that
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
       heading named so. A key, token or password in the paper's text or in a file's name is
-      withheld from what the audit prints, as from a finding of `check`.
+      withheld from what the audit prints, as from a finding of `check`. The paper is never
+      read as one of its own outputs, in a folder of them or named.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1432,6 +1433,8 @@ features:
       - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
       - tests/test_properties.py::test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
+      - tests/test_corruption.py::test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_them
+      - tests/test_corruption.py::test_a_paper_named_as_its_only_output_is_no_audit
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

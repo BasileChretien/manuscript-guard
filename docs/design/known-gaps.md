@@ -12705,6 +12705,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
     papers seven were molar or a label.
     Pinned by `tests/test_audit_percentages.py::test_a_magnitude_is_not_read`.
 
+- **Another file that repeats the paper's numbers is read as one of its outputs**
+  (`audit.load_backing`). The paper audited is no output of its own, however its path is
+  written, and nothing tells the other files of a folder `--against` names from its outputs: a
+  Markdown copy beside the Word document made from it, a copy under another name, an earlier
+  version and the paper's supplement each back the numbers they share with it, and are counted
+  among the outputs. Given as papers too, they are none.
+  Pinned by `tests/test_audit.py::test_another_file_that_holds_the_paper_s_numbers_backs_them`.
+  - So does the audit's own earlier report, kept there with `--json`, `--report-draft` or a
+    redirection: it lists each number not found, and the next audit finds each in it.
+    Pinned by `tests/test_audit.py::test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers`.
+  - Where one folder is given as the paper and as its outputs, a `.md` or a `.txt` in it is
+    audited as a paper, and so is no output, which the report says: the numbers only it holds
+    are reported as not found.
+    Pinned by `tests/test_audit.py::test_a_text_output_of_one_folder_given_for_both_is_a_paper`.
+
 - **A percentage found in the outputs only as a proportion is one of any of theirs** (#888,
   `auditing/percentages.py`). Accepted.
   - A stale percentage is found where it is a hundred times another proportion, and where

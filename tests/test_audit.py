@@ -8,6 +8,7 @@ and it must report honestly how little a match is worth.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import zipfile
 from pathlib import Path
@@ -1405,6 +1406,188 @@ def test_json_that_does_not_parse_is_read_as_text_and_said_so(tmp_path: Path) ->
     assert {"77", "412"} <= values
     assert used == [lines]
     assert any("fits.json" in item and "not valid JSON" in item for item in skipped)
+
+
+# ------------------------------------------------- the paper is not one of its outputs
+
+ONE_OFF = "# Results\n\nOf 120 patients, 45 improved.\n"
+AS_THE_PAPER = "{name}: audited as the paper, so not read as one of its outputs"
+
+
+def _beside_its_results(folder: Path, name: str = "paper.md") -> Path:
+    """A paper that says 45 where its results, in the same folder, say 46."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "results.csv").write_text("n,improved\n120,46\n", encoding="utf-8")
+    paper = folder / name
+    paper.write_text(ONE_OFF, encoding="utf-8")
+    return paper
+
+
+@pytest.mark.parametrize("name", ["paper.md", "paper.txt"])
+def test_a_paper_in_the_folder_of_its_outputs_does_not_back_its_own_numbers(
+    tmp_path: Path, name: str
+) -> None:
+    """`--against .` read the paper among the outputs, so every number it holds was found in
+    it, and the count of outputs and what a match is worth were the paper's too."""
+    paper = _beside_its_results(tmp_path / "study", name)
+    report = audit([paper], [paper.parent])
+    assert [candidate.text for candidate in report.unmatched] == ["45"]
+    assert [path.name for path in report.backing_files] == ["results.csv"]
+    assert report.backing_values == {"120", "46"}
+    assert report.skipped == [AS_THE_PAPER.format(name=name)]
+    text = render(report, measure_discrimination(report.backing_values))
+    assert "against 2 distinct numbers from 1 output file(s)" in text
+    assert AS_THE_PAPER.format(name=name) in text
+
+
+def test_no_paper_of_a_folder_is_an_output_of_another(tmp_path: Path) -> None:
+    """Papers given as a folder inside the outputs' folder: each is audited, and none backs
+    its own numbers or another's."""
+    _beside_its_results(tmp_path)
+    (tmp_path / "paper.md").unlink()
+    papers = tmp_path / "papers"
+    papers.mkdir()
+    for name in ("main.md", "supplement.txt"):
+        (papers / name).write_text(ONE_OFF, encoding="utf-8")
+    report = audit([papers / "main.md", papers / "supplement.txt"], [tmp_path])
+    assert [candidate.text for candidate in report.unmatched] == ["45", "45"]
+    assert [path.name for path in report.backing_files] == ["results.csv"]
+    assert report.skipped == [AS_THE_PAPER.format(name=name)
+                              for name in ("main.md", "supplement.txt")]  # fmt: skip
+
+
+def _short(path: Path) -> Path:
+    """The name of eight letters and three Windows keeps for a file, where the disk has one."""
+    if os.name != "nt":
+        pytest.skip("only Windows gives a file a second, short name")
+    import ctypes
+
+    space = ctypes.create_unicode_buffer(1024)
+    ctypes.windll.kernel32.GetShortPathNameW(str(path), space, len(space))
+    if Path(space.value).name == path.name:
+        pytest.skip("this disk keeps no short names")
+    return Path(space.value)
+
+
+def _other_case(path: Path) -> Path:
+    other = path.with_name(path.name.upper())
+    if not other.exists():
+        pytest.skip("this disk tells names apart by case")
+    return other
+
+
+def _link(path: Path) -> Path:
+    link = path.with_name("link.md")
+    try:
+        link.symlink_to(path)
+    except OSError:
+        pytest.skip("this account may not make a symbolic link")
+    return link
+
+
+def _hard_link(path: Path) -> Path:
+    link = path.with_name("hard.md")
+    os.link(path, link)
+    return link
+
+
+def _through_a_linked_folder(path: Path) -> Path:
+    link = path.parent.parent / "linked"
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(path.parent), str(link))
+    else:
+        link.symlink_to(path.parent, target_is_directory=True)
+    return link / path.name
+
+
+def _by_a_longer_way(path: Path) -> Path:
+    return path.parent / ".." / path.parent.name / path.name
+
+
+@pytest.mark.parametrize(
+    "written",
+    [_short, _other_case, _link, _hard_link, _through_a_linked_folder, _by_a_longer_way],
+    ids=lambda way: way.__name__.strip("_"),
+)
+def test_the_paper_is_known_however_its_path_is_written(tmp_path: Path, written) -> None:
+    """The paper named one way and found among the outputs another is one file."""
+    paper = _beside_its_results(tmp_path / "study", "the paper itself.md")
+    other = written(paper)
+    results = paper.parent / "results.csv"
+    for given, against in ((paper, other), (other, paper)):
+        report = audit([given], [results, against])
+        assert [candidate.text for candidate in report.unmatched] == ["45"]
+        assert report.backing_files == (results,)
+        assert report.skipped == [AS_THE_PAPER.format(name=against.name)]
+
+
+def test_the_paper_is_known_where_the_disk_numbers_no_file(tmp_path: Path, monkeypatch) -> None:
+    """A disk that gives every file the number 0, as FAT does: its real path tells it."""
+    monkeypatch.setattr("manuscript_guard.audit.file_identity", lambda path: None)
+    paper = _beside_its_results(tmp_path / "study")
+    report = audit([paper], [_by_a_longer_way(paper).parent])
+    assert [candidate.text for candidate in report.unmatched] == ["45"]
+    assert [path.name for path in report.backing_files] == ["results.csv"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("paper.md", ONE_OFF),
+        ("paper (1).docx.md", ONE_OFF),
+        ("first version.md", "# Results\n\nIn 2019, 45 of the 120 had improved.\n"),
+        ("supplement.md", "# Table S1\n\nImproved: 45.\n"),
+    ],
+    ids=["the Markdown it was made from", "a copy", "an earlier version", "its supplement"],
+)
+def test_another_file_that_holds_the_paper_s_numbers_backs_them(
+    tmp_path: Path, name: str, text: str
+) -> None:
+    """A known limit: only the file audited is kept out of the outputs. Any other of the
+    folder that repeats its numbers is read as an output, and is counted as one."""
+    _beside_its_results(tmp_path)
+    (tmp_path / "paper.md").unlink()
+    paper = make_docx(tmp_path / "paper.docx", para("Of 120 patients, 45 improved."))
+    (tmp_path / name).write_text(text, encoding="utf-8")
+    report = audit([paper], [tmp_path])
+    assert report.unmatched == []
+    assert [path.name for path in report.backing_files] == sorted([name, "results.csv"])
+
+
+def test_a_text_output_of_one_folder_given_for_both_is_a_paper(tmp_path: Path, capsys) -> None:
+    """A known limit: nothing tells a text output from a paper in text where one folder is
+    given as both, so it is audited, is no output, and the report says so."""
+    from manuscript_guard.cli import main
+
+    paper = _beside_its_results(tmp_path)
+    paper.write_text("# Results\n\nOf 120 patients, 39 improved.\n", encoding="utf-8")
+    (tmp_path / "log.txt").write_text("39 of them\n", encoding="utf-8")
+    assert main(["audit", str(tmp_path), "--against", str(tmp_path), "--json"]) == 0
+    read = json.loads(capsys.readouterr().out)
+    assert (read["counts"]["files"], read["counts"]["not_found"]) == (2, 2)
+    assert AS_THE_PAPER.format(name="log.txt") in [one["message"] for one in read["findings"]]
+
+
+@pytest.mark.parametrize("kept", ["report.json", "report.txt", "draft.md"])
+def test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers(
+    tmp_path: Path, capsys, kept: str
+) -> None:
+    """A known limit: the audit's own report, kept in the outputs' folder, lists each number
+    it did not find, and the next audit finds each there."""
+    from manuscript_guard.cli import main
+
+    paper = _beside_its_results(tmp_path / "study")
+    report = paper.parent / kept
+    flags = {"report.json": ["--json"], "report.txt": [],
+             "draft.md": ["--report-draft", str(report)]}[kept]  # fmt: skip
+    command = ["audit", str(paper), "--against", str(paper.parent), "--strict"]
+    assert main([*command, *flags]) == 1
+    printed = capsys.readouterr().out
+    if kept != "draft.md":
+        report.write_text(printed, encoding="utf-8")
+    assert main(command) == 0
 
 
 # ------------------------------------------------- the reference list, and what follows it

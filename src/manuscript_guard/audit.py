@@ -29,6 +29,7 @@ import csv
 import io
 import json
 import math
+import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,7 @@ from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import cut, on_one_line
 from manuscript_guard.keys import MAIN, Notice, digest, in_table, placed
+from manuscript_guard.paths import file_identity
 from manuscript_guard.safexml import COMPOUND_FILE, compound_file_said, is_compound_file
 from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import described as described_mean
@@ -507,8 +509,19 @@ def read_text(path: Path, encoding: str | None = None) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
+def _one_file(path: Path) -> tuple[int, int] | str:
+    """The file `path` leads to, the same however it is written: through a link, a short name
+    or other capitals. Its real path tells it where the disk numbers no file."""
+    return file_identity(path) or os.path.normcase(os.path.realpath(path))
+
+
+def load_backing(
+    paths: list[Path], papers: Sequence[Path] = ()
+) -> tuple[set[str], list[Path], list[str]]:
     """Every number appearing anywhere in the supplied outputs, and what could not be used.
+
+    `papers` are the files audited, none of which is an output, found in a folder or named:
+    `audit paper.md --against .` found every number of the paper in the paper.
 
     Nothing is passed over in silence. A path that does not exist, a spreadsheet or an .rds
     among the outputs, a .json that is not one JSON document: each used to vanish, and every
@@ -520,8 +533,13 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
     used: list[Path] = []
     skipped: list[str] = []
     readable = sorted(BACKING_SUFFIXES)
+    audited = {_one_file(paper) for paper in papers}
 
     def take(path: Path) -> None:
+        if audited and _one_file(path) in audited:
+            skipped.append(say("{file}: audited as the paper, so not read as one of its outputs",
+                               file=path.name))  # fmt: skip
+            return
         suffix = path.suffix.lower()
         try:
             raw = read_text(path)
@@ -1938,7 +1956,8 @@ def audit(
     # `rendered=True`: an existing paper has been through citeproc, so its citations are
     # "(Smith 2019)" rather than [@key]. That is the one place the audit-only rules apply.
     classifier = classifier or Classifier.load(rendered=True)
-    values, used, skipped = load_backing(backing) if backing is not None else (set(), [], [])
+    values, used, skipped = (load_backing(backing, papers) if backing is not None
+                             else (set(), [], []))  # fmt: skip
     report = AuditReport(
         backing_values=values, backing_files=tuple(used), skipped=skipped,
         whole_numbers=whole_numbers, whole_numbers_unfound=list(whole_numbers),

@@ -1512,7 +1512,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         type=Path,
         metavar="PATH",
         help="analysis outputs: .json, .csv, .tsv, .txt, .yaml, .yml, .md, or directories "
-        "of them; anything else is named in the report as not read. Without it no number "
+        "of them; anything else, and the paper itself, is named in the report as not read. "
+        "Without it no number "
         "is compared with the analysis",
     )
     audit.add_argument(

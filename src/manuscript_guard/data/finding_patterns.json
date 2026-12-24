@@ -3200,6 +3200,7 @@
 "{file}: a line of dashes with a line directly above or under it, which pandoc may read as a heading's underline, YAML metadata or a table",
 "{file}: a part was not read for hidden text: {why}",
 "{file}: an HTML comment opened in a list item, a quotation, a definition, a footnote or a line block that the gates read past the item, or across items; pandoc may print it as text",
+"{file}: audited as the paper, so not read as one of its outputs",
 "{file}: colours that are one colour {who} (CIEDE2000; {threshold} is the least taken to tell two apart): {named}",
 "{file}: could not be read ({error})",
 "{file}: it has no heading, {read}; give each section a Markdown heading, `# Methods`",

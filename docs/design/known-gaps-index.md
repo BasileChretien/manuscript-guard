@@ -384,6 +384,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An earlier output's data dictionary is compared by variable name, and by what defines and codes a variable.
 - What a comparison read from a PDF cannot see.
 - The copy holds the earlier project's results as they were, unprinted ones included.
+- A copy's record does not say that its files are the commit's.
 - A sentence that explains or discloses is looked for as text, not as a sentence.
 - A disclosure is a citation or a sentence, and the covering letter is not read.
 - A table, a caption or a heading-styled cell ends a reference list.

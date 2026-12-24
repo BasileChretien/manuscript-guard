@@ -1225,59 +1225,40 @@ def test_a_revision_is_copied_as_it_was_committed(project: Path, earlier: Path) 
     assert _found(_check(project)) == [("related-number-differs", WARN)]
 
 
-def test_a_copy_says_whether_its_files_were_committed_only_where_git_said(
-    project: Path, earlier: Path
+@pytest.mark.parametrize("why", ["they are the commit's", "git ignores them", "git fails"])
+def test_a_copy_says_its_files_were_uncommitted_only_where_git_lists_one(
+    project: Path, earlier: Path, why: str
 ) -> None:
-    """A `git status` that failed was read as one that listed no file, and the copy's record
-    said nothing in either case. It now says that the files were those of the commit, and
-    says nothing only where git did not answer."""
+    """Rounds 1 and 2 of #1256: the record says `uncommitted: true` or nothing. Nothing is no
+    statement that the files are the commit's, which `git status` cannot support: it lists no
+    file git ignores, and may fail."""
+    if why == "git ignores them":
+        (earlier / ".gitignore").write_text("results/\n", encoding="utf-8")
     _git(earlier, "init", "-q")
     _git(earlier, "add", "-A")
     _git(earlier, "commit", "-qm", "as submitted")
-    head = subprocess.run(["git", "-C", str(earlier), "rev-parse", "HEAD"],
-                          capture_output=True, text=True, check=True).stdout.strip()  # fmt: skip
+    if why == "git fails":
+        _set(earlier, "cohort.n_reports", 4100, "4100")
+        (earlier / ".git" / "index").write_bytes(b"no index")
     _declare(project, _entry(project="../earlier"))
     manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
-    assert manifest["commit"] == head and manifest["uncommitted"] is False
-    assert _found(_check(project)) == []
+    assert manifest["commit"] and "uncommitted" not in manifest
 
+
+def test_a_copy_asks_git_without_the_file_system_monitor(project: Path, earlier: Path) -> None:
+    """As the emitters do (tests/test_figures.py): git waits for the monitor it starts."""
+    _git(earlier, "init", "-q")
+    _git(earlier, "add", "-A")
+    _git(earlier, "commit", "-qm", "as submitted")
+    monitor = earlier / ".git" / "monitor"
+    monitor.write_bytes(b"#!/bin/sh\necho ran >> .git/monitor-ran\nexit 1\n")
+    monitor.chmod(0o755)
+    _git(earlier, "config", "core.fsmonitor", ".git/monitor")
     _set(earlier, "cohort.n_reports", 4100, "4100")
-    (earlier / ".git" / "index").write_bytes(b"no index")
-    manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
-    assert manifest["commit"] == head and "uncommitted" not in manifest
-    assert _found(_check(project)) == [("related-number-differs", WARN)]
-
-
-@pytest.mark.parametrize(
-    ("ignored", "settings", "added", "uncommitted"),
-    [
-        ("results/", {}, None, True),
-        ("", {"status.showUntrackedFiles": "no"}, "results/02_more.json", True),
-        ("*.sha256\nnotes.md\n", {}, "design/notes.md", False),
-        ("", {}, "design/notes.md", False),
-    ],
-    ids=["results git ignores", "a new file git is set not to list", "an ignored file beside them",
-         "a new file beside them"],
-)  # fmt: skip
-def test_a_copy_is_said_to_be_the_commit_s_only_where_the_commit_holds_each_file_copied(
-    project: Path, earlier: Path, ignored: str, settings: dict[str, str], added: str | None,
-    uncommitted: bool,
-) -> None:  # fmt: skip
-    """Round 1 of #1256: `git status` lists no file git ignores, so a copy of results that no
-    commit holds was said to be the commit's. git is asked of the files copied and of no
-    other: a file beside them that is not committed is no part of the copy."""
-    (earlier / ".gitignore").write_text(ignored, encoding="utf-8")
-    _git(earlier, "init", "-q")
-    _git(earlier, "add", "-A")
-    _git(earlier, "commit", "-qm", "as submitted")
-    for name, value in settings.items():
-        _git(earlier, "config", name, value)
-    if added is not None:
-        source = earlier / "results" / "01_disproportionality.json"
-        (earlier / added).write_bytes(source.read_bytes())
     _declare(project, _entry(project="../earlier"))
     manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
-    assert manifest["uncommitted"] is uncommitted
+    assert manifest["uncommitted"] is True
+    assert not (earlier / ".git" / "monitor-ran").exists()
 
 
 def test_a_copy_checked_out_with_other_line_endings_is_not_edited(

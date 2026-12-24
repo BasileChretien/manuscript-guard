@@ -5636,6 +5636,15 @@ Open, recorded as each change landed:
   and counts its custodian may forbid outside the team, are committed with this paper. The
   review panel's route B sends nothing under `literature/`; a public repository publishes
   the copy. Which values a project may copy is not yet decided here. Accepted.
+- **A copy's record does not say that its files are the commit's.** `related --take`, with no
+  revision named, writes the project's HEAD and `uncommitted: true` where git lists a
+  difference in the two folders it copies from. Where git lists none the record says nothing,
+  whether the files are the commit's, git ignores them, or git failed or ran past its limit.
+  Saying that they are the commit's was tried in #1256 and was wrong twice: git lists no file
+  it ignores, and, asked about each file by its path, nothing for one committed under another
+  case of its name on Windows, or inside an embedded repository. A revision named in
+  `related.yaml` copies the files from that commit. Pinned by
+  `tests/test_related.py::test_a_copy_says_its_files_were_uncommitted_only_where_git_lists_one`.
 - **A sentence that explains or discloses is looked for as text, not as a sentence.**
   `manuscript_says` and `disclosed_by` are found where their words stand together anywhere
   in the manuscript, as G13 finds a quoted change, so `manuscript_says: "2026"` or

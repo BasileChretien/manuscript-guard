@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -340,7 +339,7 @@ def take(project: Project, output: Output, *, today: date | None = None) -> Path
         )
     wanted.update({f"design/{name}": f"design/{name}" for name in DESIGN_FILES})
     copied = {name: data for name, there in wanted.items() if (data := read(there)) is not None}
-    stamp = (read.commit, read.uncommitted(wanted[name] for name in copied))
+    stamp = (read.commit, read.uncommitted(results_dir, "design"))
     return _write(project, output, copied, stamp, today or date.today())
 
 
@@ -358,7 +357,7 @@ def _write(
     project: Project,
     output: Output,
     copied: dict[str, bytes],
-    stamp: tuple[str | None, bool | None],
+    stamp: tuple[str | None, bool],
     today: date,
 ) -> Path:
     """Write the copy, replacing only what an earlier copy of this one wrote."""
@@ -394,8 +393,8 @@ def _write(
         "revision": output.revision,
         "commit": commit,
     }
-    if uncommitted is not None:
-        manifest["uncommitted"] = uncommitted
+    if output.revision is None and uncommitted:
+        manifest["uncommitted"] = True
     manifest["taken_on"] = today.isoformat()
     manifest["files"] = {name: input_digest(folder / name) for name in sorted(copied)}
     text = yaml.safe_dump(manifest, sort_keys=False, allow_unicode=True, width=100)
@@ -421,16 +420,14 @@ class _Reader:
             head = _git(source, "rev-parse", "--verify", "--quiet", "HEAD")
             self.commit = head.decode("ascii").strip() if head else None
 
-    def uncommitted(self, copied: Iterable[str]) -> bool | None:
-        """Whether any of the files `copied` as they stand differs from the commit recorded, or
-        is not in it: one git ignores is listed only when asked for, and one it has not been
-        given only where its settings say so. None where there is nothing to ask, a revision
-        named or no commit, or git did not say."""
+    def uncommitted(self, *folders: str) -> bool:
+        """Whether git lists a difference from the commit recorded in the folders copied from.
+        False says nothing of the files: git lists none it ignores, and may not have answered.
+        So the record says `uncommitted: true` or nothing."""
         if self.revision is not None or self.commit is None:
-            return None
-        changed = _git(self.source, "--literal-pathspecs", "status", "--porcelain", "--ignored",
-                       "--untracked-files=all", "--", *copied)  # fmt: skip
-        return None if changed is None else bool(changed.strip())
+            return False
+        changed = _git(self.source, "status", "--porcelain", "--", *folders)
+        return bool(changed and changed.strip())
 
     def __call__(self, name: str) -> bytes | None:
         if self.revision is None:

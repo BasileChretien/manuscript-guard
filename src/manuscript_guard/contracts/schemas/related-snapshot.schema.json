@@ -21,7 +21,7 @@
     },
     "uncommitted": {
       "type": "boolean",
-      "description": "Copied as the files stood, and whether any of them differed from HEAD or was not in it. Left out where a revision was named, where there is no commit, and where git did not say; a copy taken before 2026-12-24 left it out also where none differed."
+      "description": "True where the files were copied as they stood and git listed a difference from HEAD in the folders they came from. Left out everywhere else, which says nothing of the files: they may be the commit's, git may ignore them, or git may not have answered."
     },
     "taken_on": { "type": "string", "format": "date" },
     "files": {

@@ -26,9 +26,11 @@ from jsonschema import Draft202012Validator
 
 pytest.importorskip("pygls")
 
+from pygls.exceptions import JsonRpcInvalidParams  # noqa: E402
+
 from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
 from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
-from manuscript_guard.serve import capabilities, parity  # noqa: E402
+from manuscript_guard.serve import capabilities, jobs, parity  # noqa: E402
 from manuscript_guard.serve.arguments import command_line  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,7 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "6ea69ac6d01d100740e5c0a80edd3f1e43d7d21a0151c646391fd85cf2aa1bf7"}
+SHAPES = {1: "cb4674ff1fd17960c0ca4846569beb22461ac3a02590f6f40f9bf0dba3236fb2"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -248,6 +250,45 @@ def test_the_command_line_written_back_parses_to_the_same_values(document: dict)
                                        default=lambda value: Path(value).as_posix()))  # fmt: skip
         again = command_line(argv[0], schema, values)
         assert vars(build_parser().parse_args(again)) == parsed, (argv, again)
+
+
+def test_a_value_the_parser_would_take_for_an_option_is_refused(document: dict) -> None:
+    """In every option that takes several values: the line written has no option that was not
+    asked for. What the parser takes for a value is one, a row's label or a number below zero;
+    and, since a later release of Python 3.13, whatever stands second after an option that takes
+    exactly two (`references --mark WORDS @KEY`)."""
+
+    def line(name: str, schema: dict, values: dict) -> list[str]:
+        written = command_line(name, schema, values)
+        jobs._read_as_asked(written, schema, values)
+        return written
+
+    lists = [(command["name"], command["arguments"], dest)
+             for command in document["commands"]
+             for dest, prop in command["arguments"]["properties"].items()
+             if prop["type"] == "array" and "option" in prop["x-argv"]
+             and not prop["x-argv"].get("each")]  # fmt: skip
+    assert ("audit", "against") in {(name, dest) for name, _, dest in lists}
+    for name, schema, dest in lists:
+        needed = {one: ["a"] if schema["properties"][one]["type"] == "array" else "a"
+                  for one in schema.get("required", ()) if one != dest}  # fmt: skip
+        exactly = schema["properties"][dest].get("maxItems")
+        for option in ("--help", "-h", "--json", "-12%"):
+            given = {**needed, dest: ["results", option]}
+            try:
+                written = line(name, schema, given)
+            except JsonRpcInvalidParams as refused:
+                assert "would be read as an option" in str(refused)
+                continue
+            assert exactly == 2, (name, dest, option)
+            read = vars(build_parser().parse_args(written))
+            bare = vars(build_parser().parse_args(line(name, schema, {**given, dest: ["a", "b"]})))
+            assert read == {**bare, dest: ["results", option]}, (name, dest, option)
+    audit = next(schema for name, schema, _ in lists if name == "audit")
+    for value in ("- Female", "-0.5", "-", "-5"):
+        values = {"paper": ["a.md"], "binary": ["Sex", value]}
+        parsed = build_parser().parse_args(line("audit", audit, values))
+        assert parsed.binary == ["Sex", value]
 
 
 def test_what_an_option_given_bare_means_is_a_value_its_own_schema_takes(document: dict) -> None:

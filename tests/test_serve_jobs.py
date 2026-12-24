@@ -396,6 +396,10 @@ def test_exit_stops_every_job_still_running(project: Path, tmp_path: Path) -> No
         ({"command": "check", "folder": "no such folder"}, "is not a folder"),
         ({"command": "check", "limit": 0}, "is no number of seconds"),
         ({"command": "check", "limit": True}, "is no number of seconds"),
+        # Read as the option it names, it had the audit send the references, where the values
+        # asked for no lookup and nobody was asked (security reading of #1245).
+        ({"command": "audit", "values": {"paper": ["a.md"], "against": ["results", "--lookup"]}},
+         "against: '--lookup' would be read as an option"),
     ],
 )
 def test_a_job_that_cannot_be_run_is_refused_with_what_is_wrong(

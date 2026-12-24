@@ -14,13 +14,13 @@ Its standard input is closed: nobody is at a prompt, as under a script, so a com
 ask the person refuses or takes no, and names the flag that says yes. The front end asks the
 person on its own screen and gives the flag only on their yes (Basile, 2026-12-19).
 
-`keys` gives one job the keys it needs, each by the variable it is read from at the terminal and
-the address it may be sent to. They go to that job alone, over its standard input, which is then closed: not in the
-environment, which an analysis `verify` runs inherits and another program of the person's can
-read, nor on the command line (`job_keys`). Outside Windows that input is a socket, since on
-Linux another program can open a pipe that waits to be read (`_start`). They are taken only for a
-run the document says is done under a key (`declared.Effect.keys`), and taken out of whatever the
-job prints.
+`keys` gives one job the keys it needs, each by the variable it is read from at the terminal
+and the address it may be sent to. They go to that job alone, over its standard input, which is
+then closed: not in the environment, which an analysis `verify` runs inherits and another
+program of the person's can read, nor on the command line (`job_keys`). Outside Windows that
+input is a socket, since on Linux another program can open a pipe that waits to be read
+(`_start`). They are taken only for a run the document says is done under a key
+(`declared.Effect.keys`), and taken out of whatever the job prints.
 
 A job in a folder where another is running is refused with `BUSY`, naming the one that runs
 (Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write

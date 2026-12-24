@@ -835,7 +835,7 @@ def _claim_message(root: Path, heading: str, keys: list[str],
                    held: list[tuple[Path, Stated]], moved: Finding) -> str:  # fmt: skip
     """"this sentence under 'Abstract' claims more than the Results sentence that binds
     results.hr (main.md:42): 'may' is gone", and for several Results sentences each named."""
-    what = moved.message.split(": ", 1)[-1]
+    what = moved.message.values["moved"]
     places = [f"{_shown(root, where)}:{one.line}" for where, one in held]
     named = _joined([f"results.{key}" for key in keys])
     if len(held) == 1:

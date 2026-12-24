@@ -835,7 +835,7 @@ def _density(rules: Rules, corpus: list[tuple[Path, str, str]], words: int) -> R
                     threshold=rule["per_1000"],
                 ),  # fmt: skip
                 context=", ".join(sample) if sample else None,
-                hint=rule["why"].strip(),
+                hint=rule["why"],
                 # A rate over the whole prose: its rule alone, and no sentence (`keys`).
                 subject=rule["id"],
             )

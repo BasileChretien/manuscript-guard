@@ -267,7 +267,7 @@ _SHOWN = {
 }
 #: The kinds of earlier output `related.yaml` may give, as a finding names them.
 _KIND_SAID = {
-    "abstract": say("abstract"),
+    "abstract": say("abstract", "a contribution to a conference"),
     "preprint": say("preprint"),
     "article": say("article"),
     "protocol": say("protocol"),

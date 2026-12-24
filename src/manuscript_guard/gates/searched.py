@@ -463,7 +463,7 @@ def _found(citekey, fields, cited, lead: list[Work], path, excuse) -> list[Findi
         INFO,
     )]  # fmt: skip
     lists = [(w.source, w.people) for w in lead]
-    about = f"the work of this title ({_named(lead) or 'no identifier'})"
+    about = _of_the_title(lead)
     found += authors.judged(citekey, cited, lists, path, about)
     answers = {name: {"status": "found", **w.answer}
                for w in reversed(lead) for name in (w.source.lower(),)}  # fmt: skip
@@ -481,13 +481,17 @@ def _named(found: list[Work]) -> str:
     return ", ".join(dict.fromkeys([*pmids, *dois]))
 
 
+def _of_the_title(found: list[Work]) -> str:
+    """Which work the people are of, for `authors.judged`."""
+    return say("the work of this title ({identifiers})",
+               identifiers=_named(found) or say("no identifier"))  # fmt: skip
+
+
 def _by_others(citekey, title, cited, dated: list[Work], path) -> list[Finding]:
     """A work of the cited title and year whose first author is another person."""
     lists = [(w.source, w.people) for w in dated]
     firm = [w for w in dated if w.source != "OpenAlex"]
-    about = say("the work of this title ({identifiers})",
-                identifiers=_named(dated) or say("no identifier"))  # fmt: skip
-    return authors.judged(citekey, cited, lists, path, about, may_fail=bool(firm))
+    return authors.judged(citekey, cited, lists, path, _of_the_title(dated), may_fail=bool(firm))
 
 
 def _open(fields: dict[str, str], record: dict[str, Any], year: int | None) -> str:

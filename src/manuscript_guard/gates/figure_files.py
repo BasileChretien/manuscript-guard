@@ -456,9 +456,11 @@ def _vector(path: Path, rules: dict, side: dict) -> list[Finding]:
     if width_mm is not None:
         where = _printed_at(width_mm, said)
     else:
-        where = f"at its own width, {svg.width_pt:.0f} pt" + (
-            "" if svg.width_unit else " (its width has no unit, and is read as pixels)"
-        )
+        where = say(
+            "at its own width, {width} pt" if svg.width_unit else
+            "at its own width, {width} pt (its width has no unit, and is read as pixels)",
+            width=format(svg.width_pt, ".0f"),
+        )  # fmt: skip
     texts = [(mark.text, mark.units) for mark in svg.texts]
     return findings + _too_small(path, texts, [m.units for m in svg.lines], per_unit, where, rules)
 
@@ -507,7 +509,8 @@ def _pdf(path: Path, rules: dict, side: dict) -> list[Finding]:
         return findings
     width_mm, said = _width(rules, side)
     if width_mm is None:
-        per_point, where = 1.0, f"at its own width, {figure.width_pt:.0f} pt"
+        per_point = 1.0
+        where = say("at its own width, {width} pt", width=format(figure.width_pt, ".0f"))
     else:
         per_point = width_mm / MM_PER_INCH * 72 / figure.width_pt
         where = _printed_at(width_mm, said)

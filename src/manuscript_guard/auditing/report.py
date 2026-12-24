@@ -69,7 +69,7 @@ from manuscript_guard.findings import (
     withhold,
 )
 from manuscript_guard.keys import NONE, Keyed, keyed_json, paths_of, statistic
-from manuscript_guard.said import in_turn, say, with_said
+from manuscript_guard.said import in_turn, ours, say, with_said
 
 #: The report's sections, each a sentence of its own: `compare` says a finding of the audit
 #: after its section's name.
@@ -332,7 +332,8 @@ def items(report) -> list[Item]:
     ]  # fmt: skip
     found += [
         Item(SMALL_CELLS, "G2", "count-recoverable",
-             say("{finding}, if none of the column lacks the characteristic", finding=d.message),
+             say("{finding}, if none of the column lacks the characteristic",
+                 finding=ours(d.message)),
              WARN, False, d.source, d.line, d.context)
         for d in report.recovered_by_n
     ]  # fmt: skip

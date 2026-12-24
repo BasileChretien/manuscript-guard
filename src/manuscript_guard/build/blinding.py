@@ -460,8 +460,9 @@ def _remedy(where: str) -> str:
 #: What to do about a family name alone in the text, or in a place with no hint of its own.
 _ALONE_HINT = ("where it names the author, take it out or write the authors' own work in the "
                "third person; a word, or another person of that name, needs nothing")  # fmt: skip
-#: The kinds of `BLIND`, as a finding names each.
-_KIND = {"double": say("double"), "triple": say("triple")}
+#: The kinds of review a journal's profile names, as a finding names each.
+_KIND = {"single": say("single"), "double": say("double"), "triple": say("triple"),
+         "open": say("open")}  # fmt: skip
 #: The text of a document, and the places that hold an address and print nothing.
 _THE_TEXT = say("the text")
 _LINK, _FIELD = say("the address of a link"), say("a field's code")

@@ -424,10 +424,11 @@ def _whole_number_sd(key: str, value, detail: dict) -> Report:
         return Report()
     if verdict is False:
         return _quote_finding(key, value, quote, "quote-sd-not-possible",
-                              f"in the source, {sd_described(mean, sd, n, items)}")  # fmt: skip
-    return _quote_note(key, value, "quote-sd-not-assessable", "whether its SD can go with it "
-                       "for whole numbers is not assessable: "
-                       f"{why or sd_unassessed(mean, n, items)}")  # fmt: skip
+                              say("in the source, {said}",
+                                  said=sd_described(mean, sd, n, items)))  # fmt: skip
+    return _quote_note(key, value, "quote-sd-not-assessable",
+                       say("whether its SD can go with it for whole numbers is not assessable: "
+                           "{why}", why=why or sd_unassessed(mean, n, items)))  # fmt: skip
 
 
 def _binary_mean(key: str, value, detail: dict) -> Report:
@@ -441,20 +442,23 @@ def _binary_mean(key: str, value, detail: dict) -> Report:
     n = int(declared["n"])
     mean, sd = as_mean(value.display), as_spread(str(declared.get("sd", "")))
     quote = str(detail.get("quote", ""))
-    why = (f"{value.display!r} is not printed as a decimal number" if mean is None
+    why = (say("{display} is not printed as a decimal number", display=repr(value.display))
+           if mean is None
            else _spread_unread(sd, quote, "mean_of_binary_data"))  # fmt: skip
     verdict = None if why else binary_possible(mean, sd, n)
     if verdict is True:
         return Report()
     if verdict is False:
         return _quote_finding(key, value, quote, "quote-binary-not-possible",
-                              f"in the source, {binary_described(mean, sd, n)}")  # fmt: skip
-    return _quote_note(key, value, "quote-binary-not-assessable", "whether it and its SD can "
-                       f"be those of numbers each 0 or 1 is not assessable: {why or _MANY_ONES}")
+                              say("in the source, {said}",
+                                  said=binary_described(mean, sd, n)))  # fmt: skip
+    return _quote_note(key, value, "quote-binary-not-assessable",
+                       say("whether it and its SD can be those of numbers each 0 or 1 is not "
+                           "assessable: {why}", why=why or _MANY_ONES))  # fmt: skip
 
 
 #: Why DEBIT says nothing where it would try more than 100,000 counts of ones.
-_MANY_ONES = "more than 100,000 counts of ones would be tried"
+_MANY_ONES = say("more than 100,000 counts of ones would be tried")
 
 
 def _spread_unread(sd: str | None, quote: str, detail: str) -> str | None:

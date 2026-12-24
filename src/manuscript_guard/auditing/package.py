@@ -28,7 +28,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from manuscript_guard.auditing.report import PACKAGE, Item
 from manuscript_guard.auditing.unpack import MANIFEST
 from manuscript_guard.findings import FAIL, INFO, WARN, lines_withheld
-from manuscript_guard.said import in_turn, say
+from manuscript_guard.said import in_turn, ours, say
 
 GATE = "audit"
 SUMS = "SHA256SUMS"
@@ -155,7 +155,7 @@ def _manifest(read: PackageRead) -> dict | None:
                 "{manifest} is not a manifest of the shape {schema}: {why}",
                 manifest=MANIFEST,
                 schema=SCHEMA,
-                why=in_turn([f.message for f in report.findings[:5]]),
+                why=in_turn([ours(f.message) for f in report.findings[:5]]),
             ),
             FAIL,
             True,

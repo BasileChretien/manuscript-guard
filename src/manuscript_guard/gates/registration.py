@@ -358,7 +358,7 @@ def _label(kind: str) -> str:
     cross-sectional"; the key itself where the table has no label for it."""
     from manuscript_guard.gates.design import study_types
 
-    return str(study_types().get(kind, {}).get("label") or kind)
+    return study_types().get(kind, {}).get("label") or kind
 
 
 def _design(context: _Context, entry: Declared, record: dict, path: Path) -> Report:

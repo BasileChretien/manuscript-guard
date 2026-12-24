@@ -37,7 +37,8 @@ def test_g3_s_colours_give_their_pattern() -> None:
     assert said["pattern"] == "{said}; and {count} more pairs"
     assert said["values"]["count"] == 1
     who = said["values"]["said"]["values"]["who"]
-    assert who == {"pattern": "to a reader with {way}", "values": {"way": "deuteranopia"}}
+    assert who == {"pattern": "to a reader with {way}",
+                   "values": {"way": {"pattern": "deuteranopia", "values": {}}}}  # fmt: skip
     assert said["values"]["said"]["values"]["named"]["values"]["first"] == {
         "pattern": "{first} and {second}, {normal} apart to normal vision, {after}",
         "values": {"first": "#000000", "second": "#ffffff", "normal": "40", "after": "1.5"}}

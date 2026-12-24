@@ -34,6 +34,7 @@ from manuscript_guard.literature.sources import (
     normalise,
     read_jats,
 )
+from manuscript_guard.said import in_turn, say
 
 #: The most words that may stand between two of the quote's words for it to be read as
 #: there, interrupted.
@@ -347,50 +348,51 @@ def said(placement: Placement, numbered: bool = True) -> str:
         if not numbered:
             return ""
         if last is None or last == line:
-            return f" (line {line})"
-        return f" (lines {line}-{last})"
+            return say(" (line {line})", line=line)
+        return say(" (lines {line}-{last})", line=line, last=last)
 
     if placement.first or placement.missing:
-        said = f"{placement.found} of its {placement.words} words are there in order"
-        said += f"{at(*placement.lines)}: '{placement.excerpt}'"
+        said = say("{found} of its {words} words are there in order{at}: '{excerpt}'",
+                   found=placement.found, words=placement.words, at=at(*placement.lines),
+                   excerpt=placement.excerpt)  # fmt: skip
         if placement.first:
-            word = "word" if placement.first == 1 else f"{placement.first} words"
-            verb = "is" if placement.first == 1 else "are"
-            said += f"; its first {word}, '{placement.opening}', {verb} not before them"
+            said = say("{said}; its first word, '{opening}', is not before them"
+                       if placement.first == 1 else
+                       "{said}; its first {count} words, '{opening}', are not before them",
+                       said=said, count=placement.first, opening=placement.opening)  # fmt: skip
         if placement.missing:
-            said += (
-                f"; after '{placement.last}' the quote has '{placement.missing}', where the "
-                f"source has '{placement.instead}'"
-            )
+            said = say("{said}; after '{last}' the quote has '{missing}', where the source has "
+                       "'{instead}'", said=said, last=placement.last, missing=placement.missing,
+                       instead=placement.instead)  # fmt: skip
         return said
     if not placement.breaks and not placement.splits:
         one = placement.differs
         if one is None:
-            return f"its words are all there, in order and together{at(*placement.lines)}"
-        place = (
-            f"between '{one.before}' and '{one.after}'" if one.before and one.after
-            else f"after '{one.before}'" if one.before else f"before '{one.after}'"
-        )  # fmt: skip
-        return (
-            f"its words are all there, in order and together, and {place}{at(one.line)} the "
-            f"source has '{one.source}' where the quote has '{one.quote}'"
-        )
+            return say("its words are all there, in order and together{at}",
+                       at=at(*placement.lines))  # fmt: skip
+        place = say("between '{before}' and '{after}'" if one.before and one.after
+                    else "after '{before}'" if one.before else "before '{after}'",
+                    before=one.before, after=one.after)  # fmt: skip
+        return say("its words are all there, in order and together, and {place}{at} the source "
+                   "has '{source}' where the quote has '{quote}'", place=place, at=at(one.line),
+                   source=one.source, quote=one.quote)  # fmt: skip
     parts = [
-        f"'{one.first}' and '{one.second}' are one word, split by a hyphen{at(one.line)}"
+        say("'{first}' and '{second}' are one word, split by a hyphen{at}", first=one.first,
+            second=one.second, at=at(one.line))
         for one in placement.splits[:2]
-    ]
+    ]  # fmt: skip
     for one in placement.breaks[:2]:
-        kind = "numbers, such as line numbers or a column of figures" if one.numbers else (
-            "words the quote leaves out, or a column, a footnote or a running header"
-        )  # fmt: skip
-        parts.append(
-            f"the source has '{one.between}' between '{one.before}' and "
-            f"'{one.after}'{at(one.line)}: {kind}"
-        )
+        parts.append(say(
+            "the source has '{between}' between '{before}' and '{after}'{at}: numbers, such as "
+            "line numbers or a column of figures" if one.numbers else
+            "the source has '{between}' between '{before}' and '{after}'{at}: words the quote "
+            "leaves out, or a column, a footnote or a running header",
+            between=one.between, before=one.before, after=one.after, at=at(one.line),
+        ))  # fmt: skip
     more = len(placement.splits) + len(placement.breaks) - len(parts)
     if more:
-        parts.append(f"and {more} more")
-    return "its words are all there in order; " + "; ".join(parts)
+        parts.append(say("and {count} more", count=more))
+    return say("its words are all there in order; {parts}", parts=in_turn(parts))
 
 
 def why_not_found(path: Path, quote: str) -> str | None:

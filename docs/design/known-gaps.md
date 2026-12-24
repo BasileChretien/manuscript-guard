@@ -17067,17 +17067,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be
     looked up by (DESIGN.md, "A finding keeps the pattern and the values of what it says"):
-    `tests/data/findings_left.json` counts them by file, and a front end shows the English.
-    So it does for a gate's finding whose words `audit` changes, as one that names paper.yaml.
-    Pinned by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
-    `tests/test_said.py::test_a_gate_s_finding_keeps_its_pattern_in_an_audit`.
-  - What `import` says of a paragraph it leaves as it was, and the questions `setup` asks, are not
-    findings: they have no pattern, and the count does not hold them. Pinned by
+    `tests/data/findings_left.json` counts them by file, and a front end shows the English. Pinned
+    by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern`.
+  - What `import` says of a paragraph it leaves as it was, what `next` says to do, and the
+    questions `setup` asks, are not findings: they have no pattern, and the count does not hold
+    them. A finding `next` lists has its pattern in `check --json`. Pinned by
     `tests/test_finding_patterns.py::test_a_call_is_of_the_class_its_own_file_means`.
-  - A value given with a pattern may itself hold English words, which a translation then shows
-    as they are: what breaks a paragraph ("display maths"), for instance. The count does not see
-    them (round 1 of #1204). Pinned by
-    `tests/test_said.py::test_some_values_are_words_of_the_english_yet`.
+  - A value given with a pattern may be an error's own words, which a translation then shows in
+    English: what a YAML file is refused for, for instance, or what a schema says of a field. The
+    count does not see them (round 1 of #1204). Pinned by
+    `tests/test_our_words.py::test_an_error_s_own_words_stay_a_text`.
+  - Where a gate puts another finding's message in its own, and that message has no pattern yet,
+    the whole of it is given as words of ours: its pattern holds the file's own words, and is not
+    in the list. `related-snapshot-unreadable`, on a copied result with neither `display` nor
+    `digits`, is one. A front end that finds no translation shows the English, as for any other
+    (round 1 of #1251). Pinned by
+    `tests/test_our_words.py::test_a_message_with_no_pattern_put_in_another_is_not_in_the_list`.
+  - A word of ours the source keeps in a field of a class and puts in a message from there as a
+    text is not found by the tool that lists the patterns, and a translation shows it in English:
+    many calls give a field of that name, and most are of another class. Nor is one that three
+    functions hand on, or a word alone, which cannot be told from a key. Pinned by
+    `tests/test_our_words.py::test_the_tool_finds_words_given_as_a_text_through_a_name_a_table_and_a_list`.
   - What a job's Python prints before the tool has started (a message of Python's own while it
     loads it), and what a program the command starts writes straight into the command's output,
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and

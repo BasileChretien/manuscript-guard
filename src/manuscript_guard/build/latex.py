@@ -37,6 +37,7 @@ from pathlib import Path
 
 from manuscript_guard import process_tree
 from manuscript_guard.build.document import BuildError, MisreadError
+from manuscript_guard.findings import cut
 from manuscript_guard.process_tree import Job
 
 #: latexmk's switch for each engine a profile may name.
@@ -264,7 +265,7 @@ def _compile(project, copy: _Copy, entry: Path, programs: tuple[str, str], engin
     log = _read(entry.with_suffix(".log"))
     if not entry.with_suffix(".pdf").is_file() or _ERROR.search(log) or _MISSING.search(log):
         raise BuildError(_first_error(copy, entry, log) or
-                         f"latexmk stopped on {copy.original(entry)}: {said[-600:]}")
+                         f"latexmk stopped on {copy.original(entry)}: " + cut(said, start=-600))
     if headings:
         _compare_headings(project, copy, entry, supplementary)
     return Compiled(entry.with_suffix(".pdf"), _undefined(log), _recorded(copy, entry),

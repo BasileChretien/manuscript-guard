@@ -40,6 +40,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from manuscript_guard.anchoring import PAPER_TITLES, _titles, _written, plain, quoted
+from manuscript_guard.findings import cut
 from manuscript_guard.gates.quotations import _ELIDED, _SIC, words_in
 from manuscript_guard.literature.sources import normalise
 
@@ -409,7 +410,7 @@ def reading_line(places: Sequence[tuple[str, Sequence[Place]]] | None) -> str | 
 def _shown(place: Place) -> str:
     words = place.sentence
     if len(words) > SHOWN_CHARS:
-        words = words[: SHOWN_CHARS - 3].rstrip() + "..."
+        words = cut(words, SHOWN_CHARS - 3).rstrip() + "..."
     where = section_label(place)
     return f'{where}, the heading "{words}"' if place.heading else f'{where}: "{words}"'
 

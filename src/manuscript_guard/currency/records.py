@@ -32,7 +32,7 @@ from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import rules
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.said import in_turn, say
 
 CURRENCY_FILE = "currency.yaml"
@@ -135,10 +135,9 @@ class Entry:
     @property
     def named(self) -> str:
         opening = " ".join(self.sentence.split())
-        opening = opening if len(opening) <= 60 else opening[:57] + "..."
-        if self.novelty:
-            return f"{self.id} (a claim of novelty, {opening!r})"
-        return f"{self.id} (@{self.citekey}, {opening!r})"
+        opening = opening if len(opening) <= 60 else cut(opening, 57) + "..."
+        about = "a claim of novelty" if self.novelty else f"@{self.citekey}"
+        return f"{self.id} ({about}, " + repr(opening) + ")"
 
 
 def read_document(project: Project) -> tuple[dict | None, Report]:

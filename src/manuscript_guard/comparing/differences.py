@@ -36,7 +36,7 @@ from manuscript_guard import claims
 from manuscript_guard.auditing.measured import measured
 from manuscript_guard.auditing.report import Item, about
 from manuscript_guard.comparing.versions import Display, Heading, Version
-from manuscript_guard.findings import INFO, WARN
+from manuscript_guard.findings import INFO, WARN, cut
 from manuscript_guard.gates.revision import as_quoted
 from manuscript_guard.keys import NONE, placed
 from manuscript_guard.reworded import NUMBER, Fact, facts
@@ -54,7 +54,7 @@ SHOWN = 160
 
 def shown(text: str) -> str:
     said = " ".join(text.split())
-    return said if len(said) <= SHOWN else said[: SHOWN - 3] + "..."
+    return said if len(said) <= SHOWN else cut(said, SHOWN - 3) + "..."
 
 
 def _key(title: str) -> str:

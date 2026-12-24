@@ -28,6 +28,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import in_turn, say
 
 from . import numbers
@@ -124,7 +125,7 @@ class Column:
         itself has the shape of a value."""
         value_like = numbers.email(self.name) or numbers.strong_in(self.name) or \
             numbers.weak_of(self.name.strip())  # fmt: skip
-        cleaned = "".join(c for c in self.name if c.isprintable()).strip()[:60]
+        cleaned = cut("".join(c for c in self.name if c.isprintable()).strip(), 60)
         if value_like or not cleaned:
             return say("column {place}", place=self.place)
         return say("column {name}", name=repr(cleaned))

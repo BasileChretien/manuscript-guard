@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 
+from manuscript_guard.findings import cut
 from manuscript_guard.said import say
 from manuscript_guard.text.tables import Table, TableCell
 
@@ -263,7 +264,7 @@ def _rows(table: Table) -> list[_Row]:
             continue
         context = " | ".join(" ".join(cell.text.split()) for cell in row)
         if len(context) > _CONTEXT:
-            context = context[: _CONTEXT - 1] + "\N{HORIZONTAL ELLIPSIS}"
+            context = cut(context, _CONTEXT - 1) + "\N{HORIZONTAL ELLIPSIS}"
         rows.append(_Row(shaped, label, group, dict(over), dict(said), run, categories,
                          context, head))  # fmt: skip
     return rows

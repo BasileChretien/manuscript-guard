@@ -29,7 +29,7 @@ from pathlib import Path
 from manuscript_guard.checking.produce import CitedSentence
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import Finding, Report, cut
 from manuscript_guard.literature.sources import (
     UnreadableSource,
     is_abstract,
@@ -87,8 +87,8 @@ class Passage:
     def named(self) -> str:
         """How a finding names the entry: its number, its work and its sentence's opening."""
         opening = " ".join(self.sentence.split())
-        opening = opening if len(opening) <= 60 else opening[:57] + "..."
-        return f"passage {self.number} (@{self.citekey}, {opening!r})"
+        opening = opening if len(opening) <= 60 else cut(opening, 57) + "..."
+        return f"passage {self.number} (@{self.citekey}, " + repr(opening) + ")"
 
 
 def read_passages(literature_dir: Path) -> tuple[tuple[Passage, ...], Report]:

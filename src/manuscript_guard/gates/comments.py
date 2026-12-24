@@ -239,7 +239,7 @@ def _unanswered(path: Path, document: dict, finding: dict, passages, severity: s
             notes=in_turn(notes),
         ),
         path=path,
-        context=f"made on: {one_line(anchored, 140)}" if anchored else None,
+        context="made on: " + one_line(anchored, 140) if anchored else None,
         hint="answer it in this record: what was done in `resolution` (with `resolved_on`), "
         "or why it is left in `overridden`, with who decided in `overridden_by`. A reply in "
         "Word, or Word's Resolve, is not an answer: neither says what was done",

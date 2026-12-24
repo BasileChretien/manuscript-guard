@@ -36,7 +36,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.emit import FEASIBILITY, QUALITY
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.review import (
     _answered,
     _check_seal,
@@ -463,7 +463,7 @@ def _overridden(number: int, who: str, document: dict, record: Path) -> list[Sig
                 number=number,
                 who=who,
                 id=finding["id"],
-                reason=reason if len(reason) <= 100 else reason[:99] + "…",
+                reason=reason if len(reason) <= 100 else cut(reason, 99) + "…",
             ),
             record, severity=WARN,
         )  # fmt: skip
@@ -602,7 +602,7 @@ def _reading(
                     number=number,
                     label=label,
                     id=finding.get("id"),
-                    text=str(finding.get("finding", ""))[:120],
+                    text=cut(str(finding.get("finding", "")), 120),
                 ), path, severity=severity,
                 hint="answer it in `resolution` with what the plan now does, or in "
                 "`overridden` with why it stands; a design objection answered before the "

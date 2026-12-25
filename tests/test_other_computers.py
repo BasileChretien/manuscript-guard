@@ -96,7 +96,7 @@ def test_no_other_command_looks_for_it(
     project: Path, contacts: list[str], capsys, command: list[str], folder: str
 ) -> None:
     _with_paths(project, folder, SHARED[0])
-    # A title answered, and none in paper.yaml yet: `setup` looks for the manuscript's header.
+    # With a title answered, `setup` looks whether the manuscript is LaTeX.
     (project / "design" / "setup.yaml").write_text(
         "schema: manuscript-guard/setup/1\ntitle: A title\n", encoding="utf-8")  # fmt: skip
     with pytest.MonkeyPatch.context() as there:

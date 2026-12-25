@@ -28,6 +28,8 @@ PROFILE = Path("profiles") / "journals" / "demo-journal.yaml"
 HIDDEN = "`<w:r><w:rPr><w:vanish/></w:rPr><w:t>unseen</w:t></w:r>`{=openxml}"
 #: TeX that prints in a PDF and that the Word writer would leave out.
 TEX = "\\textit{a priori}"
+#: What a PDF is made with, both named where neither is here, as on most machines of the CI.
+LATEX = ("latexmk", "pdflatex")
 
 Prepared = Callable[[Path, pytest.MonkeyPatch], None]
 
@@ -428,7 +430,7 @@ RUNS = (
         _pdf_not_written("supplementary.UNCHECKED.pdf", _twin), latex=True),
     Run("LaTeX, not installed", ("--skip-checks",), 2,
         _stopped("latex-missing", "offline", chose=True),
-        lambda project, patch: (_twin(project, patch), _without("latexmk")(project, patch))[0]),
+        lambda project, patch: (_twin(project, patch), _without(*LATEX)(project, patch))[0]),
     Run("LaTeX, annotated", ("--annotated",), 2, _stopped("options"), _twin),
     Run("LaTeX from Markdown", ("--latex", "--skip-checks"), 0,
         Then("latex-source manuscript box supplement", "offline", chose=True), _box, latex=True),
@@ -436,7 +438,7 @@ RUNS = (
         Then("latex-source manuscript box supplement", "offline", "undefined-reference",
              chose=True), _box_with("See `\\ref{tab:nowhere}`{=latex}."), latex=True),
     Run("LaTeX from Markdown, not installed", ("--latex", "--skip-checks"), 2,
-        _stopped("latex-missing", "offline", chose=True, latex=False), _without("latexmk")),
+        _stopped("latex-missing", "offline", chose=True, latex=False), _without(*LATEX)),
     Run("LaTeX from Markdown, refused", ("--latex",), 1,
         _stopped("checks-failing", skip_checks=True), _unbound),
     Run("LaTeX from Markdown, marked up", ("--latex", "--marked-up"), 2,

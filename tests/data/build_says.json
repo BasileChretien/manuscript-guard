@@ -433,7 +433,7 @@
   "exit": 2,
   "out": [],
   "err": [
-   "manuscript-guard: latexmk is not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
+   "manuscript-guard: latexmk and pdflatex are not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
   ]
  },
  "LaTeX, annotated": {
@@ -467,7 +467,7 @@
   "exit": 2,
   "out": [],
   "err": [
-   "manuscript-guard: latexmk is not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
+   "manuscript-guard: latexmk and pdflatex are not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
   ]
  },
  "LaTeX from Markdown, refused": {

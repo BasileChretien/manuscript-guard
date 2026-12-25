@@ -139,10 +139,17 @@ named there itself, it is left out, however its path is written, and the report 
 exits 2. So where the outputs lie in a folder given as the paper, a `.md` or a `.txt` among
 them is audited as a paper, and no number is looked for in it: name the paper's file instead,
 `audit paper.docx --against results/`. In a LaTeX paper's folder, whose text files are not read
-as papers, it is an output as anywhere else. Any other file that repeats the paper's numbers is
-still read as an output, and each of them is then found: a copy in another format or under
-another name, an earlier version, the supplement, or an earlier report of this audit. Keep those
-out of the folder you name, or name the outputs one by one.
+as papers, it is an output as anywhere else.
+
+A report this tool wrote is no output either: what `audit` or `compare` printed and you saved,
+as text or as `--json`, and the files `--cited`, `--report-draft` and `--letter` write. Each
+repeats the paper's numbers. It is known by its first lines, whatever its name, and left out as
+the paper is; a log that holds such a report beside the analysis's own output is left out whole.
+
+Any other file that repeats the paper's numbers is still read as an output, and each of them is
+then found: a copy in another format or under another name, an earlier version, the supplement,
+or a letter or a draft whose first line you have deleted. Keep those out of the folder you
+name, or name the outputs one by one.
 
 After what was read and what was not, the report says what each check found, a line each
 ("What was checked"), and then gives the sections that have something to show: a check

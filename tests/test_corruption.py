@@ -55331,6 +55331,60 @@ def test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_t
         f"{paper.name}: audited as the paper, so not read as one of its outputs")
 
 
+#: Each file this tool writes of a paper: its name, the command it is said to be of, and the
+#: options that write it, `FILE` the file itself. The others are printed, and saved by a person.
+WRITTEN = [
+    ("report.txt", "audit", []), ("report.json", "audit", ["--json"]),
+    ("all of it.md", "audit", ["--details"]), ("editor.txt", "audit --editor", ["--editor"]),
+    ("editor.json", "audit", ["--editor", "--json"]), ("cited.md", "audit --cited", ["--cited"]),
+    ("draft.md", "--report-draft", ["--report-draft"]),
+    ("letter.md", "audit --letter", ["--letter"]), ("no outputs.txt", "audit", None),
+    ("comparison.txt", "compare", []), ("comparison.json", "compare", ["--json"]),
+    ("its draft.md", "--report-draft", ["--report-draft"]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "command", "options"), WRITTEN, ids=[one[0] for one in WRITTEN])
+def test_a_report_this_tool_wrote_is_no_output_of_the_paper(
+    tmp_path: Path, capsys, name: str, command: str, options: list[str] | None
+) -> None:
+    """A second audit found 45 in what the first had written of it, and `--strict` passed."""
+    from manuscript_guard.cli import main
+
+    study = tmp_path / "study"
+    study.mkdir()
+    (study / "results.csv").write_text("n,improved\n120,46\n", encoding="utf-8")
+    paper = study / "paper.md"
+    paper.write_text("# Abstract\n\nOf 120, 45 improved.\n\n# Results\n\nOf 120 patients, 45 "
+                     "improved [1].\n\n# References\n\n1. Smith J. A title. Lancet. "
+                     "2019;393:45-52.\n", encoding="utf-8")  # fmt: skip
+    saved = study / name
+    if command == "compare" or name == "its draft.md":
+        before = tmp_path / "v1.md"
+        before.write_text(paper.read_text(encoding="utf-8").replace("45 imp", "44 imp"), "utf-8")
+        given = ["compare", str(before), str(paper)]
+    else:
+        given = ["audit", str(paper), *([] if options is None else
+                                        ["--against", str(study)])]  # fmt: skip
+    named = (options or [""])[-1] in ("--cited", "--report-draft", "--letter")
+    assert main([*given, *(options or []), *([str(saved)] if named else [])]) == 0
+    printed = capsys.readouterr().out
+    if not named:
+        saved.write_text(printed, encoding="utf-8")
+    assert options is None or "45" in saved.read_text(encoding="utf-8"), "it repeats the number"
+    again = ["audit", str(paper), "--against", str(study), "--strict", "--json"]
+    assert main(again) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["counts"]["outputs"] == 1 and said["counts"]["not_found"] == 2
+    left_out = (f"{name}: holds a report manuscript-guard wrote ({command}), so not read as an "
+                "output")  # fmt: skip
+    assert left_out in [
+        one["message"] for one in said["findings"] if one["code"] == "output-not-read"]
+    # Given alone it leaves no output, and the audit did not happen.
+    assert main(["audit", str(paper), "--against", str(saved)]) == 2
+    assert left_out in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("flags", [["--strict"], ["--json"], []], ids=["strict", "json", "plain"])
 def test_a_paper_named_as_its_only_output_is_no_audit(tmp_path: Path, capsys, flags) -> None:
     """`--against paper.md` alone leaves no output: refused, as outputs none of which can be

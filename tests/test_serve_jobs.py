@@ -13,6 +13,7 @@ so the beat stops only where a cancel stops every program below the command.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import re
@@ -532,10 +533,10 @@ HELD = 30.0
 #: Read by `serve`'s Python as it starts, as its `sitecustomize`. A folder named `away` is looked
 #: for until the file `AWAY` names is there, and each look is a dot in the file beside it.
 AWAY = f"""import os, pathlib, time
-looks = pathlib.Path.is_dir
+looks = pathlib.Path.stat
 
 
-def is_dir(self, *given, **named):
+def stat(self, *given, **named):
     if self.name == "away":
         end = time.monotonic() + {HELD}
         with open(os.environ["AWAY"] + ".looks", "a") as seen:
@@ -545,7 +546,7 @@ def is_dir(self, *given, **named):
     return looks(self, *given, **named)
 
 
-pathlib.Path.is_dir = is_dir
+pathlib.Path.stat = stat
 """
 
 
@@ -643,15 +644,102 @@ def test_of_two_runs_in_a_folder_looked_for_the_first_is_the_one_that_runs(away:
 def test_a_folder_the_system_cannot_reach_is_refused_with_what_it_says(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A network that is down has `is_dir` raise, which was answered as a fault of the engine."""
+    """A network that is down is an error of the system's, which was answered as a fault of the
+    engine, or, from Python 3.14, as a folder that is not there."""
 
-    def is_dir(_self: Path) -> bool:
+    def unreachable(_self: Path, **_named: Any) -> os.stat_result:
         raise OSError(22, "The network location cannot be reached")
 
-    monkeypatch.setattr(Path, "is_dir", is_dir)
     asked = jobs.asked({"command": "next", "folder": "//computer/share"})
-    with pytest.raises(jobs.JsonRpcInvalidParams, match="The network location cannot be reached"):
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "stat", unreachable)
+        with pytest.raises(jobs.JsonRpcInvalidParams, match="network location cannot be reached"):
+            asyncio.run(jobs.placed(asked))
+
+
+@pytest.mark.parametrize("name", ["missing", "file.txt", "file.txt/below", "nul\0"])
+def test_what_is_no_folder_is_refused_as_none(tmp_path: Path, name: str) -> None:
+    (tmp_path / "file.txt").write_text("a file\n", encoding="utf-8")
+    asked = jobs.asked({"command": "next", "folder": f"{tmp_path}/{name}"})
+    with pytest.raises(jobs.JsonRpcInvalidParams, match="is not a folder"):
         asyncio.run(jobs.placed(asked))
+
+
+def test_a_folder_left_out_is_the_one_serve_was_started_in_as_it_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Resolved, a mapped drive became its share, which a `.cmd` a job starts cannot run in
+    (round 1 of #1284)."""
+    monkeypatch.setattr(jobs, "_look", lambda folder: folder / "where it was looked for")
+    assert asyncio.run(jobs.placed(jobs.asked({"command": "next"}))).folder == Path.cwd()
+
+
+def test_those_who_wait_for_one_folder_are_answered_in_the_order_they_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whenever the look ends, and with one who asked first gone: a second run that came just as
+    it ended could be the one that ran."""
+    there = threading.Event()
+    monkeypatch.setattr(jobs, "_look", lambda folder: there.wait(30) and folder)
+    asked = jobs.asked({"command": "next", "folder": str(tmp_path)})
+    order: list[int] = []
+
+    async def wait(number: int) -> None:
+        await jobs.placed(asked)
+        order.append(number)
+
+    async def all_of_them() -> None:
+        waiting = [asyncio.ensure_future(wait(0)), asyncio.ensure_future(wait(1))]
+        await asyncio.sleep(0)
+        waiting[0].cancel()
+        there.set()
+        time.sleep(0.2)  # the look has ended, and the loop has not heard of it yet
+        waiting += [asyncio.ensure_future(wait(2)), asyncio.ensure_future(wait(3))]
+        await asyncio.gather(*waiting, return_exceptions=True)
+
+    asyncio.run(asyncio.wait_for(all_of_them(), 30))
+    assert order == [1, 2, 3] and not jobs._LOOKED_FOR
+
+
+def test_a_look_nobody_waits_for_any_more_says_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """asyncio logs an error nobody asked for, and from Python 3.14 one that was asked for too,
+    and `serve`'s log is the front end's to show."""
+    there = threading.Event()
+    refused = jobs.JsonRpcInvalidParams("no folder")
+    monkeypatch.setattr(jobs, "_look", lambda _folder: there.wait(30) and refused)
+
+    async def given_up() -> None:
+        job = jobs.asked({"command": "next", "folder": str(tmp_path)})
+        waiting = asyncio.ensure_future(jobs.placed(job))
+        await asyncio.sleep(0)
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+        there.set()
+        while jobs._LOOKED_FOR:
+            await asyncio.sleep(0.01)
+
+    asyncio.run(asyncio.wait_for(given_up(), 30))
+    gc.collect()
+    assert not caplog.records
+
+
+def test_a_folder_is_looked_for_again_where_no_thread_could_be_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The system can refuse one. The folder was then said to be looked for, by nobody, and each
+    later request that named it waited for ever (the security review of #1284)."""
+
+    def start(_self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    asked = jobs.asked({"command": "next", "folder": str(tmp_path)})
+    with monkeypatch.context() as patched, pytest.raises(RuntimeError, match="new thread"):
+        patched.setattr(threading.Thread, "start", start)
+        asyncio.run(jobs.placed(asked))
+    found = asyncio.run(asyncio.wait_for(jobs.placed(asked), 30))
+    assert found.folder == tmp_path.resolve()
 
 
 # ---------------------------------------------------------------- what is refused

@@ -263,9 +263,26 @@ def test_what_is_opened_for_the_person_goes_on_after_the_process_is_ended(
     assert not scene.watched[0].ended(GOES_ON)
 
 
+def _in_job(job: process_tree.Job) -> list[int]:
+    """The processes Windows lists in the job, and in a job inside it."""
+    import ctypes
+
+    class Listed(ctypes.Structure):
+        _fields_ = [("assigned", ctypes.c_uint32), ("listed", ctypes.c_uint32),
+                    ("pids", ctypes.c_size_t * 64)]  # fmt: skip
+
+    said = Listed()
+    # 3 is JobObjectBasicProcessIdList.
+    assert job._kernel.QueryInformationJobObject(
+        job._handle, 3, ctypes.byref(said), ctypes.sizeof(said), None
+    )
+    return list(said.pids[: said.listed])
+
+
 def test_a_job_says_how_many_of_its_programs_have_not_ended(scene: Scene, tmp_path: Path) -> None:
     """Those in a job inside it too: the command `serve` runs, and the script `verify` runs with
-    a job of its own. `serve` answers a cancel once it holds none."""
+    a job of its own. `serve` answers a cancel once it holds none. The count is held to Windows'
+    own list, since a virtual environment's Python is two processes and a console one more."""
     code = "from test_process_tree import _verify; from pathlib import Path; import sys; "
     code += "_verify(Path(sys.argv[1]), Path(sys.argv[2]))"
     here = os.pathsep.join([str(Path(manuscript_guard.__file__).resolve().parents[1]),
@@ -277,7 +294,10 @@ def test_a_job_says_how_many_of_its_programs_have_not_ended(scene: Scene, tmp_pa
         env={**os.environ, "PYTHONPATH": here},
     )  # fmt: skip
     scene.wait_for("said")
-    assert job.running() == 3
+    script, below = (int(pid) for pid in (tmp_path / "said").read_text(encoding="utf-8").split())
+    held = _in_job(job)
+    assert {scene.engine.pid, script, below} <= set(held)
+    assert job.running() == len(held)
     job.end(scene.engine)
     until = time.monotonic() + ENDS
     while job.running() and time.monotonic() < until:

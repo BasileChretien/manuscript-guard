@@ -22,12 +22,12 @@ the same files. Jobs in different folders run side by side.
 LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
 command as well (`process_tree`). Inside the desktop app's package the job object does not hold
 a program that is not the package's: the command holds each that can run long in one of its own
-(`process_tree.start`), which ends with it. The answer, once the command has ended, and on
-Windows all that is in its job object, is JSON-RPC's error -32800. A job runs for `LIMIT`
-seconds unless the request gives its own `limit`; past it, it is stopped as a cancel stops it,
-and answered with `OVERRAN`. A command
-ended so may leave a file it was writing half written, as one stopped at the terminal does.
-Programs a command left running after it ended are left as the terminal leaves them.
+(`process_tree.start`), which ends with it. The answer is JSON-RPC's error -32800, once the
+command has ended and, on Windows, all that its job object held when it was stopped, or after
+`ENDING` seconds. A job runs for `LIMIT` seconds unless the request gives its own `limit`; past
+it, it is stopped as a cancel stops it, and answered with `OVERRAN`. A command ended so may
+leave a file it was writing half written, as one stopped at the terminal does. Programs a
+command left running after it ended on its own are left as the terminal leaves them.
 """
 
 from __future__ import annotations
@@ -224,7 +224,8 @@ async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.J
 
 async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | None) -> None:
     """Stop the command and every program it started, and wait until it has ended, and on
-    Windows until they all have: one that was writing would write on after the answer."""
+    Windows until they all have: one that was writing would write on after the answer. A command
+    that has ended already is not stopped, and what it left is not waited for."""
     # What a command that has ended on its own left running, a browser for one, is left.
     if child.returncode is None:
         if group is not None:

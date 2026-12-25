@@ -213,10 +213,10 @@ Only one job runs in a folder at a time: the engine has no file locks, and two c
 project can write the same files. Jobs in different folders run side by side.
 
 `$/cancelRequest` with the request's `id` stops the command and every program it started, at
-once; the answer -32800 comes when they have ended. A file the command was writing may be left
-half written, as when a command at a terminal is killed. A job past its limit is stopped the
-same way. Programs a command left running when it ended on its own, such as a browser it
-opened, are left as a terminal leaves them.
+once; the answer -32800 comes when they have ended, but for the cases under Limits. A file the
+command was writing may be left half written, as when a command at a terminal is killed. A job
+past its limit is stopped the same way. Programs a command left running when it ended on its
+own, such as a browser it opened, are left as a terminal leaves them.
 
 ## Asking before an install: `doctor`
 
@@ -348,8 +348,9 @@ item in either list.
   Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
   program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
 - A cancel is answered once the command has ended, and on Windows once every program in its job
-  object has. A program below it elsewhere, or one outside an app's package, has been told to end
-  by then, and may still finish what it was writing.
+  object has too, or after a minute. Another program can write after the answer in these cases:
+  the command had ended on its own and left it running; the system is not Windows, or the program
+  runs outside the app's package; or the cancel came while the job was being stopped at its limit.
 - Only `audit` and `compare` say steps.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.

@@ -115,8 +115,8 @@ features:
     stage: start
     title: Change a setting
     says: >-
-      Changes one setting of paper.yaml, such as the stage or the journal, and keeps every
-      other line as it was.
+      Changes one setting of paper.yaml, such as the stage, the journal or the models that read
+      the review panel, and keeps every other line as it was.
     status: works
     commands: [set]
     tests: [tests/test_set.py]

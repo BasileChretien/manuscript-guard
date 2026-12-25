@@ -347,6 +347,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A server on this machine that passes requests on is recognised only by Ollama's names.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
+- A send from another project is said to go to this one's models.
 - An attester is asked about by name, not by the value it attests.
 - A call that has been made cannot be recalled.
 - A refused reply is not asked for again by the run that got it.
@@ -773,7 +774,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - An interleukin is a term, and other names with digits are not.
 - A term counts directly after any other.
 - An e-mail address is one whose domain ends in letters.
-- `set` writes five settings, and only as values.
+- `set` writes seven settings, and only as values.
 - The guard on `set` reads shell commands only, and asks more than it must.
 - The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
 - A change of English or of study type is not asked.

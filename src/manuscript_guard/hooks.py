@@ -809,6 +809,7 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
     quoted = _quoted_as_text(joined)
+    after = _may_change_first(command, quoted)
     for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
         for found in _REVIEW.finditer(text):
             rest = text[found.end() :]
@@ -816,8 +817,22 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
             arguments = rest[: end.start() if end else len(rest)]
             flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
             if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
-                return _what_is_sent(payload, design="design" in flags)
+                return _what_is_sent(payload, design="design" in flags, after=after)
     return None
+
+
+def _may_change_first(command: str, quoted: str) -> bool:
+    """Whether something in `command` may change the models or the folder before the last
+    `review` in it reads them: what stands before that review, what is nested anywhere, or what
+    runs beside it, after a `|` or an `&`. `quoted` is the command as `_quoted_as_text` has it."""
+    reviews = list(_REVIEW.finditer(quoted))
+    if not reviews:
+        return True
+    # As long as `quoted`. In PowerShell a line that ends in `\` is not continued.
+    before = re.sub(r"[\\`]\r?\n", "\n", command)[: reviews[-1].start()]
+    beside = re.sub(r"&&|\|\||>&|&>", "", quoted[reviews[-1].end() :])
+    return any(re.search(*look) for look in
+               ((r"[;&|\n]", before), (r"[(`]", quoted), (r"[&|]", beside)))  # fmt: skip
 
 
 def _quoted_as_text(command: str) -> str:
@@ -840,9 +855,10 @@ def _without_nested(command: str) -> str:
     return command
 
 
-def _what_is_sent(payload: dict, *, design: bool = False) -> str:
+def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -> str:
     """The reason the author is asked: the manuscript goes to the models the project names,
-    or in a design round the analysis plan does."""
+    or in a design round the analysis plan does. Where the run comes `after` something else in
+    the command, the models are said to be those listed now."""
     models: list[str] = []
     root = hooks_base._project_root(payload)
     if root is not None:
@@ -855,6 +871,9 @@ def _what_is_sent(payload: dict, *, design: bool = False) -> str:
         except (ContractError, ValueError, OSError):
             models = []
     to = ", ".join(models) if models else "the models in paper.yaml's review.models"
+    if models and after:
+        to = ("the models in paper.yaml's review.models "
+              f"({to} now; the rest of this command may change that)")  # fmt: skip
     if design:
         return (
             f"`review --design --run --yes` sends the design round's panel, with the analysis "

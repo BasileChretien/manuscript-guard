@@ -389,6 +389,18 @@ def left_out(reviewers: Sequence[dict], models: Sequence[Model]) -> list[tuple[s
             if model not in allowed(reviewer, models)]  # fmt: skip
 
 
+def one_file_each(models: Sequence[Model]) -> None:
+    """Refuse two models whose readings would be one file: the second would be paid for and lost."""
+    names: dict[str, str] = {}
+    for model in models:
+        clash = names.setdefault(reading_slug(model.reader), model.reader)
+        if clash != model.reader:
+            raise PlanError(
+                f"{clash} and {model.reader} would be filed under one file name "
+                f"({reading_slug(model.reader)}); list one of them"
+            )
+
+
 def make_plan(
     project: Project,
     *,
@@ -407,15 +419,7 @@ def make_plan(
             "paper.yaml lists no models to read the panel. Add, for example:\n\n"
             f"{EXAMPLE}\n\n`manuscript-guard review --providers` lists the providers"
         )
-    names: dict[str, str] = {}
-    for model in models:
-        clash = names.setdefault(reading_slug(model.reader), model.reader)
-        if clash != model.reader:
-            raise PlanError(
-                f"{clash} and {model.reader} would be filed under one file name "
-                f"({reading_slug(model.reader)}); list one of them"
-            )
-
+    one_file_each(models)
     number = next_round(project, design=design) if round_number is None else round_number
     if number < 1:
         raise PlanError("rounds are numbered from 1")

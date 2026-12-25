@@ -271,6 +271,24 @@ def test_a_supplement_that_cannot_be_copied_stops_the_build_and_the_pack(
     assert supplement.read_bytes() == holds
 
 
+def test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit in Known gaps: `submit --skip-checks` says that the supplement did not build, as
+    where it is open in Word, and packs the one the build before made. With the checks, `submit`
+    refuses it: it is of another text."""
+    build(project)
+    supplement = project / "build" / "supplementary.docx"
+    was = supplement.read_bytes()
+    build_runs.add(build_runs._supplement(project), "A sentence added since.")
+    build_runs._held_open(supplement.name)(project, monkeypatch)
+    code, said = run("submit", str(project), "--offline", "--skip-checks")
+    assert code == 0 and "the supplement did not build" in said, said
+    assert (project / "build" / "submission" / supplement.name).read_bytes() == was
+    code, said = run("submit", str(project), "--offline")
+    assert code == 1 and f"{supplement.name} was built from a different manuscript" in said, said
+
+
 def test_a_save_made_while_the_boxes_are_built_stops_the_build_and_is_kept_by_the_next(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -290,9 +308,14 @@ def test_a_save_made_while_the_boxes_are_built_stops_the_build_and_is_kept_by_th
         return was(*given)
 
     monkeypatch.setattr(apart, "write_boxes", slowly)
+    build_runs.add(build_runs.main_text(project), "A sentence added since.")
+    out_of_date = "manuscript.docx was built from a different manuscript"
+    assert out_of_date in run("check", str(project))[1]
     code, said = run("build", str(project), *OFFLINE)
     assert code == 2 and "build/manuscript.docx was saved by another program while" in said, said
     assert built.read_bytes() == held[0] and not copies(project)
+    # It holds the old text: the build that stopped has not said it is of the present sources.
+    assert out_of_date in run("check", str(project))[1]
     assert "build/manuscript.docx had changed since it was built" in build(project)
     the_copy(built.parent, "manuscript", held[0])
     assert MORE not in text_of(built)

@@ -1381,6 +1381,11 @@ a fix".
     its archive is written, and no copy is made of it. A script that edits the text inside and
     writes every other member back with the marks it had is taken for no edit, that once.
     Accepted.
+- **`submit --skip-checks` packs the last supplement where the new one could not be made.**
+  Where its supplement does not build, as while it is open in Word, `submit` says so, and
+  then packs the `supplementary.docx` the build before made, with exit 0. With the checks it
+  does not: they find that the file is of another text, and nothing is packed. To fix.
+  Pinned by `tests/test_edited_word.py::test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker

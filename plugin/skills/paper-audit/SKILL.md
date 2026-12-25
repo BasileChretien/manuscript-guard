@@ -145,8 +145,8 @@ in a single number, and the audit exits 2 when nothing given could be read at al
 `--lookup`. Ask the author for the data custodian's minimum and pass it as
 `--minimum-cell-count N`; without it a count held back is taken to hide every count from 1
 to its bound.
-`--json` gives the report for a script, and on exit 2 an object whose `ok` is false, with
-the reason.
+`--json` gives the report for a script, and on exit 2 the reason: `error` with no report,
+`not_written` beside one.
 
 G6 and G14 read the words as `check` does, a .docx through the conversion `init --from`
 makes (skipped with a note without pandoc); ask the author which English the paper is in

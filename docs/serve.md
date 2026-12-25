@@ -297,6 +297,10 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
   other finding. In `audit` and `compare` every finding has `question`, true or false.
 - `audit` and `compare` answer in another shape where they have no report to give, a paper that
   cannot be read for one: `{"ok": false, "error": …, "details": […]}`, with exit status 2.
+- `audit` ends with 2 as well where it cannot write a file it was asked for (`--pdf`,
+  `--commented`, `--cited` and the like), and `json` is then the whole report, its findings
+  included. `not_written` lists each such file with its `option`, its `path` and `why`; no report
+  has it where every file was written. Show the findings, and say which file is missing.
 - After exit status 2, of any of the three, `json` can be null: the reason is then in the `stderr`
   it wrote. It always is where `check` ends with 2.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.

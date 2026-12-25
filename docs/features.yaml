@@ -1423,11 +1423,13 @@ features:
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
       heading named so. A key, token or password in the paper's text or in a file's name is
       withheld from what the audit prints, as from a finding of `check`. The paper is never
-      read as one of its own outputs, in a folder of them or named. With `--json`, each
-      finding of an audit or a check names what answers it and whose action it is, or says that
-      nothing does; with an option for an editor or a referee, and in a comparison, none sends
-      an agent to the paper. A file it is asked for and cannot write, the report as a PDF for
-      one, costs no finding: the audit is given, and says which file is missing and why.
+      read as one of its own outputs, in a folder of them or named, and neither is a report
+      this tool wrote of it: the audit's or the comparison's as saved, the table of cited
+      sentences, the draft, the letter and the report `review --report` starts. With `--json`,
+      each finding of an audit or a check names what answers it and whose action it is, or says
+      that nothing does; with an option for an editor or a referee, and in a comparison, none
+      sends an agent to the paper. A file it is asked for and cannot write, the report as a PDF
+      for one, costs no finding: the audit is given, and says which file is missing and why.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1443,6 +1445,7 @@ features:
       - tests/test_properties.py::test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order
       - tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper
       - tests/test_corruption.py::test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up
+      - tests/test_corruption.py::test_a_report_this_tool_wrote_is_no_output_of_the_paper
       - tests/test_audit_journal_stops.py
       - tests/test_properties.py::test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed
       - tests/test_corruption.py::test_an_article_with_a_journal_s_stops_and_no_identifier_is_looked_up_by_its_title

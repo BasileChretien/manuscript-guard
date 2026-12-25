@@ -3,6 +3,13 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **An audit's own earlier report backed the paper's numbers (2026-12-25).** Under "Another file
+  that repeats the paper's numbers is read as one of its outputs": what `audit` or `compare`
+  had printed or written of the paper, kept in the folder `--against` names, was read as an
+  output. With 45 in the paper and 46 in its results, the first audit named the 45, the second
+  found it in the first one's report, and `--strict` passed. The desktop app offers three of
+  those files. Each is now told by what it says of itself (`auditing.own_reports`), left out,
+  and named among the outputs not read.
 - **A code `audit` or `compare` gives directly to an item of its own report was in no list
   (2026-12-25).** Under "`serve` lists what the engine's source declares, and runs a command as the
   terminal would": `abstract-conflict`, `not-found` and about 100 more were in no list, so the desktop app's

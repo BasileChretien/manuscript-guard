@@ -36,6 +36,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 
+from manuscript_guard.auditing.own_reports import written_by
 from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import cut, on_one_line
@@ -538,7 +539,9 @@ def load_backing(
     `papers` are the files audited, none of which is an output, found in a folder or named:
     `audit paper.md --against .` found every number of the paper in the paper. Of one `found`
     in a folder given as the paper, which may be an output for all its name tells, how to give
-    it as one is said.
+    it as one is said. A report this tool wrote of a paper is none either: it repeats the
+    paper's numbers, and an audit kept among the outputs backed them in the next
+    (`auditing.own_reports`).
 
     Nothing is passed over in silence. A path that does not exist, a spreadsheet or an .rds
     among the outputs, a .json that is not one JSON document: each used to vanish, and every
@@ -564,6 +567,11 @@ def load_backing(
         suffix = path.suffix.lower()
         try:
             raw = read_text(path)
+            if command := written_by(raw):
+                skipped.append(say("{file}: holds a report manuscript-guard wrote ({command}), "
+                                   "so not read as an output",
+                                   file=path.name, command=command))  # fmt: skip
+                return
             if suffix == ".json":
                 try:
                     text = "\n".join(_json_values(json.loads(raw)))

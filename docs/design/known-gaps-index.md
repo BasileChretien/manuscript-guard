@@ -5,6 +5,13 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
+## Waiting for a fix
+
+Defects, each pinned as it behaves today and marked `To fix.` in the page: the
+fix changes the test that pins it and moves the item to the closed page.
+
+- `check` looks for some files on the computer a paper names.
+
 ## From the start
 
 - An audit reads what a paper's statements say only as far as Basile chose to
@@ -943,3 +950,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
+- `check` looks for some files on the computer a paper names.

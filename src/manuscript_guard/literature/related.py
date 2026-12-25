@@ -350,7 +350,8 @@ def _results_dir(paper: bytes) -> str:
         settings = None
     paths = settings.get("paths") if isinstance(settings, dict) else None
     chosen = paths.get("results") if isinstance(paths, dict) else None
-    return str(chosen).strip("/") if isinstance(chosen, str) and chosen.strip() else "results"
+    # Under the project whatever it says: `\\computer\share` would be on another computer.
+    return chosen.strip("/\\") if isinstance(chosen, str) and chosen.strip() else "results"
 
 
 def _write(

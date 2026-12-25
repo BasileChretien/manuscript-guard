@@ -81,9 +81,9 @@ def _authors_blank(folder: Path) -> bool:
 
 
 def _languages(folder: Path, paper: dict | None) -> tuple[str, ...]:
-    paths = (paper or {}).get("paths")
-    name = paths.get("analysis", "analysis") if isinstance(paths, dict) else "analysis"
-    analysis = folder / str(name)
+    from manuscript_guard.contracts.project import named_folder
+
+    analysis = named_folder((paper or {}).get("paths"), "analysis", folder)
     if not analysis.is_dir():
         return ()
     found = {LANGUAGES[path.suffix.lower()] for path in analysis.rglob("*")

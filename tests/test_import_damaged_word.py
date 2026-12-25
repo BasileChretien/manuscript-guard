@@ -1,16 +1,20 @@
-"""A Word file with a damaged part is refused by `import` as a file that cannot be read,
-whatever made it: the paper, a round's suggested edits, or the reference proposals. It was
-said to be an error in manuscript-guard itself, and a crash report was filed; and with the
-part that lists the suggestions cut short, an edit nobody had decided was one to merge.
+"""A Word file with a part that `import` needs damaged is refused as a file that cannot be
+read, whatever made it: the paper, a round's suggested edits, or the reference proposals. It
+was said to be an error in manuscript-guard itself, and a crash report was filed; and with the
+part that lists the suggestions cut short, an edit nobody had decided was one to merge. The
+paper's own comments are not such a part: its edits are imported, and the comments are said not
+to be filed.
 
 The suite runs with MANUSCRIPT_GUARD_DEBUG set, under which such an error is raised here.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import currency_records
 import pytest
@@ -104,6 +108,43 @@ def test_a_build_keeps_a_word_file_whose_properties_are_damaged_and_goes_on(
     assert code == 0 and "`import` does not read this one" in said, (code, said)
     (copy,) = (project / "build").glob("manuscript.edited-*.docx")
     assert copy.read_bytes() == holds
+
+
+@pytest.mark.parametrize("made", [_undecided, _proposals], ids=["undecided", "proposals"])
+def test_the_lists_are_read_from_a_file_whose_program_gives_the_properties_a_prefix(
+    project: Path, tmp_path: Path, made
+) -> None:
+    """The same part, sound, written with a prefix on its elements, gave the stamp and not the
+    list: the edits nobody had decided were merged, and the tool's comments were a co-author's."""
+    document = made(project, tmp_path)
+    with zipfile.ZipFile(document) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    held = re.sub(rb"<(/?)([Pp]ropert)", rb"<\1op:\2", parts[PROPERTIES])
+    held = held.replace(b" xmlns=", b" xmlns:op=")
+    ET.fromstring(held)
+    with zipfile.ZipFile(tmp_path / "back.docx", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in {**parts, PROPERTIES: held}.items():
+            archive.writestr(name, data)
+    text = (project / "manuscript" / "main.md").read_bytes()
+    code, said = run("import", str(tmp_path / "back.docx"), str(project), "--apply")
+    if made is _undecided:
+        assert code == 1 and "still holds 6 tracked change(s)" in said, (code, said)
+    else:
+        assert "reference proposals in back.docx: 1, replies: 1" in said, (code, said)
+    assert (project / "manuscript" / "main.md").read_bytes() == text
+
+
+def test_a_proof_is_compared_with_a_document_sent_whose_record_is_damaged(
+    project: Path, tmp_path: Path
+) -> None:
+    """Its words are what the comparison needs; only no approval can be matched to it."""
+    from manuscript_guard.proof.sent import read_sent
+
+    document = _paper(project, tmp_path)
+    whole = read_sent(document)
+    for how in DAMAGED:
+        sent = read_sent(_damaged(document, tmp_path / "back.docx", PROPERTIES, how))
+        assert sent.parts == whole.parts and sent.stamp is None and whole.stamp, how
 
 
 def test_properties_in_another_encoding_are_not_a_record_that_can_be_read(tmp_path: Path) -> None:

@@ -66,7 +66,9 @@ _SUGGESTION = re.compile(r"mg-s-(\d+)$")
 SUGGESTIONS_PROPERTY = "manuscript-guard-suggestions"
 _CHUNK = 240
 _PROPERTY = re.compile(
-    rf'<property\b[^>]*\bname="{SUGGESTIONS_PROPERTY}-(\d+)"[^>]*>\s*<vt:lpwstr>(.*?)</vt:lpwstr>',
+    # With a prefix too, as a program may write it: the stamp is found in such a file.
+    rf'<(?:[\w.-]+:)?property\b[^>]*\bname="{SUGGESTIONS_PROPERTY}-(\d+)"[^>]*>'
+    r"\s*<vt:lpwstr>(.*?)</vt:lpwstr>",
     re.DOTALL,
 )
 
@@ -623,7 +625,8 @@ def offered_of(document: Path) -> list[dict] | None:
 #: `SUGGESTIONS_PROPERTY` never sees it, and never refuses the document for it.
 CURRENCY_PROPERTY = "manuscript-guard-currency"
 _CURRENCY = re.compile(
-    rf'<property\b[^>]*\bname="{CURRENCY_PROPERTY}-(\d+)"[^>]*>\s*<vt:lpwstr>(.*?)</vt:lpwstr>',
+    rf'<(?:[\w.-]+:)?property\b[^>]*\bname="{CURRENCY_PROPERTY}-(\d+)"[^>]*>'
+    r"\s*<vt:lpwstr>(.*?)</vt:lpwstr>",
     re.DOTALL,
 )
 #: The keys of one proposal as the document records it: its number, the entry of

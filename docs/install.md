@@ -259,7 +259,7 @@ conda or pixi updates a copy they installed, conda told `--yes`, and pip's own c
 left for `doctor --install`, as is a pypdf older than 7.2.0 that the update of
 manuscript-guard did not renew with it. It installs no optional piece, and leaves the R packages of an renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
 Downloads folder, as above, for you to drag onto Zotero's Tools > Plugins window. The next
-`doctor` or `next` says once what it updated and installed, and names what it left for
+`doctor`, `next` or `check --next` says once what it updated and installed, and names what it left for
 `doctor --install`, which asks your yes. A program that was open meanwhile keeps the old
 version until it is restarted. Its log and its last report are in the folder
 `manuscript-guard/updates`: under `%LOCALAPPDATA%` on Windows, `~/Library/Application Support`

@@ -208,13 +208,22 @@ def cmd_screen(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    report, project, stage, deferred = running.run_all(
+    report, project, stage, deferred, namespace = running.gate_run(
         args.path, submission=args.submission, stage=args.stage, cached=True
     )
     # Where the project stood, for a hook that runs out of time (athlete-leakage-study A9).
     last_check.record(project, stage, report)
+    state = actions = None
+    if args.next:
+        # `next`'s own answer, on this run of the gates (Basile, 2026-12-24).
+        from manuscript_guard import guide
+        from manuscript_guard.guide.reading import of_run, with_programs
+
+        state = with_programs(of_run(project, report, stage, deferred, namespace))
+        actions = guide.decide(state)
     if args.json:
-        print(report.to_json(stage=stage, assurance=assurance(report, project)))
+        decided = None if state is None else guide.to_dict(state, actions)
+        print(report.to_json(stage=stage, assurance=assurance(report, project), decided=decided))
     else:
         print(f"manuscript-guard {__version__} — {project.root}")
         print(f"stage: {stage} ({DESCRIPTIONS[stage]})")
@@ -227,6 +236,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         note = summarise_deferred(deferred)
         if note:
             print(note)
+        if state is not None:
+            print("\n" + guide.render(state, actions, headed=False))
     return 0 if report.ok else 1
 
 
@@ -1476,6 +1487,11 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     check = sub.add_parser("check", help="run every gate")
     check.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     check.add_argument("--json", action="store_true", help="machine-readable output")
+    check.add_argument(
+        "--next",
+        action="store_true",
+        help="say what to do now as well, as `next` does, from the same run of the gates",
+    )
     check.add_argument(
         "--stage",
         choices=STAGES,

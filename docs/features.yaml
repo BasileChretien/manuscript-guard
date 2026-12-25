@@ -86,7 +86,7 @@ features:
       and updates them on the same yes. In a front end such as the desktop app, the yes is
       given there and holds for the plan it showed alone. Once a day, the first command updates them and installs what the project lacks,
       in the background and with no yes, but for what needs an administrator's rights, and
-      the next `doctor` or `next` says what it did. `next` names what the project lacks.
+      the next `doctor`, `next` or `check --next` says what it did. `next` names what the project lacks.
       A pdftotext is asked to read a page, so one that is there and does not run is said.
       A copy conda or pixi installed is held to conda-forge and updated by conda or pixi,
       never by pip. A pypdf older than 7.2.0, which a PDF made to do so can make use up the
@@ -104,9 +104,9 @@ features:
     title: Say what to do now
     says: >-
       Runs every check once and says what to do next, with the command to run and the
-      skill that helps.
+      skill that helps; or says it after the findings, from the same run.
     status: works
-    commands: [next]
+    commands: [next, check]
     skills: [guide]
     tests: [tests/test_guide.py]
     docs: docs/next.md

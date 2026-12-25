@@ -176,7 +176,7 @@ COMMANDS: dict[str, Declared] = {
         snippet_file=READ,
     ),  # fmt: skip
     # -- checking and audit ---------------------------------------------------------------
-    "check": _row("json stage submission", path=FOLDER),
+    "check": _row("json next stage submission", path=FOLDER),
     "lsp": _row("stdio", Effect(TERMINAL, "Waits for the editor that starts it.")),
     "serve": _row(
         "",

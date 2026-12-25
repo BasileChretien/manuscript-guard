@@ -12786,9 +12786,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - So does a draft or a letter this tool wrote once its first line is deleted, as the letter
     asks. That line says what the file is (`auditing.own_reports`), and nothing else in it does.
     Pinned by `tests/test_audit.py::test_a_draft_whose_first_line_is_gone_backs_the_paper_s_numbers`.
-  - So does a report printed inside another document with something before each line, `##` as a
-    knitted document puts there or the time as a log does: each line looked for is a whole one.
-    Pinned by `tests/test_audit.py::test_a_report_with_a_sign_before_each_line_backs_the_paper_s_numbers`.
+  - So does a report kept inside something else, or whose first line an editor changed as it
+    saved it. A line is looked for whole, so one with `##`, `>` or the time before it is not
+    known, nor a letter's with its bracket escaped, `\[Draft from`; and a `--json` report is
+    looked for as the whole of an object that opens a line, not as one of a list.
+    Pinned by `tests/test_audit.py::test_a_report_kept_inside_something_else_backs_the_paper_s_numbers`.
   - A log that holds such a report beside the analysis's own output is left out whole, and the
     numbers only it holds are reported as not found. The report names the log.
     Pinned by `tests/test_audit.py::test_a_log_that_holds_a_report_beside_results_is_left_out_whole`.

@@ -27,6 +27,7 @@ from manuscript_guard.audit import (
     strip_bibliography,
 )
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
+from manuscript_guard.reviewer_report.skeleton import FIRST as PANEL_FIRST
 from manuscript_guard.text.docx import DocxText, NotADocx, read_docx, read_docx_text
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.tokens import find_atoms
@@ -1611,6 +1612,11 @@ OWN = "{name}: holds a report manuscript-guard wrote ({command}), so not read as
                           "manuscript-guard audit --cited.\n"),
         ("--report-draft", "Draft from manuscript-guard 0.2.574: findings and their places only; "
                            "the judgement is yours.\n"),
+        ("review --report", "Draft from manuscript-guard 0.2.574: the panel's findings as its "
+                            "readers wrote them, and how the review was prepared, from the "
+                            "records; the summary, the prose that brings the findings together "
+                            "and the references are yours.\n"),
+        ("review --report", PANEL_FIRST + "\n"),
         ("audit --letter", "[Draft from manuscript-guard 0.2.574: read it, change what you need, "
                            "and delete this line before sending.]\n"),
         ("compare", "Compared a.md (v1) with b.md (v2). Each line is a fact with its place; none "
@@ -1650,18 +1656,35 @@ def test_an_output_that_only_mentions_the_tool_is_an_output(tmp_path: Path, text
         assert "46" in values and [path.name for path in used] == [name]
 
 
-@pytest.mark.parametrize("before", ["## ", "2026-12-25T20:53:01Z "])
-def test_a_report_with_a_sign_before_each_line_backs_the_paper_s_numbers(
-    tmp_path: Path, capsys, before: str
+def _before_each_line(sign: str):
+    return lambda said: "".join(sign + line for line in said.splitlines(keepends=True))
+
+
+@pytest.mark.parametrize(
+    ("options", "kept"),
+    [
+        ([], _before_each_line("## ")),
+        ([], _before_each_line("> ")),
+        ([], _before_each_line("2026-12-25T20:53:01Z ")),
+        (["--letter"], lambda said: said.replace("[Draft", "\\[Draft").replace("]\n", "\\]\n")),
+        (["--json"], lambda said: f"[{said}]"),
+    ],
+    ids=["knitted", "quoted", "a log with the time", "a bracket escaped", "one of a list"],
+)
+def test_a_report_kept_inside_something_else_backs_the_paper_s_numbers(
+    tmp_path: Path, capsys, options: list[str], kept
 ) -> None:
-    """A known limit: a knitted document or a log that prints the report so holds no line of it."""
+    """A known limit: each is looked for by a whole line of its own, or as a JSON object that
+    opens a line, and none of these holds one."""
     from manuscript_guard.cli import main
 
     paper = _beside_its_results(tmp_path / "study")
     again = ["audit", str(paper), "--against", str(paper.parent)]
-    assert main(again) == 0
-    lines = capsys.readouterr().out.splitlines(keepends=True)
-    (paper.parent / "knit.md").write_text("".join(before + line for line in lines), "utf-8")
+    saved = paper.parent / ("all.json" if options == ["--json"] else "kept.md")
+    assert main([*again, *options, *([str(saved)] if options == ["--letter"] else [])]) == 0
+    printed = capsys.readouterr().out
+    said = saved.read_text(encoding="utf-8") if options == ["--letter"] else printed
+    saved.write_text(kept(said), encoding="utf-8")
     assert main([*again, "--strict"]) == 0
 
 

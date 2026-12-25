@@ -1,4 +1,5 @@
-"""Whether a file is a report `audit` or `compare` wrote, or printed and a person saved.
+"""Whether a file is a report of a paper this tool wrote: `audit`'s or `compare`'s, written or
+printed and saved by a person, or the one `review --report` starts from a panel's findings.
 
 Such a report repeats the paper's numbers, so read as one of the paper's outputs it backs each
 of them: 45 in the paper and 46 in the results was found in the first audit's own report, and
@@ -29,6 +30,10 @@ _LINES = tuple((command, words, re.compile(line, re.MULTILINE)) for command, wor
     ("--report-draft", "Draft from manuscript-guard ",
      r"^Draft from manuscript-guard \S+: findings and their places only; the judgement is "
      r"yours\.[ \t]*$"),
+    ("review --report", ": the panel's findings as its readers wrote them",
+     r"^Draft from manuscript-guard \S+: the panel's findings as its readers wrote them, and how "
+     r"the review was prepared, from the records; the summary, the prose that brings the findings "
+     r"together and the references are yours\.[ \t]*$"),
     ("audit --letter", "[Draft from manuscript-guard ",
      r"^\[Draft from manuscript-guard \S+: read it, change what you need, and delete this line "
      r"before sending\.\][ \t]*$"),

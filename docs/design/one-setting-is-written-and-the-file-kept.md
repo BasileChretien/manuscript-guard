@@ -48,7 +48,9 @@ and a journal whose profile the project or the toolkit holds or that
 for it; paper.yaml is not). A guideline is any name: its checklist is retrieved after it is
 declared, and `checklist-not-retrieved` says so. Given no guideline, the list is emptied, and so
 is that of the models. A model is one the panel could be read by, `provider/model` of a provider
-that is built in or that this paper.yaml adds under `review.providers`, which is read for it. A
+that is built in or that this paper.yaml adds under `review.providers`, and not two that would be
+filed under one name. `review.providers` is read for it, so where an entry there cannot be used no
+model is set until it is put right; the list can still be emptied. A
 name a reader would type as other than text is written between single quotation marks: what
 PyYAML, a YAML 1.1 reader, resolves to a number, a date or a yes or no (`yes`, `2024`,
 `1_000`), what the YAML 1.2 core schema's patterns do (`1e3`, `0o17`, `.inf`, `.nan`), and
@@ -68,6 +70,8 @@ guideline and choosing the first journal only add to what is checked, so they ar
 Nor are the English and the study type: a change of either is a change of what is asked,
 G14's spelling or G12's sections, more than a release from it (Known gaps). Nor are the models:
 no check passes for them, listing one sends nothing, and each sending is put to the author.
+Where one command changes the list and then sends (`review --run --yes`), the reason does not
+name the models listed before it, since the paper would go to others.
 
 The guard reads the command as text, and where it cannot say what a `set` would change, it
 asks: that is the guarantee, since a guard that let a command through when unsure could be

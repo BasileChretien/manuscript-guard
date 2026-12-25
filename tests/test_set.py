@@ -341,12 +341,37 @@ def test_the_panel_s_models_are_set_and_nothing_else_changes(
     assert "nothing written" in capsys.readouterr().out
 
 
-def test_the_panel_may_be_left_with_no_model(paper: Path) -> None:
-    paper.write_bytes(b"schema: manuscript-guard/paper/1\ntitle: A\n"
-                      b"review:\n  models: [openai/one]\n  rounds_required: 1\n")  # fmt: skip
+@pytest.mark.parametrize(
+    "rest", ["  rounds_required: 1\n",
+             # An address the panel refuses: taking its model out is how a run is had without it.
+             "  providers:\n    lab:\n      base_url: http://llm.example.org/v1\n"],
+    ids=["others", "a provider that cannot be used"],
+)  # fmt: skip
+def test_the_panel_may_be_left_with_no_model(paper: Path, rest: str) -> None:
+    text = "schema: manuscript-guard/paper/1\ntitle: A\nreview:\n  models: {}\n" + rest
+    paper.write_bytes(text.format("[lab/one]").encode())
     assert _set(paper, "review.models") == 0
-    assert paper.read_bytes() == (b"schema: manuscript-guard/paper/1\ntitle: A\n"
-                                  b"review:\n  models: []\n  rounds_required: 1\n")  # fmt: skip
+    assert paper.read_bytes().decode() == text.format("[]")
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["manuscript-guard set review.models openai/x && manuscript-guard review --run --yes",
+     "manuscript-guard set 'review.mod'els openai/x; manuscript-guard review --run --yes",
+     "sed -i s,ollama/a,openai/x, paper.yaml && manuscript-guard review --run --yes"],
+)  # fmt: skip
+def test_who_a_run_sends_to_is_not_told_from_a_list_the_command_changes(
+    paper: Path, command: str, monkeypatch, capsys
+) -> None:
+    """The author would say yes to a model on this computer, and the paper go to another."""
+    paper.write_bytes(b"schema: manuscript-guard/paper/1\ntitle: A\n"
+                      b"review:\n  models: [ollama/a]\n")  # fmt: skip
+    asked = _hook(paper.parent, command, monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    said = json.dumps(asked)
+    assert "ollama/a" not in said and "which this command may change first" in said
+    alone = _hook(paper.parent, "manuscript-guard review --run --yes", monkeypatch, capsys)
+    assert _decision(alone) == "ask" and "to ollama/a, without" in json.dumps(alone)
 
 
 def test_a_model_of_a_provider_the_paper_adds_may_be_set(paper: Path, capsys) -> None:
@@ -367,6 +392,7 @@ def test_a_model_of_a_provider_the_paper_adds_may_be_set(paper: Path, capsys) ->
         ("", ["gpt"], "'gpt' is not provider/model"),
         ("", ["openai/"], "is not provider/model"),
         ("", ["openai/one", "openai/one"], "given twice"),
+        ("", ["openai/Model-A", "openai/model-a"], "would be filed under one file name"),
         ("", ["OpenAI/one"], "no provider called 'OpenAI'"),
         ("review: {rounds_required: 1}\n", ["openai/one"], "`review` is not written one key"),
         ("review: [openai/one]\n", ["openai/one"], "`review` is not a mapping"),

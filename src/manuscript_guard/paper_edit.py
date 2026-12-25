@@ -472,16 +472,20 @@ def _choices(root: Path, key: str) -> list[str] | None:
 
 
 def _readers(text: str, models: list[str]) -> None:
-    """Refuse a model the panel could not be read by: one not named `provider/model`, or of a
-    provider that neither the toolkit nor this `paper.yaml` knows."""
+    """Refuse a model the panel could not be read by: one not named `provider/model`, of a
+    provider that neither the toolkit nor this `paper.yaml` knows, or filed as another is. An
+    empty list asks nothing of the providers."""
+    if not models:
+        return
+    from manuscript_guard.panel.plan import PlanError, one_file_each
     from manuscript_guard.panel.providers import ConfigError, configured_models
 
     paper = _loaded(text)
     review = paper.get("review")
     held = review if isinstance(review, dict) else {}
     try:
-        configured_models({**paper, "review": {**held, "models": models}})
-    except ConfigError as exc:
+        one_file_each(configured_models({**paper, "review": {**held, "models": models}}))
+    except (ConfigError, PlanError) as exc:
         raise Refused(str(exc)) from exc
 
 

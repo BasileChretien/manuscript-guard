@@ -339,7 +339,11 @@ class Report:
             said["stage"] = stage
         said["counts"] = self.counts
         found = self.sorted().findings
-        said["findings"] = keyed_json([f.keyed() for f in found], [f.as_dict() for f in found])
+        # Read here, since the routes are written over this module's findings.
+        from manuscript_guard.guide.routes import said_route
+
+        said["findings"] = keyed_json([f.keyed() for f in found], [
+            {**f.as_dict(), "route": said_route(f)} for f in found])  # fmt: skip
         if assurance is not None:
             said["assurance"] = assurance
         if decided is not None:

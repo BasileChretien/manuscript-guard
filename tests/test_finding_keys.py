@@ -101,6 +101,7 @@ ON_THE_FALLBACK = {
     **dict.fromkeys((
         "count-recoverable", "binary-not-possible", "binary-unfound", "sd-not-possible",
         "mean-not-assessable", "whole-numbers-unfound", "flow-broken", "flow-note",
+        "non-negative-unfound", "non-negative-unread",
     ), f"of a table's rows, a flow or a flag's label, whose context is the row: {_LATER}"),
     **dict.fromkeys((
         "cited-not-listed", "cited-written", "would-ask", "self-citation-author",

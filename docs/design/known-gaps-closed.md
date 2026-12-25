@@ -3,6 +3,13 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A code `audit` or `compare` gives directly to an item of its own report was in no list
+  (2026-12-25).** Under "`serve` lists what the engine's source declares, and runs a command as the
+  terminal would": `abstract-conflict`, `not-found` and about 100 more were in no list, so the desktop app's
+  findings view could name no skill and no command for them, six of them things an audit
+  gives to put right now. `tools/finding_codes.py` reads the items too, says where it cannot,
+  and every such report the suite writes is held to the list. Each finding of `check --json`,
+  `audit --json` and `compare --json` has its own `route`.
 - **The annotated copy prints a manuscript file's own front matter (2026-12-17).** The
   annotated build re-read each source whole, where the build strips its YAML block, so what
   pandoc printed from that block printed in the annotated copy and not in the manuscript.

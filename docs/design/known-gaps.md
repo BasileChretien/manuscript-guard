@@ -16361,6 +16361,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   in the report (`pandoc-warning`), and the picture is not in the document. One at an `https://`
   address, or kept in the project, is not concerned. Pinned by
   `tests/test_build.py::test_the_live_build_s_filter_asks_zotero_and_no_proxy`.
+  - On Windows, pandoc's web library also reads the proxy of the system's settings. Where that is
+    written for each protocol and does not leave local addresses out, the filter's requests to
+    Zotero may still go to it, and the live build then reaches no Zotero. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the
@@ -17140,9 +17143,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in a module that names no gate, and handed on by a gate, is listed with none:
     `binding-in-table`, made in `tables.py`, is one. Pinned by
     `tests/test_serve.py::test_a_code_made_where_no_gate_is_named_has_none`.
-  - A code `audit` or `compare` gives directly to an item of its own report, and not to a
-    finding or to a helper handed the code, is not listed: `abstract-conflict` is one. Pinned by
-    `tests/test_serve.py::test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed`.
   - No code has a text of help of its own: a finding carries its message and its hint, and
     the route names the skill that answers it. Accepted.
   - A path, a date or a duration is a string to a front end, which checks nothing of it

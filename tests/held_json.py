@@ -1,7 +1,9 @@
 """What `check`, `audit`, `compare` and `build` print with `--json`, held to the schema a front
 end is given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the
-test is about, so that a field added is one the schema names. A build is held to it whether or
-not it was asked for `--json`, and to the sentences it printed (`tells_the_same`)."""
+test is about, so that a field added is one the schema names; and each finding's code to those
+the capabilities document lists, so that none is printed that a front end has no word of. A build
+is held to it whether or not it was asked for `--json`, and to the sentences it printed
+(`tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -26,6 +28,22 @@ NAMES = ("audit", "check", "compare")
 
 
 @cache
+def listed() -> tuple[frozenset[str], tuple[str, ...]]:
+    """The codes the document lists, and the starts of those made as the engine runs."""
+    from manuscript_guard.serve.capabilities import codes_file
+
+    derived = json.loads(codes_file().read_text(encoding="utf-8"))
+    return frozenset(derived["codes"]), tuple(derived["prefixes"])
+
+
+def unlisted(said: Any) -> list[str]:
+    """The codes of `said`'s findings that the capabilities document does not list."""
+    codes, prefixes = listed()
+    found = {one["code"] for one in said.get("findings", ())} - codes
+    return sorted(code for code in found if not code.startswith(prefixes))
+
+
+@cache
 def validator(name: str) -> Draft202012Validator:
     # `build`'s refers to `check`'s for a finding, by its address.
     held = [Resource.from_contents(load_schema(one)) for one in (*NAMES, "build")]
@@ -39,6 +57,10 @@ def held(name: str, printed: str) -> Any:
     assert wrong is None, (
         f"{name} --json is not what {name}.schema.json says, at {wrong.json_path}: "
         f"{wrong.message[:600]}")  # fmt: skip
+    assert unlisted(said) == [], (
+        f"{name} --json gives a code src/manuscript_guard/data/finding_codes.json does not list: "
+        "run python tools/finding_codes.py, and where the source gives the code in a way that "
+        "file's walk does not read, teach it the way or give the code in another")
     return said
 
 

@@ -192,12 +192,15 @@ class Item:
                      self.keyed_on or self.context, self.message, paths_of(self.path))
 
     def as_dict(self) -> dict:
+        from manuscript_guard.guide.routes import said_route
+
         said = {
             "section": self.section, "gate": self.gate, "code": self.code,
             "severity": self.severity, "counted": self.counted, "question": self.question,
             "message": self.message,
             "path": None if self.path is None else posix_path(self.path), "line": self.line,
-            "context": self.context, "hint": self.hint, **(self.listed or {}),
+            "context": self.context, "hint": self.hint, "route": said_route(self),
+            **(self.listed or {}),
         }  # fmt: skip
         return keyed_json([self.keyed()], [with_said(said)])[0]
 
@@ -488,7 +491,7 @@ def _title_items(report) -> list[Item]:
 def _non_negative_items(report) -> list[Item]:
     from manuscript_guard.auditing.skew import items as non_negative
 
-    return non_negative(report, Item, ARITHMETIC)
+    return non_negative(report)
 
 
 def _printed_items(census) -> list[Item]:
@@ -759,8 +762,8 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
 
     show = _Show(None, placers)
     # Each said once of the run, keyed by its code alone.
-    answered = [about(Item(ABSTRACT, "audit", code, said, INFO, False), NONE, NONE)
-                for code, said in getattr(read, "answered", [])]  # fmt: skip
+    answered = [about(Item(ABSTRACT, "audit", one.code, one.said, INFO, False), NONE, NONE)
+                for one in getattr(read, "answered", [])]  # fmt: skip
     if not read.compared:
         asked = getattr(read, "question", "")
         if asked:

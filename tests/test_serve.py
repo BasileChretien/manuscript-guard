@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "bddd0e2db178ac9ec78e52ee46ca813c9baba4cda4c9371674af0a37340c0a4c"}
+SHAPES = {1: "2e8abfbf616ca7bcd8d91c12e864fa2ebd978766e0f1be99ff3ea88e7c9f63c5"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -431,13 +431,22 @@ def test_a_code_made_where_no_gate_is_named_has_none(document: dict) -> None:
     assert gates["design-reading-altered"] == ["G12"]
 
 
-def test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed(document: dict) -> None:
-    """A code given directly to an item of `audit`'s or `compare`'s own report, `Item(...)`,
-    is not read: `abstract-conflict` is one. One handed to a helper that makes the item is,
-    with the item's gate."""
-    gates = {code["code"]: code["gates"] for code in document["codes"]}
-    assert "abstract-conflict" not in gates
-    assert gates["question-number-only-in"] == ["audit"]
+def test_a_code_an_audit_report_makes_as_its_own_item_is_listed(document: dict) -> None:
+    """A code given to an item of `audit`'s or `compare`'s own report, directly or by a helper
+    that makes the item, with the item's gate and what answers it."""
+    codes = {code["code"]: code for code in document["codes"]}
+    audits = {"skill": "paper-audit", "command": None, "who": "agent"}
+    assert codes["abstract-conflict"] == {
+        "code": "abstract-conflict", "gates": ["audit"], "binds_at": "design", "route": audits,
+        "asks_nothing": False}  # fmt: skip
+    assert codes["question-number-only-in"]["gates"] == ["audit"]
+    assert codes["question-no-abstract"]["route"] == {**audits, "who": "author"}
+    assert codes["unreadable"]["route"] == audits
+    # A note asks nothing; a code nothing answers says so by having neither.
+    assert codes["named"] == {"code": "named", "gates": ["compare"], "binds_at": "design",
+                              "route": None, "asks_nothing": True}  # fmt: skip
+    assert (codes["document-holds"]["route"], codes["document-holds"]["asks_nothing"]) == (
+        None, False)  # fmt: skip
 
 
 def test_the_codes_file_is_what_the_source_gives() -> None:

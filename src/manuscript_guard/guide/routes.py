@@ -3,10 +3,11 @@
 A key is a finding code, or a prefix of codes where it ends in `-`. A code is looked up as
 itself first, then by the longest prefix it begins with. A code that neither names goes to
 its gate's skill, with `check` (`GATE_SKILLS`): it is never dropped, and the test that every
-code the package reports is in this table, or in `NO_ACTION`, says when one is added
-without a route (tests/test_guide.py). Where a skill's description says it answers a code,
-the code routes to that skill, and a test holds that as well. A code two contracts raise is
-told apart by the file its finding names (`route_for`).
+code the package reports is in this table, in `NO_ACTION` or in `NO_ROUTE`, says when one is
+added without a route (tests/test_guide.py). Where a skill's description says it answers a
+code, the code routes to that skill, and a test holds that as well. A code two contracts
+raise is told apart by the file its finding names, and one an audit and `check` both say by
+its gate (`route_for`).
 
 `argv` is the command's words after the program's name, the project's folder left out: `next`
 puts it where the command takes it. None where the skill does the work and no command does.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Protocol
 
 from manuscript_guard.contracts.literature import ATTESTED_FILE, LEDGER_FILE
 from manuscript_guard.findings import Finding
@@ -28,6 +30,11 @@ class Route:
     skill: str | None
     argv: tuple[str, ...] | None = None
     who: str = "agent"
+
+    def as_dict(self) -> dict[str, Any]:
+        """The route as the capabilities document and each finding's `--json` give it."""
+        return {"skill": self.skill, "command": list(self.argv) if self.argv else None,
+                "who": self.who}  # fmt: skip
 
 
 #: What stops a gate from checking anything: tier 0.
@@ -303,11 +310,32 @@ ROUTES: dict[str, Route] = {
     # what a statement holds when it is sent.
     **_all("submission-pack", None, "statement-placeholder", "data-deposit-promised",
            "statement-printed-twice"),
-    # What an audit asks the author of a number of the Abstract (`auditing.abstract`): one
-    # found only where the paper reports nothing, a Background figure given nowhere. The
-    # skill puts each to the author as it is written.
+    # What an audit asks the author: a number of the Abstract found only where the paper
+    # reports nothing, a Background figure given nowhere, no Abstract or no Results found
+    # (`auditing.abstract`), a P or a share that may be an adjusted one (`auditing.adjusted`);
+    # and a heading named with `--results` that is not read as the Results. The skill puts
+    # each to the author as it is written, and never chooses the heading (its step 2).
     **_all("paper-audit", None, "question-number-only-in", "question-background-unsourced",
-           who="author"),
+           "question-no-abstract", "question-no-results", "question-p-adjusted",
+           "question-p-one-sided", "question-share-weighted", "results-heading-unmatched",
+           "results-heading-not-read", who="author"),
+    # What an audit says of its own (`auditing.report`), by the step of the skill that says
+    # what to do about it. Step 1: what the paper is held to, and the rows named.
+    **_all("paper-audit", None, "output-not-read", "whole-numbers-unfound", "binary-unfound",
+           "non-negative-unfound"),
+    # Step 2: what could not be read or was passed over, what `--dry-run` would send, and a
+    # registry that did not answer.
+    **_all("paper-audit", None, "unreadable", "nothing-read", "passed-over", "would-ask",
+           "registration-would-ask", "lookup-unanswered", "title-search-unanswered"),
+    # Step 3: the Arithmetic, the Abstract against the Results, the reference list held to
+    # its citations, and what is found only as a rounding or a percentage.
+    **_all("paper-audit", None, "sum-off", "over-header-n", "does-not-fit", "sd-not-possible",
+           "binary-not-possible", "flow-note", "abstract-conflict", "abstract-rounded",
+           "abstract-not-compared", "found-only-as-a-rounding", "found-only-as-a-percentage",
+           "citation-beyond-list", "citation-not-listed", "entry-never-cited"),
+    # Step 4: a number in no output, and the ranges no number was read in.
+    **_all("paper-audit", None, "not-found", "not-found-in-a-name",
+           "not-found-on-a-reference-line", "not-audited"),
     # What only the authors can answer, put to them in its exact words (`ask-authors`).
     **_all("project-setup", None, "author-question-open", who="author"),
     **_all("manuscript-writing", ("check",), "section-empty"),
@@ -367,6 +395,44 @@ LITERATURE_ROUTES = {
     "no-display": Route("literature-verify", ("check",)),
 }
 
+#: A code `audit` says of a number of the paper it reads, and `check` of something else: a
+#: project's paper with no Abstract, a value the analysis publishes. The skill's steps 3 and 1.
+AUDIT_ROUTES = dict.fromkeys(("abstract-not-found", "mean-sd-skewed"), Route("paper-audit"))
+
+#: What `compare` says of two versions of someone else's paper, to its editor or referee: facts
+#: in its own report, which `check` and `next` never see and the author has nothing to do about.
+_COMPARED = frozenset({
+    *(f"{part}-{what}" for part in ("section", "table", "figure")
+      for what in ("same", "changed", "new", "gone")),
+    "section-moved", "table-not-read", "version-not-numbered", "version-read", "file-read",
+    "quotation-unpaired",
+    # And of a version that is a PDF (`auditing.pdf`).
+    "version-pdf", "displays-not-compared", "tables-read-as-prose",
+    # And of the authors' letter and the referee's own comments (`comparing.letters`).
+    "quote-new-in-v2", "quote-of-v1", "quote-of-your-comments", "named", "comment-named",
+    "comment-quote-unchanged", "comment-quote-changed", "comment-quote-gone",
+    "comment-quote-in-v2", "comment-quote-in-neither",
+})  # fmt: skip
+
+#: Codes that ask something of whoever reads the report, and that no skill and no command
+#: answers: said with no route, never with one a prefix gives by accident. Most are an editor's
+#: or a referee's, of someone else's paper, which no agent may be given to read (the
+#: paper-audit skill's step 0).
+NO_ROUTE = frozenset({
+    # `audit --journal`, `--design` and `--cited`: what a document holds besides its text, the
+    # authors not looked for, a claim of a cause, and what was not read for it.
+    "document-holds", "document-unreadable", "authors-not-looked-for",
+    "causal-word-observational", "causal-words-not-read", "baseline-tables-not-read",
+    "cited-not-listed",
+    # `compare`: a quotation of the letter that is not what it says it is, and a comment that
+    # nothing in the paper could be matched to.
+    "quote-in-neither", "quote-in-v1-already", "comment-not-matched",
+    # A reference to check by hand, which no registry was asked of or has by its title.
+    "not-found-by-title", "found-twice-by-title", "title-not-searchable", "reference-not-sorted",
+    # The writing and the language of an audited paper not read, with why.
+    "gates-not-run",
+})  # fmt: skip
+
 #: Codes that are only ever said as a note and ask nothing: no action is built for them,
 #: and the test that every code is routed takes them as answered.
 NO_ACTION = frozenset({"plan-complete", "reference-found", "pointers-unchecked",
@@ -383,18 +449,20 @@ NO_ACTION = frozenset({"plan-complete", "reference-found", "pointers-unchecked",
                        # number (`auditing.displays`): a note in the audit's own report, which
                        # a project's bindings never give.
                        "displays-not-counted",
-                       # What `compare` says of two versions of someone else's paper, to its
-                       # editor or referee: facts in its own report, which `check` and `next`
-                       # never see and the author has nothing to do about.
-                       *(f"{part}-{what}" for part in ("section", "table", "figure")
-                         for what in ("same", "changed", "new", "gone")),
-                       "section-moved", "table-not-read", "version-not-numbered",
-                       "quotation-unpaired",
-                       # And of a version that is a PDF (`auditing.pdf`).
-                       "version-pdf", "displays-not-compared", "tables-read-as-prose",
+                       # What an audit read and found, and what it could hold to nothing
+                       # (`auditing.report`, `auditing.spreads`, `auditing.skew`).
+                       "headings-read", "looked-up", "abstract-found", "mean-not-assessable",
+                       "non-negative-unread",
+                       # On an answer given: the paper's own heading taken over it, a heading
+                       # read as the Results as it was given.
+                       "abstract-answer-contradicted", "results-heading-reports-nothing",
+                       # What `audit` counts and lists for an editor, and accuses nobody of.
+                       "self-citation-read", "self-citation-author", "self-citation-journal",
+                       "self-citation-not-counted", "document-person", "cited-written",
+                       "journal-not-main-document",
                        # And of a PDF's reference list (`auditing.references`).
                        "identifier-not-sent", "entries-not-told-apart",
-                       "not-found-as-printed"})  # fmt: skip
+                       "not-found-as-printed", *_COMPARED})  # fmt: skip
 
 
 #: A finding of a run at the site that holds the data: answered there, by a new run and its
@@ -404,19 +472,43 @@ SITE_ROUTE = Route("results-binding", None, who="author")
 
 
 def route_of(code: str) -> Route | None:
-    """The route for `code`: its own, else the longest prefix it begins with."""
+    """The route for `code`: its own, else the longest prefix it begins with; none for what
+    only `compare` says, nor for what nothing answers, whatever it begins with."""
     if code in ROUTES:
         return ROUTES[code]
+    if code in _COMPARED or code in NO_ROUTE:
+        return None
     prefixes = [key for key in ROUTES if key.endswith("-") and code.startswith(key)]
     return ROUTES[max(prefixes, key=len)] if prefixes else None
 
 
-def route_for(finding: Finding) -> Route | None:
+class Routed(Protocol):
+    """What has a route: a finding, or an item of `audit`'s or `compare`'s report."""
+
+    gate: str
+    code: str
+    path: Path | None
+    context: str | None
+
+
+def route_for(finding: Finding | Routed) -> Route | None:
     """The route for a finding: the literature's where its code is one the literature and
-    the results both raise and it names a literature file, else its code's."""
+    the results both raise and it names a literature file, an audit's where the code is one
+    `check` says of something else, none for what `compare` says of someone else's paper, else
+    its code's."""
+    if finding.gate == "compare":
+        return None
+    if finding.gate == "audit" and finding.code in AUDIT_ROUTES:
+        return AUDIT_ROUTES[finding.code]
     if (finding.context or "").startswith(_AT_SITE):
         return SITE_ROUTE
     named = Path(finding.path).name if finding.path is not None else None
     if finding.code in LITERATURE_ROUTES and named in _LITERATURE_FILES:
         return LITERATURE_ROUTES[finding.code]
     return route_of(finding.code)
+
+
+def said_route(finding: Finding | Routed) -> dict[str, Any] | None:
+    """A finding's route as its `--json` gives it, or none (`Route.as_dict`)."""
+    route = route_for(finding)
+    return None if route is None else route.as_dict()

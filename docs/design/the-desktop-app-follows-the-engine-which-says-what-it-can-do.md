@@ -218,7 +218,11 @@ the gate a finding is made under, where the call that makes it names the gate: a
 as a name bound to text in its module or imported from another module of the package, or through
 a helper of the same module that is handed the code. A gate worked out as the code runs is not
 noted. As built, 691 of 765 codes have a gate; following the imports found two codes the walk
-had missed, the audit's questions `question-number-only-in` and `question-background-unsourced`. A pull request that adds a
+had missed, the audit's questions `question-number-only-in` and `question-background-unsourced`.
+Since 2026-12-25 it also reads the code of each item of the report `audit` or `compare` prints,
+which it did not: about 100 more. It says where one is given in a way it does not follow
+(`Walk.unread`, which a test holds empty), and each of those reports written in the test
+suite is held to the list. A pull request that adds a
 code then runs that command, and the test's message names it, as `python tools/feature_map.py`
 is named for a feature.
 

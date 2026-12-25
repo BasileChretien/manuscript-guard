@@ -1414,7 +1414,9 @@ features:
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
       heading named so. A key, token or password in the paper's text or in a file's name is
       withheld from what the audit prints, as from a finding of `check`. The paper is never
-      read as one of its own outputs, in a folder of them or named.
+      read as one of its own outputs, in a folder of them or named. With `--json`, each
+      finding of an audit, a check or a comparison names the skill or the command that answers
+      it and whose action it is, or says that none does.
     status: works
     commands: [audit]
     skills: [paper-audit]

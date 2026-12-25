@@ -183,6 +183,9 @@ class BuildResult:
     citations: tuple[str, ...] = ()
     #: The boxes the journal takes as files of their own, each written beside the document.
     boxes: tuple[Path, ...] = ()
+    #: The SHA-256 of `output` as the build left it, for a caller that goes on to write in it
+    #: (`kept.refuse_saved_since`). None where it was not recorded.
+    digest: str | None = None
 
 
 #: Where a live build's citations come from, said in what it tells the author to do.
@@ -967,7 +970,6 @@ def build_document(
     verify_reading: bool = True,
     sent: bool = False,
     narrative: dict[str, str] | None = None,
-    keep: bool = True,
 ) -> BuildResult:
     """Make the document.
 
@@ -989,13 +991,13 @@ def build_document(
     the author to read, not to send, and whose marks `annotate` has pandoc check as it
     makes them.
 
-    `keep` has a Word file someone changed since it was built copied to a name of its own
-    before it is written over or taken away (`kept`): not for `sent`, which builds in a
-    scratch folder, nor for a caller that goes on to write in what is built here."""
+    A Word file someone changed since it was built is copied to a name of its own before it is
+    written over or taken away (`kept`), but for `sent`, which builds in a scratch folder. A
+    caller that goes on to write in what is built here says so to `kept` itself."""
     from manuscript_guard.build import kept
     from manuscript_guard.gates.numbers import SUPPLEMENTARY
 
-    keep = keep and not sent
+    keep = not sent
 
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -1249,7 +1251,7 @@ def build_document(
                     report = report.merge(_record_not_written(output, exc))
             stamp_into(output, digest, paragraphs, printed, cited)
         if keep:
-            kept.written(project, output)
+            made = kept.written(project, output)
         # A document that may be sent names none of its authors where the review is blind.
         if not sent:
             from manuscript_guard.build.blinding import check_blinded
@@ -1262,7 +1264,7 @@ def build_document(
                 report = report.merge(check_blinded(project, box))
                 report = report.merge(check_hidden_text(box))
     return BuildResult(output=output, mode=mode, report=report, citations=keys,
-                       boxes=tuple(boxes))  # fmt: skip
+                       boxes=tuple(boxes), digest=made)  # fmt: skip
 
 
 def _cited(mode: str, csl: Path | None, cites: bool) -> str:

@@ -45,7 +45,9 @@ copied. `submit` and the preprint `deposit` do the same, and so do the supplemen
 file, the annotated copy, the marked-up copies and a file named with `-o`. `import` reads the
 paper's copy and the supplement's, with `--force` where the sources have changed since, and the
 others are kept for you to read: the build says which. No build writes
-over a kept copy, `check` says nothing of one, and deleting it is yours to do.
+over a kept copy, `check` says nothing of one, and deleting it is yours to do. `review
+--suggestions` and `references --comments` keep a copy of the document they write in the same
+way: what was accepted, refused and answered in it is not lost when the command is run again.
 
 Each Word comment is filed as a finding to answer, in `review/comments/`, and G11 holds it
 until it has an answer ([comments a co-author left in Word](review-panel.md#comments-a-co-author-left-in-word)).

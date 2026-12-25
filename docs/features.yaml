@@ -865,7 +865,8 @@ features:
     title: Still the work to cite
     says: >-
       For each claim in scope, searches for newer evidence, has it read twice, and lets
-      fixed rules or a person decide whether the citation stays.
+      fixed rules or a person decide whether the citation stays. Answers typed in Word are
+      kept when the document that asks for them is written again.
     status: works
     commands: [references]
     gates: [G7]
@@ -1174,7 +1175,8 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, keeps each reading sealed, and
-      asks for each major finding to be answered.
+      asks for each major finding to be answered. Suggested wordings can be accepted or
+      refused in Word, and what was decided there is kept when they are written again.
     status: works
     commands: [review]
     gates: [G11]
@@ -1184,6 +1186,7 @@ features:
       - tests/test_review_run.py
       - tests/test_review_plan.py
       - tests/test_review_data.py
+      - tests/test_suggestions.py
     docs: docs/review-panel.md
 
   - id: figure-review

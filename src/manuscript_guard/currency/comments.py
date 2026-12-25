@@ -24,7 +24,9 @@ files a reply to it under `literature/currency/replies/` (`currency/replies.py`)
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -297,11 +299,12 @@ def _placed(project: Project, proposal: Proposal, sentence, paragraphs: dict,
 def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
     """Write each proposal's comment into a copy of the document, built offline into
     `build/currency/`, and a supplement's into its own where one of them is in it. A
-    document no comment could be placed in is not kept."""
+    document no comment could be placed in is deleted. One changed since it was written, as by
+    an answer typed in it, is copied first (`build.kept`)."""
     import tempfile
 
     from manuscript_guard import tracked
-    from manuscript_guard.build import OFFLINE, BuildError, assemble, build_document
+    from manuscript_guard.build import OFFLINE, BuildError, assemble, build_document, kept
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.currency.survey import survey
     from manuscript_guard.docxtext import blocks
@@ -326,6 +329,7 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
     printed: dict[str, str] = {}
     extents: dict[str, tuple] = {}
     outputs: dict[bool, Path] = {}
+    made: dict[bool, str | None] = {}
     report = Report()
     from manuscript_guard.currency.command import Refused
 
@@ -334,7 +338,8 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
             output = document_path(project, supplementary=supplementary)
             output.parent.mkdir(parents=True, exist_ok=True)
             built = build_document(project, assembled, mode=OFFLINE, csl=csl, output=output,
-                                   supplementary=supplementary, keep=False)  # fmt: skip
+                                   supplementary=supplementary)  # fmt: skip
+            made[supplementary] = built.digest
             report = report.merge(built.report)
             outputs[supplementary] = output
             these = {b.names[0]: b.text for b in blocks(output) if b.names and not b.table}
@@ -357,7 +362,7 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
               for one in listed]  # fmt: skip
     numbered = {id(one): n for n, one in enumerate((p for p in placed if not p.dropped), 1)}
     final: dict[int, Proposal] = {}
-    kept = []
+    documents = []
     for supplementary, output in outputs.items():
         mine = [p for p in placed if not p.dropped and p.supplementary == supplementary]
         placements = [tracked.Placement(numbered[id(p)], p.paragraph, p.shown, p.shown, AUTHOR,
@@ -365,18 +370,27 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
         offered = [{"n": numbered[id(p)], "entry": p.entry.id,
                     "decision": decision_digest(p.entry.decision), "author": AUTHOR,
                     "written": short_digest(p.comment), "date": date[:10]} for p in mine]
-        written = tracked.write(output, output, placements, offered,
-                                listed_as=tracked.CURRENCY_PROPERTY) if placements else []
-        said = {w.number: w.dropped for w in written}
-        for p in mine:
-            why = said.get(numbered[id(p)], "")
-            final[id(p)] = replace(p, dropped=why) if why else p
-        if any(not w.dropped for w in written):
-            kept.append(output)
-        else:
-            for stale in (output, output.with_name(output.name + ".source.sha256")):
-                stale.unlink(missing_ok=True)
-    return Outcome(tuple(kept), tuple(final.get(id(p), p) for p in placed), report)
+        with tempfile.TemporaryDirectory() as scratch:
+            # Written in a copy: whatever is saved in the document meanwhile, this is the build.
+            marked = Path(scratch) / output.name
+            shutil.copyfile(output, marked)
+            kept.refuse_saved_since(project, output, made[supplementary])
+            written = tracked.write(marked, marked, placements, offered,
+                                    listed_as=tracked.CURRENCY_PROPERTY) if placements else []
+            said = {w.number: w.dropped for w in written}
+            for p in mine:
+                why = said.get(numbered[id(p)], "")
+                final[id(p)] = replace(p, dropped=why) if why else p
+            # Again: that took some seconds.
+            kept.refuse_saved_since(project, output, made[supplementary])
+            if any(not w.dropped for w in written):
+                os.replace(marked, output)
+                kept.written(project, output)
+                documents.append(output)
+            else:
+                for stale in (output, output.with_name(output.name + ".source.sha256")):
+                    stale.unlink(missing_ok=True)
+    return Outcome(tuple(documents), tuple(final.get(id(p), p) for p in placed), report)
 
 
 __all__ = ["ANSWER_LINE", "AUTHOR", "FOLDER", "Outcome", "Proposal", "anchor",

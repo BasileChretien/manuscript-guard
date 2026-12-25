@@ -1360,24 +1360,21 @@ a fix".
   `--marked-up`, which a LaTeX manuscript is refused too. To fix.
   Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
   and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
-- **A Word file edited in `build/` is kept by the commands that build the paper, and not by
-  every command that writes one.** `build`, `submit` and the preprint `deposit` copy a file
-  changed since it was built before they write over it (`build/kept.py`), with these limits:
-  Accepted.
-  - `review --suggestions` writes `build/suggestions/round-<n>.docx` again over the one there,
-    with the changes accepted or refused in it and the replies typed in it, where they were not
-    imported first, and says nothing. To fix.
-    Pinned by `tests/test_suggestions.py::test_what_was_decided_in_word_is_written_over_when_the_round_is_written_again`.
-  - So does `references --comments`, with `build/currency/suggestions.docx` and the answers
-    typed in it. To fix.
-    Pinned by `tests/test_currency_comments.py::test_a_reply_typed_in_the_document_is_written_over_when_it_is_written_again`.
+- **A Word file edited in `build/` is kept by the commands that write it again, and not in the
+  pack.** `build`, `submit`, the preprint `deposit`, `review --suggestions` and `references
+  --comments` copy a file changed since it was built before they write over it
+  (`build/kept.py`), with these limits: Accepted.
   - `submit` empties `build/submission` before it fills it, and what was edited there goes,
     the Word document with the rest: the pack is a copy of what the project says.
     Pinned by `tests/test_edited_word.py::test_the_pack_is_made_afresh_whatever_was_edited_in_it`.
   - The file is copied, then written: what is saved in the moment between the two, or in the
-    one it takes to stamp the document, is lost. On Windows Word holds the file it has open,
-    which stops the build; elsewhere nothing does. Accepted.
-  - A file built before the record was kept, and that no program saved since, is told by how
+    one it takes to stamp the document, or to put one with a round's suggestions or the
+    proposals in its place, is lost. On Windows Word holds the file it has open, which stops
+    the command; elsewhere nothing does. Accepted.
+  - A document of a round's suggestions or of the reference proposals that an older version
+    wrote is copied the first time it is written again, changed or not: nothing in it says
+    which. Accepted.
+  - A paper built before the record was kept, and that no program saved since, is told by how
     its archive is written, and no copy is made of it. A script that edits the text inside and
     writes every other member back with the marks it had is taken for no edit, that once.
     Accepted.

@@ -20,11 +20,13 @@ import yaml
 from suggesting import (
     READING,
     finding,
+    import_said,
     needs_pandoc,
     offered_round,
     reading,
     run,
     suggest,
+    the_copy,
     with_edits,
 )
 from suggesting import document as document_of
@@ -283,19 +285,168 @@ def test_accepted_edits_merge_and_answer_theirfinding(project: Path, tmp_path: P
 
 
 @needs_pandoc
-def test_what_was_decided_in_word_is_written_over_when_the_round_is_written_again(
-    project: Path, tmp_path: Path
+@pytest.mark.parametrize("source_changed", [False, True], ids=["", "source changed since"])
+def test_what_was_decided_in_word_is_kept_when_the_round_is_written_again(
+    project: Path, tmp_path: Path, source_changed: bool
 ) -> None:
-    """The limit in Known gaps: the changes accepted and refused in the round's document, and
-    the replies typed there, are gone at the next `review --suggestions`, with no word of it."""
+    """The changes accepted and refused in the round's document, and the replies typed there,
+    were gone at the next `review --suggestions`, with no word of it. A copy is kept, and the
+    `import` the command names brings it in as it would have the document."""
     document = offered_round(project)
-    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject"},
+    code, said = suggest(project)
+    assert code == 0 and "kept " not in said, "an unchanged one is not kept"
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"},
            replies={2: "The first wording is mine."})  # fmt: skip
     shutil.copy(tmp_path / "back.docx", document)
+    holds = document.read_bytes()
+    if source_changed:
+        main_md = project / "manuscript" / "main.md"
+        text = main_md.read_text(encoding="utf-8")
+        assert text.count("In a national cohort,") == 1
+        main_md.write_text(text.replace("In a national cohort,", "In one national cohort,"),
+                           encoding="utf-8")  # fmt: skip
     code, said = suggest(project)
-    assert code == 0 and "3 edit(s) written" in said and "kept " not in said
+    assert code == 0 and "3 edit(s) written" in said, said
+    copy = the_copy(document, holds)
+    assert said.startswith(
+        f"kept build/suggestions/{copy.name}: build/suggestions/{document.name} had changed since "
+        "it was built (an edit, a decision, or an answer); "), said  # fmt: skip
     assert "The first wording is mine." not in _comments(document)
-    assert [path.name for path in document.parent.glob("*.docx")] == [document.name]
+    assert "still open" not in said and ("--force" in said) is source_changed
+    code, said = run(*import_said(project, said), "--apply")
+    assert "suggested edits: 3" in said and "The first wording is mine." in said, (code, said)
+    assert "asks only whether" in (project / "manuscript" / "main.md").read_text(encoding="utf-8")
+    assert "resolution" in {f["id"]: f for f in reading(project)["findings"]}["r8-pe-02"]
+
+
+@needs_pandoc
+def test_a_kept_round_with_changes_still_open_says_to_decide_them_first(
+    project: Path, tmp_path: Path
+) -> None:
+    """`import` refuses a document while a suggested change in it is undecided, and what the
+    command says of the copy has to be true of it."""
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept"})
+    shutil.copy(tmp_path / "back.docx", document)
+    holds = document.read_bytes()
+    code, said = suggest(project)
+    copy = the_copy(document, holds)
+    assert "accept or reject in Word each suggested change still open in it first; " in said, said
+    code, refused = run(*import_said(project, said))
+    assert code == 1 and "still holds 4 tracked change(s)" in refused, refused
+    shutil.copy(decide(copy, tmp_path / "all.docx", {2: "reject", 3: "reject"}), copy)
+    _code, taken = run(*import_said(project, said))
+    assert "would merge into" in taken and "suggested edits: 3" in taken, taken
+
+
+@needs_pandoc
+def test_the_supplement_s_round_is_kept_and_one_with_no_edit_left_to_write(
+    project: Path, tmp_path: Path
+) -> None:
+    """Each document of the round has its own copy; and one that no edit can be placed in any
+    more is taken away, with what was decided in it kept."""
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    was, now = "A sentence of the supplement.", "A clearer sentence of the supplement."
+    text = supplement.read_text(encoding="utf-8")
+    supplement.write_text(f"{text}\n{was}\n", encoding="utf-8")
+    with_edits(project, finding("r8-pe-02", ("asks whether", "asks only whether"), (was, now)))
+    code, said = suggest(project)
+    assert code == 0 and "2 edit(s) written" in said, said
+    paper = document_of(project)
+    beside = paper.with_name(f"{paper.stem}-supplementary.docx")
+    held = {}
+    for one, number in ((paper, 1), (beside, 2)):
+        shutil.copy(decide(one, tmp_path / one.name, {number: "accept"}), one)
+        held[one] = one.read_bytes()
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace("asks whether", "asks if"),
+                       encoding="utf-8")  # fmt: skip
+    code, said = suggest(project)
+    assert code == 0 and "1 edit(s) written" in said and said.count("kept build/") == 2, said
+    assert not paper.exists()
+    for one, holds in held.items():
+        copy, = one.parent.glob(f"{one.stem}.edited-*.docx")
+        assert copy.read_bytes() == holds
+
+
+@needs_pandoc
+@pytest.mark.parametrize("before", [False, True], ids=["after", "before"])
+@pytest.mark.parametrize("while_it_runs", [
+    "manuscript_guard.build.hidden_text.check_hidden_text", "manuscript_guard.suggestions.place",
+    "manuscript_guard.tracked._check"])  # fmt: skip
+def test_a_round_saved_while_it_is_written_is_left_as_it_was_saved(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, while_it_runs: str,
+    before: bool, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """Outside Windows nothing holds a document that Word has open, and it is read over once it is
+    built, the edits are placed, and the document with them in it is held to the build: some
+    seconds. The suggestions are not written over what is saved in any of them."""
+    from importlib import import_module
+
+    where, name = while_it_runs.rsplit(".", 1)
+    step = getattr(import_module(where), name)
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept"})
+    holds = (tmp_path / "back.docx").read_bytes()
+
+    def and_saved(*given: object) -> object:
+        if before:
+            shutil.copy(tmp_path / "back.docx", document)
+        done = step(*given)
+        shutil.copy(tmp_path / "back.docx", document)
+        return done
+
+    monkeypatch.setattr(while_it_runs, and_saved)
+    capsys.readouterr()
+    assert suggest(project)[0] == 2 and document.read_bytes() == holds
+    assert "was saved by another program while it was being built" in capsys.readouterr().err
+    monkeypatch.setattr(while_it_runs, step)
+    code, said = suggest(project)
+    assert code == 0 and "had changed since it was built" in said, said
+    the_copy(document, holds)
+
+
+@needs_pandoc
+def test_a_round_whose_text_cannot_be_read_is_kept_and_written_again(project: Path) -> None:
+    """A document a sync left half written still says what built it. The copy is made and said,
+    and the command goes on, as it did when it wrote over it."""
+    document = offered_round(project)
+    with zipfile.ZipFile(document) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    with zipfile.ZipFile(document, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, held in parts.items():
+            archive.writestr(name, held[: len(held) // 2] if name == "word/document.xml" else held)
+    holds = document.read_bytes()
+    code, said = suggest(project)
+    assert code == 0 and said.startswith("kept build/suggestions/"), (code, said)
+    the_copy(document, holds)
+    # And said as it is: `import` cannot read it either.
+    assert "`import` does not read this one: carry over by hand" in said.split("\n", 1)[0], said
+
+
+@needs_pandoc
+def test_an_edit_whose_paragraph_changed_since_stays_open_as_the_kept_copy_says(
+    project: Path, tmp_path: Path
+) -> None:
+    """With `--force`, an edit accepted in a paragraph that has changed since is not brought in,
+    and its finding stays open. One refused with a reply, in the same paragraph, is answered: it
+    changes no word. The sentence said that every answer is brought in, then that neither is."""
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"},
+           replies={3: "The first wording is mine."})  # fmt: skip
+    shutil.copy(tmp_path / "back.docx", document)
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    assert text.count("This analysis asks") == 1
+    main_md.write_text(text.replace("This analysis asks", "This new analysis asks"),
+                       encoding="utf-8")  # fmt: skip
+    _code, said = suggest(project)
+    assert "brings them in, an edit only where its paragraph still reads as it did" in said, said
+    _code, taken = run(*import_said(project, said), "--apply")
+    assert "left open" in taken and "asks only whether" not in main_md.read_text(encoding="utf-8")
+    found = {f["id"]: f for f in reading(project)["findings"]}
+    assert "resolution" not in found["r8-pe-02"]
+    assert found["r8-pe-03"]["overridden"] == "The first wording is mine."
 
 
 def _comments(document: Path) -> str:

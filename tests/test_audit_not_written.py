@@ -29,9 +29,11 @@ def audited(capsys, *argv: str) -> tuple[int, dict, str]:
 
 
 def _without(report: dict, *keys: str) -> dict:
-    """The report but for what tells of the file, and the note that counts what is in it."""
+    """The report but for what tells of the file, the note that counts what is in it, and each
+    finding's route, which an option for a referee withholds."""
     left = {key: value for key, value in report.items() if key not in ("not_written", *keys)}
-    left["findings"] = [one for one in report["findings"] if one["code"] != "cited-written"]
+    left["findings"] = [{key: value for key, value in one.items() if key != "route"}
+                        for one in report["findings"] if one["code"] != "cited-written"]
     return left
 
 
@@ -54,8 +56,11 @@ def test_the_findings_are_given_where_a_file_cannot_be_written(
     said = {"no folder": "its folder does not exist", "there already": "there already",
             "another kind": f"{option} writes "}[case]  # fmt: skip
     assert said in missing["why"] and missing["why"] in err
-    # The report of a paper read in confidence is given, so its notice is too.
-    assert (NOTICE in err) == (option in ("--cited", "--report-draft", "--letter"))
+    # The report of a paper read in confidence is given, so its notice is too, and none of its
+    # findings sends an agent to the paper.
+    in_confidence = option in ("--cited", "--report-draft", "--letter")
+    assert (NOTICE in err) == in_confidence
+    assert any(one["route"] for one in report["findings"]) == (not in_confidence)
     assert plain["findings"] and _without(report, "counts") == _without(plain, "counts")
     assert target.read_bytes() == b"theirs" if case == "there already" else not target.exists()
 

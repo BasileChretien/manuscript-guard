@@ -115,8 +115,8 @@ features:
     stage: start
     title: Change a setting
     says: >-
-      Changes one setting of paper.yaml, such as the stage or the journal, and keeps every
-      other line as it was.
+      Changes one setting of paper.yaml, such as the stage, the journal or the models that read
+      the review panel, and keeps every other line as it was.
     status: works
     commands: [set]
     tests: [tests/test_set.py]
@@ -1425,9 +1425,12 @@ features:
       withheld from what the audit prints, as from a finding of `check`. The paper is never
       read as one of its own outputs, in a folder of them or named, and neither is a report
       this tool wrote of it: the audit's or the comparison's as saved, the table of cited
-      sentences, the draft and the letter. A file it is asked for and cannot write, the report
-      as a PDF for one, costs no finding: the audit is given, and says which file is missing
-      and why.
+      sentences, the draft, the letter and the reviewer's report started from a panel. With
+      `--json`, each finding of an audit or a check names what answers it and whose action it
+      is, or says that nothing does; with an option for an editor or a referee, and in a
+      comparison, none sends an agent to the paper. A file it is asked for and cannot write,
+      the report as a PDF for one, costs no finding: the audit is given, and says which file is
+      missing and why.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1436,6 +1439,7 @@ features:
       - tests/test_audit_roundings.py
       - tests/test_oracles.py::test_grim_grimmer_and_debit_say_what_scrutiny_says
       - tests/test_audit_percentages.py
+      - tests/test_finding_routes.py
       - tests/test_audit_sections.py
       - tests/test_audit_pdf.py
       - tests/test_audit_unnumbered.py

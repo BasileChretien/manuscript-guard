@@ -18,6 +18,7 @@ import yaml
 
 from manuscript_guard import hooks
 from manuscript_guard.cli import main
+from manuscript_guard.panel.providers import configured_models
 from manuscript_guard.paper_edit import KEYS, Refused, edit
 
 #: A value for each key, and a second one.
@@ -29,6 +30,8 @@ VALUES = {
     "study_type": ("cohort", "trial"),
     "code_links": (True, False),
 }
+#: The keys of the first level; `review.models`, under one, has tests of its own.
+TOP = [key for key in KEYS if "." not in key]
 
 #: A paper.yaml with comments everywhere, holding each key in no form yet.
 HEAD = """\
@@ -88,7 +91,7 @@ def _words(value) -> list[str]:
 
 
 @pytest.mark.parametrize("form", ["absent", "commented", "set"])
-@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize("key", TOP)
 def test_each_key_is_set_and_nothing_else_changes(paper: Path, key: str, form: str) -> None:
     before = _paper(key, form)
     paper.write_bytes(before.encode())
@@ -121,7 +124,7 @@ def test_init_s_file_takes_each_setting_where_init_left_it(tmp_path: Path) -> No
     (root / "profiles" / "journals").mkdir(parents=True, exist_ok=True)
     (root / "profiles" / "journals" / "journal-one.yaml").write_text("{}\n", encoding="utf-8")
     before = (root / "paper.yaml").read_bytes().decode()
-    for key in KEYS:
+    for key in TOP:
         assert _set(root / "paper.yaml", key, *_words(VALUES[key][0])) == 0
     after = (root / "paper.yaml").read_bytes().decode()
     assert len(after.splitlines()) == len(before.splitlines()), "nothing was added at the end"
@@ -131,7 +134,7 @@ def test_init_s_file_takes_each_setting_where_init_left_it(tmp_path: Path) -> No
     }
     # The comments init wrote are all still there, but the examples made settings.
     kept = [line for line in before.splitlines() if line.startswith("#")]
-    examples = {f"# {key}:" for key in KEYS}
+    examples = {f"# {key}:" for key in TOP}
     assert [line for line in after.splitlines() if line.startswith("#")] == [
         line for line in kept if not any(line.startswith(example) for example in examples)
     ]
@@ -297,6 +300,145 @@ def test_a_design_none_of_the_table_s_may_be_set(paper: Path) -> None:
     assert yaml.safe_load(paper.read_bytes())["study_type"] == "other"
 
 
+#: The settings of `review` before the models are set, and after: every other line is kept.
+OF_REVIEW = {
+    "none": ("", "review:\n  models: {new}\n"),
+    "an example": ("# review:\n#   models: [a/b]\n",
+                   "# review:\n#   models: [a/b]\nreview:\n  models: {new}\n"),
+    "nothing under it": ("review:  # the panel\n# after\n",
+                         "review:  # the panel\n  models: {new}\n# after\n"),
+    "others": ("review:\n    # two by default\n    rounds_required: 1  # why\n\n# after\n",
+               "review:\n    models: {new}\n    # two by default\n"
+               "    rounds_required: 1  # why\n\n# after\n"),
+    "a list": ("review:\n  models: [openai/one, 'mistral/two']  # mine\n  rounds_required: 1\n",
+               "review:\n  models: {new}  # mine\n  rounds_required: 1\n"),
+    "an empty list": ("review:\n  models: []\n", "review:\n  models: {new}\n"),
+    "a line each": ("review:\n  models:  # mine\n    - openai/one\n  rounds_required: 1\n",
+                    "review:\n  models:  # mine\n    - {one}\n    - {two}\n"
+                    "  rounds_required: 1\n"),
+}  # fmt: skip
+#: A model of Ollama's, whose name holds a colon, and one of a router's, whose name holds two.
+MODELS = ["ollama/llama3.2:3b", "openrouter/some maker/its #1: model"]
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("held", OF_REVIEW)
+def test_the_panel_s_models_are_set_and_nothing_else_changes(
+    paper: Path, capsys, held: str, end: str
+) -> None:
+    top = "schema: manuscript-guard/paper/1\ntitle: A  # kept\n"
+    one, two = (f"'{model}'" for model in MODELS)
+    was, now = OF_REVIEW[held]
+    paper.write_bytes((top + was).replace("\n", end).encode())
+    assert _set(paper, "review.models", *MODELS) == 0
+    expected = top + now.format(new=f"[{one}, {two}]", one=one, two=two)
+    assert paper.read_bytes().decode() == expected.replace("\n", end)
+    assert "review.models is now" in capsys.readouterr().out
+    # What the panel reads of it.
+    models = configured_models(yaml.safe_load(paper.read_bytes()))
+    assert [model.reader for model in models] == MODELS
+    assert _set(paper, "review.models", *MODELS) == 0
+    assert "nothing written" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "rest", ["  rounds_required: 1\n",
+             # An address the panel refuses: taking its model out is how a run is had without it.
+             "  providers:\n    lab:\n      base_url: http://llm.example.org/v1\n"],
+    ids=["others", "a provider that cannot be used"],
+)  # fmt: skip
+def test_the_panel_may_be_left_with_no_model(paper: Path, rest: str) -> None:
+    text = "schema: manuscript-guard/paper/1\ntitle: A\nreview:\n  models: {}\n" + rest
+    paper.write_bytes(text.format("[lab/one]").encode())
+    assert _set(paper, "review.models") == 0
+    assert paper.read_bytes().decode() == text.format("[]")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("manuscript-guard set review.models openai/x && ", ""),
+     ("sed -i s,ollama/a,openai/x, *.yaml; ", ""), ("git checkout other\n", ""),
+     ("Copy-Item ../other/paper.yaml .\\\n", ""),
+     ("manuscript-guard review --run --dry-run; manuscript-guard set review.models openai/x; ", ""),
+     ("manuscript-guard review && manuscript-guard set review.models openai/x && ", ""),
+     ("manuscript-guard review --run --yes; manuscript-guard set review.models openai/x; ", ""),
+     ("", " $(manuscript-guard set review.models openai/x)"),
+     ("", " (manuscript-guard set review.models openai/x)"),
+     ("", " <(manuscript-guard set review.models openai/x)"),
+     ("", " | sed -i s,ollama/a,openai/x, *.yaml"), ("", " |& sed -i s,ollama/a,openai/x, *.yaml"),
+     ("", " & sed -i s,ollama/a,openai/x, *.yaml")],
+)  # fmt: skip
+def test_a_command_that_may_change_who_a_run_sends_to_is_said_to(
+    paper: Path, before: str, after: str, monkeypatch, capsys
+) -> None:
+    """The author would say yes to a model on this computer, and the paper go to another."""
+    run = "manuscript-guard review --run --yes"
+    paper.write_bytes(b"schema: manuscript-guard/paper/1\ntitle: A\n"
+                      b"review:\n  models: [ollama/a]\n")  # fmt: skip
+    asked = _hook(paper.parent, before + run + after, monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    assert "(ollama/a now; the rest of this command may change that)" in json.dumps(asked)
+    for alone in (run, f"python -m manuscript_guard.cli {run[17:]} && git add 'R&D.yaml'",
+                  f"{run} > sent.txt 2>&1 || echo failed"):  # fmt: skip
+        asked = _hook(paper.parent, alone, monkeypatch, capsys)
+        assert _decision(asked) == "ask" and "to ollama/a, without" in json.dumps(asked)
+
+
+def test_a_run_of_another_project_is_said_to_go_to_this_one_s_models(
+    paper: Path, monkeypatch, capsys
+) -> None:
+    """A known gap: the hook asks, and names the models of the project it stands in."""
+    for folder, model in (("first", "ollama/a"), ("second", "openai/x")):
+        (paper.parent / folder).mkdir()
+        (paper.parent / folder / "paper.yaml").write_text(
+            f"schema: manuscript-guard/paper/1\ntitle: A\nreview:\n  models: [{model}]\n",
+            encoding="utf-8")  # fmt: skip
+    run = "manuscript-guard review ../second --run --yes"
+    asked = _hook(paper.parent / "first", run, monkeypatch, capsys)
+    assert _decision(asked) == "ask" and "to ollama/a, without" in json.dumps(asked)
+
+
+def test_a_model_of_a_provider_the_paper_adds_may_be_set(paper: Path, capsys) -> None:
+    text = "schema: manuscript-guard/paper/1\ntitle: A\nreview:\n  rounds_required: 1\n"
+    paper.write_bytes(text.encode())
+    assert _set(paper, "review.models", "lab/one") == 2
+    assert "no provider called 'lab'" in capsys.readouterr().err
+    assert paper.read_bytes() == text.encode()
+    text += "  providers:\n    lab:\n      base_url: https://llm.example.org/v1\n"
+    paper.write_bytes(text.encode())
+    assert _set(paper, "review.models", "lab/one") == 0
+    assert yaml.safe_load(paper.read_bytes())["review"]["models"] == ["lab/one"]
+
+
+@pytest.mark.parametrize(
+    ("review", "words", "said"),
+    [
+        ("", ["gpt"], "'gpt' is not provider/model"),
+        ("", ["openai/"], "is not provider/model"),
+        ("", ["openai/one", "openai/one"], "given twice"),
+        ("", ["openai/Model-A", "openai/model-a"], "would be filed under one file name"),
+        ("", ["OpenAI/one"], "no provider called 'OpenAI'"),
+        ("review: {rounds_required: 1}\n", ["openai/one"], "`review` is not written one key"),
+        ("review: [openai/one]\n", ["openai/one"], "`review` is not a mapping"),
+        ("review:\n  models:\n    - openai/two\n    # and\n    - openai/three\n",
+         ["openai/one"], "a comment"),
+        ("review:\n  models: [openai/two,\n    openai/three]\n", ["openai/one"],
+         "several lines"),
+        ("review:\n  models: []\n  models: []\n", ["openai/one"], "written twice"),
+        ("review: &r\n  models: []\n", ["openai/one"], "anchor"),
+    ],
+)  # fmt: skip
+def test_models_that_cannot_be_set_leave_the_file_as_it_was(
+    paper: Path, review: str, words: list[str], said: str, capsys
+) -> None:
+    text = f"schema: manuscript-guard/paper/1\ntitle: A\n{review}"
+    paper.write_bytes(text.encode())
+    assert _set(paper, "review.models", *words) == 2
+    told = capsys.readouterr().err
+    assert said in told and "`setup`" not in told
+    assert paper.read_bytes() == text.encode()
+
+
 def test_a_journal_the_shortlist_names_may_be_set(paper: Path) -> None:
     (paper.parent / "journals").mkdir()
     (paper.parent / "journals" / "shortlist.yaml").write_text(
@@ -361,6 +503,8 @@ def test_moving_the_stage_back_is_put_to_the_author(
         "manuscript-guard set stage drafting",
         "manuscript-guard set target_journal design",
         "manuscript-guard set english_variant en-US",
+        # Sending to them is what is put to the author, each time.
+        "manuscript-guard set review.models ollama/llama3.2:3b",
         "manuscript-guard set stage submission 2>&1",
         "manuscript-guard set stage submission > log.txt 2>&1",
         "mguard.exe set stage submission >> log.txt",

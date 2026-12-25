@@ -26,6 +26,17 @@
       "description": "There where the key is made from the context, for a code that names no subject yet.",
       "const": "context"
     },
+    "route": {
+      "description": "What answers the finding: the skill, the command's words after the program's name (the project's folder left out), and whose action it is, an agent's or the author's. Null where no skill and no command answers it, for most notes that ask nothing, and for every finding of a paper taken as sent in confidence: a comparison's, and an audit's with an option for an editor or a referee. A finding of any other audit has the paper-audit skill and no command, since the paper is in no project.",
+      "type": ["object", "null"],
+      "required": ["skill", "command", "who"],
+      "additionalProperties": false,
+      "properties": {
+        "skill": { "type": ["string", "null"] },
+        "command": { "type": ["array", "null"], "items": { "type": "string" } },
+        "who": { "$ref": "#/$defs/text" }
+      }
+    },
     "said": {
       "description": "What the message and the hint are made of, each where it has values: for a front end in another language (docs/serve.md).",
       "type": "object",
@@ -105,7 +116,7 @@
     },
     "finding": {
       "type": "object",
-      "required": ["gate", "code", "message", "severity", "path", "line", "col", "context", "hint", "key"],
+      "required": ["gate", "code", "message", "severity", "path", "line", "col", "context", "hint", "route", "key"],
       "additionalProperties": false,
       "properties": {
         "gate": {
@@ -127,6 +138,7 @@
           "type": ["string", "null"]
         },
         "hint": { "description": "What to do about it, or null.", "type": ["string", "null"] },
+        "route": { "$ref": "#/$defs/route" },
         "key": { "$ref": "#/$defs/key" },
         "key_from": { "$ref": "#/$defs/key_from" },
         "said": { "$ref": "#/$defs/said" },

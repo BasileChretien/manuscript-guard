@@ -506,7 +506,8 @@ def test_a_build_of_the_latex_writes_them_where_it_is_made_from_a_checked_draft(
 ) -> None:
     from manuscript_guard.findings import FAIL, Finding, Report
 
-    failing = Report((Finding(gate="G0", code="x", severity=FAIL, message="x"),))
+    failing = Report((Finding(gate="G2", code="unresolved-binding", severity=FAIL,
+                              message="x"),))  # fmt: skip
     real = running.run_all
 
     def run(*args, **kwargs):

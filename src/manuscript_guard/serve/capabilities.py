@@ -132,10 +132,7 @@ def _codes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
 
     def route(code: str) -> dict[str, Any] | None:
         found = route_of(code)
-        if found is None:
-            return None
-        return {"skill": found.skill, "command": list(found.argv) if found.argv else None,
-                "who": found.who}  # fmt: skip
+        return None if found is None else found.as_dict()
 
     derived = json.loads(codes_file().read_text(encoding="utf-8"))
     codes = [{"code": code, "gates": gates, "binds_at": binds_at(code), "route": route(code),

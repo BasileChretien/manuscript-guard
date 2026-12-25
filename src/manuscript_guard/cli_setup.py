@@ -954,17 +954,19 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
     set_ = sub.add_parser(
         "set",
         help="write one setting of paper.yaml (stage, target journal, English, reporting "
-        "guidelines, study type, code links), keeping its comments",
+        "guidelines, study type, code links, the panel's models), keeping its comments",
         description="Writes one key of paper.yaml and leaves every comment and every other "
         "line as it was: it replaces the value, or makes the commented example `# key: ...` "
-        "the setting, or adds the key at the end. The file is read back before it is "
+        "the setting, or adds the key at the end. review.models is written under review, and "
+        "sends nothing. The file is read back before it is "
         "written, and refused, unchanged, where it would hold anything else.",
     )
     set_.add_argument("key", choices=PAPER_KEYS)
     set_.add_argument(
         "value",
         nargs="*",
-        help="the value; for reporting_guideline each guideline, or none for an empty list",
+        help="the value; for reporting_guideline each guideline, and for review.models each "
+        "model as provider/model, or none for an empty list",
     )
     set_.add_argument(
         "--path", type=Path, default=Path.cwd(), help="the project (default: the one you are in)"

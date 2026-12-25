@@ -4354,6 +4354,10 @@ Open, recorded as each change landed:
   show the dry run and wait for the author's word. The command is read as typed, quotes
   included, so a command that only prints the words, `echo "manuscript-guard review --run
   --yes"`, is asked about too, and refused under Codex. Accepted.
+- **A send from another project is said to go to this one's models.** The hook puts
+  `review ../second --run --yes` to the author, and names the models listed in the project it
+  stands in, not in `../second`.
+  Pinned by `tests/test_set.py::test_a_run_of_another_project_is_said_to_go_to_this_one_s_models`.
 - **An attester is asked about by name, not by the value it attests.** An edit that changes
   a value beside an existing `attested_by` costs no prompt, and the name then stands for a
   value its owner never read; so does one that moves a name from one entry to another. The
@@ -12356,7 +12360,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **An e-mail address is one whose domain ends in letters.** "name2@host" with no dot, or an
   address at a bare IP number, is read as a number.
   Pinned by `tests/test_corruption.py::test_an_e_mail_address_whose_domain_ends_in_no_letters_is_a_number`.
-- **`set` writes five settings, and only as values.** It cannot take a key out, so a stage,
+- **`set` writes seven settings, and only as values.** It cannot take a key out, so a stage,
   a journal or an English once set is changed and never unset; that is an edit by hand. It
   refuses a whole file for an anchor or an alias anywhere in it, even one in a setting it
   does not touch, and for settings written as one mapping between braces; the author writes
@@ -12364,9 +12368,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   inside quotation marks too. A list with a comment among its entries is refused rather
   than written with the comment lost. A commented example is taken only at the left margin and only where
   it is the one such line; an indented `  # stage: …` is left, and the key added at the end.
+  One of `review.models` is never taken, and `review` between braces is refused.
   Pinned by `tests/test_set.py::test_a_file_set_cannot_edit_safely_is_left_byte_for_byte`,
-  `tests/test_set.py::test_a_line_break_only_yaml_reads_is_refused`
-  and `tests/test_set.py::test_a_commented_example_inside_another_block_is_left_and_the_key_added`.
+  `tests/test_set.py::test_a_line_break_only_yaml_reads_is_refused`,
+  `tests/test_set.py::test_a_commented_example_inside_another_block_is_left_and_the_key_added`,
+  `tests/test_set.py::test_the_panel_s_models_are_set_and_nothing_else_changes`
+  and `tests/test_set.py::test_models_that_cannot_be_set_leave_the_file_as_it_was`.
 - **The guard on `set` reads shell commands only, and asks more than it must.** An agent
   that edits `paper.yaml` itself and lowers `stage:`, takes a guideline out or changes the
   journal is not asked, nor is one that passes a stage to `check --stage` for a run. It asks
@@ -16391,6 +16398,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   in the report (`pandoc-warning`), and the picture is not in the document. One at an `https://`
   address, or kept in the project, is not concerned. Pinned by
   `tests/test_build.py::test_the_live_build_s_filter_asks_zotero_and_no_proxy`.
+  - On Windows, pandoc's web library also reads the proxy of the system's settings. Where that is
+    written for each protocol and does not leave local addresses out, the filter's requests to
+    Zotero may still go to it, and the live build then reaches no Zotero. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the
@@ -17170,9 +17180,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in a module that names no gate, and handed on by a gate, is listed with none:
     `binding-in-table`, made in `tables.py`, is one. Pinned by
     `tests/test_serve.py::test_a_code_made_where_no_gate_is_named_has_none`.
-  - A code `audit` or `compare` gives directly to an item of its own report, and not to a
-    finding or to a helper handed the code, is not listed: `abstract-conflict` is one. Pinned by
-    `tests/test_serve.py::test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed`.
   - No code has a text of help of its own: a finding carries its message and its hint, and
     the route names the skill that answers it. Accepted.
   - A path, a date or a duration is a string to a front end, which checks nothing of it

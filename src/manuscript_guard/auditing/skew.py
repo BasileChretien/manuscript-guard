@@ -16,6 +16,7 @@ note, and a label under which nothing was read is said too.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from manuscript_guard.audit import AuditReport, Disagreement
 from manuscript_guard.keys import in_table
@@ -23,6 +24,9 @@ from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import names
 from manuscript_guard.stats.skew import caption_of, said, table_spreads
 from manuscript_guard.text.tables import Table
+
+if TYPE_CHECKING:
+    from manuscript_guard.auditing.report import Item
 
 CODE = "mean-sd-skewed"
 #: The floor `--non-negative` holds a mean to.
@@ -101,14 +105,15 @@ def lines(report: AuditReport, show) -> list[str]:
     return out
 
 
-def items(report: AuditReport, item, section: str) -> list:
+def items(report: AuditReport) -> list[Item]:
     """The report's items for --non-negative beyond the skewed means: each row not read and
     each label that read nothing, notes."""
+    from manuscript_guard.auditing.report import ARITHMETIC, Item
     from manuscript_guard.findings import INFO
 
     return [
-        *(item(section, "audit", "non-negative-unread", d.message, INFO, False, d.source,
+        *(Item(ARITHMETIC, "audit", "non-negative-unread", d.message, INFO, False, d.source,
                d.line, d.context) for d in report.non_negative_unread),
-        *(item(section, "audit", "non-negative-unfound", unfound(label), INFO, False)
+        *(Item(ARITHMETIC, "audit", "non-negative-unfound", unfound(label), INFO, False)
           for label in report.non_negative_unfound),
     ]  # fmt: skip

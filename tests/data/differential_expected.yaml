@@ -496,13 +496,9 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      under `said`, a word of ours that a finding puts in is an object with its own pattern,
-      where it was a text like the author's own words: a section of the plan and what it is for
-      (G8), why a phrase is reported (G6), a question to the authors (G4), what a value or a
-      display is called, how a value is published from Python and R; and "abstract" and "high"
-      give the sense they are said in (E3; Basile, 2026-12-20).
-      Every other field of every finding is the same, its message, its hint and its key
-      included. The entry it replaces, of an earlier part of the same work, is spent
+      each finding `check --json` prints holds its `route`, the skill, the command and whose
+      action answers it, as the capabilities document gives it for the finding's code, or null
+      (asked for by the desktop app, 2026-12-24); every other field is as before
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

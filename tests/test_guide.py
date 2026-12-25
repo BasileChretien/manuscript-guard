@@ -37,7 +37,13 @@ from manuscript_guard.guide import (
     to_dict,
 )
 from manuscript_guard.guide.model import MISSING, PLACEHOLDER
-from manuscript_guard.guide.routes import PERSON_ONLY
+from manuscript_guard.guide.routes import (
+    NO_ROUTE,
+    PERSON_ONLY,
+    ROUTES,
+    audited_route,
+    said_route,
+)
 from manuscript_guard.policy import STAGES
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -852,19 +858,121 @@ def reported_codes():
 
 
 def _routed(code: str) -> bool:
-    return route_of(code) is not None or code in NO_ACTION
+    return route_of(code) is not None or code in NO_ACTION or code in NO_ROUTE
 
 
 def test_every_code_is_routed_or_asks_nothing() -> None:
     walk = reported_codes()
     assert len(walk.codes) > 400, "the walk found the codes"
-    # Through a module constant, a conditional, a local name, a tuple unpacked.
+    # Through a module constant, a conditional, a local name, a tuple unpacked, the keys of a
+    # table it is looked up in, and a tuple such a table holds.
     assert {"design-reading-altered", "p-decision-error", "summary-not-reported",
-            "file-lost", "figure-line-thin", "claim-moved"} <= walk.codes  # fmt: skip
+            "file-lost", "figure-line-thin", "claim-moved", "reference-title-locked",
+            "report-passage-claim-stronger"} <= walk.codes  # fmt: skip
+    assert walk.gates["reference-title-locked"] == {"G7"}
     assert sorted(code for code in walk.codes if not _routed(code)) == []
     # A code made at run time is routed by the prefix it is made with.
     assert "design-" in walk.prefixes
     assert sorted(prefix for prefix in walk.prefixes if route_of(prefix + "x") is None) == []
+
+
+def test_the_code_of_every_item_an_audit_prints_is_read() -> None:
+    """An item of `audit`'s or `compare`'s own report is given its code directly, or by a
+    helper: a new way of giving one that the walk does not follow is a code no list holds."""
+    walk = reported_codes()
+    assert walk.unread == []
+    # Given directly, by a helper of another name, from a dict of another module, as the end of
+    # an f-string, as a key, from a list the function adds to or an item taken out of one, and
+    # by a class's field.
+    assert {"abstract-conflict", "unreadable", "headings-read", "not-found-by-title",
+            "comment-quote-gone", "question-no-abstract", "comment-quote-unchanged",
+            "results-heading-unmatched", "entry-never-cited", "claim-stronger",
+            "claim-weaker"} <= walk.codes  # fmt: skip
+    from manuscript_guard.auditing.editor import KINDS
+
+    assert {code for kind in KINDS for _gate, code in kind.codes} <= walk.codes
+
+
+def test_a_code_nothing_answers_is_said_to_have_no_route() -> None:
+    """A code that asks something no skill and no command answers has none, never one its first
+    letters give it; and each code listed here is one the package reports."""
+    walk = reported_codes()
+    assert walk.codes >= NO_ROUTE
+    assert sorted(code for code in NO_ROUTE if route_of(code) is not None) == []
+    assert not NO_ROUTE & NO_ACTION and not NO_ROUTE & set(ROUTES)
+    # What only `compare` says is of someone else's paper: "quote-" is the literature's.
+    assert route_of("quote-of-v1") is None and route_of("quote-not-in-source") is not None
+    assert {code for code, gates in walk.gates.items()
+            if gates == {"compare"} and route_of(code) is not None} == set()  # fmt: skip
+
+
+def test_a_finding_s_route_reads_more_than_its_code(tmp_path: Path) -> None:
+    """A script changed since its run at the site that holds the data is answered there, and a
+    literature file's repeated key in the literature."""
+    from manuscript_guard.contracts.literature import LEDGER_FILE
+    from manuscript_guard.gates.harvested import RECEIPT_CONTEXT
+
+    def said(gate: str, code: str, name: str = "main.md", context: str | None = None):
+        return said_route(Finding(gate=gate, code=code, message="m", path=tmp_path / name,
+                                  context=context))  # fmt: skip
+
+    assert said("G1", "script-newer", context=f"{RECEIPT_CONTEXT}x") == {
+        "skill": "results-binding", "command": None, "who": "author"}  # fmt: skip
+    assert said("G1", "script-newer") == {
+        "skill": "results-binding", "command": ["verify"], "who": "agent"}  # fmt: skip
+    assert said("G0", "duplicate-key", LEDGER_FILE)["skill"] == "literature-verify"
+    assert said("G4", "abstract-not-found")["skill"] == "journal-profile"
+    assert said("G15", "mean-sd-skewed")["skill"] == "results-binding"
+    assert said("REWORDED", "claim-moved") is not None
+
+
+def test_a_finding_of_an_audited_paper_has_no_project_s_route() -> None:
+    """Round 1 of #1280: an audited paper is in no project, so a finding the audit shares with
+    `check` is put right by the paper-audit skill, never by a command that acts on one."""
+    from manuscript_guard.auditing.report import Item, question
+    from manuscript_guard.findings import WARN
+
+    audits = {"skill": "paper-audit", "command": None, "who": "agent"}
+    for gate, code in (("audit", "abstract-not-found"), ("audit", "flow-broken"),
+                       ("audit", "mean-sd-skewed"), ("G2", "cited-out-of-order"),
+                       ("G7", "doi-unregistered"), ("G14", "abbreviation-undefined")):  # fmt: skip
+        assert audited_route(Item("S", gate, code, "m", WARN, False)) == audits, code
+    assert audited_route(question("S", "question-no-abstract", "m")) == {**audits, "who": "author"}
+    for code in ("not-found-by-title", "headings-read"):
+        assert audited_route(Item("S", "audit", code, "m", WARN, False)) is None, code
+    # Whose action it is stays what the audit's own code says: `results-heading-unmatched`, a
+    # heading only the author chooses, is no question of its.
+    own = {code: route for code, route in ROUTES.items() if route.skill == "paper-audit"}
+    assert own["results-heading-unmatched"].who == "author"
+    for code, route in own.items():
+        assert audited_route(Item("S", "audit", code, "m", WARN, False)) == route.as_dict(), code
+
+
+def test_the_walk_says_where_it_cannot_read_an_item_s_code(tmp_path: Path) -> None:
+    """By a name, on one side of a conditional or of one bound to a name, among arguments not
+    written out, or through a helper, which takes it by a name of its own."""
+    import ast
+
+    codes = _finding_codes()
+    source = """
+def made(x, given):
+    Item(S, gate="audit", code=worked_out(), message="m")
+    Item(S, "audit", "a-b" if x else worked_out(), "m")
+    Item(*given)
+    Item(S, code="c-d", gate="audit", message="m")
+    code = "e-f" if x else worked_out()
+    Item(S, "audit", code, "m")
+    noted(said="m", kind="g-h")
+    noted(said="m", kind=worked_out())
+
+def noted(kind, said):
+    return Item(S, "audit", kind, said)
+"""
+    walk, tree = codes.Walk(), ast.parse(source)
+    codes._items(tree, walk)
+    codes._read_items(tree, {}, walk, "here")
+    assert walk.unread == ["here:3", "here:4", "here:5", "here:8", "here:10"]
+    assert walk.codes == {"a-b", "c-d", "e-f", "g-h"} and walk.gates["c-d"] == {"audit"}
 
 
 def test_every_person_only_code_is_the_authors() -> None:

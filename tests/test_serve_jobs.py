@@ -531,7 +531,8 @@ def test_exit_stops_every_job_still_running(project: Path, tmp_path: Path) -> No
 #: to see that nothing else waits, and less than Windows takes for a computer that is off.
 HELD = 30.0
 #: Read by `serve`'s Python as it starts, as its `sitecustomize`. A folder named `away` is looked
-#: for until the file `AWAY` names is there, and each look is a dot in the file beside it.
+#: for until the file `AWAY` names is there. Each look is a dot in the file beside it, and one
+#: that has ended a dot in another.
 AWAY = f"""import os, pathlib, time
 looks = pathlib.Path.stat
 
@@ -543,6 +544,8 @@ def stat(self, *given, **named):
             seen.write(".")
         while not os.path.exists(os.environ["AWAY"]) and time.monotonic() < end:
             time.sleep(0.02)
+        with open(os.environ["AWAY"] + ".ended", "a") as seen:
+            seen.write(".")
     return looks(self, *given, **named)
 
 
@@ -557,6 +560,7 @@ class Away(Serve):
         self.folder = tmp_path / "away"
         self.until_there = tmp_path / "there"
         self.looks = tmp_path / "there.looks"
+        self.ended = tmp_path / "there.ended"
         site = tmp_path / "site"
         site.mkdir()
         (site / "sitecustomize.py").write_text(AWAY, encoding="utf-8")
@@ -610,10 +614,9 @@ def test_a_folder_that_is_away_holds_up_no_other_request(
 
 def test_a_stop_ends_the_wait_for_a_folder_that_is_away(away: Away) -> None:
     asked = away.run_there()
-    began = time.monotonic()
     away.cancel(asked)
     assert away.answer(asked)["error"]["code"] == -32800
-    assert time.monotonic() - began < HELD / 2 and not away.until_there.exists()
+    assert not away.ended.exists(), "it waited for the look to end"
     # Asked for again while the system still looks, it is not looked for a second time.
     away.folder.mkdir()
     again = away.start("run", command="next", folder=str(away.folder))
@@ -625,9 +628,8 @@ def test_a_stop_ends_the_wait_for_a_folder_that_is_away(away: Away) -> None:
 
 def test_exit_does_not_wait_for_a_folder_that_is_away(away: Away) -> None:
     away.run_there()
-    began = time.monotonic()
     assert away.end() == 0
-    assert time.monotonic() - began < HELD / 2
+    assert not away.ended.exists(), "it waited for the look to end"
 
 
 def test_of_two_runs_in_a_folder_looked_for_the_first_is_the_one_that_runs(away: Away) -> None:

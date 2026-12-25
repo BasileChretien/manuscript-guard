@@ -17108,6 +17108,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Elsewhere, a cancel stops the job's process group and each process `ps` lists below the
     command: a program started between that list and the stop, or whose parent ended before
     the cancel, is not stopped, and where `ps` cannot be run only the group is. Accepted.
+  - A cancel is answered once the command has ended, and on Windows once every program in its
+    job object has. Elsewhere, and for a program Windows runs outside the app's package, the
+    answer does not wait for what is below the command: it has been told to end, and may still
+    finish what it was writing. Accepted.
   - Neither `serve` nor a command it runs starts the daily update, but a program such a command
     starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
     runs that itself runs a manuscript-guard command may start it, as at the terminal.

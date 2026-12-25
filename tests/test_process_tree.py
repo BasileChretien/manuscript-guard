@@ -263,6 +263,30 @@ def test_what_is_opened_for_the_person_goes_on_after_the_process_is_ended(
     assert not scene.watched[0].ended(GOES_ON)
 
 
+def test_a_job_says_how_many_of_its_programs_have_not_ended(scene: Scene, tmp_path: Path) -> None:
+    """Those in a job inside it too: the command `serve` runs, and the script `verify` runs with
+    a job of its own. `serve` answers a cancel once it holds none."""
+    code = "from test_process_tree import _verify; from pathlib import Path; import sys; "
+    code += "_verify(Path(sys.argv[1]), Path(sys.argv[2]))"
+    here = os.pathsep.join([str(Path(manuscript_guard.__file__).resolve().parents[1]),
+                            str(Path(__file__).resolve().parent)])  # fmt: skip
+    job = process_tree.Job()
+    assert job.running() == 0
+    scene.engine = process_tree.start(
+        [sys.executable, "-c", code, str(scene.script(RUNS)), str(tmp_path)], job,
+        env={**os.environ, "PYTHONPATH": here},
+    )  # fmt: skip
+    scene.wait_for("said")
+    assert job.running() == 3
+    job.end(scene.engine)
+    until = time.monotonic() + ENDS
+    while job.running() and time.monotonic() < until:
+        time.sleep(0.01)
+    assert job.running() == 0
+    job.close()
+    assert job.running() == 0
+
+
 # ---------------------------------------------------------------- before its first instruction
 
 

@@ -28,9 +28,9 @@ import pytest
 pytest.importorskip("pygls")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_serve import Serve  # noqa: E402
+from test_serve import LIMIT, Serve  # noqa: E402
 
-from manuscript_guard import streams  # noqa: E402
+from manuscript_guard import process_tree, streams  # noqa: E402
 from manuscript_guard.auditing import progress  # noqa: E402
 from manuscript_guard.serve import jobs  # noqa: E402
 
@@ -42,11 +42,21 @@ PAPER = (
     "# References\n\n1. Martin L. A study. J Invented Educ. 2021;4:12-19. doi:10.1234/abc.5\n"
 )
 #: The analysis of a project whose `verify` runs until it is stopped. Its program writes a dot
-#: to the file `beat` every twentieth of a second.
+#: to the file `beat` every twentieth of a second, and holds none of the script's pipes, for
+#: whose end asyncio's own wait for a command waits too.
 ENDLESS = """import subprocess, sys, time
+none = subprocess.DEVNULL
 BEAT = "import time\\nwhile True:\\n    open(%r, 'a').write('.')\\n    time.sleep(0.05)"
-subprocess.Popen([sys.executable, "-c", BEAT % {beat!r}])
+subprocess.Popen([sys.executable, "-c", BEAT % {beat!r}], stdin=none, stdout=none, stderr=none)
 time.sleep(3600)
+"""
+
+
+#: A command that starts a program and ends, leaving it running with nothing of the command's own.
+OPENS = """import subprocess, sys
+none = subprocess.DEVNULL
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=none, stdout=none,
+                 stderr=none)
 """
 
 
@@ -335,6 +345,72 @@ def test_a_job_past_its_limit_is_stopped_and_answered_so(
     assert error["code"] == jobs.OVERRAN and "had not ended after 1 s" in error["message"]
     assert error["data"] == {"line": ["verify"]}
     assert not beating(beat) or stopped(beat)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+@pytest.mark.parametrize("then", ["ends late", "is ended the second time"])
+def test_a_stopped_job_is_answered_once_every_program_in_it_has_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, then: str
+) -> None:
+    """Windows ends a program that is writing once that write is done: on GitHub's machines the
+    analysis's program wrote once more after the answer, up to a second later, in 4 of 100 jobs
+    stopped at their limit. Here it is held back: the command ends at once, and the program
+    below it a second later, or not before the job is ended again."""
+    beat = tmp_path / "beat.txt"
+    command = [sys.executable, "-c", ENDLESS.format(beat=str(beat))]
+    monkeypatch.setattr(jobs, "interpreter", lambda: command)
+    end, held = process_tree.Job.end, []
+
+    def late(job: process_tree.Job, process: subprocess.Popen) -> None:
+        held.append(job.running())
+        if len(held) == 1:
+            process.kill()
+            if then == "ends late":
+                threading.Timer(1, end, (job, process)).start()
+        elif then != "ends late":
+            end(job, process)
+
+    async def cancelled() -> int:
+        job = jobs.Asked("verify", [], tmp_path, LIMIT, False)
+        running = asyncio.ensure_future(jobs.run(job, lambda _method, _params: None))
+        until = time.monotonic() + LIMIT
+        while not beating(beat) and time.monotonic() < until:
+            await asyncio.sleep(0.05)
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+        return beat.stat().st_size
+
+    monkeypatch.setattr(process_tree.Job, "end", late)
+    size = asyncio.run(cancelled())
+    # The command and its program, and Windows' own for the console they share.
+    assert held[0] >= 2
+    time.sleep(1.5)
+    assert beat.stat().st_size == size
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_what_a_command_left_running_is_not_waited_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A command that ended on its own just before its job was cancelled: the browser it opened
+    is left, and the answer does not wait for it."""
+    monkeypatch.setattr(jobs, "interpreter", lambda: [sys.executable, "-c", OPENS])
+
+    async def stopped_after() -> tuple[int, float]:
+        child, group = await jobs._start(jobs.Asked("next", [], tmp_path, 60, False))
+        await child.wait()
+        assert group is not None
+        left, before = group.running(), time.monotonic()
+        await jobs._stop(child, group)
+        took = time.monotonic() - before
+        while group.running():  # It would hold the folder.
+            group.end(child._transport.get_extra_info("subprocess"))
+            await asyncio.sleep(0.02)
+        return left, took
+
+    left, took = asyncio.run(stopped_after())
+    assert left and took < 5
 
 
 def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(

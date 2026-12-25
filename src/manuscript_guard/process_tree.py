@@ -52,6 +52,9 @@ class Job:
              [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD], wintypes.BOOL),
             ("AssignProcessToJobObject", [wintypes.HANDLE, wintypes.HANDLE], wintypes.BOOL),
             ("TerminateJobObject", [wintypes.HANDLE, wintypes.UINT], wintypes.BOOL),
+            ("QueryInformationJobObject",
+             [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID],
+             wintypes.BOOL),
             ("CloseHandle", [wintypes.HANDLE], wintypes.BOOL),
         ):  # fmt: skip
             getattr(kernel, name).argtypes = arguments
@@ -104,6 +107,28 @@ class Job:
             with contextlib.suppress(subprocess.TimeoutExpired, OSError):
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
                                capture_output=True, timeout=60, check=False)  # fmt: skip
+
+    def running(self) -> int:
+        """How many processes in the job, and in a job inside it, have not ended; 0 where
+        Windows does not say. `end` asks Windows to end them, and one that is writing ends once
+        that write is done: up to a second after the command had, on GitHub's machines."""
+        import ctypes
+        from ctypes import wintypes
+
+        class _Accounting(ctypes.Structure):
+            _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
+                        ("ThisPeriodTotalUserTime", ctypes.c_int64),
+                        ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+                        ("TotalPageFaultCount", wintypes.DWORD),
+                        ("TotalProcesses", wintypes.DWORD), ("ActiveProcesses", wintypes.DWORD),
+                        ("TotalTerminatedProcesses", wintypes.DWORD)]  # fmt: skip
+
+        said = _Accounting()
+        # 1 is JobObjectBasicAccountingInformation.
+        if not (self._handle and self._kernel.QueryInformationJobObject(
+                self._handle, 1, ctypes.byref(said), ctypes.sizeof(said), None)):  # fmt: skip
+            return 0
+        return said.ActiveProcesses
 
     def close(self) -> None:
         if self._handle:

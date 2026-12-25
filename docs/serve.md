@@ -347,6 +347,9 @@ item in either list.
 - On Windows, what a program has a Windows service do for it, as an installer has Windows
   Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
   program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
+- A cancel is answered once the command has ended, and on Windows once every program in its job
+  object has. A program below it elsewhere, or one outside an app's package, has been told to end
+  by then, and may still finish what it was writing.
 - Only `audit` and `compare` say steps.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.

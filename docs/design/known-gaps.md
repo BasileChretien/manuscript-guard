@@ -17109,10 +17109,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     command: a program started between that list and the stop, or whose parent ended before
     the cancel, is not stopped, and where `ps` cannot be run only the group is. Accepted.
   - A cancel is answered once the command has ended, and on Windows once every program in its
-    job object has too, or after a minute. Another program can write after the answer where the
-    command had ended on its own and left it running, where the system is not Windows or the
-    program runs outside the app's package, and where the cancel came while the job was being
-    stopped at its limit. Accepted.
+    job object has too, or after a minute or two. Another program can write after the answer
+    where the command had ended on its own and left it running, where the system is not Windows,
+    or `serve` runs inside an app's package and the program is not the package's, and where the
+    cancel came while the job was being stopped at its limit. Accepted.
   - Neither `serve` nor a command it runs starts the daily update, but a program such a command
     starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
     runs that itself runs a manuscript-guard command may start it, as at the terminal.

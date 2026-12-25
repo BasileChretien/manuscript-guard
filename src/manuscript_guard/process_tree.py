@@ -33,6 +33,11 @@ _SUSPENDED = 0x4
 #: (JOB_OBJECT_LIMIT_BREAKAWAY_OK): an MSYS program, as the shell of Rtools is, asks for every
 #: program it starts wherever the job allows it (tried with Git's shell on 2026-12-24).
 _KILL_ON_CLOSE = 0x2000
+#: SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION: to wait for a program, and to ask whether it
+#: is in a job.
+_WAITED_FOR = 0x100000 | 0x1000
+#: The most programs of a job that are waited for once it is ended.
+_LISTED = 1024
 
 
 class Job:
@@ -55,12 +60,18 @@ class Job:
             ("QueryInformationJobObject",
              [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID],
              wintypes.BOOL),
+            ("OpenProcess", [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE),
+            ("IsProcessInJob",
+             [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)], wintypes.BOOL),
+            ("WaitForSingleObject", [wintypes.HANDLE, wintypes.DWORD], wintypes.DWORD),
             ("CloseHandle", [wintypes.HANDLE], wintypes.BOOL),
         ):  # fmt: skip
             getattr(kernel, name).argtypes = arguments
             getattr(kernel, name).restype = returned
         self._handle = kernel.CreateJobObjectW(None, None)
         self._taken = False
+        #: A handle of each program `end` told to end, until it has.
+        self._ending: list[int] = []
 
         if self._handle and kill_on_close and not self._limit(_KILL_ON_CLOSE):
             self.close()
@@ -102,35 +113,62 @@ class Job:
         )
 
     def end(self, process: subprocess.Popen) -> None:
+        self._ending += self._handles()
         if not (self._taken and self._kernel.TerminateJobObject(self._handle, 1)):
             # What taskkill leaves running, the caller names (round 3 of step 9).
             with contextlib.suppress(subprocess.TimeoutExpired, OSError):
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
                                capture_output=True, timeout=60, check=False)  # fmt: skip
 
-    def running(self) -> int:
-        """How many processes in the job, and in a job inside it, have not ended; 0 where
-        Windows does not say. `end` asks Windows to end them, and one that is writing ends once
-        that write is done: up to a second after the command had, on GitHub's machines."""
+    def _listed(self) -> list[int]:
+        """The processes in the job, and in a job inside it, that were not told to end; none
+        where Windows does not say."""
         import ctypes
         from ctypes import wintypes
 
-        class _Accounting(ctypes.Structure):
-            _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
-                        ("ThisPeriodTotalUserTime", ctypes.c_int64),
-                        ("ThisPeriodTotalKernelTime", ctypes.c_int64),
-                        ("TotalPageFaultCount", wintypes.DWORD),
-                        ("TotalProcesses", wintypes.DWORD), ("ActiveProcesses", wintypes.DWORD),
-                        ("TotalTerminatedProcesses", wintypes.DWORD)]  # fmt: skip
+        class _Listed(ctypes.Structure):
+            _fields_ = [("NumberOfAssignedProcesses", wintypes.DWORD),
+                        ("NumberOfProcessIdsInList", wintypes.DWORD),
+                        ("ProcessIdList", ctypes.c_size_t * _LISTED)]  # fmt: skip
 
-        said = _Accounting()
-        # 1 is JobObjectBasicAccountingInformation.
-        if not (self._handle and self._kernel.QueryInformationJobObject(
-                self._handle, 1, ctypes.byref(said), ctypes.sizeof(said), None)):  # fmt: skip
-            return 0
-        return said.ActiveProcesses
+        said = _Listed()
+        if self._handle:
+            # 3 is JobObjectBasicProcessIdList. Where there are more it says no, and lists these.
+            self._kernel.QueryInformationJobObject(
+                self._handle, 3, ctypes.byref(said), ctypes.sizeof(said), None)  # fmt: skip
+        return list(said.ProcessIdList[: said.NumberOfProcessIdsInList])
+
+    def _handles(self) -> list[int]:
+        """A handle of each process in the job, but of one Windows does not let this process open.
+        One that has ended since it was listed may have left its number to a program of somebody
+        else's, so the job is asked again."""
+        import ctypes
+        from ctypes import wintypes
+
+        found = []
+        for pid in self._listed():
+            if handle := self._kernel.OpenProcess(_WAITED_FOR, False, pid):
+                ours = wintypes.BOOL()
+                self._kernel.IsProcessInJob(handle, self._handle, ctypes.byref(ours))
+                if ours:
+                    found.append(handle)
+                else:
+                    self._kernel.CloseHandle(handle)
+        return found
+
+    def running(self) -> int:
+        """How many programs of the job have not ended: those in it, and those `end` told to end.
+        Windows leaves these out of the job as soon as they are told, and one that is writing ends
+        once that write is done: up to a second later, on GitHub's machines."""
+        for handle in list(self._ending):
+            if self._kernel.WaitForSingleObject(handle, 0) != 0x102:  # WAIT_TIMEOUT
+                self._ending.remove(handle)
+                self._kernel.CloseHandle(handle)
+        return len(self._ending) + len(self._listed())
 
     def close(self) -> None:
+        while self._ending:
+            self._kernel.CloseHandle(self._ending.pop())
         if self._handle:
             self._kernel.CloseHandle(self._handle)
             self._handle = None

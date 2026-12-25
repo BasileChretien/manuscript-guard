@@ -21,13 +21,16 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 pytest.importorskip("pygls")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_process_tree import WRITES, Watched  # noqa: E402
 from test_serve import LIMIT, Serve  # noqa: E402
 
 from manuscript_guard import process_tree, streams  # noqa: E402
@@ -52,6 +55,12 @@ time.sleep(3600)
 """
 
 
+#: A command that starts the program it is given, with nothing of the command's own, and runs on.
+BELOW = """import subprocess, sys, time
+none = subprocess.DEVNULL
+subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], stdin=none, stdout=none, stderr=none)
+time.sleep(600)
+"""
 #: A command that starts a program and ends, leaving it running with nothing of the command's own.
 OPENS = """import subprocess, sys
 none = subprocess.DEVNULL
@@ -347,45 +356,73 @@ def test_a_job_past_its_limit_is_stopped_and_answered_so(
     assert not beating(beat) or stopped(beat)
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
-@pytest.mark.parametrize("then", ["ends late", "is ended the second time"])
-def test_a_stopped_job_is_answered_once_every_program_in_it_has_ended(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, then: str
-) -> None:
-    """Windows ends a program that is writing once that write is done: on GitHub's machines the
-    analysis's program wrote once more after the answer, up to a second later, in 4 of 100 jobs
-    stopped at their limit. Here it is held back: the command ends at once, and the program
-    below it a second later, or not before the job is ended again."""
-    beat = tmp_path / "beat.txt"
-    command = [sys.executable, "-c", ENDLESS.format(beat=str(beat))]
-    monkeypatch.setattr(jobs, "interpreter", lambda: command)
-    end, held = process_tree.Job.end, []
+def _cancelled(folder: Path, began: Path, then: Callable[[], Any]) -> Any:
+    """Run a job, cancel it once `began` is there, and give what `then` says at the answer."""
 
-    def late(job: process_tree.Job, process: subprocess.Popen) -> None:
-        held.append(job.running())
-        if len(held) == 1:
-            process.kill()
-            if then == "ends late":
-                threading.Timer(1, end, (job, process)).start()
-        elif then != "ends late":
-            end(job, process)
-
-    async def cancelled() -> int:
-        job = jobs.Asked("verify", [], tmp_path, LIMIT, False)
+    async def run() -> Any:
+        job = jobs.Asked("verify", [], folder, LIMIT, False)
         running = asyncio.ensure_future(jobs.run(job, lambda _method, _params: None))
         until = time.monotonic() + LIMIT
-        while not beating(beat) and time.monotonic() < until:
+        while not began.is_file():
+            assert time.monotonic() < until and not running.done()
             await asyncio.sleep(0.05)
         running.cancel()
         with pytest.raises(asyncio.CancelledError):
             await running
-        return beat.stat().st_size
+        return then()
 
-    monkeypatch.setattr(process_tree.Job, "end", late)
-    size = asyncio.run(cancelled())
-    # The command and its program, and Windows' own for the console they share.
-    assert held[0] >= 2
-    time.sleep(1.5)
+    return asyncio.run(run())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_a_cancel_is_answered_once_what_was_being_written_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows ends a program that is writing once that write is done. On GitHub's machines the
+    analysis's program wrote once more after the answer, up to a second later, in 4 of 100 jobs
+    stopped at their limit. Here a program below the command writes one large piece after
+    another."""
+    written = tmp_path / "written"
+    command = [sys.executable, "-c", BELOW, WRITES, str(written)]
+    monkeypatch.setattr(jobs, "interpreter", lambda: command)
+    began = written.with_name("written.pid")
+    end, watched = process_tree.Job.end, []
+
+    def seen(job: process_tree.Job, process: subprocess.Popen) -> None:
+        if not watched:
+            watched.append(Watched(int(began.read_text())))
+        end(job, process)
+
+    monkeypatch.setattr(process_tree.Job, "end", seen)
+    try:
+        assert _cancelled(tmp_path, began, lambda: watched[0].ended(0))
+    finally:
+        for one in watched:
+            one.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_a_program_started_as_the_job_is_ended_is_ended_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program that comes into the job just after it was ended was not told to end: the job is
+    ended again while it holds one. Here the first end reaches the command alone."""
+    beat = tmp_path / "beat.txt"
+    command = [sys.executable, "-c", ENDLESS.format(beat=str(beat))]
+    monkeypatch.setattr(jobs, "interpreter", lambda: command)
+    end, asked = process_tree.Job.end, []
+
+    def first_the_command(job: process_tree.Job, process: subprocess.Popen) -> None:
+        asked.append(job)
+        if len(asked) == 1:
+            process.kill()
+        else:
+            end(job, process)
+
+    monkeypatch.setattr(process_tree.Job, "end", first_the_command)
+    size = _cancelled(tmp_path, beat, lambda: beat.stat().st_size)
+    assert len(asked) > 1
+    time.sleep(1)
     assert beat.stat().st_size == size
 
 

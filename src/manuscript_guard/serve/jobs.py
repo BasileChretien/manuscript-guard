@@ -31,11 +31,12 @@ LaTeX: a job object on Windows, a process group elsewhere, and there every proce
 command as well (`process_tree`). Inside the desktop app's package the job object does not hold
 a program that is not the package's: the command holds each that can run long in one of its own
 (`process_tree.start`), which ends with it. The answer is JSON-RPC's error -32800, once the
-command has ended and, on Windows, all that its job object held when it was stopped, or after
-`ENDING` seconds. A job runs for `LIMIT` seconds unless the request gives its own `limit`; past
-it, it is stopped as a cancel stops it, and answered with `OVERRAN`. A command ended so may
-leave a file it was writing half written, as one stopped at the terminal does. Programs a
-command left running after it ended on its own are left as the terminal leaves them.
+command has ended and, on Windows, all that its job object held when it was stopped, waiting
+`ENDING` seconds at most for each of the two. A job runs for `LIMIT` seconds unless the request
+gives its own `limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`.
+A command ended so may leave a file it was writing half written, as one stopped at the terminal
+does. Programs a command left running after it ended on its own are left as the terminal leaves
+them.
 """
 
 from __future__ import annotations
@@ -88,8 +89,8 @@ CHUNK = 1 << 16
 #: Seconds the output of a job that has ended is still read: a program it left running may hold
 #: its pipes open.
 DRAIN = 5.0
-#: Seconds a stopped job's programs are waited for. Each has been told to end, and ends as soon as
-#: what it asked of the system is done.
+#: Seconds a stopped job's programs are waited for, and then its command. Each has been told to
+#: end, and ends as soon as what it asked of the system is done.
 ENDING = 60.0
 
 

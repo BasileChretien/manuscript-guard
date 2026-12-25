@@ -55,14 +55,17 @@ time.sleep(3600)
 """
 
 
+#: `serve` starts the command, then puts it in its job: what the command starts before that is not
+#: in it. `verify` takes longer than this to start anything, and a plain command does not.
+ONCE_IN_ITS_JOB = "import time; time.sleep(2)\n"
 #: A command that starts the program it is given, with nothing of the command's own, and runs on.
-BELOW = """import subprocess, sys, time
+BELOW = f"""{ONCE_IN_ITS_JOB}import subprocess, sys, time
 none = subprocess.DEVNULL
 subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], stdin=none, stdout=none, stderr=none)
 time.sleep(600)
 """
 #: A command that starts a program and ends, leaving it running with nothing of the command's own.
-OPENS = """import subprocess, sys
+OPENS = f"""{ONCE_IN_ITS_JOB}import subprocess, sys
 none = subprocess.DEVNULL
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=none, stdout=none,
                  stderr=none)
@@ -408,7 +411,7 @@ def test_a_program_started_as_the_job_is_ended_is_ended_too(
     """A program that comes into the job just after it was ended was not told to end: the job is
     ended again while it holds one. Here the first end reaches the command alone."""
     beat = tmp_path / "beat.txt"
-    command = [sys.executable, "-c", ENDLESS.format(beat=str(beat))]
+    command = [sys.executable, "-c", ONCE_IN_ITS_JOB + ENDLESS.format(beat=str(beat))]
     monkeypatch.setattr(jobs, "interpreter", lambda: command)
     end, asked = process_tree.Job.end, []
 

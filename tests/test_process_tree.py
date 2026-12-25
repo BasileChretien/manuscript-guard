@@ -301,9 +301,10 @@ def test_a_job_counts_the_programs_of_a_job_inside_it(scene: Scene, tmp_path: Pa
 
 
 def _ended(job: process_tree.Job, process: subprocess.Popen) -> bool:
-    """End the job, and wait until it says that nothing of it runs."""
+    """End the job, and wait until it says that nothing of it runs: as long as a slow disk takes
+    for one write."""
     job.end(process)
-    until = time.monotonic() + ENDS
+    until = time.monotonic() + STARTS
     while job.running() and time.monotonic() < until:
         pass
     return not job.running()

@@ -486,14 +486,21 @@ def test_a_link_further_in_that_leads_out_of_the_paper_is_refused_too(
     assert everything_under(other) == before and providers.requests == []
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="a link to a file takes a right there")
-def test_a_folder_that_is_a_link_to_itself_is_refused(
-    unreviewed: Path, providers: Providers, capsys  # noqa: F811
+@pytest.mark.parametrize("where", ["build", "build/review"])
+def test_a_folder_whose_link_leads_back_to_itself_is_refused(
+    unreviewed: Path, providers: Providers, capsys, where: str  # noqa: F811
 ) -> None:
-    shutil.rmtree(unreviewed / "build", ignore_errors=True)
-    (unreviewed / "build").symlink_to("build")
+    """Following one is an error up to Python 3.12, and since 3.13 gives the link's own path."""
+    at, back = unreviewed / where, unreviewed / "back"
+    shutil.rmtree(at, ignore_errors=True)
+    at.parent.mkdir(exist_ok=True)
+    back.mkdir()  # Windows links to a folder that is there only
+    _link(at, back)
+    back.rmdir()
+    _link(back, at)
     assert main(["review", str(unreviewed), "--run", "--dry-run", "--json"]) == 2
-    assert "`paths.build`" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert where in captured.err and captured.out == ""
 
 
 def test_a_folder_renamed_inside_the_paper_is_read_as_before(

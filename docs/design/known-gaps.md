@@ -4246,13 +4246,14 @@ Open, recorded as each change landed:
   `builtin`, and `docs/serve.md` asks a front end to count what the environment holds for a
   built-in provider only. Accepted.
 - **A link in a paper is followed to see where it leads.** Where a front end asks, the panel
-  refuses a paper with a folder outside its own, or with a link that takes there what it sends or
-  writes. A shared computer that `paths` names is judged by its name and not contacted, but one a
+  refuses a paper with a folder outside its own, or with a link that takes there the manuscript,
+  the plan or what the panel writes. A shared computer that `paths` names is judged by its name and not contacted, but one a
   link inside the paper leads to is looked at first, and on Windows that signs in to it. Making
   such a link takes a right most accounts do not have, and nothing is written there. A file in
-  `results/` that is a link is read wherever it leads, and a value the manuscript binds from it is
-  printed in the request; a `profiles` folder that is one, shared between papers, is read too, and
-  the journal's or the guideline's profile is sent from it. Accepted.
+  `results/` or `literature/` that is a link is read wherever it leads, and a value the manuscript
+  binds from it is printed in the request; so are the title and the keywords where `paper.yaml` is
+  one. A `profiles` folder that is one, shared between papers, is read too, and the journal's or
+  the guideline's profile is sent from it. Accepted.
 - **Taking a key out of a message can take a word with it.** Any four characters in a row
   that the key also holds are replaced, so a provider's message that happens to share four
   with the key loses them. Fewer than four of the key's characters in a row are not

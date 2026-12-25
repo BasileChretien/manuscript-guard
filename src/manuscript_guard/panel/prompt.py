@@ -37,6 +37,7 @@ the text. The reply carries those tests, so a reading that attacked nothing show
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import posixpath
 import re
@@ -395,11 +396,21 @@ def _about(project: Project, namespace: dict) -> tuple[str, int]:
 
 
 def _inside(path: Path, directory: Path) -> bool:
-    """Whether `path`, with every link followed, is `directory` or under it."""
+    """Whether `path`, with every link followed, is `directory` or under it. A link that leads
+    back to itself is under nothing: `resolve` raises for one up to Python 3.12, and since 3.13
+    gives the link's own path."""
     try:
         path.resolve().relative_to(directory.resolve())
-    except (ValueError, OSError, RuntimeError):  # before 3.13, a link to itself is the last
+    except (ValueError, OSError, RuntimeError):
         return False
+    for step in (path, *path.parents):
+        try:
+            step.stat()
+        except FileNotFoundError:  # not made yet, or, on Windows, under such a link
+            continue
+        except OSError as exc:  # 1921 is what Windows says of the link itself
+            return exc.errno != errno.ELOOP and getattr(exc, "winerror", None) != 1921
+        break
     return True
 
 

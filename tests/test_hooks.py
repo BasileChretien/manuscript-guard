@@ -1231,6 +1231,9 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
         "manuscript-guard review --providers",
         'git commit -m "manuscript-guard review --run --yes"',
         "F=$(manuscript-guard review --run --dry-run --json | jq -r .fingerprint); echo $F --yes",
+        'echo "mguard review --run asks first; --yes answers in advance"',
+        'bash -c "mguard review --run ; apt-get install --yes jq"',
+        "echo don't; mguard review --run ; echo it's --yes",
     ],
 )
 def test_a_panel_that_asks_or_sends_nothing_is_let_through(

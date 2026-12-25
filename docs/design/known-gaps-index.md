@@ -347,7 +347,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A server on this machine that passes requests on is recognised only by Ollama's names.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
-- A send from another project is said to go to this one's models.
+- `--design` given to a `review` from outside it is not read.
 - An attester is asked about by name, not by the value it attests.
 - A call that has been made cannot be recalled.
 - A refused reply is not asked for again by the run that got it.

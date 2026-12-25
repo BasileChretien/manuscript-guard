@@ -1197,6 +1197,8 @@ def _with_models(project: Path) -> None:
         'mguard review "../R&D/paper" --run --round "$(mguard next)" --yes',
         "bash -c \"mguard review '../R&D/paper' --run --yes\"",
         "bash -c 'mguard review \"../R&D/paper\" --run --yes'",
+        'manuscript-guard "review" --run --yes',
+        "& '.venv/Scripts/manuscript-guard.exe' 'review' --run --yes",
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(
@@ -1222,6 +1224,90 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
         result = run("guard-submission", _shell(in_claude_code, command), capsys)
         assert decision(result) == "ask"
         assert "with the analysis plan and the feasibility results" in reason(result)
+        assert "manuscript" not in reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "mguard review --design --run --yes; mguard review --run --yes",
+        "mguard review --run --yes && mguard review --design --run --yes",
+        "mguard review --design --run --yes\nmguard 'review' --run --yes",
+        'mguard review --run --yes --round "$(mguard review --design --run --yes | wc -l)"',
+        "mguard review --design --run --yes --agreed `mguard review --run --yes`",
+        'bash -c "mguard review --design --run --yes; mguard review --run --yes"',
+        'mguard review "../R&D/paper" --run --yes; mguard review --design --run --yes',
+    ],
+)
+def test_a_command_that_sends_two_rounds_is_asked_about_with_both(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    """The author is told everything that leaves, and to whom each goes."""
+    _with_models(in_claude_code)
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    plan, manuscript = sorted(reason(result).split("\n\n"))
+    assert "with the analysis plan and the feasibility results, to" in plan
+    assert "with the manuscript's text, to" in manuscript
+    for said in (plan, manuscript):
+        assert "openai/gpt-test, mistral/large-test" in said
+
+
+def test_a_deposit_beside_a_review_hides_nothing_that_leaves(in_claude_code: Path, capsys) -> None:
+    command = "manuscript-guard deposit --stage && manuscript-guard review --run --yes"
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "`manuscript-guard deposit" in reason(result)
+    assert "with the manuscript's text, to" in reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "manuscript-guard review $KIND --run --yes",
+        'manuscript-guard review --run --yes "$@"',
+        "mguard review --run --yes @more",
+        "mguard review --run --yes --one-each %KIND%",
+        "mguard review --run --yes $(cat options.txt)",
+        "mguard review --run $(echo --yes --design)",
+        'mguard review --run --yes "../R&D/paper" --design',
+        'mguard review "../my #1 paper" --design --run --yes',
+        "mguard review --run --yes  # the round after --design",
+    ],
+)
+def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "this command does not tell which" in reason(result)
+    assert "the manuscript's text" in reason(result) and "the analysis plan" in reason(result)
+
+
+def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manuscript_s(
+    in_claude_code: Path, capsys
+) -> None:
+    """A known gap: the round is told by the words after `review`."""
+    command = "echo --design | xargs manuscript-guard review --run --yes"
+    said = reason(run("guard-submission", _shell(in_claude_code, command), capsys))
+    assert "the manuscript's text" in said and "the analysis plan" not in said
+
+
+@pytest.mark.parametrize(
+    ("command", "design"),
+    [
+        ('mguard review --run --agreed "$F" --round $N --yes > $LOG', False),
+        ("mguard review --run --yes 2> $null", False),
+        ("mguard review --run --yes  # as agreed", False),
+        ("mguard review --design $MORE --run --yes", True),
+    ],
+)
+def test_a_round_the_command_tells_is_named_alone(
+    in_claude_code: Path, command: str, design: bool, capsys
+) -> None:
+    said = reason(run("guard-submission", _shell(in_claude_code, command), capsys))
+    assert ("the analysis plan" in said) is design
+    assert ("the manuscript's text" in said) is not design
 
 
 @pytest.mark.parametrize(
@@ -1235,6 +1321,7 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
         "F=$(manuscript-guard review --run --dry-run --json | jq -r .fingerprint); echo $F --yes",
         'echo "mguard review --run asks first; --yes answers in advance"',
         'bash -c "mguard review --run ; apt-get install --yes jq"',
+        'mguard "review" --run',
         "echo don't; mguard review --run ; echo it's --yes",
     ],
 )

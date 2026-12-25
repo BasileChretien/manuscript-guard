@@ -13480,6 +13480,55 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
     return lines, [kind in HELP_NOT_ONLY for kind in kinds]
 
 
+#: How a command sends a review round without asking (`hooks._rounds_sent`): the command alone;
+#: with a folder whose name holds an `&`; one after the other; one in the other's `$(...)`; in a
+#: shell's quotes; in a loop; in a function; and with the round's kind in a variable.
+SENT_BY = ("alone", "from a folder", "in turn", "nested", "in a shell", "in a loop",
+           "in a function", "in a variable")  # fmt: skip
+#: And how a command holds the words and sends nothing.
+SENT_BY_NONE = ("a dry run", "a run that asks", "the yes of another command")
+_REVIEWED_BY = ("manuscript-guard review", "mguard review", "mguard.exe review",
+                ".venv/bin/manuscript-guard review", "python -m manuscript_guard.cli review")
+_REVIEW_IN_QUOTES = ("mguard 'review'", 'manuscript-guard "review"')
+_CHANGES_MODELS = "mguard set review.models openai/x"
+
+
+@st.composite
+def review_commands(draw: st.DrawFn) -> tuple[list[str], list[tuple[set[str], bool]]]:
+    """A command line for each way of `SENT_BY`, sending the manuscript's round and the design's,
+    and of `SENT_BY_NONE`, in an order drawn each time; with the rounds each sends, and whether
+    it is plain that the models are read as they stand. Every example holds every kind."""
+
+    def review(*more: str, by: tuple[str, ...] = _REVIEWED_BY) -> str:
+        words = draw(st.permutations(["--run", "--yes", *more]))
+        return " ".join([draw(st.sampled_from(by)), *words])
+
+    plan, paper = {"design"}, {"manuscript"}
+    kept = draw(st.sampled_from(("", " && git status", " > sent.txt 2>&1", "; ls build")))
+    first, second = draw(st.permutations([review(), review("--design", by=_REVIEW_IN_QUOTES)]))
+    join = draw(st.sampled_from((" && ", "; ", "\n", " || ")))
+    inner, outer = draw(st.permutations([review(), review("--design")]))
+    lines = {
+        "alone": [(review("--round 2") + kept, (paper, True)),
+                  (review("--design", "--one-each") + kept, (plan, True))],
+        "from a folder": [(review('"../R&D/paper"'), (paper, False))],
+        "in turn": [(first + join + second, (plan | paper, False))],
+        "nested": [(f'{outer} --round "$({inner} | wc -l)"', (plan | paper, False))],
+        "in a shell": [(f'bash -c "{review()}; {review("--design")}"', (plan | paper, False))],
+        "in a loop": [(f"until {review()}; do {_CHANGES_MODELS}; done", (paper, False))],
+        "in a function": [(f"function f {{ {review('--design')} }}; {_CHANGES_MODELS}; f",
+                           (plan, False))],
+        "in a variable": [(review(draw(st.sampled_from(("$KIND", '"$@"', "@more", "%KIND%")))),
+                           ({"untold"}, False))],
+        "a dry run": [(review("--dry-run"), (set(), False))],
+        "a run that asks": [("mguard review --run", (set(), False))],
+        "the yes of another command": [(f"mguard review --run{join}apt install --yes jq",
+                                        (set(), False))],
+    }  # fmt: skip
+    drawn = [line for kind in draw(st.permutations(SENT_BY + SENT_BY_NONE)) for line in lines[kind]]
+    return [line for line, _sends in drawn], [sends for _line, sends in drawn]
+
+
 #: The exact forms in which the guard reads a body as text (athlete-leakage-study A5; round 8
 #: of #1054, Basile, 2026-12-12: "Exact forms only"): a heredoc, its word in quotes, given as
 #: the value of git's or gh's option for the text through `"$(cat <<'EOF'`, or read on their

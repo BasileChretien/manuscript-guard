@@ -111,8 +111,9 @@ def guard_submission(payload: dict) -> int:
         return _deny("PreToolUse", "\n\n".join(refused))
     sends = deposits or names_posting or names_vault_run or names_vault
     sends = sends or _names_releases(command)
-    sends = sends or _or_nothing(lambda _path: _sends_without_asking(command, payload),
-                                 Path("."))  # fmt: skip
+    # Beside any of those: the person is told of everything that leaves.
+    review = _or_nothing(lambda _path: _sends_without_asking(command, payload), Path("."))
+    sends = "\n\n".join(filter(None, (sends, review))) or None
     sends = sends or _or_nothing(lambda _path: _approves(command), Path("."))
     sends = sends or _or_nothing(lambda _path: _places_again(command, payload), Path("."))
     sends = sends or _opens_report(command)
@@ -161,7 +162,17 @@ def _submission_shaped(command: str) -> bool:
     return _ONLY_HELP.fullmatch(command) is None and markers.search(command) is not None
 
 
-_REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)
+#: A `review` in quotes, `mguard "review"`, runs as one. Only a bare one makes the quotes around
+#: it a command of their own (`_quoted_as_text`): quotes that pair oddly hold a quoted one too.
+_BARE_REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)
+_REVIEW = re.compile(_TOOL + r"[\"']?review\b", re.IGNORECASE)
+#: One `review` that opens the command, with the options of a run, each in full, and no folder;
+#: then where its output goes, and the end of that invocation.
+_ONE_REVIEW = re.compile(
+    r"\s*(?:[\w.:~\\/-]*python[\d.]*(?:\.exe)?\s+-m\s+|[\w.:~\\/-]*[\\/])?" + _TOOL + r"review"
+    r"(?:\s+--(?:run|yes|design|one-each|round[= ]\d+|agreed[= ][\"']?\w+[\"']?))+"
+    r"(?:\s*[\d*]?(?:>>?|&>)\s*(?:&\d|[^\s;&|()<>]+))*\s*(?=[;&|\n]|$)", re.IGNORECASE
+)  # fmt: skip
 _APPROVE = re.compile(_TOOL + r"approve\b", re.IGNORECASE)
 _SIGN = re.compile(_TOOL + r"sign\b", re.IGNORECASE)
 #: The options of `checker` that take a value: what follows one is its value, not the verb.
@@ -793,46 +804,95 @@ def _moves_stage_back(command: str, payload: dict) -> str | None:
 
 
 def _sends_without_asking(command: str, payload: dict) -> str | None:
-    """What a `review --run --yes` in this command would send, and to whom, or None where
+    """What each `review --run --yes` in this command would send, and to whom, or None where
     the command runs none.
 
     `--run` sends the round's panel to the models in `review.models`, and asks the person at
     the terminal first; `--yes` is the answer given in advance. It is for a script the author
-    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. The
-    fingerprint `--agreed` takes comes from another `review`, which can stand in the command as
-    `$(...)`, so the command is read with what is nested in it taken out, and then whole.
-    `--agreed` goes with a yes alone, and is taken for one. A `;`, `&` or `|` in quotes ends no
-    command, `review "../R&D/paper"`, so each reading is made again with those taken for text.
+    wrote. An agent that types it answers for the author. `--dry-run` sends nothing.
+    `--agreed` goes with a yes alone, and is taken for one.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
     quoted = _quoted_as_text(joined)
-    after = _may_change_first(command, quoted)
-    for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
-        for found in _REVIEW.finditer(text):
-            rest = text[found.end() :]
-            end = _INVOCATION_END.search(rest)
-            arguments = rest[: end.start() if end else len(rest)]
-            flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
-            if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
-                return _what_is_sent(payload, design="design" in flags, after=after)
-    return None
+    rounds = _rounds_sent(joined, quoted)
+    return _what_is_sent(payload, rounds, plain=_is_one_review(quoted)) if rounds else None
 
 
-def _may_change_first(command: str, quoted: str) -> bool:
-    """Whether something in `command` may change the models or the folder before the last
-    `review` in it reads them: what stands before that review, what is nested anywhere, or what
-    runs beside it, after a `|` or an `&`. `quoted` is the command as `_quoted_as_text` has it."""
-    reviews = list(_REVIEW.finditer(quoted))
-    if not reviews:
-        return True
-    # As long as `quoted`. In PowerShell a line that ends in `\` is not continued.
-    before = re.sub(r"[\\`]\r?\n", "\n", command)[: reviews[-1].start()]
-    beside = re.sub(r"&&|\|\||>&|&>", "", quoted[reviews[-1].end() :])
-    return any(re.search(*look) for look in
-               ((r"[;&|\n]", before), (r"[(`]", quoted), (r"[&|]", beside)))  # fmt: skip
+#: What a `review` that sends would send: the manuscript's round, the design's, or one of the
+#: two that the command does not tell.
+_MANUSCRIPT, _DESIGN, _UNTOLD = "manuscript", "design", "untold"
+_DESIGN_FLAG = re.compile(r"(?<![\w-])--design\b")
+#: What stands in a command in brackets or backquotes, and runs on its own.
+_NESTED = re.compile(r"\$?\(([^()]*)\)|`([^`]*)`")
+
+
+def _rounds_sent(joined: str, quoted: str) -> set[str]:
+    """The rounds a command sends without asking, each `review` in it read by itself.
+
+    The fingerprint `--agreed` takes comes from another `review`, which can stand in the
+    command as `$(...)`: each such part is read apart from what is around it. A `;`, `&` or
+    `|` in quotes ends no command, `review "../R&D/paper"`, so the command is read a second time
+    with those taken for text (`quoted`). Where the two readings disagree, or a run and its yes
+    are found only across the brackets, a round is sent and which one is not told."""
+    readings = [set().union(*map(_sent_in, _apart(text))) for text in (joined, quoted)]
+    most = max(readings, key=len)
+    if most:
+        return most if all(reading <= most for reading in readings) else {_UNTOLD}
+    return {_UNTOLD} if _sent_in(joined) or _sent_in(quoted) else set()
+
+
+def _apart(command: str) -> list[str]:
+    """`command` with `$` for each part in `$(...)`, `(...)` or backquotes, to twenty levels, and
+    then each of those parts."""
+    parts: list[str] = []
+    for _level in range(20):
+        parts += [found[1] or found[2] or "" for found in _NESTED.finditer(command)]
+        command = _NESTED.sub("$", command)
+    return [command, *parts]
+
+
+def _sent_in(text: str) -> set[str]:
+    """The rounds the `review`s of `text` send. `--design` may stand in a word that is only a
+    variable, `$KIND`, `@more` or `%KIND%`, unless that is an option's value or a file's name;
+    and after a `#` it may be a comment's."""
+    rounds = set()
+    for found in _REVIEW.finditer(text):
+        rest = text[found.end() :]
+        end = _INVOCATION_END.search(rest)
+        arguments = rest[: end.start() if end else len(rest)]
+        flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run)\b", arguments))
+        if not ("agreed" in flags or {"run", "yes"} <= flags) or "dry-run" in flags:
+            continue
+        told, *comment = re.split(r"(?<!\S)#", arguments, maxsplit=1)
+        words = told.split()
+        if _DESIGN_FLAG.search(told):
+            rounds.add(_DESIGN)
+        elif any(map(_DESIGN_FLAG.search, comment)) or any(
+            word.strip("\"'")[:1] in ("$", "@", "%")
+            and before not in ("--agreed", "--round") and not before.endswith(">")
+            for before, word in zip(["", *words], words, strict=False)
+        ):  # fmt: skip
+            rounds.add(_UNTOLD)
+        else:
+            rounds.add(_MANUSCRIPT)
+    return rounds
+
+
+def _is_one_review(quoted: str) -> bool:
+    """Whether the command is plainly one `review`, of the project it is sent from, that reads
+    the models before anything else runs: it opens the command (`_ONE_REVIEW`), nothing is
+    nested in it or runs beside it, after a `|` or an `&`, and no other follows. Anything else,
+    a loop, a function or a script it is written to among them, may run it once the models have
+    changed. `quoted` is the command as `_quoted_as_text` has it."""
+    found = _ONE_REVIEW.match(quoted)
+    if found is None or re.search(r"[(`]", quoted):
+        return False
+    rest = quoted[found.end() :]
+    beside = re.search(r"[&|]", re.sub(r"&&|\|\||>&|&>", "", rest))
+    return beside is None and _REVIEW.search(rest) is None
 
 
 def _quoted_as_text(command: str) -> str:
@@ -841,24 +901,18 @@ def _quoted_as_text(command: str) -> str:
 
     def written(found: re.Match[str]) -> str:
         text = found[0]
-        if _REVIEW.search(text):
+        if _BARE_REVIEW.search(text):
             return text[0] + _quoted_as_text(text[1:-1]) + text[-1]
         return re.sub("[;&|]", "_", text)
 
     return _IN_QUOTES.sub(written, command)
 
 
-def _without_nested(command: str) -> str:
-    """`command` without what stands in `$(...)`, `(...)` or backquotes, to twenty levels."""
-    for _level in range(20):
-        command = re.sub(r"\$?\([^()]*\)|`[^`]*`", " ", command)
-    return command
-
-
-def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -> str:
-    """The reason the author is asked: the manuscript goes to the models the project names,
-    or in a design round the analysis plan does. Where the run comes `after` something else in
-    the command, the models are said to be those listed now."""
+def _what_is_sent(payload: dict, rounds: set[str], *, plain: bool) -> str:
+    """The reason the author is asked, a paragraph for each of the `rounds`: the manuscript goes
+    to the models the project names, in a design round the analysis plan does, or the command
+    does not tell which. Unless it is `plain` that the run reads the list as it stands, the
+    models are said to be those listed now."""
     models: list[str] = []
     root = hooks_base._project_root(payload)
     if root is not None:
@@ -871,21 +925,30 @@ def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -
         except (ContractError, ValueError, OSError):
             models = []
     to = ", ".join(models) if models else "the models in paper.yaml's review.models"
-    if models and after:
-        to = ("the models in paper.yaml's review.models "
-              f"({to} now; the rest of this command may change that)")  # fmt: skip
-    if design:
-        return (
+    if models and not plain:
+        to = (f"the models in paper.yaml's review.models ({to} here and now; this command may "
+              "change that first, or send from another project)")  # fmt: skip
+    said = {
+        _DESIGN: (
             f"`review --design --run --yes` sends the design round's panel, with the analysis "
             f"plan and the feasibility results, to {to}, without asking. Sending the plan away "
             "is the author's decision: `review --design --run --dry-run` shows which files "
             "would go to which host."
-        )
-    return (
-        f"`review --run --yes` sends the round's panel, with the manuscript's text, to {to}, "
-        f"without asking. Sending the manuscript away is the author's decision: `review --run "
-        f"--dry-run` shows which files would go to which host."
-    )
+        ),
+        _MANUSCRIPT: (
+            f"`review --run --yes` sends the round's panel, with the manuscript's text, to {to}, "
+            f"without asking. Sending the manuscript away is the author's decision: `review --run "
+            f"--dry-run` shows which files would go to which host."
+        ),
+        _UNTOLD: (
+            f"`review --run --yes` sends a round's panel to {to}, without asking, and this "
+            "command does not tell which: with the manuscript's text, or in a design round with "
+            "the analysis plan and the feasibility results. Sending either away is the author's "
+            "decision: `review --run --dry-run`, and the same with `--design`, show which files "
+            "would go to which host."
+        ),
+    }
+    return "\n\n".join(text for name, text in said.items() if name in rounds)
 
 
 def _check_from(cwd: Path, root: Path) -> str:

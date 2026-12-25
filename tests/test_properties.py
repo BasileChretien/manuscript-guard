@@ -218,6 +218,7 @@ from generated import (
     reporting_titled,
     response_letters,
     results_named_papers,
+    review_commands,
     revisions,
     saved_pages,
     search_exports,
@@ -8898,6 +8899,28 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
     lines, held = drawn
     read = READINGS["submission shaped"]()
     assert [read({"command": line}) for line in lines] == held, lines
+
+
+# -------------------------------------------------- the review rounds a command sends
+
+
+@holds(60, review_commands())
+def test_every_round_a_command_sends_is_told_and_no_other(
+    drawn: tuple[list[str], list[tuple[set[str], bool]]],
+) -> None:
+    """The author is told of each round a command sends without asking, the manuscript's and the
+    design's: alone, one after the other, one in the other's `$(...)`, in a shell's quotes, in a
+    loop or a function, from a folder with an `&` in its name, `review` in quotes or not; that it
+    does not tell where its kind is in a variable; and of nothing where nothing is sent. And the
+    models are said to be those listed only where the one review opens the command, with nothing
+    that may change them first (`hooks._rounds_sent`, `hooks._is_one_review`)."""
+    from manuscript_guard import hooks
+
+    lines, sends = drawn
+    quoted = [hooks._quoted_as_text(line) for line in lines]
+    told = [(hooks._rounds_sent(line, text), hooks._is_one_review(text))
+            for line, text in zip(lines, quoted, strict=True)]  # fmt: skip
+    assert [(rounds, bool(rounds) and plain) for rounds, plain in told] == sends, lines
 
 
 # ------------------------------------------------ a submission in the body of a heredoc
@@ -33226,6 +33249,16 @@ def _loosened(patch: pytest.MonkeyPatch, pattern: str) -> None:
 _TOOL_HELP = r"(?:manuscript-guard|mguard)(?:\.exe)?(?: [a-z][a-z-]*)? "
 
 
+def _of_reviews(name: str, broken) -> Callable[[pytest.MonkeyPatch], None]:
+    """Break the rule `name` of how a command's review rounds are read, given as it is."""
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import hooks
+
+        patch.setattr(hooks, name, broken(getattr(hooks, name)))
+
+    return patched
+
+
 def _a_quoted_help_is_one(patch: pytest.MonkeyPatch) -> None:
     _loosened(patch, _TOOL_HELP + r"[\"']?(?:-h|--help)[\"']?")
 
@@ -41835,6 +41868,25 @@ BROKEN = {
         _a_quoted_path_is_split_at_its_spaces,
         test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_beside_it,
     ),
+    **{case: (_of_reviews(name, broken), test_every_round_a_command_sends_is_told_and_no_other)
+       for case, name, broken in (
+           ("the first round a command sends is told alone", "_sent_in",
+            lambda read: lambda text: set(sorted(read(text))[:1])),
+           ("a round nested in another is not told", "_apart",
+            lambda read: lambda command: read(command)[:1]),
+           ("a review in quotes is not told", "_REVIEW",
+            lambda read: re.compile(read.pattern.replace("?review", "{0}review"), re.IGNORECASE)),
+           ("a separator in quotes ends a review", "_quoted_as_text",
+            lambda read: lambda command: command),
+           ("a round is told where its kind is in a variable", "_UNTOLD",
+            lambda read: "manuscript"),
+           ("the models are certain in a loop", "_is_one_review",
+            lambda read: lambda quoted: read(quoted.removeprefix("until "))),
+           ("the models are certain in a function", "_is_one_review",
+            lambda read: lambda quoted: read(re.sub(r"^function f \{ | \}", "", quoted))),
+           ("the models are certain before a second review", "_is_one_review",
+            lambda read: lambda quoted: read(re.split(r"&&|;|\n|\|\|", quoted)[0])),
+       )},  # fmt: skip
     "a quoted help is let through": (
         _a_quoted_help_is_one,
         test_a_submission_asked_only_for_its_help_is_let_through_and_no_other,

@@ -69,7 +69,9 @@ and naming no manuscript, so the reply asked for is the same. A
 first design round with no panel gets a starter one, a methodologist whose remit names the
 study type's risks and a statistician who reads the plan against the feasibility results;
 a later design round needs its panel written. The guard hook puts `review --design --run
---yes` to the author as it puts `review --run --yes`, saying that the plan is what goes.
+--yes` to the author as it puts `review --run --yes`, saying that the plan is what goes. A
+command that sends both rounds is put with both, and one that does not tell which it sends,
+`review $KIND --run --yes`, is said not to.
 
 A design remit read more than once, by several models or by a model and a person, is filed
 as a manuscript round's is: each reader the panel lists for the reviewer under `readers` has

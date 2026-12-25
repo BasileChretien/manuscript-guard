@@ -81,8 +81,8 @@ source, `attested_by`, an author's approval of the manuscript, `approve`, and a 
 person's sign-off of a finding, `sign`, are statements only that person can make. Before any
 of them runs, the
 hook answers "ask": Claude Code shows you the call and the reason, auto mode included, and
-it goes ahead only if you approve it. The reason names the models in `review.models`, or the
-attester the edit adds. An edit that leaves the attesters as they were, a value or a date
+it goes ahead only if you approve it. The reason names each round the command sends, the
+manuscript's or the design's, and the models in `review.models`, or the attester the edit adds. An edit that leaves the attesters as they were, a value or a date
 changed beside them, is not put to you, nor a run with `--dry-run` or without `--yes`, which
 asks you itself. Under `claude -p`, with nobody to answer, the call is refused.
 

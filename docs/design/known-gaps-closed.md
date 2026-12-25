@@ -3,6 +3,11 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A send from another project was said to go to this one's models (2026-12-26).** The hook put
+  `review ../second --run --yes` to the author with the models listed in the project it stood in
+  as those the paper would go to. They are named as certain now only where the command opens with
+  its one `review`, of this project; anywhere else, in a loop, a function or a script file too,
+  they are said to be those listed here and now, which the command may change or not read.
 - **A code `audit` or `compare` gives directly to an item of its own report was in no list
   (2026-12-25).** Under "`serve` lists what the engine's source declares, and runs a command as the
   terminal would": `abstract-conflict`, `not-found` and about 100 more were in no list, so the desktop app's

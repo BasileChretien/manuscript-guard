@@ -162,6 +162,38 @@ refused. The tool's own part of each record is now tried against the schema firs
 every reading of the round is on file there is nothing to send, and no yes is needed to
 send nothing. Ctrl+C at the question is a no.
 
+**A front end asks with the engine's own words** (part 8 of the desktop app's first release).
+`review --providers --json` and `review --run --dry-run --json` say as data what the two print,
+from the same plan. The second adds what the printed statement leaves to a page of the
+documentation: what each provider's pages say it keeps, and whether it trains on it, with the day
+they were read. `data/provider_terms.yaml` holds that once, and a test holds the table of
+`docs/review-panel.md` to it. No test can hold it to the providers, so the day is always said.
+A provider the author added has none, and is not given those of a host it happens to share.
+
+The person's yes is to what they were shown, and the run is another process that makes its plan
+again. The manuscript may have been saved in between, or `paper.yaml`, which names a provider's
+address, may have come changed from a co-author. So the statement carries a fingerprint of every
+request with its reader, its address and the name of its key's variable, `--agreed` gives it
+back, and a run that would send anything else sends nothing. It is `doctor --agreed` again. The
+key itself is in neither.
+
+**There the panel reads and writes in the paper's own folder only.** `paths` in `paper.yaml` may
+name a folder anywhere, which is an author's choice of their own at a terminal. In a front end the
+person sees `manuscript/main.md` and not `paper.yaml`, and a co-author's `paths` could have another
+paper of theirs sent under that name, or have the requests, which hold the unpublished text, written
+to a shared folder on the co-author's computer by the look that is to send nothing. So the document,
+and the run that is given its fingerprint, refuse a folder outside the paper's, named so or reached
+by a link. The names are judged before the disk is asked, since on Windows looking for
+`//computer/share` signs in to that computer. A link can stand further in as well, `build/review` or
+`design/plan.md`, so each place the plan of the run reads or writes is judged once it is made, and
+before anything is written. `review --run` in a terminal is as it was (found in the security review
+of the app's panel, and the links further in by a review of #1253).
+
+- **Rejected: `--run` saying the statement as data and waiting for a yes on its input.** The job's
+  input is where its keys come from, and a job that waits holds the folder while a person reads.
+- **Rejected: `--agreed` in place of `--yes`.** The hook that asks before an agent sends looks for
+  `--yes`, and so does a reader of the command line.
+
 **A run can be stopped.** Ctrl+C after the yes stops the sending: no call is begun after
 it. A call already made cannot be recalled, so it is waited for and its reply filed, and
 the command says how many calls were not sent. The first version handed each provider

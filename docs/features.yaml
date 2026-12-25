@@ -1172,13 +1172,18 @@ features:
     stage: review
     title: Review panel
     says: >-
-      Has the manuscript read by people or by models of several providers, keeps each
-      reading sealed, and asks for each major finding to be answered.
+      Has the manuscript read by people or by models of several providers, once you have
+      seen what would be sent, to whom and on what terms, keeps each reading sealed, and
+      asks for each major finding to be answered.
     status: works
     commands: [review]
     gates: [G11]
     skills: [review-panel]
-    tests: [tests/test_review.py, tests/test_review_run.py, tests/test_review_plan.py]
+    tests:
+      - tests/test_review.py
+      - tests/test_review_run.py
+      - tests/test_review_plan.py
+      - tests/test_review_data.py
     docs: docs/review-panel.md
 
   - id: figure-review

@@ -48,8 +48,10 @@ def _table(rows: Sequence[tuple[str, ...]]) -> str:
     )
 
 
-def list_providers(start: Path, environ: Mapping[str, str] | None = None) -> int:
-    """List the providers, each key's variable and whether it is set.
+def list_providers(start: Path, environ: Mapping[str, str] | None = None, *,
+                   as_json: bool = False) -> int:  # fmt: skip
+    """List the providers, each key's variable and whether it is set, or with `as_json` say it as
+    data, with each one's terms.
 
     Works outside a project, where it shows the built-in providers only.
     """
@@ -69,6 +71,12 @@ def list_providers(start: Path, environ: Mapping[str, str] | None = None) -> int
     except ConfigError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+
+    if as_json:
+        from manuscript_guard.panel.as_data import providers
+
+        print(providers(project, known, models, environ))
+        return 0
 
     rows = [("provider", "key variable", "key", "host")]
     for provider in known.values():
@@ -113,15 +121,20 @@ def run_panel(
     yes: bool = False,
     environ: Mapping[str, str] | None = None,
     design: bool = False,
+    as_json: bool = False,
+    agreed: str | None = None,
 ) -> int:
     """Have a round of the panel read by the models in `review.models`: of the manuscript,
     or with `design` a design round, which reads the plan.
 
     The same statement is printed whether or not anything is sent: which files go to which
-    host, and how many calls that is. A dry run stops there. A run then needs a yes, typed
-    at a terminal or given as `--yes`, and without one sends nothing and writes nothing.
+    host, and how many calls that is. A dry run stops there, and with `as_json` says it as data
+    in place of the text. A run then needs a yes, typed at a terminal or given as `--yes`, and
+    without one sends nothing and writes nothing. `agreed` is the fingerprint of the statement a
+    front end showed the person who said yes: a run that would send anything else sends nothing.
     """
     from manuscript_guard.panel.plan import PlanError, describe, make_plan, unread
+    from manuscript_guard.panel.prompt import leads_out
 
     project, contract = load_project(start)
     # What a request says about the paper is read from paper.yaml, so a file its schema
@@ -140,12 +153,25 @@ def run_panel(
             file=sys.stderr,
         )
         return 2
+    # A front end's person reads what is sent on its screen, not `paper.yaml`, whose author may be
+    # somebody else: one could have another paper of theirs sent as this one, or what would be
+    # sent written to a shared folder of the author's before anybody said yes.
+    asks = as_json or agreed is not None
+    out = leads_out(project) if asks else None
+    if out is not None:
+        which, folder = out
+        return _refused_outside(f"{folder}, which is `paths.{which}` in {PAPER_FILE},")
     try:
         plan = make_plan(project, round_number=round_number, one_each=one_each, design=design)
     except PlanError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+    linked = _linked_outside(plan, project) if asks else None
+    if linked is not None:
+        return _refused_outside(_shown(linked, project.root))
 
+    if as_json:
+        return _dry_run_as_data(plan, project, environ)
     print(describe(plan, project, environ))
     print()
     if not plan.calls:
@@ -163,11 +189,41 @@ def run_panel(
     if stopped and not dry_run:
         print(f"manuscript-guard: nothing was sent. {stopped}", file=sys.stderr)
         return 2
+    if agreed is not None and agreed != plan.fingerprint:
+        print("manuscript-guard: nothing was sent. What this run would send is not what was "
+              "agreed to: the manuscript, the panel or paper.yaml has changed since. Ask `review "
+              "--run --dry-run --json` again, and show the person what it says now.",
+              file=sys.stderr)  # fmt: skip
+        return 2
     if dry_run:
         if stopped:
             print(f"A run would send nothing: {stopped}\n")
         return _dry_run(plan, project)
     return _send(plan, project, yes, environ)
+
+
+def _refused_outside(what: str) -> int:
+    print(f"manuscript-guard: nothing was sent. {what} is outside the paper's folder, or is "
+          "reached by a link that leads out of it. Where a front end asks the person, the panel "
+          "reads and writes in the paper's own folder only. Keep it there, or run "
+          "`manuscript-guard review --run` in a terminal.", file=sys.stderr)  # fmt: skip
+    return 2
+
+
+def _linked_outside(plan, project) -> Path | None:
+    """Of what this plan reads and writes further in than the folders `leads_out` asks of, the
+    first that a link takes out of the paper's folder. The manuscript's files are held to it as
+    they are read (`panel.prompt`)."""
+    from manuscript_guard.gates.design import plan_path
+    from manuscript_guard.methods_review import review_path
+    from manuscript_guard.panel.plan import dry_run_dir
+    from manuscript_guard.panel.prompt import _inside
+    from manuscript_guard.panel.run import refused_path
+
+    places = [plan_path(project), review_path(project)] if plan.design else []
+    places += [dry_run_dir(plan, project), plan.panel]
+    places += [refused_path(project, plan, call) for call in plan.calls]
+    return next((one for one in places if not _inside(one, project.root)), None)
 
 
 def _not_authorised(plan, project) -> str:
@@ -196,6 +252,29 @@ def _still_waiting(
         f"--round {round_number} --reading <who> --verdict <verdict>`. A reader that is not "
         "going to report is taken out of its reviewer's `readers` in the panel file."
     )
+
+
+def _not_asked(plan, waiting: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Of the readers a round waits for, those this run does not ask."""
+    asked = {(call.reviewer, call.filename) for call in plan.calls}
+    return [(reviewer, reader) for reviewer, reader in waiting
+            if (reviewer, f"{reviewer}.{reading_slug(reader)}") not in asked]  # fmt: skip
+
+
+def _dry_run_as_data(plan, project, environ: Mapping[str, str] | None) -> int:
+    """The dry run as data: the same requests written, and the same exit status."""
+    from manuscript_guard.panel.as_data import sending
+    from manuscript_guard.panel.plan import unread, write_dry_run
+    from manuscript_guard.panel.run import unfileable
+
+    waiting = _not_asked(plan, unread(project, plan.round, design=plan.design))
+    if not plan.calls:
+        print(sending(plan, project, waiting=waiting, environ=environ))
+        return 1 if waiting else 0
+    write_dry_run(plan, project)
+    stops = [why for why in (_not_authorised(plan, project), unfileable(project, plan)) if why]
+    print(sending(plan, project, stops=stops, waiting=waiting, environ=environ))
+    return 0
 
 
 def _dry_run(plan, project) -> int:
@@ -340,12 +419,7 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
             )
     # Readers the panel names that this run did not ask. Without this the command said two
     # of two were filed, and exited 0, with the panel still waiting for two others.
-    asked = {(outcome.call.reviewer, outcome.call.filename) for outcome in outcomes}
-    others = [
-        (reviewer, reader)
-        for reviewer, reader in unread(project, plan.round, design=plan.design)
-        if (reviewer, f"{reviewer}.{reading_slug(reader)}") not in asked
-    ]
+    others = _not_asked(plan, unread(project, plan.round, design=plan.design))
     if others:
         print("The round is not complete: "
               + _still_waiting(others, design=plan.design, round_number=plan.round))

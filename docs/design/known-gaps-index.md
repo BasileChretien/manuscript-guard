@@ -339,6 +339,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - What a provider does with a manuscript it is sent is outside the toolkit.
 - A provider's reviewer does not see the figures.
 - A provider that is not built in may name any other environment variable as its key.
+- A link in a paper is followed to see where it leads.
 - Taking a key out of a message can take a word with it.
 - A connection that cannot be opened in time reads as a timeout.
 - A reviewer is sent the numbers as they print today.

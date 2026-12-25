@@ -4287,7 +4287,18 @@ Open, recorded as each change landed:
   A built-in provider's variable is refused, but nothing can list every variable that
   holds a secret: `key_env: GITHUB_TOKEN` under a provider in a `paper.yaml` somebody else
   wrote would send that token to its host. The statement before a run names the host and
-  the variable for every provider, which is the place to notice. Accepted.
+  the variable for every provider, which is the place to notice. As data the statement says
+  `builtin`, and `docs/serve.md` asks a front end to count what the environment holds for a
+  built-in provider only. Accepted.
+- **A link in a paper is followed to see where it leads.** Where a front end asks, the panel
+  refuses a paper with a folder outside its own, or with a link that takes there the manuscript,
+  the plan or what the panel writes. A shared computer that `paths` names is judged by its name and not contacted, but one a
+  link inside the paper leads to is looked at first, and on Windows that signs in to it. Making
+  such a link takes a right most accounts do not have, and nothing is written there. A file in
+  `results/` or `literature/` that is a link is read wherever it leads, and a value the manuscript
+  binds from it is printed in the request; so are the title and the keywords where `paper.yaml` is
+  one. A `profiles` folder that is one, shared between papers, is read too, and the journal's or
+  the guideline's profile is sent from it. Accepted.
 - **Taking a key out of a message can take a word with it.** Any four characters in a row
   that the key also holds are replaced, so a provider's message that happens to share four
   with the key loses them. Fewer than four of the key's characters in a row are not
@@ -4339,7 +4350,8 @@ Open, recorded as each change landed:
 - **`--yes` is whoever typed it, where no hook reads the command.** The tool cannot tell an
   author's `--yes` from an agent's. Under Claude Code the hook puts a `review --run --yes`
   it reads to the person, and under Codex refuses it, but it reads the command as typed: a
-  script that runs it, a variable that holds `--yes`, or a shell the hooks are not
+  script that runs it, a variable that holds `--yes`, a line whose quotes and brackets the
+  hook pairs otherwise than the shell does, or a shell the hooks are not
   registered for is not held. Nor is an `attested_by` written by a shell command, a
   script, or under a tool with no hooks. The `review-panel` skill still tells the agent to
   show the dry run and wait for the author's word. The command is read as typed, quotes

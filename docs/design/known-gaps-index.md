@@ -11,10 +11,8 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - `build --json` says two things wrong of a manuscript written in LaTeX
-- A Word file edited in `build/` is kept by the commands that build the paper, and not by every command that writes one.
-  - `review --suggestions` writes `build/suggestions/round-<n>.docx` again over the one there, with the changes …
-  - So does `references --comments`, with `build/currency/suggestions.docx` and the answers typed in it.
 - `submit --skip-checks` packs the last supplement where the new one could not be made.
+- `check` looks for some files on the computer a paper names.
 
 ## From the start
 
@@ -121,7 +119,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The build of a PDF does not look in it for the authors' names, where the review is blind.
 - At the terminal, `build` says two things of the paper and not of what goes with it.
 - `build --json` says two things wrong of a manuscript written in LaTeX
-- A Word file edited in `build/` is kept by the commands that build the paper, and not by every command that writes one.
+- A Word file edited in `build/` is kept by the commands that write it again, and not in the pack.
 - `submit --skip-checks` packs the last supplement where the new one could not be made.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
@@ -961,3 +959,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
+- `check` looks for some files on the computer a paper names.

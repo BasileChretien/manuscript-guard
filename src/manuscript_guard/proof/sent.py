@@ -96,9 +96,12 @@ def read_sent(document: Path) -> Sent:
     try:
         found = blocks(document)
         tables = read_docx_text(document).tables
-        stamp = stamp_of(document)
-    except (DocumentUnreadable, NotADocx, RoundTripError, UnsafeDocument, OSError) as exc:
+    except (DocumentUnreadable, NotADocx, UnsafeDocument, OSError) as exc:
         raise NotSent(f"{document.name} cannot be read as a Word document: {exc}") from exc
+    try:
+        stamp = stamp_of(document)
+    except RoundTripError:
+        stamp = None  # its words are read, and compared: only no approval is matched to it
     whole = len(tables) == sum(1 for block in found if block.kind == "table")
     parts: list[Part] = []
     skipped: list[str] = []
@@ -228,7 +231,7 @@ def _approved(project: Project, stamp: str | None) -> str:
     if not authors:
         return ""
     if stamp is None:
-        return "It carries no build stamp, so no approval can be matched to it."
+        return "It carries no build stamp that can be read, so no approval can be matched to it."
     missing, other = [], []
     for author in authors:
         path = project.root / DIRECTORY / f"{slug_of(author)}.yaml"

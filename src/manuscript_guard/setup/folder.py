@@ -94,6 +94,7 @@ def _languages(folder: Path, paper: dict | None) -> tuple[str, ...]:
 def read_folder(path: Path) -> Folder:
     """The folder at `path`, a project or the place one will be made; `SetupRefused` where
     it is inside another project, or a file it reads cannot be read."""
+    from manuscript_guard.contracts.project import folder_elsewhere
     from manuscript_guard.github_workflow import WORKFLOW, repository_root
     from manuscript_guard.guide.reading import _candidates
     from manuscript_guard.paper_edit import journals
@@ -108,6 +109,9 @@ def read_folder(path: Path) -> Folder:
         if not isinstance(read, dict):
             raise SetupRefused("paper.yaml holds no settings; put it right first, as "
                                "`manuscript-guard check` says")  # fmt: skip
+        elsewhere = folder_elsewhere(read.get("paths"), Path(paper_file.name), folder)
+        if elsewhere is not None:
+            raise SetupRefused(elsewhere)
         paper = read
     else:
         outer = _outer_project(folder)

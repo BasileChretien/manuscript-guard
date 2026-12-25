@@ -26,6 +26,31 @@
         }
       }
     },
+    "kept": {
+      "description": "A Word file and the copy made of it.",
+      "type": "object",
+      "required": ["file", "copy", "known", "importable", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The whole path of the file that was changed, where the build wrote its own, or took it away.",
+          "$ref": "#/$defs/text"
+        },
+        "copy": {
+          "description": "The whole path of the copy, which no build writes over.",
+          "$ref": "#/$defs/text"
+        },
+        "known": {
+          "description": "True where it changed since it was built: an edit, a comment, or a refresh of its citations by Zotero. False where nothing says whether it did, as of a file an older version built and Word saved since.",
+          "type": "boolean"
+        },
+        "importable": {
+          "description": "Whether `import` reads the copy, to bring its edits into the sources. It does not read a box's file, the annotated copy or a marked-up copy.",
+          "type": "boolean"
+        },
+        "says": { "description": "The same as the build says it.", "$ref": "#/$defs/text" }
+      }
+    },
     "against": {
       "description": "A reason not to send the paper, as the build says it.",
       "type": "object",
@@ -118,6 +143,7 @@
     "mode",
     "mode_why",
     "built",
+    "kept",
     "sendable",
     "not_sendable",
     "before_sending",
@@ -150,6 +176,11 @@
       "description": "Each file made, in the order made. A build that stopped half way names what it had made by then.",
       "type": "array",
       "items": { "$ref": "#/$defs/file" }
+    },
+    "kept": {
+      "description": "Each Word file that someone changed since it was built, or may have, and that this build wrote over or took away: it was copied first. Empty where there was none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/kept" }
     },
     "sendable": {
       "description": "Whether the build made the paper and has nothing against sending it, at the stage it was held to. It says nothing of what else a journal asks for, which `submit` does.",

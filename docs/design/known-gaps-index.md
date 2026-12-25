@@ -11,6 +11,9 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - `build --json` says two things wrong of a manuscript written in LaTeX
+- A Word file edited in `build/` is kept by the commands that build the paper, and not by every command that writes one.
+  - `review --suggestions` writes `build/suggestions/round-<n>.docx` again over the one there, with the changes …
+  - So does `references --comments`, with `build/currency/suggestions.docx` and the answers typed in it.
 
 ## From the start
 
@@ -117,6 +120,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The build of a PDF does not look in it for the authors' names, where the review is blind.
 - At the terminal, `build` says two things of the paper and not of what goes with it.
 - `build --json` says two things wrong of a manuscript written in LaTeX
+- A Word file edited in `build/` is kept by the commands that build the paper, and not by every command that writes one.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.

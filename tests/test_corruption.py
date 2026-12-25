@@ -54329,6 +54329,30 @@ def test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_buil
     assert (live.read_bytes(), live.stat().st_mtime_ns) == before
 
 
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_build_loses_no_word_typed_in_the_documents_it_writes_over(project: Path, capsys) -> None:
+    """A sentence typed in `build/manuscript.docx` and saved was gone at the next build, exit 0,
+    with no word of it, and so was one typed in the supplement (to 0.2.574). The rest is in
+    `tests/test_edited_word.py`."""
+    from test_edited_word import saved_in_word
+
+    from manuscript_guard.cli import main
+
+    build = ["build", str(project), "--offline", "--stage", "internal-review"]
+    assert main(build) == 0
+    for name, was in (("manuscript", "This work received no funding."),
+                      ("supplementary", "Supplementary")):  # fmt: skip
+        document = project / "build" / f"{name}.docx"
+        held = saved_in_word(document, was, f"A co-author's own words. {was}")
+        capsys.readouterr()
+        assert main(build) == 0
+        said = capsys.readouterr().out
+        assert document.read_bytes() != held
+        (copy,) = (project / "build").glob(f"{name}.edited-*.docx")
+        assert copy.read_bytes() == held
+        assert f"kept build/{copy.name}: build/{name}.docx had changed since it was built" in said
+
+
 def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
                                                                  monkeypatch) -> None:  # fmt: skip
     """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open

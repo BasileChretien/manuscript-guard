@@ -330,6 +330,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         styled_reference,
     )
     from manuscript_guard.build.document import ANNOTATED, LIVE, OFFLINE, pandoc
+    from manuscript_guard.build.kept import written
 
     marked, marks = annotate_assembled(project, assembled, namespace, results, pandoc())
 
@@ -352,6 +353,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         verify_reading=False,
     )
     added = finish(result.output, marks)
+    written(project, result.output)
     build_told.made(result.output, build_told.ANNOTATED)
     build_told.not_to_send(build_told.FOR_ITS_AUTHORS, FOR_ITS_AUTHORS)
     build_told.found(result.report)
@@ -385,6 +387,7 @@ def _marked_up(
     saying which. `by_option` is whether the command has `--since` and `--since-supplement`
     to name what was sent: `submit` has not. The caller takes earlier copies away first
     (`_cleared_marked_up`)."""
+    from manuscript_guard.build.kept import make_way, written
     from manuscript_guard.gates.revision import rounds
     from manuscript_guard.markedup import MarkedUpError
     from manuscript_guard.markedup.rounds import (
@@ -446,12 +449,15 @@ def _marked_up(
                 f"changed that is not; build as the document sent was built"
             )
         target = target_for(project, new, form)
+        # What the clearing left: a file of that name that does not say it is a marked-up copy.
+        make_way(project, target)
         try:
             result = make(project, Asked(old, new, target, number), form)
         except MarkedUpError as exc:
             which = "the supplement" if new == supplement else "the paper"
             kept = "".join(f"; {_shown_path(project, done)} was made" for _o, done in made)
             raise MarkedUpError(f"no marked-up copy of {which}: {exc}{kept}") from exc
+        written(project, target)
         build_told.made(target, build_told.MARKED_UP)
         print(
             f"marked up {target.relative_to(project.root).as_posix()} against "
@@ -480,14 +486,16 @@ def _refused_inputs(since: list[Path | None]) -> str | None:
 def _cleared_marked_up(project) -> None:
     """Take away the marked-up copies an earlier run left in build/marked-up/, known by the
     property each carries and nothing else, so that a run that stops before it writes leaves
-    none of an older source to be sent (round 2 of #396)."""
+    none of an older source to be sent (round 2 of #396). One someone changed is kept under a
+    name of its own, and a copy so kept stays."""
+    from manuscript_guard.build.kept import is_kept_copy, take_away
     from manuscript_guard.markedup import marked_up_of
     from manuscript_guard.markedup.rounds import FOLDER
 
     folder = project.path("build") / FOLDER
     for path in sorted(folder.glob("*.docx")) if folder.is_dir() else []:
-        if marked_up_of(path) is not None:
-            path.unlink()
+        if marked_up_of(path) is not None and not is_kept_copy(path.name):
+            take_away(project, path)
 
 
 def _shown_path(project, path: Path) -> str:
@@ -570,13 +578,16 @@ def _without_stale_document(report, project, args: argparse.Namespace):
 
 def _superseded_unchecked(project) -> None:
     """The UNCHECKED copy of an older source taken away once a checked build has written
-    `manuscript.docx`: left, it stayed stale with no build that could clear it."""
+    `manuscript.docx`: left, it stayed stale with no build that could clear it. One someone
+    changed is kept under a name of its own."""
     from manuscript_guard.build.document import SOURCE_STAMP
+    from manuscript_guard.build.kept import take_away
 
     unchecked = project.path("build") / "manuscript.UNCHECKED.docx"
-    for path in (unchecked, unchecked.with_name(unchecked.name + SOURCE_STAMP)):
-        if path.is_file():
-            path.unlink()
+    take_away(project, unchecked)
+    stamp = unchecked.with_name(unchecked.name + SOURCE_STAMP)
+    if stamp.is_file():
+        stamp.unlink()
 
 
 def _refused_by_checks(project, report) -> int:

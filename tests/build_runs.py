@@ -295,6 +295,19 @@ def _twin_with(typed: str) -> Prepared:
     return prepare
 
 
+def _twin_with_a_box(project: Path, patch: pytest.MonkeyPatch) -> None:
+    """The example in LaTeX with a box that is a file of its own, where a command of the author's
+    own refers to a table that is not in it."""
+    _twin(project, patch)
+    _profile(project, boxes=[{"id": "highlights", "heading": "^highlights$", "file": "separate"}])
+    main = project / "manuscript" / "main.tex"
+    change(main, "\\begin{document}",
+           "\\newcommand{\\tabref}[1]{Table~\\ref{#1}}\n\\begin{document}")
+    change(main, "\\section{Introduction}",
+           "\\section*{Highlights}\nThe signal held (\\tabref{tab:nowhere}).\n\n"
+           "\\section{Introduction}")  # fmt: skip
+
+
 def _pdf_not_written(name: str, ready: Prepared) -> Prepared:
     """`build/<name>` cannot be written, as a reader that locks it keeps it."""
 
@@ -401,6 +414,13 @@ RUNS = (
     Run("LaTeX, undefined at submission", ("--skip-checks", "--submission"), 1,
         Then(BOTH, "offline", "undefined-reference unchecked", chose=True),
         _twin_with(UNDEFINED), latex=True),
+    # Two limits known-gaps.md has: the box's PDF prints `?`, and nothing says so; and the
+    # marked-up copy is offered where a LaTeX manuscript has none.
+    Run("LaTeX, undefined in a box", ("--skip-checks",), 0,
+        Then("manuscript box supplement", "offline", "unchecked", chose=True),
+        _twin_with_a_box, latex=True),
+    Run("LaTeX, since, and not marked up", ("--since", "x.docx"), 2,
+        _stopped("options", marked_up=True), _twin),
     Run("LaTeX, an error", ("--skip-checks",), 1, _stopped("latex", "offline", chose=True),
         _twin_with("\\undefinedcommandhere"), latex=True),
     Run("LaTeX, the supplement not written", ("--skip-checks",), 2,

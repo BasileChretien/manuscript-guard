@@ -396,6 +396,23 @@
   ],
   "err": []
  },
+ "LaTeX, undefined in a box": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf",
+   "built <paper>/build/highlights.pdf (the box highlights, a file of its own, as the journal takes it)",
+   "built <paper>/build/supplementary.UNCHECKED.pdf (supplementary material, its own document)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": []
+ },
+ "LaTeX, since, and not marked up": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --since, --since-supplement, --round and --highlight go with --marked-up"
+  ]
+ },
  "LaTeX, an error": {
   "exit": 1,
   "out": [],

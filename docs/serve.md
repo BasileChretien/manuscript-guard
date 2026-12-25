@@ -171,9 +171,10 @@ plan's fingerprint ([below](#asking-before-an-install-doctor)).
   that schema. Left out, none is given. Among the several values of one option, one the command
   would read as an option, such as `--lookup`, is refused: what is run is what was asked for.
 - `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
-  `serve` was started in. Relative paths among the values are read from it. Where it is on a
-  computer that is off, Windows takes most of a minute to say so: the request waits for that, a
-  cancel ends its wait, and every other request is answered meanwhile.
+  `serve` was started in. Relative paths among the values are read from it. Where the
+  folder a request names is on a computer that is off, Windows takes most of a minute to say so:
+  the request waits for that, a cancel ends its wait, and every other request is answered
+  meanwhile.
 - `limit`: the seconds the job may run, up to 604800 (seven days); left out, six hours.
 - `keys`: a key of the person's, for this job alone ([below](#a-key-for-one-job-keys)); left out,
   none.

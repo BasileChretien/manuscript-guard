@@ -437,22 +437,21 @@ def test_what_a_command_left_running_is_not_waited_for(
     is left, and the answer does not wait for it."""
     monkeypatch.setattr(jobs, "interpreter", lambda: [sys.executable, "-c", OPENS])
 
-    async def stopped_after() -> tuple[int, float, int]:
+    async def stopped_after() -> tuple[int, int]:
         child, group = await jobs._start(jobs.Asked("next", [], tmp_path, 60, False))
         await child.wait()
         assert group is not None
-        left, before = group.running(), time.monotonic()
-        await jobs._stop(child, group)
-        took = time.monotonic() - before
+        left = group.running()
+        await asyncio.wait_for(jobs._stop(child, group), jobs.ENDING / 3)
         await asyncio.sleep(0.5)  # Long enough for one that was told to end to have ended.
         still = group.running()
         while group.running():  # It would hold the folder.
             group.end(child._transport.get_extra_info("subprocess"))
             await asyncio.sleep(0.02)
-        return left, took, still
+        return left, still
 
-    left, took, still = asyncio.run(stopped_after())
-    assert left and still and took < 5
+    left, still = asyncio.run(stopped_after())
+    assert left and still
 
 
 def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(

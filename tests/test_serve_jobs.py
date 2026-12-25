@@ -523,6 +523,137 @@ def test_exit_stops_every_job_still_running(project: Path, tmp_path: Path) -> No
     assert stopped(beat)
 
 
+# --------------------------------------------------- a folder on a computer that is off
+
+
+#: Seconds a folder named `away` is looked for where nothing ends it: as long as a test may take
+#: to see that nothing else waits, and less than Windows takes for a computer that is off.
+HELD = 30.0
+#: Read by `serve`'s Python as it starts, as its `sitecustomize`. A folder named `away` is looked
+#: for until the file `AWAY` names is there, and each look is a dot in the file beside it.
+AWAY = f"""import os, pathlib, time
+looks = pathlib.Path.is_dir
+
+
+def is_dir(self, *given, **named):
+    if self.name == "away":
+        end = time.monotonic() + {HELD}
+        with open(os.environ["AWAY"] + ".looks", "a") as seen:
+            seen.write(".")
+        while not os.path.exists(os.environ["AWAY"]) and time.monotonic() < end:
+            time.sleep(0.02)
+    return looks(self, *given, **named)
+
+
+pathlib.Path.is_dir = is_dir
+"""
+
+
+class Away(Serve):
+    """A `serve` that waits for the folder `folder`, until `found` is called."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.folder = tmp_path / "away"
+        self.until_there = tmp_path / "there"
+        self.looks = tmp_path / "there.looks"
+        site = tmp_path / "site"
+        site.mkdir()
+        (site / "sitecustomize.py").write_text(AWAY, encoding="utf-8")
+        path = os.pathsep.join(filter(None, [str(site), os.environ.get("PYTHONPATH")]))
+        super().__init__({"PYTHONPATH": path, "AWAY": str(self.until_there)})
+        self.ask("capabilities")  # imports every gate, so that nothing below waits for that
+
+    def looked(self) -> int:
+        return len(self.looks.read_text(encoding="utf-8")) if self.looks.is_file() else 0
+
+    def run_there(self) -> int:
+        """Ask for a run in the folder, and return once it is being looked for."""
+        asked = self.start("run", command="next", folder=str(self.folder))
+        self.until(lambda: self.looked(), "the folder being looked for")
+        return asked
+
+    def found(self) -> None:
+        self.until_there.touch()
+
+
+@pytest.fixture
+def away(tmp_path: Path):
+    server = Away(tmp_path)
+    yield server
+    server.found()
+    if server.process.poll() is None:
+        server.process.kill()
+        server.process.wait(timeout=LIMIT)
+
+
+@pytest.mark.parametrize("asking", ["run", "line"])
+def test_a_folder_that_is_away_holds_up_no_other_request(
+    away: Away, project: Path, tmp_path: Path, asking: str
+) -> None:
+    """Windows takes about 43 seconds to say that a computer that is off has no such folder.
+    `serve` answered nothing meanwhile: a check could not be stopped, and the app stood still."""
+    beat = endless(project, tmp_path)
+    check = away.start("run", command="verify", folder=str(project))
+    away.until(lambda: beating(beat), "the analysis's program starting")
+    waits = away.start(asking, command="next", folder=str(away.folder))
+    away.until(lambda: away.looked(), "the folder being looked for")
+    assert away.ask("line", command="next")["result"] == {"line": ["next"]}
+    away.cancel(check)
+    assert away.answer(check)["error"]["code"] == -32800
+    assert stopped(beat)
+    assert waits not in away.answers, "the folder was still being looked for"
+    away.found()
+    error = away.answer(waits)["error"]
+    assert error["code"] == -32602 and "is not a folder" in error["message"]
+
+
+def test_a_stop_ends_the_wait_for_a_folder_that_is_away(away: Away) -> None:
+    asked = away.run_there()
+    began = time.monotonic()
+    away.cancel(asked)
+    assert away.answer(asked)["error"]["code"] == -32800
+    assert time.monotonic() - began < HELD / 2 and not away.until_there.exists()
+    # Asked for again while the system still looks, it is not looked for a second time.
+    away.folder.mkdir()
+    again = away.start("run", command="next", folder=str(away.folder))
+    assert away.ask("line", command="next")["result"] == {"line": ["next"]}
+    assert away.looked() == 1
+    away.found()
+    assert away.answer(again)["result"]["exit"] == 0
+
+
+def test_exit_does_not_wait_for_a_folder_that_is_away(away: Away) -> None:
+    away.run_there()
+    began = time.monotonic()
+    assert away.end() == 0
+    assert time.monotonic() - began < HELD / 2
+
+
+def test_of_two_runs_in_a_folder_looked_for_the_first_is_the_one_that_runs(away: Away) -> None:
+    away.folder.mkdir()
+    first = away.run_there()
+    second = away.start("run", command="next", folder=str(away.folder))
+    assert away.ask("line", command="next")["result"] == {"line": ["next"]}
+    away.found()
+    error = away.answer(second)["error"]
+    assert (error["code"], error["data"]["id"]) == (jobs.BUSY, first)
+    assert away.answer(first)["result"]["exit"] == 0
+
+
+def test_a_folder_the_system_cannot_reach_is_refused_with_what_it_says(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A network that is down has `is_dir` raise, which was answered as a fault of the engine."""
+
+    def is_dir(_self: Path) -> bool:
+        raise OSError(22, "The network location cannot be reached")
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    asked = jobs.asked({"command": "next", "folder": "//computer/share"})
+    with pytest.raises(jobs.JsonRpcInvalidParams, match="The network location cannot be reached"):
+        asyncio.run(jobs.placed(asked))
+
+
 # ---------------------------------------------------------------- what is refused
 
 

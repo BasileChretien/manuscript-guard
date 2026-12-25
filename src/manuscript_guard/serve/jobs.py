@@ -26,6 +26,9 @@ A job in a folder where another is running is refused with `BUSY`, naming the on
 (Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
 the same files. Jobs in different folders run side by side.
 
+The folder is looked for in a thread (`placed`): where it is on a computer that is off, Windows
+takes most of a minute to say so, and no other request, a Stop least of all, waits for that.
+
 `$/cancelRequest` stops the command and every program it started at once, as `build.latex` stops
 LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
 command as well (`process_tree`). Inside the desktop app's package the job object does not hold
@@ -43,6 +46,7 @@ from __future__ import annotations
 
 import asyncio
 import codecs
+import concurrent.futures
 import contextlib
 import io
 import json
@@ -51,8 +55,9 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -98,9 +103,14 @@ class Refused(JsonRpcException):
     """A job serve does not start, or stopped at its limit: its code is `BUSY` or `OVERRAN`."""
 
 
+#: The folders being looked for, each by the name a request gives it (`placed`).
+_LOOKED_FOR: dict[Path, concurrent.futures.Future[Path]] = {}
+
+
 @dataclass(frozen=True)
 class Asked:
-    """A job as the request asks for it."""
+    """A job as the request asks for it. `asked` leaves its folder as given, and `placed` looks
+    for it."""
 
     command: str
     line: list[str]
@@ -158,10 +168,41 @@ def _read_as_asked(line: list[str], schema: dict[str, Any], values: dict[str, An
 def _folder(given: Any) -> Path:
     if given is None:
         return Path.cwd()
-    folder = Path(given) if isinstance(given, str) else None
-    if folder is None or not folder.is_dir():
+    if not isinstance(given, str):
         raise JsonRpcInvalidParams(f"the folder {given!r} is not a folder")
-    return folder.resolve()
+    return Path(given)
+
+
+def _look(folder: Path, found: concurrent.futures.Future[Path]) -> None:
+    """Say in `found` where `folder` is, or why no job can run there."""
+    try:
+        if not folder.is_dir():
+            raise JsonRpcInvalidParams(f"the folder {str(folder)!r} is not a folder")
+        where, wrong = folder.resolve(), None
+    except OSError as error:  # a network that is down, or a computer that takes no sign-in
+        said = error.strerror or str(error)
+        wrong = JsonRpcInvalidParams(f"the folder {str(folder)!r} cannot be reached: {said}")
+    except Exception as error:  # said to the request, which would otherwise wait for ever
+        wrong = error
+    # Before the answer is given: the next request looks again, for what may have changed.
+    _LOOKED_FOR.pop(folder, None)
+    if wrong is None:
+        found.set_result(where)
+    else:
+        found.set_exception(wrong)
+
+
+async def placed(job: Asked) -> Asked:
+    """`job` with its folder found, or `JsonRpcInvalidParams` where it is none. A cancel ends the
+    wait, not the look, which nothing can stop: a folder that is still being looked for is not
+    looked for again, and those who wait for it are answered in the order they asked. The thread
+    is no executor's: Python waits for those before it ends."""
+    found = _LOOKED_FOR.get(job.folder)
+    if found is None:
+        found = _LOOKED_FOR[job.folder] = concurrent.futures.Future()
+        found.set_running_or_notify_cancel()  # so that a cancel of one who waits leaves it be
+        threading.Thread(target=_look, args=(job.folder, found), daemon=True).start()
+    return replace(job, folder=await asyncio.wrap_future(found))
 
 
 def _limit(given: Any) -> float:
@@ -216,7 +257,8 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
 
 def asked(params: Any, request: str = "run") -> Asked:
     """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
-    none), or `JsonRpcInvalidParams` saying what is wrong with it."""
+    none), or `JsonRpcInvalidParams` saying what is wrong with it. Its folder is still to be
+    looked for (`placed`)."""
     if not isinstance(params, dict):
         raise JsonRpcInvalidParams(
             f"{request} takes an object: {{command, values, folder, limit, keys}}")  # fmt: skip

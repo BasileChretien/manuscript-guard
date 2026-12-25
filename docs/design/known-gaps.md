@@ -4357,6 +4357,10 @@ Open, recorded as each change landed:
   show the dry run and wait for the author's word. The command is read as typed, quotes
   included, so a command that only prints the words, `echo "manuscript-guard review --run
   --yes"`, is asked about too, and refused under Codex. Accepted.
+- **A send from another project is said to go to this one's models.** The hook puts
+  `review ../second --run --yes` to the author, and names the models listed in the project it
+  stands in, not in `../second`.
+  Pinned by `tests/test_set.py::test_a_run_of_another_project_is_said_to_go_to_this_one_s_models`.
 - **An attester is asked about by name, not by the value it attests.** An edit that changes
   a value beside an existing `attested_by` costs no prompt, and the name then stands for a
   value its owner never read; so does one that moves a name from one entry to another. The

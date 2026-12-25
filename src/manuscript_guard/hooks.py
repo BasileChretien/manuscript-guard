@@ -807,10 +807,7 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
     quoted = _quoted_as_text(joined)
-    # Whether anything runs before the review, which may change the models or the folder.
-    first = _REVIEW.search(joined)
-    after = first is None or bool(re.search(r"[;&|\n]", joined[: first.start()]))
-    after = after or re.search(r"\$\(|`", joined) is not None
+    after = _may_change_first(command, quoted)
     for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
         for found in _REVIEW.finditer(text):
             rest = text[found.end() :]
@@ -820,6 +817,20 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
             if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
                 return _what_is_sent(payload, design="design" in flags, after=after)
     return None
+
+
+def _may_change_first(command: str, quoted: str) -> bool:
+    """Whether something in `command` may change the models or the folder before the last
+    `review` in it reads them: what stands before that review, what is nested anywhere, or what
+    runs beside it, after a `|` or an `&`. `quoted` is the command as `_quoted_as_text` has it."""
+    reviews = list(_REVIEW.finditer(quoted))
+    if not reviews:
+        return True
+    # As long as `quoted`. In PowerShell a line that ends in `\` is not continued.
+    before = re.sub(r"[\\`]\r?\n", "\n", command)[: reviews[-1].start()]
+    beside = re.sub(r"&&|\|\||>&|&>", "", quoted[reviews[-1].end() :])
+    return any(re.search(*look) for look in
+               ((r"[;&|\n]", before), (r"[(`]", quoted), (r"[&|]", beside)))  # fmt: skip
 
 
 def _quoted_as_text(command: str) -> str:

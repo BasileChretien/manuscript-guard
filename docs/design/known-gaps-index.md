@@ -14,6 +14,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `submit --skip-checks` packs the last supplement where the new one could not be made.
 - `check` looks for an analysis's script and inputs on the computer a results file names.
   - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a folder of …
+  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a picture `check` …
 
 ## From the start
 

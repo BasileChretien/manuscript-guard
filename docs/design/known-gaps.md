@@ -17476,6 +17476,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
     nothing, and the build runs TeX on it. To fix. Pinned by
     `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
+    picture `check` does not read, one named by a reference written apart or with an entity, is
+    looked for, and TeX opens it. To fix. Pinned by
+    `tests/test_other_computers.py::test_a_picture_pandoc_wrote_as_latex_is_still_looked_for`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.
 

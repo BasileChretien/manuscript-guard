@@ -622,3 +622,16 @@ def test_what_else_tex_opens_elsewhere_is_not_said(
     main(["check", str(project)])
     assert "main.tex" in (out := capsys.readouterr().out) and COMPUTER not in out
     assert contacts == []
+
+
+def test_a_picture_pandoc_wrote_as_latex_is_still_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
+    """A gap, held as it stands: Known gaps, the point of a Markdown paper built as LaTeX."""
+    from manuscript_guard.build.latex_out import _pictures
+    from manuscript_guard.text.latex.mask import read
+
+    body = f"Words.\n\n\\includegraphics{{//{COMPUTER}/x.png}}\n"
+    loaded = load_project(project)[0]
+    assert _pictures(loaded, body, body, read(body), project / "build", None) == body
+    assert contacts != []

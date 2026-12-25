@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path, PurePath
 
-from manuscript_guard.other_computers import other_computer, picture_elsewhere
+from manuscript_guard.other_computers import picture_elsewhere
 
 #: How the address of a picture on another computer can begin, in any text: two slashes of either
 #: kind, one or both escaped, with no word or scheme before them; `file:`; or an entity, which
@@ -40,7 +40,7 @@ def refuse_elsewhere(text: str, root: PurePath, pandoc: str, *, settings: bool =
     named = list(dict.fromkeys(_pictures(read, root)))
     if settings:
         named += [one for key in _OPENED for one in _strings(read["meta"].get(key))
-                  if other_computer(one, root)]  # fmt: skip
+                  if picture_elsewhere(one, root)]  # fmt: skip
     if named:
         raise BuildError(
             f"the text names a file on another computer ({', '.join(named)}), and pandoc would "

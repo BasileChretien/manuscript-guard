@@ -808,7 +808,10 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
     quoted = _quoted_as_text(joined)
-    changed = bool(_CHANGES_WHO_READS.search(re.sub("[\\\\`'\"]", "", joined)))
+    # Whether anything runs before the review, which may change the models or the folder.
+    first = _REVIEW.search(joined)
+    after = first is None or bool(re.search(r"[;&|\n]", joined[: first.start()]))
+    after = after or re.search(r"\$\(|`", joined) is not None
     for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
         for found in _REVIEW.finditer(text):
             rest = text[found.end() :]
@@ -816,7 +819,7 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
             arguments = rest[: end.start() if end else len(rest)]
             flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
             if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
-                return _what_is_sent(payload, design="design" in flags, changed=changed)
+                return _what_is_sent(payload, design="design" in flags, after=after)
     return None
 
 
@@ -840,14 +843,10 @@ def _without_nested(command: str) -> str:
     return command
 
 
-#: A command that names the list of the panel's models, or the file it is in, beside the run.
-_CHANGES_WHO_READS = re.compile(r"(?i)review\.models|paper\.yaml")
-
-
-def _what_is_sent(payload: dict, *, design: bool = False, changed: bool = False) -> str:
+def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -> str:
     """The reason the author is asked: the manuscript goes to the models the project names,
-    or in a design round the analysis plan does. Where the command may have `changed` the list
-    before it sends, the models listed now are not said to be those it sends to."""
+    or in a design round the analysis plan does. Where the run comes `after` something else in
+    the command, the models are said to be those listed now."""
     models: list[str] = []
     root = hooks_base._project_root(payload)
     if root is not None:
@@ -860,8 +859,9 @@ def _what_is_sent(payload: dict, *, design: bool = False, changed: bool = False)
         except (ContractError, ValueError, OSError):
             models = []
     to = ", ".join(models) if models else "the models in paper.yaml's review.models"
-    if changed:
-        to = "the models in paper.yaml's review.models, which this command may change first"
+    if models and after:
+        to = ("the models in paper.yaml's review.models "
+              f"({to} now; the rest of this command may change that)")  # fmt: skip
     if design:
         return (
             f"`review --design --run --yes` sends the design round's panel, with the analysis "

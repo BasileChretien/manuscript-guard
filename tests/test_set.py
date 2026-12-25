@@ -355,23 +355,24 @@ def test_the_panel_may_be_left_with_no_model(paper: Path, rest: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "command",
-    ["manuscript-guard set review.models openai/x && manuscript-guard review --run --yes",
-     "manuscript-guard set 'review.mod'els openai/x; manuscript-guard review --run --yes",
-     "sed -i s,ollama/a,openai/x, paper.yaml && manuscript-guard review --run --yes"],
+    ("before", "after"),
+    [("manuscript-guard set review.models openai/x && ", ""),
+     ("sed -i s,ollama/a,openai/x, *.yaml; ", ""), ("git checkout other\n", ""),
+     ("", " $(manuscript-guard set review.models openai/x)")],
 )  # fmt: skip
-def test_who_a_run_sends_to_is_not_told_from_a_list_the_command_changes(
-    paper: Path, command: str, monkeypatch, capsys
+def test_a_command_that_may_change_who_a_run_sends_to_is_said_to(
+    paper: Path, before: str, after: str, monkeypatch, capsys
 ) -> None:
     """The author would say yes to a model on this computer, and the paper go to another."""
+    run = "manuscript-guard review --run --yes"
     paper.write_bytes(b"schema: manuscript-guard/paper/1\ntitle: A\n"
                       b"review:\n  models: [ollama/a]\n")  # fmt: skip
-    asked = _hook(paper.parent, command, monkeypatch, capsys)
+    asked = _hook(paper.parent, before + run + after, monkeypatch, capsys)
     assert _decision(asked) == "ask"
-    said = json.dumps(asked)
-    assert "ollama/a" not in said and "which this command may change first" in said
-    alone = _hook(paper.parent, "manuscript-guard review --run --yes", monkeypatch, capsys)
-    assert _decision(alone) == "ask" and "to ollama/a, without" in json.dumps(alone)
+    assert "(ollama/a now; the rest of this command may change that)" in json.dumps(asked)
+    for alone in (run, f"python -m manuscript_guard.cli {run[17:]} && git add paper.yaml"):
+        asked = _hook(paper.parent, alone, monkeypatch, capsys)
+        assert _decision(asked) == "ask" and "to ollama/a, without" in json.dumps(asked)
 
 
 def test_a_model_of_a_provider_the_paper_adds_may_be_set(paper: Path, capsys) -> None:

@@ -1374,9 +1374,9 @@ a fix".
   - `submit` empties `build/submission` before it fills it, and what was edited there goes,
     the Word document with the rest: the pack is a copy of what the project says.
     Pinned by `tests/test_edited_word.py::test_the_pack_is_made_afresh_whatever_was_edited_in_it`.
-  - The file is copied, then pandoc writes: what is saved in the moment between the two is
-    lost. On Windows Word holds the file it has open, which stops the build; elsewhere nothing
-    does. Accepted.
+  - The file is copied, then written: what is saved in the moment between the two, or in the
+    one it takes to stamp the document, is lost. On Windows Word holds the file it has open,
+    which stops the build; elsewhere nothing does. Accepted.
   - A file built before the record was kept, and that no program saved since, is told by how
     its archive is written, and no copy is made of it. A script that edits the text inside and
     writes every other member back with the marks it had is taken for no edit, that once.

@@ -188,8 +188,9 @@ the author decides). `build/kept.py` does it, for every Word file a build writes
 
 The file is copied, and not renamed, so that at no moment is there neither: a build that stops
 half way leaves the file as it was with a copy beside it, and the next build finds that copy by
-its bytes and makes no second. A copy that cannot be made stops the build before anything is
-written over. A build refused for any other reason makes none.
+its bytes and makes no second. A copy that cannot be made stops the build before that file is
+written over. A build refused before it writes makes no copy, unless it takes away a file that
+is out of date, as a marked-up copy or a paper pandoc misreads, and someone had changed it.
 
 Changed is told from the file's bytes. The SHA-256 of what each build wrote is recorded in
 `build/.cache/word-files.json` after the last step that touches the file, and not in
@@ -201,6 +202,9 @@ changes matter, and a wrong answer loses a sentence.
 
 A file with no entry, built by an older version, is kept too, and the build says that it cannot
 tell. One sign spares it. The last step of a build of the paper or its supplement adds one
-member to the archive pandoc wrote, marked otherwise than pandoc marks its own. Word writes the
-archive whole when it saves, every member marked alike (Word 16), so a file that still shows
-the difference was never saved.
+member to the archive pandoc wrote, marked otherwise than pandoc marks its own. Word and
+LibreOffice write the archive whole when they save, every member marked alike (Word 16 and
+LibreOffice, looked at), so a file that still shows the difference was never saved.
+
+The sentence names `import --force` where the sources have changed since the file was built,
+which is most often why there is a build: `import` refuses the copy without it.

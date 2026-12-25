@@ -40,10 +40,11 @@ sources
 
 A refresh of the citations counts as a change: the file's bytes are what `build` compares.
 Where it has no record of the file, as of one an older version built, it keeps a copy too and
-says that it cannot tell, but for a file no program has saved since it was built. `submit`, the
-preprint `deposit`, the supplement, a box's file, the annotated copy, the marked-up copies and
-a file named with `-o` are treated alike. `import` reads the paper's copy and the
-supplement's, and the others are kept for you to read: the build says which. No build writes
+says that it cannot tell; a paper or a supplement it can see no program has saved since is not
+copied. `submit` and the preprint `deposit` do the same, and so do the supplement, a box's
+file, the annotated copy, the marked-up copies and a file named with `-o`. `import` reads the
+paper's copy and the supplement's, with `--force` where the text has changed since, and the
+others are kept for you to read: the build says which. No build writes
 over a kept copy, `check` says nothing of one, and deleting it is yours to do.
 
 Each Word comment is filed as a finding to answer, in `review/comments/`, and G11 holds it

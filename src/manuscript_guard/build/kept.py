@@ -111,8 +111,11 @@ def _keep(project, path: Path) -> None:
             "way and build again."
         ) from exc
     importable = _importable(copy)
-    build_told.kept(path, copy, known=known, importable=importable,
-                    says=_says(project, path, copy, known=known, importable=importable))
+    force = importable and _text_changed(project, copy)
+    build_told.kept(
+        path, copy, known=known, importable=importable, force=force,
+        says=_says(project, path, copy, known=known, importable=importable, force=force),
+    )  # fmt: skip
 
 
 def _copied(path: Path, digest: str) -> Path:
@@ -176,16 +179,34 @@ def _importable(copy: Path) -> bool:
         return False
 
 
-def _says(project, path: Path, copy: Path, *, known: bool, importable: bool) -> str:
+def _text_changed(project, copy: Path) -> bool:
+    """Whether the sources have changed since the copy's file was built, most often why there is
+    a build at all: `import` then refuses the copy unless it is given `--force`."""
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.roundtrip import stamp_of
+
+    # Said of a copy that is made: what cannot be read now is the build's to say, or `import`'s.
+    with contextlib.suppress(Exception):
+        return stamp_of(copy) != document_digest(project)
+    return False
+
+
+def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
+          force: bool) -> str:  # fmt: skip
     file, kept = _shown(project, path), _shown(project, copy)
     why = (f"{file} had changed since it was built (an edit, a comment, or a refresh of its "
            "citations by Zotero)" if known else
            f"nothing here says whether {file} changed since it was built")
     named = f'"{kept}"' if " " in kept else kept
-    then = (f"`manuscript-guard import {named}` shows its edits, and `--apply` brings them into "
-            "the sources"
-            if importable else
-            "`import` does not read this one: carry over by hand what was changed in it")
+    if not importable:
+        then = "`import` does not read this one: carry over by hand what was changed in it"
+    elif force:
+        then = (f"the manuscript has changed since too, so `manuscript-guard import {named} "
+                "--force` shows its edits, and `--apply` with it brings in each one whose "
+                "paragraph still reads as it did")
+    else:
+        then = (f"`manuscript-guard import {named}` shows its edits, and `--apply` brings them "
+                "into the sources")
     return f"kept {kept}: {why}; {then}"
 
 

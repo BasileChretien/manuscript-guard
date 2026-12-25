@@ -248,6 +248,51 @@ def test_a_copy_that_cannot_be_made_stops_the_build_and_nothing_is_written_over(
     assert json.loads(said[said.index("{\n"):])["error"]["code"] == "not-written"
 
 
+def test_a_supplement_that_cannot_be_copied_stops_the_build_and_the_pack(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The paper is made by then. The supplement on disk is not this build's, and `submit` would
+    have packed it: a failed supplement is said and passed over (round 1 of #1278)."""
+    supplement = project / "build" / "supplementary.docx"
+    build(project)
+    holds = edited(supplement)
+
+    def full(source: object, target: object, *rest: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(kept.shutil, "copyfileobj", full)
+    code, said = run("build", str(project), *OFFLINE, "--json")
+    told, _end = json.JSONDecoder().raw_decode(said[said.index("{\n"):])
+    assert code == 2 and told["error"]["code"] == "not-written" and not told["sendable"]
+    assert [one["kind"] for one in told["built"]] == ["manuscript"]
+    code, said = run("submit", str(project), *OFFLINE)
+    assert code == 2 and "build/supplementary.docx was changed" in said, said
+    assert not (project / "build" / "submission").exists()
+    assert supplement.read_bytes() == holds
+
+
+def test_a_save_made_while_the_boxes_are_built_is_kept(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside Windows nothing holds a document that Word has open. The file was read again to be
+    stamped, and recorded as the build's own with the edit in it, so the next build wrote over it
+    and said nothing (round 1 of #1278)."""
+    from manuscript_guard.build import apart
+
+    build_runs._box(project, monkeypatch)
+    build(project)
+    built, was, held = project / "build" / "manuscript.docx", apart.write_boxes, []
+
+    def slowly(*given: object) -> list[Path]:
+        if not held:
+            held.append(saved_in_word(built, FUNDING, MORE))
+        return was(*given)
+
+    monkeypatch.setattr(apart, "write_boxes", slowly)
+    assert "kept " in build(project)
+    the_copy(built.parent, "manuscript", held[0])
+
+
 # ------------------------------------------------------- each Word file a build writes
 
 
@@ -290,7 +335,7 @@ def test_each_word_file_a_build_writes_or_takes_away_is_kept_where_it_changed(
     assert f"kept build/{copy.name}: build/{name} had changed since it was built" in said
     # Where `import` reads the copy, the sentence says so; where it refuses it, it does not.
     code, reads = run("import", str(copy), str(project), "--force")
-    assert (f"`manuscript-guard import build/{copy.name}`" in said) is imports, said
+    assert (f"`manuscript-guard import build/{copy.name}" in said) is imports, said
     assert ("`import` does not read this one" in said) is not imports
     assert ("carries no record of the source" in reads) is not imports, reads
 
@@ -447,13 +492,17 @@ def test_the_copy_is_imported_against_the_text_it_was_made_on(
     if source_changed:
         elsewhere = ("This analysis asks whether", "This analysis asks again whether")
         build_runs.change(build_runs.main_text(project), *elsewhere)
-    build(project)
+    said = build(project)
     copy, = copies(project / "build")
-    said = run("import", str(copy), str(project), *(("--force",) if source_changed else ()))[1]
-    assert "would merge into" in said and "clearer" in said or "external" in said, said
+    # As the build says to: with `--force` where the text has changed since, and not elsewhere.
+    asked = re.search(r"`manuscript-guard import (\S+)( --force)?`", said)
+    assert asked is not None and project / asked[1] == copy
+    assert (asked[2] is not None) is source_changed, said
+    force = ("--force",) if source_changed else ()
+    _code, said = run("import", str(copy), str(project), *force)
+    assert "would merge into" in said and now.split()[-2] in said, said
     assert "Please check this." in said
-    code, said = run("import", str(copy), str(project), "--apply",
-                     *(("--force",) if source_changed else ()))  # fmt: skip
+    code, said = run("import", str(copy), str(project), "--apply", *force)
     assert now in source.read_text(encoding="utf-8"), (code, said)
     if source_changed:
         assert "asks again whether" in build_runs.main_text(project).read_text(encoding="utf-8")
@@ -526,8 +575,9 @@ def test_json_lists_each_copy_with_the_file_and_whether_the_change_is_known(
     assert main(["build", str(project), *OFFLINE, "--json"]) == 0
     printed = capsys.readouterr()
     said = json.loads(printed.out)["kept"]
-    assert [(Path(one["file"]).name, one["known"], one["importable"]) for one in said] == [
-        ("highlights.docx", False, False), ("supplementary.docx", True, True)]  # fmt: skip
+    assert [(Path(one["file"]).name, one["known"], one["importable"], one["force"])
+            for one in said] == [("highlights.docx", False, False, False),
+                                 ("supplementary.docx", True, True, False)]  # fmt: skip
     for one in said:
         assert Path(one["copy"]).is_file() and Path(one["file"]).is_file()
         assert one["says"] in printed.err

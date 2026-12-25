@@ -29,7 +29,7 @@
     "kept": {
       "description": "A Word file and the copy made of it.",
       "type": "object",
-      "required": ["file", "copy", "known", "importable", "says"],
+      "required": ["file", "copy", "known", "importable", "force", "says"],
       "additionalProperties": false,
       "properties": {
         "file": {
@@ -46,6 +46,10 @@
         },
         "importable": {
           "description": "Whether `import` reads the copy, to bring its edits into the sources. It does not read a box's file, the annotated copy or a marked-up copy.",
+          "type": "boolean"
+        },
+        "force": {
+          "description": "Whether `import` reads it only when given `force`: the manuscript or its results have changed since the file was built. It then merges an edit only where the paragraph still reads as it did.",
           "type": "boolean"
         },
         "says": { "description": "The same as the build says it.", "$ref": "#/$defs/text" }

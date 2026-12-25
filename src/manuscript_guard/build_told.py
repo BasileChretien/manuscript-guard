@@ -135,8 +135,9 @@ class Kept:
     copy: Path
     #: Whether it did change since it was built, or that cannot be told.
     known: bool
-    #: Whether `import` reads the copy.
+    #: Whether `import` reads the copy, and whether only with `--force`.
     importable: bool
+    force: bool
     says: str
 
 
@@ -195,12 +196,13 @@ def made(path: Path, kind: str) -> None:
         told.made.append(Made(path, kind, told.checked))
 
 
-def kept(file: Path, copy: Path, *, known: bool, importable: bool, says: str) -> None:
+def kept(file: Path, copy: Path, *, known: bool, importable: bool, force: bool,
+         says: str) -> None:  # fmt: skip
     """A file someone changed was copied before it is written over: said at once, whatever the
     build then does, and told."""
     print(says)
     if (told := _NOW.get()) is not None:
-        told.kept.append(Kept(file, copy, known, importable, says))
+        told.kept.append(Kept(file, copy, known, importable, force, says))
 
 
 def in_mode(mode: str, why: str | None = None) -> None:
@@ -307,7 +309,7 @@ def document(told: Told) -> dict[str, Any]:
         "mode_why": None if told.mode_why is None else lines_withheld(told.mode_why),
         "built": built,
         "kept": [{"file": os.path.abspath(one.file), "copy": os.path.abspath(one.copy),
-                  "known": one.known, "importable": one.importable,
+                  "known": one.known, "importable": one.importable, "force": one.force,
                   "says": lines_withheld(one.says)} for one in told.kept],
         "sendable": ok and paper and not against,
         "not_sendable": [_said(*one) for one in against],

@@ -505,9 +505,12 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     asked for is one that arrives at the journal a version behind the manuscript it belongs
     to. A failure here is reported and does not fail the build: the paper is what the author
     was making. A refusal does (`MisreadError`, raised): pandoc reads the supplement
-    otherwise than the gates did, and the one from the last build is removed with it.
+    otherwise than the gates did, and the one from the last build is removed with it. So does
+    a supplement someone changed and that could not be copied (`NotKept`): it is still there,
+    and `submit` would pack it as this build's.
     """
     from manuscript_guard.build.document import BuildError, MisreadError
+    from manuscript_guard.build.kept import NotKept
     from manuscript_guard.gates.numbers import is_supplementary
 
     manuscript_dir = project.path("manuscript")
@@ -516,7 +519,7 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     try:
         built = build_document(project, assembled, mode=mode, csl=csl, supplementary=True,
                                output=output)  # fmt: skip
-    except MisreadError:
+    except (MisreadError, NotKept):
         raise
     except BuildError as exc:
         says = f"the supplement did not build: {exc}"

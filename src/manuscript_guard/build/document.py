@@ -1205,6 +1205,9 @@ def build_document(
         # that still names its paragraph from one that has come to name another. Only the
         # paragraphs this document carries, in its order: one of them that is missing when
         # the document comes back was deleted in Word, and a supplement's are elsewhere.
+        if keep:
+            # Again: it may have been opened and saved while the boxes were built.
+            kept.make_way(project, output)
         with contextlib.suppress(Exception):
             from manuscript_guard.gates.review import document_digest
             from manuscript_guard.roundtrip import (

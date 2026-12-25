@@ -331,8 +331,9 @@ both, and what shows a finding of `check` shows one of `build`.
 - `kept`: each Word file someone changed since it was built, or may have, which this build
   copied before it wrote over it or took it away. `file` is the file and `copy` its copy, by
   their whole paths. `known` is false where nothing says whether the file changed.
-  `importable` is whether `import` reads the copy: offer it where it does, `says` where it
-  does not. A build that then stopped names the copy as well.
+  `importable` is whether `import` reads the copy: offer it where it does, with `force` where
+  `force` is true, and show `says` where it does not. A build that then stopped names the copy
+  as well.
 - `mode`: `live` or `offline`, and `mode_why` where the engine chose `offline` itself.
 - `sendable`: whether the build made the paper and says nothing against sending it. `not_sendable`
   gives each reason, with its `code` and the sentence. **Read `sendable`, not `ok`**: an

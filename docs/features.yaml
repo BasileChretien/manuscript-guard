@@ -1416,7 +1416,8 @@ features:
       withheld from what the audit prints, as from a finding of `check`. The paper is never
       read as one of its own outputs, in a folder of them or named. With `--json`, each
       finding of an audit or a check names what answers it and whose action it is, or says that
-      nothing does; one of a paper sent in confidence never sends an agent to it.
+      nothing does; with an option for an editor or a referee, and in a comparison, none sends
+      an agent to the paper.
     status: works
     commands: [audit]
     skills: [paper-audit]

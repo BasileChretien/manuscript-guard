@@ -96,8 +96,8 @@ class Listed(Finding):
         key its warning had, the same as `check` gives it."""
         return Keyed(self.gate, self.code, NONE)
 
-    def as_dict(self, routed: bool = True) -> dict:
-        out = {key: value for key, value in super().as_dict(routed).items()
+    def as_dict(self) -> dict:
+        out = {key: value for key, value in super().as_dict().items()
                if key not in ("forms", "passed_over", "each", "asked")}  # fmt: skip
         return {**out, **listed(self)}
 

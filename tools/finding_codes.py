@@ -78,8 +78,9 @@ class Walk:
     #: What each module binds a name to at its top, by the module's last name and that name:
     #: `by_title.CODES`.
     tops: dict[tuple[str, str], list[ast.expr]] = field(default_factory=dict)
-    #: The functions that hand an item of a report a code they are called with.
-    handing: set[str] = field(default_factory=set)
+    #: The functions that hand an item of a report a code they are called with, and the names
+    #: they take it by.
+    handing: dict[str, set[str]] = field(default_factory=dict)
     #: Each item of a report whose code the source does not say where it is made, by its module
     #: and line: none, which `tests/test_guide.py` holds.
     unread: list[str] = field(default_factory=list)
@@ -298,11 +299,14 @@ def _item(node: ast.AST) -> tuple[ast.expr, ast.expr] | None:
     return gate, code
 
 
-def _sides(value: ast.expr) -> list[ast.expr]:
-    """Each side of a conditional, or the value where it is none."""
+def _sides(value: ast.expr, names: dict[str, list[ast.expr]]) -> list[ast.expr]:
+    """Each side of a conditional, written there or bound to the name there, or the value where
+    it is none."""
     if isinstance(value, ast.IfExp):
-        return [*_sides(value.body), *_sides(value.orelse)]
-    return [value]
+        return [*_sides(value.body, {}), *_sides(value.orelse, {})]
+    bound = names.get(value.id, []) if isinstance(value, ast.Name) else []
+    return [value, *(side for one in bound if isinstance(one, ast.IfExp)
+                     for side in _sides(one, {}))]  # fmt: skip
 
 
 def _items(tree: ast.AST, walk: Walk) -> None:
@@ -316,7 +320,7 @@ def _items(tree: ast.AST, walk: Walk) -> None:
             given = _item(inner)
             if given and isinstance(given[1], ast.Name) and given[1].id in names:
                 walk.positions.setdefault(node.name, set()).add(names.index(given[1].id))
-                walk.handing.add(node.name)
+                walk.handing.setdefault(node.name, set()).add(given[1].id)
 
 
 def _code_and_gate(node: ast.AST, walk: Walk) -> tuple[list[ast.expr], list[ast.expr]]:
@@ -377,9 +381,11 @@ def _read_items(
                 gates, codes = [given[0]], [given[1]]
             elif called(node) in walk.handing:
                 codes, gates = _code_and_gate(node, walk)
+                by_name = walk.handing[called(node)] - {"code"}
+                codes += [word.value for word in node.keywords if word.arg in by_name]
             else:
                 continue
-            for code in (side for given in codes for side in _sides(given)):
+            for code in (side for given in codes for side in _sides(given, names)):
                 made = walk.like()
                 strings(code, names, made, shape=WORD)
                 walk.codes |= made.codes

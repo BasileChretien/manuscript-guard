@@ -512,4 +512,8 @@ def audited_route(item: Item) -> dict[str, Any] | None:
     (`AuditReport.in_confidence`), nor does a comparison."""
     if item.code in NO_ACTION or item.code in NO_ROUTE:
         return None
-    return (AUDIT_ASKS if item.question else AUDITED).as_dict()
+    if item.question:
+        return AUDIT_ASKS.as_dict()
+    # The audit's own code says whose it is: a heading named with `--results` is the author's.
+    own = ROUTES.get(item.code)
+    return (own if own is not None and own.skill == AUDITED.skill else AUDITED).as_dict()

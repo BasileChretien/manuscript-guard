@@ -937,10 +937,17 @@ def test_a_finding_of_an_audited_paper_has_no_project_s_route() -> None:
     assert audited_route(question("S", "question-no-abstract", "m")) == {**audits, "who": "author"}
     for code in ("not-found-by-title", "headings-read"):
         assert audited_route(Item("S", "audit", code, "m", WARN, False)) is None, code
+    # Whose action it is stays what the audit's own code says: `results-heading-unmatched`, a
+    # heading only the author chooses, is no question of its.
+    own = {code: route for code, route in ROUTES.items() if route.skill == "paper-audit"}
+    assert own["results-heading-unmatched"].who == "author"
+    for code, route in own.items():
+        assert audited_route(Item("S", "audit", code, "m", WARN, False)) == route.as_dict(), code
 
 
 def test_the_walk_says_where_it_cannot_read_an_item_s_code(tmp_path: Path) -> None:
-    """By a name, on one side of a conditional, or among arguments not written out."""
+    """By a name, on one side of a conditional or of one bound to a name, among arguments not
+    written out, or through a helper, which takes it by a name of its own."""
     import ast
 
     codes = _finding_codes()
@@ -950,11 +957,19 @@ def made(x, given):
     Item(S, "audit", "a-b" if x else worked_out(), "m")
     Item(*given)
     Item(S, code="c-d", gate="audit", message="m")
+    code = "e-f" if x else worked_out()
+    Item(S, "audit", code, "m")
+    noted(said="m", kind="g-h")
+    noted(said="m", kind=worked_out())
+
+def noted(kind, said):
+    return Item(S, "audit", kind, said)
 """
-    walk = codes.Walk()
-    codes._read_items(ast.parse(source), {}, walk, "here")
-    assert walk.unread == ["here:3", "here:4", "here:5"]
-    assert walk.codes == {"a-b", "c-d"} and walk.gates["c-d"] == {"audit"}
+    walk, tree = codes.Walk(), ast.parse(source)
+    codes._items(tree, walk)
+    codes._read_items(tree, {}, walk, "here")
+    assert walk.unread == ["here:3", "here:4", "here:5", "here:8", "here:10"]
+    assert walk.codes == {"a-b", "c-d", "e-f", "g-h"} and walk.gates["c-d"] == {"audit"}
 
 
 def test_every_person_only_code_is_the_authors() -> None:

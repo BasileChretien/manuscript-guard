@@ -27,6 +27,7 @@ from manuscript_guard.audit import (
     strip_bibliography,
 )
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
+from manuscript_guard.reviewer_report.skeleton import FIRST as PANEL_FIRST
 from manuscript_guard.text.docx import DocxText, NotADocx, read_docx, read_docx_text
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.tokens import find_atoms
@@ -1593,32 +1594,135 @@ def test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper(
     assert "log.txt: audited as the paper" not in capsys.readouterr().out
 
 
+OWN = "{name}: holds a report manuscript-guard wrote ({command}), so not read as an output"
+
+
 @pytest.mark.parametrize(
-    ("kept", "past"),
-    [("report.json", 0), ("draft.md", 0), ("report.txt", 5)],
-    ids=["--json", "--report-draft", "the printed report"],
+    ("command", "text"),
+    [
+        ("audit", "Audited 1 file(s) against 2 distinct numbers from 1 output file(s).\n"
+                  "2 numbers read: 0 set aside as conventions and references (years), 1 found\n"),
+        ("audit", "Audited 1 file(s) against 2 distinct numbers from 1 output file(s).\n"
+                  "2 numeric tokens: 0 conventions or references, 1 found in the outputs\n"),
+        ("audit", "Audited 2 file(s). No outputs given: no number was compared with the "
+                  "analysis.\n9 numbers read: 0 set aside as conventions and references (years)\n"),
+        ("audit --editor", "Editor's report on paper.md\n  0 to look at before you decide "
+                           "\u252c\u2556 1 to ask the authors \u252c\u2556 0 for copyediting\n"),
+        ("audit --cited", "# Cited sentences\n\nCited sentences of a.md, b.md, written by "
+                          "manuscript-guard audit --cited.\n"),
+        ("--report-draft", "Draft from manuscript-guard 0.2.574: findings and their places only; "
+                           "the judgement is yours.\n"),
+        ("review --report", "Draft from manuscript-guard 0.2.574: the panel's findings as its "
+                            "readers wrote them, and how the review was prepared, from the "
+                            "records; the summary, the prose that brings the findings together "
+                            "and the references are yours.\n"),
+        ("review --report", PANEL_FIRST + "\n"),
+        ("audit --letter", "[Draft from manuscript-guard 0.2.574: read it, change what you need, "
+                           "and delete this line before sending.]\n"),
+        ("compare", "Compared a.md (v1) with b.md (v2). Each line is a fact with its place; none "
+                    "says whether a change answers a comment.\n"),
+        ("audit", '{\n  "ok": true,\n  "compared": true,\n  "counts": {"files": 1, "outputs": 1, '
+                  '"numbers": 2, "classified": 0, "matched": 1, "not_found": 1},\n  '
+                  '"what_a_match_is_worth": null,\n  "findings": []\n}\n'),
+        ("compare", '{"ok": true, "old": "a.md", "new": "b.md", "letter": null, "comments": null, '
+                    '"counts": {"facts_changed": 1, "facts_gone": 0, "facts_new": 0, '
+                    '"claims_moved": 0, "v2_findings": 0}, "findings": []}\n'),
+    ],
+)  # fmt: skip
+def test_a_report_of_an_earlier_version_is_known(tmp_path: Path, command: str, text: str) -> None:
+    """As every release has begun each: a writer that says it another way is still known by
+    these. Saved by PowerShell, which puts what went to stderr first and writes UTF-16 (`> file
+    2>&1`)."""
+    saved = tmp_path / "saved.txt"
+    for before in ("", "python : manuscript-guard: a manuscript sent to you\nAt line:1 char:2\n"):
+        saved.write_text(before + text + "45\n", encoding="utf-16")
+        assert load_backing([saved]) == (
+            set(), [], [OWN.format(name="saved.txt", command=command)])  # fmt: skip
+
+
+@pytest.mark.parametrize("text", [
+    "Cited sentences of the paper were written by manuscript-guard audit --cited. Improved: 46\n",
+    "Draft from manuscript-guard 0.2.574, whose findings are 46.\n",
+    "Audited 1 file(s) against 2 lists.\n46 numbers read: all of them.\n",
+    "Compared v1 with v2 (v2). 46\n", "Editor's report on paper.md\n46 to look at\n",
+    '{"ok": true, "compared": true, "counts": {"numbers": 46, "matched": 1, "not_found": 1}, '
+    '"what_a_match_is_worth": null, "abstract_compared": false, "findings": []}\n',
+    '{"what_a_match_is_worth": 46, "facts_changed": 1}\n', '{"what_a_match_is_worth": 46\n',
+])  # fmt: skip
+def test_an_output_that_only_mentions_the_tool_is_an_output(tmp_path: Path, text: str) -> None:
+    for name in ("results.txt", "results.json"):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+        values, used, _skipped = load_backing([tmp_path / name])
+        assert "46" in values and [path.name for path in used] == [name]
+
+
+def _before_each_line(sign: str):
+    return lambda said: "".join(sign + line for line in said.splitlines(keepends=True))
+
+
+@pytest.mark.parametrize(
+    ("options", "kept"),
+    [
+        ([], _before_each_line("## ")),
+        ([], _before_each_line("> ")),
+        ([], _before_each_line("2026-12-25T20:53:01Z ")),
+        (["--letter"], lambda said: said.replace("[Draft", "\\[Draft").replace("]\n", "\\]\n")),
+        (["--json"], lambda said: f"[{said}]"),
+    ],
+    ids=["knitted", "quoted", "a log with the time", "a bracket escaped", "one of a list"],
 )
-def test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers(
-    tmp_path: Path, capsys, kept: str, past: int
+def test_a_report_kept_inside_something_else_backs_the_paper_s_numbers(
+    tmp_path: Path, capsys, options: list[str], kept
 ) -> None:
-    """A known limit: the audit's own report, kept in the outputs' folder, lists the numbers it
-    did not find, and the next audit finds each there. As printed it lists the first 40."""
-    from manuscript_guard.auditing.report import LISTED
+    """A known limit: each is looked for by a whole line of its own, or as a JSON object that
+    opens a line, and none of these holds one."""
     from manuscript_guard.cli import main
 
     paper = _beside_its_results(tmp_path / "study")
-    paper.write_text("# Results\n\n" + "\n\n".join(
-        f"We saw {number} cases." for number in range(3101, 3101 + LISTED + 5)), encoding="utf-8")
-    report = paper.parent / kept
-    flags = {"report.json": ["--json"], "report.txt": [],
-             "draft.md": ["--report-draft", str(report)]}[kept]  # fmt: skip
-    command = ["audit", str(paper), "--against", str(paper.parent)]
-    assert main([*command, *flags]) == 0
+    again = ["audit", str(paper), "--against", str(paper.parent)]
+    saved = paper.parent / ("all.json" if options == ["--json"] else "kept.md")
+    assert main([*again, *options, *([str(saved)] if options == ["--letter"] else [])]) == 0
     printed = capsys.readouterr().out
-    if kept != "draft.md":
-        report.write_text(printed, encoding="utf-8")
-    assert main([*command, "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["counts"]["not_found"] == past
+    said = saved.read_text(encoding="utf-8") if options == ["--letter"] else printed
+    saved.write_text(kept(said), encoding="utf-8")
+    assert main([*again, "--strict"]) == 0
+
+
+def test_a_text_nested_past_what_python_reads_is_read_as_it_was(tmp_path: Path) -> None:
+    deep = tmp_path / "deep.txt"
+    deep.write_text('"facts_changed" 46\n{"a":' + "[" * 100_000 + "\n", encoding="utf-8")
+    assert load_backing([deep])[:2] == ({"46"}, [deep])
+
+
+def test_a_log_that_holds_a_report_beside_results_is_left_out_whole(
+    tmp_path: Path, capsys
+) -> None:
+    """A known limit: nothing tells where the report ends, so the log's 46 backs nothing."""
+    from manuscript_guard.cli import main
+
+    paper = _beside_its_results(tmp_path / "study")
+    (paper.parent / "results.csv").write_text("n\n120\n", encoding="utf-8")
+    assert main(["audit", str(paper), "--against", str(paper.parent)]) == 0
+    log = paper.parent / "run.txt"
+    log.write_text("improved: 46\n" + capsys.readouterr().out, encoding="utf-8")
+    paper.write_text(ONE_OFF.replace("45", "46"), encoding="utf-8")
+    report = audit([paper], [paper.parent])
+    assert [candidate.text for candidate in report.unmatched] == ["46"]
+    assert OWN.format(name="run.txt", command="audit") in report.skipped
+
+
+@pytest.mark.parametrize("option", ["--report-draft", "--letter"])
+def test_a_draft_whose_first_line_is_gone_backs_the_paper_s_numbers(
+    tmp_path: Path, capsys, option: str
+) -> None:
+    """A known limit: that line says what the file is, and a letter is sent without it."""
+    from manuscript_guard.cli import main
+
+    paper = _beside_its_results(tmp_path / "study")
+    kept, again = paper.parent / "kept.md", ["audit", str(paper), "--against", str(paper.parent)]
+    assert main([*again, option, str(kept)]) == 0
+    kept.write_text(kept.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+    assert main([*again, "--strict"]) == 0
 
 
 # ------------------------------------------------- the reference list, and what follows it

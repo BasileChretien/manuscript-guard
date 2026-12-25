@@ -333,15 +333,31 @@ def records_moves(document: Path) -> bool:
     return _NO_MOVES.search(settings) is None
 
 
-def stamp_of(document: Path) -> str | None:
-    """The source digest a returned document carries, if it carries one."""
+def _properties_of(document: Path) -> str | None:
+    """The part of a returned document that holds what its build recorded, or None where it has
+    none. What is in it is found by patterns, so the part is parsed first: cut short, one still
+    gave the stamp and no longer the list of a panel's suggested edits, and an edit nobody had
+    decided was merged as a co-author's."""
     try:
         with zipfile.ZipFile(document) as archive:
             if _CUSTOM not in archive.namelist():
                 return None
-            xml = read_member(archive, _CUSTOM).decode("utf-8")
+            data = read_member(archive, _CUSTOM)
+        parse_xml(data, what=_CUSTOM)
+        return data.decode("utf-8")
     except (OSError, zipfile.BadZipFile, UnsafeDocument) as exc:
         raise RoundTripError(f"{document.name} is not a readable .docx: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise RoundTripError(
+            f"{document.name} is not a readable .docx: {_CUSTOM} is not in UTF-8"
+        ) from exc
+
+
+def stamp_of(document: Path) -> str | None:
+    """The source digest a returned document carries, if it carries one."""
+    xml = _properties_of(document)
+    if xml is None:
+        return None
     # By name: the part now holds other properties too, and the first 64-hex value in it
     # need not be ours.
     found = re.search(rf'name="{PROPERTY}"[^>]*>\s*<vt:lpwstr>([0-9a-f]{{64}})</vt:lpwstr>', xml)
@@ -351,13 +367,9 @@ def stamp_of(document: Path) -> str | None:
 def cited_of(document: Path) -> str:
     """How a returned document's citations were made (`CITED_PROPERTY`): "offline" where it
     does not say, as a document built before it does not, or says what this cannot read."""
-    try:
-        with zipfile.ZipFile(document) as archive:
-            if _CUSTOM not in archive.namelist():
-                return OFFLINE_CITATIONS
-            xml = read_member(archive, _CUSTOM).decode("utf-8")
-    except (OSError, zipfile.BadZipFile, UnsafeDocument) as exc:
-        raise RoundTripError(f"{document.name} is not a readable .docx: {exc}") from exc
+    xml = _properties_of(document)
+    if xml is None:
+        return OFFLINE_CITATIONS
     found = re.search(
         rf'name="{CITED_PROPERTY}"[^>]*>\s*<vt:lpwstr>(live|offline(?: [0-9a-f]{{64}})?)'
         r"</vt:lpwstr>",
@@ -427,13 +439,9 @@ def paragraphs_of(document: Path) -> dict[str, str] | None:
     Whatever cannot be read is left out, so an identifier it would have covered is not
     trusted: a damaged record can refuse a paragraph, never merge into the wrong one.
     """
-    try:
-        with zipfile.ZipFile(document) as archive:
-            if _CUSTOM not in archive.namelist():
-                return None
-            xml = read_member(archive, _CUSTOM).decode("utf-8")
-    except (OSError, zipfile.BadZipFile, UnsafeDocument) as exc:
-        raise RoundTripError(f"{document.name} is not a readable .docx: {exc}") from exc
+    xml = _properties_of(document)
+    if xml is None:
+        return None
     values = re.findall(
         rf'name="{PARAGRAPHS_PROPERTY}-\d+"[^>]*>\s*<vt:lpwstr>([^<]*)</vt:lpwstr>', xml
     )
@@ -591,13 +599,9 @@ def printed_of(document: Path) -> str | None:
     carries one: a document built before the record carries none. Only a name that is a
     SHA-256 is one. It comes from a file anyone may have written, and names a file to open.
     """
-    try:
-        with zipfile.ZipFile(document) as archive:
-            if _CUSTOM not in archive.namelist():
-                return None
-            xml = read_member(archive, _CUSTOM).decode("utf-8")
-    except (OSError, zipfile.BadZipFile, UnsafeDocument) as exc:
-        raise RoundTripError(f"{document.name} is not a readable .docx: {exc}") from exc
+    xml = _properties_of(document)
+    if xml is None:
+        return None
     found = re.search(rf'name="{PRINTED_PROPERTY}"[^>]*>\s*<vt:lpwstr>([^<]*)</vt:lpwstr>', xml)
     return found.group(1) if found and _RECORD_NAME.fullmatch(found.group(1)) else None
 

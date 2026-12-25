@@ -1212,7 +1212,10 @@ features:
     commands: [import]
     gates: [G11]
     skills: [word-roundtrip]
-    tests: [tests/test_roundtrip.py, tests/test_filed_comments.py]
+    tests:
+      - tests/test_roundtrip.py
+      - tests/test_filed_comments.py
+      - tests/test_import_damaged_word.py
     docs: docs/co-authors.md
 
   - id: co-author-checks

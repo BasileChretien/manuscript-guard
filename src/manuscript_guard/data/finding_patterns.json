@@ -3222,6 +3222,7 @@
 "{file}: audited as the paper, so not read as one of its outputs; if it is an output, give the paper as a file and not as its folder",
 "{file}: colours that are one colour {who} (CIEDE2000; {threshold} is the least taken to tell two apart): {named}",
 "{file}: could not be read ({error})",
+"{file}: holds a report manuscript-guard wrote ({command}), so not read as an output",
 "{file}: it has no heading, {read}; give each section a Markdown heading, `# Methods`",
 "{file}: it is in the folder of the LaTeX paper {paper}, so it was not read as a paper; name it to audit it",
 "{file}: it is input only from inside a block the reader skipped ({blocks}), so it was not read; input it outside the block, or name it",

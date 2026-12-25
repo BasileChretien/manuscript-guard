@@ -65,7 +65,7 @@ and non-integers are compared to 10 decimal places. `3.84` in the paper is found
 percentage, each listed apart and not counted. Point it at formatted output where it exists.
 
 **Include every source of quoted values, and no copy or older version of the paper.** A value
-not in `--against` comes back unmatched; a copy, or a report on it, backs its numbers.
+not in `--against` comes back unmatched; a copy, or your own report on it, backs its numbers.
 
 **It reads `.json .csv .tsv .txt .yaml .yml .md`.** Anything else, such as `.xlsx`, `.rds`,
 `.log` or `.html`, is listed in the report under `Outputs not read as given`, and so is a

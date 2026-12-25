@@ -191,15 +191,21 @@ def _as_the_build_left_it(path: Path) -> bool:
 
 
 def _importable(copy: Path) -> bool:
-    """Whether `import` reads the copy: it says which source it was built from, and is no
-    marked-up copy. A box's file, the annotated copy and a file built by none of ours do not."""
+    """Whether `import` reads the copy: it says which source it was built from, is no marked-up
+    copy, and what `import` asks of it first can be read. A box's file, the annotated copy and a
+    file built by none of ours do not say."""
     from manuscript_guard.markedup import marked_up_of
     from manuscript_guard.roundtrip import RoundTripError, stamp_of
+    from manuscript_guard.safexml import UnsafeDocument
+    from manuscript_guard.tracked import TrackedError
 
     try:
-        return stamp_of(copy) is not None and marked_up_of(copy) is None
-    except RoundTripError:
+        if stamp_of(copy) is None or marked_up_of(copy) is not None:
+            return False
+        _asks(copy)
+    except (RoundTripError, TrackedError, UnsafeDocument):
         return False
+    return True
 
 
 def _text_changed(project, copy: Path) -> bool:
@@ -214,25 +220,21 @@ def _text_changed(project, copy: Path) -> bool:
     return False
 
 
-def _asks(copy: Path) -> tuple[bool, bool, bool]:
-    """Whether the copy is of a document that asks to be answered in Word: a panel's suggested
-    changes, or the reference proposals; and whether a suggested change in it is still open,
-    for which `import` refuses it."""
+def _asks(copy: Path) -> tuple[bool, bool]:
+    """Whether the copy is of a document that asks to be answered in Word, a panel's suggested
+    changes or the reference proposals; and whether a suggested change in it is still open, for
+    which `import` refuses it. Raises where the copy cannot be read, as `import` does."""
     from manuscript_guard import tracked
 
-    # Said of a copy that is made: one that cannot be read, `import` refuses with the reason.
-    with contextlib.suppress(Exception):
-        offered = tracked.offered_of(copy) or []
-        still_open = bool(offered) and tracked.pending(copy, {one["author"] for one in offered})
-        return bool(offered), bool(tracked.currency_offered_of(copy)), bool(still_open)
-    return False, False, False
+    offered = tracked.offered_of(copy) or []
+    still_open = tracked.pending(copy, {one["author"] for one in offered})
+    return bool(offered or tracked.currency_offered_of(copy)), still_open > 0
 
 
 def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
           force: bool) -> str:  # fmt: skip
     file, kept = _shown(project, path), _shown(project, copy)
-    changes_in, proposals_in, still_open = _asks(copy) if importable else (False,) * 3
-    asks = changes_in or proposals_in
+    asks, still_open = _asks(copy) if importable else (False, False)
     changes = ("an edit, a decision, or an answer" if asks else
                "an edit, a comment, or a refresh of its citations by Zotero")
     why = (f"{file} had changed since it was built ({changes})" if known else
@@ -242,11 +244,11 @@ def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
     if not importable:
         then = "`import` does not read this one: carry over by hand what was changed in it"
     elif force:
+        # An answer that rests on no edit is brought in whatever its paragraph has become.
+        brings = ("brings them in, an edit only where its" if asks else "brings in each one whose")
         then = (f"the sources have changed since too, so `manuscript-guard import {named} "
-                f"--force` shows {held}, and `--apply` with it brings in "
-                # A reply to a proposal is filed whatever its paragraph has become.
-                f"{'the answers, and each edit' if proposals_in else 'each one'} whose "
-                "paragraph still reads as it did")
+                f"--force` shows {held}, and `--apply` with it {brings} paragraph still reads as "
+                "it did")
     else:
         then = (f"`manuscript-guard import {named}` shows {held}, and `--apply` brings them "
                 f"into the {'project' if asks else 'sources'}")

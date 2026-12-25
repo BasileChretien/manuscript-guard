@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -363,7 +364,6 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
     final: dict[int, Proposal] = {}
     documents = []
     for supplementary, output in outputs.items():
-        kept.refuse_saved_since(project, output, made[supplementary])
         mine = [p for p in placed if not p.dropped and p.supplementary == supplementary]
         placements = [tracked.Placement(numbered[id(p)], p.paragraph, p.shown, p.shown, AUTHOR,
                                         date, p.comment, comment_only=True) for p in mine]
@@ -371,14 +371,17 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
                     "decision": decision_digest(p.entry.decision), "author": AUTHOR,
                     "written": short_digest(p.comment), "date": date[:10]} for p in mine]
         with tempfile.TemporaryDirectory() as scratch:
+            # Written in a copy: whatever is saved in the document meanwhile, this is the build.
             marked = Path(scratch) / output.name
-            written = tracked.write(output, marked, placements, offered,
+            shutil.copyfile(output, marked)
+            kept.refuse_saved_since(project, output, made[supplementary])
+            written = tracked.write(marked, marked, placements, offered,
                                     listed_as=tracked.CURRENCY_PROPERTY) if placements else []
             said = {w.number: w.dropped for w in written}
             for p in mine:
                 why = said.get(numbered[id(p)], "")
                 final[id(p)] = replace(p, dropped=why) if why else p
-            # Again: the document was read and held to the build for some seconds.
+            # Again: that took some seconds.
             kept.refuse_saved_since(project, output, made[supplementary])
             if any(not w.dropped for w in written):
                 os.replace(marked, output)

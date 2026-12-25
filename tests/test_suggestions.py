@@ -370,12 +370,14 @@ def test_the_supplement_s_round_is_kept_and_one_with_no_edit_left_to_write(
 
 
 @needs_pandoc
+@pytest.mark.parametrize("before", [False, True], ids=["after", "before"])
 @pytest.mark.parametrize("while_it_runs", [
     "manuscript_guard.build.hidden_text.check_hidden_text", "manuscript_guard.suggestions.place",
     "manuscript_guard.tracked._check"])  # fmt: skip
 def test_a_round_saved_while_it_is_written_is_left_as_it_was_saved(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, while_it_runs: str
-) -> None:
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, while_it_runs: str,
+    before: bool, capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
     """Outside Windows nothing holds a document that Word has open, and it is read over once it is
     built, the edits are placed, and the document with them in it is held to the build: some
     seconds. The suggestions are not written over what is saved in any of them."""
@@ -388,12 +390,16 @@ def test_a_round_saved_while_it_is_written_is_left_as_it_was_saved(
     holds = (tmp_path / "back.docx").read_bytes()
 
     def and_saved(*given: object) -> object:
+        if before:
+            shutil.copy(tmp_path / "back.docx", document)
         done = step(*given)
         shutil.copy(tmp_path / "back.docx", document)
         return done
 
     monkeypatch.setattr(while_it_runs, and_saved)
+    capsys.readouterr()
     assert suggest(project)[0] == 2 and document.read_bytes() == holds
+    assert "was saved by another program while it was being built" in capsys.readouterr().err
     monkeypatch.setattr(while_it_runs, step)
     code, said = suggest(project)
     assert code == 0 and "had changed since it was built" in said, said
@@ -414,16 +420,20 @@ def test_a_round_whose_text_cannot_be_read_is_kept_and_written_again(project: Pa
     code, said = suggest(project)
     assert code == 0 and said.startswith("kept build/suggestions/"), (code, said)
     the_copy(document, holds)
+    # And said as it is: `import` cannot read it either.
+    assert "`import` does not read this one: carry over by hand" in said.split("\n", 1)[0], said
 
 
 @needs_pandoc
-def test_an_answer_whose_paragraph_changed_since_stays_open_as_the_kept_copy_says(
+def test_an_edit_whose_paragraph_changed_since_stays_open_as_the_kept_copy_says(
     project: Path, tmp_path: Path
 ) -> None:
-    """With `--force`, only what was decided in a paragraph that still reads as it did is brought
-    in, the finding's answer with it: the sentence said that every answer is."""
+    """With `--force`, an edit accepted in a paragraph that has changed since is not brought in,
+    and its finding stays open. One refused with a reply, in the same paragraph, is answered: it
+    changes no word. The sentence said that every answer is brought in, then that neither is."""
     document = offered_round(project)
-    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"})
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"},
+           replies={3: "The first wording is mine."})  # fmt: skip
     shutil.copy(tmp_path / "back.docx", document)
     main_md = project / "manuscript" / "main.md"
     text = main_md.read_text(encoding="utf-8")
@@ -431,10 +441,12 @@ def test_an_answer_whose_paragraph_changed_since_stays_open_as_the_kept_copy_say
     main_md.write_text(text.replace("This analysis asks", "This new analysis asks"),
                        encoding="utf-8")  # fmt: skip
     _code, said = suggest(project)
-    assert ("brings in each one whose paragraph still reads as it did") in said, said
+    assert "brings them in, an edit only where its paragraph still reads as it did" in said, said
     _code, taken = run(*import_said(project, said), "--apply")
     assert "left open" in taken and "asks only whether" not in main_md.read_text(encoding="utf-8")
-    assert "resolution" not in {f["id"]: f for f in reading(project)["findings"]}["r8-pe-02"]
+    found = {f["id"]: f for f in reading(project)["findings"]}
+    assert "resolution" not in found["r8-pe-02"]
+    assert found["r8-pe-03"]["overridden"] == "The first wording is mine."
 
 
 def _comments(document: Path) -> str:

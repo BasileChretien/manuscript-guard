@@ -31,7 +31,7 @@ SCHEMA = "capabilities"
 #: with `--json` and no schema maps to an empty tuple; `tests/test_serve.py` holds every
 #: command with a `--json` option to a row here.
 OUTPUTS: dict[str, tuple[str, ...]] = {
-    "audit": (), "check": (), "communicate": (), "compare": (),
+    "audit": ("audit",), "check": ("check",), "communicate": (), "compare": ("compare",),
     "doctor": ("doctor",), "impact": (), "next": ("next",), "palettes": (), "passages": (),
     "proof": (), "references": (), "related": (),
     "review": ("review-providers", "review-sending"), "reworded": (), "screen": (), "search": (),

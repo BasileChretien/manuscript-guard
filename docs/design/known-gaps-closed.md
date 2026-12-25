@@ -381,6 +381,33 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   its finding's key in `--json`, and a token in the prose that G14 reads as a code name
   (`code-name-in-prose`) printed it there; it is withheld from the key too, and `SCHEME` is
   4.
+- **Inside the desktop app's package, Stop left R running (2026-12-24).** Windows starts a
+  program that is not the package's outside it, and takes it out of every job object its parent
+  was in. So a cancel ended the command, and the app said the job was stopped, while the R
+  script `verify` had started went on writing in the paper's folder; so it did after a crash of
+  the app. A program that can run long is now put in a job object of its own, held by the
+  command's process, before its first instruction (`process_tree.start`): the analyses, the
+  LaTeX build and the installs. The LaTeX build had such a job, and took latexmk into it only
+  once it had started, so what latexmk started before was outside it. What is left is the entry
+  "On Windows, a program that can run long ends with the command that started it, within limits".
+- **A key was printed where a quote was cut, beside our own words and before a full stop
+  (2026-12-24).** It stood under "A finding withholds a key only where the key is whole in
+  what it says", with one cause of three. A gate cut a line at 160 characters, or took a
+  window of the text around a word, and only then was a key looked for: 106 of the 108
+  characters of one were printed. A hint puts our own words around a value, ``terms: [...]``
+  around a token G2 took for a number, and the rules, read on the whole sentence, knew no
+  key there. And betterleaks, which reads code, ends 129 of its 221 rules where code ends a
+  key, at a quotation mark or a space: a key before a full stop, a comma, a `]` or a `/`
+  was printed whole. A text is now cut by `findings.cut` alone, which looks for a key in
+  the whole of it, up to 4,000 characters away, and `tests/test_cuts.py` reads the source
+  for any other way; each value is read by itself before the sentence is; and a key ends at
+  any character that is no letter and no digit, and begins after one. The wider end is read
+  in files too, so `key-in-script`, `package-key` and `deposit-key` find a key before a full
+  stop in a comment or a README: 148,819 files of Python's library, of R's packages and of
+  `node_modules` gave no find more. A key from the context stays the digest of what the gate
+  quoted. A subject that held a key so written says `[key withheld]` and its digest now. An
+  audit's item with no subject was keyed by the line as printed, so that two lines that
+  differed in their keys alone had one key: it is keyed by the line as quoted, as in `check`.
 - **An audit printed a key, and a number's key in `--json` held one (2026-12-24).** What
   `audit` and `compare` say is made of items of their own (`auditing.report.Item`), not of
   findings, and an audit's text, page and PDF print much from the report itself: a token on a
@@ -392,7 +419,7 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   and the audit both take a token with digits in it for a number, so `--json` printed
   `G2|unclassified-number|sk0123...`, which no rule knows for a key any more. A subject that
   holds a key is now left as typed, for the finding to withhold. What still names a key is the
-  open point "A finding withholds a key only where the key is whole in what it says".
+  open point "What a finding says of a part of a key is printed".
 - **What a picture says of itself was read as a citation (2026-12-02).** It stood under "An
   audited paper's tables and figures": the name of a picture's file
   (`![](figures/figure1.png)`), its title, its attributes, and its label where a backslash

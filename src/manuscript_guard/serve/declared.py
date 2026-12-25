@@ -280,8 +280,10 @@ COMMANDS: dict[str, Declared] = {
     ),  # fmt: skip
     "passages": _row("missing json", path=FOLDER),
     "record": _row(
-        "kind citekey locator key value display unit quote row column abstract_only sentence "
+        "citekey locator key value display unit quote row column abstract_only sentence "
         "passage search records on as_ why",
+        Effect(ACT, "Files a search a named person ran, with the number of records they read on "
+               f"the database's page, in their name. {_AS_A_PERSON}", (_is("kind", "search"),)),
         path=FOLDER, file=READ,
     ),  # fmt: skip
     "references": _row(
@@ -317,9 +319,10 @@ COMMANDS: dict[str, Declared] = {
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",
                _given("run"), _DRY, yes="yes", keys=True),
-        Effect(SENDS, "Asks the registries about each work the report cites, and Europe PMC for "
-               "its abstract: the DOIs and PubMed IDs the report gives, and for a work with "
-               "neither its title, first author and year. No other words of it are sent."
+        Effect(SENDS, "Asks Crossref, OpenAlex, DataCite, doi.org and PubMed about each work the "
+               "report cites, and Europe PMC for its abstract: the DOIs and PubMed IDs the report "
+               "gives, and for a work with neither its title, first author and year. No other "
+               "words of it are sent."
                + _CONTACT, _given("lookup"), _DRY),
         _from_the_web(*_given("suggestions")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,

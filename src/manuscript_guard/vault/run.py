@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from manuscript_guard import process_tree
 from manuscript_guard.vault import RUN_VARIABLE, VARIABLE
 
 #: Inside the vault's folder: the runs, each a copy of the project and its log, and the
@@ -344,8 +345,8 @@ def commit_of(root: Path) -> str | None:
     """The project's git commit, or None where git cannot say."""
     try:
         said = subprocess.run(["git", "-c", "core.fsmonitor=false", "rev-parse", "HEAD"],
-                              cwd=root, capture_output=True, text=True, check=False,
-                              timeout=GIT_SECONDS)  # fmt: skip
+                              cwd=root, capture_output=True, encoding="utf-8",
+                              errors="replace", check=False, timeout=GIT_SECONDS)  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return None
     sha = said.stdout.strip()
@@ -475,8 +476,8 @@ def execute(command: list[str], cwd: Path, env: dict[str, str], log) -> tuple[in
 
     group: dict = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
                    if sys.platform == "win32" else {"start_new_session": True})  # fmt: skip
-    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, **group)  # fmt: skip
+    process = process_tree.start(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, **group)
     lock, tail = threading.Lock(), bytearray()
     pumps = [threading.Thread(target=_pump, args=(process.stdout, sys.stdout, log, lock, None)),
              threading.Thread(target=_pump, args=(process.stderr, sys.stderr, log, lock, tail))]

@@ -33,7 +33,7 @@ from manuscript_guard.contracts.dictionary import Dictionary
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, load_results
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.design import plan_path
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.gates.related_methods import (
@@ -802,7 +802,7 @@ def _recorded(
                         source_file=recorded.source_file,
                     ),
                     line=recorded.line,
-                    context=recorded.quote[:140],
+                    context=cut(recorded.quote, 140),
                     hint="copy the sentence from the stored copy rather than retyping it",
                 ),
             )
@@ -829,7 +829,7 @@ def _stated(
                     "related-value-not-in-quote",
                     say("{where} is not in the quote offered for it", where=where),
                     line=recorded.line,
-                    context=recorded.quote[:140],
+                    context=cut(recorded.quote, 140),
                     hint="quote the sentence that states it, or record it as the earlier "
                     "output prints it",
                 ),

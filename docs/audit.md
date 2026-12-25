@@ -315,7 +315,9 @@ no number. Of the arithmetic it counts what is exact, and nothing that rests
 on reading a sentence or rounding (the author, 2026-10-28). `--json` prints the report in the shape `check --json` gives,
 each finding with its section and whether `--strict` counts it; `ok` is what `--strict`
 would say. The report and `--json` name a file with forward slashes on every system,
-`journals/examples.yaml` on Windows too, as the [audit page](audit-page.md) does.
+`journals/examples.yaml` on Windows too, as the [audit page](audit-page.md) does. A program that
+reads it can hold it to
+[`audit.schema.json`](../src/manuscript_guard/contracts/schemas/audit.schema.json).
 
 ## The key of each finding
 
@@ -344,10 +346,17 @@ language ([serve.md](serve.md#a-finding-in-another-language)). The notes on what
 password, as `check` knows one ([deposit.md](deposit.md#keys-direct-identifiers-and-paths-on-your-computer)), `audit` and
 `compare` say `[key withheld]` in its place: in the report as text, as a PDF and on the page, in
 `--json`, `said` and the finding's key included, in the drafts and in the comments of a commented
-copy. The copy itself keeps the author's text, and the table `--cited` writes quotes each sentence
-as the paper has it. In `--json`, `path`, and `compare`'s `old`, `new`, `letter` and `comments`,
-name a file as it is, for a program to open, and so does the line that says which file you named
-was written.
+copy, and where a quote is cut inside the key. The copy itself keeps the author's text, and the
+table `--cited` writes quotes each sentence as the paper has it. In `--json`, `path`, and
+`compare`'s `old`, `new`, `letter` and `comments`, name a file as it is, for a program to open,
+and so does the line that says which file you named was written.
+
+Two findings that differ only in what is withheld have two keys, each with a digest of what it
+was. The `key` of some findings on such a line changed on 2026-12-24: it could print the token
+itself, or be one for two tokens. manuscript-guard files no answer and no sign-off under a
+finding's `key`. A program that does, or that pairs two runs by it, meets such a finding once
+more as a new one, and asks again whoever had answered or accepted it. No finding on a line
+without a token changed its `key`.
 
 ## The writing
 

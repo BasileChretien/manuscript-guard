@@ -313,6 +313,26 @@ The yes is the person's, so a front end's assistant is never to give `yes`.
 The terms are what the providers' own pages said on the day given, for an account with no
 agreement of its own. Show the day and the pages with them.
 
+## What `check`, `audit` and `compare` print
+
+Each has a schema, which the capabilities document gives with the command:
+[`check.schema.json`](../src/manuscript_guard/contracts/schemas/check.schema.json),
+[`audit.schema.json`](../src/manuscript_guard/contracts/schemas/audit.schema.json) and
+[`compare.schema.json`](../src/manuscript_guard/contracts/schemas/compare.schema.json). A field added keeps a
+schema's number, and one renamed or removed raises it, so take the schema from the engine you
+started rather than keeping a copy. The three say a finding's `severity`, `path`, `line`, `key`,
+`said` and `forms` alike, and differ in the rest:
+
+- `check` names a file by its whole path, as the system writes it; `audit` and `compare` by the
+  path they were given, with forward slashes.
+- `check` says a question to the author with `"question": true`, and says nothing of it on any
+  other finding. In `audit` and `compare` every finding has `question`, true or false.
+- `audit` and `compare` answer in another shape where they have no report to give, a paper that
+  cannot be read for one: `{"ok": false, "error": …, "details": […]}`, with exit status 2.
+- After exit status 2, of any of the three, `json` can be null: the reason is then in the `stderr`
+  it wrote. It always is where `check` ends with 2.
+- `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
+
 ## A finding in another language
 
 The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose
@@ -393,6 +413,9 @@ item in either list.
 - On Windows, a program the command starts before it is put in its job object, as soon as it
   has started, is not stopped with it. Elsewhere, a program started between the moment `ps`
   lists the processes and the stop, or whose parent ended before it, is not.
+- On Windows, what a program has a Windows service do for it, as an installer has Windows
+  Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
+  program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
 - Only `audit` and `compare` say steps.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.

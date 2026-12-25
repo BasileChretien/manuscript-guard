@@ -64,6 +64,28 @@ the browser `report-issue` opens, stays open once the command has ended. The sto
 not an interrupt the command could clean up after: a file it was writing may be left half
 written, as when a terminal's command is killed.
 
+**Also inside the app's package.** The desktop app is installed as a package (MSIX), and Windows
+starts a program that is not the package's, such as Rscript, outside it, and takes it out of
+every job object its parent was in. So a cancel ended the command's Python and answered that the
+job was stopped, while R went on writing in the paper's folder; so it did after a crash of the
+app. Seen on 2026-12-24 with a real R script. Basile chose the same day to have it put right in
+the engine: each program that can run long is started by `process_tree.start`, in a job object
+of its own that ends all that is in it when its last handle is closed. The program is made
+suspended, put in the job and only then let run, so that nothing it starts is outside; the
+command's process holds the only handle, and no program can inherit it. However that process
+ends, a cancel, a limit, a crash or the Task Manager, the program ends with it. This holds for
+the scripts `verify` runs, with `--receipt` and `--package` too, for those `vault run` runs, for
+latexmk and for `doctor`'s installs, at the terminal as in the app. Where the command ends by itself, what a program that has ended left
+running is left alone, as before: an update may finish once the program it replaces has ended.
+The page opened in the browser and the daily update are not started so, since they are to
+outlive the command. **Rejected: starting everything inside the package**, which Windows allows
+(`PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE`): what R writes under `AppData`
+would then be the package's own, so an R package the person installed from the app would not be
+seen by RStudio, and would go when the app is removed. **Rejected: letting a program leave the
+job where it asks to.** An MSYS program, as the shell of Rtools is, asks for every program it
+starts wherever the job allows it, so what R compiles a package with would have left the job
+(tried with Git's shell on 2026-12-24).
+
 **A limit.** No program the tool starts runs without one. A job is stopped after six hours,
 unless the request gives its own `limit`, of up to seven days, the most `verify --timeout`
 takes. A job stopped at its limit is answered with an error that says so.
@@ -121,6 +143,12 @@ and -32800 for one cancelled, sent once the command and what it started have end
 - A cancel, a limit and `exit` each stop `verify` with the program its script started. Stopping
   the command alone left that program running on Windows, and stopping its process group alone
   did on Linux: the three tests failed each time.
+- A process that runs a script through `verify`, `vault run`, the LaTeX build or an install is
+  ended by force, and the script and the program it started end; both went on before, but under
+  the LaTeX build (`tests/test_process_tree.py`, which needs no package). What a program left
+  running is left where the process ends by itself, and a browser and the daily update outlive
+  it. No program is left suspended, or run twice, where the job cannot be made, the program
+  cannot be put in it or let run, or Ctrl+C comes as it is started.
 - A second job in a folder is refused with the first named, however the folder is written; a
   job in another folder runs beside it.
 - A request that cannot be run is refused with what is wrong with it.
@@ -131,6 +159,8 @@ and -32800 for one cancelled, sent once the command and what it started have end
 - The folder rule knows the folder a job runs in, not the paths its values name.
 - On Windows, a program the command starts before it is put in its job object is not stopped
   with it; it is put there as soon as it has started, before it has imported the tool.
+- On Windows, what a program has a Windows service do for it is not stopped with it, and inside
+  the app's package neither is a program that ends by itself, such as pandoc.
 - Elsewhere, a program started between the moment `ps` lists the processes and the stop, or
   whose parent ended before the cancel, is not stopped with the job.
 - Only `audit` and `compare` say steps.

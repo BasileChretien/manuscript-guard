@@ -382,11 +382,13 @@ features:
       recorded results, value by value, saying which R or Python ran each script; given a
       package, runs it from the package alone and says which scripts its withheld data stop,
       after asking the person before an agent runs a package the project did not write.
+      On Windows, a script it runs ends when it is ended.
     status: works
     commands: [verify]
     hooks: [guard-submission]
     tests:
       - tests/test_verify.py
+      - tests/test_process_tree.py
       - tests/test_package_alone.py
       - tests/test_hooks.py::test_running_a_package_this_project_did_not_write_is_put_to_the_person
 
@@ -899,7 +901,9 @@ features:
     commands: [record]
     gates: [G7]
     skills: [literature-topics]
-    tests: [tests/test_search_log.py, tests/test_search_exports.py]
+    hooks: [guard-submission]
+    tests: [tests/test_search_log.py, tests/test_search_exports.py,
+      tests/test_novelty.py::test_the_hook_asks_before_an_agent_writes_a_persons_word]
     docs: docs/searches.md
     limits: >-
       A person runs each search. The tool's own searches of PubMed, Europe PMC and OpenAlex are
@@ -991,13 +995,15 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled; gives a key of the person's to the one job that uses it, and to nothing else;
-      and gives the pattern and the values of what a finding says, for a translation.
+      cancelled, the R or the installer it started with it; gives a key of the person's to
+      the one job that uses it, and to nothing else; says what the report of a check, an
+      audit or a comparison holds, so that a program can read it; and gives the pattern and
+      the values of what a finding says, for a translation.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
-      tests/test_declared.py, tests/test_said.py, tests/test_finding_patterns.py,
-      tests/test_our_words.py]
+      tests/test_declared.py, tests/test_process_tree.py, tests/test_output_schemas.py,
+      tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
@@ -1432,7 +1438,9 @@ features:
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
       - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
       - tests/test_audit_withholds_keys.py
+      - tests/test_cuts.py
       - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
+      - tests/test_properties.py::test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
     docs: docs/audit.md
 

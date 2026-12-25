@@ -57,7 +57,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.gates.quotations import _KEY, _QUOTED
 from manuscript_guard.literature.related import Output, load_related
@@ -907,4 +907,4 @@ def _not_compared(
 
 
 def _shown(text: str) -> str:
-    return repr(text if len(text) <= 80 else text[:77] + "...")
+    return repr(text if len(text) <= 80 else cut(text, 77) + "...")

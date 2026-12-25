@@ -14,7 +14,7 @@ from pathlib import Path
 
 from manuscript_guard.classify import CONVENTION, STRUCTURAL, Classifier, Verdict
 from manuscript_guard.contracts.values import Value, number_in
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers_said import GATE, _keyed
 from manuscript_guard.said import say
 
@@ -148,7 +148,7 @@ def _typed_finding(value: Value, atom, path: Path, text: str) -> Finding:
         path=path,
         line=atom.line,
         col=atom.col,
-        context=atom.line_text.strip()[:160],
+        context=cut(atom.line_text.strip(), 160),
         hint=say(
             "write {reference}: the analysis declares the value it ran with, and a "
             "typed copy is what stays behind when the code changes",
@@ -175,7 +175,7 @@ def _undeclared_threshold(atom, path: Path, text: str) -> Finding:
         path=path,
         line=atom.line,
         col=atom.col,
-        context=atom.line_text.strip()[:160],
+        context=cut(atom.line_text.strip(), 160),
         hint="if the code applies it, declare it with parameter() and bind it; if the code "
         "applies another value, the Methods and the code disagree",
         **_keyed(atom, text, path),

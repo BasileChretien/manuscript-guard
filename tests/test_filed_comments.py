@@ -393,6 +393,23 @@ def _comment_on(project: Path, identifier: str, anchored: str, *, digest: bool =
     return found
 
 
+def test_two_comments_on_passages_that_differ_in_a_token_alone_have_two_keys(
+        project: Path, tmp_path: Path) -> None:  # fmt: skip
+    """The passage is cut at 140 characters, inside the token: the finding's key was made of
+    `made on: ... [key withheld]`, one for both (round 1 of #1258)."""
+    from manuscript_guard.keys import NONE, digest
+
+    keys = []
+    for letter in "bq":
+        copy = shutil.copytree(project, tmp_path / f"of-{letter}" / "paper")
+        passage = "word " * 24 + "sk_" + "live_" + f"{letter}7Rt2Xc9Lm4Wz8Kd5Vn3" + " and more"
+        found = _comment_on(copy, "mg-p-maincbb16c-12", passage)
+        assert "[key withheld]" in found.context and f"{letter}7Rt2" not in found.context
+        assert found.key.split("|")[2] == "~" + digest(NONE, f"made on: {passage[:140]} [...]")
+        keys.append(found.key)
+    assert keys[0] != keys[1]
+
+
 def _line_of(project: Path, words: str) -> int:
     text = (project / "manuscript" / "main.md").read_text(encoding="utf-8")
     return text[: text.index(words)].count("\n") + 1

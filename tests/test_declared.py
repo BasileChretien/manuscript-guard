@@ -145,6 +145,8 @@ SAID: dict[str, str] = {
     "references --not-a-claim x --as Ada": "act",
     "references --hand-search c1 a.csv --as Ada": "act",
     "references --mark x @y": "", "references --mark x @y --id c1": "act",
+    "record value --citekey x": "",
+    "record search --search e --records 1 --on 2026-11-02 --as Ada": "act",
     "review": "", "review --run": "sends", "review --run --yes": "sends",
     "review --run --dry-run": "",
     "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",
@@ -339,7 +341,21 @@ def refuse(where, *args, **kwargs):
 
 
 socket.getaddrinfo = socket.create_connection = refuse
+connect, paired = socket.socket.connect, socket.socketpair
 socket.socket.connect = socket.socket.connect_ex = lambda self, where: refuse(where)
+
+
+def pair(*args, **kwargs):
+    # Windows has no pair of sockets of its own: Python connects one to the other, and asyncio,
+    # which `mcp` runs on, starts by asking for one.
+    refused, socket.socket.connect = socket.socket.connect, connect
+    try:
+        return paired(*args, **kwargs)
+    finally:
+        socket.socket.connect = refused
+
+
+socket.socketpair = pair
 opened = urllib.request.OpenerDirector.open
 
 

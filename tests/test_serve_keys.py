@@ -13,6 +13,7 @@ Python process of the test, by an audit hook in a `sitecustomize` module (`_watc
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -382,6 +383,19 @@ def test_a_key_that_waits_for_its_job_cannot_be_read_by_another_program(
     assert "No such device or address" in asyncio.run(look())
 
 
+def test_serve_closes_its_folder_in_proc_before_anything_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What another program opened before it stays open to it, and pygls takes a moment to load."""
+    from manuscript_guard import cli_editor
+
+    done: list[str] = []
+    monkeypatch.setattr(job_keys, "close_to_others", lambda: done.append("closed"))
+    monkeypatch.setattr(cli_editor, "_without_extra", lambda name: not done.append(name))
+    assert cli_editor.cmd_serve(argparse.Namespace()) == 2
+    assert done == ["closed", "serve"]
+
+
 @on_linux
 def test_what_waits_for_serve_cannot_be_read_by_another_program() -> None:
     """A request that gives a key comes on `serve`'s own standard input. `serve` closes its end of
@@ -491,6 +505,7 @@ def test_keys_that_cannot_be_used_are_refused_by_the_variable_s_name(
     assert "sk-01234" not in json.dumps(error)
 
 
+@given_a_key
 def test_the_line_of_a_run_that_is_given_a_key_does_not_have_it(served: Serve) -> None:
     answer = served.ask("line", command="review", values={"run": True}, keys=_given(key=SHORT))
     assert answer["result"] == {"line": ["review", "--run"]}
@@ -602,6 +617,8 @@ def test_standard_input_is_read_only_in_a_job_that_is_given_keys(
         raise AssertionError("standard input was read")
 
     monkeypatch.setattr(job_keys, "take", refuse)
+    # On Linux it would close this process, the tests' own, for good.
+    monkeypatch.setattr(job_keys, "close_to_others", lambda: None)
     monkeypatch.setattr(streams, "_job", False)
     for value in ("1", ""):
         monkeypatch.setenv(streams.JOB, value)

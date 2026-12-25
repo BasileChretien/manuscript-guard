@@ -47,7 +47,7 @@ from manuscript_guard.data_sources import (
     route_differs,
 )
 from manuscript_guard.datasets import slug
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.custodian import minimum_cell_count
 from manuscript_guard.gates.journal_quotes import _on_page
 from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
@@ -290,7 +290,7 @@ def _route_finding(source: dict[str, Any], said: str, path, statement: str) -> F
         ),
         severity=WARN,
         path=path,
-        context=" ".join(statement.split())[:160],
+        context=cut(" ".join(statement.split()), 160),
         hint=_REMEDY[said],
     )
 
@@ -424,7 +424,7 @@ def _quotes(project: Project, candidate: dict[str, Any], path) -> Report:
                         name=candidate["name"],
                         about=_about(claim),
                         page=page,
-                        shown=shown[:120],
+                        shown=cut(shown, 120),
                     ),
                     path,
                     "copy the words as the page writes them; if the page changed, store it again "

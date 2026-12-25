@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.findings import INFO, Finding, Report, cut
 from manuscript_guard.said import Said, anded, in_turn, say
 
 GATE = "G7"
@@ -207,7 +207,7 @@ def finding(claim: WeakClaim) -> Finding:
         severity=INFO,
         path=claim.path,
         line=claim.line,
-        context=shown if len(shown) <= _SHOWN else shown[: _SHOWN - 3] + "...",
+        context=shown if len(shown) <= _SHOWN else cut(shown, _SHOWN - 3) + "...",
         hint=HINT,
     )
 

@@ -107,7 +107,8 @@ manuscript-guard record search --search embase --records 640 --on 2026-11-02 --a
 `--as` is the person who ran it, never you, and the number is the one they read, never one you
 counted in the file: the command compares the two, since an export often stops at a limit.
 When they differ, ask for the rest of the records first. `--why` is for a file that is whole,
-in the author's words.
+in the author's words. Where the hooks run, they ask the author before you run this
+command, or refuse it: then give them the command to run.
 
 A search that finds a topic without naming it, as one for every cause of an injury does, is
 named by the topic: `searches: [embase]`. A strategy changed later counts for a topic once it is

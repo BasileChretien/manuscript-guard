@@ -21,7 +21,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.literature.sources import (
     UnreadableSource,
@@ -335,4 +335,4 @@ def _unchecked(path: Path, quotation: Quotation, latex: bool = False,
 
 
 def _shown(quote: str) -> str:
-    return repr(quote if len(quote) <= 80 else quote[:77] + "...")
+    return repr(quote if len(quote) <= 80 else cut(quote, 77) + "...")

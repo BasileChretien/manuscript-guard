@@ -12,8 +12,9 @@ Where nothing is recorded, as of a file an older version built, a copy is made a
 build says it cannot tell, but for a file no program has saved since (`_as_the_build_left_it`).
 A refresh of the citations by Zotero in Word changes the file like any other edit.
 
-Every build of a document calls these through `document.build_document`, but for the two that
-write a Word file and then write in it (docs/design/known-gaps.md).
+Every build of a document calls these through `document.build_document`. The two commands that
+then write in what was built, `review --suggestions` and `references --comments`, call them for
+that as well: the author answers in those very files.
 """
 
 from __future__ import annotations
@@ -94,7 +95,8 @@ def refuse_saved_since(project, path: Path, digest: str | None) -> None:
     if digest is not None and sha256_of(path) != digest:
         raise SavedMeanwhile(
             f"{_shown(project, path)} was saved by another program while it was being built, and "
-            "is left as it was saved. Close it there and build again: a copy of it is kept first."
+            "is left as it was saved. Close it there and run the command again: a copy of it is "
+            "kept first."
         )
 
 
@@ -129,7 +131,7 @@ def _keep(project, path: Path) -> None:
         raise NotKept(
             f"{_shown(project, path)} was changed since it was built, or may have been, and no "
             f"copy of it could be made ({exc}): nothing was written over it. Move it out of the "
-            "way and build again."
+            "way and run the command again."
         ) from exc
     importable = _importable(copy)
     force = importable and _text_changed(project, copy)
@@ -212,22 +214,42 @@ def _text_changed(project, copy: Path) -> bool:
     return False
 
 
+def _asks(copy: Path) -> tuple[bool, bool]:
+    """Whether the copy is of a document that asks to be answered in Word, a panel's suggested
+    changes or the reference proposals; and whether a suggested change in it is still open, for
+    which `import` refuses it."""
+    from manuscript_guard import tracked
+
+    # A list `import` cannot read, it refuses with the reason.
+    with contextlib.suppress(tracked.TrackedError):
+        offered = tracked.offered_of(copy) or []
+        still_open = bool(offered) and tracked.pending(copy, {one["author"] for one in offered})
+        return bool(offered or tracked.currency_offered_of(copy)), bool(still_open)
+    return False, False
+
+
 def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
           force: bool) -> str:  # fmt: skip
     file, kept = _shown(project, path), _shown(project, copy)
-    why = (f"{file} had changed since it was built (an edit, a comment, or a refresh of its "
-           "citations by Zotero)" if known else
+    asks, still_open = _asks(copy) if importable else (False, False)
+    changes = ("an edit, a decision, or an answer" if asks else
+               "an edit, a comment, or a refresh of its citations by Zotero")
+    why = (f"{file} had changed since it was built ({changes})" if known else
            f"nothing here says whether {file} changed since it was built")
     named = f'"{kept}"' if " " in kept else kept
+    held = "its edits and answers" if asks else "its edits"
     if not importable:
         then = "`import` does not read this one: carry over by hand what was changed in it"
     elif force:
         then = (f"the sources have changed since too, so `manuscript-guard import {named} "
-                "--force` shows its edits, and `--apply` with it brings in each one whose "
+                f"--force` shows {held}, and `--apply` with it brings in "
+                f"{'the answers, and ' if asks else ''}each {'edit' if asks else 'one'} whose "
                 "paragraph still reads as it did")
     else:
-        then = (f"`manuscript-guard import {named}` shows its edits, and `--apply` brings them "
-                "into the sources")
+        then = (f"`manuscript-guard import {named}` shows {held}, and `--apply` brings them "
+                f"into the {'project' if asks else 'sources'}")
+    if still_open:
+        then = f"accept or reject in Word each suggested change still open in it first; {then}"
     return f"kept {kept}: {why}; {then}"
 
 

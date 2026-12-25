@@ -155,7 +155,8 @@ decision as it is and refusing a reading that would change a proposal a person a
 accepted as a Word comment on its citing sentence, in a copy for the authors built offline
 into `build/currency/suggestions.docx` (and `-supplementary.docx` for one in the
 supplement), as `review --suggestions` builds its own. Normal and submission builds carry no
-tool comment, so blinding is untouched. A LaTeX manuscript is refused, and its listing still
+tool comment, so blinding is untouched. A copy in which someone answered is itself copied
+before the command writes it again (`build/kept.py`). A LaTeX manuscript is refused, and its listing still
 works. The comment is by `manuscript-guard (references)`, never a person or a model, and
 says what is proposed, the work (its DOI or PMID, title and year from its works record), the
 decision's reason and rule ids, one quote of the first reading for each of R1 to R3, each cut

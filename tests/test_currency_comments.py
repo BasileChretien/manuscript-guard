@@ -186,21 +186,88 @@ def test_an_unplaced_entry_gets_no_comment_and_says_why(project: Path) -> None:
 
 
 @needs_pandoc
-def test_a_reply_typed_in_the_document_is_written_over_when_it_is_written_again(
-    project: Path, tmp_path: Path
+@pytest.mark.parametrize("source_changed", [False, True], ids=["", "source changed since"])
+def test_a_reply_typed_in_the_document_is_kept_when_it_is_written_again(
+    project: Path, tmp_path: Path, source_changed: bool
 ) -> None:
-    """The limit in Known gaps: an answer typed in Word and not imported yet is gone at the next
-    `references --comments`, with no word of it."""
+    """An answer typed in Word and not imported yet was gone at the next `references --comments`,
+    with no word of it. A copy is kept, and the `import` the command names files the answer."""
+    from suggesting import import_said, the_copy
     from word_edits import reply_to
 
     document = written(project)
+    code, said = run("references", str(project), "--comments")
+    assert code == 0 and "kept " not in said, "an unchanged one is not kept"
     replied = reply_to(document, tmp_path / "back.docx", AUTHOR, "Keep the first study.")
     shutil.copy(replied, document)
+    holds = document.read_bytes()
+    if source_changed:
+        main_md = project / "manuscript" / "main.md"
+        text = main_md.read_text("utf-8")
+        assert text.count("asks whether") == 1
+        main_md.write_text(text.replace("asks whether", "asks again whether"), "utf-8")
     code, said = run("references", str(project), "--comments")
-    assert code == 0 and "kept " not in said, said
+    assert code == 0 and "commented on its sentence" in said, said
+    copy = the_copy(document, holds)
+    assert said.startswith(
+        f"kept build/currency/{copy.name}: build/currency/{document.name} had changed since it "
+        "was built (an edit, a decision, or an answer); "), said  # fmt: skip
+    assert "still open" not in said and ("--force" in said) is source_changed
     with zipfile.ZipFile(document) as archive:
         assert "Keep the first study." not in archive.read("word/comments.xml").decode("utf-8")
-    assert [path.name for path in document.parent.glob("*.docx")] == [document.name]
+    code, said = run(*import_said(project, said), "--apply")
+    assert "filed as literature/currency/replies/c1.1.yaml" in said, said
+    # 1 where the source changed: that paragraph is not compared, and `import` says so.
+    assert code == int(source_changed), said
+
+
+@needs_pandoc
+def test_a_reply_is_kept_where_no_comment_can_be_placed_any_more(
+    project: Path, tmp_path: Path
+) -> None:
+    """The document is taken away then, and the answer typed in it went with it."""
+    from word_edits import reply_to
+
+    document = written(project)
+    shutil.copy(reply_to(document, tmp_path / "back.docx", AUTHOR, "Keep it."), document)
+    holds = document.read_bytes()
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text("utf-8")
+    start = text.index("In a national cohort")
+    end = text.index("[@fictionalClassSignal2019].") + len("[@fictionalClassSignal2019].")
+    sentence = text[start:end]
+    main_md.write_text(text.replace(sentence, f"{sentence} {sentence}", 1), "utf-8")
+    code, said = run("references", str(project), "--comments")
+    assert code == 0 and "no comment could be placed; nothing written" in said, said
+    assert not document.exists()
+    copy, = document.parent.glob("suggestions.edited-*.docx")
+    assert copy.read_bytes() == holds
+
+
+@needs_pandoc
+def test_a_reply_saved_while_the_comments_are_written_is_left_as_it_was_saved(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As for a round's document (tests/test_suggestions.py)."""
+    from suggesting import the_copy
+    from word_edits import reply_to
+
+    from manuscript_guard.currency import comments
+
+    document, placed = written(project), comments._placed
+    replied = reply_to(document, tmp_path / "back.docx", AUTHOR, "Keep the first study.")
+
+    def slowly(*given: object) -> object:
+        shutil.copy(replied, document)
+        return placed(*given)
+
+    monkeypatch.setattr(comments, "_placed", slowly)
+    code, _said = run("references", str(project), "--comments")
+    assert code == 2 and document.read_bytes() == replied.read_bytes()
+    monkeypatch.setattr(comments, "_placed", placed)
+    code, said = run("references", str(project), "--comments")
+    assert code == 0 and "had changed since it was built" in said, said
+    the_copy(document, replied.read_bytes())
 
 
 @needs_pandoc

@@ -66,6 +66,12 @@ symbol, nor across a bookmark the build placed. The file is kept only if, read w
 change rejected, it is the build character for character, and read with every change
 accepted, it is the build with each edit made.
 
+The author answers in that very file, so a round written again does not cost what was decided
+in it: a document changed since it was written is copied first, as a build copies an edited
+paper ([The build](the-build.md)). The sentence that says so names the `import` that reads the
+copy, and says to decide the changes still open in it first, since `import` refuses it until
+then.
+
 What the document records of its suggestions is in its properties, split as the paragraph
 record is: each suggestion's number, round, reviewer, reader, finding and author, and
 digests of its old words, its new words and its comment. Never the words: a document's

@@ -657,13 +657,14 @@ def write_round(project, number: int, *, csl: Path | None, date: str) -> Outcome
     The document is built offline, as `build --offline` builds it, into `build/suggestions/`,
     and its record of what it printed goes where every build's goes, so that `import` reads
     it as exactly as it reads the document a co-author was sent. A supplement gets a
-    document of its own where an edit is in it. A document no edit could be placed in is not
-    kept.
+    document of its own where an edit is in it. A document no edit could be placed in is
+    deleted. One the author changed since it was written, by deciding in it, is copied first
+    (`build.kept`).
     """
     import tempfile
 
     from manuscript_guard import tracked
-    from manuscript_guard.build import OFFLINE, BuildError, assemble, build_document
+    from manuscript_guard.build import OFFLINE, BuildError, assemble, build_document, kept
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.docxtext import blocks
     from manuscript_guard.findings import Report
@@ -698,12 +699,14 @@ def write_round(project, number: int, *, csl: Path | None, date: str) -> Outcome
     extents: dict[str, tuple] = {}
     report = Report()
     outputs = {}
+    made: dict[bool, str | None] = {}
     try:
         for supplementary in sorted(kinds):
             output = document_path(project, number, supplementary=supplementary)
             output.parent.mkdir(parents=True, exist_ok=True)
             built = build_document(project, assembled, mode=OFFLINE, csl=csl, output=output,
-                                   supplementary=supplementary, keep=False)  # fmt: skip
+                                   supplementary=supplementary)  # fmt: skip
+            made[supplementary] = kept.written(project, output)
             report = report.merge(built.report)
             outputs[supplementary] = output
             these = {b.names[0]: b.text for b in blocks(output) if b.names and not b.table}
@@ -727,8 +730,9 @@ def write_round(project, number: int, *, csl: Path | None, date: str) -> Outcome
     placed = place(context, found.edits)
     numbered = {id(p): n for n, p in enumerate((p for p in placed if not p.dropped), start=1)}
     final: dict[int, Placed] = {}
-    kept = []
+    documents = []
     for supplementary, output in outputs.items():
+        kept.refuse_saved_since(project, output, made[supplementary])
         mine = [p for p in placed if not p.dropped and p.supplementary == supplementary]
         placements = [
             tracked.Placement(numbered[id(p)], p.paragraph, p.shown_old, p.shown_new,
@@ -742,12 +746,13 @@ def write_round(project, number: int, *, csl: Path | None, date: str) -> Outcome
             why = said.get(numbered[id(p)], "")
             final[id(p)] = _dropped(p, why) if why else p
         if any(not w.dropped for w in written):
-            kept.append(output)
+            kept.written(project, output)
+            documents.append(output)
         else:
             for stale in (output, output.with_name(output.name + ".source.sha256")):
                 stale.unlink(missing_ok=True)
     return Outcome(
-        tuple(kept), tuple(final.get(id(p), p) for p in placed), tuple(found.notes), report
+        tuple(documents), tuple(final.get(id(p), p) for p in placed), tuple(found.notes), report
     )
 
 

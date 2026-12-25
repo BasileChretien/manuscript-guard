@@ -967,7 +967,6 @@ def build_document(
     verify_reading: bool = True,
     sent: bool = False,
     narrative: dict[str, str] | None = None,
-    keep: bool = True,
 ) -> BuildResult:
     """Make the document.
 
@@ -989,13 +988,13 @@ def build_document(
     the author to read, not to send, and whose marks `annotate` has pandoc check as it
     makes them.
 
-    `keep` has a Word file someone changed since it was built copied to a name of its own
-    before it is written over or taken away (`kept`): not for `sent`, which builds in a
-    scratch folder, nor for a caller that goes on to write in what is built here."""
+    A Word file someone changed since it was built is copied to a name of its own before it is
+    written over or taken away (`kept`), but for `sent`, which builds in a scratch folder. A
+    caller that goes on to write in what is built here says so to `kept` itself."""
     from manuscript_guard.build import kept
     from manuscript_guard.gates.numbers import SUPPLEMENTARY
 
-    keep = keep and not sent
+    keep = not sent
 
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)

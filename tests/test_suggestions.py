@@ -20,11 +20,13 @@ import yaml
 from suggesting import (
     READING,
     finding,
+    import_said,
     needs_pandoc,
     offered_round,
     reading,
     run,
     suggest,
+    the_copy,
     with_edits,
 )
 from suggesting import document as document_of
@@ -283,19 +285,112 @@ def test_accepted_edits_merge_and_answer_theirfinding(project: Path, tmp_path: P
 
 
 @needs_pandoc
-def test_what_was_decided_in_word_is_written_over_when_the_round_is_written_again(
-    project: Path, tmp_path: Path
+@pytest.mark.parametrize("source_changed", [False, True], ids=["", "source changed since"])
+def test_what_was_decided_in_word_is_kept_when_the_round_is_written_again(
+    project: Path, tmp_path: Path, source_changed: bool
 ) -> None:
-    """The limit in Known gaps: the changes accepted and refused in the round's document, and
-    the replies typed there, are gone at the next `review --suggestions`, with no word of it."""
+    """The changes accepted and refused in the round's document, and the replies typed there,
+    were gone at the next `review --suggestions`, with no word of it. A copy is kept, and the
+    `import` the command names brings it in as it would have the document."""
     document = offered_round(project)
-    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject"},
+    code, said = suggest(project)
+    assert code == 0 and "kept " not in said, "an unchanged one is not kept"
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"},
            replies={2: "The first wording is mine."})  # fmt: skip
     shutil.copy(tmp_path / "back.docx", document)
+    holds = document.read_bytes()
+    if source_changed:
+        main_md = project / "manuscript" / "main.md"
+        text = main_md.read_text(encoding="utf-8")
+        assert text.count("In a national cohort,") == 1
+        main_md.write_text(text.replace("In a national cohort,", "In one national cohort,"),
+                           encoding="utf-8")  # fmt: skip
     code, said = suggest(project)
-    assert code == 0 and "3 edit(s) written" in said and "kept " not in said
+    assert code == 0 and "3 edit(s) written" in said, said
+    copy = the_copy(document, holds)
+    assert said.startswith(
+        f"kept build/suggestions/{copy.name}: build/suggestions/{document.name} had changed since "
+        "it was built (an edit, a decision, or an answer); "), said  # fmt: skip
     assert "The first wording is mine." not in _comments(document)
-    assert [path.name for path in document.parent.glob("*.docx")] == [document.name]
+    assert "still open" not in said and ("--force" in said) is source_changed
+    code, said = run(*import_said(project, said), "--apply")
+    assert "suggested edits: 3" in said and "The first wording is mine." in said, (code, said)
+    assert "asks only whether" in (project / "manuscript" / "main.md").read_text(encoding="utf-8")
+    assert "resolution" in {f["id"]: f for f in reading(project)["findings"]}["r8-pe-02"]
+
+
+@needs_pandoc
+def test_a_kept_round_with_changes_still_open_says_to_decide_them_first(
+    project: Path, tmp_path: Path
+) -> None:
+    """`import` refuses a document while a suggested change in it is undecided, and what the
+    command says of the copy has to be true of it."""
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept"})
+    shutil.copy(tmp_path / "back.docx", document)
+    holds = document.read_bytes()
+    code, said = suggest(project)
+    copy = the_copy(document, holds)
+    assert "accept or reject in Word each suggested change still open in it first; " in said, said
+    code, refused = run(*import_said(project, said))
+    assert code == 1 and "still holds 4 tracked change(s)" in refused, refused
+    shutil.copy(decide(copy, tmp_path / "all.docx", {2: "reject", 3: "reject"}), copy)
+    _code, taken = run(*import_said(project, said))
+    assert "would merge into" in taken and "suggested edits: 3" in taken, taken
+
+
+@needs_pandoc
+def test_the_supplement_s_round_is_kept_and_one_with_no_edit_left_to_write(
+    project: Path, tmp_path: Path
+) -> None:
+    """Each document of the round has its own copy; and one that no edit can be placed in any
+    more is taken away, with what was decided in it kept."""
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    was, now = "A sentence of the supplement.", "A clearer sentence of the supplement."
+    text = supplement.read_text(encoding="utf-8")
+    supplement.write_text(f"{text}\n{was}\n", encoding="utf-8")
+    with_edits(project, finding("r8-pe-02", ("asks whether", "asks only whether"), (was, now)))
+    code, said = suggest(project)
+    assert code == 0 and "2 edit(s) written" in said, said
+    paper = document_of(project)
+    beside = paper.with_name(f"{paper.stem}-supplementary.docx")
+    held = {}
+    for one, number in ((paper, 1), (beside, 2)):
+        shutil.copy(decide(one, tmp_path / one.name, {number: "accept"}), one)
+        held[one] = one.read_bytes()
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace("asks whether", "asks if"),
+                       encoding="utf-8")  # fmt: skip
+    code, said = suggest(project)
+    assert code == 0 and "1 edit(s) written" in said and said.count("kept build/") == 2, said
+    assert not paper.exists()
+    for one, holds in held.items():
+        copy, = one.parent.glob(f"{one.stem}.edited-*.docx")
+        assert copy.read_bytes() == holds
+
+
+@needs_pandoc
+def test_a_round_saved_while_it_is_written_is_left_as_it_was_saved(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside Windows nothing holds a document that Word has open, and the edits are placed for
+    some seconds after it is built. The suggestions are not written into what was saved there."""
+    from manuscript_guard import suggestions
+
+    document, place = offered_round(project), suggestions.place
+    decide(document, tmp_path / "back.docx", {1: "accept"})
+
+    def slowly(*given: object) -> object:
+        shutil.copy(tmp_path / "back.docx", document)
+        return place(*given)
+
+    holds = (tmp_path / "back.docx").read_bytes()
+    monkeypatch.setattr(suggestions, "place", slowly)
+    assert suggest(project)[0] == 2 and document.read_bytes() == holds
+    monkeypatch.setattr(suggestions, "place", place)
+    code, said = suggest(project)
+    assert code == 0 and "had changed since it was built" in said, said
+    the_copy(document, holds)
 
 
 def _comments(document: Path) -> str:

@@ -184,7 +184,9 @@ A co-author's sentence typed in `build/manuscript.docx` and saved was gone at th
 exit 0, with no word of it. A build now copies a file changed since it was built to a name of
 its own before it writes over it or takes it away, says so with the `import` that reads the
 copy, and goes on (Basile, 2026-12-25; the choice was between that and a build that stops until
-the author decides). `build/kept.py` does it, for every Word file a build writes.
+the author decides). `build/kept.py` does it, for every Word file a build writes, and for the
+two documents an author is asked to answer in Word, a round's suggestions and the reference
+proposals, when their commands write them again.
 
 The file is copied, and not renamed, so that at no moment is there neither: a build that stops
 half way leaves the file as it was with a copy beside it, and the next build finds that copy by

@@ -24,6 +24,7 @@ files a reply to it under `literature/currency/replies/` (`currency/replies.py`)
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -337,7 +338,7 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
             output.parent.mkdir(parents=True, exist_ok=True)
             built = build_document(project, assembled, mode=OFFLINE, csl=csl, output=output,
                                    supplementary=supplementary)  # fmt: skip
-            made[supplementary] = kept.written(project, output)
+            made[supplementary] = built.digest
             report = report.merge(built.report)
             outputs[supplementary] = output
             these = {b.names[0]: b.text for b in blocks(output) if b.names and not b.table}
@@ -369,18 +370,23 @@ def write_comments(project: Project, *, csl: Path | None, date: str) -> Outcome:
         offered = [{"n": numbered[id(p)], "entry": p.entry.id,
                     "decision": decision_digest(p.entry.decision), "author": AUTHOR,
                     "written": short_digest(p.comment), "date": date[:10]} for p in mine]
-        written = tracked.write(output, output, placements, offered,
-                                listed_as=tracked.CURRENCY_PROPERTY) if placements else []
-        said = {w.number: w.dropped for w in written}
-        for p in mine:
-            why = said.get(numbered[id(p)], "")
-            final[id(p)] = replace(p, dropped=why) if why else p
-        if any(not w.dropped for w in written):
-            kept.written(project, output)
-            documents.append(output)
-        else:
-            for stale in (output, output.with_name(output.name + ".source.sha256")):
-                stale.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory() as scratch:
+            marked = Path(scratch) / output.name
+            written = tracked.write(output, marked, placements, offered,
+                                    listed_as=tracked.CURRENCY_PROPERTY) if placements else []
+            said = {w.number: w.dropped for w in written}
+            for p in mine:
+                why = said.get(numbered[id(p)], "")
+                final[id(p)] = replace(p, dropped=why) if why else p
+            # Again: the document was read and held to the build for some seconds.
+            kept.refuse_saved_since(project, output, made[supplementary])
+            if any(not w.dropped for w in written):
+                os.replace(marked, output)
+                kept.written(project, output)
+                documents.append(output)
+            else:
+                for stale in (output, output.with_name(output.name + ".source.sha256")):
+                    stale.unlink(missing_ok=True)
     return Outcome(tuple(documents), tuple(final.get(id(p), p) for p in placed), report)
 
 

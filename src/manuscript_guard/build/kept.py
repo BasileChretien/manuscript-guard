@@ -214,24 +214,25 @@ def _text_changed(project, copy: Path) -> bool:
     return False
 
 
-def _asks(copy: Path) -> tuple[bool, bool]:
-    """Whether the copy is of a document that asks to be answered in Word, a panel's suggested
-    changes or the reference proposals; and whether a suggested change in it is still open, for
-    which `import` refuses it."""
+def _asks(copy: Path) -> tuple[bool, bool, bool]:
+    """Whether the copy is of a document that asks to be answered in Word: a panel's suggested
+    changes, or the reference proposals; and whether a suggested change in it is still open,
+    for which `import` refuses it."""
     from manuscript_guard import tracked
 
-    # A list `import` cannot read, it refuses with the reason.
-    with contextlib.suppress(tracked.TrackedError):
+    # Said of a copy that is made: one that cannot be read, `import` refuses with the reason.
+    with contextlib.suppress(Exception):
         offered = tracked.offered_of(copy) or []
         still_open = bool(offered) and tracked.pending(copy, {one["author"] for one in offered})
-        return bool(offered or tracked.currency_offered_of(copy)), bool(still_open)
-    return False, False
+        return bool(offered), bool(tracked.currency_offered_of(copy)), bool(still_open)
+    return False, False, False
 
 
 def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
           force: bool) -> str:  # fmt: skip
     file, kept = _shown(project, path), _shown(project, copy)
-    asks, still_open = _asks(copy) if importable else (False, False)
+    changes_in, proposals_in, still_open = _asks(copy) if importable else (False,) * 3
+    asks = changes_in or proposals_in
     changes = ("an edit, a decision, or an answer" if asks else
                "an edit, a comment, or a refresh of its citations by Zotero")
     why = (f"{file} had changed since it was built ({changes})" if known else
@@ -243,7 +244,8 @@ def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
     elif force:
         then = (f"the sources have changed since too, so `manuscript-guard import {named} "
                 f"--force` shows {held}, and `--apply` with it brings in "
-                f"{'the answers, and ' if asks else ''}each {'edit' if asks else 'one'} whose "
+                # A reply to a proposal is filed whatever its paragraph has become.
+                f"{'the answers, and each edit' if proposals_in else 'each one'} whose "
                 "paragraph still reads as it did")
     else:
         then = (f"`manuscript-guard import {named}` shows {held}, and `--apply` brings them "

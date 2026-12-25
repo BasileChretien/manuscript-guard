@@ -370,27 +370,71 @@ def test_the_supplement_s_round_is_kept_and_one_with_no_edit_left_to_write(
 
 
 @needs_pandoc
+@pytest.mark.parametrize("while_it_runs", [
+    "manuscript_guard.build.hidden_text.check_hidden_text", "manuscript_guard.suggestions.place",
+    "manuscript_guard.tracked._check"])  # fmt: skip
 def test_a_round_saved_while_it_is_written_is_left_as_it_was_saved(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, while_it_runs: str
 ) -> None:
-    """Outside Windows nothing holds a document that Word has open, and the edits are placed for
-    some seconds after it is built. The suggestions are not written into what was saved there."""
-    from manuscript_guard import suggestions
+    """Outside Windows nothing holds a document that Word has open, and it is read over once it is
+    built, the edits are placed, and the document with them in it is held to the build: some
+    seconds. The suggestions are not written over what is saved in any of them."""
+    from importlib import import_module
 
-    document, place = offered_round(project), suggestions.place
+    where, name = while_it_runs.rsplit(".", 1)
+    step = getattr(import_module(where), name)
+    document = offered_round(project)
     decide(document, tmp_path / "back.docx", {1: "accept"})
-
-    def slowly(*given: object) -> object:
-        shutil.copy(tmp_path / "back.docx", document)
-        return place(*given)
-
     holds = (tmp_path / "back.docx").read_bytes()
-    monkeypatch.setattr(suggestions, "place", slowly)
+
+    def and_saved(*given: object) -> object:
+        done = step(*given)
+        shutil.copy(tmp_path / "back.docx", document)
+        return done
+
+    monkeypatch.setattr(while_it_runs, and_saved)
     assert suggest(project)[0] == 2 and document.read_bytes() == holds
-    monkeypatch.setattr(suggestions, "place", place)
+    monkeypatch.setattr(while_it_runs, step)
     code, said = suggest(project)
     assert code == 0 and "had changed since it was built" in said, said
     the_copy(document, holds)
+
+
+@needs_pandoc
+def test_a_round_whose_text_cannot_be_read_is_kept_and_written_again(project: Path) -> None:
+    """A document a sync left half written still says what built it. The copy is made and said,
+    and the command goes on, as it did when it wrote over it."""
+    document = offered_round(project)
+    with zipfile.ZipFile(document) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    with zipfile.ZipFile(document, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, held in parts.items():
+            archive.writestr(name, held[: len(held) // 2] if name == "word/document.xml" else held)
+    holds = document.read_bytes()
+    code, said = suggest(project)
+    assert code == 0 and said.startswith("kept build/suggestions/"), (code, said)
+    the_copy(document, holds)
+
+
+@needs_pandoc
+def test_an_answer_whose_paragraph_changed_since_stays_open_as_the_kept_copy_says(
+    project: Path, tmp_path: Path
+) -> None:
+    """With `--force`, only what was decided in a paragraph that still reads as it did is brought
+    in, the finding's answer with it: the sentence said that every answer is."""
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject", 3: "reject"})
+    shutil.copy(tmp_path / "back.docx", document)
+    main_md = project / "manuscript" / "main.md"
+    text = main_md.read_text(encoding="utf-8")
+    assert text.count("This analysis asks") == 1
+    main_md.write_text(text.replace("This analysis asks", "This new analysis asks"),
+                       encoding="utf-8")  # fmt: skip
+    _code, said = suggest(project)
+    assert ("brings in each one whose paragraph still reads as it did") in said, said
+    _code, taken = run(*import_said(project, said), "--apply")
+    assert "left open" in taken and "asks only whether" not in main_md.read_text(encoding="utf-8")
+    assert "resolution" not in {f["id"]: f for f in reading(project)["findings"]}["r8-pe-02"]
 
 
 def _comments(document: Path) -> str:

@@ -213,6 +213,7 @@ def test_a_reply_typed_in_the_document_is_kept_when_it_is_written_again(
         f"kept build/currency/{copy.name}: build/currency/{document.name} had changed since it "
         "was built (an edit, a decision, or an answer); "), said  # fmt: skip
     assert "still open" not in said and ("--force" in said) is source_changed
+    assert ("brings in the answers, and each edit whose paragraph" in said) is source_changed
     with zipfile.ZipFile(document) as archive:
         assert "Keep the first study." not in archive.read("word/comments.xml").decode("utf-8")
     code, said = run(*import_said(project, said), "--apply")

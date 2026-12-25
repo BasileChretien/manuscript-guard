@@ -1368,8 +1368,9 @@ a fix".
     the Word document with the rest: the pack is a copy of what the project says.
     Pinned by `tests/test_edited_word.py::test_the_pack_is_made_afresh_whatever_was_edited_in_it`.
   - The file is copied, then written: what is saved in the moment between the two, or in the
-    one it takes to stamp the document, is lost. On Windows Word holds the file it has open,
-    which stops the build; elsewhere nothing does. Accepted.
+    one it takes to stamp the document, or to put one with a round's suggestions or the
+    proposals in its place, is lost. On Windows Word holds the file it has open, which stops
+    the command; elsewhere nothing does. Accepted.
   - A document of a round's suggestions or of the reference proposals that an older version
     wrote is copied the first time it is written again, changed or not: nothing in it says
     which. Accepted.

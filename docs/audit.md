@@ -333,7 +333,11 @@ counts a paper, a figure or a stretch of one that could not be read, and an audi
 no number. Of the arithmetic it counts what is exact, and nothing that rests
 on reading a sentence or rounding (the author, 2026-10-28). `--json` prints the report in the shape `check --json` gives,
 each finding with its section and whether `--strict` counts it; `ok` is what `--strict`
-would say. The report and `--json` name a file with forward slashes on every system,
+would say. Its `route` is the skill that answers it and whose action it is (`agent` or
+`author`), or null where none does. It names no command, since the paper is in no project, and
+is null for every finding where an [option for an editor or a referee](refereeing.md) is given,
+and in `compare --json`: that paper may have been sent in confidence, and no agent is to work on
+it. The report and `--json` name a file with forward slashes on every system,
 `journals/examples.yaml` on Windows too, as the [audit page](audit-page.md) does. A program that
 reads it can hold it to
 [`audit.schema.json`](../src/manuscript_guard/contracts/schemas/audit.schema.json).

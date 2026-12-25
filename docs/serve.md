@@ -70,11 +70,20 @@ the engine beside its code, and its tests hold them to what the commands do.
   [`docs/features.yaml`](features.yaml), as written ([features.md](features.md)).
 - `paper_stages`: the stages a paper moves through, from `design` to `submission`, with what
   each means. These are the stages `paper.yaml` declares, not those of `docs/features.yaml`.
-- `codes`: every finding code the engine reports. Each has the `gates` it is made under where
+- `codes`: every finding code the engine reports, those `audit` and `compare` give in their own
+  reports among them. Each has the `gates` it is made under where
   the source says, as its findings name them: a gate of `gates`, or a step that is not one,
-  such as `BUILD` for the build's findings or `audit` for an audit's; the stage from which it fails (`binds_at`), the `route` that `next` gives it
+  such as `BUILD` for the build's findings, `audit` for an audit's or `compare` for a
+  comparison's; the stage from which `check` fails it (`binds_at`), its `route`
   (the skill that answers it, the command's words after the program's name, and whose action it
-  is: the agent's or the author's), and whether it asks nothing of anyone (`asks_nothing`).
+  is: the agent's or the author's), and whether it asks nothing of anyone (`asks_nothing`). A
+  code with no route that does not ask nothing asks something no skill and no command answers:
+  show its message and its hint. Each finding of `check --json`, `audit --json`,
+  `compare --json` and `build --json` has a `route` of its own, in the same shape: take that
+  one. The route here is the code's in a project. An audited paper is in none, so an audit's
+  finding goes to the `paper-audit` skill with no command; and a comparison, or an audit with an
+  option for an editor or a referee, gives no finding a route, since the paper may have been
+  sent in confidence and is for no agent to work on.
 - `code_prefixes`: the starts of the codes made as the engine runs, such as `design-`, with
   their route.
 - `output_schemas`: the schemas the commands' `output` names, by file name.
@@ -482,10 +491,8 @@ item in either list.
   running; the system is not Windows, or `serve` runs inside an app's package and the program is
   not the package's; or the cancel came while the job was being stopped at its limit.
 - Only `audit`, `compare` and `build` say steps, and `build` does not say how far a step has got.
-- A code's gates are listed only where the source names them where the finding is made: 691 of
-  765 codes have one.
-- A code `audit` or `compare` gives directly to an item of its own report, and not to a finding
-  or to a helper handed the code, is not listed.
+- A code's gates are listed only where the source names them where the finding is made: nine
+  codes in ten have one.
 - No code has a text of help of its own. A finding carries its message and its hint, and the
   route names the skill that answers the code.
 - A path, a date or a duration is a string to a front end, which checks nothing of it before the

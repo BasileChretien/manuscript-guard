@@ -3,7 +3,6 @@
  "auditing/draft.py": 1,
  "auditing/report.py": 12,
  "build/document.py": 1,
- "comparing/differences.py": 2,
  "comparing/report.py": 1,
  "contracts/literature.py": 1,
  "contracts/results.py": 1,

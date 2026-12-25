@@ -166,11 +166,14 @@
         "required": ["code", "gates", "binds_at", "route", "asks_nothing"],
         "additionalProperties": false,
         "properties": {
-          "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$" },
+          "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
           "gates": { "$ref": "#/$defs/names" },
           "binds_at": { "enum": ["design", "analysis", "drafting", "internal-review", "submission"] },
           "route": { "$ref": "#/$defs/route" },
-          "asks_nothing": { "type": "boolean" }
+          "asks_nothing": {
+            "description": "Whether the code is only ever a note that asks nothing. False with no route, it asks something that no skill and no command answers.",
+            "type": "boolean"
+          }
         }
       }
     },

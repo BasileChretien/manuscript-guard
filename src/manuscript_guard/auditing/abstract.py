@@ -75,6 +75,7 @@ from decimal import Decimal, InvalidOperation
 from functools import cache
 from math import ceil, floor
 from pathlib import Path
+from typing import NamedTuple
 
 from manuscript_guard.findings import cut
 from manuscript_guard.keys import ABSTRACT as ABSTRACT_PART
@@ -208,25 +209,33 @@ _CONTRADICTS_RESULTS = say("--no-results: a heading is read as the Results, so t
                            "them as usual")  # fmt: skip
 
 
-def _answered(state: str | None, title: str) -> tuple[str, str] | None:
+class AnswerNote(NamedTuple):
+    """What the report says of an answer the author gave: its code and its words."""
+
+    code: str
+    said: str
+
+
+def _answered(state: str | None, title: str) -> AnswerNote | None:
     """The code and the note on a title `--results` gives, by what became of it: none where its
     heading is read as the Results and reports otherwise."""
     if state is None:
-        return UNMATCHED, say('--results "{title}": no heading is "{title}"', title=title)
+        said = say('--results "{title}": no heading is "{title}"', title=title)
+        return AnswerNote(UNMATCHED, said)
     if state == NOT_READ:
-        return NOT_TAKEN, say(
+        return AnswerNote(NOT_TAKEN, say(
             '--results "{title}": the heading stands in the Abstract, on the title page or '
             "under a section that reports nothing, so it is not read as the Results",
             title=title,
-        )  # fmt: skip
+        ))  # fmt: skip
     if state == READ_REPORTING_NOTHING:
-        return LIFTED, say(
+        return AnswerNote(LIFTED, say(
             '--results "{title}": the heading is a section the comparison otherwise searches '
             "for none of the Abstract's numbers, as it does the Introduction, the Discussion, a "
             "conclusion and the back matter; it is read as the Results, as given, so a number "
             "of the Abstract it repeats is found there",
             title=title,
-        )  # fmt: skip
+        ))  # fmt: skip
     return None
 
 
@@ -1576,13 +1585,13 @@ def _asked(read: AbstractRead, pieces: list[Piece], answers: Answers,
         read.question = "" if answers.no_abstract else ASKED_NO_ABSTRACT
         return False
     if answers.no_abstract:
-        read.answered.append((CONTRADICTED, _CONTRADICTS_ABSTRACT))
+        read.answered.append(AnswerNote(CONTRADICTED, _CONTRADICTS_ABSTRACT))
     if not any(piece.results for piece in pieces):
         read.why_not = SAID_NO_RESULTS if answers.no_results else NO_RESULTS
         read.question = "" if answers.no_results else ASKED_NO_RESULTS
         return False
     if answers.no_results:
-        read.answered.append((CONTRADICTED, _CONTRADICTS_RESULTS))
+        read.answered.append(AnswerNote(CONTRADICTED, _CONTRADICTS_RESULTS))
     return True
 
 

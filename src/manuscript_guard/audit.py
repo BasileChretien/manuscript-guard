@@ -321,6 +321,9 @@ class AuditReport:
     places: dict = field(default_factory=dict)
     #: The package `--package` names, held to its own manifest (`auditing.package.PackageRead`).
     package: object = None
+    #: Whether a reader option was given (`auditing.READER_FLAGS`), and the paper is then taken
+    #: as sent in confidence: no finding of it is given a skill or a command.
+    in_confidence: bool = False
     #: The files asked for that could not be written (`cli_checking`): the audit goes on
     #: without each, and says so.
     not_written: list[Unwritten] = field(default_factory=list)

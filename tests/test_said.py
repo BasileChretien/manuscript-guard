@@ -334,6 +334,7 @@ def test_the_forms_and_names_the_audit_lists_give_their_pattern() -> None:
     (one,) = undefined.one_finding(
         [form("XYZ", "abstract"), form("XYZ", "supplement"), form("QQQ", "main text"),
          form("HIV", "main text")])  # fmt: skip
+    assert one.as_dict()["code"] == undefined.CODE
     said = made_of(one.message)
     assert said["pattern"] == "{head}, then {rest}; {more}. {ask}"
     assert said["values"]["head"] == {

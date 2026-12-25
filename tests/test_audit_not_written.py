@@ -8,11 +8,13 @@ import json
 from pathlib import Path
 
 import pytest
+from test_audit_claims import PAPER
 from test_audit_commented import docx
 from test_audit_package import small_package
 from test_audit_withholds_keys import IN_A_NAME
 
 from manuscript_guard import cli_checking
+from manuscript_guard.auditing import NOTICE
 from manuscript_guard.cli import main
 
 #: Each option that names a file the audit writes, with a name the option takes.
@@ -52,6 +54,8 @@ def test_the_findings_are_given_where_a_file_cannot_be_written(
     said = {"no folder": "its folder does not exist", "there already": "there already",
             "another kind": f"{option} writes "}[case]  # fmt: skip
     assert said in missing["why"] and missing["why"] in err
+    # The report of a paper read in confidence is given, so its notice is too.
+    assert (NOTICE in err) == (option in ("--cited", "--report-draft", "--letter"))
     assert plain["findings"] and _without(report, "counts") == _without(plain, "counts")
     assert target.read_bytes() == b"theirs" if case == "there already" else not target.exists()
 
@@ -84,6 +88,46 @@ def test_a_file_that_fails_as_it_is_written_costs_no_finding(
     (missing,) = report["not_written"]
     assert code == 2 and missing["option"] == option and missing["why"] in err
     assert report["findings"] and not target.exists()
+
+
+def test_of_two_options_that_name_one_file_the_first_has_it(tmp_path: Path, capsys) -> None:
+    docx(tmp_path / "paper.docx")
+    target = tmp_path / "both.md"
+    code, report, _err = audited(capsys, str(tmp_path / "paper.docx"), "--report-draft",
+                                 str(target), "--cited", str(target))  # fmt: skip
+    (missing,) = report["not_written"]
+    assert code == 2 and missing["option"] == "--report-draft"
+    assert missing["why"] == f"--report-draft {target}: that is the file --cited writes"
+    assert "manuscript-guard audit --cited" in target.read_text(encoding="utf-8")
+
+
+def test_the_report_draft_lists_an_option_whose_file_is_missing(tmp_path: Path, capsys) -> None:
+    """The draft holds what the option added to the report, so it names the option."""
+    docx(tmp_path / "paper.docx")
+    draft = tmp_path / "draft.md"
+    code, _report, _err = audited(
+        capsys, str(tmp_path / "paper.docx"), "--report-draft", str(draft),
+        "--cited", str(tmp_path / "gone" / "cited.md"),
+    )  # fmt: skip
+    (given,) = [line for line in draft.read_text(encoding="utf-8").splitlines()
+                if line.startswith("- options given: ")]  # fmt: skip
+    assert code == 2 and "--cited" in given
+
+
+@pytest.mark.parametrize("folder", ["", "gone"])
+def test_a_dry_run_lists_what_would_be_asked_whatever_becomes_of_the_table(
+    tmp_path: Path, capsys, folder: str
+) -> None:
+    """Once the table's name is put right, Europe PMC is asked: a dry run that left it out
+    showed less than would be sent."""
+    paper = tmp_path / "paper.md"
+    paper.write_text(PAPER, encoding="utf-8")
+    code, report, _err = audited(capsys, str(paper), "--cited", str(tmp_path / folder / "c.md"),
+                                 "--lookup", "--dry-run")  # fmt: skip
+    assert code == (2 if folder else 0)
+    asked = [one["message"] for one in report["findings"]
+             if one["code"] == "would-ask" and one["section"] == "Cited sentences"]  # fmt: skip
+    assert any("Europe PMC" in said for said in asked), report["findings"]
 
 
 def test_without_json_the_report_is_printed_and_the_reason_said_last(

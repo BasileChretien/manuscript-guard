@@ -201,7 +201,7 @@
       }
     },
     "refused": {
-      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together, or a file asked for that cannot be written. The exit status is 2.",
+      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together or, from `compare`, a file asked for that cannot be written. The exit status is 2.",
       "type": "object",
       "required": ["ok", "error", "details"],
       "additionalProperties": false,

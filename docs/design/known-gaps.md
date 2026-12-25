@@ -1341,6 +1341,25 @@ a fix".
   `tests/test_corruption.py::test_a_family_name_alone_in_a_blind_document_is_a_warning`,
   `tests/test_corruption.py::test_a_cited_author_s_name_in_a_citation_is_no_family_name_alone`
   and `tests/test_corruption.py::test_a_document_reviewed_blind_may_cite_its_authors_in_its_reference_list`.
+- **The build of a PDF does not look in it for the authors' names, where the review is
+  blind.** The build of a Word document does, and `submit` does for a LaTeX paper's files, so
+  the names are looked for before the paper is sent through it. `build --json` says that they
+  were not (`names-not-read`, in `before_sending`); the sentences at the terminal do not.
+  Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`.
+- **At the terminal, `build` says two things of the paper and not of what goes with it.** What
+  LaTeX left undefined in a box that is a file of its own (`build --latex`), whose PDF prints
+  `?` there, and which `submit --latex` refuses; and that Zotero is to refresh the citations,
+  where the supplement alone has any. `build --json` says both.
+  Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
+  and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
+- **`build --json` says two things wrong of a manuscript written in LaTeX** (round 2 of
+  #1270). What LaTeX left undefined in a box that is a file of its own is not told, so the
+  paper may be `sendable` while the box's PDF prints `?`: it takes a reference inside a
+  command of the author's own, since a plain one in such a box is refused, and `submit`
+  refuses the paper. And where `--since` is given without `--marked-up`, `instead` offers
+  `--marked-up`, which a LaTeX manuscript is refused too. To fix.
+  Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
+  and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker

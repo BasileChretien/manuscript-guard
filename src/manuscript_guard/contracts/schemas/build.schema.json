@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/build/1",
+  "title": "manuscript-guard build --json",
+  "description": "What `manuscript-guard build --json` prints, on every exit but a command line it could not read: each file made, whether the paper may be sent and why not, why the build stopped, and what was found. It repeats what the build says in its sentences, which go to standard error, and decides nothing they do not. The findings, the counts and the stage are those of check.schema.json, by reference. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "text": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" },
+    "file": {
+      "description": "A file the build made, still there as it ended.",
+      "type": "object",
+      "required": ["path", "kind", "format", "checked"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Its whole path, as the system writes it.", "$ref": "#/$defs/text" },
+        "kind": {
+          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; the copy with each number coloured by what backs it; a copy with its changes since a submission shown; the folder of LaTeX source; the page that links each display to its script; a co-author's page of what to check.",
+          "enum": ["manuscript", "supplement", "box", "annotated", "marked-up", "latex-source", "code-links", "checker-page"]
+        },
+        "format": {
+          "description": "The extension of its name, `folder` for a folder, and `file` for a name with none, which `-o` may give.",
+          "$ref": "#/$defs/text"
+        },
+        "checked": {
+          "description": "Whether the checks passed on the sources it was made from. False where `--skip-checks` had it made all the same.",
+          "type": "boolean"
+        }
+      }
+    },
+    "against": {
+      "description": "A reason not to send the paper, as the build says it.",
+      "type": "object",
+      "required": ["code", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "unchecked: checks were failing. hides-text: it holds text its reader does not see. names-author: it names an author, or could not be read for their names, and the review is blind. unreadable: it could not be opened to look at what was built. supplement-not-built: the paper was made and its supplement was not. undefined-reference: LaTeX printed `?` for a citation or a reference. annotated-copy: only the copy for its authors was made. no-paper: the build ended well, and no paper is where it wrote it. stopped: the build ended before it had made what it was asked for, for the reason `error` gives.",
+          "enum": [
+            "unchecked",
+            "hides-text",
+            "names-author",
+            "unreadable",
+            "supplement-not-built",
+            "undefined-reference",
+            "annotated-copy",
+            "no-paper",
+            "stopped"
+          ]
+        },
+        "says": { "$ref": "#/$defs/text" }
+      }
+    },
+    "before": {
+      "description": "Something for a person to do, or to know, before the paper goes out.",
+      "type": "object",
+      "required": ["code", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "refresh-in-word: Zotero has yet to fill its fields. repository-public: the links to the code open only once the repository is public. marked-up-copy: what a marked-up copy leaves out, or may show as a change that is none. names-not-read: the review is blind, and a PDF is not read for its authors' names.",
+          "enum": ["refresh-in-word", "repository-public", "marked-up-copy", "names-not-read"]
+        },
+        "says": { "$ref": "#/$defs/text" }
+      }
+    },
+    "instead": {
+      "description": "What would work in its place.",
+      "type": "object",
+      "required": ["says", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "says": { "$ref": "#/$defs/text" },
+        "values": {
+          "description": "Values of the arguments of `build`, by the names the capabilities document gives them, to run it with beside those it was given.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": ["boolean", "string", "integer"]
+          }
+        }
+      }
+    },
+    "error": {
+      "description": "Why the build stopped.",
+      "type": "object",
+      "required": ["code", "says", "instead"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "options: options that do not go together. project: the project's own settings cannot be read. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has the document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. marked-up: the paper was made and its marked-up copy was not. latex: LaTeX stopped. build: any other reason the document could not be made. unexpected: an error in the engine itself.",
+          "enum": [
+            "options",
+            "project",
+            "checks-failing",
+            "pandoc-missing",
+            "latex-missing",
+            "zotero-not-ready",
+            "held-open",
+            "not-written",
+            "misread",
+            "marked-up",
+            "latex",
+            "build",
+            "unexpected"
+          ]
+        },
+        "says": { "$ref": "#/$defs/text" },
+        "instead": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/instead" }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "ok",
+    "stage",
+    "mode",
+    "mode_why",
+    "built",
+    "sendable",
+    "not_sendable",
+    "before_sending",
+    "error",
+    "counts",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {
+      "description": "Whether the build ended with exit status 0. It may have, and the paper still not be one to send.",
+      "type": "boolean"
+    },
+    "stage": {
+      "description": "The stage the paper was held to, null where the build stopped before the checks.",
+      "anyOf": [
+        { "$ref": "https://manuscript-guard.org/schemas/check/1#/properties/stage" },
+        { "type": "null" }
+      ]
+    },
+    "mode": {
+      "description": "How the citations are written: live, as Zotero's fields in Word, or offline, as text. Null where the build stopped before it had chosen.",
+      "enum": ["offline", "live", null]
+    },
+    "mode_why": {
+      "description": "Why the citations are text where nobody asked for that, null otherwise.",
+      "type": ["string", "null"]
+    },
+    "built": {
+      "description": "Each file made, in the order made. A build that stopped half way names what it had made by then.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "sendable": {
+      "description": "Whether the build made the paper and has nothing against sending it, at the stage it was held to. It says nothing of what else a journal asks for, which `submit` does.",
+      "type": "boolean"
+    },
+    "not_sendable": {
+      "description": "Each reason `sendable` is false, and empty where it is true.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/against" }
+    },
+    "before_sending": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/before" }
+    },
+    "error": {
+      "description": "Null where the build ran to its end, whatever its exit status.",
+      "anyOf": [
+        { "$ref": "#/$defs/error" },
+        { "type": "null" }
+      ]
+    },
+    "counts": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/counts" },
+    "findings": {
+      "description": "What the checks found, and what the build found of the documents as it made them: failures first, then warnings, then notes.",
+      "type": "array",
+      "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+    }
+  },
+  "if": {
+    "required": ["sendable"],
+    "properties": {
+      "sendable": { "const": true }
+    }
+  },
+  "then": {
+    "properties": {
+      "ok": { "const": true },
+      "not_sendable": { "maxItems": 0 },
+      "error": { "type": "null" },
+      "built": {
+        "contains": {
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "manuscript" }
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "not_sendable": { "minItems": 1 }
+    }
+  }
+}

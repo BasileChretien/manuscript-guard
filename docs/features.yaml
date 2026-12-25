@@ -481,11 +481,13 @@ features:
     says: >-
       Builds the manuscript and its supplement as Word documents, with live Zotero
       citations, says why when a citation could not be one, puts the reference list under
-      its heading, and on request every number coloured by what backs it.
+      its heading, and on request every number coloured by what backs it. Tells a program, as
+      the desktop app, which files it made, whether the paper may be sent and why not.
     status: works
     commands: [build]
     tests:
       - tests/test_build.py
+      - tests/test_build_json.py
       - tests/test_annotate.py
       - tests/test_zotero_word.py
       - tests/test_references_heading.py
@@ -999,8 +1001,8 @@ features:
       on what it prints and the steps it says as they come, and stopping it whole when it is
       cancelled, the R or the installer it started with it; gives a key of the person's to
       the one job that uses it, and to nothing else; says what the report of a check, an
-      audit or a comparison holds, so that a program can read it; and gives the pattern and
-      the values of what a finding says, for a translation.
+      audit, a comparison or a build holds, so that a program can read it; and gives the
+      pattern and the values of what a finding says, for a translation.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
@@ -1010,7 +1012,7 @@ features:
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
-      only audit and compare say steps; a serve that is killed leaves its jobs running; many
+      only audit, compare and build say steps; a serve that is killed leaves its jobs running; many
       findings have no pattern yet (Known gaps).
 
   - id: agent-tools

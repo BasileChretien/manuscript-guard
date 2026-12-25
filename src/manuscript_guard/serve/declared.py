@@ -355,7 +355,7 @@ COMMANDS: dict[str, Declared] = {
     # -- build, release and communicate ---------------------------------------------------
     "render": _row(path=FOLDER),
     "build": _row(
-        "annotated skip_checks stage submission marked_up round highlight",
+        "annotated skip_checks stage submission marked_up round highlight json",
         _zotero_filter("offline", "latex"),
         _from_the_web(),
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,

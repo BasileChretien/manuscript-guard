@@ -5,6 +5,13 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
+## Waiting for a fix
+
+Defects, each pinned as it behaves today and marked `To fix.` in the page: the
+fix changes the test that pins it and moves the item to the closed page.
+
+- `build --json` says two things wrong of a manuscript written in LaTeX
+
 ## From the start
 
 - An audit reads what a paper's statements say only as far as Basile chose to
@@ -107,6 +114,9 @@ hand: run it after adding an entry, closing one or changing a title.
 - A flow's record is checked step by step, and nothing more.
 - A UTF-16 input without a BOM is normalised as if it were 8-bit text.
 - A blind document is read for the names `authors.yaml` gives, as they are written there.
+- The build of a PDF does not look in it for the authors' names, where the review is blind.
+- At the terminal, `build` says two things of the paper and not of what goes with it.
+- `build --json` says two things wrong of a manuscript written in LaTeX
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.

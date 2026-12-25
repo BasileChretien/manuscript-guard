@@ -864,9 +864,12 @@ def _routed(code: str) -> bool:
 def test_every_code_is_routed_or_asks_nothing() -> None:
     walk = reported_codes()
     assert len(walk.codes) > 400, "the walk found the codes"
-    # Through a module constant, a conditional, a local name, a tuple unpacked.
+    # Through a module constant, a conditional, a local name, a tuple unpacked, the keys of a
+    # table it is looked up in, and a tuple such a table holds.
     assert {"design-reading-altered", "p-decision-error", "summary-not-reported",
-            "file-lost", "figure-line-thin", "claim-moved"} <= walk.codes  # fmt: skip
+            "file-lost", "figure-line-thin", "claim-moved", "reference-title-locked",
+            "report-passage-claim-stronger"} <= walk.codes  # fmt: skip
+    assert walk.gates["reference-title-locked"] == {"G7"}
     assert sorted(code for code in walk.codes if not _routed(code)) == []
     # A code made at run time is routed by the prefix it is made with.
     assert "design-" in walk.prefixes

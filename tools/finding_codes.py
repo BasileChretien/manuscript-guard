@@ -12,7 +12,8 @@ run it after adding, renaming or removing a code, and commit what it writes.
 
 A code is each value given as a finding's `code`, by keyword or by position to a function whose
 parameter is `code`, read through a conditional, a name bound in the function or the module, a
-place of a tuple a helper returns, or an f-string; each code the stage policy lists; and the
+place of a tuple a helper returns or a table holds, the keys of a table it is looked up in, or
+an f-string; each code the stage policy lists; and the
 design rounds' codes made from the review gate's seal. An f-string whose end is not read leaves
 its fixed start, as `design-`. So is each code given to an item of the report `audit` or
 `compare` prints (`ITEMS`), and one whose code the source does not say is in `unread`. The codes
@@ -191,7 +192,8 @@ def bindings(scope: ast.AST, walk: Walk, outside: dict[str, list[ast.expr]] | No
     """Each name the scope binds, with what it may be bound to: an assignment, one place of a
     tuple unpacked from a tuple or from a helper's return, one place of the items of a loop
     over a list or tuple, a literal one or one the scope adds to, an item taken from a list the
-    scope adds to, or a key of a dict the name is looked up in."""
+    scope adds to, a tuple looked up in a dict of `outside`, the module's names, or a key of one
+    the name is looked up in."""
     names: dict[str, list[ast.expr]] = {}
     added = _added(scope)
 
@@ -210,6 +212,11 @@ def bindings(scope: ast.AST, walk: Walk, outside: dict[str, list[ast.expr]] | No
             for index, part in enumerate(target.elts):
                 for held in walk.returns.get(called(value) or "", {}).get(index, ()):
                     bind(part, held)
+            if isinstance(value, ast.Subscript):
+                for looked in _dicts(value.value, outside or {}, walk):
+                    for held in looked.values:
+                        if isinstance(held, ast.Tuple):
+                            bind(target, held)
 
     for node in walked(scope):
         if isinstance(node, ast.Assign):
@@ -464,7 +471,7 @@ def read_source(src: Path = SRC) -> Walk:
         scopes = [node for node in walked(tree)
                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]  # fmt: skip
         for scope in [tree, *scopes]:
-            names = {**module, **(bindings(scope, walk) if scope is not tree else {})}
+            names = {**module, **(bindings(scope, walk, module) if scope is not tree else {})}
             for node in walked(scope):
                 if isinstance(node, ast.keyword) and node.arg == "code":
                     strings(node.value, names, walk)

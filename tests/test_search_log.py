@@ -202,7 +202,6 @@ def test_a_work_of_fifteen_thousand_authors_is_read_again_as_it_was_filed(root: 
                            "kidney_harm"),
     ({"records": 3}, "Embase showed 3 records, and 2 were read"),
     ({"records": 1}, "Embase showed 1 record, and 2 were read"),
-    ({"records": -1}, "--records is how many the source showed"),
     ({"on": "yesterday"}, "--on is the day it ran, as YYYY-MM-DD"),
     ({"on": "2026-02-30"}, "--on is the day it ran, as YYYY-MM-DD"),
     ({"on": (date.today() + timedelta(days=2)).isoformat()}, "is after today"),
@@ -217,6 +216,16 @@ def test_what_check_would_fail_is_not_recorded(root: Path, capsys, given: dict, 
     assert record(root, **given) == 2
     err = capsys.readouterr().err
     assert "nothing was recorded" in err and said in err
+    assert held(root) == before
+
+
+def test_a_count_below_nought_is_refused_by_the_parser(root: Path, capsys) -> None:
+    """Before the search is looked at: `--records` says its least (`cli.Whole`)."""
+    before = held(root)
+    with pytest.raises(SystemExit) as stopped:
+        record(root, records=-1)
+    assert stopped.value.code == 2
+    assert "--records: '-1' is not a whole number of 0 or more" in capsys.readouterr().err
     assert held(root) == before
 
 

@@ -332,11 +332,42 @@ option each time:
 5. The document's shape numbered, and the number raised only for a change an app would misread.
 6. The parity rule in the engine, as a request of `serve`.
 
+## Basile's answer of 2026-12-24: the joined run
+
+The app shows a project's findings and its next step together, and ran `check` and then `next`,
+each of which runs every gate: about 50 seconds for both on the example. He was asked in a
+question box what the joined run is called, and chose the recommended option, **`check --next`**.
+`check`'s object gains one field, `next`, which holds what `next --json` prints, and the exit
+stays `check`'s. The answer is made by the reader `next` itself uses, on the run `check` has made
+(`guide.reading.of_run`), so a test can hold the two to the same words.
+
+**Rejected: `next --findings`.** `next` exits 0 whatever it found, so a script could not tell a
+pass from a failure by it. **Rejected: a command of its own**, a third one to learn and to keep in
+step with the two.
+
 ## Not in this design
 
 Running commands through `serve` (E2). Findings carrying their values, the `doctor` that asks,
 and the MCP server (E3). Anything of the app's repository: the shell's code, the screens, the
 packaging, the signing, the map itself and the bot.
+
+## Which Python runs the analysis: Basile's answer of 2026-12-24
+
+`verify` ran a Python script with the Python manuscript-guard runs in. In the app that is the one
+it carries, and after `pipx install` one of its own: neither has the packages an analysis uses.
+`--python PATH` names one for a run and `MANUSCRIPT_GUARD_PYTHON` for the machine, as `--rscript`
+and `MANUSCRIPT_GUARD_RSCRIPT` name the R. He was asked in a question box which Python runs where
+nobody names one, and chose the recommended option: **the project's `.venv`**, and the same Python
+as before where there is none. He was told the cost: someone whose `.venv` is not the analysis's
+sees `verify` fail until they name the right Python, and the failure says how.
+
+Two commands take a Python that is named and look for no `.venv`. `verify --package` runs a
+package somebody else may have made, and a Python that came in it is a program of theirs. `vault
+run` shows the person each script that changed before it reads the data, and lists nothing of a
+hidden folder, so an environment made there by an agent would run on the real data unseen. Both
+refuse a Python named that is inside the package or the project, and one named by less than its
+whole path, which is looked for from the current folder. `vault run` prints the program it will
+run before it asks.
 
 ## The order of the work
 

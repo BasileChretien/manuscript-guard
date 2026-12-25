@@ -7,8 +7,8 @@ build asks before it runs (`zotero.client.readiness`); a Zotero that is not runn
 for where its installers put it, and Better BibTeX in Zotero's profile folder, which
 https://www.zotero.org/support/kb/profile_directory names for each system.
 
-`quick` asks no program anything and Zotero only its ping: what `next` can afford on every
-run. R's packages are then left unasked, since R takes seconds to start.
+`quick` asks no program anything and Zotero only its ping: what `next` and `check --next`
+can afford on every run. R's packages are then left unasked, since R takes seconds to start.
 """
 
 from __future__ import annotations

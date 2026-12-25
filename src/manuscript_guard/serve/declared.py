@@ -179,7 +179,7 @@ COMMANDS: dict[str, Declared] = {
         snippet_file=READ,
     ),  # fmt: skip
     # -- checking and audit ---------------------------------------------------------------
-    "check": _row("json stage submission", path=FOLDER),
+    "check": _row("json next stage submission", path=FOLDER),
     "lsp": _row("stdio", Effect(TERMINAL, "Waits for the editor that starts it.")),
     "serve": _row(
         "",
@@ -224,7 +224,7 @@ COMMANDS: dict[str, Declared] = {
     "transcribe": _row("guideline allow_changed", root=FOLDER),
     # -- analysis and data ----------------------------------------------------------------
     "verify": _row(
-        "only receipt rscript timeout",
+        "only python receipt rscript timeout",
         Effect(RUNS, "Runs the analysis scripts of this project, or of the package given, on "
                "this computer with the person's own permissions. What a script does is its "
                "authors' to say."),

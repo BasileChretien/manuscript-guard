@@ -2231,7 +2231,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
     )
     review.add_argument(
         "--round",
-        type=int,
+        type=_cli().Whole(1),
         help="review round. Default 1 with --record; with --run, the first round somebody "
         "has not reported in",
     )

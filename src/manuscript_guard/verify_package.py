@@ -139,7 +139,8 @@ def _not_run(project: Project, away: list[WithheldInput]) -> dict[str, str]:
 
 
 def verify_package(given: Path, *, only: list[str] | None = None, rscript: str | None = None,
-                   timeout: int | None = None) -> PackageRun:  # fmt: skip
+                   python: str | None = None, timeout: int | None = None
+                   ) -> PackageRun:  # fmt: skip
     """The package at `given`, a .zip or a folder, run again from a copy of it alone."""
     from manuscript_guard.auditing.package import check
     from manuscript_guard.auditing.unpack import Refused, opened
@@ -161,7 +162,8 @@ def verify_package(given: Path, *, only: list[str] | None = None, rscript: str |
                 said = "; ".join(f.message for f in report.failures[:3]) or "no paper.yaml"
                 raise VerifyError(f"{given.name} holds no project file verify can read: {said}")
             away = withheld_inputs(project, read.withheld)
-            result = verify(project, only=only, rscript=rscript, timeout=timeout,
+            result = verify(project, only=only, rscript=rscript, python=python, package=given,
+                            timeout=timeout,
                             not_run=_not_run(project, away),
                             env=_environment(owner(given)))  # fmt: skip
             return PackageRun(given, root.name, result, tuple(away),

@@ -3,8 +3,8 @@ unlocks, and the fewest steps to the ones the project needs.
 
 `pieces` lists them, `probe` looks for each, `planning` says what the project needs and the one
 command that installs what is missing, `install` carries that out after a typed yes, and
-`say` prints it. Nothing here is a gate: `check` never reads it, and a missing program is
-said by the feature that needs it, as before.
+`say` prints it. Nothing here is a gate: `check` reads it for `--next` alone, and a missing
+program is said by the feature that needs it, as before.
 """
 
 from __future__ import annotations

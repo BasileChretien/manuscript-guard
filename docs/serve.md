@@ -233,9 +233,9 @@ environment, which every job and every program a job starts can read:
  "keys": [{"variable": "MISTRAL_API_KEY", "address": "https://api.mistral.ai/v1", "key": "..."}]}
 ```
 
-- `variable` is the name the key is read from at a terminal, which `review --providers` lists, and
-  `address` the one place it may be sent: the provider's `base_url`, letter for letter but for a
-  slash at its end. The job uses it for a provider that has both, before a key of the same name in
+- `variable` is the name the key is read from at a terminal, and `address` the one place it may be
+  sent: the provider's `base_url`, letter for letter but for a slash at its end. `review --providers
+  --json` gives both. The job uses it for a provider that has both, before a key of the same name in
   the environment, and sends it nowhere else. Moonshot's two services share a variable: give one
   key for each.
 - They are taken only for a run one of whose effects says `keys`: `review --run`, without
@@ -280,6 +280,43 @@ installs nothing, exits 2 and says so: ask it again and show the new plan. The y
 person's, so a front end's assistant is never to give it. `agreed` is taken only in a job: at a
 terminal the yes is typed. An installer may show a window of its own, as Windows' question about
 an administrator's rights.
+
+## Asking before the panel sends: `review`
+
+`review --run` asks for a yes typed at a terminal, which a job does not have. The manuscript is
+unpublished, so a front end puts the question to the person itself, with what the engine says:
+
+1. `review` with `{"providers": true, "json": true}` lists the providers there are here, each with
+   where it is, the variable its key is read from, whether that is set, and its `terms`: who
+   receives a request, what they keep of it, whether they train models on it, what can be asked
+   of them, the pages that say so and the day those were read
+   ([`review-providers.schema.json`](../src/manuscript_guard/contracts/schemas/review-providers.schema.json)).
+   A provider the author added has no `terms`: only they know what they agreed to.
+2. `review` with `{"run": true, "dry_run": true, "json": true}` sends nothing and says what a run
+   would send
+   ([`review-sending.schema.json`](../src/manuscript_guard/contracts/schemas/review-sending.schema.json)).
+   Show the person `sends` (the files, and what is never sent), `to` (each provider with its
+   host, its `terms`, its calls and bytes), `size` and `reply`. `as_text` names a file that holds
+   the requests as text, to read before they go. `goes` is `this-machine` for a server on this
+   computer, and `passed-on` where that server is known to hand the call to somebody else.
+   Where `stops` is not empty a run sends nothing, for the reason it gives.
+   A paper may come from somebody else, and its `paper.yaml` with it. Where `builtin` is false,
+   `paper.yaml` chose the address and the variable: `set` there may be a token of the person's for
+   something else, so ask them for the key rather than count on the environment. Where one
+   of the paper's folders is outside its own, by `paths` in `paper.yaml` or by a link, or a link
+   takes there the plan or what the panel writes, both this step and the next exit 2.
+3. On their yes, run `review` with
+   `{"run": true, "yes": true, "agreed": "<fingerprint>"}` and the job's `keys`
+   ([above](#a-key-for-one-job-keys)). Give the same `one_each` and `design` as in step 2, and the
+   `round` its document says.
+
+The run makes the plan anew. Where a request or its address is no longer what the fingerprint
+stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.
+Where every reading has been filed since, it says that there is nothing to send, as a dry run does.
+The yes is the person's, so a front end's assistant is never to give `yes`.
+
+The terms are what the providers' own pages said on the day given, for an account with no
+agreement of its own. Show the day and the pages with them.
 
 ## What `check`, `audit` and `compare` print
 

@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "fb4dc4b7f5b7f93898ebf31062bad10d9e65f5eea1b1947d474f05f511e726cb"}
+SHAPES = {1: "bddd0e2db178ac9ec78e52ee46ca813c9baba4cda4c9371674af0a37340c0a4c"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -59,6 +59,9 @@ class Serve:
         self.answers: dict[Any, dict] = {}
         #: The notifications the server sent, in order.
         self.notes: list[dict] = []
+        #: Each frame as it came, and what the server wrote on its standard error, its log.
+        self.frames: list[bytes] = []
+        self.said: list[bytes] = []
         self.lock = threading.Condition()
         self.next_id = 0
         threading.Thread(target=self._read, daemon=True).start()
@@ -66,8 +69,8 @@ class Serve:
 
     def _drain(self) -> None:
         assert self.process.stderr is not None
-        for _line in self.process.stderr:
-            pass
+        for line in self.process.stderr:
+            self.said.append(line)
 
     def _read(self) -> None:
         out = self.process.stdout
@@ -84,7 +87,8 @@ class Serve:
                 if name.lower() == "content-length":
                     length = int(value.strip())
             if length is not None:
-                message = json.loads(out.read(length).decode("utf-8"))
+                self.frames.append(out.read(length))
+                message = json.loads(self.frames[-1].decode("utf-8"))
                 with self.lock:
                     if "id" in message and "method" not in message:
                         self.answers[message["id"]] = message
@@ -403,9 +407,12 @@ def test_the_end_of_standard_input_ends_the_server() -> None:
 def test_without_pygls_serve_says_which_command_installs_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    from manuscript_guard import job_keys
     from manuscript_guard.cli import main
     from manuscript_guard.cli_editor import INSTALL_WITH
 
+    # On Linux it would close this process, the tests' own, for good.
+    monkeypatch.setattr(job_keys, "close_to_others", lambda: None)
     monkeypatch.setitem(sys.modules, "pygls", None)
     assert main(["serve"]) == 2
     said = capsys.readouterr().err.splitlines()

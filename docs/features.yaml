@@ -997,14 +997,16 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled, the R or the installer it started with it; says what the report of a check, an
-      audit or a comparison holds, so that a program can read it; and gives the pattern and the
-      values of what a finding says, for a translation.
+      cancelled, the R or the installer it started with it; gives a key of the person's to
+      the one job that uses it, and to nothing else; says what the report of a check, an
+      audit or a comparison holds, so that a program can read it; and gives the pattern and
+      the values of what a finding says, for a translation.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_declared.py,
-      tests/test_number_limits.py, tests/test_process_tree.py, tests/test_output_schemas.py,
-      tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
+      tests/test_declared.py, tests/test_number_limits.py, tests/test_process_tree.py,
+      tests/test_output_schemas.py, tests/test_said.py, tests/test_finding_patterns.py,
+      tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;

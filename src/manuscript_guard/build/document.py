@@ -97,6 +97,15 @@ class BuildError(Exception):
     """The document could not be produced."""
 
 
+class PandocMissing(BuildError):
+    """pandoc is not installed, or not on PATH: no document can be made here."""
+
+
+class LiveBuildFailed(BuildError):
+    """Zotero's filter could not be had, or pandoc failed: what an offline build may not meet.
+    What the sources themselves refuse, it meets too."""
+
+
 class ZoteroNotReady(BuildError):
     """A live build would not get a Zotero field for every citation, said before pandoc runs:
     Zotero not running, Better BibTeX not answering in it, or a cited key not in the library."""
@@ -161,7 +170,7 @@ def _pandoc_failed(stderr: str, output: Path) -> BuildError:
         if crashes.debugging():
             message += f"\npandoc said:\n{said}"
         return DocumentHeldOpen(message)
-    return BuildError(f"pandoc failed:\n{said}")
+    return LiveBuildFailed(f"pandoc failed:\n{said}")
 
 
 @dataclass(frozen=True)
@@ -282,7 +291,7 @@ def citation_groups(text: str) -> int:
 def pandoc() -> str:
     found = shutil.which("pandoc")
     if not found:
-        raise BuildError("pandoc is not on PATH; see https://pandoc.org/installing.html")
+        raise PandocMissing("pandoc is not on PATH; see https://pandoc.org/installing.html")
     return found
 
 
@@ -577,17 +586,17 @@ def ensure_zotero_lua(cache_dir: Path) -> Path:
         with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read(LUA_MAX_BYTES + 1)
     except (urllib.error.URLError, OSError) as exc:
-        raise BuildError(
+        raise LiveBuildFailed(
             f"could not fetch zotero.lua ({exc}). Build with --offline, or place the file "
             f"at {path}"
         ) from exc
 
     if len(data) > LUA_MAX_BYTES:
-        raise BuildError(f"{LUA_URL} returned more than {LUA_MAX_BYTES // 1024} KB; refusing")
+        raise LiveBuildFailed(f"{LUA_URL} returned more than {LUA_MAX_BYTES // 1024} KB; refusing")
 
     digest = hashlib.sha256(data).hexdigest()
     if digest != LUA_SHA256:
-        raise BuildError(
+        raise LiveBuildFailed(
             f"zotero.lua does not match its recorded hash.\n"
             f"  expected {LUA_SHA256}\n  got      {digest}\n"
             f"pandoc executes this file, so it is not run unverified. If Better BibTeX has "

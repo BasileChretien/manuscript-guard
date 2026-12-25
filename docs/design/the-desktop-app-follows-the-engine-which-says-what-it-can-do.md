@@ -163,7 +163,12 @@ by hand.
   test suite holds to its schema every report its tests have the three write in the test's own
   process, the timed tests aside (`tests/held_json.py`), so a field added is one the schema
   names. The other two shapes, a package read alone and a refusal, are held in
-  `tests/test_output_schemas.py`.
+  `tests/test_output_schemas.py`. `build` has one since the app's Build screen: which files it
+  made, whether the paper may be sent and why not, and why it stopped. It takes a finding from
+  `check`'s schema by reference, so that the two cannot differ. It decides nothing: the functions
+  that print a build's sentences tell the same to `build_told.py`, and the suite holds each build
+  its tests run to what it printed, so that none says a paper may be sent where its text says
+  not to.
 
 **Arguments.** Each command's arguments become one JSON Schema object, with a property for
 each argument argparse holds, keyed by its `dest`, and `--help` left out. A flag
@@ -189,7 +194,7 @@ to the same values. A command or an option added later is drawn the same day. Th
 `tests/test_cli.py` recorded at 40dcb675 hold 38 commands as they were then, and would not
 see one.
 
-**Output.** Seventeen commands take `--json` today. The document names, for each, the schema
+**Output.** Eighteen commands take `--json` today. The document names, for each, the schema
 its output follows where one exists, and says where none does. A table in the module holds
 this, and a test holds every command with a `--json` option to a row of it.
 

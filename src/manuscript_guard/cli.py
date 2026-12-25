@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from manuscript_guard import (
     __version__,
     _lazy,
+    build_told,
     cli_build,
     cli_checking,
     cli_data,
@@ -304,6 +305,7 @@ def _print_assembly_warnings(report: Report, project) -> None:
     it is said whether or not pandoc then builds one. Without the counts, which say nothing
     beside a warning.
     """
+    build_told.found(report)
     if report.findings:
         print(Report(report.findings).render(project.root))
 
@@ -352,27 +354,40 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
             target.write_bytes(document.pdf.read_bytes())
         except OSError as exc:
             # A PDF open in a reader that locks it, on Windows (round 2 of step 9).
-            print(f"manuscript-guard: {target} could not be written: {exc}", file=sys.stderr)
-            return 2
+            return build_told.refused(2, build_told.NOT_WRITTEN,
+                                      f"{target} could not be written: {exc}")  # fmt: skip
+        build_told.made(target, build_told.MANUSCRIPT if name == "manuscript"
+                        else build_told.SUPPLEMENT)  # fmt: skip
         print(f"built {target}" + ("" if name == "manuscript" else
                                    " (supplementary material, its own document)"))  # fmt: skip
         for left in document.undefined:
-            print(f"  LaTeX left the {left} undefined")
+            says = f"LaTeX left the {left} undefined"
+            build_told.not_to_send(build_told.UNDEFINED, says)
+            print(f"  {says}")
         for box_id, pdf in getattr(document, "boxes", ()):
             # Beside the paper, as the Word build writes a box set apart (`apart_latex.py`).
             box = target.with_name(f"{box_id}.pdf")
             try:
                 box.write_bytes(pdf.read_bytes())
             except OSError as exc:
-                print(f"manuscript-guard: {box} could not be written: {exc}", file=sys.stderr)
-                return 2
+                return build_told.refused(2, build_told.NOT_WRITTEN,
+                                          f"{box} could not be written: {exc}")  # fmt: skip
+            build_told.made(box, build_told.BOX)
             print(f"built {box} (the box {box_id}, a file of its own, as the journal takes it)")
     if not report.ok:
-        print(f"{len(report.failures)} check(s) were failing, so this is named UNCHECKED. "
-              "Fix them and rebuild before sending it anywhere.")  # fmt: skip
+        says = (f"{len(report.failures)} check(s) were failing, so this is named UNCHECKED. "
+                "Fix them and rebuild before sending it anywhere.")  # fmt: skip
+        build_told.not_to_send(build_told.UNCHECKED, says)
+        print(says)
+    from manuscript_guard.build.code_links import blind
+
+    if blind(project):
+        build_told.before_sending(build_told.NAMES_NOT_READ, build_told.NAMES_UNREAD)
     if args.submission and any(document.undefined for document in compiled):
-        print("an undefined citation or reference fails at submission: the PDF prints `?` "
-              "where it stands")  # fmt: skip
+        says = ("an undefined citation or reference fails at submission: the PDF prints `?` "
+                "where it stands")  # fmt: skip
+        build_told.not_to_send(build_told.UNDEFINED, says)
+        print(says)
         return 1
     return 0
 
@@ -384,28 +399,24 @@ def _latex_from_markdown(project, args: argparse.Namespace):
     from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.build.latex_out import build_from_markdown
-    from manuscript_guard.cli_build import _said_code_links
+    from manuscript_guard.cli_build import _not_assembled, _said_code_links
 
     namespace, results, _literature, _ = load_namespace(project)
     links = code_links(project, results)
     assembled, assemble_report = assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
-        print(assemble_report.render(project.root))
-        return 1
+        return _not_assembled(project, assemble_report)
     _print_assembly_warnings(assemble_report, project)
     # Citeproc formats offline, with the journal's style kept by `style` or the one given.
     style = _journal_style(project, argparse.Namespace(csl=args.csl, offline=True))
     try:
         packed = build_from_markdown(project, assembled, engine=_latex_engine(project), csl=style)
     except LatexMissing as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
-    except BuildError as exc:
-        print(f"manuscript-guard: the LaTeX is not built: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(f"manuscript-guard: the LaTeX is not built: {exc}", file=sys.stderr)
-        return 2
+        return build_told.refused(2, build_told.NO_LATEX, str(exc), build_told.WITHOUT_LATEX)
+    except (BuildError, OSError) as exc:
+        return build_told.refused(1 if isinstance(exc, BuildError) else 2,
+                                  build_told.code_of(exc, build_told.LATEX),
+                                  f"the LaTeX is not built: {exc}")  # fmt: skip
     # What writing it found and built it anyway: a journal template that prints no `\nocite`.
     _print_assembly_warnings(packed.report, project)
     _said_code_links(project, links)
@@ -415,20 +426,29 @@ def _latex_from_markdown(project, args: argparse.Namespace):
 def _build_markdown_latex(project, report, args: argparse.Namespace) -> int:
     """`build --latex` for a Markdown manuscript: the LaTeX source pandoc writes, checked
     against the Markdown, in one folder, and its PDFs (step 11)."""
+    from manuscript_guard.cli_build import _refused_by_checks
+
     if getattr(args, "marked_up", False) or getattr(args, "annotated", False):
-        print("manuscript-guard: --marked-up and --annotated make Word copies; build them "
-              "without --latex", file=sys.stderr)  # fmt: skip
-        return 2
+        return build_told.refused(2, build_told.OPTIONS,
+                                  "--marked-up and --annotated make Word copies; build them "
+                                  "without --latex", build_told.WITHOUT_LATEX)  # fmt: skip
     if not report.ok and not args.skip_checks:
-        print(report.render(project.root))
-        print(f"\n{len(report.failures)} failing; not building. Use --skip-checks to override.")
-        return 1
+        return _refused_by_checks(project, report)
+    build_told.in_latex(args.offline)
+    build_told.step("write")
     packed = _latex_from_markdown(project, args)
     if isinstance(packed, int):
         return packed
+    build_told.made(packed.folder, build_told.LATEX_SOURCE)
     print(f"the LaTeX source: {packed.folder}")
     # Each document with what LaTeX left undefined in it (round 1 of step 11).
-    return _pdfs_built(project, report, args, list(packed.each))
+    done = _pdfs_built(project, report, args, list(packed.each))
+    said = {left for document in packed.each for left in document.undefined}
+    for left in packed.undefined:
+        if left not in said:
+            build_told.not_to_send(build_told.UNDEFINED,
+                                   f"LaTeX left the {left} {build_told.IN_A_BOX}")  # fmt: skip
+    return done
 
 
 def _said_offline_citations(project, result, supplement: Path | None) -> None:
@@ -499,8 +519,14 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     except MisreadError:
         raise
     except BuildError as exc:
-        print(f"manuscript-guard: the supplement did not build: {exc}", file=sys.stderr)
+        says = f"the supplement did not build: {exc}"
+        build_told.not_to_send(build_told.NO_SUPPLEMENT, says)
+        print(f"manuscript-guard: {says}", file=sys.stderr)
         return None
+    build_told.made(built.output, build_told.SUPPLEMENT)
+    build_told.found(built.report)
+    if built.report.counts.get("zotero_fields"):
+        build_told.before_sending(build_told.REFRESH, build_told.TO_REFRESH)
     if built.report.findings:
         print(built.report.render(project.root))
     return built.output
@@ -941,6 +967,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         if written.size == 0:
             as_it_was += 1
             continue
+        build_told.made(out, build_told.CHECKER_PAGE)
         print(f"wrote {out} ({written.size // 1024} kB)")
         if written.why:
             # Which page it replaces, and why (HTA B7).

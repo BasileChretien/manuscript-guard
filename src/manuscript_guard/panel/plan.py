@@ -24,6 +24,7 @@ design panel's records.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +46,7 @@ from manuscript_guard.gates.review import (
 )
 from manuscript_guard.panel.client import ANTHROPIC_DEFAULT_MAX_TOKENS, TIMEOUT_SECONDS, build_body
 from manuscript_guard.panel.prompt import (
+    FROM_PANEL,
     FROM_PAPER,
     NOT_SENT,
     NOT_SENT_DESIGN,
@@ -237,6 +239,18 @@ class Plan:
     @property
     def name(self) -> str:
         return f"{'design round' if self.design else 'round'} {self.round}"
+
+    @property
+    def fingerprint(self) -> str:
+        """What stands for every request of this plan, where each goes and under which key, by its
+        variable's name: a person who has said yes to one plan has said it to no other
+        (`run_panel`'s `agreed`)."""
+        sent = [
+            [call.reviewer, call.model.reader, to.base_url, to.key_env, call.prompt_sha256]
+            for call in self.calls
+            for to in [call.model.provider]
+        ]
+        return hashlib.sha256(json.dumps(sent).encode("utf-8")).hexdigest()
 
     @property
     def schema(self) -> str:
@@ -482,7 +496,7 @@ def passed_on_calls(plan: Plan, provider) -> list[Call]:
     ]
 
 
-def _where(plan: Plan, provider) -> str:
+def where_it_goes(plan: Plan, provider) -> str:
     """Where a provider's calls go, as far as this tool can know it."""
     if not provider.local:
         return "a third party"
@@ -577,7 +591,7 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
     ]
     lines += _columns([(sent.label, sent.note) for sent in plan.material.sent])
     lines.append(f"  from paper.yaml: {FROM_PAPER}")
-    lines.append("  the reviewer's own role, remit and reason, from the panel")
+    lines.append(f"  {FROM_PANEL}, from the panel")
     if plan.material.unrendered:
         count = plan.material.unrendered
         lines.append(
@@ -593,22 +607,26 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
         state = key_is_set(provider, environ)
         if state is None:
             key = "no key"
-        elif state and not _usable(provider, environ):
+        elif state and not usable(provider, environ):
             key = f"key in {provider.key_env}: set, but not a key"
         else:
             key = f"key in {provider.key_env}: {'set' if state else 'unset'}"
-        where = _where(plan, provider)
+        where = where_it_goes(plan, provider)
         rows.append((provider.name, provider.host, _plural(count, "call"), key, where))
     lines += _columns(rows)
 
-    lines.append("")
+    return "\n".join([*lines, "", *reply_lines(plan)])
+
+
+def reply_lines(plan: Plan) -> list[str]:
+    """How long a reply may be, and how long it is waited for."""
     if plan.max_output_tokens:
         uncapped = [
             m.reader
             for m in plan.models
             if m.provider.api != ANTHROPIC and not m.provider.max_tokens_field
         ]
-        lines.append(
+        lines = [
             f"Each reply is capped at {plan.max_output_tokens:,} tokens"
             + (
                 f", except {', '.join(uncapped)}, which gets no cap: its endpoint documents "
@@ -616,10 +634,10 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
                 if uncapped
                 else "."
             )
-        )
+        ]
     else:
         capped = [m.reader for m in plan.models if m.provider.api == ANTHROPIC]
-        lines.append(
+        lines = [
             "No cap is set on a reply (review.max_output_tokens in paper.yaml sets one)"
             + (
                 f", except {', '.join(capped)}: {ANTHROPIC_DEFAULT_MAX_TOKENS:,} tokens, "
@@ -627,10 +645,9 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
                 if capped
                 else "."
             )
-        )
+        ]
         lines += _windows(plan)
-    lines.append(_waited(plan.timeout_seconds))
-    return "\n".join(lines)
+    return [*lines, _waited(plan.timeout_seconds)]
 
 
 def _waited(seconds: int) -> str:
@@ -661,7 +678,7 @@ def _windows(plan: Plan) -> list[str]:
     return lines
 
 
-def _usable(provider, environ: Mapping[str, str] | None) -> bool:
+def usable(provider, environ: Mapping[str, str] | None) -> bool:
     """Whether the key that is set could be sent: a run refuses one that could not."""
     try:
         read_key(provider, environ)
@@ -726,7 +743,10 @@ __all__ = [
     "left_out",
     "make_plan",
     "next_round",
+    "reply_lines",
     "starter_panel",
     "unread",
+    "usable",
+    "where_it_goes",
     "write_dry_run",
 ]

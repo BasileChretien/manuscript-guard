@@ -1126,7 +1126,7 @@ def test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it(
         pdf.parent.mkdir(exist_ok=True)
         pdf.write_bytes(f"%PDF {name}".encode())
         compiled.append(SimpleNamespace(pdf=pdf, undefined=[]))
-    project = SimpleNamespace(path=lambda part: tmp_path / "paper" / part)
+    project = SimpleNamespace(path=lambda part: tmp_path / "paper" / part, target_journal=None)
     report = SimpleNamespace(ok=True, failures=[])
     out = tmp_path / "copy" / "draft.pdf"
     out.parent.mkdir()

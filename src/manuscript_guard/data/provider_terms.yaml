@@ -1,0 +1,125 @@
+# What each built-in provider's own pages say it does with what the review panel sends it, for an
+# account that has a key and no agreement beyond the standard terms. `panel.terms` reads it, for
+# `review --providers --json` and `review --run --dry-run --json`, and `docs/review-panel.md`
+# shows the same words (`tests/test_review_data.py` holds the two together).
+#
+# A provider's terms are read again, at its own pages, before a line here is changed, and `read`
+# is the day they all were. What a page does not say is said to be not said.
+#
+#   who           the provider as a person knows it
+#   trains        no: not unless you opt in. depends: on your plan, a setting or who it passes the
+#                 request to. yes: it says so, and names no setting that refuses it for the API
+#   trained       the same in a sentence
+#   kept          how long it keeps a request, and where
+#   nothing_kept  whether it can be asked to keep nothing
+#   mind          what is easy to miss, or nothing
+#   pages         the provider's own pages
+read: 2026-12-24
+providers:
+  openai:
+    who: OpenAI
+    trains: "no"
+    trained: no, unless you opt in
+    kept: up to 30 days, in the logs kept to watch for abuse; what its checks flag may be kept longer and read by people
+    nothing_kept: zero data retention, once OpenAI has approved it
+    pages:
+      - {title: Data controls, url: "https://developers.openai.com/api/docs/guides/your-data"}
+      - {title: Services agreement, url: "https://openai.com/policies/services-agreement/"}
+  anthropic:
+    who: Anthropic
+    trains: "no"
+    trained: no, unless you opt in
+    kept: deleted within 30 days; a request flagged under the usage policy up to 2 years, and its safety scores up to 7
+    nothing_kept: zero data retention, once Anthropic has approved it for the organisation; not for the models it calls covered, Claude Opus 5.6 among them, which it keeps for 30 days
+    pages:
+      - {title: Retention, url: "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data"}
+      - {title: Zero retention, url: "https://privacy.claude.com/en/articles/8956058-i-have-a-zero-retention-agreement-with-anthropic-what-products-does-it-apply-to"}
+      - {title: Covered models, url: "https://privacy.claude.com/en/articles/15425996-data-retention-practices-for-mythos-class-models"}
+      - {title: Commercial Terms, url: "https://www.anthropic.com/legal/commercial-terms"}
+  gemini:
+    who: Google's Gemini
+    trains: depends
+    trained: on a project with no billing account, yes, and human reviewers may read it; with billing, no
+    kept: 55 days, for abuse monitoring; its page makes no difference between paid and unpaid use
+    nothing_kept: none found
+    mind: A key from a project with no billing account is the unpaid service, and its terms say to send it nothing confidential. Free use from the European Economic Area, Switzerland and the UK is under the paid terms.
+    pages:
+      - {title: Terms, url: "https://aistudio.google.com/docs/terms"}
+      - {title: Usage policies, url: "https://aistudio.google.com/docs/usage-policies"}
+  mistral:
+    who: Mistral
+    trains: depends
+    trained: on the free plan it may, until you opt out; pay-as-you-go has a switch to opt out, and its pages do not say whether training is on until you use it
+    kept: as long as the agreement runs, and for 30 days after it ends; in the EU unless you use the US endpoint
+    nothing_kept: zero data retention for stateless API calls on pay-as-you-go, which is what the panel makes, on request and at Mistral's discretion
+    mind: The switch is in Mistral's admin panel, under Privacy. Look at it before the first run.
+    pages:
+      - {title: Commercial terms, url: "https://legal.mistral.ai/terms/commercial-terms-of-service"}
+      - {title: Data processing addendum, url: "https://legal.mistral.ai/terms/data-processing-addendum"}
+      - {title: Training, url: "https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models"}
+      - {title: Opting out of training, url: "https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training"}
+      - {title: Where data is stored, url: "https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data"}
+      - {title: Zero retention, url: "https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr"}
+  deepseek:
+    who: DeepSeek
+    trains: "yes"
+    trained: yes, its privacy policy says; it names a switch in its own app and an address to write to, and does not say that either covers the API
+    kept: as long as it says it needs, on servers in mainland China
+    nothing_kept: none found
+    pages:
+      - {title: Privacy policy, url: "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html"}
+      - {title: Privacy policy in Chinese, url: "https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html"}
+      - {title: Platform terms, url: "https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html"}
+  moonshot: &moonshot
+    who: Moonshot (Kimi) outside mainland China
+    trains: "yes"
+    trained: yes, its terms say, unless you arrange otherwise with it; its privacy policy takes a request to opt out, and does not say that this covers the API
+    kept: as long as it says it needs, on servers outside your own country
+    nothing_kept: zero data retention for enterprise customers, on request
+    pages:
+      - {title: Platform terms, url: "https://platform.kimi.ai/docs/agreement/modeluse"}
+      - {title: Privacy policy, url: "https://platform.kimi.ai/docs/agreement/userprivacy"}
+      - {title: Zero retention, url: "https://platform.kimi.ai/docs/guide/zero-data-retention.md"}
+  kimi: *moonshot
+  moonshot-cn:
+    who: Moonshot (Kimi) in mainland China
+    trains: "yes"
+    trained: yes, its service agreement lets it use what you send and what it returns to improve its models; no way to refuse found
+    kept: as long as the service needs it, in mainland China, under its law
+    nothing_kept: none found
+    mind: Both pages are in Chinese, and neither names `api.moonshot.cn`, the address the panel calls.
+    pages:
+      - {title: Service agreement, url: "https://platform.kimi.com/docs/agreement/modeluse"}
+      - {title: Privacy policy, url: "https://platform.kimi.com/docs/agreement/userprivacy"}
+  openrouter:
+    who: OpenRouter
+    trains: depends
+    trained: not by OpenRouter, unless you opt in; some of the providers it passes requests to do
+    kept: OpenRouter says it keeps no request by default; the provider it passes one to keeps what that provider's terms say
+    nothing_kept: routing to zero-retention endpoints only, which you can require for the account
+    mind: OpenRouter passes each request on to another provider, and the panel sends no routing instructions. In your OpenRouter account's privacy settings, route to no provider that trains on what it receives, or only to zero-retention endpoints.
+    pages:
+      - {title: Privacy policy, url: "https://openrouter.ai/privacy"}
+      - {title: What it collects, url: "https://openrouter.ai/docs/guides/privacy/data-collection"}
+      - {title: Choosing providers, url: "https://openrouter.ai/docs/guides/routing/provider-selection"}
+      - {title: Zero data retention, url: "https://openrouter.ai/docs/guides/features/zdr"}
+  ollama:
+    who: Ollama on your machine
+    trains: "no"
+    trained: "no"
+    kept: nothing leaves the machine, unless the server there passes it on
+    nothing_kept: nothing to ask for
+    pages: []
+#: A model that a server on the person's machine is known to pass on (`providers.passed_on`), by
+#: the provider it is asked of.
+passed_on:
+  ollama:
+    who: Ollama cloud
+    trains: "no"
+    trained: "no"
+    kept: not kept beyond the request, it says; some models are hosted by partners it holds to no logging
+    nothing_kept: nothing to ask for, since it says it keeps nothing
+    pages:
+      - {title: Privacy policy, url: "https://ollama.com/privacy"}
+      - {title: Cloud, url: "https://docs.ollama.com/cloud"}
+      - {title: Questions on the cloud, url: "https://docs.ollama.com/cloud/faq"}

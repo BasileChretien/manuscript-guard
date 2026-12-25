@@ -12,6 +12,7 @@ fix changes the test that pins it and moves the item to the closed page.
 
 - `build --json` says two things wrong of a manuscript written in LaTeX
 - `submit --skip-checks` packs the last supplement where the new one could not be made.
+- `check` looks for some files on the computer a paper names.
 
 ## From the start
 
@@ -957,3 +958,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
+- `check` looks for some files on the computer a paper names.

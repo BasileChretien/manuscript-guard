@@ -19,12 +19,12 @@ import re
 import subprocess
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import yaml
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, read_text, validate
-from manuscript_guard.contracts.project import PAPER_FILE, Project
+from manuscript_guard.contracts.project import PAPER_FILE, Project, other_computer
 from manuscript_guard.digests import input_digest, input_digest_matches
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.said import say
@@ -325,7 +325,7 @@ def take(project: Project, output: Output, *, today: date | None = None) -> Path
             + ", so it is not a manuscript-guard project; record its values from its "
             "outputs instead (`files:` and `values:`)"
         )
-    results_dir = _results_dir(paper)
+    results_dir = _results_dir(paper, source)
     wanted = {
         f"results/{name}": f"{results_dir}/{name}"
         for name in read.listed(results_dir)
@@ -343,15 +343,17 @@ def take(project: Project, output: Output, *, today: date | None = None) -> Path
     return _write(project, output, copied, stamp, today or date.today())
 
 
-def _results_dir(paper: bytes) -> str:
+def _results_dir(paper: bytes, source: PurePath) -> str:
     try:
         settings = yaml.safe_load(paper.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError):
         settings = None
     paths = settings.get("paths") if isinstance(settings, dict) else None
     chosen = paths.get("results") if isinstance(paths, dict) else None
-    # Under the project whatever it says: `\\computer\share` would be on another computer.
-    return chosen.strip("/\\") if isinstance(chosen, str) and chosen.strip() else "results"
+    if not isinstance(chosen, str) or not chosen.strip():
+        return "results"
+    # `\\computer\share` is on another computer than the project, and is not looked for there.
+    return chosen.strip("/\\" if other_computer(chosen, source) else "/")
 
 
 def _write(

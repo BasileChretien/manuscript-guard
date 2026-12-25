@@ -88,14 +88,17 @@ def test_a_folder_on_another_computer_is_refused_and_not_looked_for(
 @pytest.mark.parametrize("folder", ["analysis", "manuscript"])
 @pytest.mark.parametrize(
     "command",
-    [["doctor"], ["setup", "questions"], ["explain", "manuscript/main.md"], ["verify"],
-     ["build", "--offline"]],
+    [["doctor"], ["setup", "questions"], ["setup", "apply", "--dry-run"], ["setup", "apply"],
+     ["explain", "manuscript/main.md"], ["verify"], ["build", "--offline"]],
     ids=" ".join,
 )  # fmt: skip
 def test_no_other_command_looks_for_it(
     project: Path, contacts: list[str], capsys, command: list[str], folder: str
 ) -> None:
     _with_paths(project, folder, SHARED[0])
+    # A title answered, and none in paper.yaml yet: `setup` looks for the manuscript's header.
+    (project / "design" / "setup.yaml").write_text(
+        "schema: manuscript-guard/setup/1\ntitle: A title\n", encoding="utf-8")  # fmt: skip
     with pytest.MonkeyPatch.context() as there:
         there.chdir(project)
         main(command)
@@ -166,9 +169,34 @@ def test_related_take_reads_no_results_folder_on_another_computer() -> None:
     """The earlier paper it copies from names its results folder in a `paper.yaml` too."""
     from manuscript_guard.literature.related import _results_dir
 
+    def folder(where: str, source: str) -> str:
+        paper = json.dumps({"paths": {"results": where}}).encode()
+        return _results_dir(paper, PureWindowsPath(source))
+
     for where in SHARED:
-        folder = _results_dir(json.dumps({"paths": {"results": where}}).encode())
-        assert not PureWindowsPath(folder).anchor and COMPUTER in folder
+        kept = folder(where, r"C:\old")
+        assert not PureWindowsPath(kept).anchor and COMPUTER in kept
+    assert folder(r"\\nas\lab\results", r"\\nas\lab\old") == r"\\nas\lab\results"
+    assert folder("output/", r"C:\old") == "output"
+
+
+def test_a_package_on_another_computer_is_not_taken_for_the_paper_s_own(project: Path) -> None:
+    """`verify --package` runs its code. The hook asks the author but for the project's own."""
+    given = {"cwd": str(project)}
+    command = "manuscript-guard verify --package {}/package/p"
+    _with_paths(project, "build", "out")
+    assert hooks._runs_a_package(command.format("out"), given) is None
+    paper = project / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8").replace('"out"', f'"{SHARED[0]}"'),
+                     encoding="utf-8")  # fmt: skip
+    assert hooks._runs_a_package(command.format(SHARED[0]), given) is not None
+
+
+def test_setup_says_why_it_stops(project: Path, capsys) -> None:
+    _with_paths(project, "manuscript", SHARED[0])
+    capsys.readouterr()
+    assert main(["setup", "questions", str(project)]) == 2
+    assert "paper.yaml: `paths.manuscript` names a folder on another" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

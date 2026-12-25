@@ -641,11 +641,13 @@ def _build_folder(root: Path) -> str:
     cannot read is no folder of the project's, and nothing is taken for its own."""
     import yaml
 
+    from manuscript_guard.contracts.project import other_computer
+
     document = yaml.safe_load((root / "paper.yaml").read_text(encoding="utf-8")) or {}
     paths = document.get("paths") if isinstance(document, dict) else None
     named = paths.get("build", "build") if isinstance(paths, dict) else "build"
-    if not isinstance(named, str) or not named.strip():
-        raise ValueError("paths.build is not a folder")
+    if not isinstance(named, str) or not named.strip() or other_computer(named, root.resolve()):
+        raise ValueError("paths.build is not a folder of the project's")
     return named
 
 

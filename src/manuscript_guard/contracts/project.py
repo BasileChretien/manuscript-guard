@@ -774,11 +774,19 @@ def _paths_refused(paper: dict, path: Path, root: Path) -> str | None:
                 f"{path}: `paths.{which}` holds {_held(paths[which])} where the name of a "
                 f"folder is expected, as in `{which}: {DEFAULT_PATHS[which]}`"
             )
-        if which in paths and other_computer(paths[which], root):
+    return folder_elsewhere(paths, path, root)
+
+
+def folder_elsewhere(paths: object, path: Path, root: Path) -> str | None:
+    """Why the first folder `paths` names on another computer is not looked for, or None."""
+    for which in DEFAULT_PATHS:
+        named = paths.get(which) if isinstance(paths, dict) else None
+        if isinstance(named, str) and other_computer(named, root):
             return (
-                f"{path}: `paths.{which}` names a folder on another computer ({paths[which]}), "
-                f"and on Windows just looking for it signs you in there; name a folder of the "
-                f"paper's, or give the shared one a drive letter, as in `{which}: Z:/{which}`"
+                f"{path}: `paths.{which}` names a folder on another computer ({named}), outside "
+                f"the paper's folder, and on Windows just looking for it signs you in there; name "
+                f"a folder of the paper's, or give the shared one a drive letter, as in "
+                f"`{which}: Z:/{which}`"
             )
     return None
 

@@ -93,6 +93,18 @@ reads:
       The deadline for a program the test started to say it runs, a limit on waiting that
       fails the test with what it waited for. Times nothing.
 
+  - where: tests/test_process_tree.py::_ended
+    kind: timestamp
+    why: >-
+      The deadline for the programs of an ended job to have ended, one of them inside a write:
+      a limit on waiting. Times nothing.
+
+  - where: tests/test_serve_jobs.py::_cancelled
+    kind: timestamp
+    why: >-
+      The deadline for the job's program to begin, before the job is cancelled: a limit on
+      waiting. Times nothing.
+
   - where: tests/test_serve.py::Serve
     kind: timestamp
     why: >-

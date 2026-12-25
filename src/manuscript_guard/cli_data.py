@@ -42,9 +42,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
         return 2
     if args.receipt is not None:
         return _receipt(project, args.receipt, args.only, rscript=args.rscript,
-                        timeout=args.timeout)  # fmt: skip
+                        python=args.python, timeout=args.timeout)  # fmt: skip
     try:
-        result = verify(project, only=args.only, rscript=args.rscript, timeout=args.timeout)
+        result = verify(project, only=args.only, rscript=args.rscript, python=args.python,
+                        timeout=args.timeout)  # fmt: skip
     except VerifyError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -77,7 +78,7 @@ def _verify_package(args: argparse.Namespace) -> int:
           "This runs the package's own code on this computer, in a copy of the package alone.")
     try:
         run = verify_package(args.package, only=args.only, rscript=args.rscript,
-                             timeout=args.timeout)  # fmt: skip
+                             python=args.python, timeout=args.timeout)  # fmt: skip
     except VerifyError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -92,7 +93,7 @@ def _verify_package(args: argparse.Namespace) -> int:
 
 
 def _receipt(project, site: str, only: list[str] | None, *, rscript: str | None = None,
-             timeout: int | None = None) -> int:  # fmt: skip
+             python: str | None = None, timeout: int | None = None) -> int:  # fmt: skip
     """`verify --receipt SITE`, run where the data are: each harvest entry naming the site
     run in a copy, and the receipt written."""
     from manuscript_guard.harvest import HarvestError, make_receipt
@@ -102,7 +103,8 @@ def _receipt(project, site: str, only: list[str] | None, *, rscript: str | None 
               "--only", file=sys.stderr)  # fmt: skip
         return 2
     try:
-        path, written, warned = make_receipt(project, site, rscript=rscript, timeout=timeout)
+        path, written, warned = make_receipt(project, site, rscript=rscript, python=python,
+                                             timeout=timeout)  # fmt: skip
     except HarvestError as exc:
         print(f"manuscript-guard: no receipt written: {exc}", file=sys.stderr)
         return 1
@@ -513,6 +515,13 @@ def add_verify(sub: argparse._SubParsersAction) -> None:
         help="the Rscript to run R scripts with, for this run; MANUSCRIPT_GUARD_RSCRIPT names "
         "it for the machine, and otherwise the first Rscript on PATH runs them. Each script is "
         "said with the interpreter and version that ran it",
+    )
+    verify.add_argument(
+        "--python",
+        metavar="PATH",
+        help="the Python to run Python scripts with, for this run; MANUSCRIPT_GUARD_PYTHON "
+        "names it for the machine. Otherwise the project's own .venv runs them where it has one, "
+        "though never a package's, and manuscript-guard's own Python where it has none",
     )
     verify.add_argument(
         "--timeout",

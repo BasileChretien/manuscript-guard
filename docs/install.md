@@ -272,7 +272,10 @@ does it start under `--offline`, from a hook, from [pre-commit](github-actions.m
 
 On Windows R is often there but not found: CRAN's installer adds nothing to PATH. doctor
 finds it where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT`; a
-new terminal then sees it. doctor also asks the `pdftotext`s it finds to read a one-page PDF,
+new terminal then sees it. The analysis's Python can be named the same way, with
+`MANUSCRIPT_GUARD_PYTHON`: `verify` otherwise runs a project's scripts with the project's own
+`.venv`, and with manuscript-guard's Python where there is none, which lacks the analysis's
+packages where pipx or uv installed manuscript-guard on its own. doctor also asks the `pdftotext`s it finds to read a one-page PDF,
 and says which one the tool asks for each word's place and which it passes over, and why: a
 program can be on PATH and not run, as below.
 

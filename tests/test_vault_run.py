@@ -231,6 +231,8 @@ def test_run_lists_the_scripts_changed_and_runs_nothing_on_a_no(
     # A helper is listed as changed, and not run.
     assert "analysis/helpers/read.py: no run on the vault has been released yet" in said
     assert "  analysis/helpers/read.py\n" not in said.split("read each before")[0]
+    # The program too, by its whole path, before the question (security reading of #1260).
+    assert f"They run with {sys.executable}.\n" in said
     assert asked == ["Run them on the data held in the vault? [y/N] "]
     assert "nothing run" in said
     assert not (vault / ".runs").exists()

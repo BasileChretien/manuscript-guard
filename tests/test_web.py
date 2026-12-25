@@ -1090,12 +1090,13 @@ def test_the_page_draws_the_report_its_text_is_printed_from(
     assert web.view(["audit"])["view"] is None
     assert cli.AUDITED is None
     # Round 1 of #601: the box draws every section; a run whose draft could not be written
-    # printed no report and draws none; a view that cannot be drawn leaves the text.
+    # prints its report and draws it; a view that cannot be drawn leaves the text.
     full = web.view(["audit", "paper.md", "--details"])["view"]
     assert {"Numbers in the outputs", "Small cells recoverable by subtraction"} <= {
         heading for heading, _text in full["sections"]}
     (tmp_path / "draft.md").write_text("here already\n", encoding="utf-8")
-    assert web.view(["audit", "paper.md", "--report-draft", "draft.md"])["view"] is None
+    undrafted = web.view(["audit", "paper.md", "--report-draft", "draft.md"])
+    assert undrafted["view"] == view and undrafted["code"] == 2
     from manuscript_guard.auditing import report as report_module
 
     def broken(*_args, **_kwargs):

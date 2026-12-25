@@ -127,6 +127,20 @@ class Made:
     checked: bool
 
 
+@dataclass(frozen=True)
+class Kept:
+    """A Word file someone changed, or may have, and the copy made of it (`build.kept`)."""
+
+    file: Path
+    copy: Path
+    #: Whether it did change since it was built, or that cannot be told.
+    known: bool
+    #: Whether `import` reads the copy, and whether only with `--force`.
+    importable: bool
+    force: bool
+    says: str
+
+
 @dataclass
 class Told:
     """One build, as it tells what it does."""
@@ -137,6 +151,7 @@ class Told:
     mode: str | None = None
     mode_why: str | None = None
     made: list[Made] = field(default_factory=list)
+    kept: list[Kept] = field(default_factory=list)
     against: dict[tuple[str, str], None] = field(default_factory=dict)
     before: dict[tuple[str, str], None] = field(default_factory=dict)
     error: tuple[str, str, tuple[Instead, ...]] | None = None
@@ -179,6 +194,15 @@ def made(path: Path, kind: str) -> None:
     """A file was written."""
     if (told := _NOW.get()) is not None:
         told.made.append(Made(path, kind, told.checked))
+
+
+def kept(file: Path, copy: Path, *, known: bool, importable: bool, force: bool,
+         says: str) -> None:  # fmt: skip
+    """A file someone changed was copied before it is written over: said at once, whatever the
+    build then does, and told."""
+    print(says)
+    if (told := _NOW.get()) is not None:
+        told.kept.append(Kept(file, copy, known, importable, force, says))
 
 
 def in_mode(mode: str, why: str | None = None) -> None:
@@ -230,13 +254,14 @@ def step(key: str) -> None:
 def code_of(exc: Exception, otherwise: str) -> str:
     """Why a build that raised `exc` stopped; `otherwise` where its class does not say."""
     from manuscript_guard.build import document
+    from manuscript_guard.build.kept import NotKept
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.contracts import ContractError
 
     classes = ((document.PandocMissing, NO_PANDOC), (LatexMissing, NO_LATEX),
                (document.ZoteroNotReady, NO_ZOTERO), (document.DocumentHeldOpen, HELD_OPEN),
                (document.MisreadError, MISREAD), (ContractError, PROJECT),
-               (OSError, NOT_WRITTEN))  # fmt: skip
+               ((OSError, NotKept), NOT_WRITTEN))  # fmt: skip
     return next((code for cls, code in classes if isinstance(exc, cls)), otherwise)
 
 
@@ -283,6 +308,9 @@ def document(told: Told) -> dict[str, Any]:
         "mode": told.mode,
         "mode_why": None if told.mode_why is None else lines_withheld(told.mode_why),
         "built": built,
+        "kept": [{"file": os.path.abspath(one.file), "copy": os.path.abspath(one.copy),
+                  "known": one.known, "importable": one.importable, "force": one.force,
+                  "says": lines_withheld(one.says)} for one in told.kept],
         "sendable": ok and paper and not against,
         "not_sendable": [_said(*one) for one in against],
         "before_sending": [_said(*one) for one in told.before],

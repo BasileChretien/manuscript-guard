@@ -183,6 +183,9 @@ class BuildResult:
     citations: tuple[str, ...] = ()
     #: The boxes the journal takes as files of their own, each written beside the document.
     boxes: tuple[Path, ...] = ()
+    #: The SHA-256 of `output` as the build left it, for a caller that goes on to write in it
+    #: (`kept.refuse_saved_since`). None where it was not recorded.
+    digest: str | None = None
 
 
 #: Where a live build's citations come from, said in what it tells the author to do.
@@ -986,8 +989,15 @@ def build_document(
     document already sent in order to compare the returned one with it, since refusing
     there stranded a document a co-author was holding; and the annotated copy, which is for
     the author to read, not to send, and whose marks `annotate` has pandoc check as it
-    makes them."""
+    makes them.
+
+    A Word file someone changed since it was built is copied to a name of its own before it is
+    written over or taken away (`kept`), but for `sent`, which builds in a scratch folder. A
+    caller that goes on to write in what is built here says so to `kept` itself."""
+    from manuscript_guard.build import kept
     from manuscript_guard.gates.numbers import SUPPLEMENTARY
+
+    keep = not sent
 
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -1010,6 +1020,10 @@ def build_document(
             ordered, apart = set_apart(project, ordered)
         except SetApartError as exc:
             raise BuildError(str(exc)) from exc
+        from manuscript_guard.build.apart import box_path
+
+        for box in apart if stamp and not sent else ():
+            refuse_held_open(box_path(output, box.id))
     body = document_text(ordered, prologue, epilogue)
     # Printed by citeproc only. Better BibTeX's filter does not read `nocite`, so a live
     # build warns instead, below; the plain build `import` compares a live document with
@@ -1053,6 +1067,8 @@ def build_document(
         # The document from the last build is not this source's, and left in build/ it is
         # the one a co-author would be sent, or `submit` would pack.
         if output.resolve().is_relative_to(build_dir.resolve()):
+            if keep:
+                kept.take_away(project, output)
             for stale in (output, output.with_name(output.name + SOURCE_STAMP)):
                 if stale.is_file():
                     stale.unlink()
@@ -1140,8 +1156,12 @@ def build_document(
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]
                 command.append(beside_the_style(project, csl))
 
+        # Here and not sooner: a build refused above leaves the file and makes no copy.
+        if keep:
+            kept.make_way(project, output)
         finished = pandoc_run.run(command, cwd=root,
                                   env=_zotero_here() if mode == LIVE else None)  # fmt: skip
+        made = kept.written(project, output) if keep and finished.returncode == 0 else None
         boxes: list[Path] = []
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside
         # the document that may be sent.
@@ -1172,13 +1192,16 @@ def build_document(
     # Not the annotated copy: the stamp is what `check` reads to decide whether the
     # document a co-author opens is current, and there must be exactly one such document.
     if stamp:
+        # First: stamped, a paper saved meanwhile is said to be of the present sources, and it
+        # holds the old text.
+        kept.refuse_saved_since(project, output, made)
         _stamp_source(project, output)
         for box in boxes:
             _stamp_source(project, box)
         if not supplementary and not sent:
             from manuscript_guard.build.apart import sweep
 
-            sweep(output, boxes, SOURCE_STAMP)
+            sweep(project, output, boxes, SOURCE_STAMP)
         # And inside the file, where it can survive being emailed. The sidecar answers
         # "is my build current"; this answers "which text were these edits made against",
         # which is the question the moment a co-author sends the document back.
@@ -1227,6 +1250,8 @@ def build_document(
                 except Exception as exc:
                     report = report.merge(_record_not_written(output, exc))
             stamp_into(output, digest, paragraphs, printed, cited)
+        if keep:
+            made = kept.written(project, output)
         # A document that may be sent names none of its authors where the review is blind.
         if not sent:
             from manuscript_guard.build.blinding import check_blinded
@@ -1239,7 +1264,7 @@ def build_document(
                 report = report.merge(check_blinded(project, box))
                 report = report.merge(check_hidden_text(box))
     return BuildResult(output=output, mode=mode, report=report, citations=keys,
-                       boxes=tuple(boxes))  # fmt: skip
+                       boxes=tuple(boxes), digest=made)  # fmt: skip
 
 
 def _cited(mode: str, csl: Path | None, cites: bool) -> str:

@@ -186,7 +186,8 @@ otherwise than Word shows it, are not written. Each one that is not is listed wi
 reason, and stays a finding to answer in its record.
 
 In Word, accept or reject each change. To refuse one with a reason, reply to its comment.
-Then:
+Run again, the command first copies the document you answered in to
+`round-2.edited-<date>.docx`, and says how to import that. Then:
 
 ```bash
 manuscript-guard import build/suggestions/round-2.docx --apply

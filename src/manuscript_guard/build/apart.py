@@ -156,8 +156,10 @@ def box_path(document: Path, box_id: str) -> Path:
 def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pandoc: str,
                 language: str) -> list[Path]:  # fmt: skip
     """Each box as a document beside `output`, several sections of one box in one file, made
-    by pandoc with the manuscript's reference document. Raises `SetApartError` where pandoc
-    fails."""
+    by pandoc with the manuscript's reference document, one someone changed kept first
+    (`kept`). Raises `SetApartError` where pandoc fails."""
+    from manuscript_guard.build import kept
+
     written: list[Path] = []
     by_id: dict[str, list[str]] = {}
     for box in boxes:
@@ -169,9 +171,11 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
                           encoding="utf-8", newline="\n")  # fmt: skip
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
                    f"--reference-doc={reference.resolve()}"]  # fmt: skip
+        kept.make_way(project, target)
         finished = pandoc_run.run(command, cwd=project.root.resolve(), timeout=300)
         if finished.returncode != 0:
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
+        kept.written(project, target)
         written.append(target)
     return written
 
@@ -187,24 +191,27 @@ def written_before(folder: Path) -> set[str]:
     return {name for name in names if isinstance(name, str)}
 
 
-def sweep(output: Path, written: list[Path], stamp_suffix: str) -> None:
+def sweep(project, output: Path, written: list[Path], stamp_suffix: str) -> None:
     """Take away each box's file an earlier build wrote beside `output` and this one did not,
     with its stamp and its Markdown, and record what this one wrote: a box that is gone
     from the source, or no longer set apart, left a file that went stale with no build to
-    clear it (round 1 of #1016)."""
+    clear it (round 1 of #1016). One someone changed is kept under a name of its own."""
+    from manuscript_guard.build.kept import take_away
+
     folder = output.parent
-    kept = {path.name for path in written}
-    for name in written_before(folder) - kept:
+    here = {path.name for path in written}
+    for name in written_before(folder) - here:
         if Path(name).name != name or not name.endswith(".docx"):
             continue  # only a file's own name, of the kind the build writes
         old = folder / name
-        for path in (old, old.with_name(name + stamp_suffix), old.with_suffix(".md")):
+        take_away(project, old)
+        for path in (old.with_name(name + stamp_suffix), old.with_suffix(".md")):
             if path.is_file():
                 path.unlink()
     record = folder / ".cache" / _WRITTEN
-    if kept or record.exists():
+    if here or record.exists():
         record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text(json.dumps(sorted(kept)), encoding="utf-8")
+        record.write_text(json.dumps(sorted(here)), encoding="utf-8")
 
 
 def boxes_for(project, document: Path) -> list[Path]:

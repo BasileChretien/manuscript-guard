@@ -3,8 +3,9 @@
 Such a report repeats the paper's numbers, so read as one of the paper's outputs it backs each
 of them: 45 in the paper and 46 in the results was found in the first audit's own report, and
 the second passed. It is told by what it says of itself, a whole line of its own words or the
-keys of its JSON, and never by its name or its numbers. Each line below is as 0.2.574 wrote it:
-one that is reworded gets a second pattern here, and the first stays, for the files kept.
+keys of its JSON, and never by its name or its numbers. Each is known as every release has
+written it: one that is reworded gets a second pattern here, and the first stays, for the files
+kept. `audit --package` with no paper says nothing of one, and is not looked for.
 """
 
 from __future__ import annotations
@@ -14,12 +15,12 @@ import re
 
 #: The command, words the line holds, looked for first, and the line. PowerShell writes what a
 #: command says on stderr into the same file (`> report.txt 2>&1`), so it may be any line; and
-#: it may turn the editor's "·" into other signs.
+#: it may turn the editor's "·" into other signs. An audit counted "numeric tokens" to 0.2.486.
 _LINES = tuple((command, words, re.compile(line, re.MULTILINE)) for command, words, line in (
-    ("audit", " numbers read: ",
+    ("audit", "Audited ",
      r"^Audited \d+ file\(s\)(?: against \d+ distinct numbers from \d+ output file\(s\)\.|\. No "
      r"outputs given: no number was compared with the analysis\.)[ \t]*\n"
-     r"\d+ numbers read: \d+ set aside as conventions"),
+     r"\d+ (?:numbers read: \d+ set aside as|numeric tokens: \d+) conventions"),
     ("audit --editor", "Editor's report",
      r"^Editor's report(?: on [^\n]+)?\n {2}\d+ to look at before you decide[^\d\n]+\d+ to ask "
      r"the authors[^\d\n]+\d+ for copyediting[ \t]*$"),
@@ -35,10 +36,10 @@ _LINES = tuple((command, words, re.compile(line, re.MULTILINE)) for command, wor
      r"^Compared [^\n]+ \(v1\) with [^\n]+ \(v2\)\. Each line is a fact with its place; none "
      r"says whether a change answers a comment\.[ \t]*$"),
 ))  # fmt: skip
-#: The keys of each command's JSON, and those of its `counts`: a later version adds to them.
+#: The keys the first release gave each command's JSON, and its `counts`: later ones add to them.
 _KEYS = (
-    ("audit", {"ok", "compared", "counts", "what_a_match_is_worth", "abstract_compared",
-               "findings"}, {"files", "outputs", "numbers", "classified", "matched", "not_found"}),
+    ("audit", {"ok", "compared", "counts", "what_a_match_is_worth", "findings"},
+     {"files", "outputs", "numbers", "classified", "matched", "not_found"}),
     ("compare", {"ok", "old", "new", "letter", "comments", "counts", "findings"},
      {"facts_changed", "facts_gone", "facts_new", "claims_moved", "v2_findings"}),
 )  # fmt: skip
@@ -56,7 +57,7 @@ def written_by(text: str) -> str:
     while opens := _OBJECT.search(text, end):
         try:
             held, end = decoder.raw_decode(text, opens.start())
-        except ValueError:
+        except (ValueError, RecursionError):  # no JSON, or nested past what Python reads
             end = opens.end()
             continue
         for command, keys, counted in _KEYS:

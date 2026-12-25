@@ -1601,6 +1601,8 @@ OWN = "{name}: holds a report manuscript-guard wrote ({command}), so not read as
     [
         ("audit", "Audited 1 file(s) against 2 distinct numbers from 1 output file(s).\n"
                   "2 numbers read: 0 set aside as conventions and references (years), 1 found\n"),
+        ("audit", "Audited 1 file(s) against 2 distinct numbers from 1 output file(s).\n"
+                  "2 numeric tokens: 0 conventions or references, 1 found in the outputs\n"),
         ("audit", "Audited 2 file(s). No outputs given: no number was compared with the "
                   "analysis.\n9 numbers read: 0 set aside as conventions and references (years)\n"),
         ("audit --editor", "Editor's report on paper.md\n  0 to look at before you decide "
@@ -1615,16 +1617,16 @@ OWN = "{name}: holds a report manuscript-guard wrote ({command}), so not read as
                     "says whether a change answers a comment.\n"),
         ("audit", '{\n  "ok": true,\n  "compared": true,\n  "counts": {"files": 1, "outputs": 1, '
                   '"numbers": 2, "classified": 0, "matched": 1, "not_found": 1},\n  '
-                  '"what_a_match_is_worth": null,\n  "abstract_compared": false,\n  "findings": []'
-                  '\n}\n'),
+                  '"what_a_match_is_worth": null,\n  "findings": []\n}\n'),
         ("compare", '{"ok": true, "old": "a.md", "new": "b.md", "letter": null, "comments": null, '
                     '"counts": {"facts_changed": 1, "facts_gone": 0, "facts_new": 0, '
                     '"claims_moved": 0, "v2_findings": 0}, "findings": []}\n'),
     ],
 )  # fmt: skip
 def test_a_report_of_an_earlier_version_is_known(tmp_path: Path, command: str, text: str) -> None:
-    """As 0.2.574 began each: a writer that says it another way is still known by these. Saved
-    by PowerShell, which puts what went to stderr first and writes UTF-16 (`> file 2>&1`)."""
+    """As every release has begun each: a writer that says it another way is still known by
+    these. Saved by PowerShell, which puts what went to stderr first and writes UTF-16 (`> file
+    2>&1`)."""
     saved = tmp_path / "saved.txt"
     for before in ("", "python : manuscript-guard: a manuscript sent to you\nAt line:1 char:2\n"):
         saved.write_text(before + text + "45\n", encoding="utf-16")
@@ -1646,6 +1648,27 @@ def test_an_output_that_only_mentions_the_tool_is_an_output(tmp_path: Path, text
         (tmp_path / name).write_text(text, encoding="utf-8")
         values, used, _skipped = load_backing([tmp_path / name])
         assert "46" in values and [path.name for path in used] == [name]
+
+
+@pytest.mark.parametrize("before", ["## ", "2026-12-25T20:53:01Z "])
+def test_a_report_with_a_sign_before_each_line_backs_the_paper_s_numbers(
+    tmp_path: Path, capsys, before: str
+) -> None:
+    """A known limit: a knitted document or a log that prints the report so holds no line of it."""
+    from manuscript_guard.cli import main
+
+    paper = _beside_its_results(tmp_path / "study")
+    again = ["audit", str(paper), "--against", str(paper.parent)]
+    assert main(again) == 0
+    lines = capsys.readouterr().out.splitlines(keepends=True)
+    (paper.parent / "knit.md").write_text("".join(before + line for line in lines), "utf-8")
+    assert main([*again, "--strict"]) == 0
+
+
+def test_a_text_nested_past_what_python_reads_is_read_as_it_was(tmp_path: Path) -> None:
+    deep = tmp_path / "deep.txt"
+    deep.write_text('"facts_changed" 46\n{"a":' + "[" * 100_000 + "\n", encoding="utf-8")
+    assert load_backing([deep])[:2] == ({"46"}, [deep])
 
 
 def test_a_log_that_holds_a_report_beside_results_is_left_out_whole(

@@ -114,6 +114,13 @@ rejected, any the document already had left as they stand, and writes none where
 not the paper as it should be. FILE must not exist yet, and may not be the file
 `--commented` writes.
 
+Where one of these files, or the one `--cited`, `--report-draft` or `--letter` names, cannot
+be written, the audit is run and its findings given all the same: a folder that is not
+there, a file there already, a name that does not end as the option asks, a paper named
+first that is no .docx. It says why on stderr before it starts, names each file missing at
+the end, and exits 2. `--json` lists them in `not_written`, each with its `option`, its
+`path` and `why`; `ok` still says whether `--strict` would pass.
+
 ## What the report holds
 
 A place in a .docx is its heading and its paragraph under it, "Methods, paragraph 3", as a
@@ -131,7 +138,8 @@ folder with no paper in it, papers none of which could be read, outputs named in
 none of which could, `--minimum-cell-count` below 1, or `--dry-run` or `--lookup-cache`
 given without `--lookup`. With
 `--json` it then prints `{"ok": false, "error": ...}`, with the reason, as well as saying it
-on stderr.
+on stderr. It exits 2 too where it did happen and a file it was asked for is
+[not written](#copies-of-the-report-and-of-the-word-file).
 
 The paper is never one of its own outputs. Where it lies in a folder `--against` names, or is
 named there itself, it is left out, however its path is written, and the report says so under
@@ -141,15 +149,16 @@ them is audited as a paper, and no number is looked for in it: name the paper's 
 `audit paper.docx --against results/`. In a LaTeX paper's folder, whose text files are not read
 as papers, it is an output as anywhere else.
 
-A report this tool wrote is no output either: what `audit` or `compare` printed and you saved,
-as text or as `--json`, and the files `--cited`, `--report-draft` and `--letter` write. Each
-repeats the paper's numbers. It is known by its first lines, whatever its name, and left out as
-the paper is; a log that holds such a report beside the analysis's own output is left out whole.
+What `audit` or `compare` says of a paper is no output either: the report as you saved it, as
+text or as `--json`, and the files `--cited`, `--report-draft` and `--letter` write. Each repeats
+the paper's numbers. It is known by its first lines, whatever its name, and left out as the paper
+is; a log that holds such a report beside the analysis's own output is left out whole.
 
 Any other file that repeats the paper's numbers is still read as an output, and each of them is
 then found: a copy in another format or under another name, an earlier version, the supplement,
-or a letter or a draft whose first line you have deleted. Keep those out of the folder you
-name, or name the outputs one by one.
+a letter or a draft whose first line you have deleted, or a report printed inside another
+document with a sign or a time before each line. Keep those out of the folder you name, or name
+the outputs one by one.
 
 After what was read and what was not, the report says what each check found, a line each
 ("What was checked"), and then gives the sections that have something to show: a check

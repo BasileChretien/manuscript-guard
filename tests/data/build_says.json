@@ -1,0 +1,417 @@
+{
+ "checked": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "checked as it is cited": {
+  "exit": 0,
+  "out": [
+   "<findings>",
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)"
+  ],
+  "err": []
+ },
+ "refused by the checks": {
+  "exit": 1,
+  "out": [
+   "<findings>",
+   "",
+   "# failing; not building. Use --skip-checks to override."
+  ],
+  "err": []
+ },
+ "unchecked": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.docx (offline)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere.",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "unchecked and named": {
+  "exit": 0,
+  "out": [
+   "built copy/count.docx (offline)",
+   "# check(s) were failing, so it is unchecked. Fix them and rebuild before sending it anywhere.",
+   "built copy/count.supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "not put together": {
+  "exit": 1,
+  "out": [
+   "<findings>"
+  ],
+  "err": []
+ },
+ "live": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (live)",
+   "# live Zotero citation fields",
+   "  Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees placeholders for these citations and for the reference list. For anyone without Zotero, build it with --offline.",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)"
+  ],
+  "err": []
+ },
+ "live, and Zotero is not there": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: a live build makes each citation a Zotero field, and Zotero is not running, or does not answer at #.#.#.#:#. To build live, open Zotero, with the Better BibTeX plugin installed, and build again; `--offline` formats the citations as text from literature/references.bib instead."
+  ]
+ },
+ "live, and the document cannot be opened": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (live)",
+   "<findings>",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "The document could not be opened to look at what was built: do not send it."
+  ],
+  "err": []
+ },
+ "annotated": {
+  "exit": 0,
+  "out": [
+   "<findings>",
+   "wrote <paper>/build/manuscript.annotated.docx",
+   "  attested: #  exempt: #  traced: #",
+   "  # number(s) carry a hover showing where they came from"
+  ],
+  "err": []
+ },
+ "annotated and unchecked": {
+  "exit": 0,
+  "out": [
+   "<findings>",
+   "wrote <paper>/build/manuscript.annotated.docx",
+   "  attested: #  defect: #  exempt: #  traced: #",
+   "  # number(s) carry a hover showing where they came from",
+   "  red marks a number bound to nothing. Yellow is not a verification."
+  ],
+  "err": []
+ },
+ "annotated and marked up": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --marked-up and --annotated make different copies; ask for one at a time"
+  ]
+ },
+ "since, and not marked up": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --since, --since-supplement, --round and --highlight go with --marked-up"
+  ]
+ },
+ "misread": {
+  "exit": 1,
+  "out": [],
+  "err": [
+   "manuscript-guard: pandoc reads as TeX `/textit{a priori}` (main.md:#), which the Word writer leaves out of the document with whatever the command takes after it. Maths is kept between dollar signs; text that is no TeX, a path or a pattern, goes in a code span or has its backslash doubled; and TeX that is meant for a PDF only goes in a code span marked `{=latex}`. The gates that read the sources counted it as printed, so the document is not built; `check` reports it too where pandoc reads the text in the time `check` gives it, and fails for it from `drafting` on."
+  ]
+ },
+ "supplement misread": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.docx (offline)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": [
+   "manuscript-guard: the supplement is not built: pandoc reads as TeX `/textit{a priori}` (S#_code_lists.md:#), which the Word writer leaves out of the document with whatever the command takes after it. Maths is kept between dollar signs; text that is no TeX, a path or a pattern, goes in a code span or has its backslash doubled; and TeX that is meant for a PDF only goes in a code span marked `{=latex}`. The gates that read the sources counted it as printed, so the document is not built; `check` reports it too where pandoc reads the text in the time `check` gives it, and fails for it from `drafting` on."
+  ]
+ },
+ "open in Word": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: <paper>/build/manuscript.docx cannot be written: it is probably open in Word or another program. Close it and build again, or build to another name with `-o`."
+  ]
+ },
+ "supplement open in Word": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": [
+   "manuscript-guard: the supplement did not build: <paper>/build/supplementary.docx cannot be written: it is probably open in Word or another program. Close it and build again."
+  ]
+ },
+ "the paper taken away": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "no pandoc": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: pandoc is not on PATH; see https://pandoc.org/installing.html"
+  ]
+ },
+ "names an author": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "<findings>",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "The document names an author, or could not be read for their names, and the journal's review is blind: do not send it."
+  ],
+  "err": []
+ },
+ "supplement names an author": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "<findings>",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "The document names an author, or could not be read for their names, and the journal's review is blind: do not send it."
+  ],
+  "err": []
+ },
+ "hides text": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "<findings>",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "The document holds text its reader does not see, or words to a model where its reader does not look: do not send it."
+  ],
+  "err": []
+ },
+ "supplement hides text": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "<findings>",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "The document holds text its reader does not see, or words to a model where its reader does not look: do not send it."
+  ],
+  "err": []
+ },
+ "a box apart": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "built <paper>/build/highlights.docx (a box the journal takes as a file of its own, left out of the manuscript)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "code links": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "wrote <paper>/build/code-links.html (# of # items linked to their script at a commit)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": []
+ },
+ "a round begun": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "wrote <paper>/checks/check-ada-example.html (# kB)",
+   "# item(s) for Ada Example to check, # of them already answered by someone else.",
+   "wrote <paper>/checks/check-blaise-sample.html (# kB)",
+   "# item(s) for Blaise Sample to check, # of them already answered by someone else.",
+   "# item(s) on the page cite a work with no copy stored on this computer, and say so to the co-author:",
+   "  Numbers from the literature: @fictionalClassSignal#, # item (only its abstract; its exception (paywalled) is shown)",
+   "  Cited statements: @fictionalClassSignal#, # items (only its abstract; its exception (paywalled) is shown)",
+   "The link of each work:",
+   "  @fictionalClassSignal#: no DOI in literature/references.bib",
+   "Each has an exception, which its items show with what stands in for it. sync-sources looks again at each run, and a copy it stores is shown instead.",
+   "Each page is recorded in checks/bundles.csv, with the digest of its token.",
+   "Send each person their one file. It opens by double-clicking, needs nothing installed and no network, and its own button writes the answers file to send back."
+  ],
+  "err": []
+ },
+ "marked up": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "marked up build/marked-up/manuscript.docx against sent-manuscript.docx: # words inserted, # paragraphs edited",
+   "marked up build/marked-up/supplementary.docx against sent-supplementary.docx: no change"
+  ],
+  "err": []
+ },
+ "marked up, the supplement not": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline.",
+   "marked up build/marked-up/manuscript.docx against sent-manuscript.docx: # words inserted, # paragraphs edited",
+   "  the supplement is not marked up: the round kept no copy of the one the journal received; name it with `--since-supplement`, or put it at revision/round-<n>/submitted/supplementary.docx"
+  ],
+  "err": []
+ },
+ "marked up, nothing sent": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.docx (offline)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)",
+   "  The citations are formatted text from literature/references.bib, not Zotero fields: Word's Zotero plugin cannot refresh, restyle or add to them.",
+   "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
+  ],
+  "err": [
+   "manuscript-guard: no marked-up copy: no revision round is open; name the document sent with `--since`, or put it at revision/round-<n>/submitted/manuscript.docx"
+  ]
+ },
+ "marked up, no such document": {
+  "exit": 1,
+  "out": [],
+  "err": [
+   "manuscript-guard: no marked-up copy: no.docx does not exist"
+  ]
+ },
+ "no project": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: no paper.yaml found in <paper> or any parent directory; run `manuscript-guard init` to create a project"
+  ]
+ },
+ "LaTeX": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf",
+   "built <paper>/build/supplementary.UNCHECKED.pdf (supplementary material, its own document)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": []
+ },
+ "LaTeX, reviewed blind": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf",
+   "built <paper>/build/supplementary.UNCHECKED.pdf (supplementary material, its own document)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": []
+ },
+ "LaTeX, undefined": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf",
+   "  LaTeX left the reference tab:nowhere undefined",
+   "built <paper>/build/supplementary.UNCHECKED.pdf (supplementary material, its own document)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": []
+ },
+ "LaTeX, undefined at submission": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf",
+   "  LaTeX left the reference tab:nowhere undefined",
+   "built <paper>/build/supplementary.UNCHECKED.pdf (supplementary material, its own document)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere.",
+   "an undefined citation or reference fails at submission: the PDF prints `?` where it stands"
+  ],
+  "err": []
+ },
+ "LaTeX, an error": {
+  "exit": 1,
+  "out": [],
+  "err": [
+   "manuscript-guard: the PDF is not built: <paper>/manuscript/main.tex:#: Undefined control sequence."
+  ]
+ },
+ "LaTeX, the supplement not written": {
+  "exit": 2,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.pdf"
+  ],
+  "err": [
+   "manuscript-guard: <paper>/build/supplementary.UNCHECKED.pdf could not be written: [Errno #] Permission denied: '<paper>/build/supplementary.UNCHECKED.pdf'"
+  ]
+ },
+ "LaTeX, not installed": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: latexmk is not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
+  ]
+ },
+ "LaTeX, annotated": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --marked-up and --annotated make Word copies, and a LaTeX manuscript is built as a PDF"
+  ]
+ },
+ "LaTeX from Markdown": {
+  "exit": 0,
+  "out": [
+   "the LaTeX source: <paper>/build/latex/submission",
+   "built <paper>/build/manuscript.pdf",
+   "built <paper>/build/highlights.pdf (the box highlights, a file of its own, as the journal takes it)",
+   "built <paper>/build/supplementary.pdf (supplementary material, its own document)"
+  ],
+  "err": []
+ },
+ "LaTeX from Markdown, not installed": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: latexmk is not installed, so no PDF is built; `check` reads the manuscript all the same (TeX Live or MiKTeX, with latexmk, builds it)"
+  ]
+ },
+ "LaTeX from Markdown, refused": {
+  "exit": 1,
+  "out": [
+   "<findings>",
+   "",
+   "# failing; not building. Use --skip-checks to override."
+  ],
+  "err": []
+ },
+ "LaTeX from Markdown, marked up": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --marked-up and --annotated make Word copies; build them without --latex"
+  ]
+ }
+}

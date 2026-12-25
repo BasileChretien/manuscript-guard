@@ -97,6 +97,10 @@ class BuildError(Exception):
     """The document could not be produced."""
 
 
+class PandocMissing(BuildError):
+    """pandoc is not installed, or not on PATH: no document can be made here."""
+
+
 class ZoteroNotReady(BuildError):
     """A live build would not get a Zotero field for every citation, said before pandoc runs:
     Zotero not running, Better BibTeX not answering in it, or a cited key not in the library."""
@@ -282,7 +286,7 @@ def citation_groups(text: str) -> int:
 def pandoc() -> str:
     found = shutil.which("pandoc")
     if not found:
-        raise BuildError("pandoc is not on PATH; see https://pandoc.org/installing.html")
+        raise PandocMissing("pandoc is not on PATH; see https://pandoc.org/installing.html")
     return found
 
 

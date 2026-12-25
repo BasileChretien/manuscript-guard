@@ -107,6 +107,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A flow's record is checked step by step, and nothing more.
 - A UTF-16 input without a BOM is normalised as if it were 8-bit text.
 - A blind document is read for the names `authors.yaml` gives, as they are written there.
+- The build of a PDF does not look in it for the authors' names, where the review is blind.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.

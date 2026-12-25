@@ -30,7 +30,7 @@ pytest.importorskip("pygls")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_serve import Serve  # noqa: E402
 
-from manuscript_guard import streams  # noqa: E402
+from manuscript_guard import build_told, streams  # noqa: E402
 from manuscript_guard.auditing import progress  # noqa: E402
 from manuscript_guard.serve import jobs  # noqa: E402
 
@@ -178,6 +178,25 @@ def test_a_job_says_the_steps_an_audit_says_and_the_terminal_shows_none(
     _code, out, there_err = terminal(line, tmp_path, console)
     assert progress.MARK not in out + there_err
     assert err == there_err
+
+
+@needs_pandoc
+def test_a_build_says_its_steps_and_answers_with_what_it_built(
+    served: Serve, project: Path
+) -> None:
+    """A build is silent for half a minute, so it says each step as it starts, and nothing of
+    them is in what it printed; its answer is the object `--json` prints, and the sentences are
+    on standard error."""
+    asked = served.start("run", command="build", values={"offline": True, "json": True},
+                         folder=str(project))  # fmt: skip
+    result = served.answer(asked, limit=600)["result"]
+    assert result["line"] == ["build", "--offline", "--json"] and result["exit"] == 0
+    steps = [(n["step"], n["done"], n["total"]) for n in served.notes_of(asked, jobs.STEP)]
+    assert steps == [(step, 0, 0) for step in build_told.STEPS]
+    said, err = result["json"], printed(served, asked, "stderr")
+    assert json.loads(printed(served, asked, "stdout")) == said and said["sendable"]
+    assert [one["kind"] for one in said["built"]] == ["manuscript", "supplement"]
+    assert "built " in err and progress.MARK not in err
 
 
 def test_a_script_verify_runs_finds_the_module_beside_it_as_at_the_terminal(

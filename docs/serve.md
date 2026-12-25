@@ -181,7 +181,9 @@ While it runs, `serve` sends two notifications, each with the request's `id`:
   many of its items are done and of how many (both 0 for a step not counted). `audit` says
   `read`, `numbers`, `words`, `lookup` and `report`. `compare` says `versions`, `differences`,
   `before`, `after`, `letter`, `comments` and `written`, and within `before` and `after` the
-  steps of the audit each runs. No other command says any yet.
+  steps of the audit each runs. `build` says `check`, `write`, `supplement` where there is one,
+  and `look-over`, which reads what was made; the build of a PDF says the first two. No other
+  command says any yet.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -255,6 +257,45 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
 - After exit status 2, of any of the three, `json` can be null: the reason is then in the `stderr`
   it wrote. It always is where `check` ends with 2.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
+
+## What `build` prints
+
+`build --json` prints one object on every exit, 0, 1 or 2, and its sentences go to standard
+error. Its schema is
+[`build.schema.json`](../src/manuscript_guard/contracts/schemas/build.schema.json), which takes the
+findings, the counts and the stage from `check`'s by reference: the capabilities document gives
+both, and what shows a finding of `check` shows one of `build`.
+
+```json
+{"ok": true, "stage": "drafting", "mode": "live", "mode_why": null,
+ "built": [{"path": "/papers/a/build/manuscript.docx", "kind": "manuscript", "format": "docx",
+            "checked": true}],
+ "sendable": true, "not_sendable": [],
+ "before_sending": [{"code": "refresh-in-word", "says": "Until Zotero refreshes them in Word ..."}],
+ "error": null, "counts": {}, "findings": []}
+```
+
+- `built`: each file made that is there when the build ends, in the order made, so that a build
+  that stops half way names only what it had made. `kind` is `manuscript`, `supplement`, `box` (a
+  box the journal takes as a file of its own), `annotated`, `marked-up`, `latex-source` (a
+  folder), `code-links` or `checker-page` (a co-author's). `checked` is whether the checks passed:
+  the supplement has one name whatever they said.
+- `mode`: `live` or `offline`, and `mode_why` where the engine chose `offline` itself.
+- `sendable`: whether the build made the paper and says nothing against sending it. `not_sendable`
+  gives each reason, with its `code` and the sentence. **Read `sendable`, not `ok`**: an
+  unchecked paper is built with exit status 0. It is about the documents built, at the stage the
+  paper was held to, and says nothing of what else the journal asks for, which `submit` does. A
+  Word document is read for text its reader does not see, and a PDF is not.
+- `before_sending`: what a person is to do or to know first. A live build is `sendable`, but
+  shows placeholders until Zotero refreshes it in Word. Where the journal reviews blind, a Word
+  document is read for its authors' names and a PDF is not, which it says here.
+- `error`: why the build stopped, `null` where it ran to its end. `instead` lists what would work,
+  as values to give `build` beside those it had, such as `{"offline": true}`. `skip_checks` is
+  among them where the checks fail: the paper it makes is not `sendable`.
+- `findings`: all that the checks found and all that the build found of what it made. The
+  sentences print them only where they stop the build.
+
+A command line `build` cannot read prints no object, nor does a build that is cancelled.
 
 ## A finding in another language
 
@@ -339,7 +380,7 @@ item in either list.
 - On Windows, what a program has a Windows service do for it, as an installer has Windows
   Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
   program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
-- Only `audit` and `compare` say steps.
+- Only `audit`, `compare` and `build` say steps, and `build` does not say how far a step has got.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.
 - A code `audit` or `compare` gives directly to an item of its own report, and not to a finding

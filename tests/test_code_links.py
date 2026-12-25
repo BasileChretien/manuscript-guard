@@ -357,6 +357,26 @@ def test_a_script_run_with_changes_never_committed_gets_no_link(project: Path) -
 
 
 @needs_pandoc
+def test_a_program_is_told_the_links_open_only_once_the_repository_is_public(
+    project: Path, capsys
+) -> None:
+    """`build --json`: the page is among what was built, and the sentence among what comes
+    before the paper is sent."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    _linked(project)
+    assert main(["build", str(project), "--offline", "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["sendable"] and "code-links" in [one["kind"] for one in said["built"]]
+    (before,) = said["before_sending"]
+    assert before["code"] == "repository-public"
+    assert "only once https://github.com/owner/paper is public" in before["says"]
+    assert not [secret for secret in SECRETS if secret in json.dumps(said)]
+
+
+@needs_pandoc
 def test_a_blind_review_gets_no_link_and_no_page(project: Path, capsys) -> None:
     from manuscript_guard.cli import main
 

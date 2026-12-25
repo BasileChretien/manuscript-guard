@@ -10,6 +10,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import build_runs
 import pytest
 
 from manuscript_guard.build import BuildError, MisreadError
@@ -252,3 +253,16 @@ def test_the_aux_s_numbered_headings_are_read_in_order(tmp_path: Path) -> None:
         encoding="utf-8")
     assert latex_build.aux_headings(tmp_path / "main.aux") == [
         "Methods", "Included", "Data, \\emph {2010--2019}"]
+
+
+@needs_latex
+@pytest.mark.parametrize("run", [run for run in build_runs.RUNS if run.latex],
+                         ids=lambda run: run.name)  # fmt: skip
+def test_a_latex_build_says_what_it_did_and_prints_what_it_did_before(
+    run: build_runs.Run, project: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`build --json` of a PDF, as tests/test_build_json.py holds the Word builds: the paper
+    and its supplement, a box apart and the source's folder, a build LaTeX stops, and one that
+    stops half way, which names the paper it had written and nothing else."""
+    build_runs.holds(run, project, monkeypatch, capsys)

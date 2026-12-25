@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -279,6 +280,27 @@ def test_accepted_edits_merge_and_answer_theirfinding(project: Path, tmp_path: P
     # The panel's comments are its findings, which are in the record: not reported as a
     # co-author's, and neither is the reply.
     assert "comment from" not in said
+
+
+@needs_pandoc
+def test_what_was_decided_in_word_is_written_over_when_the_round_is_written_again(
+    project: Path, tmp_path: Path
+) -> None:
+    """The limit in Known gaps: the changes accepted and refused in the round's document, and
+    the replies typed there, are gone at the next `review --suggestions`, with no word of it."""
+    document = offered_round(project)
+    decide(document, tmp_path / "back.docx", {1: "accept", 2: "reject"},
+           replies={2: "The first wording is mine."})  # fmt: skip
+    shutil.copy(tmp_path / "back.docx", document)
+    code, said = suggest(project)
+    assert code == 0 and "3 edit(s) written" in said and "kept " not in said
+    assert "The first wording is mine." not in _comments(document)
+    assert [path.name for path in document.parent.glob("*.docx")] == [document.name]
+
+
+def _comments(document: Path) -> str:
+    with zipfile.ZipFile(document) as archive:
+        return archive.read("word/comments.xml").decode("utf-8")
 
 
 @needs_pandoc

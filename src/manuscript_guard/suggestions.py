@@ -703,7 +703,7 @@ def write_round(project, number: int, *, csl: Path | None, date: str) -> Outcome
             output = document_path(project, number, supplementary=supplementary)
             output.parent.mkdir(parents=True, exist_ok=True)
             built = build_document(project, assembled, mode=OFFLINE, csl=csl, output=output,
-                                   supplementary=supplementary)  # fmt: skip
+                                   supplementary=supplementary, keep=False)  # fmt: skip
             report = report.merge(built.report)
             outputs[supplementary] = output
             these = {b.names[0]: b.text for b in blocks(output) if b.names and not b.table}

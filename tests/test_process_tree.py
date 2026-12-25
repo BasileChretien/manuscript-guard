@@ -50,6 +50,20 @@ time.sleep(600)
 #: As `RUNS`, but it ends once it has said the program it leaves running.
 LEAVES = RUNS.replace("{{os.getpid()}} ", "").replace("time.sleep(600)\n", "")
 
+#: Writes one large piece after another to the file it is given, and says its process in a file
+#: beside it once it has begun.
+WRITES = """import os, sys
+held = bytes(128 << 20)
+out = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_BINARY)
+os.write(out, held)
+with open(sys.argv[1] + ".new", "w") as said:
+    said.write(str(os.getpid()))
+os.replace(sys.argv[1] + ".new", sys.argv[1] + ".pid")
+while True:
+    os.lseek(out, 0, 0)
+    os.write(out, held)
+"""
+
 
 # ---------------------------------------------------------------- the places that start one
 
@@ -261,6 +275,53 @@ def test_what_is_opened_for_the_person_goes_on_after_the_process_is_ended(
     scene.wait_for("came-back")
     scene.end_by_force()
     assert not scene.watched[0].ended(GOES_ON)
+
+
+def test_a_job_counts_the_programs_of_a_job_inside_it(scene: Scene, tmp_path: Path) -> None:
+    """The command `serve` runs, and the script `verify` runs with a job of its own."""
+    code = "from test_process_tree import _verify; from pathlib import Path; import sys; "
+    code += "_verify(Path(sys.argv[1]), Path(sys.argv[2]))"
+    here = os.pathsep.join([str(Path(manuscript_guard.__file__).resolve().parents[1]),
+                            str(Path(__file__).resolve().parent)])  # fmt: skip
+    job = process_tree.Job()
+    assert job.running() == 0
+    scene.engine = process_tree.start(
+        [sys.executable, "-c", code, str(scene.script(RUNS)), str(tmp_path)], job,
+        env={**os.environ, "PYTHONPATH": here},
+    )  # fmt: skip
+    scene.wait_for("said")
+    said = [int(pid) for pid in (tmp_path / "said").read_text(encoding="utf-8").split()]
+    assert {scene.engine.pid, *said} <= set(job._listed())
+    # A virtual environment's Python is two processes, and a console is one more.
+    assert job.running() >= 3
+    scene.watched = [Watched(pid) for pid in said]
+    assert _ended(job, scene.engine) and all(one.ended(0) for one in scene.watched)
+    job.close()
+    assert job.running() == 0
+
+
+def _ended(job: process_tree.Job, process: subprocess.Popen) -> bool:
+    """End the job, and wait until it says that nothing of it runs: as long as a slow disk takes
+    for one write."""
+    job.end(process)
+    until = time.monotonic() + STARTS
+    while job.running() and time.monotonic() < until:
+        pass
+    return not job.running()
+
+
+def test_a_program_that_is_writing_is_counted_until_it_has_ended(
+    scene: Scene, tmp_path: Path
+) -> None:
+    """Windows ends a program inside a write once that write is done, and counts it out of the
+    job as soon as it is told to end: `serve` answered a cancel while the file still changed."""
+    job = process_tree.Job()
+    scene.engine = process_tree.start(
+        [sys.executable, "-c", WRITES, str(tmp_path / "written")], job)  # fmt: skip
+    scene.wait_for("written.pid")
+    scene.watched = [Watched(pid) for pid in job._listed()]
+    assert _ended(job, scene.engine)
+    assert scene.watched and all(one.ended(0) for one in scene.watched)
 
 
 # ---------------------------------------------------------------- before its first instruction

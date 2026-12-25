@@ -66,7 +66,9 @@ _SUGGESTION = re.compile(r"mg-s-(\d+)$")
 SUGGESTIONS_PROPERTY = "manuscript-guard-suggestions"
 _CHUNK = 240
 _PROPERTY = re.compile(
-    rf'<property\b[^>]*\bname="{SUGGESTIONS_PROPERTY}-(\d+)"[^>]*>\s*<vt:lpwstr>(.*?)</vt:lpwstr>',
+    # With a prefix too, as a program may write it: the stamp is found in such a file.
+    rf'<(?:[\w.-]+:)?property\b[^>]*\bname="{SUGGESTIONS_PROPERTY}-(\d+)"[^>]*>'
+    r"\s*<vt:lpwstr>(.*?)</vt:lpwstr>",
     re.DOTALL,
 )
 
@@ -604,6 +606,14 @@ def _parts(document: Path, *wanted: str) -> dict[str, bytes]:
         raise TrackedError(f"{document.name} is not a readable .docx: {exc}") from exc
 
 
+def parsed(document: Path, data: bytes, part: str) -> ET.Element:
+    """`data`, the part of `document` so named, parsed: `TrackedError` where it cannot be."""
+    try:
+        return parse_xml(data, what=part)
+    except UnsafeDocument as exc:
+        raise TrackedError(f"{document.name} is not a readable .docx: {exc}") from exc
+
+
 def offered_of(document: Path) -> list[dict] | None:
     """The suggestions the document records, or None where it records none. A list that
     does not read as one this tool writes raises `TrackedError`."""
@@ -615,7 +625,8 @@ def offered_of(document: Path) -> list[dict] | None:
 #: `SUGGESTIONS_PROPERTY` never sees it, and never refuses the document for it.
 CURRENCY_PROPERTY = "manuscript-guard-currency"
 _CURRENCY = re.compile(
-    rf'<property\b[^>]*\bname="{CURRENCY_PROPERTY}-(\d+)"[^>]*>\s*<vt:lpwstr>(.*?)</vt:lpwstr>',
+    rf'<(?:[\w.-]+:)?property\b[^>]*\bname="{CURRENCY_PROPERTY}-(\d+)"[^>]*>'
+    r"\s*<vt:lpwstr>(.*?)</vt:lpwstr>",
     re.DOTALL,
 )
 #: The keys of one proposal as the document records it: its number, the entry of
@@ -707,7 +718,7 @@ def decided(document: Path) -> dict[int, tuple[str, tuple[str, ...]]]:
     if data is None:
         raise TrackedError(f"{document.name} has no {_DOCUMENT}")
     walk = _Walk(set(), {}, {}, {})
-    _walk(parse_xml(data, what=_DOCUMENT), False, walk)
+    _walk(parsed(document, data, _DOCUMENT), False, walk)
     return {
         int(number): (" ".join("".join(pieces).split()), walk.where[number])
         for number, pieces in walk.texts.items()
@@ -720,7 +731,7 @@ def pending(document: Path, authors: Iterable[str]) -> int:
     data = _parts(document, _DOCUMENT).get(_DOCUMENT)
     if data is None:
         raise TrackedError(f"{document.name} has no {_DOCUMENT}")
-    root = parse_xml(data, what=_DOCUMENT)
+    root = parsed(document, data, _DOCUMENT)
     return sum(
         1 for node in root.iter() if node.tag in _REVISIONS and node.get(W + "author") in wanted
     )
@@ -747,7 +758,7 @@ def comments_of(document: Path) -> tuple[list[Comment], dict[str, str]]:
     parts = _parts(document, _COMMENTS, _EXTENDED)
     found = []
     if _COMMENTS in parts:
-        for node in parse_xml(parts[_COMMENTS], what=_COMMENTS).iter(W + "comment"):
+        for node in parsed(document, parts[_COMMENTS], _COMMENTS).iter(W + "comment"):
             text = " ".join(
                 "".join(t.text or "" for t in p.iter(W + "t")) for p in node.iter(W + "p")
             )
@@ -765,7 +776,7 @@ def comments_of(document: Path) -> tuple[list[Comment], dict[str, str]]:
             )  # fmt: skip
     parents = {}
     if _EXTENDED in parts:
-        for node in parse_xml(parts[_EXTENDED], what=_EXTENDED).iter(W15 + "commentEx"):
+        for node in parsed(document, parts[_EXTENDED], _EXTENDED).iter(W15 + "commentEx"):
             if node.get(W15 + "paraIdParent"):
                 parents[node.get(W15 + "paraId", "")] = node.get(W15 + "paraIdParent", "")
     return found, parents
@@ -796,6 +807,7 @@ __all__ = [
     "currency_offered_of",
     "decided",
     "offered_of",
+    "parsed",
     "pending",
     "replies_to",
     "resolved",

@@ -50,7 +50,9 @@ _PENDING = frozenset(
               "tblPrChange", "tcPrChange", "sectPrChange", "cellIns", "cellDel", "cellMerge")
 )  # fmt: skip
 _PROPERTY = re.compile(
-    rf'<property\b[^>]*\bname="{MARKED_UP_PROPERTY}"[^>]*>\s*<vt:lpwstr>(.*?)</vt:lpwstr>',
+    # With a prefix too, as a program may write it: the stamp is found in such a file.
+    rf'<(?:[\w.-]+:)?property\b[^>]*\bname="{MARKED_UP_PROPERTY}"[^>]*>'
+    r"\s*<vt:lpwstr>(.*?)</vt:lpwstr>",
     re.DOTALL,
 )
 

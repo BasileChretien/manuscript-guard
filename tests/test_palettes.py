@@ -251,7 +251,8 @@ def test_a_number_of_colours_below_one_is_refused() -> None:
 
     with pytest.raises(palettes.PaletteError):
         palettes.chosen(kind="qualitative", colours=-1, safe=True)
-    assert main(["palettes", "--colours", "0", "--safe"]) == 2
+    with pytest.raises(SystemExit, match="2"):
+        main(["palettes", "--colours", "0", "--safe"])
 
 
 def test_a_lightness_that_runs_no_way_is_said_without_a_deficiency() -> None:

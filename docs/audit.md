@@ -133,6 +133,17 @@ given without `--lookup`. With
 `--json` it then prints `{"ok": false, "error": ...}`, with the reason, as well as saying it
 on stderr.
 
+The paper is never one of its own outputs. Where it lies in a folder `--against` names, or is
+named there itself, it is left out, however its path is written, and the report says so under
+"Outputs not read as given"; where that leaves no output, the audit did not happen, and it
+exits 2. So where the outputs lie in a folder given as the paper, a `.md` or a `.txt` among
+them is audited as a paper, and no number is looked for in it: name the paper's file instead,
+`audit paper.docx --against results/`. In a LaTeX paper's folder, whose text files are not read
+as papers, it is an output as anywhere else. Any other file that repeats the paper's numbers is
+still read as an output, and each of them is then found: a copy in another format or under
+another name, an earlier version, the supplement, or an earlier report of this audit. Keep those
+out of the folder you name, or name the outputs one by one.
+
 After what was read and what was not, the report says what each check found, a line each
 ("What was checked"), and then gives the sections that have something to show: a check
 that found nothing is that line alone. The findings on the words are grouped by kind, each

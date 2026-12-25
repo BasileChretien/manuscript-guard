@@ -59,6 +59,13 @@ def inspect(start: Path, *, stage: str | None = None, cwd: Path | None = None) -
     return _project_state(project, report.findings, chosen, deferred, namespace, here)
 
 
+def of_run(project, report, stage: str, deferred, namespace, *, cwd: Path | None = None) -> State:
+    """The state `inspect` reads of a project, from a gate run the caller has already made:
+    `check --next` says what `next` would of it, without running the gates again."""
+    here = (cwd or Path.cwd()).resolve()
+    return _project_state(project, report.findings, stage, deferred, namespace, here)
+
+
 def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
     """What reads the state of a gate run the caller has already made, `running.gate_run`'s five
     parts, for `rules.first_action`: the hooks' status line decides on the run it reports and
@@ -73,16 +80,17 @@ def from_run(project, report, stage: str, deferred, namespace, *, cwd: Path):
     return read
 
 
-#: Set, `next` looks for no program. The suite sets it, so that no test reads the machine it
-#: runs on; a test of the step hands in its own machine or lifts it.
+#: Set, `next` and `check --next` look for no program. The suite sets it, so that no test reads
+#: the machine it runs on; a test of the step hands in its own machine or lifts it.
 NO_PROGRAMS = "MANUSCRIPT_GUARD_NO_PROGRAMS"
 
 
 def with_programs(state: State, machine=None) -> State:
-    """`state` with the programs its project needs that this computer lacks, for `next`: found
-    as `doctor` finds them, but asking no program anything and Zotero only its ping, so that R's
-    packages, and Better BibTeX while Zotero runs, are left to `doctor`. Only a project needs
-    anything; what cannot be read is a note, and `next` decides on the rest."""
+    """`state` with the programs its project needs that this computer lacks, for `next`
+    and `check --next`: found as `doctor` finds them, but asking no program anything and Zotero
+    only its ping, so that R's packages, and Better BibTeX while Zotero runs, are left to
+    `doctor`. Only a project needs anything; what cannot be read is a note, and `next` decides
+    on the rest."""
     if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
         return state
     notes = list(state.notes)

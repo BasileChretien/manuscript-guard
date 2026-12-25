@@ -7,7 +7,9 @@ every message to carry `params`, and answers nothing to a request without them, 
 2.0 allows; and it turns `params` into named tuples, which make a name such as
 `install-skills` into `_1`. So this protocol reads each request and notification itself, with
 `params` as plain JSON and optional, and leaves to pygls only `$/cancelRequest`, whose `id` it
-reads. `shutdown` and `exit` end the process as a language server's do: `exit` after
+reads. What a request gives as `keys` is wrapped as it is read, so that neither pygls, which
+logs the `params` of a message it refuses, nor a traceback can print it (`job_keys.Withheld`).
+`shutdown` and `exit` end the process as a language server's do: `exit` after
 `shutdown` ends it with 0, and without one with 1. pygls swallows the code `sys.exit` is given,
 so the server keeps it (`ended_with`), and the command returns it. The end of standard input
 ends the process with 0.
@@ -26,6 +28,8 @@ import attrs
 from pygls.exceptions import JsonRpcInvalidParams
 from pygls.protocol import JsonRPCProtocol, default_converter
 from pygls.server import JsonRPCServer
+
+from manuscript_guard.job_keys import Withheld
 
 #: The requests the server answers.
 CAPABILITIES = "capabilities"
@@ -60,6 +64,9 @@ class Protocol(JsonRPCProtocol):
     """pygls's JSON-RPC protocol, reading the client's requests and notifications as sent."""
 
     def structure_message(self, data: dict[str, Any]) -> Any:
+        params = data.get("params")
+        if "method" in data and isinstance(params, dict) and "keys" in params:
+            data = {**data, "params": {**params, "keys": Withheld(params["keys"])}}
         if "jsonrpc" in data and "method" in data and data["method"] != CANCEL:
             return self._converter.structure(data, Request if "id" in data else Notification)
         return super().structure_message(data)

@@ -487,6 +487,10 @@ def test_a_minimum_below_one_is_refused(tmp_path: Path, capsys) -> None:
     paper.write_text(TOTALS, encoding="utf-8")
     assert main(["audit", str(paper), "--minimum-cell-count", "0"]) == 2
     assert "--minimum-cell-count is a whole number from 1" in capsys.readouterr().err
+    # In the JSON as well, as docs/audit.md says of what cannot be asked.
+    assert main(["audit", str(paper), "--minimum-cell-count", "0", "--json"]) == 2
+    said = json.loads(capsys.readouterr().out)
+    assert not said["ok"] and "--minimum-cell-count is a whole number from 1" in said["error"]
 
 
 # ---------------------------------------------------------------------------- G6 and G14
@@ -1334,9 +1338,10 @@ def test_each_entry_not_looked_up_is_named_with_why(tmp_path: Path, registries, 
 
 def test_a_retracted_work_is_said_and_kept_only_where_asked(tmp_path: Path, registries,
                                                             capsys) -> None:  # fmt: skip
-    paper = tmp_path / "paper.md"
-    paper.write_text(NUMBERED, encoding="utf-8")
-    assert main(["audit", str(paper), "--lookup", "--strict", "--against", str(paper)]) == 0
+    paper, outputs = tmp_path / "paper.md", tmp_path / "outputs.txt"
+    for written in (paper, outputs):
+        written.write_text(NUMBERED, encoding="utf-8")
+    assert main(["audit", str(paper), "--lookup", "--strict", "--against", str(outputs)]) == 0
     out = capsys.readouterr().out
     assert "entry 1 is retracted, by what Crossref and OpenAlex say" in out
     assert registries.seen and not list(tmp_path.rglob("*.json"))

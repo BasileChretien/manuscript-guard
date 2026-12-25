@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard.cli import build_parser, main
+from manuscript_guard.cli import Whole, build_parser, main
 from manuscript_guard.digests import write_digest
 
 PANDOC = shutil.which("pandoc") is not None
@@ -1915,6 +1915,8 @@ def _typed_samples() -> dict[object, str]:
 def _sample_value(action: argparse.Action, choice: object = None) -> str:
     if action.choices:
         return str(next(iter(action.choices)) if choice is None else choice)
+    if isinstance(action.type, Whole):
+        return str(max(action.type.least, 1))
     return _typed_samples().get(action.type, "x")
 
 

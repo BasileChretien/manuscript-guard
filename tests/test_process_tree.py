@@ -112,9 +112,10 @@ def _daily(script: Path, folder: Path) -> None:
 
 
 def _started_only(script: Path, folder: Path) -> None:
-    """A program not waited for: it still runs when this process ends."""
+    """A program not waited for: it still runs when this process ends, which is once the test
+    watches it. Ended before, it would have no process left to open."""
     process = process_tree.start([sys.executable, str(script)], cwd=folder)
-    while not (folder / "said").exists() and process.poll() is None:
+    while not (folder / "watched").exists() and process.poll() is None:
         time.sleep(0.05)
 
 
@@ -180,6 +181,7 @@ class Scene:
         self.wait_for("said")
         said = (self.folder / "said").read_text(encoding="utf-8")
         self.watched = [Watched(int(pid)) for pid in said.split()]
+        (self.folder / "watched").touch()
 
     def wait_for(self, name: str) -> None:
         until = time.monotonic() + STARTS

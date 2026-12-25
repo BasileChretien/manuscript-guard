@@ -576,6 +576,7 @@ _RUNS_A_PACKAGE = (
 #: it is given, with the path after it in quotes or not.
 _VERIFIES = re.compile(_TOOL + r"verify(?![\w-])", re.IGNORECASE)
 _INVOCATION_ENDS = re.compile(rf"[\n;&|]|{_TOOL}[A-Za-z]", re.IGNORECASE)
+_IN_QUOTES = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
 _PACKAGE_GIVEN = re.compile(
     r"(?<![\w-])--package(?![\w-])(?:(?:=|\s+)(?:\"([^\"]*)\"|'([^']*)'|([^\s\"';&|]+)))?"
 )
@@ -597,7 +598,8 @@ def _runs_a_package(command: str, payload: dict) -> str | None:
     joined = re.sub(r"[\\`]\r?\n", " ", command)
     for found in _VERIFIES.finditer(joined):
         rest = joined[found.end():]
-        ends = _INVOCATION_ENDS.search(rest)
+        # A `;`, `&` or `|` in quotes ends nothing: `--python "/opt/R&D/python" --package x`.
+        ends = _INVOCATION_ENDS.search(_IN_QUOTES.sub(lambda one: "_" * len(one[0]), rest))
         given = _PACKAGE_GIVEN.search(rest[: ends.start()] if ends else rest)
         if given is None:
             continue

@@ -86,7 +86,7 @@ features:
       and updates them on the same yes. In a front end such as the desktop app, the yes is
       given there and holds for the plan it showed alone. Once a day, the first command updates them and installs what the project lacks,
       in the background and with no yes, but for what needs an administrator's rights, and
-      the next `doctor` or `next` says what it did. `next` names what the project lacks.
+      the next `doctor`, `next` or `check --next` says what it did. `next` names what the project lacks.
       A pdftotext is asked to read a page, so one that is there and does not run is said.
       A copy conda or pixi installed is held to conda-forge and updated by conda or pixi,
       never by pip. A pypdf older than 7.2.0, which a PDF made to do so can make use up the
@@ -104,9 +104,9 @@ features:
     title: Say what to do now
     says: >-
       Runs every check once and says what to do next, with the command to run and the
-      skill that helps.
+      skill that helps; or says it after the findings, from the same run.
     status: works
-    commands: [next]
+    commands: [next, check]
     skills: [guide]
     tests: [tests/test_guide.py]
     docs: docs/next.md
@@ -378,8 +378,9 @@ features:
     stage: analyse
     title: Run it all again
     says: >-
-      Runs the analysis again, with the R the author names, and checks that it gives the
-      recorded results, value by value, saying which R or Python ran each script; given a
+      Runs the analysis again, with the R or the Python the author names, or the Python of
+      the project's own environment, and checks that it gives the recorded results, value by
+      value, saying which R or Python ran each script; given a
       package, runs it from the package alone and says which scripts its withheld data stop,
       after asking the person before an agent runs a package the project did not write.
       On Windows, a script it runs ends when it is ended.
@@ -388,6 +389,7 @@ features:
     hooks: [guard-submission]
     tests:
       - tests/test_verify.py
+      - tests/test_verify_python.py
       - tests/test_process_tree.py
       - tests/test_package_alone.py
       - tests/test_hooks.py::test_running_a_package_this_project_did_not_write_is_put_to_the_person
@@ -997,14 +999,16 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled, the R or the installer it started with it; says what the report of a check, an
-      audit, a comparison or a build holds, so that a program can read it; and gives the pattern and the
-      values of what a finding says, for a translation.
+      cancelled, the R or the installer it started with it; gives a key of the person's to
+      the one job that uses it, and to nothing else; says what the report of a check, an
+      audit, a comparison or a build holds, so that a program can read it; and gives the
+      pattern and the values of what a finding says, for a translation.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_declared.py,
-      tests/test_process_tree.py, tests/test_output_schemas.py, tests/test_said.py,
-      tests/test_finding_patterns.py, tests/test_our_words.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
+      tests/test_declared.py, tests/test_number_limits.py, tests/test_process_tree.py,
+      tests/test_output_schemas.py, tests/test_said.py, tests/test_finding_patterns.py,
+      tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
@@ -1404,7 +1408,8 @@ features:
       person the command that installs poppler. A PDF's Abstract ends at a line under it that
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
       heading named so. A key, token or password in the paper's text or in a file's name is
-      withheld from what the audit prints, as from a finding of `check`.
+      withheld from what the audit prints, as from a finding of `check`. The paper is never
+      read as one of its own outputs, in a folder of them or named.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1438,6 +1443,8 @@ features:
       - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
       - tests/test_properties.py::test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
+      - tests/test_corruption.py::test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_them
+      - tests/test_corruption.py::test_a_paper_named_as_its_only_output_is_no_audit
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

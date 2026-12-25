@@ -1551,7 +1551,9 @@ def add_build(sub: argparse._SubParsersAction) -> None:
         help="with --marked-up: the supplement sent, where the revision round kept none",
     )
     build.add_argument(
-        "--round", type=int, help="with --marked-up: the revision round, the latest by default"
+        "--round",
+        type=_cli().Whole(1),
+        help="with --marked-up: the revision round, the latest by default",
     )
     build.add_argument(
         "--highlight",

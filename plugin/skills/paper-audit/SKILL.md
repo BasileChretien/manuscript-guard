@@ -64,8 +64,8 @@ and non-integers are compared to 10 decimal places. `3.84` in the paper is found
 `3.843972469205093` in a log only as a rounding, and `36.4%` for `0.364` only as a
 percentage, each listed apart and not counted. Point it at formatted output where it exists.
 
-**Include every source of quoted values.** Literature values, numbers from a collaborator's
-analysis, figures taken from a protocol: anything not in `--against` comes back unmatched.
+**Include every source of quoted values, and no copy or older version of the paper.** A value
+not in `--against` comes back unmatched; a copy, or a report on it, backs its numbers.
 
 **It reads `.json .csv .tsv .txt .yaml .yml .md`.** Anything else, such as `.xlsx`, `.rds`,
 `.log` or `.html`, is listed in the report under `Outputs not read as given`, and so is a

@@ -3207,14 +3207,31 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_assurance.py::test_panel_rounds_are_counted_without_their_panel_and_never_said_stale`,
   `tests/test_verify.py::test_verify_raises_after_its_report_where_it_cannot_record_the_run`
   and `tests/test_verify.py::test_a_fragment_whose_values_are_a_list_raises_after_the_report`.
+- **A folder that is not there, given to `check --next`.** `next` says that the folder is missing
+  and offers nothing. `check` reads the project the folder would be inside, as it does without
+  `--next`, and the step it prints is that project's. Pinned by
+  `tests/test_guide.py::test_check_next_reads_the_project_around_a_folder_that_is_not_there`.
 - **Which interpreter verify runs.** An R script runs with `--rscript`, else the Rscript
-  MANUSCRIPT_GUARD_RSCRIPT names, else the first on PATH; a Python script always with the
-  Python manuscript-guard runs in, and a Quarto document with the first `quarto` on PATH. The
-  analysis inherits the environment, so MANUSCRIPT_GUARD_RSCRIPT or
-  MANUSCRIPT_GUARD_VERIFY_TIMEOUT set for one run of `verify` only is one more way for it to
-  tell that run from an ordinary one; the flags are not seen. An R's version is what
-  `Rscript --version` prints, and renv.lock's R is held to it by major and minor version
-  alone, renv's library being kept by them. Accepted.
+  MANUSCRIPT_GUARD_RSCRIPT names, else the first on PATH; a Python script with `--python`, else
+  the Python MANUSCRIPT_GUARD_PYTHON names, else the one of the project's `.venv`, else the
+  Python manuscript-guard runs in; and a Quarto document with the first `quarto` on PATH. A
+  virtual environment of another name (`venv`, `env`, one Poetry keeps elsewhere) is not looked
+  for, nor one conda made, which has no `pyvenv.cfg`; and a `.venv` that is not the analysis's
+  makes `verify` fail until the right Python is named. The `.venv` is copied with the rest of
+  the project, which takes a while where it is large. `verify --package` starts no
+  script with a Python of the package, nor `vault run` with one of the project, found or named.
+  Four are not refused: one of an unpacked copy beside the .zip that is run, one named for a
+  script that an earlier script of the package writes, one on a drive that begins inside the
+  folder (`subst`, a bind mount), and the one of a `.venv` manuscript-guard itself is installed in.
+  MANUSCRIPT_GUARD_RSCRIPT may name an R inside the project, or on Windows one found through the
+  current folder. `vault run` says which programs it will run. A program is asked its version in
+  the folder `verify` was started from, so a pyenv shim, which chooses by the folder, may name
+  another than the one that ran. The analysis inherits the environment, so
+  MANUSCRIPT_GUARD_RSCRIPT, MANUSCRIPT_GUARD_PYTHON or MANUSCRIPT_GUARD_VERIFY_TIMEOUT set for one
+  run of `verify` only is one more way for it to tell that run from an ordinary one; the flags are
+  not seen. An R's
+  version is what `Rscript --version` prints, and renv.lock's R is held to it by major and minor
+  version alone, renv's library being kept by them. Accepted.
 - **What says a re-run was another R's.** `check` says that `verify` re-ran the analysis with
   another R or Python than the results were written with, or another R than renv.lock pins;
   the deposit record (`deposit/verification.py`) and the companion page
@@ -12716,6 +12733,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     papers seven were molar or a label.
     Pinned by `tests/test_audit_percentages.py::test_a_magnitude_is_not_read`.
 
+- **Another file that repeats the paper's numbers is read as one of its outputs**
+  (`audit.load_backing`). The paper audited is no output of its own, however its path is
+  written, and nothing tells the other files of a folder `--against` names from its outputs: a
+  Markdown copy beside the Word document made from it, a copy under another name, an earlier
+  version and the paper's supplement each back the numbers they share with it, and are counted
+  among the outputs. Given as papers too, they are none.
+  Pinned by `tests/test_audit.py::test_another_file_that_holds_the_paper_s_numbers_backs_them`.
+  - So does the audit's own earlier report kept there: `--json` and `--report-draft` list each
+    number not found, the report as printed the first 40 of a file, and the next audit finds
+    each of those.
+    Pinned by `tests/test_audit.py::test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers`.
+  - A `.md` or a `.txt` output in a folder given as the paper, results/summary.txt in
+    `audit . --against results/`, is audited as a paper, and so is no output: the numbers only
+    it holds are reported as not found, or, where it is the only output, the audit is refused,
+    and either way the report says to give the paper as a file. In a LaTeX paper's folder,
+    whose text files are not read as papers, it is an output. Taken for one elsewhere, a paper
+    or a supplement `--against` names would have its own faults read by nothing (round 1 of
+    #1269).
+    Pinned by `tests/test_audit.py::test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper`.
+
 - **A percentage found in the outputs only as a proportion is one of any of theirs** (#888,
   `auditing/percentages.py`). Accepted.
   - A stale percentage is found where it is a hundred times another proportion, and where
@@ -17120,6 +17157,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A few arguments that are plain text can hold the name of a file, `harvest`'s and `verify
     --rscript` for instance: they have no `x-path`, and a front end shows a line of text.
     Accepted.
+  - A key given to a job is in `serve`'s memory while the job runs, and in the job's until it
+    ends (DESIGN.md, "A key goes to one job, and into no environment"): a program of the same
+    person that can read another's memory, or take a copy of its open files (`pidfd_getfd`, which
+    Linux allows on the same terms), can find it, as in any program that uses a key. Accepted.
+  - On Linux a front end that gives `serve` a pipe for its standard input leaves its own end of it
+    open to every program of the same person, who can take a request from there, keys and all
+    (docs/serve.md asks for a socket). Pinned by
+    `tests/test_serve_keys.py::test_what_waits_for_serve_cannot_be_read_by_another_program`.
+  - A key a front end puts anywhere in a request but in `keys` is an argument like another: the
+    answer that refuses it quotes it, and `serve`'s log can. Accepted.
+  - What a job prints has its key taken out whole. A part of it quoted by a program the job
+    started, or by a fault of the tool's, stays; what a provider said has every four characters
+    of it in a row taken out. Accepted.
+  - A key given to a job is looked for in what it prints as it is spelt, and only from six
+    characters on. A placeholder that is also a word of the output, `lm-studio` for a server on
+    the person's own machine, is taken out of the reader's name too (`<SECRET:...>/<model>`), and
+    a shorter one, `EMPTY`, stays where a fault quotes it. Pinned by
+    `tests/test_serve_keys.py::test_a_placeholder_is_a_key_from_six_characters_on`.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be

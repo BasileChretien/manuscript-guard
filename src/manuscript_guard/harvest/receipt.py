@@ -127,17 +127,18 @@ def _counts_held(project, entry: Entry, output: Path) -> tuple[list[str], list[s
     return refused, [f.message for f in found.findings if f.severity != FAIL]
 
 
-def make_receipt(project, site: str, *, rscript: str | None = None, timeout: int | None = None
-                 ) -> tuple[Path, list[str], list[str]]:  # fmt: skip
+def make_receipt(project, site: str, *, rscript: str | None = None, python: str | None = None,
+                 timeout: int | None = None) -> tuple[Path, list[str], list[str]]:  # fmt: skip
     """Run each entry naming `site` in a scratch copy and write the receipt; return its path,
     what was written and the custodian's warnings. Refused, with nothing written, where a run
     fails, writes no output, or writes one the custodian forbids. An R script runs with
-    `rscript`, and each for `timeout` seconds, as `verify` chooses them."""
+    `rscript`, a Python one with `python`, and each for `timeout` seconds, as `verify` chooses
+    them."""
     from manuscript_guard.verify import (
         VerifyError,
         _run,
         _skip,
-        named_r_problem,
+        named_problem,
         runner_for,
         time_limit,
         timed_out,
@@ -149,7 +150,7 @@ def make_receipt(project, site: str, *, rscript: str | None = None, timeout: int
         raise HarvestError(str(exc)) from exc
 
     def chosen(script: Path) -> list[str] | None:
-        return runner_for(script, rscript)
+        return runner_for(script, rscript, python=python, root=Path(project.root))
 
     def run_script(script: Path, cwd: Path, env):
         try:
@@ -162,10 +163,10 @@ def make_receipt(project, site: str, *, rscript: str | None = None, timeout: int
     entries = [entry for entry in load_entries(root) if entry.receipt == site]
     if not entries:
         raise HarvestError(f"no entry of harvest.yaml names the site {site!r} as its receipt")
-    # Every entry's R, before anything is copied or run: checked entry by entry, a Python
-    # entry before the R one ran in full before the receipt was refused (round 3 of #820).
+    # Every entry's R or Python, before anything is copied or run: checked entry by entry, a
+    # Python entry before the R one ran in full before the receipt was refused (round 3 of #820).
     for entry in entries:
-        problem = named_r_problem(root / entry.script, rscript)
+        problem = named_problem(root / entry.script, rscript, python=python)
         if problem is not None:
             raise HarvestError(problem)
     runs, outputs, warned = [], [], []
@@ -203,6 +204,8 @@ def _run_entry(project, root: Path, work: Path, entry: Entry, run, runner_for
                ) -> tuple[dict, list[str]]:  # fmt: skip
     """One entry run in the scratch copy `work`, as its receipt records it, and the
     custodian's warnings of its output."""
+    from manuscript_guard.verify import PYTHON_SUFFIXES, PYTHON_VARIABLE
+
     script = work / entry.script
     if not script.is_file():
         raise HarvestError(f"{entry.script}, the script of {entry.key}, is not there")
@@ -223,14 +226,17 @@ def _run_entry(project, root: Path, work: Path, entry: Entry, run, runner_for
         finished = run(script, work, None)
     except (OSError, subprocess.SubprocessError) as exc:
         raise HarvestError(f"{entry.script} could not run: {exc}") from exc
+    named = "" if script.suffix.lower() not in PYTHON_SUFFIXES else (
+        f". It ran with {command[0]}: where the analysis uses another Python, name that one by "
+        f"--python PATH or {PYTHON_VARIABLE}")  # fmt: skip
     if finished.returncode != 0:
         # Not what it printed: a script run on the data can print a row of them, and this
         # error is printed wherever the command was started (Task F, part 2).
         raise HarvestError(f"{entry.script} exited {finished.returncode}. What it printed is "
                            "not repeated here, since it can hold the data: run it yourself "
-                           "where the data are to read it")  # fmt: skip
+                           f"where the data are to read it{named}")  # fmt: skip
     if not output.is_file():
-        raise HarvestError(f"{entry.script} ran but wrote no {entry.output}")
+        raise HarvestError(f"{entry.script} ran but wrote no {entry.output}{named}")
     forbidden, warnings = _counts_held(project, entry, output)
     if forbidden:
         raise HarvestError(f"{entry.output} holds what the data custodian forbids leaving the "

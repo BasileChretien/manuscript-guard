@@ -21,8 +21,10 @@ _SAID_BY_THE_USER = ("PYTHONIOENCODING", "PYTHONUTF8")
 #: say, and says its steps on standard error (`auditing.progress`). `utf8_when_piped`, the first
 #: thing either entry point does, takes it out of the environment: no program the command
 #: starts sees it, and an analysis `verify` runs sees the environment `serve` was started in,
-#: as it would at the terminal (round 3 of #1192).
+#: as it would at the terminal (round 3 of #1192). Its value is `WITH_KEYS` where the job's
+#: keys are on its standard input, which are read there at once (`job_keys`).
 JOB = "MANUSCRIPT_GUARD_JOB"
+WITH_KEYS = "keys"
 _job = False
 
 
@@ -51,7 +53,13 @@ def utf8_when_piped() -> None:
     front end saw a command's lines when it ended, after those of every program it had started.
     """
     global _job
-    _job = bool(os.environ.pop(JOB, ""))
+    said = os.environ.pop(JOB, "")
+    _job = bool(said)
+    if said == WITH_KEYS:
+        from manuscript_guard import job_keys
+
+        job_keys.close_to_others()
+        job_keys.take(getattr(sys.stdin, "buffer", None))
     if not _job and any(os.environ.get(name) for name in _SAID_BY_THE_USER):
         return
     if not _job and "utf8" in getattr(sys, "_xoptions", {}):

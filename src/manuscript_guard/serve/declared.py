@@ -64,13 +64,15 @@ class Given:
 class Effect:
     """Something a command may do, where every `when` holds and no `unless` does. `yes` is the
     argument that gives the person's yes, where the command asks them for one itself; without
-    it, a job of that command refuses or does no more than it says."""
+    it, a job of that command refuses or does no more than it says. `keys` says that it is done
+    under a key of the person's, which `run` can be given for that job (`serve.jobs`)."""
 
     kind: str
     says: str
     when: tuple[Given, ...] = ()
     unless: tuple[Given, ...] = ()
     yes: str | None = None
+    keys: bool = False
 
     def applies(self, values: dict[str, Any]) -> bool:
         return (all(one.holds(values) for one in self.when)
@@ -78,7 +80,8 @@ class Effect:
 
     def as_json(self) -> dict[str, Any]:
         return {"kind": self.kind, "says": self.says, "when": [one.as_json() for one in self.when],
-                "unless": [one.as_json() for one in self.unless], "yes": self.yes}  # fmt: skip
+                "unless": [one.as_json() for one in self.unless], "yes": self.yes,
+                "keys": self.keys}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -176,7 +179,7 @@ COMMANDS: dict[str, Declared] = {
         snippet_file=READ,
     ),  # fmt: skip
     # -- checking and audit ---------------------------------------------------------------
-    "check": _row("json stage submission", path=FOLDER),
+    "check": _row("json next stage submission", path=FOLDER),
     "lsp": _row("stdio", Effect(TERMINAL, "Waits for the editor that starts it.")),
     "serve": _row(
         "",
@@ -221,7 +224,7 @@ COMMANDS: dict[str, Declared] = {
     "transcribe": _row("guideline allow_changed", root=FOLDER),
     # -- analysis and data ----------------------------------------------------------------
     "verify": _row(
-        "only receipt rscript timeout",
+        "only python receipt rscript timeout",
         Effect(RUNS, "Runs the analysis scripts of this project, or of the package given, on "
                "this computer with the person's own permissions. What a script does is its "
                "authors' to say."),
@@ -315,7 +318,7 @@ COMMANDS: dict[str, Declared] = {
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",
-               _given("run"), _DRY, yes="yes"),
+               _given("run"), _DRY, yes="yes", keys=True),
         Effect(SENDS, "Asks Crossref, OpenAlex, DataCite, doi.org and PubMed about each work the "
                "report cites, and Europe PMC for its abstract: the DOIs and PubMed IDs the report "
                "gives, and for a work with neither its title, first author and year. No other "

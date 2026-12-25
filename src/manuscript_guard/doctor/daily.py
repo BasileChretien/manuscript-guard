@@ -14,8 +14,8 @@ known flaw (`old_pypdf`), whatever installed it, but where the update of manuscr
 by uv or pixi global, renews the whole environment both are in. In a pixi workspace no update
 here touches that pypdf: it stays at the lock, and `doctor` says to run `pixi update pypdf`.
 Each program it could not update or install is named for `doctor --install`, which asks the
-person's yes. What it did is kept in `report.json`, and the next `doctor` or `next` says it once
-(`notice`).
+person's yes. What it did is kept in `report.json`, and the next `doctor`, `next` or
+`check --next` says it once (`notice`).
 
 Nothing in it may stop the command that started it: every failure to start is silent, and
 the run itself writes to its own log.

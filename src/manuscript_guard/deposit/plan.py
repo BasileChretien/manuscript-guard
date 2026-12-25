@@ -44,6 +44,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.paths import file_identity as _identity
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.pointers import pointer_at
 from manuscript_guard.said import say
@@ -229,16 +230,6 @@ def git_unanswered(root: Path, tracked: set[str] | None) -> bool:
         return False
     found = repository(root)
     return found is True or (found is None and in_a_repository(root))
-
-
-def _identity(path: Path) -> tuple[int, int] | None:
-    """The file a path leads to, as the system tells files apart, or None where it cannot say:
-    a file system that gives every file the number 0, as FAT does, tells none apart."""
-    try:
-        found = os.stat(path)
-    except OSError:
-        return None
-    return (found.st_dev, found.st_ino) if found.st_ino else None
 
 
 def licence_file(project: Project) -> Path | None:

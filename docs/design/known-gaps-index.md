@@ -221,6 +221,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
+- A folder that is not there, given to `check --next`.
 - Which interpreter verify runs.
 - What says a re-run was another R's.
 - The plugin's own tests.
@@ -772,6 +773,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A flow is read from a list's shape only
 - A number found in the outputs only as a rounding is one of any of their numbers
 - What `audit --against` reads of a number, the outputs' and the paper's
+- Another file that repeats the paper's numbers is read as one of its outputs
 - A percentage found in the outputs only as a proportion is one of any of theirs
 - The Abstract is held to the Results by weak membership
 - A LaTeX paper's numbers in user macros, and its `csvautotabular` and `pgfplotstable` tables, are not read

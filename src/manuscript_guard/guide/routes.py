@@ -6,8 +6,8 @@ its gate's skill, with `check` (`GATE_SKILLS`): it is never dropped, and the tes
 code the package reports is in this table, in `NO_ACTION` or in `NO_ROUTE`, says when one is
 added without a route (tests/test_guide.py). Where a skill's description says it answers a
 code, the code routes to that skill, and a test holds that as well. A code two contracts
-raise is told apart by the file its finding names, and one an audit and `check` both say by
-its gate (`route_for`).
+raise is told apart by the file its finding names (`route_for`). What `audit` finds in a
+paper that is in no project has routes of its own (`audited_route`).
 
 `argv` is the command's words after the program's name, the project's folder left out: `next`
 puts it where the command takes it. None where the skill does the work and no command does.
@@ -17,12 +17,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.contracts.literature import ATTESTED_FILE, LEDGER_FILE
 from manuscript_guard.findings import Finding
 from manuscript_guard.gates.harvested import RECEIPT_CONTEXT
 from manuscript_guard.literature.exceptions import FILE as EXCEPTIONS_FILE
+
+if TYPE_CHECKING:
+    from manuscript_guard.auditing.report import Item
 
 
 @dataclass(frozen=True)
@@ -395,15 +398,19 @@ LITERATURE_ROUTES = {
     "no-display": Route("literature-verify", ("check",)),
 }
 
-#: A code `audit` says of a number of the paper it reads, and `check` of something else: a
-#: project's paper with no Abstract, a value the analysis publishes. The skill's steps 3 and 1.
-AUDIT_ROUTES = dict.fromkeys(("abstract-not-found", "mean-sd-skewed"), Route("paper-audit"))
+#: What answers a finding of a paper `audit` read, which is in no project: the skill that reads
+#: the audit's report, whose first step asks whether the paper came to the person in confidence.
+#: Never the route its code has in a project, whose skill and command act on that project.
+AUDITED = Route("paper-audit")
+#: And a question of the audit's, which the author answers.
+AUDIT_ASKS = Route("paper-audit", who="author")
 
 #: What `compare` says of two versions of someone else's paper, to its editor or referee: facts
 #: in its own report, which `check` and `next` never see and the author has nothing to do about.
 _COMPARED = frozenset({
     *(f"{part}-{what}" for part in ("section", "table", "figure")
       for what in ("same", "changed", "new", "gone")),
+    "fact-changed", "fact-gone",
     "section-moved", "table-not-read", "version-not-numbered", "version-read", "file-read",
     "quotation-unpaired",
     # And of a version that is a PDF (`auditing.pdf`).
@@ -482,24 +489,9 @@ def route_of(code: str) -> Route | None:
     return ROUTES[max(prefixes, key=len)] if prefixes else None
 
 
-class Routed(Protocol):
-    """What has a route: a finding, or an item of `audit`'s or `compare`'s report."""
-
-    gate: str
-    code: str
-    path: Path | None
-    context: str | None
-
-
-def route_for(finding: Finding | Routed) -> Route | None:
+def route_for(finding: Finding) -> Route | None:
     """The route for a finding: the literature's where its code is one the literature and
-    the results both raise and it names a literature file, an audit's where the code is one
-    `check` says of something else, none for what `compare` says of someone else's paper, else
-    its code's."""
-    if finding.gate == "compare":
-        return None
-    if finding.gate == "audit" and finding.code in AUDIT_ROUTES:
-        return AUDIT_ROUTES[finding.code]
+    the results both raise and it names a literature file, else its code's."""
     if (finding.context or "").startswith(_AT_SITE):
         return SITE_ROUTE
     named = Path(finding.path).name if finding.path is not None else None
@@ -508,7 +500,16 @@ def route_for(finding: Finding | Routed) -> Route | None:
     return route_of(finding.code)
 
 
-def said_route(finding: Finding | Routed) -> dict[str, Any] | None:
+def said_route(finding: Finding) -> dict[str, Any] | None:
     """A finding's route as its `--json` gives it, or none (`Route.as_dict`)."""
     route = route_for(finding)
     return None if route is None else route.as_dict()
+
+
+def audited_route(item: Item) -> dict[str, Any] | None:
+    """The route of an item of `audit`'s report, as its `--json` gives it: none where it asks
+    nothing or nothing answers it. A report on a paper read in confidence gives no item one
+    (`AuditReport.in_confidence`), nor does a comparison."""
+    if item.code in NO_ACTION or item.code in NO_ROUTE:
+        return None
+    return (AUDIT_ASKS if item.question else AUDITED).as_dict()

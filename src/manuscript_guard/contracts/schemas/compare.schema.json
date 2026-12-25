@@ -27,7 +27,7 @@
       "const": "context"
     },
     "route": {
-      "description": "What answers the finding: the skill, the command's words after the program's name (the project's folder left out), and whose action it is, an agent's or the author's. Null where no skill and no command answers it, for most notes that ask nothing, and for what `compare` itself says, which is of someone else's paper.",
+      "description": "What answers the finding: the skill, the command's words after the program's name (the project's folder left out), and whose action it is, an agent's or the author's. Null where no skill and no command answers it, for most notes that ask nothing, and for every finding of a paper taken as sent in confidence: a comparison's, and an audit's with an option for an editor or a referee. A finding of any other audit has the paper-audit skill and no command, since the paper is in no project.",
       "type": ["object", "null"],
       "required": ["skill", "command", "who"],
       "additionalProperties": false,

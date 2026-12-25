@@ -278,6 +278,14 @@ class _Reader:
     english: str | None
 
 
+def _in_confidence(args: argparse.Namespace) -> bool:
+    """Whether a reader option is given (`auditing.READER_FLAGS`)."""
+    from manuscript_guard.auditing import READER_FLAGS
+
+    given = (getattr(args, flag[2:].replace("-", "_"), None) for flag in READER_FLAGS)
+    return any(value is not None and value is not False for value in given)
+
+
 def _reader(args: argparse.Namespace) -> _Reader | int | None:
     """The profile and the authors `--journal` and `--authors` name, read; None where neither
     was given; the exit code where the audit is refused for them. With either, or another
@@ -287,9 +295,7 @@ def _reader(args: argparse.Namespace) -> _Reader | int | None:
     from manuscript_guard.auditing.journal import english_of, read_authors, read_profile
 
     if args.journal is None and args.authors is None:
-        if args.editor or any(value is not None for value in (
-                args.design, args.cited, args.package, args.report_draft,
-                getattr(args, "letter", None))):  # fmt: skip
+        if _in_confidence(args):
             print(NOTICE, file=sys.stderr)
         return None
     if args.journal is None:
@@ -721,7 +727,8 @@ def _package_only(args: argparse.Namespace, package) -> int:
         print(json.dumps({"ok": not counted, "compared": False, "counts": counts(package),
                           "package_said": WORDING,
                           "findings": keyed_json([item.keyed() for item in package.found],
-                                                 [item.as_dict() for item in package.found])},
+                                                 [item.as_dict(routed=False)
+                                                  for item in package.found])},
                          indent=2, ensure_ascii=True))  # fmt: skip
         print(WORDING, file=sys.stderr)
     else:
@@ -878,6 +885,7 @@ def _audit(args: argparse.Namespace, package) -> int:
                            for path, (paper, shown) in aside.items()]  # fmt: skip
     report.passed_over += pdfs_said
     report.package = package
+    report.in_confidence = _in_confidence(args)
     if args.against and not report.backing_files:
         return _audit_refused(args, "--against gave the audit nothing it can read:",
                               *(f"  {item}" for item in report.skipped))  # fmt: skip

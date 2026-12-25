@@ -287,11 +287,22 @@ def _reports(tree: ast.AST, module: str) -> bool:
 
 
 def _item(node: ast.AST) -> tuple[ast.expr, ast.expr] | None:
-    """The gate and the code a call gives an item of a report, where it makes one."""
+    """The gate and the code a call gives an item of a report, where it makes one: by place or
+    by name, or the call itself for one it does not write out."""
     at = ITEMS.get(called(node) or "")
-    if at is None or not isinstance(node, ast.Call) or len(node.args) <= max(at):
+    if at is None or not isinstance(node, ast.Call):
         return None
-    return node.args[at[0]], node.args[at[1]]
+    named = {word.arg: word.value for word in node.keywords}
+    gate, code = (node.args[place] if place < len(node.args) else named.get(name, node)
+                  for place, name in zip(at, ("gate", "code"), strict=True))  # fmt: skip
+    return gate, code
+
+
+def _sides(value: ast.expr) -> list[ast.expr]:
+    """Each side of a conditional, or the value where it is none."""
+    if isinstance(value, ast.IfExp):
+        return [*_sides(value.body), *_sides(value.orelse)]
+    return [value]
 
 
 def _items(tree: ast.AST, walk: Walk) -> None:
@@ -368,7 +379,7 @@ def _read_items(
                 codes, gates = _code_and_gate(node, walk)
             else:
                 continue
-            for code in codes:
+            for code in (side for given in codes for side in _sides(given)):
                 made = walk.like()
                 strings(code, names, made, shape=WORD)
                 walk.codes |= made.codes

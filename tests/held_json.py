@@ -50,6 +50,21 @@ def validator(name: str) -> Draft202012Validator:
     return Draft202012Validator(load_schema(name), registry=held @ Registry())
 
 
+#: The routes a finding of an audited paper may have: no project holds it, so no command that
+#: acts on one; and the skill whose first step asks whether the paper came in confidence.
+_AUDITED = (None, *({"skill": "paper-audit", "command": None, "who": who}
+                    for who in ("agent", "author")))  # fmt: skip
+
+
+def misrouted(name: str, said: Any) -> list[str]:
+    """The codes of an audit's or a comparison's findings that send someone to work on the paper
+    as if it were a project's, or, in a comparison, to work on it at all."""
+    if name not in ("audit", "compare"):
+        return []
+    may = _AUDITED if name == "audit" else (None,)
+    return sorted({one["code"] for one in said.get("findings", ()) if one["route"] not in may})
+
+
 def held(name: str, printed: str) -> Any:
     """What is `printed`, read, where the schema of `name` describes it."""
     said = json.loads(printed)
@@ -61,6 +76,9 @@ def held(name: str, printed: str) -> Any:
         f"{name} --json gives a code src/manuscript_guard/data/finding_codes.json does not list: "
         "run python tools/finding_codes.py, and where the source gives the code in a way that "
         "file's walk does not read, teach it the way or give the code in another")
+    assert misrouted(name, said) == [], (
+        f"{name} --json gives a finding a route that does not fit a paper no project holds "
+        "(guide.routes.audited_route)")  # fmt: skip
     return said
 
 

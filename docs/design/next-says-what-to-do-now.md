@@ -64,18 +64,25 @@ wrote the name would pass the gate with nobody behind it. The text says so on th
 A code both the literature's contract and the results' raise (`duplicate-key`,
 `no-display`) is routed by the file its finding names: the literature's to
 literature-verify, the results' to results-binding, both with `check`, since neither is
-put right by `bind`. A code an audit and `check` say of different things
-(`abstract-not-found`, a number of the Abstract found nowhere, and a paper with no Abstract
-where the journal asks for one) is routed by the gate its finding names (`AUDIT_ROUTES`).
-`check --json`, `audit --json` and `compare --json` give each finding that route, so that a
-front end does not work it out again from the code, which could not tell those apart.
+put right by `bind`. `check --json` and `build --json` give each finding that route.
+
+`audit` shares codes with `check`, those of the words, the references and the order of the
+tables among them, and reads a paper that is in no project, where a
+project's skill and command have nothing to act on: `bind` cannot put a Word file's Table 2
+after its Table 1. So each of its findings goes to the paper-audit skill with no command, and
+a question of its to the author, whatever the code's own route is (`audited_route`; round 1
+of #1280). That skill's step 0 asks first whether the paper came to the person in confidence.
+Where the audit was given an option for an editor or a referee it takes the paper to have, says
+so on stderr, and gives no finding a route; a comparison gives none either, for the later
+version's audit as for its own findings. A front end takes the finding's own route, since the
+code alone cannot tell these apart.
 
 `NO_ROUTE` holds the codes that ask something and that nothing here answers: a claim of a cause
 an editor asks the authors about, a reference to check by hand, a comment `compare` could
 match to nothing. Most are said to an editor or a referee, of someone else's paper, which no
 agent may read. They are given no route, and never one their first letters would give them:
 `quote-` is the literature's, and `quote-in-neither` is a sentence of the authors' letter.
-What `compare` itself says has none either.
+A code only `compare` says has none either.
 
 A finding's code decides its skill and its command through `guide.ROUTES`: the code's own
 entry, else the longest prefix it begins with (`checklist-`, `spelling-`, `registration-`,

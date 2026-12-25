@@ -312,6 +312,9 @@ class AuditReport:
     places: dict = field(default_factory=dict)
     #: The package `--package` names, held to its own manifest (`auditing.package.PackageRead`).
     package: object = None
+    #: Whether a reader option was given (`auditing.READER_FLAGS`), and the paper is then taken
+    #: as sent in confidence: no finding of it is given a skill or a command.
+    in_confidence: bool = False
     #: Each registration number the papers name outside their reference lists
     #: (`auditing.registration.Named`), and, with `--lookup`, what their registries hold
     #: (`auditing.registration.RegistrationRun`); None where nothing was asked.

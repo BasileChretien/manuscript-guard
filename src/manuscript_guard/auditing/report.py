@@ -191,15 +191,18 @@ class Item:
         return Keyed(self.gate, self.code, self.subject, self.sentence, self.at,
                      self.keyed_on or self.context, self.message, paths_of(self.path))
 
-    def as_dict(self) -> dict:
-        from manuscript_guard.guide.routes import said_route
+    def as_dict(self, routed: bool = True) -> dict:
+        """The item as `--json` gives it, with no route where nobody here is to work on the
+        paper: one read in confidence, or a comparison's."""
+        from manuscript_guard.guide.routes import audited_route
 
         said = {
             "section": self.section, "gate": self.gate, "code": self.code,
             "severity": self.severity, "counted": self.counted, "question": self.question,
             "message": self.message,
             "path": None if self.path is None else posix_path(self.path), "line": self.line,
-            "context": self.context, "hint": self.hint, "route": said_route(self),
+            "context": self.context, "hint": self.hint,
+            "route": audited_route(self) if routed else None,
             **(self.listed or {}),
         }  # fmt: skip
         return keyed_json([self.keyed()], [with_said(said)])[0]
@@ -956,7 +959,7 @@ def as_json(report, discrimination) -> str:
                 None if abstract is None else _worth_json(abstract),
             **({} if report.package is None else {"package_said": _package_said()}),
             "findings": keyed_json([item.keyed() for item in listed], [
-                placed(item.as_dict(), item.path, item.line,
+                placed(item.as_dict(not report.in_confidence), item.path, item.line,
                        {item.path: item.placer} if item.placer is not None else report.placers)
                 for item in listed]),  # fmt: skip
         },

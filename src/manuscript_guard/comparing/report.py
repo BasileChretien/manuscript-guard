@@ -250,7 +250,7 @@ def as_json(found: Comparison) -> str:
             "comments": None if found.comments is None else posix_path(found.comments),
             "counts": counts(found),
             "findings": keyed_json([item.keyed() for item, _mark in found.items], [
-                placed(item.as_dict(), item.path, item.line, _pdfs(found))
+                placed(item.as_dict(routed=False), item.path, item.line, _pdfs(found))
                 | {"mark": mark or None} for item, mark in found.items]),
         },
         indent=2,

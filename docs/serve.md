@@ -79,8 +79,11 @@ the engine beside its code, and its tests hold them to what the commands do.
   is: the agent's or the author's), and whether it asks nothing of anyone (`asks_nothing`). A
   code with no route that does not ask nothing asks something no skill and no command answers:
   show its message and its hint. Each finding of `check --json`, `audit --json`,
-  `compare --json` and `build --json` has a `route` of its own, in the same shape: take that one, since it also reads
-  the file, the gate and the context the finding names.
+  `compare --json` and `build --json` has a `route` of its own, in the same shape: take that
+  one. The route here is the code's in a project. An audited paper is in none, so an audit's
+  finding goes to the `paper-audit` skill with no command; and a comparison, or an audit with an
+  option for an editor or a referee, gives no finding a route, since the paper may have been
+  sent in confidence and is for no agent to work on.
 - `code_prefixes`: the starts of the codes made as the engine runs, such as `design-`, with
   their route.
 - `output_schemas`: the schemas the commands' `output` names, by file name.

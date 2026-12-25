@@ -1414,7 +1414,9 @@ features:
       holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
       heading named so. A key, token or password in the paper's text or in a file's name is
       withheld from what the audit prints, as from a finding of `check`. The paper is never
-      read as one of its own outputs, in a folder of them or named.
+      read as one of its own outputs, in a folder of them or named. A file it is asked for
+      and cannot write, the report as a PDF for one, costs no finding: the audit is given,
+      and says which file is missing and why.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1444,6 +1446,7 @@ features:
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
       - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
       - tests/test_audit_withholds_keys.py
+      - tests/test_audit_not_written.py
       - tests/test_cuts.py
       - tests/test_properties.py::test_a_key_in_what_a_finding_says_is_withheld_and_nothing_else
       - tests/test_properties.py::test_a_key_beside_any_sign_or_cut_short_or_in_our_words_is_withheld

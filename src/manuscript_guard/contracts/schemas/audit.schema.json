@@ -154,6 +154,7 @@
           "anyOf": [{"$ref": "#/$defs/worth"}, {"type": "null"}]
         },
         "package_said": { "$ref": "#/$defs/package_said" },
+        "not_written": { "$ref": "#/$defs/not_written" },
         "findings": {
           "description": "In the order of the report's sections.",
           "type": "array",
@@ -195,11 +196,12 @@
         "compared": { "const": false },
         "counts": { "$ref": "#/$defs/counts" },
         "package_said": { "$ref": "#/$defs/package_said" },
+        "not_written": { "$ref": "#/$defs/not_written" },
         "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
       }
     },
     "refused": {
-      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together, or a file asked for that cannot be written. The exit status is 2.",
+      "description": "No report: `error` says why, such as a paper that cannot be read, options that do not go together or, from `compare`, a file asked for that cannot be written. The exit status is 2.",
       "type": "object",
       "required": ["ok", "error", "details"],
       "additionalProperties": false,
@@ -210,6 +212,24 @@
           "description": "What else was said of it, a line each.",
           "type": "array",
           "items": { "type": "string" }
+        }
+      }
+    },
+    "not_written": {
+      "description": "The files asked for that were not written, there only where one was not: the exit status is then 2, and the audit was run all the same.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["option", "path", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "option": {
+            "description": "The option that names the file.",
+            "enum": ["--cited", "--commented", "--tracked", "--pdf", "--report-draft", "--letter"]
+          },
+          "path": { "description": "The file, as it was given.", "type": "string", "minLength": 1 },
+          "why": { "description": "Why, in a sentence.", "type": "string", "minLength": 1 }
         }
       }
     },

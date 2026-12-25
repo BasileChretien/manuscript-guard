@@ -146,11 +146,15 @@ def test_the_letter_is_refused_where_it_cannot_be_written(tmp_path: Path, capsys
             "paper": [str(paper), "--letter", str(paper)],
             "package": ["--package", str(tmp_path / "package.zip"), "--letter", str(target)]}
     assert main(["audit", *argv[case]]) == 2
-    said = {"text": "--letter writes Markdown", "draft": "that is a file the command reads",
+    said = {"text": "--letter writes Markdown",
+            "draft": f"--letter {target}: that is the file --report-draft writes",
             "paper": f"--letter {paper}: the file is there already",
             "package": "--letter reads a paper"}[case]
     assert said in capsys.readouterr().err
-    assert not target.exists() or case == "paper"
+    # The report draft asked for first under the same name is written.
+    assert target.exists() == (case == "draft")
+    if case == "draft":
+        assert letter.OPENING not in target.read_text(encoding="utf-8")
     assert paper.read_text(encoding="utf-8") == FLAWED
 
 

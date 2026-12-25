@@ -11,6 +11,7 @@ written by `tests/word_edits.py`, as Word 16 saves one.
 from __future__ import annotations
 
 import shutil
+import zipfile
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -182,6 +183,24 @@ def test_an_unplaced_entry_gets_no_comment_and_says_why(project: Path) -> None:
     code, said = run("references", str(project), "--comments")
     assert code == 0
     assert "not commented: no sentence of the manuscript matches it (unplaced)" in said, said
+
+
+@needs_pandoc
+def test_a_reply_typed_in_the_document_is_written_over_when_it_is_written_again(
+    project: Path, tmp_path: Path
+) -> None:
+    """The limit in Known gaps: an answer typed in Word and not imported yet is gone at the next
+    `references --comments`, with no word of it."""
+    from word_edits import reply_to
+
+    document = written(project)
+    replied = reply_to(document, tmp_path / "back.docx", AUTHOR, "Keep the first study.")
+    shutil.copy(replied, document)
+    code, said = run("references", str(project), "--comments")
+    assert code == 0 and "kept " not in said, said
+    with zipfile.ZipFile(document) as archive:
+        assert "Keep the first study." not in archive.read("word/comments.xml").decode("utf-8")
+    assert [path.name for path in document.parent.glob("*.docx")] == [document.name]
 
 
 @needs_pandoc

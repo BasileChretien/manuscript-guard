@@ -34,6 +34,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import NamedTuple
 
 from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
@@ -163,6 +164,14 @@ class Disagreement:
     subject: str | None = None
     sentence: str | None = None
     at: int | None = None
+
+
+class Unwritten(NamedTuple):
+    """A file an audit was asked for and could not write: the option, the path and why."""
+
+    option: str
+    path: Path
+    why: str
 
 
 @dataclass
@@ -312,6 +321,9 @@ class AuditReport:
     places: dict = field(default_factory=dict)
     #: The package `--package` names, held to its own manifest (`auditing.package.PackageRead`).
     package: object = None
+    #: The files asked for that could not be written (`cli_checking`): the audit goes on
+    #: without each, and says so.
+    not_written: list[Unwritten] = field(default_factory=list)
     #: Each registration number the papers name outside their reference lists
     #: (`auditing.registration.Named`), and, with `--lookup`, what their registries hold
     #: (`auditing.registration.RegistrationRun`); None where nothing was asked.

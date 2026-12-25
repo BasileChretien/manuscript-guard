@@ -1434,6 +1434,7 @@
 "main text",
 "make one there before submitting; nothing checks it yet",
 "make the change, or say in `rebutted` that the text already said this, and where",
+"manuscript-guard audit: not written: {files}; the report is given all the same",
 "manuscript-guard makes no {formats} of a LaTeX source: ask the journal whether it takes the PDF, or convert the source in latex/ and read the result against the PDF before sending it",
 "manuscript/{path} is named by no \\input the reader follows: it is read as body under no heading",
 "manuscript/{path}: {refusal}",

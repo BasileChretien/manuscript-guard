@@ -225,7 +225,7 @@ def test_the_rule_the_suite_is_held_to_fails_a_paper_said_sendable_that_is_not(
     paper = tmp_path / "manuscript.docx"
     paper.write_text("", encoding="utf-8")
     said = {"ok": True, "sendable": True, "not_sendable": [], "before_sending": [], "error": None,
-            "built": [{"path": str(paper)}], "findings": []}  # fmt: skip
+            "built": [{"path": str(paper)}], "kept": [], "findings": []}  # fmt: skip
     tells_the_same(said, f"built {paper}")
     with pytest.raises(AssertionError):
         tells_the_same(said, f"built {paper}\n{printed}")
@@ -243,3 +243,10 @@ def test_the_rule_the_suite_is_held_to_fails_a_paper_said_sendable_that_is_not(
             tells_the_same({**against, "built": []}, f"{line}\n{printed}")
     with pytest.raises(AssertionError):
         tells_the_same({**said, "built": [{"path": str(tmp_path / "other.docx")}]}, "other.docx")
+    # A copy of a file someone changed, printed and not told, or told and not printed.
+    copy = f"kept {paper.name}: it had changed"
+    told = {**said, "kept": [{"copy": str(paper), "says": copy}]}
+    tells_the_same(told, f"{copy}\nbuilt {paper}")
+    for one, line in ((said, f"{copy}\nbuilt {paper}"), (told, f"built {paper}")):
+        with pytest.raises(AssertionError):
+            tells_the_same(one, line)

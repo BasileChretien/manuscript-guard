@@ -171,6 +171,7 @@ def _listed_and_asked(running, root: Path, staged, scripts: list[str], folder: P
     print(f"{_PREFIX} run: the scripts to run on the data held in {folder}, in this order:")
     for script in scripts:
         print(f"  {script}")
+    print(f"They run with {', '.join(running.programs_of(root, scripts))}.")
     if changed:
         print("The scripts that changed since the run released last, by digest; read each "
               "before you answer, as the copy holds it, which is what runs:")  # fmt: skip

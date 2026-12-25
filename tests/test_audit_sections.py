@@ -487,6 +487,10 @@ def test_a_minimum_below_one_is_refused(tmp_path: Path, capsys) -> None:
     paper.write_text(TOTALS, encoding="utf-8")
     assert main(["audit", str(paper), "--minimum-cell-count", "0"]) == 2
     assert "--minimum-cell-count is a whole number from 1" in capsys.readouterr().err
+    # In the JSON as well, as docs/audit.md says of what cannot be asked.
+    assert main(["audit", str(paper), "--minimum-cell-count", "0", "--json"]) == 2
+    said = json.loads(capsys.readouterr().out)
+    assert not said["ok"] and "--minimum-cell-count is a whole number from 1" in said["error"]
 
 
 # ---------------------------------------------------------------------------- G6 and G14

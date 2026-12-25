@@ -28,7 +28,7 @@ pytest.importorskip("pygls")
 
 from pygls.exceptions import JsonRpcInvalidParams  # noqa: E402
 
-from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
+from manuscript_guard.cli import HIDDEN_COMMANDS, Whole, build_parser  # noqa: E402
 from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
 from manuscript_guard.serve import capabilities, jobs, parity  # noqa: E402
 from manuscript_guard.serve.arguments import command_line  # noqa: E402
@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "42cb6fcbc1d101895fd479c679361dcc5f6b11262851d01bc44b0fbcfb6953f3"}
+SHAPES = {1: "bddd0e2db178ac9ec78e52ee46ca813c9baba4cda4c9371674af0a37340c0a4c"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -237,7 +237,8 @@ def test_every_type_an_argument_takes_has_a_kind_and_a_sample() -> None:
     known = {None, str, int, float, *_kinds(), *_typed_samples()}
     for name, command in _commands().items():
         for action in command._actions:
-            assert action.type in known, (name, action.dest, action.type)
+            held = isinstance(action.type, Whole) or action.type in known
+            assert held, (name, action.dest, action.type)
 
 
 def test_the_command_line_written_back_parses_to_the_same_values(document: dict) -> None:

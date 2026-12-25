@@ -164,6 +164,15 @@
       "description": "The lines the text ends with: what was checked, and what no check can say.",
       "type": "array",
       "items": { "type": "string" }
+    },
+    "next": {
+      "description": "With `--next`: what to do now, from the same run. It is what `next --json` prints, which next.schema.json describes whole.",
+      "type": "object",
+      "required": ["schema", "actions"],
+      "properties": {
+        "schema": { "const": "manuscript-guard/next/2" },
+        "actions": { "type": "array", "items": { "type": "object" } }
+      }
     }
   }
 }

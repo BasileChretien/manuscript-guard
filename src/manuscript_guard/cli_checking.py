@@ -740,7 +740,6 @@ def _audit(args: argparse.Namespace, package) -> int:
         doc_passed_over,
         is_lock_file,
         measure_discrimination,
-        outputs_in_papers,
     )
     from manuscript_guard.auditing import report as sections
     from manuscript_guard.auditing.abstract import Answers
@@ -825,16 +824,8 @@ def _audit(args: argparse.Namespace, package) -> int:
 
     papers = expand(args.paper, FOLDER_SUFFIXES)
     # A LaTeX paper's folder keeps its data and its readme as text: not papers (2026-11-22).
-    named = [path for path in args.paper if path.is_file()]
-    aside = set_aside(papers, in_folder, named)
+    aside = set_aside(papers, in_folder, [path for path in args.paper if path.is_file()])
     papers = [path for path in papers if path not in aside]
-    closer = [path for path in outputs_in_papers(in_folder, named, args.against or [])
-              if path in papers]  # fmt: skip
-    papers = [path for path in papers if path not in closer]
-    outputs_said = [Notice(
-        say("{file}: --against names it as an output, so it was not audited as a paper",
-            file=path.as_posix()), path.relative_to(in_folder[path]).as_posix())
-        for path in closer]  # fmt: skip
     figures = expand(args.figures or [], FIGURE_SUFFIXES)
     # A PDF is read where it is named: in a folder it is a figure, or a copy of the paper
     # beside its source, as often as it is the paper (`auditing.pdf`).
@@ -850,8 +841,7 @@ def _audit(args: argparse.Namespace, package) -> int:
         return _audit_refused(
             args, "nothing to audit: no .docx, .md, .pdf or .tex that starts a document found "
             "in what you gave me", *(f"  {doc_passed_over(doc)}" for doc in docs),
-            *(f"  {_no_document(tex)}" for tex in found_tex),
-            *(f"  {said}" for said in (*pdfs_said, *outputs_said)),
+            *(f"  {_no_document(tex)}" for tex in found_tex), *(f"  {s}" for s in pdfs_said),
         )  # fmt: skip
     # A pdftotext is chosen only where a PDF is to be read: choosing among several runs each.
     first_pdf = next((p for p in papers if is_pdf(p)), None)
@@ -871,10 +861,11 @@ def _audit(args: argparse.Namespace, package) -> int:
                    design=args.design, cited=args.cited is not None,
                    answers=Answers(args.no_abstract, args.no_results,
                                    tuple(args.results)),
-                   known=known)  # fmt: skip
+                   known=known,
+                   found=[path for path in in_folder if path not in args.paper])  # fmt: skip
     report.passed_over += [Notice(aside_said(path, paper), shown)
                            for path, (paper, shown) in aside.items()]  # fmt: skip
-    report.passed_over += [*pdfs_said, *outputs_said]
+    report.passed_over += pdfs_said
     report.package = package
     if args.against and not report.backing_files:
         return _audit_refused(args, "--against gave the audit nothing it can read:",

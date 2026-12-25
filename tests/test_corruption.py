@@ -55325,9 +55325,9 @@ def test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_t
     assert main([*command, "--json"]) == 0
     read = json.loads(capsys.readouterr().out)
     assert (read["ok"], read["counts"]["outputs"], read["counts"]["not_found"]) == (False, 1, 1)
-    assert [found["message"] for found in read["findings"]
-            if found["code"] == "output-not-read"] == [
-        f"{paper.name}: audited as the paper, so not read as one of its outputs"]  # fmt: skip
+    [said] = [found["message"] for found in read["findings"] if found["code"] == "output-not-read"]
+    assert said.startswith(
+        f"{paper.name}: audited as the paper, so not read as one of its outputs")
 
 
 @pytest.mark.parametrize("flags", [["--strict"], ["--json"], []], ids=["strict", "json", "plain"])

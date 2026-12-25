@@ -33,7 +33,6 @@ import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from itertools import takewhile
 from pathlib import Path
 
 from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
@@ -516,32 +515,15 @@ def _one_file(path: Path) -> tuple[int, int] | str:
     return file_identity(path) or os.path.normcase(os.path.realpath(path))
 
 
-def outputs_in_papers(
-    found: dict[Path, Path], named: Sequence[Path], backing: Sequence[Path]
-) -> list[Path]:
-    """Each file `found` in a folder given as the paper that `backing` names more closely, alone
-    or by a folder further in: it is an output and no paper, as results/summary.txt is of
-    `audit . --against results/`. `found` gives the innermost folder given that holds each; one
-    `named` as a paper is one."""
-    outputs, papers = ({_one_file(path) for path in given} for given in (backing, named))
-    closer = []
-    for path, folder in found.items() if outputs else ():
-        if path.suffix.lower() not in BACKING_SUFFIXES or _one_file(path) in papers:
-            continue
-        top, real = _one_file(folder), Path(os.path.realpath(path))
-        inside = takewhile(lambda at, top=top: at != top, map(_one_file, (real, *real.parents)))
-        if any(at in outputs for at in inside):
-            closer.append(path)
-    return closer
-
-
 def load_backing(
-    paths: list[Path], papers: Sequence[Path] = ()
+    paths: list[Path], papers: Sequence[Path] = (), found: Sequence[Path] = ()
 ) -> tuple[set[str], list[Path], list[str]]:
     """Every number appearing anywhere in the supplied outputs, and what could not be used.
 
     `papers` are the files audited, none of which is an output, found in a folder or named:
-    `audit paper.md --against .` found every number of the paper in the paper.
+    `audit paper.md --against .` found every number of the paper in the paper. Of one `found`
+    in a folder given as the paper, which may be an output for all its name tells, how to give
+    it as one is said.
 
     Nothing is passed over in silence. A path that does not exist, a spreadsheet or an .rds
     among the outputs, a .json that is not one JSON document: each used to vanish, and every
@@ -553,12 +535,16 @@ def load_backing(
     used: list[Path] = []
     skipped: list[str] = []
     readable = sorted(BACKING_SUFFIXES)
-    audited = {_one_file(paper) for paper in papers}
+    audited = {_one_file(paper): paper in found for paper in papers}
 
     def take(path: Path) -> None:
-        if audited and _one_file(path) in audited:
-            skipped.append(say("{file}: audited as the paper, so not read as one of its outputs",
-                               file=path.name))  # fmt: skip
+        in_a_folder = audited.get(_one_file(path))
+        if in_a_folder is not None:
+            skipped.append(say(
+                "{file}: audited as the paper, so not read as one of its outputs; if it is an "
+                "output, give the paper as a file and not as its folder" if in_a_folder else
+                "{file}: audited as the paper, so not read as one of its outputs",
+                file=path.name))  # fmt: skip
             return
         suffix = path.suffix.lower()
         try:
@@ -1955,6 +1941,7 @@ def audit(
     cited: bool = False,
     answers=None,
     known: tuple[str, ...] = (),
+    found: Sequence[Path] = (),
 ) -> AuditReport:
     """`whole_numbers` names the rows of the papers' tables whose cells are means of whole
     numbers, which are held to their column's n (`stats/granularity.py`), and `binary` those
@@ -1969,14 +1956,15 @@ def audit(
     (`auditing.baseline`); `cited` asks for each citation beside its sentence
     (`auditing.cited`). `answers` are the author's to the Abstract against Results'
     questions (`auditing.abstract.Answers`), None where none was given. `known` are
-    the reader's own words: a number printed exactly as one is a name (`auditing.names`)."""
+    the reader's own words: a number printed exactly as one is a name (`auditing.names`).
+    `found` are the papers found in a folder given and not named (`load_backing`)."""
     from manuscript_guard.auditing.progress import step
 
     step("read")
     # `rendered=True`: an existing paper has been through citeproc, so its citations are
     # "(Smith 2019)" rather than [@key]. That is the one place the audit-only rules apply.
     classifier = classifier or Classifier.load(rendered=True)
-    values, used, skipped = (load_backing(backing, papers) if backing is not None
+    values, used, skipped = (load_backing(backing, papers, found) if backing is not None
                              else (set(), [], []))  # fmt: skip
     report = AuditReport(
         backing_values=values, backing_files=tuple(used), skipped=skipped,

@@ -12712,13 +12712,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
   version and the paper's supplement each back the numbers they share with it, and are counted
   among the outputs. Given as papers too, they are none.
   Pinned by `tests/test_audit.py::test_another_file_that_holds_the_paper_s_numbers_backs_them`.
-  - So does the audit's own earlier report, kept there with `--json`, `--report-draft` or a
-    redirection: it lists each number not found, and the next audit finds each in it.
+  - So does the audit's own earlier report kept there: `--json` and `--report-draft` list each
+    number not found, the report as printed the first 40 of a file, and the next audit finds
+    each of those.
     Pinned by `tests/test_audit.py::test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers`.
-  - Where one folder is given as the paper and as its outputs, a `.md` or a `.txt` in it is
-    audited as a paper, and so is no output, which the report says: the numbers only it holds
-    are reported as not found.
-    Pinned by `tests/test_audit.py::test_a_text_output_of_one_folder_given_for_both_is_a_paper`.
+  - A `.md` or a `.txt` output in a folder given as the paper, results/summary.txt in
+    `audit . --against results/`, is audited as a paper, and so is no output: the numbers only
+    it holds are reported as not found, or, where it is the only output, the audit is refused,
+    and either way the report says to give the paper as a file. Taken for an output there, a
+    paper or a supplement `--against` names would have its own faults read by nothing (round 1
+    of #1269).
+    Pinned by `tests/test_audit.py::test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper`.
 
 - **A percentage found in the outputs only as a proportion is one of any of theirs** (#888,
   `auditing/percentages.py`). Accepted.

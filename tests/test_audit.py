@@ -1533,46 +1533,6 @@ def test_the_paper_is_known_where_the_disk_numbers_no_file(tmp_path: Path, monke
 
 
 @pytest.mark.parametrize(
-    "against", ["results", "results/summary.txt", "results/../results"], ids=["in", "named", "dots"]
-)
-def test_an_output_further_in_than_the_paper_s_folder_is_an_output_and_no_paper(
-    tmp_path: Path, monkeypatch, capsys, against: str
-) -> None:
-    """`audit . --against results/`: a text output lies in the paper's folder too, and
-    --against names it more closely. It is compared with, and is not audited."""
-    from manuscript_guard.cli import main
-
-    (tmp_path / "results").mkdir()
-    (tmp_path / "results" / "summary.txt").write_text("120 patients, 46 improved\n",
-                                                      encoding="utf-8")  # fmt: skip
-    make_docx(tmp_path / "paper.docx", para("Of 120 patients, 45 improved."))
-    monkeypatch.chdir(tmp_path)
-    assert main(["audit", ".", "--against", against, "--json"]) == 0
-    read = json.loads(capsys.readouterr().out)
-    assert (read["counts"]["files"], read["counts"]["outputs"]) == (1, 1)
-    assert (read["counts"]["matched"], read["counts"]["not_found"]) == (1, 1)
-    assert [found["message"] for found in read["findings"] if found["code"] == "passed-over"] == [
-        "results/summary.txt: --against names it as an output, so it was not audited as a paper"]
-    # Named as a paper as well, it is one, and no output is left.
-    assert main(["audit", ".", "results/summary.txt", "--against", against]) == 2
-    assert AS_THE_PAPER.format(name="summary.txt") in capsys.readouterr().err
-
-
-def test_a_folder_that_is_an_output_whole_leaves_no_paper(
-    tmp_path: Path, monkeypatch, capsys
-) -> None:
-    """The one paper of a folder named as an output is no paper of it: refused, with why."""
-    from manuscript_guard.cli import main
-
-    _beside_its_results(tmp_path)
-    monkeypatch.chdir(tmp_path)
-    assert main(["audit", ".", "--against", "paper.md"]) == 2
-    said = capsys.readouterr().err
-    assert "nothing to audit" in said
-    assert "paper.md: --against names it as an output, so it was not audited as a paper" in said
-
-
-@pytest.mark.parametrize(
     ("name", "text"),
     [
         ("paper.md", ONE_OFF),
@@ -1596,38 +1556,61 @@ def test_another_file_that_holds_the_paper_s_numbers_backs_them(
     assert [path.name for path in report.backing_files] == sorted([name, "results.csv"])
 
 
-def test_a_text_output_of_one_folder_given_for_both_is_a_paper(tmp_path: Path, capsys) -> None:
-    """A known limit: nothing tells a text output from a paper in text where one folder is
-    given as both, so it is audited, is no output, and the report says so."""
+@pytest.mark.parametrize(
+    ("paper", "against"),
+    [(".", "."), (".", "results"), (".", "results/log.txt"), ("results", ".")],
+    ids=["one folder for both", "outputs further in", "the output named", "outputs further out"],
+)
+def test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper(
+    tmp_path: Path, monkeypatch, capsys, paper: str, against: str
+) -> None:
+    """A known limit: nothing tells a text output from a paper in text where the paper is given
+    as a folder that holds it. It is audited, is no output, and the report says how to give it
+    as one, which holds."""
     from manuscript_guard.cli import main
 
-    paper = _beside_its_results(tmp_path)
-    paper.write_text("# Results\n\nOf 120 patients, 39 improved.\n", encoding="utf-8")
-    (tmp_path / "log.txt").write_text("39 of them\n", encoding="utf-8")
-    assert main(["audit", str(tmp_path), "--against", str(tmp_path), "--json"]) == 0
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "log.txt").write_text("46 of the 120\n", encoding="utf-8")
+    home = tmp_path / paper
+    make_docx(home / "paper.docx", para("Of 120 patients, 46 improved."))
+    monkeypatch.chdir(tmp_path)
+    assert main(["audit", paper, "--against", against, "--strict"]) == 2
+    assert (AS_THE_PAPER.format(name="log.txt") + "; if it is an output, give the paper as a "
+            "file and not as its folder") in capsys.readouterr().err  # fmt: skip
+    (tmp_path / "table.csv").write_text("n\n120\n", encoding="utf-8")
+    assert main(["audit", paper, "--against", against, "table.csv", "--json"]) == 0
     read = json.loads(capsys.readouterr().out)
+    # The 46 is right, and is reported twice: in the paper and in its own output.
     assert (read["counts"]["files"], read["counts"]["not_found"]) == (2, 2)
-    assert AS_THE_PAPER.format(name="log.txt") in [one["message"] for one in read["findings"]]
+    assert main(["audit", f"{paper}/paper.docx", "--against", against, "--strict"]) == 0
 
 
-@pytest.mark.parametrize("kept", ["report.json", "report.txt", "draft.md"])
+@pytest.mark.parametrize(
+    ("kept", "past"),
+    [("report.json", 0), ("draft.md", 0), ("report.txt", 5)],
+    ids=["--json", "--report-draft", "the printed report"],
+)
 def test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers(
-    tmp_path: Path, capsys, kept: str
+    tmp_path: Path, capsys, kept: str, past: int
 ) -> None:
-    """A known limit: the audit's own report, kept in the outputs' folder, lists each number
-    it did not find, and the next audit finds each there."""
+    """A known limit: the audit's own report, kept in the outputs' folder, lists the numbers it
+    did not find, and the next audit finds each there. As printed it lists the first 40."""
+    from manuscript_guard.auditing.report import LISTED
     from manuscript_guard.cli import main
 
     paper = _beside_its_results(tmp_path / "study")
+    paper.write_text("# Results\n\n" + "\n\n".join(
+        f"We saw {number} cases." for number in range(3101, 3101 + LISTED + 5)), encoding="utf-8")
     report = paper.parent / kept
     flags = {"report.json": ["--json"], "report.txt": [],
              "draft.md": ["--report-draft", str(report)]}[kept]  # fmt: skip
-    command = ["audit", str(paper), "--against", str(paper.parent), "--strict"]
-    assert main([*command, *flags]) == 1
+    command = ["audit", str(paper), "--against", str(paper.parent)]
+    assert main([*command, *flags]) == 0
     printed = capsys.readouterr().out
     if kept != "draft.md":
         report.write_text(printed, encoding="utf-8")
-    assert main(command) == 0
+    assert main([*command, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["counts"]["not_found"] == past
 
 
 # ------------------------------------------------- the reference list, and what follows it

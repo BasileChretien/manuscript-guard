@@ -125,14 +125,15 @@ beyond that, or in a person's name, so that a front end asks the person first:
 
 ```json
 {"kind": "sends", "says": "Asks the CSL style repository, on GitHub, for ...",
- "when": [], "unless": [{"argument": "dry_run"}], "yes": null}
+ "when": [], "unless": [{"argument": "dry_run"}], "yes": null, "keys": false}
 ```
 
 An effect applies to a run where every item of `when` holds and none of `unless` does. An item
 holds where its `argument` is given: a flag that is on, or any value; where it has `among`, one of
 those values. `yes` names the argument that gives the person's yes, where the command asks for one
 itself: a front end asks on its own screen, showing `says`, and gives that argument only on their
-yes. `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
+yes. `keys` is true where it is done under a key of the person's, which `run` can be given
+([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
 plan's fingerprint ([below](#asking-before-an-install-doctor)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
@@ -163,6 +164,8 @@ plan's fingerprint ([below](#asking-before-an-install-doctor)).
 - `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
   `serve` was started in. Relative paths among the values are read from it.
 - `limit`: the seconds the job may run, up to 604800 (seven days); left out, six hours.
+- `keys`: a key of the person's, for this job alone ([below](#a-key-for-one-job-keys)); left out,
+  none.
 
 `serve` runs `<its own Python> -m manuscript_guard <the command line>` in that folder, with the
 command's standard input closed. Nobody is at a prompt, as under a script: a command that would
@@ -196,15 +199,16 @@ what the person would type at a terminal for the same result.
 `line` takes what `run` takes and answers with the same `line` before anything is run, so that a
 front end can show it beside the form as the person fills it in. It starts nothing and writes
 nothing. What cannot be run (-32602 below) it refuses with the message `run` gives: an argument the
-command needs and nobody has given yet, for instance. It answers while a job runs in the folder,
-where `run` refuses. The line is a list, one item an argument; to show it as text, quote the
-items the way the person's shell does.
+command needs and nobody has given yet, for instance. The line never has a key, so `keys` can be
+left out of what `line` is asked. It answers while a job runs in the folder, where `run` refuses.
+The line is a list, one item an argument; to show it as text, quote the items the way the person's
+shell does.
 
 The errors:
 
 | Code | When |
 |---|---|
-| -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one, a limit out of range. The message says which |
+| -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one, a limit out of range, keys it does not use. The message says which |
 | -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32800 | the job was cancelled |
@@ -217,6 +221,42 @@ once; the answer -32800 comes when they have ended, but for the cases under Limi
 command was writing may be left half written, as when a command at a terminal is killed. A job
 past its limit is stopped the same way. Programs a command left running when it ended on its
 own, such as a browser it opened, are left as a terminal leaves them.
+
+### A key for one job: `keys`
+
+At a terminal the panel's keys are in the environment. A front end that keeps them itself, in the
+system's own store, gives them to the job that uses them and leaves them out of `serve`'s
+environment, which every job and every program a job starts can read:
+
+```json
+{"command": "review", "values": {"run": true, "yes": true}, "folder": "/papers/my-paper",
+ "keys": [{"variable": "MISTRAL_API_KEY", "address": "https://api.mistral.ai/v1", "key": "..."}]}
+```
+
+- `variable` is the name the key is read from at a terminal, which `review --providers` lists, and
+  `address` the one place it may be sent: the provider's `base_url`, letter for letter but for a
+  slash at its end. The job uses it for a provider that has both, before a key of the same name in
+  the environment, and sends it nowhere else. Moonshot's two services share a variable: give one
+  key for each.
+- They are taken only for a run one of whose effects says `keys`: `review --run`, without
+  `--dry-run`. Given to any other, the request is refused with -32602.
+- `serve` hands them to the job over its standard input. They are in no environment and on no
+  command line, a program the job starts does not have them, and the next job has none.
+- On Linux, give `serve` a socket for its standard input (`socketpair`), not a pipe. Any program
+  of the same person can open a pipe there, at either end, and take a request before `serve` reads
+  it. `serve` closes its own end to them and hands the keys on over a socket, and cannot close
+  yours.
+- They are taken from Python 3.11 on, and refused with -32602 before it: an older Python would run
+  a `json.py` of the paper's folder inside the job.
+- A provider that `paper.yaml` adds is at the address `paper.yaml` names, whoever wrote it. Keep a
+  key with the address the person gave it for, and give the job that address. Where the paper now
+  names another, the job does not use the key. It then has what the environment has, as at a
+  terminal, or says that the variable is not set.
+- `serve` never says one back. It is taken out of what the job prints, where
+  `<SECRET:MISTRAL_API_KEY>` stands in its place, and out of `serve`'s log, its errors and the
+  record of a crash. What is wrong with one is said by the variable's name. A value of fewer than
+  six characters is not looked for: it is no provider's key, but the placeholder a server on the
+  person's own machine asks for.
 
 ## Asking before an install: `doctor`
 

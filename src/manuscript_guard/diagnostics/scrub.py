@@ -19,6 +19,8 @@ import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from manuscript_guard import job_keys
+
 #: The variables the toolkit reads a credential from (`review --providers`, `lookup`,
 #: `deposit`, `communicate`). Any other whose name ends as `SECRET_ENDINGS` does is taken too.
 SECRET_VARIABLES = frozenset({
@@ -29,7 +31,7 @@ SECRET_VARIABLES = frozenset({
 })  # fmt: skip
 SECRET_ENDINGS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD")
 #: A shorter value is left: "1", "true" or "yes" would be replaced wherever they stand.
-SHORTEST_SECRET = 6
+SHORTEST_SECRET = job_keys.SHORTEST
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _USER_IN_LINK = re.compile(r"(?P<scheme>\b[A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]+@")
@@ -42,6 +44,7 @@ _DRIVE = re.compile(r"^[A-Za-z]:/")
 def scrub(text: str, *, root: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     """`text` with the paths, addresses, secrets and authors above replaced by labels."""
     environ = os.environ if environ is None else environ
+    text = job_keys.held().out_of(text)
     for value, label in _secrets(environ):
         text = text.replace(value, label)
     for pattern, label in _paths(root, environ):

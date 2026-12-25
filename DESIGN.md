@@ -163,6 +163,7 @@ comment or a test, is to the page of that title below.
 - [The desktop app follows the engine, which says what it can do](docs/design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md)
 - [A command run through `serve` is the command line the terminal runs](docs/design/a-command-run-through-serve-is-the-command-line-the-terminal.md)
 - [A command says what it may do, and what is not said is asked](docs/design/a-command-says-what-it-may-do-and-what-is-not-said-is-asked.md)
+- [A key goes to one job, and into no environment](docs/design/a-key-goes-to-one-job-and-into-no-environment.md)
 - [The app's yes to an install is tied to the plan the person saw](docs/design/the-app-s-yes-to-an-install-is-tied-to-the-plan-the-person.md)
 - [A finding keeps the pattern and the values of what it says](docs/design/a-finding-keeps-the-pattern-and-the-values-of-what-it-says.md)
 - [An agent's tools are commands it cannot widen](docs/design/an-agent-s-tools-are-commands-it-cannot-widen.md)

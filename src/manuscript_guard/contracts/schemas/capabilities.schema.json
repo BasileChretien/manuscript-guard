@@ -99,14 +99,18 @@
             "type": ["array", "null"],
             "items": {
               "type": "object",
-              "required": ["kind", "says", "when", "unless", "yes"],
+              "required": ["kind", "says", "when", "unless", "yes", "keys"],
               "additionalProperties": false,
               "properties": {
                 "kind": { "enum": ["sends", "installs", "act", "terminal", "runs"] },
                 "says": { "$ref": "#/$defs/text" },
                 "when": { "$ref": "#/$defs/given" },
                 "unless": { "$ref": "#/$defs/given" },
-                "yes": { "type": ["string", "null"] }
+                "yes": { "type": ["string", "null"] },
+                "keys": {
+                  "description": "Whether it is done under a key of the person's, which `run` takes in `keys` for this job alone.",
+                  "type": "boolean"
+                }
               }
             }
           },

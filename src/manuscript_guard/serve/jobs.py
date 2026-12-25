@@ -14,6 +14,14 @@ Its standard input is closed: nobody is at a prompt, as under a script, so a com
 ask the person refuses or takes no, and names the flag that says yes. The front end asks the
 person on its own screen and gives the flag only on their yes (Basile, 2026-12-19).
 
+`keys` gives one job the keys it needs, each by the variable it is read from at the terminal
+and the address it may be sent to. They go to that job alone, over its standard input, which is
+then closed: not in the environment, which an analysis `verify` runs inherits and another
+program of the person's can read, nor on the command line (`job_keys`). Outside Windows that
+input is a socket, since on Linux another program can open a pipe that waits to be read
+(`_start`). They are taken only for a run the document says is done under a key
+(`declared.Effect.keys`), and taken out of whatever the job prints.
+
 A job in a folder where another is running is refused with `BUSY`, naming the one that runs
 (Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
 the same files. Jobs in different folders run side by side.
@@ -39,16 +47,17 @@ import io
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from pygls.exceptions import JsonRpcException, JsonRpcInvalidParams
 
-from manuscript_guard import process_tree, streams
+from manuscript_guard import job_keys, process_tree, streams
 from manuscript_guard.auditing import progress
 from manuscript_guard.doctor.daily import path_now
 from manuscript_guard.serve import arguments
@@ -67,6 +76,13 @@ MOST = 7 * 24 * 3600
 BUSY = -32001
 #: The error a job stopped at its limit is answered with.
 OVERRAN = -32002
+#: The most characters a key may have: the longest a provider gives are a few hundred.
+LONGEST_KEY = 4096
+#: What a request gives for each key.
+KEY_PARTS = {"variable", "address", "key"}
+#: The first Python that has `-P` (`interpreter`). Before it a job takes a module from the paper's
+#: folder before its own, and a `json.py` there would run in the process that holds the key.
+KEYS_PYTHON = (3, 11)
 #: How much of a stream is read at once; a longer line is passed on in pieces this long.
 CHUNK = 1 << 16
 #: Seconds the output of a job that has ended is still read: a program it left running may hold
@@ -90,15 +106,16 @@ class Asked:
     folder: Path
     limit: float
     json: bool
+    keys: job_keys.Keys = field(default_factory=job_keys.Keys)
 
 
-def _schema(command: Any) -> dict[str, Any]:
+def _command(command: Any) -> dict[str, Any]:
     from manuscript_guard.serve import capabilities
 
     named = {one["name"]: one for one in capabilities.document()["commands"]}
     if not isinstance(command, str) or command not in named:
         raise JsonRpcInvalidParams(f"no command is named {command!r}")
-    return named[command]["arguments"]
+    return named[command]
 
 
 def _values(schema: dict[str, Any], values: Any) -> dict[str, Any]:
@@ -154,13 +171,56 @@ def _limit(given: Any) -> float:
     return float(given)
 
 
+def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_keys.Keys:
+    """The keys the request gives, each with the address it is for, for a run that uses one. What
+    is wrong with them is said by the variable's name, and where that is no variable's name it is
+    not said either: it may be the key."""
+    from manuscript_guard.panel.providers import KEY_ENV, usable_key
+    from manuscript_guard.serve import declared
+
+    if isinstance(given, job_keys.Withheld):
+        given = given.given
+    if given is None:
+        return job_keys.Keys()
+    if not isinstance(given, list) or not all(
+        isinstance(one, dict) and one.keys() == KEY_PARTS for one in given
+    ):
+        raise JsonRpcInvalidParams("keys is a list, each {variable, address, key}")
+    held: dict[tuple[str, str], str] = {}
+    for name, address, key in ((one["variable"], one["address"], one["key"]) for one in given):
+        if not isinstance(name, str) or not KEY_ENV.fullmatch(name):
+            raise JsonRpcInvalidParams("keys: `variable` is the name of the one the key is read "
+                                       "from at the terminal: upper-case letters, digits and "
+                                       "_")  # fmt: skip
+        if not isinstance(address, str) or not address:
+            raise JsonRpcInvalidParams(f"keys: {name} is given no address, the provider's "
+                                       "`base_url`")  # fmt: skip
+        address = address.rstrip("/")  # as `providers` reads a `base_url`
+        if (name, address) in held:
+            raise JsonRpcInvalidParams(f"keys: {name} is given twice for one address")
+        if not isinstance(key, str) or not 0 < len(key) <= LONGEST_KEY or not usable_key(key):
+            raise JsonRpcInvalidParams(f"keys: what is given for {name} is no key: it is empty, "
+                                       "too long, or holds a space, a line break or a "
+                                       "character outside ASCII")  # fmt: skip
+        held[name, address] = key
+    if given and not any(one.get("keys") for one in declared.applying(command, values)):
+        raise JsonRpcInvalidParams(f"keys: this run of {command['name']} uses no key, so it is "
+                                   "given none")  # fmt: skip
+    if given and sys.version_info < KEYS_PYTHON:
+        raise JsonRpcInvalidParams("keys: a job is given one from Python 3.11 on, and this engine "
+                                   "runs on an older one, where a file in the paper's folder can "
+                                   "take the place of a module of its own")  # fmt: skip
+    return job_keys.Keys((*place, key) for place, key in held.items())
+
+
 def asked(params: Any, request: str = "run") -> Asked:
     """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
     none), or `JsonRpcInvalidParams` saying what is wrong with it."""
     if not isinstance(params, dict):
         raise JsonRpcInvalidParams(
-            f"{request} takes an object: {{command, values, folder, limit}}")  # fmt: skip
-    schema = _schema(params.get("command"))
+            f"{request} takes an object: {{command, values, folder, limit, keys}}")  # fmt: skip
+    command = _command(params.get("command"))
+    schema = command["arguments"]
     values = _values(schema, params.get("values"))
     line = arguments.command_line(params["command"], schema, values)
     _read_as_asked(line, schema, values)
@@ -168,7 +228,8 @@ def asked(params: Any, request: str = "run") -> Asked:
                  if prop["x-argv"].get("option") == "--json"), None)  # fmt: skip
     gives_json = flag is not None and values.get(flag) is True
     return Asked(params["command"], line, _folder(params.get("folder")),
-                 _limit(params.get("limit")), gives_json)  # fmt: skip
+                 _limit(params.get("limit")), gives_json,
+                 _keys(params.get("keys"), command, values))  # fmt: skip
 
 
 def interpreter() -> list[str]:
@@ -181,15 +242,16 @@ def interpreter() -> list[str]:
     return [sys.executable, *safe, "-m", "manuscript_guard"]
 
 
-def _environment() -> dict[str, str]:
+def _environment(with_keys: bool = False) -> dict[str, str]:
     # serve's own, as the terminal's would be, with `streams.JOB`: the command takes it out of
     # its environment before it starts anything, then writes UTF-8 to its pipes and says its
     # steps. Not PYTHONIOENCODING, which every program the command starts would inherit: an
     # analysis that prints a character its own encoding lacks would pass `verify` here and fail
     # it at the terminal (round 3 of #1192). On Windows PATH has what an installer has added
     # since serve started, at its end, as a terminal opened now would: an app that has just
-    # installed pandoc can build with it.
-    environment = {**os.environ, streams.JOB: "1"}
+    # installed pandoc can build with it. A key the job is given is not here: `streams.JOB` says
+    # only that it comes on standard input.
+    environment = {**os.environ, streams.JOB: streams.WITH_KEYS if with_keys else "1"}
     now = path_now()
     if now is not None:
         environment["PATH"] = _with(environment.get("PATH", ""), now)
@@ -206,13 +268,35 @@ def _with(path: str, now: str) -> str:
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
     windows = sys.platform == "win32"
-    child = await asyncio.create_subprocess_exec(
-        *interpreter(), *job.line,
-        cwd=job.folder, env=_environment(), stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
-        start_new_session=not windows,
-    )  # fmt: skip
+    ours: asyncio.StreamWriter | None = None
+    end: socket.socket | None = None
+    theirs: socket.socket | None = None
+    if job.keys and not windows:
+        # Not a pipe: the keys wait in it while the job's Python starts, and on Linux any program
+        # of the same person can open `/proc/<pid>/fd/0` and read them first. A socket cannot be
+        # opened there (the security review of #1252).
+        end, theirs = socket.socketpair()
+    try:
+        if end is not None:
+            _reader, ours = await asyncio.open_connection(sock=end)
+        child = await asyncio.create_subprocess_exec(
+            *interpreter(), *job.line,
+            cwd=job.folder, env=_environment(bool(job.keys)),
+            stdin=theirs or (subprocess.PIPE if job.keys else subprocess.DEVNULL),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
+            start_new_session=not windows,
+        )  # fmt: skip
+    except BaseException:
+        if ours is not None:
+            ours.close()
+        elif end is not None:
+            end.close()
+        raise
+    finally:
+        if theirs is not None:
+            theirs.close()
+    _hand_over(ours or child.stdin, job.keys)
     group = None
     if windows:
         # A job object that ends nothing when it is closed: a program the command opened for
@@ -220,6 +304,15 @@ async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.J
         group = process_tree.Job(kill_on_close=False)
         group.take(child._transport.get_extra_info("subprocess"))  # type: ignore[attr-defined]
     return child, group
+
+
+def _hand_over(standard_input: asyncio.StreamWriter | None, keys: job_keys.Keys) -> None:
+    """Write the job's keys on its standard input and close it. Nothing is waited for: a job
+    that ended before it read them needs none."""
+    if standard_input is not None:
+        with contextlib.suppress(OSError):
+            standard_input.write(keys.as_sent())
+            standard_input.close()
 
 
 async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | None) -> None:
@@ -272,9 +365,13 @@ def _said(text: str, name: str, say, kept: list[str] | None) -> None:
         kept.append(text)
 
 
-async def _pass_on(stream: asyncio.StreamReader, name: str, say, kept: list[str] | None) -> None:
+async def _pass_on(stream: asyncio.StreamReader, name: str, say, kept: list[str] | None,
+                   keys: job_keys.Keys | None = None) -> None:  # fmt: skip
     """Pass on what the command writes to `stream` as it comes, a line at a time, and a line
-    longer than `CHUNK` in pieces."""
+    longer than `CHUNK` in pieces, with the job's keys taken out: an error's words can quote
+    one. What may be the start of a key at the end of a piece waits for the next."""
+    keys = keys or job_keys.Keys()
+    waits = max(keys.longest - 1, 0)
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     held = ""
     while True:
@@ -282,10 +379,14 @@ async def _pass_on(stream: asyncio.StreamReader, name: str, say, kept: list[str]
         held += decoder.decode(chunk, final=not chunk)
         pieces = held.split("\n")
         held = pieces.pop()
-        texts = [piece + "\n" for piece in pieces]
-        if held and (not chunk or len(held) >= CHUNK):
-            texts.append(held)
-            held = ""
+        texts = [keys.out_of(piece) + "\n" for piece in pieces]
+        if held and (not chunk or len(held) >= CHUNK + waits):
+            held = keys.out_of(held)
+            # Taking keys out can leave less than has to wait: then nothing is passed on yet.
+            end = max(len(held) - waits, 0) if chunk else len(held)
+            if end:
+                texts.append(held[:end])
+                held = held[end:]
         for text in texts:
             _said(text, name, say, kept)
         if not chunk:
@@ -306,8 +407,8 @@ async def run(job: Asked, say) -> dict[str, Any]:
     kept: list[str] | None = [] if job.json else None
     assert child.stdout is not None and child.stderr is not None
     readers = [
-        asyncio.ensure_future(_pass_on(child.stdout, "stdout", say, kept)),
-        asyncio.ensure_future(_pass_on(child.stderr, "stderr", say, None)),
+        asyncio.ensure_future(_pass_on(child.stdout, "stdout", say, kept, job.keys)),
+        asyncio.ensure_future(_pass_on(child.stderr, "stderr", say, None, job.keys)),
     ]
     try:
         try:

@@ -141,6 +141,7 @@ READERS = (
     "manuscript_guard.gates.writing:load_rules",
     "manuscript_guard.hidden.words:rules",
     "manuscript_guard.methods_review:standards_table",
+    "manuscript_guard.panel.terms:recorded",
     "manuscript_guard.stats.interval_words:words",
 )
 

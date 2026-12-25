@@ -207,39 +207,46 @@ seal still holds.
 
 Once a request has arrived, what the provider keeps of it and what it does with it are set by
 its terms, and the terms change. The table is what each built-in provider's own pages said on
-2026-11-14 of an account that has a key and no agreement beyond the standard terms, with the
+2026-12-24 of an account that has a key and no agreement beyond the standard terms, with the
 name `review: models:` gives the provider in brackets. An agreement your university or company
 has signed with a provider may say otherwise. Read the pages before the first run, and again
 when you add a provider.
 
 | Provider | Kept by default | Used to train models | Keeping nothing | Its pages |
 |---|---|---|---|---|
-| OpenAI (`openai`) | up to 30 days, in the logs kept to watch for abuse | no, unless you opt in | zero data retention, once OpenAI has approved it | [Data controls](https://developers.openai.com/api/docs/guides/your-data) |
-| Anthropic (`anthropic`) | deleted within 30 days; a request flagged under the usage policy up to 2 years, and its safety scores up to 7 | no | zero data retention, once Anthropic has approved it for the organisation | [Retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [Zero retention](https://privacy.claude.com/en/articles/8956058-i-have-a-zero-retention-agreement-with-anthropic-what-products-does-it-apply-to), [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) |
-| Gemini (`gemini`) | 55 days, for abuse monitoring, paid or not | on a project with no billing account, yes, and human reviewers may read it; with billing, no | none found | [Terms](https://aistudio.google.com/docs/terms), [Usage policies](https://aistudio.google.com/docs/usage-policies) |
-| Mistral (`mistral`) | as long as the agreement runs, and for 30 days after it ends; in the EU unless you use the US endpoint | the pages differ: the commercial terms rule it out except in the cases they list, the data processing addendum trains on it "unless Customer is or has opted-out", and the help centre gives pay-as-you-go a switch to opt out | zero data retention for stateless API calls on pay-as-you-go, which is what `review --run` makes, on request and at Mistral's discretion | [Commercial terms](https://legal.mistral.ai/terms/commercial-terms-of-service), [Data processing addendum](https://legal.mistral.ai/terms/data-processing-addendum), [Where data is stored](https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data), [Opting out of training](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training), [Zero retention](https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr) |
-| DeepSeek (`deepseek`) | "as long as necessary", on servers in the People's Republic of China | yes; its privacy policy lets you refuse, by writing to it | none found | [Privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html), [Platform terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) |
-| Moonshot outside mainland China (`moonshot`, `kimi`) | while the account is open, on servers in Singapore | yes, unless an enterprise agreement says not | zero data retention for enterprise customers, on request | [Platform terms](https://platform.kimi.ai/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.ai/docs/agreement/userprivacy), [Zero retention](https://platform.kimi.ai/docs/guide/zero-data-retention.md) |
-| Moonshot in mainland China (`moonshot-cn`) | as long as the service needs it, in mainland China, under its law | yes: its service agreement takes a free licence to use what you send and what it returns to improve its models; no way to refuse found | none found | [Service agreement](https://platform.kimi.com/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.com/docs/agreement/userprivacy), both in Chinese; `platform.moonshot.cn` now leads there, and neither page names `api.moonshot.cn` |
-| OpenRouter (`openrouter`) | its privacy policy does not say it keeps nothing, and says personal data in what you send is collected; the provider it passes the request to keeps what that provider's terms say | not by OpenRouter; some of the providers it passes requests to do | routing to zero-retention endpoints only, which you can require for the account | [Privacy policy](https://openrouter.ai/privacy), [Privacy and logging](https://openrouter.ai/docs/features/privacy-and-logging), [Zero data retention](https://openrouter.ai/docs/features/zdr) |
-| Ollama cloud (`ollama`, a model whose name ends in `-cloud` or `:cloud`) | not kept beyond the request, its privacy policy says; some models are hosted by partners it holds to no logging | no | nothing to ask for, since it says it keeps nothing | [Privacy policy](https://ollama.com/privacy), [Cloud](https://ollama.com/cloud) |
+| OpenAI (`openai`) | up to 30 days, in the logs kept to watch for abuse; what its checks flag may be kept longer and read by people | no, unless you opt in | zero data retention, once OpenAI has approved it | [Data controls](https://developers.openai.com/api/docs/guides/your-data), [Services agreement](https://openai.com/policies/services-agreement/) |
+| Anthropic (`anthropic`) | deleted within 30 days; a request flagged under the usage policy up to 2 years, and its safety scores up to 7 | no, unless you opt in | zero data retention, once Anthropic has approved it for the organisation; not for the models it calls covered, Claude Opus 5.6 among them, which it keeps for 30 days | [Retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [Zero retention](https://privacy.claude.com/en/articles/8956058-i-have-a-zero-retention-agreement-with-anthropic-what-products-does-it-apply-to), [Covered models](https://privacy.claude.com/en/articles/15425996-data-retention-practices-for-mythos-class-models), [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) |
+| Gemini (`gemini`) | 55 days, for abuse monitoring; its page makes no difference between paid and unpaid use | on a project with no billing account, yes, and human reviewers may read it; with billing, no | none found | [Terms](https://aistudio.google.com/docs/terms), [Usage policies](https://aistudio.google.com/docs/usage-policies) |
+| Mistral (`mistral`) | as long as the agreement runs, and for 30 days after it ends; in the EU unless you use the US endpoint | on the free plan it may, until you opt out; pay-as-you-go has a switch to opt out, and its pages do not say whether training is on until you use it | zero data retention for stateless API calls on pay-as-you-go, which is what the panel makes, on request and at Mistral's discretion | [Commercial terms](https://legal.mistral.ai/terms/commercial-terms-of-service), [Data processing addendum](https://legal.mistral.ai/terms/data-processing-addendum), [Training](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), [Opting out of training](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training), [Where data is stored](https://help.mistral.ai/en/articles/347629-where-do-you-store-my-data-or-my-organization-s-data), [Zero retention](https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr) |
+| DeepSeek (`deepseek`) | as long as it says it needs, on servers in mainland China | yes, its privacy policy says; it names a switch in its own app and an address to write to, and does not say that either covers the API | none found | [Privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html), [Privacy policy in Chinese](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html), [Platform terms](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) |
+| Moonshot outside mainland China (`moonshot`, `kimi`) | as long as it says it needs, on servers outside your own country | yes, its terms say, unless you arrange otherwise with it; its privacy policy takes a request to opt out, and does not say that this covers the API | zero data retention for enterprise customers, on request | [Platform terms](https://platform.kimi.ai/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.ai/docs/agreement/userprivacy), [Zero retention](https://platform.kimi.ai/docs/guide/zero-data-retention.md) |
+| Moonshot in mainland China (`moonshot-cn`) | as long as the service needs it, in mainland China, under its law | yes, its service agreement lets it use what you send and what it returns to improve its models; no way to refuse found | none found | [Service agreement](https://platform.kimi.com/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.com/docs/agreement/userprivacy) |
+| OpenRouter (`openrouter`) | OpenRouter says it keeps no request by default; the provider it passes one to keeps what that provider's terms say | not by OpenRouter, unless you opt in; some of the providers it passes requests to do | routing to zero-retention endpoints only, which you can require for the account | [Privacy policy](https://openrouter.ai/privacy), [What it collects](https://openrouter.ai/docs/guides/privacy/data-collection), [Choosing providers](https://openrouter.ai/docs/guides/routing/provider-selection), [Zero data retention](https://openrouter.ai/docs/guides/features/zdr) |
+| Ollama cloud (`ollama`, a model whose name ends in `-cloud` or `:cloud`) | not kept beyond the request, it says; some models are hosted by partners it holds to no logging | no | nothing to ask for, since it says it keeps nothing | [Privacy policy](https://ollama.com/privacy), [Cloud](https://docs.ollama.com/cloud), [Questions on the cloud](https://docs.ollama.com/cloud/faq) |
 | Ollama on your machine (`ollama`, any other model) | nothing leaves the machine, unless the server there passes it on | no | nothing to ask for | none needed |
 
-Three things in it are easy to miss.
+What is easy to miss in it:
 
-- A Gemini key from a project with no billing account is the unpaid service. Google uses
-  what it is sent to improve its products, and its human reviewers may read it. Its terms
-  put free use from the European Economic Area, Switzerland and the UK under the paid terms.
+- **Gemini.** A key from a project with no billing account is the unpaid service, and its terms
+  say to send it nothing confidential. Free use from the European Economic Area, Switzerland
+  and the UK is under the paid terms.
+- **Mistral.** The switch is in Mistral's admin panel, under Privacy. Look at it before the
+  first run.
+- **Moonshot in mainland China.** Both pages are in Chinese, and neither names
+  `api.moonshot.cn`, the address the panel calls.
+- **OpenRouter.** OpenRouter passes each request on to another provider, and the panel sends no
+  routing instructions. In your OpenRouter account's privacy settings, route to no provider
+  that trains on what it receives, or only to zero-retention endpoints.
 - Where zero data retention needs the provider's approval (OpenAI, Anthropic, Mistral, and
   Moonshot outside mainland China), it is agreed account by account. Until the provider has
   agreed it for yours, a request is kept as the second column says.
-- OpenRouter passes each request on to another provider, whose terms then apply.
-  `review --run` sends no routing instructions, so set it in your OpenRouter account's
-  privacy settings: route to no provider that trains on what it receives, or only to
-  zero-retention endpoints.
 
 Where the data custodian decides which providers the manuscript may go to, the table and its
 pages are what to show them.
+
+A program that puts the question to you itself, the desktop app for one, gets the same words from
+`review --providers --json` and `review --run --dry-run --json`, with who receives what and how
+much ([serve.md](serve.md#asking-before-the-panel-sends-review)).
 
 ## Comments a co-author left in Word
 

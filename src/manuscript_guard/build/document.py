@@ -1192,6 +1192,9 @@ def build_document(
     # Not the annotated copy: the stamp is what `check` reads to decide whether the
     # document a co-author opens is current, and there must be exactly one such document.
     if stamp:
+        # First: stamped, a paper saved meanwhile is said to be of the present sources, and it
+        # holds the old text.
+        kept.refuse_saved_since(project, output, made)
         _stamp_source(project, output)
         for box in boxes:
             _stamp_source(project, box)
@@ -1206,7 +1209,6 @@ def build_document(
         # that still names its paragraph from one that has come to name another. Only the
         # paragraphs this document carries, in its order: one of them that is missing when
         # the document comes back was deleted in Word, and a supplement's are elsewhere.
-        kept.refuse_saved_since(project, output, made)
         with contextlib.suppress(Exception):
             from manuscript_guard.gates.review import document_digest
             from manuscript_guard.roundtrip import (

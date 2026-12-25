@@ -462,7 +462,8 @@ def test_the_cited_file_is_refused_where_it_cannot_be_written(
     paper = paper_md(tmp_path)
     (tmp_path / "there.md").write_text("my judgements\n", encoding="utf-8")
     code, report, _err = audited(capsys, str(paper), "--cited", str(tmp_path / name))
-    assert code == 2 and said in report["error"]
+    (missing,) = report["not_written"]
+    assert code == 2 and missing["option"] == "--cited" and said in missing["why"]
     assert (tmp_path / "there.md").read_text(encoding="utf-8") == "my judgements\n"
 
 

@@ -10,6 +10,12 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   gives to put right now. `tools/finding_codes.py` reads the items too, says where it cannot,
   and every such report the suite writes is held to the list. Each finding of `check --json`,
   `audit --json` and `compare --json` has its own `route`.
+- **What was answered in Word in a round's document, or in the reference proposals, was
+  written over (2026-12-25).** `review --suggestions` and `references --comments` each tell the
+  author to open the document they write and answer in it, and run again they wrote over it: the
+  changes accepted and refused and the replies typed there were gone, where they had not been
+  imported first, with no word of it. Both now copy a document changed since it was written, as
+  `build` does, and name the `import` that reads the copy.
 - **The annotated copy prints a manuscript file's own front matter (2026-12-17).** The
   annotated build re-read each source whole, where the build strips its YAML block, so what
   pandoc printed from that block printed in the annotated copy and not in the manuscript.

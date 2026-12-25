@@ -18,9 +18,11 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
 from manuscript_guard import __version__, last_check, running
 from manuscript_guard.assurance import assurance
@@ -28,11 +30,14 @@ from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
 from manuscript_guard.findings import Report, lines_withheld
 from manuscript_guard.policy import DESCRIPTIONS, STAGES, summarise_deferred
-from manuscript_guard.said import say
+from manuscript_guard.said import anded, say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
+
+if TYPE_CHECKING:
+    from manuscript_guard.audit import Unwritten
 
 
 def _cli() -> ModuleType:
@@ -343,11 +348,11 @@ def _commented_refused(target: Path, given: list[Path], paper: Path,
     return ""
 
 
-def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False) -> bool:
+def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False) -> str:
     """The copy of the .docx named first with each finding as a Word comment at its place,
     written to the file `--commented` names (`auditing.commented`); or, `tracked`, to the
     one `--tracked` names, with each correction G14 is sure of as a tracked change
-    (`auditing.tracked_copy`). False, said on stderr, where it could not be written."""
+    (`auditing.tracked_copy`). Why it could not be written, said on stderr, or ""."""
     from datetime import datetime, timezone
 
     from manuscript_guard.auditing.commented import CommentedError, notes_of, write
@@ -365,9 +370,7 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
         written = write(paper, target, notes_of(report, paper), date=date,
                         corrections=corrections)  # fmt: skip
     except (CommentedError, UnsafeDocument, OSError, ValueError) as exc:
-        print(f"manuscript-guard audit: {flag} {target} could not be written: "
-              f"{lines_withheld(str(exc))}", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"{flag} {target} could not be written: {exc}")
     listed = len(written.listed)
     changes = ""
     if tracked:
@@ -382,7 +385,7 @@ def _write_commented(report, args: argparse.Namespace, *, tracked: bool = False)
           f"{written.placed} finding{'s' if written.placed != 1 else ''} as comments at their "
           f"places" + (f" and {listed} with no place listed in a comment on its first "
                        "paragraph" if listed else ""), file=sys.stderr)  # fmt: skip
-    return True
+    return ""
 
 
 def _pdf_refused(target: Path, given: list[Path]) -> str:
@@ -399,11 +402,11 @@ def _pdf_refused(target: Path, given: list[Path]) -> str:
     return ""
 
 
-def _write_pdf(report, discrimination, args: argparse.Namespace) -> bool:
+def _write_pdf(report, discrimination, args: argparse.Namespace) -> str:
     """The report as a PDF (`auditing.report_pdf`), with every place and every section, or
     with `--editor` the editor's report in its four parts (`auditing.editor_pdf`), written to
-    the file `--pdf` names and to no file there already; False, said on stderr, where it could
-    not be written."""
+    the file `--pdf` names and to no file there already; why it could not be written, said on
+    stderr, or ""."""
     from manuscript_guard.auditing.editor_pdf import editor_pdf
     from manuscript_guard.auditing.report_pdf import report_pdf
 
@@ -417,25 +420,20 @@ def _write_pdf(report, discrimination, args: argparse.Namespace) -> bool:
         if crashes.debugging():
             raise
         crashes.record(exc, kind=crashes.GATE, name="the report as a PDF")
-        print(f"manuscript-guard audit: --pdf {args.pdf} could not be made: "
-              f"{type(exc).__name__}: {exc}", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--pdf {args.pdf} could not be made: {type(exc).__name__}: {exc}")
     try:
         with open(args.pdf, "xb") as out:
             out.write(data)
     except FileExistsError:
-        print(f"manuscript-guard audit: --pdf {args.pdf}: the file was made while the audit "
-              "ran, and was not written over", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--pdf {args.pdf}: the file was made while the audit ran, and was "
+                            "not written over")  # fmt: skip
     except OSError as exc:
-        print(f"manuscript-guard audit: --pdf {args.pdf} could not be written: {exc}",
-              file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--pdf {args.pdf} could not be written: {exc}")
     said = ("the editor's report as a PDF, every place in its four parts"
             if getattr(args, "editor", False)
             else "the report as a PDF with every place and every section")  # fmt: skip
     print(f"manuscript-guard audit: wrote {args.pdf}, {said}", file=sys.stderr)
-    return True
+    return ""
 
 
 def _look_up(report, args: argparse.Namespace):
@@ -490,9 +488,20 @@ def _kept_only(report, why: str) -> None:
           file=sys.stderr)  # fmt: skip
 
 
-def _write_cited(report, args: argparse.Namespace, watch) -> bool:
+def _ask_abstracts(report, args: argparse.Namespace, watch) -> None:
+    """Europe PMC's abstract of each work a cited sentence names, or with `--dry-run` what it
+    would be asked, for the report and for the table `--cited` writes."""
+    from manuscript_guard.auditing import cited
+
+    read = report.cited
+    read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache,
+                                   transport=watch)  # fmt: skip
+    read.dry_run = args.dry_run
+
+
+def _write_cited(report, args: argparse.Namespace, watch) -> str:
     """The cited sentences, with their abstracts where --lookup asks for them, written to
-    the file `--cited` names; False, said on stderr, where it could not be written."""
+    the file `--cited` names; why it could not be written, said on stderr, or ""."""
     from manuscript_guard.auditing import cited
     from manuscript_guard.auditing.report import _shown
 
@@ -503,9 +512,7 @@ def _write_cited(report, args: argparse.Namespace, watch) -> bool:
     # not obtained (rounds 2 and 3 of #1110).
     before, unfetched = watch.offline if watch else "", ""
     if args.lookup and not report.unreached:
-        read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache,
-                                       transport=watch)  # fmt: skip
-        read.dry_run = args.dry_run
+        _ask_abstracts(report, args, watch)
         if watch.offline and not before:
             held = any(one.came == "kept" for one in read.fetched)
             unfetched = (", other than those the lookup cache held" if held else ""
@@ -540,15 +547,12 @@ def _write_cited(report, args: argparse.Namespace, watch) -> bool:
                     _shown(Path.cwd(), report.placers))  # fmt: skip
     except FileExistsError:
         # Made while the audit ran: written over, it would lose what it holds.
-        print(f"manuscript-guard audit: --cited {args.cited}: the file is there already, and "
-              "may hold your judgements; it was not written over", file=sys.stderr)
-        return False
+        return _not_written(f"--cited {args.cited}: the file is there already, and may hold "
+                            "your judgements; it was not written over")  # fmt: skip
     except OSError as exc:
-        print(f"manuscript-guard audit: --cited {args.cited} could not be written: {exc}",
-              file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--cited {args.cited} could not be written: {exc}")
     read.written = args.cited
-    return True
+    return ""
 
 
 def _read_as_reader(report, reader: _Reader, main: Path, papers: list[Path],
@@ -625,59 +629,95 @@ _AUDIT_FLAGS = ("against", "figures", "english", "known", "no_abstract", "no_res
 _COMPARE_FLAGS = ("response", "comments")
 
 
-def _draft_refused(args: argparse.Namespace, given: list[Path], command: str) -> int | None:
-    """Why the report draft, or `audit`'s letter, cannot be written where it is named: each
-    by the same rule (`draft.refused`), and neither to the other's file."""
+def _not_written(why: str, command: str = "audit") -> str:
+    """`why` a file asked for is not written, said on stderr as it is found, with a key in a
+    file's name withheld, as in a report."""
+    why = lines_withheld(why)
+    print(f"manuscript-guard {command}: {why}", file=sys.stderr)
+    return why
+
+
+def _unwritable(args: argparse.Namespace) -> list[Unwritten]:
+    """The files `audit` is asked for that cannot be written, as far as that shows before it
+    runs: said on stderr at once, and the audit is run and its findings given without them
+    (`AuditReport.not_written`). None is written over a file there already or a file the audit
+    reads, and of two options that name one file the first has it. The options stay in `args`:
+    what an audit says of a paper read in confidence, and the options its report draft lists,
+    are those it was given."""
+    from manuscript_guard.audit import Unwritten
     from manuscript_guard.auditing.draft import refused
 
-    letter = getattr(args, "letter", None)
-    said = ""
-    if args.report_draft is not None:
-        said = refused(args.report_draft, [*given, *([letter] if letter else [])])
-    if not said and letter is not None:
-        said = refused(letter, [*given, *([args.report_draft] if args.report_draft else [])],
-                       "--letter")  # fmt: skip
-    return _audit_refused(args, f"manuscript-guard {command}: {said}") if said else None
+    read = [*args.paper, *(args.against or []), *(args.figures or []),
+            *(path for path in (args.journal, args.authors, args.package) if path)]  # fmt: skip
+    asked = {flag: path for flag, path in (
+        ("--cited", args.cited), ("--commented", args.commented), ("--tracked", args.tracked),
+        ("--pdf", args.pdf), ("--report-draft", args.report_draft), ("--letter", args.letter),
+    ) if path is not None}  # fmt: skip
+
+    def why(flag: str, path: Path) -> str:
+        if flag == "--cited":
+            return _cli()._cited_refused(path, read)
+        if flag == "--pdf":
+            return _pdf_refused(path, read)
+        if flag in ("--commented", "--tracked"):
+            return _commented_refused(path, read, args.paper[0], flag)
+        return refused(path, read, flag)
+
+    found: list[Unwritten] = []
+    writes: dict[Path, str] = {}
+    for flag, path in asked.items():
+        said = why(flag, path)
+        if not said and (first := writes.setdefault(path.resolve(), flag)) != flag:
+            said = f"{flag} {path}: that is the file {first} writes"
+        if said:
+            found.append(Unwritten(flag, path, _not_written(said)))
+    return found
 
 
-def _write_letter(args: argparse.Namespace, report) -> bool:
+def _write_letter(args: argparse.Namespace, report) -> str:
     """The letter returning the paper to its authors, written to `--letter` from the
-    editor's report (`auditing.letter`); False, said on stderr, where not."""
+    editor's report (`auditing.letter`); why it could not be, said on stderr, or ""."""
     from manuscript_guard.auditing.draft import write
     from manuscript_guard.auditing.letter import for_audit
 
     try:
         write(args.letter, for_audit(report, Path.cwd()))
     except FileExistsError:
-        print(f"manuscript-guard audit: --letter {args.letter} is there already, and was not "
-              "written over", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--letter {args.letter} is there already, and was not written over")
     except OSError as exc:
-        print(f"manuscript-guard audit: --letter {args.letter} could not be written: "
-              f"{exc.strerror or exc}", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--letter {args.letter} could not be written: {exc.strerror or exc}")
     print(f"manuscript-guard audit: the draft of the letter to the authors is in {args.letter}",
           file=sys.stderr)  # fmt: skip
-    return True
+    return ""
 
 
-def _write_draft(args: argparse.Namespace, text: str, command: str) -> bool:
-    """The report draft written to `--report-draft`; False, said on stderr, where not."""
+def _write_draft(args: argparse.Namespace, text: str, command: str) -> str:
+    """The report draft written to `--report-draft`; why it could not be, said on stderr,
+    or ""."""
     from manuscript_guard.auditing.draft import write
 
     try:
         write(args.report_draft, text)
     except FileExistsError:
-        print(f"manuscript-guard {command}: --report-draft {args.report_draft} is there "
-              "already, and was not written over", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--report-draft {args.report_draft} is there already, and was not "
+                            "written over", command)  # fmt: skip
     except OSError as exc:
-        print(f"manuscript-guard {command}: --report-draft {args.report_draft} could not be "
-              f"written: {exc.strerror or exc}", file=sys.stderr)  # fmt: skip
-        return False
+        return _not_written(f"--report-draft {args.report_draft} could not be written: "
+                            f"{exc.strerror or exc}", command)  # fmt: skip
     print(f"manuscript-guard {command}: the report draft is in {args.report_draft}",
           file=sys.stderr)  # fmt: skip
-    return True
+    return ""
+
+
+def _all_written(unwritten: list[Unwritten], code: int) -> int:
+    """`code`, or 2 where a file asked for is not written: said last, under a report that may
+    have scrolled the reason away."""
+    if not unwritten:
+        return code
+    print(say("manuscript-guard audit: not written: {files}; the report is given all the same",
+              files=anded([lines_withheld(f"{one.option} {one.path}") for one in unwritten])),
+          file=sys.stderr)  # fmt: skip
+    return 2
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -694,38 +734,41 @@ def cmd_audit(args: argparse.Namespace) -> int:
         if named:
             return _audit_refused(args, f"manuscript-guard audit: {named[0].split()[0]} reads "
                                   "a paper: name one before --package")  # fmt: skip
-    given = [*args.paper, *(args.against or []), *(args.figures or []),
-             *(path for path in (args.journal, args.authors, args.package, args.cited,
-                                 args.commented, args.tracked, args.pdf) if path)]  # fmt: skip
-    refused = _draft_refused(args, given, "audit")
-    if refused is not None:
-        return refused
+    unwritten = _unwritable(args)
     if args.package is None:
-        return _audit(args, None)
+        return _audit(args, None, unwritten)
     if not args.package.exists():
         return _audit_refused(args, f"manuscript-guard audit: {args.package} does not exist")
     try:
         with opened(args.package) as root:
-            return _audit(args, check(args.package, root))
+            return _audit(args, check(args.package, root), unwritten)
     except Refused as exc:
         return _audit_refused(args, f"manuscript-guard audit: --package {exc}")
 
 
-def _package_only(args: argparse.Namespace, package) -> int:
+def _package_only(args: argparse.Namespace, package, unwritten: list[Unwritten]) -> int:
     """`audit --package` with no paper: the package alone."""
     import json
 
     from manuscript_guard.auditing import NOTICE
     from manuscript_guard.auditing.package import WORDING, counts, render
-    from manuscript_guard.auditing.report import PACKAGE, _shown
+    from manuscript_guard.auditing.report import PACKAGE, _shown, unwritten_said
     from manuscript_guard.keys import keyed_json
 
     print(NOTICE, file=sys.stderr)
     show = _shown(Path.cwd())
     counted = any(item.counted for item in package.found)
+    if args.report_draft is not None and not unwritten:
+        from manuscript_guard.audit import Unwritten
+        from manuscript_guard.auditing.draft import for_package
+
+        text = for_package(package, _flags_given(args, _AUDIT_FLAGS), show)
+        if why := _write_draft(args, text, "audit"):
+            unwritten = [*unwritten, Unwritten("--report-draft", args.report_draft, why)]
     if args.json:
         print(json.dumps({"ok": not counted, "compared": False, "counts": counts(package),
                           "package_said": WORDING,
+                          **unwritten_said(unwritten),
                           "findings": keyed_json([item.keyed() for item in package.found],
                                                  [item.as_dict(routed=False)
                                                   for item in package.found])},
@@ -733,16 +776,10 @@ def _package_only(args: argparse.Namespace, package) -> int:
         print(WORDING, file=sys.stderr)
     else:
         print("\n".join([f"=== {PACKAGE} ===", *render(package, show)]))
-    if args.report_draft is not None:
-        from manuscript_guard.auditing.draft import for_package
-
-        if not _write_draft(args, for_package(package, _flags_given(args, _AUDIT_FLAGS), show),
-                            "audit"):  # fmt: skip
-            return 2
-    return 1 if args.strict and counted else 0
+    return _all_written(unwritten, 1 if args.strict and counted else 0)
 
 
-def _audit(args: argparse.Namespace, package) -> int:
+def _audit(args: argparse.Namespace, package, unwritten: list[Unwritten]) -> int:
     """`audit` of the papers given, with the package `--package` read, if any.
 
     For papers that were never written with this toolkit. Weaker than `check` by nature,
@@ -750,10 +787,11 @@ def _audit(args: argparse.Namespace, package) -> int:
     outputs no number is compared, and the rest is read all the same.
     """
     if not args.paper:
-        return _package_only(args, package)
+        return _package_only(args, package, unwritten)
     from manuscript_guard.audit import (
         FIGURE_SUFFIXES,
         FOLDER_SUFFIXES,
+        Unwritten,
         audit,
         doc_passed_over,
         is_lock_file,
@@ -815,25 +853,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     if missing:
         return _audit_refused(args, *(f"manuscript-guard audit: {path} does not exist"
                                       for path in missing))  # fmt: skip
-    if args.cited is not None:
-        refused = _cli()._cited_refused(args.cited, given)
-        if refused:
-            return _audit_refused(args, f"manuscript-guard audit: {refused}")
-    if args.commented is not None:
-        refused = _commented_refused(args.commented, given, args.paper[0])
-        if refused:
-            return _audit_refused(args, f"manuscript-guard audit: {refused}")
-    if args.tracked is not None:
-        refused = _commented_refused(args.tracked, given, args.paper[0], "--tracked")
-        if not refused and args.commented is not None and (
-                args.tracked.resolve() == args.commented.resolve()):  # fmt: skip
-            refused = f"--tracked {args.tracked}: that is the file --commented writes"
-        if refused:
-            return _audit_refused(args, f"manuscript-guard audit: {refused}")
-    if args.pdf is not None:
-        refused = _pdf_refused(args.pdf, given)
-        if refused:
-            return _audit_refused(args, f"manuscript-guard audit: {refused}")
+    missing = {one.option for one in unwritten}
     reader = _reader(args)
     if isinstance(reader, int):
         return reader
@@ -886,6 +906,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     report.passed_over += pdfs_said
     report.package = package
     report.in_confidence = _in_confidence(args)
+    report.not_written = list(unwritten)
     if args.against and not report.backing_files:
         return _audit_refused(args, "--against gave the audit nothing it can read:",
                               *(f"  {item}" for item in report.skipped))  # fmt: skip
@@ -907,7 +928,8 @@ def _audit(args: argparse.Namespace, package) -> int:
     report.gates = [
         # G14's corrections only for the paper `--tracked` copies (Basile, 2026-11-12).
         *(run_gates(path, english=english, residue=args.submission_residue, known=known,
-                    corrected=(args.tracked is not None or _cli().CORRECTED)
+                    corrected=((args.tracked is not None and "--tracked" not in missing)
+                               or _cli().CORRECTED)
                     and Path(path).resolve() == args.paper[0].resolve(), paragraphs=True)
           for path in papers if path.suffix.lower() != ".tex" and path in read),
         *(run_gates(tree.entry, tree, english=english, residue=args.submission_residue,
@@ -929,24 +951,28 @@ def _audit(args: argparse.Namespace, package) -> int:
                 unreached=bool(report.unreached),
             )  # fmt: skip
     step("report")
-    if args.cited is not None and not _write_cited(report, args, watch):
-        return 2
-    if args.commented is not None and not _write_commented(report, args):
-        return 2
-    if args.tracked is not None and not _write_commented(report, args, tracked=True):
-        return 2
+
+    def written(option: str, path: Path | None, write: Callable[[], str]) -> None:
+        """One file asked for: where it cannot be written the audit goes on, and says why."""
+        if path is not None and option not in missing and (why := write()):
+            report.not_written.append(Unwritten(option, path, why))
+
+    if "--cited" in missing and args.lookup and args.dry_run:
+        # What the run would send is listed, whatever becomes of the table: once its name is put
+        # right, that is what goes.
+        _ask_abstracts(report, args, watch)
+    written("--cited", args.cited, lambda: _write_cited(report, args, watch))
+    written("--commented", args.commented, lambda: _write_commented(report, args))
+    written("--tracked", args.tracked, lambda: _write_commented(report, args, tracked=True))
     discrimination = measure_discrimination(report.backing_values) if against else None
-    if args.pdf is not None and not _write_pdf(report, discrimination, args):
-        return 2
-    if args.report_draft is not None:
+    written("--pdf", args.pdf, lambda: _write_pdf(report, discrimination, args))
+    if args.report_draft is not None and "--report-draft" not in missing:
         from manuscript_guard.auditing.draft import for_audit
 
         text = for_audit(report, _flags_given(args, _AUDIT_FLAGS),
                          sections._shown(Path.cwd(), report.placers))  # fmt: skip
-        if not _write_draft(args, text, "audit"):
-            return 2
-    if args.letter is not None and not _write_letter(args, report):
-        return 2
+        written("--report-draft", args.report_draft, lambda: _write_draft(args, text, "audit"))
+    written("--letter", args.letter, lambda: _write_letter(args, report))
     from manuscript_guard.auditing import editor
 
     if args.json:
@@ -957,9 +983,8 @@ def _audit(args: argparse.Namespace, package) -> int:
 
             print(WORDING, file=sys.stderr)
     else:
-        # Told only of a report whose text is rendered and printed (#601: a draft that could
-        # not be written, or a text that could not be rendered, printed none, and the page
-        # drew one).
+        # Told only of a report whose text is rendered and printed (#601: a text that could not
+        # be rendered printed none, and the page drew one).
         text = (editor.render(report, Path.cwd(), details=args.details) if args.editor
                 else sections.render(report, discrimination, Path.cwd(), details=args.details))
         if _cli().AUDITED is not None:
@@ -974,7 +999,7 @@ def _audit(args: argparse.Namespace, package) -> int:
         )
     # A paper or figure the audit could not read is a check that did not happen, which
     # --strict must not pass; nor is a paper with no number in it (`auditing.report`).
-    return 1 if args.strict and sections.failed(report) else 0
+    return _all_written(report.not_written, 1 if args.strict and sections.failed(report) else 0)
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
@@ -987,11 +1012,13 @@ def cmd_compare(args: argparse.Namespace) -> int:
     from manuscript_guard.comparing.versions import Unreadable
 
     print(NOTICE, file=sys.stderr)
-    refused = _draft_refused(args, [path for path in (args.old, args.new, args.response,
-                                                      args.comments, args.out) if path],
-                             "compare")  # fmt: skip
-    if refused is not None:
-        return refused
+    if args.report_draft is not None:
+        from manuscript_guard.auditing.draft import refused
+
+        said = refused(args.report_draft, [path for path in (
+            args.old, args.new, args.response, args.comments, args.out) if path])  # fmt: skip
+        if said:
+            return _audit_refused(args, f"manuscript-guard compare: {said}")
     if args.out is not None and args.out.exists():
         return _audit_refused(args, f"manuscript-guard compare: {args.out} is there already, "
                               "and compare writes over nothing: name another file")  # fmt: skip
@@ -1008,7 +1035,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
         text = for_compare(found, _flags_given(args, _COMPARE_FLAGS),
                            _shown(Path.cwd(), _pdfs(found), resolve=True))  # fmt: skip
-        if not _write_draft(args, text, "compare"):
+        if _write_draft(args, text, "compare"):
             return 2
     if args.out is None:
         print(said)

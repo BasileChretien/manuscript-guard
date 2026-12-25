@@ -154,7 +154,13 @@ sorted, and looked up by their title"). A table's rules and colours, `\midrule[1
 and `\rowcolor{gray!20}`, print nothing (`text/latex/commands.py`), where their arguments had
 been read as the cell's text and as the paper's numbers. Under `--json` an audit that did not
 happen, exit 2, prints `{"ok": false, "error": ...}`: `check --json` prints nothing to stdout
-for its errors, so this is the audit's own.
+for its errors, so this is the audit's own. An audit that did happen, and could not write a
+file it was asked for, exits 2 as well and prints its report, the file and the reason in
+`not_written` (the desktop app, 2026-12-24: the report as a PDF into a folder that was gone
+showed no finding). It was refused before the paper was read, so that a mistyped name cost no
+wait; the reason is still said on stderr before the reading starts. The status stays 2, which a
+script that asked for the file already reads as its failure, and `ok` keeps its one meaning,
+whether `--strict` would pass.
 
 Round 2 found the table's rules and colours the mask now knows refused where an author
 defines them, `\let\toprule\hline` among them, and the rest of the file read as typed by

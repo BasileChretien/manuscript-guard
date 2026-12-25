@@ -16,7 +16,8 @@ each unanswered proposal as a comment on its citing sentence, by `manuscript-gua
 (references)`. The comment names the work, the rules that decided and the quotes the
 readings rest on. The copy is for the authors, never for the journal. A proposal it could
 not place is listed with the reason: an unplaced entry, a sentence printed twice in its
-paragraph, a paragraph the build does not mark.
+paragraph, a paragraph the build does not mark. Run again, it first copies a document someone
+answered in, and says `kept …`: import that copy as it says to, or the answers stay there.
 
 A co-author accepts a proposal by citing the work: added in Zotero, then `sync-bib`. They
 refuse it by replying to the comment with their reason.

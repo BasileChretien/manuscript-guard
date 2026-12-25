@@ -92,6 +92,7 @@ def _above(path: Path) -> Path | None:
 def read_project(path: Path) -> Project:
     """The project `path` is in, or `Project()` where it is in none. A file it cannot read
     leaves what that file says unknown, as `check` will say: doctor is about the machine."""
+    from manuscript_guard.contracts.project import named_folder
     from manuscript_guard.github_workflow import repository_root
     from manuscript_guard.setup.answers import load_answers
     from manuscript_guard.setup.folder import SetupRefused, _yaml
@@ -105,8 +106,7 @@ def read_project(path: Path) -> Project:
     except SetupRefused:
         paper = None
     paper = paper if isinstance(paper, dict) else {}
-    paths = paper.get("paths") if isinstance(paper.get("paths"), dict) else {}
-    analysis = root / str(paths.get("analysis", "analysis"))
+    analysis = named_folder(paper.get("paths"), "analysis", root)
     languages = _languages(analysis)
     try:
         answered = load_answers(root).get("analysis")
@@ -115,7 +115,7 @@ def read_project(path: Path) -> Project:
     if answered in ("python", "r"):
         languages.add(answered)
     quarto = analysis.is_dir() and any(analysis.rglob("*.qmd"))
-    return Project(root, manuscript_format(root / str(paths.get("manuscript", "manuscript"))),
+    return Project(root, manuscript_format(named_folder(paper.get("paths"), "manuscript", root)),
                    tuple(sorted(languages)), quarto, repository_root(root) is not None,
                    any((root / name).is_file() for name in RENV))  # fmt: skip
 

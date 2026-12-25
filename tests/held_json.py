@@ -122,6 +122,11 @@ def tells_the_same(said: Any, printed: str) -> None:
         unsaid = one.get("kind") == "box" and said["error"] is not None
         assert Path(one["path"]).exists(), one
         assert unsaid or Path(one["path"]).name in printed, (one, printed)
+    # Each copy of a file someone changed, as it was said: no more, and none missing.
+    kept = [one["says"] for one in said["kept"]]
+    assert kept == [line for line in printed.splitlines() if line.startswith("kept ")], printed
+    for one in said["kept"]:
+        assert Path(one["copy"]).is_file() and Path(one["copy"]).name in one["says"], one
     told = {Path(one["path"]).name for one in said["built"]}
     for made, marked, folder in _MADE.findall(printed):
         path = Path(made or marked or folder)

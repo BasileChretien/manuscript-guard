@@ -1360,6 +1360,29 @@ a fix".
   `--marked-up`, which a LaTeX manuscript is refused too. To fix.
   Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
   and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
+- **A Word file edited in `build/` is kept by the commands that write it again, and not in the
+  pack.** `build`, `submit`, the preprint `deposit`, `review --suggestions` and `references
+  --comments` copy a file changed since it was built before they write over it
+  (`build/kept.py`), with these limits: Accepted.
+  - `submit` empties `build/submission` before it fills it, and what was edited there goes,
+    the Word document with the rest: the pack is a copy of what the project says.
+    Pinned by `tests/test_edited_word.py::test_the_pack_is_made_afresh_whatever_was_edited_in_it`.
+  - The file is copied, then written: what is saved in the moment between the two, or in the
+    one it takes to stamp the document, or to put one with a round's suggestions or the
+    proposals in its place, is lost. On Windows Word holds the file it has open, which stops
+    the command; elsewhere nothing does. Accepted.
+  - A document of a round's suggestions or of the reference proposals that an older version
+    wrote is copied the first time it is written again, changed or not: nothing in it says
+    which. Accepted.
+  - A paper built before the record was kept, and that no program saved since, is told by how
+    its archive is written, and no copy is made of it. A script that edits the text inside and
+    writes every other member back with the marks it had is taken for no edit, that once.
+    Accepted.
+- **`submit --skip-checks` packs the last supplement where the new one could not be made.**
+  Where its supplement does not build, as while it is open in Word, `submit` says so, and
+  then packs the `supplementary.docx` the build before made, with exit 0. With the checks it
+  does not: they find that the file is of another text, and nothing is packed. To fix.
+  Pinned by `tests/test_edited_word.py::test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
@@ -17426,6 +17449,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
+- **`check` looks for some files on the computer a paper names.** On Windows that signs in to
+  it, and a paper can come from somebody else. A folder under `paths` on another computer is
+  refused by its name, before it is looked for, by every command and hook. These are still
+  looked for where they are written `//computer/share/...`: an image of the manuscript, the
+  journal and the reporting guideline of `paper.yaml`, a ledger entry's `source_file`, and, in a
+  results file, the script that wrote it and each input. An analysis may well read its data from
+  a laboratory's shared drive, and `check` says when they changed, so what it should do of an
+  input is the author's to decide. A name that is a link, or a drive letter the person gave to a
+  shared folder, is followed. To fix. Pinned by
+  `tests/test_other_computers.py::test_what_the_paper_names_elsewhere_is_still_looked_for`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

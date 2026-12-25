@@ -4,6 +4,7 @@ document it writes. `tests/word_edits.py` makes Word's edits to that document.""
 
 from __future__ import annotations
 
+import re
 import shutil
 from contextlib import redirect_stdout
 from io import StringIO
@@ -52,6 +53,21 @@ def run(*argv: str) -> tuple[int, str]:
     with redirect_stdout(printed):
         code = main(list(argv))
     return code, printed.getvalue()
+
+
+def the_copy(document: Path, holds: bytes) -> Path:
+    """The one copy kept beside `document`, which has the bytes it had."""
+    copy, = document.parent.glob(f"{document.stem}.edited-*.docx")
+    assert copy.read_bytes() == holds != document.read_bytes()
+    return copy
+
+
+def import_said(project: Path, said: str) -> list[str]:
+    """The `import` a command that kept a copy tells the author to run, as it is printed, with
+    the project the tests are not standing in."""
+    command, = re.findall(r"`manuscript-guard (import [^`]+)`", said.split("\n", 1)[0])
+    verb, name, *flags = command.split()
+    return [verb, str(project / name), str(project), *flags]
 
 
 def suggest(project: Path) -> tuple[int, str]:

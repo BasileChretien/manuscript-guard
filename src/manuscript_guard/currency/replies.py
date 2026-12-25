@@ -181,13 +181,12 @@ def _paragraphed(document: Path) -> dict[str, str]:
     panel's records want)."""
     from manuscript_guard import tracked
     from manuscript_guard.docxtext import spaced
-    from manuscript_guard.safexml import parse_xml
 
     parts = tracked._parts(document, tracked._COMMENTS)
     if tracked._COMMENTS not in parts:
         return {}
     out = {}
-    for node in parse_xml(parts[tracked._COMMENTS], what=tracked._COMMENTS).iter(
+    for node in tracked.parsed(document, parts[tracked._COMMENTS], tracked._COMMENTS).iter(
             tracked.W + "comment"):  # fmt: skip
         lines = [spaced("".join(t.text or "" for t in p.iter(tracked.W + "t"))).strip()
                  for p in node.iter(tracked.W + "p")]  # fmt: skip

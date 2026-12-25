@@ -821,7 +821,7 @@ def _in_manuscript(path: Path, project) -> bool:
 
 def _stopped(said: str | None, before: str = "") -> str:
     """The sentence `check` stops on for an entry under `paths`, to say after an edit of the
-    manuscript, or nothing where every entry names a folder in text (`load_paths`). The note
+    manuscript, or nothing where every entry names a folder it can read (`load_paths`). The note
     said nothing in such a project: the numbers it names are found with that entry's usual
     folder, and the sentence says why `check` will not report them until it is put right."""
     if not said:

@@ -348,9 +348,8 @@ def _approves(command: str) -> str | None:
     if _files_a_search(joined):
         return (
             "`manuscript-guard record search` files a search in the name of the person who ran "
-            "it, with the number of records they read on the database's page. Only that person "
-            "can say so: run it yourself, as yourself, or allow it if this is what you told the "
-            "agent."
+            "it, with the number of records they read on the database's page. Say yes only if "
+            "you ran this search, on that day, and read that number there."
         )
     if _imports_answers(joined):
         return (
@@ -641,11 +640,13 @@ def _build_folder(root: Path) -> str:
     cannot read is no folder of the project's, and nothing is taken for its own."""
     import yaml
 
+    from manuscript_guard.contracts.project import other_computer
+
     document = yaml.safe_load((root / "paper.yaml").read_text(encoding="utf-8")) or {}
     paths = document.get("paths") if isinstance(document, dict) else None
     named = paths.get("build", "build") if isinstance(paths, dict) else "build"
-    if not isinstance(named, str) or not named.strip():
-        raise ValueError("paths.build is not a folder")
+    if not isinstance(named, str) or not named.strip() or other_computer(named, root.resolve()):
+        raise ValueError("paths.build is not a folder of the project's")
     return named
 
 

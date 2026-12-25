@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import yaml
@@ -725,14 +725,41 @@ def _settings(paper: object, path: Path) -> dict:
             f"{path}: holds {_held(paper)} where the settings of the paper are expected, "
             f"one `key: value` to a line{cause}"
         )
-    said = _paths_refused(paper, path)
+    said = _paths_refused(paper, path, path.parent)
     if said:
         raise ContractError(said)
     return paper
 
 
-def _paths_refused(paper: dict, path: Path) -> str | None:
-    """Why `paths` names a folder in something other than text, or None where it does not."""
+def _computer(folder: str) -> str | None:
+    """The computer in `//computer/share`, written with either slash; None in any other name."""
+    found = re.match(r"[\\/]{2}([^\\/]*)", folder)
+    return found[1].casefold() if found else None
+
+
+def other_computer(folder: str, root: PurePath) -> bool:
+    """Whether `folder` is on another computer than the paper at `root`, by its name alone.
+
+    On Windows, looking whether `//computer/share` is there signs in to that computer, and gives
+    it what it needs to try the person's password. The name says so on every system, so that a
+    paper is read the same on each. `//?/` and `//./` begin Windows' other names for anything, a
+    computer among them.
+    """
+    named = _computer(folder)
+    return named is not None and (named in ("", "?", ".") or named != _computer(str(root)))
+
+
+def named_folder(paths: object, which: str, root: Path) -> Path:
+    """The folder `paths` names, for a reader that goes on where `load_project` would stop: the
+    usual one where it names none in text, or one on another computer."""
+    named = paths.get(which) if isinstance(paths, dict) else None
+    usable = isinstance(named, str) and not other_computer(named, root)
+    return root / (named if usable else DEFAULT_PATHS[which])
+
+
+def _paths_refused(paper: dict, path: Path, root: Path) -> str | None:
+    """Why `paths` names a folder in something other than text, or on another computer than the
+    paper at `root`, or None where it does neither."""
     if "paths" not in paper:
         return None
     paths = paper["paths"]
@@ -747,17 +774,31 @@ def _paths_refused(paper: dict, path: Path) -> str | None:
                 f"{path}: `paths.{which}` holds {_held(paths[which])} where the name of a "
                 f"folder is expected, as in `{which}: {DEFAULT_PATHS[which]}`"
             )
+    return folder_elsewhere(paths, path, root)
+
+
+def folder_elsewhere(paths: object, path: Path, root: Path) -> str | None:
+    """Why the first folder `paths` names on another computer is not looked for, or None."""
+    for which in DEFAULT_PATHS:
+        named = paths.get(which) if isinstance(paths, dict) else None
+        if isinstance(named, str) and other_computer(named, root):
+            return (
+                f"{path}: `paths.{which}` names a folder on another computer ({named}), outside "
+                f"the paper's folder, and on Windows just looking for it signs you in there; name "
+                f"a folder of the paper's, or give the shared one a drive letter, as in "
+                f"`{which}: Z:/{which}`"
+            )
     return None
 
 
 def load_paths(start: Path) -> tuple[Project, str | None]:
     """The project as far as the hooks need it, and the sentence `check` stops on where an
-    entry under `paths` names a folder in something other than text.
+    entry under `paths` names a folder in something other than text, or on another computer.
 
     `load_project` stops there, as `check` has to. The hooks give no verdict, and stopping
     with it left them reading no entry at all: with `figures:` left empty beside `results:
     output`, the write guard let an edit under `output/` through and the note after an edit
-    said nothing. So each entry that names a folder in text is read, the usual name stands
+    said nothing. So each entry that names a folder it can read is read, the usual name stands
     for the rest, and the sentence is given, naming `paper.yaml` from the project's root,
     to say beside what the hooks find.
 
@@ -769,10 +810,11 @@ def load_paths(start: Path) -> tuple[Project, str | None]:
     root = find_root(start)
     path = root / PAPER_FILE
     paper = read_structured(path)
-    said = _paths_refused(paper, Path(PAPER_FILE)) if isinstance(paper, dict) else None
+    said = _paths_refused(paper, Path(PAPER_FILE), root) if isinstance(paper, dict) else None
     if said:
         paths = paper["paths"]
-        kept = ({which: folder for which, folder in paths.items() if isinstance(folder, str)}
+        kept = ({which: folder for which, folder in paths.items()
+                 if isinstance(folder, str) and not other_computer(folder, root)}
                 if isinstance(paths, dict) else {})  # fmt: skip
         paper = {**paper, "paths": kept}
     return Project(root, _settings(paper, path), None), said

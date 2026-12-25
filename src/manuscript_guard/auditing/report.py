@@ -50,11 +50,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from operator import is_
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.auditing import spreads
 from manuscript_guard.findings import (
@@ -71,6 +71,9 @@ from manuscript_guard.findings import (
 )
 from manuscript_guard.keys import NONE, Keyed, keyed_json, paths_of, statistic
 from manuscript_guard.said import in_turn, ours, say, with_said
+
+if TYPE_CHECKING:
+    from manuscript_guard.audit import Unwritten
 
 #: The report's sections, each a sentence of its own: `compare` says a finding of the audit
 #: after its section's name.
@@ -958,6 +961,7 @@ def as_json(report, discrimination) -> str:
             "what_an_abstract_match_is_worth":
                 None if abstract is None else _worth_json(abstract),
             **({} if report.package is None else {"package_said": _package_said()}),
+            **unwritten_said(report.not_written),
             "findings": keyed_json([item.keyed() for item in listed], [
                 placed(item.as_dict(not report.in_confidence), item.path, item.line,
                        {item.path: item.placer} if item.placer is not None else report.placers)
@@ -967,6 +971,13 @@ def as_json(report, discrimination) -> str:
         # As `check --json`: a pipe on Windows is cp1252.
         ensure_ascii=True,
     )
+
+
+def unwritten_said(files: Iterable[Unwritten]) -> dict[str, list[dict[str, str]]]:
+    """`not_written` of the audit's `--json`, there only where a file asked for is missing."""
+    return {} if not files else {"not_written": [
+        {"option": one.option, "path": lines_withheld(posix_path(one.path)), "why": one.why}
+        for one in files]}  # fmt: skip
 
 
 def _worth_json(worth) -> dict:

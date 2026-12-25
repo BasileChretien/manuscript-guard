@@ -295,9 +295,15 @@ def test_a_job_says_how_many_of_its_programs_have_not_ended(scene: Scene, tmp_pa
     )  # fmt: skip
     scene.wait_for("said")
     script, below = (int(pid) for pid in (tmp_path / "said").read_text(encoding="utf-8").split())
-    held = _in_job(job)
+    until = time.monotonic() + STARTS
+    # The list before the count and after it: a virtual environment's Python starts the real one
+    # a moment after it has begun itself.
+    held, count, again = _in_job(job), job.running(), _in_job(job)
+    while held != again:
+        assert time.monotonic() < until
+        held, count, again = _in_job(job), job.running(), _in_job(job)
     assert {scene.engine.pid, script, below} <= set(held)
-    assert job.running() == len(held)
+    assert count == len(held)
     job.end(scene.engine)
     until = time.monotonic() + ENDS
     while job.running() and time.monotonic() < until:

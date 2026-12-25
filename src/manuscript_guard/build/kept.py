@@ -31,7 +31,7 @@ from datetime import date
 from pathlib import Path
 
 from manuscript_guard import build_told
-from manuscript_guard.build.document import BuildError, refuse_held_open
+from manuscript_guard.build.document import BuildError, DocumentHeldOpen, refuse_held_open
 from manuscript_guard.digests import sha256_of
 
 #: Where the digests are, in the build folder's `.cache`.
@@ -43,6 +43,10 @@ _KEPT = re.compile(r".+\.edited-\d{4}-\d{2}-\d{2}(-\d+)?\.docx", re.IGNORECASE)
 
 class NotKept(BuildError):
     """A changed file could not be copied, so nothing is written over it."""
+
+
+class SavedMeanwhile(DocumentHeldOpen):
+    """A file the build had just written was saved by another program before it was finished."""
 
 
 def is_kept_copy(name: str) -> bool:
@@ -68,13 +72,30 @@ def make_way(project, path: Path) -> None:
             entry["writing"] = True
 
 
-def written(project, path: Path) -> None:
-    """Called after each step that writes in `path`: the file is the build's as it is now."""
+def written(project, path: Path) -> str | None:
+    """Called after each step that writes in `path`: the file is the build's as it is now, and
+    its digest is the answer, for `refuse_saved_since`."""
     if path.suffix.lower() != WORD:
-        return
+        return None
     # A build that made the document must not fail over its receipt: the next one keeps a copy.
-    with contextlib.suppress(OSError), recorded(project) as record:
-        record[_key(project, path)] = {"sha256": sha256_of(path)}
+    with contextlib.suppress(OSError):
+        digest = sha256_of(path)
+        with recorded(project) as record:
+            record[_key(project, path)] = {"sha256": digest}
+        return digest
+    return None
+
+
+def refuse_saved_since(project, path: Path, digest: str | None) -> None:
+    """Raise `SavedMeanwhile` where `path` is no longer what `written` saw. Outside Windows
+    nothing holds a document that Word has open, and one saved while the boxes were built was
+    stamped as the current paper, with the old text and the edit in it. It is left as it was
+    saved, and the next build finds it changed."""
+    if digest is not None and sha256_of(path) != digest:
+        raise SavedMeanwhile(
+            f"{_shown(project, path)} was saved by another program while it was being built, and "
+            "is left as it was saved. Close it there and build again: a copy of it is kept first."
+        )
 
 
 def take_away(project, path: Path) -> None:
@@ -201,7 +222,7 @@ def _says(project, path: Path, copy: Path, *, known: bool, importable: bool,
     if not importable:
         then = "`import` does not read this one: carry over by hand what was changed in it"
     elif force:
-        then = (f"the manuscript has changed since too, so `manuscript-guard import {named} "
+        then = (f"the sources have changed since too, so `manuscript-guard import {named} "
                 "--force` shows its edits, and `--apply` with it brings in each one whose "
                 "paragraph still reads as it did")
     else:

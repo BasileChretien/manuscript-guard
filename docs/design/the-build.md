@@ -206,5 +206,9 @@ member to the archive pandoc wrote, marked otherwise than pandoc marks its own. 
 LibreOffice write the archive whole when they save, every member marked alike (Word 16 and
 LibreOffice, looked at), so a file that still shows the difference was never saved.
 
+Outside Windows nothing holds a document that Word has open. One saved after pandoc wrote it and
+before the build is done with it stops the build, and is left as it was saved: it holds the old
+text with the edit in it, so it is not to be stamped as current. The next build keeps it.
+
 The sentence names `import --force` where the sources have changed since the file was built,
 which is most often why there is a build: `import` refuses the copy without it.

@@ -271,12 +271,13 @@ def test_a_supplement_that_cannot_be_copied_stops_the_build_and_the_pack(
     assert supplement.read_bytes() == holds
 
 
-def test_a_save_made_while_the_boxes_are_built_is_kept(
+def test_a_save_made_while_the_boxes_are_built_stops_the_build_and_is_kept_by_the_next(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Outside Windows nothing holds a document that Word has open. The file was read again to be
-    stamped, and recorded as the build's own with the edit in it, so the next build wrote over it
-    and said nothing (round 1 of #1278)."""
+    stamped, and recorded as the build's own with the old text and the edit in it: the paper was
+    not the current one, though it said so, and the next build wrote over the edit and said nothing
+    (rounds 1 and 2 of #1278)."""
     from manuscript_guard.build import apart
 
     build_runs._box(project, monkeypatch)
@@ -289,8 +290,32 @@ def test_a_save_made_while_the_boxes_are_built_is_kept(
         return was(*given)
 
     monkeypatch.setattr(apart, "write_boxes", slowly)
-    assert "kept " in build(project)
+    code, said = run("build", str(project), *OFFLINE)
+    assert code == 2 and "build/manuscript.docx was saved by another program while" in said, said
+    assert built.read_bytes() == held[0] and not copies(project)
+    assert "build/manuscript.docx had changed since it was built" in build(project)
     the_copy(built.parent, "manuscript", held[0])
+    assert MORE not in text_of(built)
+
+
+def test_a_record_that_cannot_be_written_makes_no_copy_of_an_unchanged_paper(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A scanner or a sync client holds it. The paper as pandoc left it, not yet stamped, was
+    compared with the record, and taken for one that someone had changed (round 2 of #1278)."""
+
+    replace = kept.os.replace
+
+    def held(source: Path, target: Path) -> None:
+        if Path(target).name == kept.RECORD:
+            raise PermissionError(13, "in use")
+        replace(source, target)
+
+    monkeypatch.setattr(kept.os, "replace", held)
+    for _time in range(2):
+        assert "kept " not in build(project)
+    assert not copies(project)
+    assert not (project / "build" / ".cache" / kept.RECORD).exists()
 
 
 # ------------------------------------------------------- each Word file a build writes

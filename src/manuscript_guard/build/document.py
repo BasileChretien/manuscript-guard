@@ -1159,8 +1159,7 @@ def build_document(
             kept.make_way(project, output)
         finished = pandoc_run.run(command, cwd=root,
                                   env=_zotero_here() if mode == LIVE else None)  # fmt: skip
-        if keep and finished.returncode == 0:
-            kept.written(project, output)
+        made = kept.written(project, output) if keep and finished.returncode == 0 else None
         boxes: list[Path] = []
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside
         # the document that may be sent.
@@ -1205,9 +1204,7 @@ def build_document(
         # that still names its paragraph from one that has come to name another. Only the
         # paragraphs this document carries, in its order: one of them that is missing when
         # the document comes back was deleted in Word, and a supplement's are elsewhere.
-        if keep:
-            # Again: it may have been opened and saved while the boxes were built.
-            kept.make_way(project, output)
+        kept.refuse_saved_since(project, output, made)
         with contextlib.suppress(Exception):
             from manuscript_guard.gates.review import document_digest
             from manuscript_guard.roundtrip import (

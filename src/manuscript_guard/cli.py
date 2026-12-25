@@ -506,11 +506,11 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     to. A failure here is reported and does not fail the build: the paper is what the author
     was making. A refusal does (`MisreadError`, raised): pandoc reads the supplement
     otherwise than the gates did, and the one from the last build is removed with it. So does
-    a supplement someone changed and that could not be copied (`NotKept`): it is still there,
-    and `submit` would pack it as this build's.
+    a supplement someone changed and that could not be copied, or saved while it was built
+    (`NotKept`, `SavedMeanwhile`): it is still there, and `submit` would pack it as this build's.
     """
     from manuscript_guard.build.document import BuildError, MisreadError
-    from manuscript_guard.build.kept import NotKept
+    from manuscript_guard.build.kept import NotKept, SavedMeanwhile
     from manuscript_guard.gates.numbers import is_supplementary
 
     manuscript_dir = project.path("manuscript")
@@ -519,7 +519,7 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     try:
         built = build_document(project, assembled, mode=mode, csl=csl, supplementary=True,
                                output=output)  # fmt: skip
-    except (MisreadError, NotKept):
+    except (MisreadError, NotKept, SavedMeanwhile):
         raise
     except BuildError as exc:
         says = f"the supplement did not build: {exc}"

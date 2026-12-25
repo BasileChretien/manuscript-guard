@@ -1639,7 +1639,7 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     )
     audit.add_argument(
         "--minimum-cell-count",
-        type=int,
+        type=_cli().Whole(1, later=True),
         metavar="N",
         help="the data custodian's minimum: a count held back that a total gives away is "
         "said where it is from 1 to below N; without it, any from 1",

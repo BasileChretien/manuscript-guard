@@ -1001,8 +1001,8 @@ features:
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_declared.py,
-      tests/test_process_tree.py, tests/test_output_schemas.py, tests/test_said.py,
-      tests/test_finding_patterns.py, tests/test_our_words.py]
+      tests/test_number_limits.py, tests/test_process_tree.py, tests/test_output_schemas.py,
+      tests/test_said.py, tests/test_finding_patterns.py, tests/test_our_words.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;

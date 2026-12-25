@@ -83,14 +83,19 @@ the engine beside its code, and its tests hold them to what the commands do.
 
 A command's `arguments` are a JSON Schema object with one property for each argument, keyed by
 the name the parser keeps it under (its `dest`). JSON Schema's own words say what each takes:
-`type`, `enum`, `items`, `minItems`, `default`, `required` and `description`. These say the rest:
+`type`, `enum`, `items`, `minItems`, `default`, `required` and `description`. These say the rest,
+and what a number's limits are:
 
 - `x-argv`: how the argument is written. `{"option": "--stage"}` is an option, always in full,
   since the engine takes no abbreviation; `{"position": 0}` is the first positional. An option
   written once for each of its values has `"each": true`, and a flag has `"sets"`, the value it
   gives when it is written.
-- `x-kind`: what a string is: `path`, `seconds` or `text`. The front end checks nothing of it;
-  the command does.
+- `x-kind`: what a string is, `path` or `text`, of which the front end checks nothing: the
+  command does. A number of seconds has `seconds`.
+- `minimum` and `maximum`: the limits the command holds a number to. `run` and `line` refuse a
+  value past one, as a form may before the person says yes. A limit that depends on something
+  else is the command's to say: `palettes --colours` takes no more than the palette named has,
+  where that palette is a set of colours.
 - `x-path`: what a path is, a list of `read` (a file that is read), `folder`, and `write` (a file
   to be written, which need not exist). Two of them mean the argument takes either: `audit`'s
   paper is a file or a folder. Every `path` has one. Where the engine gives none, let the person

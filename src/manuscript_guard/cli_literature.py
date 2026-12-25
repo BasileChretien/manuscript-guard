@@ -530,7 +530,7 @@ def cmd_lookup(args: argparse.Namespace) -> int:
 
 def _search_filters(args: argparse.Namespace):
     """The filters as asked, or the reason they cannot be used."""
-    from manuscript_guard.lookup.search import LANGUAGES, MAX_LIMIT, TYPES, Filters
+    from manuscript_guard.lookup.search import LANGUAGES, TYPES, Filters
 
     types = tuple(dict.fromkeys(t.strip() for given in args.type or [] for t in given.split(",")
                                 if t.strip()))  # fmt: skip
@@ -541,10 +541,6 @@ def _search_filters(args: argparse.Namespace):
     if language and language not in LANGUAGES:
         return (f"no language {args.language!r}; give it in two letters, one of "
                 f"{', '.join(sorted(LANGUAGES))}")  # fmt: skip
-    if args.since is not None and not 1000 <= args.since <= 9999:
-        return f"--since takes a year, not {args.since}"
-    if not 1 <= args.limit <= MAX_LIMIT:
-        return f"--limit takes 1 to {MAX_LIMIT}, not {args.limit}"
     return Filters(since=args.since, types=types, language=language, limit=args.limit)
 
 
@@ -807,7 +803,10 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
         help="search: a file the source gave; once for each where it gave several",
     )  # fmt: skip
     record.add_argument(
-        "--records", type=int, metavar="N", help="search: how many records the source showed"
+        "--records",
+        type=_cli().Whole(0),
+        metavar="N",
+        help="search: how many records the source showed",
     )
     record.add_argument("--on", metavar="DAY", help="search: the day it was run, YYYY-MM-DD")
     record.add_argument("--as", dest="as_", metavar="PERSON", help="search: the person who ran it")
@@ -867,13 +866,13 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
                         help="record what a reply in Word to ID's comment says (with --reply, "
                         "--says, --quote and --as); a refusal by an author answers the "
                         "proposal")  # fmt: skip
-    references.add_argument("--reply", type=int, metavar="N",
+    references.add_argument("--reply", type=_cli().Whole(1), metavar="N",
                             help="--assess: the reply's number")
     references.add_argument("--says", choices=("refuses", "agrees", "other"),
                             help="--assess: what the reply says of the proposal")
     references.add_argument("--quote", help="--assess: the reply's words that say it, verbatim")
     references.add_argument("--why", help="--refuse, --not-a-claim: the reason")
-    references.add_argument("--replaces", type=int, metavar="N",
+    references.add_argument("--replaces", type=_cli().Whole(1), metavar="N",
                             help="--reading: the reading corrects its reader's reading N of "
                             "the entry, which the gate and the rules then read no longer; "
                             "without it, a further reading counts as one more")  # fmt: skip
@@ -1013,7 +1012,12 @@ def add_search(sub: argparse._SubParsersAction) -> None:
         "and writes nothing",
     )
     search.add_argument("query", help="the topic, in a few words; it is sent as written")
-    search.add_argument("--since", type=int, metavar="YEAR", help="works published from YEAR")
+    search.add_argument(
+        "--since",
+        type=_cli().Whole(1000, 9999),
+        metavar="YEAR",
+        help="works published from YEAR",
+    )
     search.add_argument(
         "--type",
         action="append",
@@ -1022,7 +1026,11 @@ def add_search(sub: argparse._SubParsersAction) -> None:
         "several are joined by OR (repeat, or separate with commas)",
     )
     search.add_argument("--language", metavar="CODE", help="in two letters, e.g. en")
-    search.add_argument("--limit", type=int, default=10, help="how many to show (default 10)")
+    # The most is `lookup.search`'s MAX_LIMIT, which `tests/test_number_limits.py` holds it to:
+    # the parser does not load the registries' client.
+    search.add_argument(
+        "--limit", type=_cli().Whole(1, 50), default=10, help="how many to show (default 10)"
+    )
     search.add_argument(
         "--sort",
         choices=("relevance", "newest", "cited"),

@@ -156,20 +156,19 @@ def run_panel(
     # A front end's person reads what is sent on its screen, not `paper.yaml`, whose author may be
     # somebody else: one could have another paper of theirs sent as this one, or what would be
     # sent written to a shared folder of the author's before anybody said yes.
-    out = leads_out(project) if as_json or agreed is not None else None
+    asks = as_json or agreed is not None
+    out = leads_out(project) if asks else None
     if out is not None:
         which, folder = out
-        print(f"manuscript-guard: nothing was sent. {folder}, which is `paths.{which}` in "
-              f"{PAPER_FILE}, is outside the paper's folder, or is a link that leads out of it. "
-              "Where a front end asks the person, the panel reads and writes in the paper's own "
-              "folder only. Keep it there, or run `manuscript-guard review --run` in a terminal.",
-              file=sys.stderr)  # fmt: skip
-        return 2
+        return _refused_outside(f"{folder}, which is `paths.{which}` in {PAPER_FILE},")
     try:
         plan = make_plan(project, round_number=round_number, one_each=one_each, design=design)
     except PlanError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+    linked = _linked_outside(plan, project) if asks else None
+    if linked is not None:
+        return _refused_outside(_shown(linked, project.root))
 
     if as_json:
         return _dry_run_as_data(plan, project, environ)
@@ -201,6 +200,30 @@ def run_panel(
             print(f"A run would send nothing: {stopped}\n")
         return _dry_run(plan, project)
     return _send(plan, project, yes, environ)
+
+
+def _refused_outside(what: str) -> int:
+    print(f"manuscript-guard: nothing was sent. {what} is outside the paper's folder, or is "
+          "reached by a link that leads out of it. Where a front end asks the person, the panel "
+          "reads and writes in the paper's own folder only. Keep it there, or run "
+          "`manuscript-guard review --run` in a terminal.", file=sys.stderr)  # fmt: skip
+    return 2
+
+
+def _linked_outside(plan, project) -> Path | None:
+    """Of what this plan reads and writes further in than the folders `leads_out` asks of, the
+    first that a link takes out of the paper's folder. The manuscript's files are held to it as
+    they are read (`panel.prompt`)."""
+    from manuscript_guard.gates.design import plan_path
+    from manuscript_guard.methods_review import review_path
+    from manuscript_guard.panel.plan import dry_run_dir
+    from manuscript_guard.panel.prompt import _inside
+    from manuscript_guard.panel.run import refused_path
+
+    places = [plan_path(project), review_path(project)] if plan.design else []
+    places += [dry_run_dir(plan, project), plan.panel]
+    places += [refused_path(project, plan, call) for call in plan.calls]
+    return next((one for one in places if not _inside(one, project.root)), None)
 
 
 def _not_authorised(plan, project) -> str:

@@ -183,8 +183,11 @@ person sees `manuscript/main.md` and not `paper.yaml`, and a co-author's `paths`
 paper of theirs sent under that name, or have the requests, which hold the unpublished text, written
 to a shared folder on the co-author's computer by the look that is to send nothing. So the document,
 and the run that is given its fingerprint, refuse a folder outside the paper's, named so or reached
-by a link. The names are judged before the disk is asked, since on Windows looking for `//computer/share` signs in to that computer.
-`review --run` in a terminal is as it was (found in the security review of the app's panel).
+by a link. The names are judged before the disk is asked, since on Windows looking for
+`//computer/share` signs in to that computer. A link can stand further in as well, `build/review` or
+`design/plan.md`, so each place the plan of the run reads or writes is judged once it is made, and
+before anything is written. `review --run` in a terminal is as it was (found in the security review
+of the app's panel, and the links further in by a review of #1253).
 
 - **Rejected: `--run` saying the statement as data and waiting for a yes on its input.** The job's
   input is where its keys come from, and a job that waits holds the folder while a person reads.

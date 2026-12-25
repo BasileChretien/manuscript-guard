@@ -450,6 +450,52 @@ def test_a_folder_that_is_a_link_out_of_the_paper_is_refused_too(
     assert everything_under(other) == before
 
 
+def _put(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+@pytest.mark.parametrize("flags", [["--dry-run", "--json"], ["--yes", "--agreed"]])
+@pytest.mark.parametrize(
+    ("where", "design"),
+    [("build/review", False), ("build/review/round-1/dry-run", False), ("review", False),
+     ("review/round-1/refused", False), ("design", True)],
+)  # fmt: skip
+def test_a_link_further_in_that_leads_out_of_the_paper_is_refused_too(
+    unreviewed: Path, providers: Providers, capsys, where: str, design: bool, flags: list[str]  # noqa: F811
+) -> None:
+    """The panel's own folders in `build/` and `review/`, and the plan a design round is sent."""
+    round_of = ["--design"] if design else []
+    _put(unreviewed / "design" / "plan.md", "# Our plan\n\nIts text.\n")
+    if flags[-1] == "--agreed":
+        document = said(capsys, str(unreviewed), "--run", "--dry-run", *round_of)
+        flags = [*flags, document["fingerprint"]]
+    other = _everywhere_else(unreviewed)
+    _put(other / "design" / "plan.md", "# Our plan\n\nIts text.\n")
+    at, to = unreviewed / where, other / ("design" if design else "build")
+    _put(to / "kept.json", "{}")
+    before = everything_under(other)
+    shutil.rmtree(at, ignore_errors=True)
+    at.parent.mkdir(parents=True, exist_ok=True)
+    _link(at, to)
+    capsys.readouterr()
+    assert main(["review", str(unreviewed), "--run", *flags, *round_of]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and where in captured.err
+    assert "outside the paper's folder" in captured.err
+    assert everything_under(other) == before and providers.requests == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a link to a file takes a right there")
+def test_a_folder_that_is_a_link_to_itself_is_refused(
+    unreviewed: Path, providers: Providers, capsys  # noqa: F811
+) -> None:
+    shutil.rmtree(unreviewed / "build", ignore_errors=True)
+    (unreviewed / "build").symlink_to("build")
+    assert main(["review", str(unreviewed), "--run", "--dry-run", "--json"]) == 2
+    assert "`paths.build`" in capsys.readouterr().err
+
+
 def test_a_folder_renamed_inside_the_paper_is_read_as_before(
     unreviewed: Path, providers: Providers, capsys  # noqa: F811
 ) -> None:

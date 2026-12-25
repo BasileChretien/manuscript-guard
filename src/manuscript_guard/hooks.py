@@ -800,13 +800,15 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
     wrote. An agent that types it answers for the author. `--dry-run` sends nothing. The
     fingerprint `--agreed` takes comes from another `review`, which can stand in the command as
     `$(...)`, so the command is read with what is nested in it taken out, and then whole.
-    `--agreed` goes with a yes alone, and is taken for one.
+    `--agreed` goes with a yes alone, and is taken for one. A `;`, `&` or `|` in quotes ends no
+    command, `review "../R&D/paper"`, so each reading is made again with those taken for text.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
-    for text in (_without_nested(joined), joined):
+    quoted = _IN_QUOTES.sub(lambda one: re.sub("[;&|]", "_", one[0]), joined)
+    for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
         for found in _REVIEW.finditer(text):
             rest = text[found.end() :]
             end = _INVOCATION_END.search(rest)

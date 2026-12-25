@@ -398,7 +398,7 @@ def _inside(path: Path, directory: Path) -> bool:
     """Whether `path`, with every link followed, is `directory` or under it."""
     try:
         path.resolve().relative_to(directory.resolve())
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):  # before 3.13, a link to itself is the last
         return False
     return True
 

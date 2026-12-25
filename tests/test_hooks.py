@@ -1192,6 +1192,9 @@ def _with_models(project: Path) -> None:
         "mguard review --agreed `mguard review --run --dry-run --json | jq .f` --run --yes",
         'mguard review --run --round "$(echo $(ls review | wc -l) | cat)" --yes',
         "(cd paper; mguard review --run --yes)",
+        'mguard review "../R&D/paper" --run --yes',
+        "mguard review --run --round \"$(echo '1)' | tr -d ')')\" --yes",
+        'mguard review "../R&D/paper" --run --round "$(mguard next)" --yes',
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(

@@ -10,6 +10,9 @@ writes it back drops every one of them. So `set` edits the text, in one of three
   `init` writes: that line becomes the setting;
 - neither: the setting is added at the end of the file.
 
+`review.models` is a key under another: its value is replaced, or its line is added under
+`review:`, or both lines at the end.
+
 Then the result is read back. It has to be the settings that were there with that one key
 changed, and the schema must find nothing in it that it did not find before. Only then is
 the file written, and atomically. Whatever the edit could get wrong is refused before it:
@@ -44,10 +47,12 @@ else:
     # validates nothing: jsonschema is imported at its first call (`contracts._schema`).
     _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
-#: The keys `set` writes, of them the one that holds a list, and the one that is a yes or no.
+#: The models that read the panel's remits: the one key `set` writes under another.
+MODELS = "review.models"
+#: The keys `set` writes, of them those that hold a list, and the one that is a yes or no.
 KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
-        "code_links")  # fmt: skip
-LIST_KEYS = frozenset({"reporting_guideline"})
+        "code_links", MODELS)  # fmt: skip
+LIST_KEYS = frozenset({"reporting_guideline", MODELS})
 BOOLEAN_KEYS = frozenset({"code_links"})
 #: The top-level keys `setup` writes as values, each only where it is blank (`setup/apply.py`).
 SETUP_KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
@@ -291,6 +296,8 @@ def edit(text: str, key: str, new: Any, *, keys: tuple[str, ...] = KEYS) -> Edit
     adds the title (`SETUP_KEYS`)."""
     if key not in keys:
         raise Refused(f"`set` writes {', '.join(keys)}, and not `{key}`")
+    if "." in key:
+        return edit_child(text, *key.split("."), new, by="set")
     held = Draft202012Validator(load_schema("paper")["properties"][key])
     wrong = next(iter(held.iter_errors(new)), None)
     if wrong is not None:
@@ -464,6 +471,20 @@ def _choices(root: Path, key: str) -> list[str] | None:
     return None
 
 
+def _readers(text: str, models: list[str]) -> None:
+    """Refuse a model the panel could not be read by: one not named `provider/model`, or of a
+    provider that neither the toolkit nor this `paper.yaml` knows."""
+    from manuscript_guard.panel.providers import ConfigError, configured_models
+
+    paper = _loaded(text)
+    review = paper.get("review")
+    held = review if isinstance(review, dict) else {}
+    try:
+        configured_models({**paper, "review": {**held, "models": models}})
+    except ConfigError as exc:
+        raise Refused(str(exc)) from exc
+
+
 def set_key(path: Path, key: str, words: list[str]) -> Edited:
     """Set `key` of the `paper.yaml` at `path` from the words given, and write the file;
     `Refused`, with the file as it was, where that cannot be done."""
@@ -485,6 +506,8 @@ def set_key(path: Path, key: str, words: list[str]) -> Edited:
             )
         raise Refused(f"`{key}` cannot be {new!r}: {said}")
     mark, text = read(path)
+    if key == MODELS:
+        _readers(text, new)
     done = edit(text, key, new)
     if done.how == "unchanged":
         return done  # nothing is written, so a read-only or linked file is no matter
@@ -623,10 +646,10 @@ def _read_back(candidate: str, before: dict, expected: dict, what: str) -> None:
         raise Refused(f"the schema would refuse the file: {where or '(root)'}: {said}")
 
 
-def edit_child(text: str, parent: str, child: str, new: Any) -> Edited:
+def edit_child(text: str, parent: str, child: str, new: Any, *, by: str = "setup") -> Edited:
     """`text`, a `paper.yaml`, with `parent.child` set to `new` (`custodian:
     {minimum_cell_count: 5}`, `literature: {sources_in_git: true}`) and nothing else changed;
-    `Refused` where that cannot be done."""
+    `Refused` where that cannot be done, in words that name the command it is done `by`."""
     schema = load_schema("paper")["properties"][parent]["properties"][child]
     wrong = next(iter(Draft202012Validator(schema).iter_errors(new)), None)
     if wrong is not None:
@@ -640,7 +663,7 @@ def edit_child(text: str, parent: str, child: str, new: Any) -> Edited:
         return Edited(text, "unchanged", was)
     candidate = _child_inserted(
         text, root, parent, child, new,
-        refusal=f"`{parent}` is not written one key to a line, which `setup` does not "
+        refusal=f"`{parent}` is not written one key to a line, which `{by}` does not "
         f"rewrite; add `{child}:` under it by hand",
     )  # fmt: skip
     expected = {**before, parent: {**(held or {}), child: new}}
@@ -700,6 +723,7 @@ def _empty_list_filled(text: str, root: yaml.Node, key: str, lines: list[str], e
 __all__ = [
     "KEYS",
     "LIST_KEYS",
+    "MODELS",
     "SETUP_KEYS",
     "TEST_PREFIX",
     "Edited",

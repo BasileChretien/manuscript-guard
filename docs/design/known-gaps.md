@@ -12333,7 +12333,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **An e-mail address is one whose domain ends in letters.** "name2@host" with no dot, or an
   address at a bare IP number, is read as a number.
   Pinned by `tests/test_corruption.py::test_an_e_mail_address_whose_domain_ends_in_no_letters_is_a_number`.
-- **`set` writes five settings, and only as values.** It cannot take a key out, so a stage,
+- **`set` writes seven settings, and only as values.** It cannot take a key out, so a stage,
   a journal or an English once set is changed and never unset; that is an edit by hand. It
   refuses a whole file for an anchor or an alias anywhere in it, even one in a setting it
   does not touch, and for settings written as one mapping between braces; the author writes
@@ -12341,9 +12341,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   inside quotation marks too. A list with a comment among its entries is refused rather
   than written with the comment lost. A commented example is taken only at the left margin and only where
   it is the one such line; an indented `  # stage: …` is left, and the key added at the end.
+  One of `review.models` is never taken, and `review` between braces is refused.
   Pinned by `tests/test_set.py::test_a_file_set_cannot_edit_safely_is_left_byte_for_byte`,
-  `tests/test_set.py::test_a_line_break_only_yaml_reads_is_refused`
-  and `tests/test_set.py::test_a_commented_example_inside_another_block_is_left_and_the_key_added`.
+  `tests/test_set.py::test_a_line_break_only_yaml_reads_is_refused`,
+  `tests/test_set.py::test_a_commented_example_inside_another_block_is_left_and_the_key_added`,
+  `tests/test_set.py::test_the_panel_s_models_are_set_and_nothing_else_changes`
+  and `tests/test_set.py::test_models_that_cannot_be_set_leave_the_file_as_it_was`.
 - **The guard on `set` reads shell commands only, and asks more than it must.** An agent
   that edits `paper.yaml` itself and lowers `stage:`, takes a guideline out or changes the
   journal is not asked, nor is one that passes a stage to `check --stage` for a run. It asks

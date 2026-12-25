@@ -1,12 +1,12 @@
 # One setting is written, and the file kept
 
-Five settings of `paper.yaml` are choices an author makes as the work goes on: `stage`,
-`target_journal`, `english_variant`, `reporting_guideline` and `study_type`. Each used to be
-made by editing the file, which an agent does by rewriting it, and a YAML library that loads
-the file and dumps it back drops every comment in it: what each setting means, why each
-convention was added, the stage ladder `init` writes out. `manuscript-guard set <key>
-<value…>` writes one of the five and keeps every other byte (`paper_edit.py`). It edits the
-text in one of three ways:
+Seven settings of `paper.yaml` are choices an author makes as the work goes on: `stage`,
+`target_journal`, `english_variant`, `reporting_guideline`, `study_type`, `code_links` and
+`review.models`. Each used to be made by editing the file, which an agent does by rewriting it,
+and a YAML library that loads the file and dumps it back drops every comment in it: what each
+setting means, why each convention was added, the stage ladder `init` writes out.
+`manuscript-guard set <key> <value…>` writes one of them and keeps every other byte
+(`paper_edit.py`). It edits the text in one of three ways:
 
 - the key is at the top level: the characters of its value are replaced, and a comment after
   it on the line stays. A list written one entry to a line, as the example's guidelines are,
@@ -18,6 +18,10 @@ text in one of three ways:
   and is passed over, and where there are two `set` cannot tell which was meant and leaves
   both;
 - otherwise the key is added at the end of the file, with its line ending.
+
+`review.models`, the one key under another, is replaced as the others are, or added on a line of
+its own under `review:`, or with that line at the end of the file. A commented example of it is
+left. It is what the desktop app writes when a person picks who reads the panel.
 
 The result is then read back. It must be the settings the file held with that one key
 changed, and the schema must find nothing in it that it did not find before; a file that
@@ -42,7 +46,9 @@ The value is checked first, and paper.yaml is read only once it passes: a stage
 and a journal whose profile the project or the toolkit holds or that
 `journals/shortlist.yaml` gives one of its candidates as its `profile` (those files are read
 for it; paper.yaml is not). A guideline is any name: its checklist is retrieved after it is
-declared, and `checklist-not-retrieved` says so. Given no guideline, the list is emptied. A
+declared, and `checklist-not-retrieved` says so. Given no guideline, the list is emptied, and so
+is that of the models. A model is one the panel could be read by, `provider/model` of a provider
+that is built in or that this paper.yaml adds under `review.providers`, which is read for it. A
 name a reader would type as other than text is written between single quotation marks: what
 PyYAML, a YAML 1.1 reader, resolves to a number, a date or a yes or no (`yes`, `2024`,
 `1_000`), what the YAML 1.2 core schema's patterns do (`1e3`, `0o17`, `.inf`, `.nan`), and
@@ -60,7 +66,8 @@ an agent runs one of them, the submission guard answers "ask", and refuses it wh
 tool cannot ask, as it does for `approve` (`set_guard.py`). Moving the stage on, adding a
 guideline and choosing the first journal only add to what is checked, so they are not asked.
 Nor are the English and the study type: a change of either is a change of what is asked,
-G14's spelling or G12's sections, more than a release from it (Known gaps).
+G14's spelling or G12's sections, more than a release from it (Known gaps). Nor are the models:
+no check passes for them, listing one sends nothing, and each sending is put to the author.
 
 The guard reads the command as text, and where it cannot say what a `set` would change, it
 asks: that is the guarantee, since a guard that let a command through when unsure could be

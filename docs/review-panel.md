@@ -12,6 +12,10 @@ review:
   models: [openai/<model>, mistral/<model>, moonshot/<model>]
 ```
 
+`manuscript-guard set review.models openai/<model> mistral/<model>` writes the same list and
+keeps every other line of the file; it refuses a provider that is neither built in nor added as
+below. Listing a model sends it nothing.
+
 ```bash
 manuscript-guard review --providers       # the providers, each key's variable, set or not
 manuscript-guard review --run --dry-run   # what would be sent where; sends nothing

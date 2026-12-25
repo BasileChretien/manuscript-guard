@@ -12101,8 +12101,9 @@ def test_a_value_of_a_results_file_the_package_withholds_never_reaches_the_compa
     _resign(project, withhold)
     shutil.rmtree(project / "build" / "package")
     assert _run_cli(["package", str(project), "--companion", "--skip-checks"]) == 0
-    # Without its pictures, whose base64 could hold any five digits.
-    text = re.sub(r'data:[^"]+', "", _companion_of(project))
+    # Without its pictures and its digests: the base64 of one and the hexadecimal of the other
+    # can hold any five digits.
+    text = re.sub(r'data:[^"]+|\b[0-9a-f]{40,}\b', "", _companion_of(project))
     assert "98761" not in text
     assert "The rarest site sent [withheld]." in text
     assert 'id="file-results-02_sites.json"' not in text

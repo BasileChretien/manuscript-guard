@@ -114,6 +114,13 @@ rejected, any the document already had left as they stand, and writes none where
 not the paper as it should be. FILE must not exist yet, and may not be the file
 `--commented` writes.
 
+Where one of these files, or the one `--cited`, `--report-draft` or `--letter` names, cannot
+be written, the audit is run and its findings given all the same: a folder that is not
+there, a file there already, a name that does not end as the option asks, a paper named
+first that is no .docx. It says why on stderr before it starts, names each file missing at
+the end, and exits 2. `--json` lists them in `not_written`, each with its `option`, its
+`path` and `why`; `ok` still says whether `--strict` would pass.
+
 ## What the report holds
 
 A place in a .docx is its heading and its paragraph under it, "Methods, paragraph 3", as a
@@ -131,7 +138,8 @@ folder with no paper in it, papers none of which could be read, outputs named in
 none of which could, `--minimum-cell-count` below 1, or `--dry-run` or `--lookup-cache`
 given without `--lookup`. With
 `--json` it then prints `{"ok": false, "error": ...}`, with the reason, as well as saying it
-on stderr.
+on stderr. It exits 2 too where it did happen and a file it was asked for is
+[not written](#copies-of-the-report-and-of-the-word-file).
 
 The paper is never one of its own outputs. Where it lies in a folder `--against` names, or is
 named there itself, it is left out, however its path is written, and the report says so under

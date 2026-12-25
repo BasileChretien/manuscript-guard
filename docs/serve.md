@@ -336,6 +336,10 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
   other finding. In `audit` and `compare` every finding has `question`, true or false.
 - `audit` and `compare` answer in another shape where they have no report to give, a paper that
   cannot be read for one: `{"ok": false, "error": …, "details": […]}`, with exit status 2.
+- `audit` ends with 2 as well where it cannot write a file it was asked for (`--pdf`,
+  `--commented`, `--cited` and the like), and `json` is then the whole report, its findings
+  included. `not_written` lists each such file with its `option`, its `path` and `why`; no report
+  has it where every file was written. Show the findings, and say which file is missing.
 - After exit status 2, of any of the three, `json` can be null: the reason is then in the `stderr`
   it wrote. It always is where `check` ends with 2.
 - `audit` ends with exit status 0 whatever it found, unless it was given `--strict`. Read `ok`.
@@ -355,7 +359,7 @@ both, and what shows a finding of `check` shows one of `build`.
 {"ok": true, "stage": "drafting", "mode": "live", "mode_why": null,
  "built": [{"path": "/papers/a/build/manuscript.docx", "kind": "manuscript", "format": "docx",
             "checked": true}],
- "sendable": true, "not_sendable": [],
+ "kept": [], "sendable": true, "not_sendable": [],
  "before_sending": [{"code": "refresh-in-word", "says": "Until Zotero refreshes them in Word ..."}],
  "error": null, "counts": {}, "findings": []}
 ```
@@ -365,6 +369,12 @@ both, and what shows a finding of `check` shows one of `build`.
   box the journal takes as a file of its own), `annotated`, `marked-up`, `latex-source` (a
   folder), `code-links` or `checker-page` (a co-author's). `checked` is whether the checks passed:
   the supplement has one name whatever they said.
+- `kept`: each Word file someone changed since it was built, or may have, which this build
+  copied before it wrote over it or took it away. `file` is the file and `copy` its copy, by
+  their whole paths. `known` is false where nothing says whether the file changed.
+  `importable` is whether `import` reads the copy: offer it where it does, with `force` where
+  `force` is true, and show `says` where it does not. A build that then stopped names the copy
+  as well.
 - `mode`: `live` or `offline`, and `mode_why` where the engine chose `offline` itself.
 - `sendable`: whether the build made the paper and says nothing against sending it. `not_sendable`
   gives each reason, with its `code` and the sentence. **Read `sendable`, not `ok`**: an

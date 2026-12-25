@@ -24,6 +24,29 @@ is named, with its key where `references.bib` holds it, and not merged as text. 
 moved in Word is moved in the source. A LaTeX manuscript has no round trip yet: `import`
 refuses it.
 
+### A file edited in `build/`
+
+Send a copy, and save what comes back outside `build/`: the next build writes its own files
+there. An edit made in one of them is not lost. Before it writes over a Word file that
+changed since it was built, or takes one away, `build` copies it to a name no file has, and
+goes on:
+
+```
+kept build/manuscript.edited-2026-12-25.docx: build/manuscript.docx had changed since it was
+built (an edit, a comment, or a refresh of its citations by Zotero); `manuscript-guard import
+build/manuscript.edited-2026-12-25.docx` shows its edits, and `--apply` brings them into the
+sources
+```
+
+A refresh of the citations counts as a change: the file's bytes are what `build` compares.
+Where it has no record of the file, as of one an older version built, it keeps a copy too and
+says that it cannot tell; a paper or a supplement it can see no program has saved since is not
+copied. `submit` and the preprint `deposit` do the same, and so do the supplement, a box's
+file, the annotated copy, the marked-up copies and a file named with `-o`. `import` reads the
+paper's copy and the supplement's, with `--force` where the sources have changed since, and the
+others are kept for you to read: the build says which. No build writes
+over a kept copy, `check` says nothing of one, and deleting it is yours to do.
+
 Each Word comment is filed as a finding to answer, in `review/comments/`, and G11 holds it
 until it has an answer ([comments a co-author left in Word](review-panel.md#comments-a-co-author-left-in-word)).
 

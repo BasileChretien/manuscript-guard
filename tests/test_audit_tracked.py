@@ -450,4 +450,5 @@ def test_a_tracked_copy_is_refused_where_it_cannot_be_written(
     assert code == 2
     assert said in capsys.readouterr().err
     assert (tmp_path / "there.docx").read_bytes() == b"theirs"
-    assert not (tmp_path / "tracked.docx").exists()
+    # The copy `--commented` asks for under the same name is written.
+    assert (tmp_path / "tracked.docx").exists() == bool(extra)

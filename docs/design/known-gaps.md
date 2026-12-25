@@ -1360,6 +1360,32 @@ a fix".
   `--marked-up`, which a LaTeX manuscript is refused too. To fix.
   Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
   and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
+- **A Word file edited in `build/` is kept by the commands that build the paper, and not by
+  every command that writes one.** `build`, `submit` and the preprint `deposit` copy a file
+  changed since it was built before they write over it (`build/kept.py`), with these limits:
+  Accepted.
+  - `review --suggestions` writes `build/suggestions/round-<n>.docx` again over the one there,
+    with the changes accepted or refused in it and the replies typed in it, where they were not
+    imported first, and says nothing. To fix.
+    Pinned by `tests/test_suggestions.py::test_what_was_decided_in_word_is_written_over_when_the_round_is_written_again`.
+  - So does `references --comments`, with `build/currency/suggestions.docx` and the answers
+    typed in it. To fix.
+    Pinned by `tests/test_currency_comments.py::test_a_reply_typed_in_the_document_is_written_over_when_it_is_written_again`.
+  - `submit` empties `build/submission` before it fills it, and what was edited there goes,
+    the Word document with the rest: the pack is a copy of what the project says.
+    Pinned by `tests/test_edited_word.py::test_the_pack_is_made_afresh_whatever_was_edited_in_it`.
+  - The file is copied, then written: what is saved in the moment between the two, or in the
+    one it takes to stamp the document, is lost. On Windows Word holds the file it has open,
+    which stops the build; elsewhere nothing does. Accepted.
+  - A file built before the record was kept, and that no program saved since, is told by how
+    its archive is written, and no copy is made of it. A script that edits the text inside and
+    writes every other member back with the marks it had is taken for no edit, that once.
+    Accepted.
+- **`submit --skip-checks` packs the last supplement where the new one could not be made.**
+  Where its supplement does not build, as while it is open in Word, `submit` says so, and
+  then packs the `supplementary.docx` the build before made, with exit 0. With the checks it
+  does not: they find that the file is of another text, and nothing is packed. To fix.
+  Pinned by `tests/test_edited_word.py::test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker

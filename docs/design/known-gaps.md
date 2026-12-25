@@ -12790,10 +12790,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   version and the paper's supplement each back the numbers they share with it, and are counted
   among the outputs. Given as papers too, they are none.
   Pinned by `tests/test_audit.py::test_another_file_that_holds_the_paper_s_numbers_backs_them`.
-  - So does the audit's own earlier report kept there: `--json` and `--report-draft` list each
-    number not found, the report as printed the first 40 of a file, and the next audit finds
-    each of those.
-    Pinned by `tests/test_audit.py::test_an_earlier_report_among_the_outputs_backs_the_paper_s_numbers`.
+  - So does a draft or a letter this tool wrote once its first line is deleted, as the letter
+    asks. That line says what the file is (`auditing.own_reports`), and nothing else in it does.
+    Pinned by `tests/test_audit.py::test_a_draft_whose_first_line_is_gone_backs_the_paper_s_numbers`.
+  - So does a report kept inside something else, or whose first line an editor changed as it
+    saved it. A line is looked for whole, so one with `##`, `>` or the time before it is not
+    known, nor a letter's with its bracket escaped, `\[Draft from`; and a `--json` report is
+    looked for as an object whose brace opens a line, so one of a list is not known where its
+    brace stands after the list's bracket or a space.
+    Pinned by `tests/test_audit.py::test_a_report_kept_inside_something_else_backs_the_paper_s_numbers`.
+  - A log that holds such a report beside the analysis's own output is left out whole, and the
+    numbers only it holds are reported as not found. The report names the log.
+    Pinned by `tests/test_audit.py::test_a_log_that_holds_a_report_beside_results_is_left_out_whole`.
   - A `.md` or a `.txt` output in a folder given as the paper, results/summary.txt in
     `audit . --against results/`, is audited as a paper, and so is no output: the numbers only
     it holds are reported as not found, or, where it is the only output, the audit is refused,

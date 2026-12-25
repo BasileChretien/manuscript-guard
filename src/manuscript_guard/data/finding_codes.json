@@ -287,6 +287,7 @@
 "figure-no-text-layer": ["G3"],
 "figure-not-inspectable": ["G3"],
 "figure-number-unbound": ["G3"],
+"figure-on-another-computer": ["G3"],
 "figure-outside-project": ["G3"],
 "figure-render-unproven": ["G3"],
 "figure-resolution": ["G4"],

@@ -159,6 +159,7 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
     by pandoc with the manuscript's reference document, one someone changed kept first
     (`kept`). Raises `SetApartError` where pandoc fails."""
     from manuscript_guard.build import kept
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     written: list[Path] = []
     by_id: dict[str, list[str]] = {}
@@ -167,8 +168,9 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
     for box_id, texts in by_id.items():
         target = box_path(output, box_id)
         source = target.with_suffix(".md")
-        source.write_text(f"---\nlang: {language}\n---\n\n" + "\n".join(texts),
-                          encoding="utf-8", newline="\n")  # fmt: skip
+        made = f"---\nlang: {language}\n---\n\n" + "\n".join(texts)
+        refuse_elsewhere(made, project.root.resolve(), pandoc)
+        source.write_text(made, encoding="utf-8", newline="\n")
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
                    f"--reference-doc={reference.resolve()}"]  # fmt: skip
         kept.make_way(project, target)

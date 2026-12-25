@@ -27,6 +27,7 @@ from manuscript_guard.contracts._schema import read_structured, read_text, valid
 from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut, first_words
 from manuscript_guard.gates.numbers import source_files
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.paths import SHIPPED_CHECKLISTS, recipes
 from manuscript_guard.said import anded, in_turn, ored, say
 from manuscript_guard.text.masking import mask
@@ -41,6 +42,10 @@ _NON_REASONS = {"n/a", "na", "-", "none", "no", "not applicable", "n.a.", "nil"}
 
 
 def checklist_path(project: Project, name: str) -> Path | None:
+    """The guideline's checklist, the project's before the shipped one. One named on another
+    computer is not looked for: None, which G5 says why of."""
+    if other_computer(str(name), project.root):
+        return None
     local = project.root / "profiles" / "reporting" / f"{name}.yaml"
     if local.exists():
         return local
@@ -465,6 +470,9 @@ def check_reporting(
 
     for name in wanted:
         path = checklist_path(project, name)
+        if path is None and other_computer(str(name), project.root):
+            report = report.with_findings(_checklist_elsewhere(str(name)))
+            continue
         if path is None:
             report = report.with_findings(
                 Finding(
@@ -493,6 +501,21 @@ def check_reporting(
         complete += int(done)
 
     return report.with_counts(checklists=len(wanted), checklists_complete=complete)
+
+
+def _checklist_elsewhere(name: str) -> Finding:
+    return Finding(
+        gate=GATE,
+        code="checklist-not-retrieved",
+        message=say(
+            "reporting_guideline names a checklist on another computer ({name}), which is not "
+            "looked for",
+            name=name,
+        ),
+        hint="on Windows just looking for it signs you in to that computer; copy the checklist "
+        "into profiles/reporting/, and give reporting_guideline its name alone, without a folder "
+        "or `.yaml`",
+    )
 
 
 def _check_completion(

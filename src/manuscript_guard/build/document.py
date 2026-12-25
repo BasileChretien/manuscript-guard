@@ -1087,6 +1087,10 @@ def build_document(
             f"pandoc reads {differs}. The gates judged the sources as they read them, so "
             "the document is not built; `check` cannot see this, and the build asks pandoc."
         )
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
+
+    # Whatever `verify_reading` compared, a text it did not may hold metadata of its own.
+    refuse_elsewhere(header + body, root, pandoc(), settings=not verify_reading)
     command = [pandoc(), "--standalone", str(source.resolve()), "-o", str(output.resolve())]
     from manuscript_guard.build.code_links import holds_a_link
 

@@ -30,6 +30,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.signatures import names_a_model
 
@@ -174,7 +175,10 @@ def needs_a_copy(key: str, record: dict[str, str] | None) -> bool:
 
 
 def inside_literature(project, name: str) -> Path | None:
-    """The path an exception's `file` names, from `literature/`; None for one outside it."""
+    """The path an exception's `file` names, from `literature/`; None for one outside it,
+    which one named on another computer is, by its name: resolving it would look for it."""
+    if other_computer(name, project.root):
+        return None
     root = project.path("literature").resolve()
     path = (root / name).resolve()
     try:

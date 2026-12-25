@@ -50,6 +50,19 @@ time.sleep(600)
 #: As `RUNS`, but it ends once it has said the program it leaves running.
 LEAVES = RUNS.replace("{{os.getpid()}} ", "").replace("time.sleep(600)\n", "")
 
+#: Starts a program that asks to leave the job, says its process or that it was refused, and stays.
+ASKS_TO_LEAVE = """import os, subprocess, sys, time
+try:
+    said = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"],
+                            creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB).pid
+except PermissionError:
+    said = "refused"
+with open({said!r} + ".new", "w") as out:
+    out.write(str(said))
+os.replace({said!r} + ".new", {said!r})
+time.sleep(600)
+"""
+
 #: Writes one large piece after another to the file it is given, and says its process in a file
 #: beside it once it has begun.
 WRITES = """import os, sys
@@ -410,20 +423,22 @@ def test_a_ctrl_c_while_a_program_is_started_leaves_none_suspended(
             process.kill()
 
 
-def test_a_program_cannot_leave_its_job(tmp_path: Path) -> None:
+@pytest.mark.parametrize("python", [sys.executable, getattr(sys, "_base_executable", "")],
+                         ids=["this Python", "the one it was made from"])  # fmt: skip
+def test_a_program_cannot_leave_its_job(scene: Scene, python: str) -> None:
     """One that asks to (CREATE_BREAKAWAY_FROM_JOB) is refused. An MSYS program, as the shell of
     Rtools is, asks for each program it starts wherever the job allows it, and what R compiles a
-    package with would leave the job."""
-    script = tmp_path / "script.py"
-    script.write_text(
-        "import subprocess, sys\n"
-        "subprocess.Popen([sys.executable, '-c', 'pass'], creationflags=0x01000000)\n",
-        encoding="utf-8",
-    )
-    from manuscript_guard.verify import _run
-
-    finished = _run(script, tmp_path, None)
-    assert finished.returncode == 1 and "PermissionError" in finished.stderr
+    package with would leave the job. A virtual environment's Python runs the other in a job of
+    its own that does allow it: the program is then started, leaves that one, and stays in ours."""
+    job = process_tree.Job()
+    scene.engine = process_tree.start([python, str(scene.script(ASKS_TO_LEAVE))], job)
+    scene.wait_for("said")
+    said = (scene.folder / "said").read_text(encoding="utf-8")
+    if said != "refused":
+        scene.watched = [Watched(int(said))]
+        assert python == sys.executable and sys.prefix != sys.base_prefix
+        assert int(said) in job._listed()
+    assert _ended(job, scene.engine) and all(one.ended(0) for one in scene.watched)
 
 
 def test_no_program_can_hold_the_job_open(tmp_path: Path) -> None:

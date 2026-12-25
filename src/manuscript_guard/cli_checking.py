@@ -872,7 +872,8 @@ def _audit(args: argparse.Namespace, package) -> int:
                    design=args.design, cited=args.cited is not None,
                    answers=Answers(args.no_abstract, args.no_results,
                                    tuple(args.results)),
-                   known=known)  # fmt: skip
+                   known=known,
+                   found=[path for path in in_folder if path not in args.paper])  # fmt: skip
     report.passed_over += [Notice(aside_said(path, paper), shown)
                            for path, (paper, shown) in aside.items()]  # fmt: skip
     report.passed_over += pdfs_said
@@ -1528,7 +1529,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         type=Path,
         metavar="PATH",
         help="analysis outputs: .json, .csv, .tsv, .txt, .yaml, .yml, .md, or directories "
-        "of them; anything else is named in the report as not read. Without it no number "
+        "of them; anything else, and the paper itself, is named in the report as not read. "
+        "Without it no number "
         "is compared with the analysis",
     )
     audit.add_argument(

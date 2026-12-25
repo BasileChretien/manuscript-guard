@@ -42,6 +42,16 @@ SHIPPED_CHECKLISTS = SHIPPED / "reporting"
 SHIPPED_JOURNALS = SHIPPED / "journals"
 
 
+def file_identity(path: Path) -> tuple[int, int] | None:
+    """The file a path leads to, as the system tells files apart, or None where it cannot say:
+    a file system that gives every file the number 0, as FAT does, tells none apart."""
+    try:
+        found = os.stat(path)
+    except OSError:
+        return None
+    return (found.st_dev, found.st_ino) if found.st_ino else None
+
+
 def workspace(explicit: Path | None = None, start: Path | None = None) -> Path:
     """The directory whose `profiles/` holds downloaded documents and built profiles.
 

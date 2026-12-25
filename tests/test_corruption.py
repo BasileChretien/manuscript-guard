@@ -55289,3 +55289,60 @@ def test_a_review_with_no_list_of_topics_is_told(project: Path) -> None:
     paper.write_text(text + "\nstudy_type: systematic-review\n", encoding="utf-8")
     assert _topic_findings(project, "drafting") == [("topics-not-kept", "warn")]
     assert _topic_findings(project, "submission") == [("topics-not-kept", "warn")]
+
+
+@pytest.mark.parametrize(
+    ("given", "against"),
+    [
+        ("study/paper.md", "study"),
+        ("study/paper.txt", "study"),
+        ("study/drafts", "study"),
+        ("study", "study"),
+        ("study/paper.md", "study/results.csv study/paper.md"),
+    ],
+    ids=["md", "txt", "a folder of papers", "one folder for both", "named with its results"],
+)
+def test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_them(
+    tmp_path: Path, capsys, given: str, against: str
+) -> None:
+    """The paper says 45 and its results 46. Read as one of its own outputs, the paper backed
+    its 45, the report said "Every number compared is in the outputs" and --strict passed."""
+    from manuscript_guard.cli import main
+
+    study = tmp_path / "study"
+    paper = tmp_path / given
+    if not paper.suffix:
+        paper = paper / "paper.md"
+    paper.parent.mkdir(parents=True)
+    paper.write_text("# Results\n\nOf 120 patients, 45 improved.\n", encoding="utf-8")
+    (study / "results.csv").write_text("n,improved\n120,46\n", encoding="utf-8")
+    command = ["audit", str(tmp_path / given), "--against",
+               *(str(tmp_path / one) for one in against.split())]  # fmt: skip
+    assert main([*command, "--strict"]) == 1
+    said = capsys.readouterr().out
+    assert "Every number compared is in the outputs" not in said
+    assert "from 1 output file(s)" in said
+    assert main([*command, "--json"]) == 0
+    read = json.loads(capsys.readouterr().out)
+    assert (read["ok"], read["counts"]["outputs"], read["counts"]["not_found"]) == (False, 1, 1)
+    [said] = [found["message"] for found in read["findings"] if found["code"] == "output-not-read"]
+    assert said.startswith(
+        f"{paper.name}: audited as the paper, so not read as one of its outputs")
+
+
+@pytest.mark.parametrize("flags", [["--strict"], ["--json"], []], ids=["strict", "json", "plain"])
+def test_a_paper_named_as_its_only_output_is_no_audit(tmp_path: Path, capsys, flags) -> None:
+    """`--against paper.md` alone leaves no output: refused, as outputs none of which can be
+    read are, and never "Every number compared is in the outputs"."""
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text("# Results\n\nOf 120 patients, 45 improved.\n", encoding="utf-8")
+    for against in (paper, tmp_path):
+        assert main(["audit", str(paper), "--against", str(against), *flags]) == 2
+        said = capsys.readouterr()
+        assert "--against gave the audit nothing it can read:" in said.err
+        assert "paper.md: audited as the paper, so not read as one of its outputs" in said.err
+        assert "Every number compared" not in said.out
+        if flags == ["--json"]:
+            assert json.loads(said.out)["ok"] is False

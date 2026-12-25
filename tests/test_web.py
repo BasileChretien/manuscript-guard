@@ -649,6 +649,7 @@ def test_the_worker_gives_the_command_line_each_name_as_the_reader_chose_it() ->
         {"paper": "-paper.docx", "against": ["-results.json"]},
         {"paper": "paper.docx", "against": ["résultats.json", "rèsultats.json"]},
         {"paper": "paper.docx", "against": ["results.json", "results.json"]},
+        {"paper": "paper.md", "against": ["results.json", "paper.md"]},
         {"paper": "paper.docx", "against": ["a/b.json"]},
         {"paper": "..", "against": []},
         {"paper": "paper.docx", "against": [], "english": "british",
@@ -667,7 +668,7 @@ def test_the_worker_gives_the_command_line_each_name_as_the_reader_chose_it() ->
                           capture_output=True, text=True, encoding="utf-8", timeout=60,
                           check=False)  # fmt: skip
     assert done.returncode == 0, done.stderr
-    (kept, dashed, apart, twice, slash, dots, settings, answers, referee, not_docx,
+    (kept, dashed, apart, twice, itself, slash, dots, settings, answers, referee, not_docx,
      not_a_count) = json.loads(done.stdout)
     assert kept == {"args": ["audit", "Mon article (v3).docx", "--against", "résultats 結果.json"],
                     "written": ["/work/Mon article (v3).docx", "/work/résultats 結果.json"],
@@ -677,9 +678,11 @@ def test_the_worker_gives_the_command_line_each_name_as_the_reader_chose_it() ->
                       "corrected": False, "made": {}}
     assert apart["written"] == ["/work/paper.docx", "/work/résultats.json", "/work/rèsultats.json"]
     assert "two of the files chosen are named results.json" in twice["error"]
+    # The paper chosen as one of its outputs too, which the command line keeps out of them.
+    assert "two of the files chosen are named paper.md" in itself["error"]
     assert 'cannot use a file named "a/b.json"' in slash["error"]
     assert 'cannot use a file named ".."' in dots["error"]
-    assert twice["written"] == slash["written"] == dots["written"] == []
+    assert twice["written"] == itself["written"] == slash["written"] == dots["written"] == []
     # The English and the words to leave alone, a word that would be read as an option left
     # out (the author's audit, 2026-11-10).
     assert settings["args"] == ["audit", "paper.docx", "--english", "british", "--known", "CD",

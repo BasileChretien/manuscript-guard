@@ -29,6 +29,7 @@ import csv
 import io
 import json
 import math
+import os
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,7 @@ from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import cut, on_one_line
 from manuscript_guard.keys import MAIN, Notice, digest, in_table, placed
+from manuscript_guard.paths import file_identity
 from manuscript_guard.safexml import COMPOUND_FILE, compound_file_said, is_compound_file
 from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import described as described_mean
@@ -507,8 +509,21 @@ def read_text(path: Path, encoding: str | None = None) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
+def _one_file(path: Path) -> tuple[int, int] | str:
+    """The file `path` leads to, the same however it is written: through a link, a short name
+    or other capitals. Its real path tells it where the disk numbers no file."""
+    return file_identity(path) or os.path.normcase(os.path.realpath(path))
+
+
+def load_backing(
+    paths: list[Path], papers: Sequence[Path] = (), found: Sequence[Path] = ()
+) -> tuple[set[str], list[Path], list[str]]:
     """Every number appearing anywhere in the supplied outputs, and what could not be used.
+
+    `papers` are the files audited, none of which is an output, found in a folder or named:
+    `audit paper.md --against .` found every number of the paper in the paper. Of one `found`
+    in a folder given as the paper, which may be an output for all its name tells, how to give
+    it as one is said.
 
     Nothing is passed over in silence. A path that does not exist, a spreadsheet or an .rds
     among the outputs, a .json that is not one JSON document: each used to vanish, and every
@@ -520,8 +535,17 @@ def load_backing(paths: list[Path]) -> tuple[set[str], list[Path], list[str]]:
     used: list[Path] = []
     skipped: list[str] = []
     readable = sorted(BACKING_SUFFIXES)
+    audited = {_one_file(paper): paper in found for paper in papers}
 
     def take(path: Path) -> None:
+        in_a_folder = audited.get(_one_file(path))
+        if in_a_folder is not None:
+            skipped.append(say(
+                "{file}: audited as the paper, so not read as one of its outputs; if it is an "
+                "output, give the paper as a file and not as its folder" if in_a_folder else
+                "{file}: audited as the paper, so not read as one of its outputs",
+                file=path.name))  # fmt: skip
+            return
         suffix = path.suffix.lower()
         try:
             raw = read_text(path)
@@ -1917,6 +1941,7 @@ def audit(
     cited: bool = False,
     answers=None,
     known: tuple[str, ...] = (),
+    found: Sequence[Path] = (),
 ) -> AuditReport:
     """`whole_numbers` names the rows of the papers' tables whose cells are means of whole
     numbers, which are held to their column's n (`stats/granularity.py`), and `binary` those
@@ -1931,14 +1956,16 @@ def audit(
     (`auditing.baseline`); `cited` asks for each citation beside its sentence
     (`auditing.cited`). `answers` are the author's to the Abstract against Results'
     questions (`auditing.abstract.Answers`), None where none was given. `known` are
-    the reader's own words: a number printed exactly as one is a name (`auditing.names`)."""
+    the reader's own words: a number printed exactly as one is a name (`auditing.names`).
+    `found` are the papers found in a folder given and not named (`load_backing`)."""
     from manuscript_guard.auditing.progress import step
 
     step("read")
     # `rendered=True`: an existing paper has been through citeproc, so its citations are
     # "(Smith 2019)" rather than [@key]. That is the one place the audit-only rules apply.
     classifier = classifier or Classifier.load(rendered=True)
-    values, used, skipped = load_backing(backing) if backing is not None else (set(), [], [])
+    values, used, skipped = (load_backing(backing, papers, found) if backing is not None
+                             else (set(), [], []))  # fmt: skip
     report = AuditReport(
         backing_values=values, backing_files=tuple(used), skipped=skipped,
         whole_numbers=whole_numbers, whole_numbers_unfound=list(whole_numbers),

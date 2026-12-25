@@ -77,7 +77,8 @@ ERRORS = (OPTIONS, PROJECT, CHECKS, NO_PANDOC, NO_LATEX, NO_ZOTERO, HELD_OPEN, N
           MISREAD, NOT_MARKED_UP, LATEX, BUILD, UNEXPECTED)  # fmt: skip
 
 #: The steps a build says under `serve`, in order (`auditing.progress`). `supplement` only where
-#: there is one; a PDF's build says the first two, since LaTeX makes its documents in one run.
+#: there is one; a PDF's build says the first two, since LaTeX makes its documents in one run, and
+#: so does the annotated copy's, which is one document.
 STEPS = ("check", "write", "supplement", "look-over")
 
 
@@ -97,6 +98,15 @@ IF_ZOTERO = Instead("If Zotero is not running, `--offline` formats citations fro
                     "references.bib instead.", {"offline": True})  # fmt: skip
 WITH_MARKED_UP = Instead("Give --marked-up as well.", {"marked_up": True})
 WITHOUT_LATEX = Instead("Without --latex, the build writes Word documents.", {"latex": False})
+
+#: What a live build's reader sees until Zotero has written each citation. Printed of the paper;
+#: told, and not printed, where only the supplement cites a work of Zotero's.
+TO_REFRESH = ("Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees "
+              "placeholders for these citations and for the reference list. For anyone without "
+              "Zotero, build it with --offline.")  # fmt: skip
+
+#: Said after what LaTeX left undefined in a box that is a file of its own, which no build prints.
+IN_A_BOX = "undefined in a box that is a file of its own: its PDF prints `?` where it stands"
 
 #: What no build of a PDF prints, and a program that shows `sendable` has to know: a Word
 #: document is read for its authors' names where the review is blind, and a PDF is not.
@@ -257,16 +267,16 @@ def document(told: Told) -> dict[str, Any]:
               "format": _format(one.path),
               "checked": one.checked}
              for one in told.made if one.path.exists()]  # fmt: skip
-    against = [_said(*one) for one in told.against]
+    against = list(told.against)
     error = None
     if told.error is not None:
         code, says, instead = told.error
-        against.append(_said(STOPPED, says))
+        against.append((STOPPED, says))
         error = {**_said(code, says),
                  "instead": [{"says": one.says, "values": one.values} for one in instead]}
     paper = any(one["kind"] == MANUSCRIPT for one in built)
     if ok and not paper and not against:
-        against.append(_said(NO_PAPER, NOWHERE))
+        against.append((NO_PAPER, NOWHERE))
     return {
         "ok": ok,
         "stage": told.stage,
@@ -274,7 +284,7 @@ def document(told: Told) -> dict[str, Any]:
         "mode_why": None if told.mode_why is None else lines_withheld(told.mode_why),
         "built": built,
         "sendable": ok and paper and not against,
-        "not_sendable": against,
+        "not_sendable": [_said(*one) for one in against],
         "before_sending": [_said(*one) for one in told.before],
         "error": error,
         # The findings and the counts as `check --json` gives them, from what gives it them.

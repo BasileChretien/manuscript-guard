@@ -420,7 +420,13 @@ def _build_markdown_latex(project, report, args: argparse.Namespace) -> int:
     build_told.made(packed.folder, build_told.LATEX_SOURCE)
     print(f"the LaTeX source: {packed.folder}")
     # Each document with what LaTeX left undefined in it (round 1 of step 11).
-    return _pdfs_built(project, report, args, list(packed.each))
+    done = _pdfs_built(project, report, args, list(packed.each))
+    said = {left for document in packed.each for left in document.undefined}
+    for left in packed.undefined:
+        if left not in said:
+            build_told.not_to_send(build_told.UNDEFINED,
+                                   f"LaTeX left the {left} {build_told.IN_A_BOX}")  # fmt: skip
+    return done
 
 
 def _said_offline_citations(project, result, supplement: Path | None) -> None:
@@ -497,6 +503,8 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
         return None
     build_told.made(built.output, build_told.SUPPLEMENT)
     build_told.found(built.report)
+    if built.report.counts.get("zotero_fields"):
+        build_told.before_sending(build_told.REFRESH, build_told.TO_REFRESH)
     if built.report.findings:
         print(built.report.render(project.root))
     return built.output

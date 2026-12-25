@@ -73,6 +73,34 @@
    "manuscript-guard: a live build makes each citation a Zotero field, and Zotero is not running, or does not answer at #.#.#.#:#. To build live, open Zotero, with the Better BibTeX plugin installed, and build again; `--offline` formats the citations as text from literature/references.bib instead."
   ]
  },
+ "live, the supplement alone": {
+  "exit": 0,
+  "out": [
+   "built <paper>/build/manuscript.docx (live)",
+   "built <paper>/build/supplementary.docx (supplementary material, its own document)"
+  ],
+  "err": []
+ },
+ "live, without Zotero's filter": {
+  "exit": 2,
+  "out": [
+   "manuscript-guard: downloading Better BibTeX's pandoc filter from",
+   "  https://example.org/zotero.lua",
+   "  pandoc executes this file. It is pinned to a commit and verified against a recorded hash."
+  ],
+  "err": [
+   "manuscript-guard: could not fetch zotero.lua (<urlopen error no network>). Build with --offline, or place the file at <paper>/build/.cache/zotero.lua",
+   "  If Zotero is not running, `--offline` formats citations from references.bib instead."
+  ]
+ },
+ "live, a box that cannot be apart": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: main.md: the box 'highlights' goes to a file of its own (`file: separate` in the journal's profile) and holds a picture, which would be numbered apart from the manuscript's; take it out of the box",
+   "  If Zotero is not running, `--offline` formats citations from references.bib instead."
+  ]
+ },
  "live, and the document cannot be opened": {
   "exit": 1,
   "out": [
@@ -112,6 +140,13 @@
   ]
  },
  "since, and not marked up": {
+  "exit": 2,
+  "out": [],
+  "err": [
+   "manuscript-guard: --since, --since-supplement, --round and --highlight go with --marked-up"
+  ]
+ },
+ "annotated, since, and not marked up": {
   "exit": 2,
   "out": [],
   "err": [
@@ -228,6 +263,16 @@
    "  A live build would not work now: Zotero is not running, or does not answer at #.#.#.#:#. For Zotero fields, open Zotero, with the Better BibTeX plugin installed, then build without --offline."
   ],
   "err": []
+ },
+ "a box apart, and the supplement misread": {
+  "exit": 1,
+  "out": [
+   "built <paper>/build/manuscript.UNCHECKED.docx (offline)",
+   "# check(s) were failing, so this is named UNCHECKED. Fix them and rebuild before sending it anywhere."
+  ],
+  "err": [
+   "manuscript-guard: the supplement is not built: pandoc reads as TeX `/textit{a priori}` (S#_code_lists.md:#), which the Word writer leaves out of the document with whatever the command takes after it. Maths is kept between dollar signs; text that is no TeX, a path or a pattern, goes in a code span or has its backslash doubled; and TeX that is meant for a PDF only goes in a code span marked `{=latex}`. The gates that read the sources counted it as printed, so the document is not built; `check` reports it too where pandoc reads the text in the time `check` gives it, and fails for it from `drafting` on."
+  ]
  },
  "code links": {
   "exit": 0,
@@ -382,6 +427,16 @@
   ]
  },
  "LaTeX from Markdown": {
+  "exit": 0,
+  "out": [
+   "the LaTeX source: <paper>/build/latex/submission",
+   "built <paper>/build/manuscript.pdf",
+   "built <paper>/build/highlights.pdf (the box highlights, a file of its own, as the journal takes it)",
+   "built <paper>/build/supplementary.pdf (supplementary material, its own document)"
+  ],
+  "err": []
+ },
+ "LaTeX from Markdown, undefined in a box": {
   "exit": 0,
   "out": [
    "the LaTeX source: <paper>/build/latex/submission",

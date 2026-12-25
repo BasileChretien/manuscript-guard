@@ -639,9 +639,12 @@ def _build(args: argparse.Namespace) -> int:
                                   "one at a time")  # fmt: skip
     marked_options = ("since", "since_supplement", "round", "highlight")
     if not marked_up and any(getattr(args, name, None) for name in marked_options):
+        # Not where the marked-up copy is refused too.
+        apart = getattr(args, "annotated", False) or getattr(args, "latex", False)
         return build_told.refused(2, build_told.OPTIONS,
                                   "--since, --since-supplement, --round and --highlight go with "
-                                  "--marked-up", build_told.WITH_MARKED_UP)  # fmt: skip
+                                  "--marked-up",
+                                  *(() if apart else (build_told.WITH_MARKED_UP,)))  # fmt: skip
     build_told.step("check")
     report, project, stage, _deferred = running.run_all(
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
@@ -721,6 +724,8 @@ def _build(args: argparse.Namespace) -> int:
         return 2
 
     build_told.made(result.output, build_told.MANUSCRIPT)
+    for box in result.boxes:
+        build_told.made(box, build_told.BOX)
     build_told.found(result.report)
     print(f"built {result.output} ({result.mode})")
     if not report.ok:
@@ -751,7 +756,6 @@ def _build(args: argparse.Namespace) -> int:
         print(f"built {supplement} (supplementary material, its own document)")
     _said_code_links(project, links)
     for box in result.boxes:
-        build_told.made(box, build_told.BOX)
         print(f"built {box} (a box the journal takes as a file of its own, left out of "
               "the manuscript)")  # fmt: skip
     if mode == OFFLINE and by_citeproc is None:
@@ -916,18 +920,19 @@ def _said_live_citations(fields: int | None) -> None:
     if not fields:
         return
     print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
-    says = ("Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees "
-            "placeholders for these citations and for the reference list. For anyone without "
-            "Zotero, build it with --offline.")  # fmt: skip
-    build_told.before_sending(build_told.REFRESH, says)
-    print(f"  {says}")
+    build_told.before_sending(build_told.REFRESH, build_told.TO_REFRESH)
+    print(f"  {build_told.TO_REFRESH}")
 
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:
     """A build that could not run, said. A live build Zotero could not have made says its
     own reason (`ZoteroNotReady`), and so does a document held open in Word
     (`DocumentHeldOpen`); any other names `--offline` in case Zotero was the cause."""
-    from manuscript_guard.build.document import DocumentHeldOpen, ZoteroNotReady
+    from manuscript_guard.build.document import (
+        DocumentHeldOpen,
+        LiveBuildFailed,
+        ZoteroNotReady,
+    )
 
     print(f"manuscript-guard: {exc}", file=sys.stderr)
     perhaps = not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen))
@@ -935,7 +940,8 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
         print(f"  {build_told.IF_ZOTERO.says}", file=sys.stderr)
     code = build_told.code_of(exc, build_told.BUILD)
     instead = (build_told.OFFLINE_INSTEAD if code == build_told.NO_ZOTERO
-               else build_told.IF_ZOTERO if perhaps and code != build_told.NO_PANDOC else None)
+               else build_told.IF_ZOTERO if perhaps and isinstance(exc, LiveBuildFailed)
+               else None)  # fmt: skip
     build_told.stopped(code, str(exc), *([instead] if instead else []))
 
 

@@ -49,8 +49,18 @@ _UNSENDABLE = re.compile(r"do not send|before sending it anywhere|fails at submi
 #: of what stopped it; it made the annotated copy alone, whose name and legend say it; the paper
 #: has gone since; or it made a PDF, which it does not read for names.
 _UNSAID = {"stopped", "annotated-copy", "no-paper", "names-not-read"}
-#: The file a line says was built.
-_BUILT = re.compile(r"^built (.+?\.\w+)(?= \(|$)", re.MULTILINE)
+#: The file a line says was made. A marked-up copy is named from the project's folder.
+_MADE = re.compile(r"^(?:(?:built|wrote) (.+?\.\w+)(?= \(|$)|marked up (.+?\.\w+) against "
+                   r"|the LaTeX source: (.+)$)", re.MULTILINE)  # fmt: skip
+
+
+def _unprinted(says: str) -> bool:
+    """The two sentences a build prints of the paper and not of what goes with it: that Zotero is
+    to refresh the citations, where the supplement alone has any; and what LaTeX left undefined,
+    in a box that is a file of its own."""
+    from manuscript_guard import build_told
+
+    return says == build_told.TO_REFRESH or says.endswith(build_told.IN_A_BOX)
 
 
 def tells_the_same(said: Any, printed: str) -> None:
@@ -64,12 +74,19 @@ def tells_the_same(said: Any, printed: str) -> None:
     else:
         assert said["not_sendable"], "not sendable, for no reason"
     for one in [*said["not_sendable"], *said["before_sending"]]:
-        assert one["code"] in _UNSAID or one["says"] in printed, (one, printed)
+        assert (one["code"] in _UNSAID or one["says"] in printed or _unprinted(one["says"])), (
+            one, printed)  # fmt: skip
     for one in said["built"]:
-        assert Path(one["path"]).exists() and Path(one["path"]).name in printed, (one, printed)
+        # A box is written with the paper, and printed after the supplement: a build that stops
+        # there has made it and not said so.
+        unsaid = one.get("kind") == "box" and said["error"] is not None
+        assert Path(one["path"]).exists(), one
+        assert unsaid or Path(one["path"]).name in printed, (one, printed)
     told = {Path(one["path"]).name for one in said["built"]}
-    for path in map(Path, _BUILT.findall(printed)):
-        assert path.name in told or not path.is_file(), f"built, and not told: {path}"
+    for made, marked, folder in _MADE.findall(printed):
+        path = Path(made or marked or folder)
+        gone = not marked and not path.exists()
+        assert path.name in told or gone, f"made, and not told: {path}"
 
 
 class _Twice(io.TextIOBase):

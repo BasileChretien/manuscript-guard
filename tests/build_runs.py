@@ -117,6 +117,34 @@ def _live(project: Path, patch: pytest.MonkeyPatch) -> None:
                   lambda docx, citations=1: Report(counts={"zotero_fields": citations}))
 
 
+def _live_supplement(project: Path, patch: pytest.MonkeyPatch) -> None:
+    """Only the supplement cites a work that Zotero has."""
+    from manuscript_guard.build import document
+    from manuscript_guard.findings import Report
+
+    _live(project, patch)
+    add(_supplement(project), "The codes are an earlier cohort's [@fictionalClassSignal2019].")
+    patch.setattr(document, "_verify_live_fields", lambda docx, citations=1: Report(counts={
+        "zotero_fields": citations if docx.name.startswith("supplementary") else 0}))  # fmt: skip
+
+
+def _no_filter(project: Path, patch: pytest.MonkeyPatch) -> None:
+    """Zotero answers, and its filter for pandoc cannot be fetched."""
+    import urllib.error
+    import urllib.request
+
+    from manuscript_guard.build import document
+
+    def refuse(*args: Any, **named: Any) -> Any:
+        raise urllib.error.URLError("no network")
+
+    fetch = document.ensure_zotero_lua
+    _live(project, patch)
+    patch.setattr(document, "ensure_zotero_lua", fetch)
+    patch.setattr(document, "LUA_URL", "https://example.org/zotero.lua")
+    patch.setattr(urllib.request, "urlopen", refuse)
+
+
 def _misread(project: Path, patch: pytest.MonkeyPatch) -> None:
     add(main_text(project), f"Codes were matched {TEX} only.")
 
@@ -208,6 +236,24 @@ def _box(project: Path, patch: pytest.MonkeyPatch) -> None:
            "# Highlights\n\n- The signal held at {{results.ror.point}}.\n\n# Abstract\n")
 
 
+def _box_with(text: str) -> Prepared:
+    def prepare(project: Path, patch: pytest.MonkeyPatch) -> None:
+        _box(project, patch)
+        change(main_text(project), "- The signal held at", f"- {text}\n- The signal held at")
+
+    return prepare
+
+
+def _live_box_with_a_picture(project: Path, patch: pytest.MonkeyPatch) -> None:
+    _live(project, patch)
+    _box_with("![A picture](figures/forest.png)")(project, patch)
+
+
+def _box_and_a_supplement_misread(project: Path, patch: pytest.MonkeyPatch) -> None:
+    _box(project, patch)
+    _supplement_misread(project, patch)
+
+
 def _code_links(project: Path, patch: pytest.MonkeyPatch) -> None:
     add(project / "paper.yaml", "code_links: true")
 
@@ -292,6 +338,12 @@ RUNS = (
     Run("live", (), 0, Then(BOTH, "live", before="refresh-in-word"), _live),
     Run("live, and Zotero is not there", (), 2,
         _stopped("zotero-not-ready", "live", offline=True), _zotero_keys_alone),
+    Run("live, the supplement alone", ("--skip-checks",), 0,
+        Then(BOTH, "live", before="refresh-in-word"), _live_supplement),
+    Run("live, without Zotero's filter", (), 2, _stopped("build", "live", offline=True),
+        _no_filter),
+    Run("live, a box that cannot be apart", ("--skip-checks",), 2,
+        _stopped("build", "live"), _live_box_with_a_picture),
     Run("live, and the document cannot be opened", (), 1, Then(BOTH, "live", "unreadable"),
         _unopened),
     Run("annotated", (*OFFLINE, "--annotated"), 0,
@@ -302,6 +354,8 @@ RUNS = (
         _stopped("options")),
     Run("since, and not marked up", (*OFFLINE, "--since", "x.docx"), 2,
         _stopped("options", marked_up=True)),
+    Run("annotated, since, and not marked up", (*OFFLINE, "--annotated", "--since", "x.docx"), 2,
+        _stopped("options")),
     Run("misread", UNCHECKED, 1, _stopped("misread", "offline"), _misread),
     Run("supplement misread", UNCHECKED, 1,
         Then("manuscript", "offline", "unchecked stopped", error="misread"),
@@ -319,11 +373,15 @@ RUNS = (
     Run("hides text", UNCHECKED, 1, Then(BOTH, "offline", "hides-text"), _hidden),
     Run("supplement hides text", UNCHECKED, 1, Then(BOTH, "offline", "hides-text"),
         _hidden_in_the_supplement),
-    Run("a box apart", UNCHECKED, 0, Then(f"{BOTH} box", "offline"), _box),
+    Run("a box apart", UNCHECKED, 0, Then("manuscript box supplement", "offline"), _box),
+    Run("a box apart, and the supplement misread", UNCHECKED, 1,
+        Then("manuscript box", "offline", "unchecked stopped", error="misread"),
+        _box_and_a_supplement_misread),
     Run("code links", OFFLINE, 0, Then(f"{BOTH} code-links", "offline"), _code_links),
-    Run("a round begun", OFFLINE, 0, Then(f"{BOTH} checker-page", "offline"), _round_begun),
+    Run("a round begun", OFFLINE, 0, Then(f"{BOTH} checker-page checker-page", "offline"),
+        _round_begun),
     Run("marked up", (*UNCHECKED, *SINCE, "--since-supplement", "sent-supplementary.docx"), 0,
-        Then(f"{BOTH} marked-up", "offline"), _sent),
+        Then(f"{BOTH} marked-up marked-up", "offline"), _sent),
     Run("marked up, the supplement not", (*UNCHECKED, *SINCE), 0,
         Then(f"{BOTH} marked-up", "offline", before="marked-up-copy"), _sent),
     Run("marked up, nothing sent", (*OFFLINE, "--marked-up"), 1,
@@ -354,6 +412,9 @@ RUNS = (
     Run("LaTeX, annotated", ("--annotated",), 2, _stopped("options"), _twin),
     Run("LaTeX from Markdown", ("--latex", "--skip-checks"), 0,
         Then("latex-source manuscript box supplement", "offline", chose=True), _box, latex=True),
+    Run("LaTeX from Markdown, undefined in a box", ("--latex", "--skip-checks"), 0,
+        Then("latex-source manuscript box supplement", "offline", "undefined-reference",
+             chose=True), _box_with("See `\\ref{tab:nowhere}`{=latex}."), latex=True),
     Run("LaTeX from Markdown, not installed", ("--latex", "--skip-checks"), 2,
         _stopped("latex-missing", "offline", chose=True, latex=False), _without("latexmk")),
     Run("LaTeX from Markdown, refused", ("--latex",), 1,
@@ -419,7 +480,7 @@ def holds(run: Run, project: Path, patch: pytest.MonkeyPatch, capsys: Any) -> No
     def each(codes: list[str]) -> str:
         return " ".join(dict.fromkeys(codes))
 
-    assert each([one["kind"] for one in said["built"]]) == then.built
+    assert " ".join(one["kind"] for one in said["built"]) == then.built
     assert (said["mode"], said["mode_why"] is not None) == (then.mode, then.chose)
     assert each([one["code"] for one in said["not_sendable"]]) == then.against
     assert each([one["code"] for one in said["before_sending"]]) == then.before

@@ -237,5 +237,9 @@ def test_the_rule_the_suite_is_held_to_fails_a_paper_said_sendable_that_is_not(
         tells_the_same(against, f"built {paper}")
     with pytest.raises(AssertionError):
         tells_the_same({**against, "built": []}, f"built {paper} (offline)\n{printed}")
+    for line in (f"wrote {paper} (2 kB)", f"wrote {paper}", f"the LaTeX source: {tmp_path}",
+                 "marked up build/manuscript.docx against sent.docx: 1 change"):  # fmt: skip
+        with pytest.raises(AssertionError, match="made, and not told"):
+            tells_the_same({**against, "built": []}, f"{line}\n{printed}")
     with pytest.raises(AssertionError):
         tells_the_same({**said, "built": [{"path": str(tmp_path / "other.docx")}]}, "other.docx")

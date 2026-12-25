@@ -1346,6 +1346,12 @@ a fix".
   the names are looked for before the paper is sent through it. `build --json` says that they
   were not (`names-not-read`, in `before_sending`); the sentences at the terminal do not.
   Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`.
+- **At the terminal, `build` says two things of the paper and not of what goes with it.** What
+  LaTeX left undefined in a box that is a file of its own (`build --latex`), whose PDF prints
+  `?` there, and which `submit --latex` refuses; and that Zotero is to refresh the citations,
+  where the supplement alone has any. `build --json` says both.
+  Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
+  and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker

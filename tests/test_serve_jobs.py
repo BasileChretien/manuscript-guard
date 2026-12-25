@@ -197,6 +197,10 @@ def test_a_build_says_its_steps_and_answers_with_what_it_built(
     assert json.loads(printed(served, asked, "stdout")) == said and said["sendable"]
     assert [one["kind"] for one in said["built"]] == ["manuscript", "supplement"]
     assert "built " in err and progress.MARK not in err
+    asked = served.start("run", command="build", folder=str(project),
+                         values={"offline": True, "annotated": True, "json": True})  # fmt: skip
+    assert served.answer(asked, limit=600)["result"]["exit"] == 0
+    assert [n["step"] for n in served.notes_of(asked, jobs.STEP)] == ["check", "write"]
 
 
 def test_a_script_verify_runs_finds_the_module_beside_it_as_at_the_terminal(

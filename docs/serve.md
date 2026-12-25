@@ -182,8 +182,8 @@ While it runs, `serve` sends two notifications, each with the request's `id`:
   `read`, `numbers`, `words`, `lookup` and `report`. `compare` says `versions`, `differences`,
   `before`, `after`, `letter`, `comments` and `written`, and within `before` and `after` the
   steps of the audit each runs. `build` says `check`, `write`, `supplement` where there is one,
-  and `look-over`, which reads what was made; the build of a PDF says the first two. No other
-  command says any yet.
+  and `look-over`, which reads what was made; the build of a PDF and that of the annotated copy
+  say the first two. No other command says any yet.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -290,8 +290,9 @@ both, and what shows a finding of `check` shows one of `build`.
   shows placeholders until Zotero refreshes it in Word. Where the journal reviews blind, a Word
   document is read for its authors' names and a PDF is not, which it says here.
 - `error`: why the build stopped, `null` where it ran to its end. `instead` lists what would work,
-  as values to give `build` beside those it had, such as `{"offline": true}`. `skip_checks` is
-  among them where the checks fail: the paper it makes is not `sendable`.
+  as values to give `build` beside those it had, such as `{"offline": true}`, and is empty where
+  the engine knows of nothing. Its `says` begins with "If" where it works only in one case.
+  `skip_checks` is among them where the checks fail: the paper it makes is not `sendable`.
 - `findings`: all that the checks found and all that the build found of what it made. The
   sentences print them only where they stop the build.
 

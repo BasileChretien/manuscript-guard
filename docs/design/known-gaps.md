@@ -12796,7 +12796,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - So does a report kept inside something else, or whose first line an editor changed as it
     saved it. A line is looked for whole, so one with `##`, `>` or the time before it is not
     known, nor a letter's with its bracket escaped, `\[Draft from`; and a `--json` report is
-    looked for as the whole of an object that opens a line, not as one of a list.
+    looked for as an object whose brace opens a line, so one of a list is not known where its
+    brace stands after the list's bracket or a space.
     Pinned by `tests/test_audit.py::test_a_report_kept_inside_something_else_backs_the_paper_s_numbers`.
   - A log that holds such a report beside the analysis's own output is left out whole, and the
     numbers only it holds are reported as not found. The report names the log.

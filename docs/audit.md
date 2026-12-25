@@ -159,8 +159,9 @@ output is left out whole.
 Any other file that repeats the paper's numbers is still read as an output, and each of them is
 then found: a copy in another format or under another name, an earlier version, the supplement,
 a letter or a draft whose first line you have deleted or an editor has changed, or a report kept
-inside something else, with a sign or a time before each line or as one of a list in JSON. Keep
-those out of the folder you name, or name the outputs one by one.
+inside something else, with a sign or a time before each line, or in a JSON list where its
+opening brace does not start a line. Keep those out of the folder you name, or name the outputs
+one by one.
 
 After what was read and what was not, the report says what each check found, a line each
 ("What was checked"), and then gives the sections that have something to show: a check

@@ -1425,12 +1425,11 @@ features:
       withheld from what the audit prints, as from a finding of `check`. The paper is never
       read as one of its own outputs, in a folder of them or named, and neither is a report
       this tool wrote of it: the audit's or the comparison's as saved, the table of cited
-      sentences, the draft, the letter and the reviewer's report started from a panel. With
-      `--json`, each finding of an audit or a check names what answers it and whose action it
-      is, or says that nothing does; with an option for an editor or a referee, and in a
-      comparison, none sends an agent to the paper. A file it is asked for and cannot write,
-      the report as a PDF for one, costs no finding: the audit is given, and says which file is
-      missing and why.
+      sentences, the draft, the letter and the report `review --report` starts. With `--json`,
+      each finding of an audit or a check names what answers it and whose action it is, or says
+      that nothing does; with an option for an editor or a referee, and in a comparison, none
+      sends an agent to the paper. A file it is asked for and cannot write, the report as a PDF
+      for one, costs no finding: the audit is given, and says which file is missing and why.
     status: works
     commands: [audit]
     skills: [paper-audit]

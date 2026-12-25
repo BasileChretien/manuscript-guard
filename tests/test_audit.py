@@ -1583,6 +1583,14 @@ def test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper(
     # The 46 is right, and is reported twice: in the paper and in its own output.
     assert (read["counts"]["files"], read["counts"]["not_found"]) == (2, 2)
     assert main(["audit", f"{paper}/paper.docx", "--against", against, "--strict"]) == 0
+    # A LaTeX paper's folder sets its text files aside, and there it is an output.
+    (home / "paper.docx").unlink()
+    (home / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\nOf 120 "
+                                   "patients, 46 improved.\n\\end{document}\n",
+                                   encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    assert main(["audit", paper, "--against", against, "--strict"]) == 0
+    assert "log.txt: audited as the paper" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

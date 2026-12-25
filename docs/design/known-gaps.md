@@ -12719,9 +12719,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A `.md` or a `.txt` output in a folder given as the paper, results/summary.txt in
     `audit . --against results/`, is audited as a paper, and so is no output: the numbers only
     it holds are reported as not found, or, where it is the only output, the audit is refused,
-    and either way the report says to give the paper as a file. Taken for an output there, a
-    paper or a supplement `--against` names would have its own faults read by nothing (round 1
-    of #1269).
+    and either way the report says to give the paper as a file. In a LaTeX paper's folder,
+    whose text files are not read as papers, it is an output. Taken for one elsewhere, a paper
+    or a supplement `--against` names would have its own faults read by nothing (round 1 of
+    #1269).
     Pinned by `tests/test_audit.py::test_a_text_output_in_a_folder_given_as_the_paper_is_a_paper`.
 
 - **A percentage found in the outputs only as a proportion is one of any of theirs** (#888,

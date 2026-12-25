@@ -21,7 +21,13 @@ import pytest
 from suggesting import offered_round, run
 from word_edits import AUTHOR, decide, reply_to
 
-from manuscript_guard.roundtrip import RoundTripError, stamp_of
+from manuscript_guard.markedup import MARKED_UP_PROPERTY, marked_up_of
+from manuscript_guard.roundtrip import (
+    _CUSTOM_PROPERTY,
+    _CUSTOM_XML,
+    RoundTripError,
+    stamp_of,
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 
@@ -45,6 +51,14 @@ def _damaged(document: Path, target: Path, part: str, how: str) -> Path:
         for name, held in {**parts, part: bad}.items():
             archive.writestr(name, held)
     return target
+
+
+def _prefixed(properties: bytes) -> bytes:
+    """The same properties, each element of theirs with a prefix, as a program may write them."""
+    held = re.sub(rb"<(/?)([Pp]ropert)", rb"<\1op:\2", properties)
+    held = held.replace(b" xmlns=", b" xmlns:op=")
+    ET.fromstring(held)
+    return held
 
 
 def _paper(project: Path, tmp_path: Path) -> Path:
@@ -119,9 +133,7 @@ def test_the_lists_are_read_from_a_file_whose_program_gives_the_properties_a_pre
     document = made(project, tmp_path)
     with zipfile.ZipFile(document) as archive:
         parts = {name: archive.read(name) for name in archive.namelist()}
-    held = re.sub(rb"<(/?)([Pp]ropert)", rb"<\1op:\2", parts[PROPERTIES])
-    held = held.replace(b" xmlns=", b" xmlns:op=")
-    ET.fromstring(held)
+    held = _prefixed(parts[PROPERTIES])
     with zipfile.ZipFile(tmp_path / "back.docx", "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in {**parts, PROPERTIES: held}.items():
             archive.writestr(name, data)
@@ -132,6 +144,17 @@ def test_the_lists_are_read_from_a_file_whose_program_gives_the_properties_a_pre
     else:
         assert "reference proposals in back.docx: 1, replies: 1" in said, (code, said)
     assert (project / "manuscript" / "main.md").read_bytes() == text
+
+
+def test_a_marked_up_copy_is_known_by_properties_with_a_prefix(tmp_path: Path) -> None:
+    """Not known as one, a highlighted copy passed for the document that was sent."""
+    held = _CUSTOM_XML.format(
+        properties=_CUSTOM_PROPERTY.format(name=MARKED_UP_PROPERTY, value='{"form":"highlighted"}')
+    )
+    for name, data in (("built.docx", held.encode()), ("saved.docx", _prefixed(held.encode()))):
+        with zipfile.ZipFile(tmp_path / name, "w") as archive:
+            archive.writestr(PROPERTIES, data)
+        assert marked_up_of(tmp_path / name) == {"form": "highlighted"}, name
 
 
 def test_a_proof_is_compared_with_a_document_sent_whose_record_is_damaged(

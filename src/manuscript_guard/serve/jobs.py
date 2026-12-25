@@ -30,11 +30,13 @@ the same files. Jobs in different folders run side by side.
 LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
 command as well (`process_tree`). Inside the desktop app's package the job object does not hold
 a program that is not the package's: the command holds each that can run long in one of its own
-(`process_tree.start`), which ends with it. The answer, once the command has ended, is
-JSON-RPC's error -32800. A job runs for `LIMIT` seconds unless the request gives its own
-`limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`. A command
-ended so may leave a file it was writing half written, as one stopped at the terminal does.
-Programs a command left running after it ended are left as the terminal leaves them.
+(`process_tree.start`), which ends with it. The answer is JSON-RPC's error -32800, once the
+command has ended and, on Windows, all that its job object held when it was stopped, waiting
+`ENDING` seconds at most for each of the two. A job runs for `LIMIT` seconds unless the request
+gives its own `limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`.
+A command ended so may leave a file it was writing half written, as one stopped at the terminal
+does. Programs a command left running after it ended on its own are left as the terminal leaves
+them.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -86,6 +89,9 @@ CHUNK = 1 << 16
 #: Seconds the output of a job that has ended is still read: a program it left running may hold
 #: its pipes open.
 DRAIN = 5.0
+#: Seconds a stopped job's programs are waited for, and then its command. Each has been told to
+#: end, and ends as soon as what it asked of the system is done.
+ENDING = 60.0
 
 
 class Refused(JsonRpcException):
@@ -311,10 +317,19 @@ def _hand_over(standard_input: asyncio.StreamWriter | None, keys: job_keys.Keys)
 
 
 async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | None) -> None:
-    """Stop the command and every program it started, and wait until it has ended."""
+    """Stop the command and every program it started, and wait until it has ended, and on
+    Windows until they all have: one that was writing would write on after the answer. A command
+    that has ended already is not stopped, and what it left is not waited for."""
+    # What a command that has ended on its own left running, a browser for one, is left.
     if child.returncode is None:
         if group is not None:
-            group.end(child._transport.get_extra_info("subprocess"))  # type: ignore[attr-defined]
+            process = child._transport.get_extra_info("subprocess")  # type: ignore[attr-defined]
+            until = time.monotonic() + ENDING
+            group.end(process)
+            while group.running() and time.monotonic() < until:
+                await asyncio.sleep(0.02)
+                # Again, for a program that was being started as the others were ended.
+                group.end(process)
         else:
             # Listed and stopped with no await between: a second cancel, from `exit` after a
             # cancel, would otherwise end this stop before anything is stopped.
@@ -325,7 +340,7 @@ async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | Non
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.kill(one, signal.SIGKILL)
     with contextlib.suppress(asyncio.TimeoutError):
-        await asyncio.wait_for(child.wait(), 60)
+        await asyncio.wait_for(child.wait(), ENDING)
 
 
 def _step(text: str) -> dict[str, Any] | None:

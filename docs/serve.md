@@ -189,7 +189,9 @@ While it runs, `serve` sends two notifications, each with the request's `id`:
   many of its items are done and of how many (both 0 for a step not counted). `audit` says
   `read`, `numbers`, `words`, `lookup` and `report`. `compare` says `versions`, `differences`,
   `before`, `after`, `letter`, `comments` and `written`, and within `before` and `after` the
-  steps of the audit each runs. No other command says any yet.
+  steps of the audit each runs. `build` says `check`, `write`, `supplement` where there is one,
+  and `look-over`, which reads what was made; the build of a PDF and that of the annotated copy
+  say the first two. No other command says any yet.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -217,10 +219,10 @@ Only one job runs in a folder at a time: the engine has no file locks, and two c
 project can write the same files. Jobs in different folders run side by side.
 
 `$/cancelRequest` with the request's `id` stops the command and every program it started, at
-once; the answer -32800 comes when they have ended. A file the command was writing may be left
-half written, as when a command at a terminal is killed. A job past its limit is stopped the
-same way. Programs a command left running when it ended on its own, such as a browser it
-opened, are left as a terminal leaves them.
+once; the answer -32800 comes when they have ended, but for the cases under Limits. A file the
+command was writing may be left half written, as when a command at a terminal is killed. A job
+past its limit is stopped the same way. Programs a command left running when it ended on its
+own, such as a browser it opened, are left as a terminal leaves them.
 
 ### A key for one job: `keys`
 
@@ -233,9 +235,9 @@ environment, which every job and every program a job starts can read:
  "keys": [{"variable": "MISTRAL_API_KEY", "address": "https://api.mistral.ai/v1", "key": "..."}]}
 ```
 
-- `variable` is the name the key is read from at a terminal, which `review --providers` lists, and
-  `address` the one place it may be sent: the provider's `base_url`, letter for letter but for a
-  slash at its end. The job uses it for a provider that has both, before a key of the same name in
+- `variable` is the name the key is read from at a terminal, and `address` the one place it may be
+  sent: the provider's `base_url`, letter for letter but for a slash at its end. `review --providers
+  --json` gives both. The job uses it for a provider that has both, before a key of the same name in
   the environment, and sends it nowhere else. Moonshot's two services share a variable: give one
   key for each.
 - They are taken only for a run one of whose effects says `keys`: `review --run`, without
@@ -281,6 +283,43 @@ person's, so a front end's assistant is never to give it. `agreed` is taken only
 terminal the yes is typed. An installer may show a window of its own, as Windows' question about
 an administrator's rights.
 
+## Asking before the panel sends: `review`
+
+`review --run` asks for a yes typed at a terminal, which a job does not have. The manuscript is
+unpublished, so a front end puts the question to the person itself, with what the engine says:
+
+1. `review` with `{"providers": true, "json": true}` lists the providers there are here, each with
+   where it is, the variable its key is read from, whether that is set, and its `terms`: who
+   receives a request, what they keep of it, whether they train models on it, what can be asked
+   of them, the pages that say so and the day those were read
+   ([`review-providers.schema.json`](../src/manuscript_guard/contracts/schemas/review-providers.schema.json)).
+   A provider the author added has no `terms`: only they know what they agreed to.
+2. `review` with `{"run": true, "dry_run": true, "json": true}` sends nothing and says what a run
+   would send
+   ([`review-sending.schema.json`](../src/manuscript_guard/contracts/schemas/review-sending.schema.json)).
+   Show the person `sends` (the files, and what is never sent), `to` (each provider with its
+   host, its `terms`, its calls and bytes), `size` and `reply`. `as_text` names a file that holds
+   the requests as text, to read before they go. `goes` is `this-machine` for a server on this
+   computer, and `passed-on` where that server is known to hand the call to somebody else.
+   Where `stops` is not empty a run sends nothing, for the reason it gives.
+   A paper may come from somebody else, and its `paper.yaml` with it. Where `builtin` is false,
+   `paper.yaml` chose the address and the variable: `set` there may be a token of the person's for
+   something else, so ask them for the key rather than count on the environment. Where one
+   of the paper's folders is outside its own, by `paths` in `paper.yaml` or by a link, or a link
+   takes there the plan or what the panel writes, both this step and the next exit 2.
+3. On their yes, run `review` with
+   `{"run": true, "yes": true, "agreed": "<fingerprint>"}` and the job's `keys`
+   ([above](#a-key-for-one-job-keys)). Give the same `one_each` and `design` as in step 2, and the
+   `round` its document says.
+
+The run makes the plan anew. Where a request or its address is no longer what the fingerprint
+stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.
+Where every reading has been filed since, it says that there is nothing to send, as a dry run does.
+The yes is the person's, so a front end's assistant is never to give `yes`.
+
+The terms are what the providers' own pages said on the day given, for an account with no
+agreement of its own. Show the day and the pages with them.
+
 ## What `check`, `audit` and `compare` print
 
 Each has a schema, which the capabilities document gives with the command:
@@ -307,6 +346,46 @@ started rather than keeping a copy. The three say a finding's `severity`, `path`
 - `check --next` gives the findings and the next step from one run of the gates: its `next` is what
   `next --json` prints of the project checked, which
   [`next.schema.json`](../src/manuscript_guard/contracts/schemas/next.schema.json) describes.
+
+## What `build` prints
+
+`build --json` prints one object on every exit, 0, 1 or 2, and its sentences go to standard
+error. Its schema is
+[`build.schema.json`](../src/manuscript_guard/contracts/schemas/build.schema.json), which takes the
+findings, the counts and the stage from `check`'s by reference: the capabilities document gives
+both, and what shows a finding of `check` shows one of `build`.
+
+```json
+{"ok": true, "stage": "drafting", "mode": "live", "mode_why": null,
+ "built": [{"path": "/papers/a/build/manuscript.docx", "kind": "manuscript", "format": "docx",
+            "checked": true}],
+ "sendable": true, "not_sendable": [],
+ "before_sending": [{"code": "refresh-in-word", "says": "Until Zotero refreshes them in Word ..."}],
+ "error": null, "counts": {}, "findings": []}
+```
+
+- `built`: each file made that is there when the build ends, in the order made, so that a build
+  that stops half way names only what it had made. `kind` is `manuscript`, `supplement`, `box` (a
+  box the journal takes as a file of its own), `annotated`, `marked-up`, `latex-source` (a
+  folder), `code-links` or `checker-page` (a co-author's). `checked` is whether the checks passed:
+  the supplement has one name whatever they said.
+- `mode`: `live` or `offline`, and `mode_why` where the engine chose `offline` itself.
+- `sendable`: whether the build made the paper and says nothing against sending it. `not_sendable`
+  gives each reason, with its `code` and the sentence. **Read `sendable`, not `ok`**: an
+  unchecked paper is built with exit status 0. It is about the documents built, at the stage the
+  paper was held to, and says nothing of what else the journal asks for, which `submit` does. A
+  Word document is read for text its reader does not see, and a PDF is not.
+- `before_sending`: what a person is to do or to know first. A live build is `sendable`, but
+  shows placeholders until Zotero refreshes it in Word. Where the journal reviews blind, a Word
+  document is read for its authors' names and a PDF is not, which it says here.
+- `error`: why the build stopped, `null` where it ran to its end. `instead` lists what would work,
+  as values to give `build` beside those it had, such as `{"offline": true}`, and is empty where
+  the engine knows of nothing. Its `says` begins with "If" where it works only in one case.
+  `skip_checks` is among them where the checks fail: the paper it makes is not `sendable`.
+- `findings`: all that the checks found and all that the build found of what it made. The
+  sentences print them only where they stop the build.
+
+A command line `build` cannot read prints no object, nor does a build that is cancelled.
 
 ## A finding in another language
 
@@ -391,7 +470,12 @@ item in either list.
 - On Windows, what a program has a Windows service do for it, as an installer has Windows
   Installer install an `.msi`, goes on after a cancel. Inside an app's package (MSIX), so does a
   program that ends by itself, such as pandoc; an analysis, latexmk and an install are stopped.
-- Only `audit` and `compare` say steps.
+- A cancel is answered once the command has ended, and on Windows once every program in its job
+  object has too, or after a minute or two. Besides the programs above that are not stopped,
+  another can write after the answer in these cases: the command had ended on its own and left it
+  running; the system is not Windows, or `serve` runs inside an app's package and the program is
+  not the package's; or the cancel came while the job was being stopped at its limit.
+- Only `audit`, `compare` and `build` say steps, and `build` does not say how far a step has got.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.
 - A code `audit` or `compare` gives directly to an item of its own report, and not to a finding

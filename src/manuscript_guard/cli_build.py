@@ -22,7 +22,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
-from manuscript_guard import running
+from manuscript_guard import build_told, running
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
@@ -308,6 +308,11 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+#: Why the annotated copy is no document to send: what its name and its legend say of it.
+FOR_ITS_AUTHORS = ("The annotated copy is for its authors to check the numbers by eye: a build "
+                   "without --annotated writes the document to send.")  # fmt: skip
+
+
 def _build_annotated(project, namespace, results, assembled, args) -> int:
     """The copy a human checks by eye: every number coloured by what backs it.
 
@@ -347,6 +352,9 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         verify_reading=False,
     )
     added = finish(result.output, marks)
+    build_told.made(result.output, build_told.ANNOTATED)
+    build_told.not_to_send(build_told.FOR_ITS_AUTHORS, FOR_ITS_AUTHORS)
+    build_told.found(result.report)
     print(result.report.render(project.root))
     tiers: dict[str, int] = {}
     for mark in marks:
@@ -444,6 +452,7 @@ def _marked_up(
             which = "the supplement" if new == supplement else "the paper"
             kept = "".join(f"; {_shown_path(project, done)} was made" for _o, done in made)
             raise MarkedUpError(f"no marked-up copy of {which}: {exc}{kept}") from exc
+        build_told.made(target, build_told.MARKED_UP)
         print(
             f"marked up {target.relative_to(project.root).as_posix()} against "
             f"{_shown_path(project, old)}: {describe(result)}"
@@ -496,25 +505,22 @@ def _build_latex(project, report, args: argparse.Namespace) -> int:
     from manuscript_guard.build.latex import LatexMissing, build_latex
 
     if getattr(args, "marked_up", False) or getattr(args, "annotated", False):
-        print("manuscript-guard: --marked-up and --annotated make Word copies, and a LaTeX "
-              "manuscript is built as a PDF", file=sys.stderr)  # fmt: skip
-        return 2
+        return build_told.refused(2, build_told.OPTIONS,
+                                  "--marked-up and --annotated make Word copies, and a LaTeX "
+                                  "manuscript is built as a PDF")  # fmt: skip
     if not report.ok and not args.skip_checks:
-        print(report.render(project.root))
-        print(f"\n{len(report.failures)} failing; not building. Use --skip-checks to override.")
-        return 1
+        return _refused_by_checks(project, report)
+    build_told.in_latex(args.offline)
+    build_told.step("write")
     namespace, results, _literature, _ = load_namespace(project)
     try:
         compiled = build_latex(project, namespace, results, engine=_cli()._latex_engine(project))
     except LatexMissing as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
-    except BuildError as exc:
-        print(f"manuscript-guard: the PDF is not built: {exc}", file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(f"manuscript-guard: the PDF is not built: {exc}", file=sys.stderr)
-        return 2
+        return build_told.refused(2, build_told.NO_LATEX, str(exc))
+    except (BuildError, OSError) as exc:
+        return build_told.refused(1 if isinstance(exc, BuildError) else 2,
+                                  build_told.code_of(exc, build_told.LATEX),
+                                  f"the PDF is not built: {exc}")  # fmt: skip
     from manuscript_guard.build.code_links import latex_code_links
 
     _said_code_links(project, latex_code_links(project, results))
@@ -573,7 +579,51 @@ def _superseded_unchecked(project) -> None:
             path.unlink()
 
 
+def _refused_by_checks(project, report) -> int:
+    """No document made of a manuscript whose checks fail: what they found, and how to have
+    one all the same."""
+    print(report.render(project.root))
+    says = f"{len(report.failures)} failing; not building."
+    build_told.stopped(build_told.CHECKS, says, build_told.SKIP_CHECKS)
+    print(f"\n{says} {build_told.SKIP_CHECKS.says}")
+    return 1
+
+
+def _not_assembled(project, report) -> int:
+    """No document made where its sources do not go together, whatever the checks were told:
+    a value bound to nothing, a table that is not there."""
+    build_told.found(report)
+    build_told.stopped(build_told.BUILD, f"the manuscript could not be put together: "
+                       f"{len(report.failures)} failing.")  # fmt: skip
+    print(report.render(project.root))
+    return 1
+
+
 def cmd_build(args: argparse.Namespace) -> int:
+    """`build`: what it did told as it goes, and with `--json` printed as one object, on every
+    exit but a command line it could not read. The sentences then go to standard error, where
+    a person still reads them, so that standard output holds the object alone."""
+    as_json = getattr(args, "json", False)
+    with build_told.recording() as told:
+        aside = contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext()
+        try:
+            with aside:
+                told.status = _build(args)
+        except BrokenPipeError:
+            raise
+        except Exception as exc:
+            # `cli.main` says it, and ends with 2.
+            told.status = 2
+            build_told.raised(exc)
+            if as_json:
+                print(build_told.as_json(told))
+            raise
+        if as_json:
+            print(build_told.as_json(told))
+        return told.status
+
+
+def _build(args: argparse.Namespace) -> int:
     """Produce the .docx. Gates run first unless the author insists otherwise.
 
     Building without checking is offered because an author mid-draft wants to see the
@@ -584,22 +634,28 @@ def cmd_build(args: argparse.Namespace) -> int:
 
     marked_up = getattr(args, "marked_up", False)
     if marked_up and getattr(args, "annotated", False):
-        print("manuscript-guard: --marked-up and --annotated make different copies; ask for "
-              "one at a time", file=sys.stderr)  # fmt: skip
-        return 2
+        return build_told.refused(2, build_told.OPTIONS,
+                                  "--marked-up and --annotated make different copies; ask for "
+                                  "one at a time")  # fmt: skip
     marked_options = ("since", "since_supplement", "round", "highlight")
     if not marked_up and any(getattr(args, name, None) for name in marked_options):
-        print("manuscript-guard: --since, --since-supplement, --round and --highlight go with "
-              "--marked-up", file=sys.stderr)  # fmt: skip
-        return 2
+        # Not where the marked-up copy is refused too.
+        apart = getattr(args, "annotated", False) or getattr(args, "latex", False)
+        return build_told.refused(2, build_told.OPTIONS,
+                                  "--since, --since-supplement, --round and --highlight go with "
+                                  "--marked-up",
+                                  *(() if apart else (build_told.WITH_MARKED_UP,)))  # fmt: skip
+    build_told.step("check")
     report, project, stage, _deferred = running.run_all(
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
     )
-    if manuscript_format(project.path("manuscript")) == LATEX:
+    in_latex = manuscript_format(project.path("manuscript")) == LATEX
+    if in_latex or getattr(args, "latex", False):
+        build_told.held_to(stage, report)
         _no_page_where_blind(project)
+    if in_latex:
         return _build_latex(project, report, args)
     if getattr(args, "latex", False):
-        _no_page_where_blind(project)
         done = _cli()._build_markdown_latex(project, report, args)
         if done == 0 and report.ok and _cli()._round_begun(project, stage):
             _cli()._round_pages(project)
@@ -611,17 +667,17 @@ def cmd_build(args: argparse.Namespace) -> int:
     # printed was one short of `check`'s for each.
     failing = len(report.failures)
     report = _without_stale_document(report, project, args)
+    build_told.held_to(stage, report)
     if marked_up:
         refused = _refused_inputs([args.since, args.since_supplement])
         if refused is not None:
-            print(f"manuscript-guard: no marked-up copy: {refused}", file=sys.stderr)
-            return 1
+            return build_told.refused(1, build_told.NOT_MARKED_UP,
+                                      f"no marked-up copy: {refused}")  # fmt: skip
         _cleared_marked_up(project)
     if not report.ok and not args.skip_checks:
-        print(report.render(project.root))
-        print(f"\n{len(report.failures)} failing; not building. Use --skip-checks to override.")
-        return 1
+        return _refused_by_checks(project, report)
 
+    build_told.step("write")
     namespace, results, _literature, _ = load_namespace(project)
     from manuscript_guard.build.code_links import code_links
 
@@ -630,12 +686,13 @@ def cmd_build(args: argparse.Namespace) -> int:
     links = None if getattr(args, "annotated", False) else code_links(project, results)
     assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
-        print(assemble_report.render(project.root))
-        return 1
+        return _not_assembled(project, assemble_report)
     _cli()._print_assembly_warnings(assemble_report, project)
     # A work cited by its identifier has no Zotero item: the paper and its supplement are
     # built as `--offline` builds them, which the note says (the design's answer 3).
     args, by_citeproc = _by_citeproc(project, assembled, args)
+    mode = OFFLINE if args.offline else LIVE
+    build_told.in_mode(mode, None if by_citeproc is None else by_citeproc.message)
 
     if getattr(args, "annotated", False):
         _no_page_where_blind(project)
@@ -648,7 +705,6 @@ def cmd_build(args: argparse.Namespace) -> int:
             _said_build_error(exc, args.offline)
             return 2
 
-    mode = OFFLINE if args.offline else LIVE
     # An unchecked build gets a name that says so. Left as `manuscript.docx` it is the file
     # a co-author opens and a journal receives, and reverting the source afterwards makes
     # `check` pass while the stale document still holds the wrong number — the check and the
@@ -662,33 +718,40 @@ def cmd_build(args: argparse.Namespace) -> int:
         result = _cli().build_document(project, assembled, mode=mode, csl=style, output=output)
     except MisreadError as exc:
         # A refusal, like a failing gate, not a build that could not run.
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 1
+        return build_told.refused(1, build_told.MISREAD, str(exc))
     except BuildError as exc:
         _said_build_error(exc, args.offline)
         return 2
 
+    build_told.made(result.output, build_told.MANUSCRIPT)
+    for box in result.boxes:
+        build_told.made(box, build_told.BOX)
+    build_told.found(result.report)
     print(f"built {result.output} ({result.mode})")
     if not report.ok:
         # With `--output` the name is the author's, and saying it is UNCHECKED was untrue.
         called = "this is named UNCHECKED" if args.output is None else "it is unchecked"
-        print(
-            f"{failing} check(s) were failing, so {called}. "
-            f"Fix them and rebuild before sending it anywhere."
-        )
+        says = (f"{failing} check(s) were failing, so {called}. "
+                "Fix them and rebuild before sending it anywhere.")  # fmt: skip
+        build_told.not_to_send(build_told.UNCHECKED, says)
+        print(says)
     elif args.output is None:
         _superseded_unchecked(project)
     if result.report.findings:
         print(result.report.render(project.root))
     _said_live_citations(result.report.counts.get("zotero_fields"))
 
+    from manuscript_guard.gates.numbers import is_supplementary
+
+    if any(is_supplementary(project.path("manuscript"), one.path) for one in assembled):
+        build_told.step("supplement")
     try:
         beside = None if args.output is None else _cli()._supplement_beside(args.output, ".docx")
         supplement = _cli()._build_supplement(project, assembled, mode=mode, csl=style,
                                               output=beside)  # fmt: skip
     except MisreadError as exc:
-        print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
-        return 1
+        return build_told.refused(1, build_told.MISREAD, f"the supplement is not built: {exc}")
+    build_told.step("look-over")
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
     _said_code_links(project, links)
@@ -718,6 +781,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     hidden = hides(result.report) or (
         supplement is not None and hides(check_hidden_text(supplement))
     )
+    # Told before the marked-up copies, which may end the build before the sentences below.
+    _not_to_send(hidden=hidden, named=named, broken=broken)
     if getattr(args, "marked_up", False):
         from manuscript_guard.markedup import MarkedUpError
 
@@ -731,34 +796,50 @@ def cmd_build(args: argparse.Namespace) -> int:
             message = str(exc)
             if not message.startswith("no marked-up copy"):
                 message = f"no marked-up copy: {message}"
-            print(f"manuscript-guard: {message}", file=sys.stderr)
-            return 1
+            return build_told.refused(1, build_told.NOT_MARKED_UP, message)
         for note in notes:
+            build_told.before_sending(build_told.MARKED_UP_NOTE, note)
             print(f"  {note}")
         for _old, marked in made:
             blind = check_blinded(project, marked)
+            build_told.found(blind)
             if blind.findings:  # a warning too: a family name alone (round 1 of #1014)
                 print(blind.render(project.root))
             if not blind.ok:
                 named = True
             unseen = check_hidden_text(marked)
+            build_told.found(unseen)
             if hides(unseen):
                 print(unseen.render(project.root))
                 hidden = True
-    if hidden:
-        print("The document holds text its reader does not see, or words to a model where "
-              "its reader does not look: do not send it.")  # fmt: skip
-    if named:
-        print("The document names an author, or could not be read for their names, and the "
-              "journal's review is blind: do not send it.")  # fmt: skip
-    if broken:
-        print("The document could not be opened to look at what was built: do not send it.")
+    for says in _not_to_send(hidden=hidden, named=named, broken=broken):
+        print(says)
     # The pages of a checked draft that may be sent: an unchecked one's may ask about a number
     # the next check fails on.
     sendable = not (named or hidden or broken)
     if report.ok and sendable and _cli()._round_begun(project, stage):
         _cli()._round_pages(project)
     return 0 if sendable else 1
+
+
+def _not_to_send(*, hidden: bool, named: bool, broken: bool) -> list[str]:
+    """The sentence that says not to send what was built, for each reason there is, told as
+    each is made: what is printed and what `--json` says of it are one list."""
+    against = [
+        (code, says) for held, code, says in (
+            (hidden, build_told.HIDES_TEXT,
+             "The document holds text its reader does not see, or words to a model where its "
+             "reader does not look: do not send it."),
+            (named, build_told.NAMES_AUTHOR,
+             "The document names an author, or could not be read for their names, and the "
+             "journal's review is blind: do not send it."),
+            (broken, build_told.UNREADABLE,
+             "The document could not be opened to look at what was built: do not send it."),
+        ) if held
+    ]  # fmt: skip
+    for code, says in against:
+        build_told.not_to_send(code, says)
+    return [says for _code, says in against]
 
 
 def _no_page_where_blind(project) -> None:
@@ -790,12 +871,15 @@ def _said_code_links(project, links) -> None:
         return
     title = project.setting("title")
     written = write(links, build, title if isinstance(title, str) else None)
+    build_told.made(written, build_told.CODE_LINKS)
     print(f"wrote {written} ({links.linked()} of {len(links.items)} items linked to their "
           "script at a commit)")  # fmt: skip
     if links.linked() and links.linker.repository is not None:
         # Asking the host would make an offline build link differently from a connected one.
-        print(f"  A reader can follow the links only once {links.linker.repository.address} "
-              "is public.")  # fmt: skip
+        says = (f"A reader can follow the links only once {links.linker.repository.address} "
+                "is public.")  # fmt: skip
+        build_told.before_sending(build_told.OPEN_REPOSITORY, says)
+        print(f"  {says}")
 
 
 def _of_blind_check(finding) -> bool:
@@ -822,7 +906,9 @@ def _by_citeproc(project, assembled, args: argparse.Namespace
     folder = project.path("manuscript")
     note = citeproc_note(keys, supplement=any(is_supplementary(folder, path)
                                               for path in _cli().source_files(folder)))
-    print(Report().with_findings(note).render(project.root))
+    noted = Report().with_findings(note)
+    build_told.found(noted)
+    print(noted.render(project.root))
     return argparse.Namespace(**{**vars(args), "offline": True}), note
 
 
@@ -834,24 +920,29 @@ def _said_live_citations(fields: int | None) -> None:
     if not fields:
         return
     print(f"{fields} live Zotero citation field{'' if fields == 1 else 's'}")
-    print("  Until Zotero refreshes them in Word (its Zotero tab, Refresh), a reader sees "
-          "placeholders for these citations and for the reference list. For anyone without "
-          "Zotero, build it with --offline.")  # fmt: skip
+    build_told.before_sending(build_told.REFRESH, build_told.TO_REFRESH)
+    print(f"  {build_told.TO_REFRESH}")
 
 
 def _said_build_error(exc: BuildError, offline: bool) -> None:
     """A build that could not run, said. A live build Zotero could not have made says its
     own reason (`ZoteroNotReady`), and so does a document held open in Word
     (`DocumentHeldOpen`); any other names `--offline` in case Zotero was the cause."""
-    from manuscript_guard.build.document import DocumentHeldOpen, ZoteroNotReady
+    from manuscript_guard.build.document import (
+        DocumentHeldOpen,
+        LiveBuildFailed,
+        ZoteroNotReady,
+    )
 
     print(f"manuscript-guard: {exc}", file=sys.stderr)
-    if not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen)):
-        print(
-            "  If Zotero is not running, `--offline` formats citations from "
-            "references.bib instead.",
-            file=sys.stderr,
-        )
+    perhaps = not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen))
+    if perhaps:
+        print(f"  {build_told.IF_ZOTERO.says}", file=sys.stderr)
+    code = build_told.code_of(exc, build_told.BUILD)
+    instead = (build_told.OFFLINE_INSTEAD if code == build_told.NO_ZOTERO
+               else build_told.IF_ZOTERO if perhaps and isinstance(exc, LiveBuildFailed)
+               else None)  # fmt: skip
+    build_told.stopped(code, str(exc), *([instead] if instead else []))
 
 
 def cmd_submit(args: argparse.Namespace) -> int:
@@ -1430,6 +1521,12 @@ def add_build(sub: argparse._SubParsersAction) -> None:
         "--submission",
         action="store_true",
         help="the version you send anywhere: unanswered review findings fail the build",
+    )
+    build.add_argument(
+        "--json",
+        action="store_true",
+        help="print what was built, whether it may be sent and why not, and what was found, "
+        "for a program to read; the sentences go to standard error",
     )
     build.add_argument(
         "--latex",

@@ -37,16 +37,18 @@ the text. The reply carries those tests, so a reading that attacked nothing show
 
 from __future__ import annotations
 
+import errno
 import hashlib
+import posixpath
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
 from manuscript_guard.anchoring import titles_read
 from manuscript_guard.build.assemble import render_table, strip_front_matter
 from manuscript_guard.contracts import load_namespace
-from manuscript_guard.contracts.project import Project
+from manuscript_guard.contracts.project import DEFAULT_PATHS, Project
 from manuscript_guard.contracts.values import STATEMENT
 from manuscript_guard.gates.journal import profile_path
 from manuscript_guard.gates.numbers import is_supplementary, printed_order
@@ -57,6 +59,8 @@ from manuscript_guard.text.placeholders import parse
 from manuscript_guard.titles import printed_setting
 
 FROM_PAPER = "title, short title, keywords, target journal, reporting guideline, English variant"
+#: What a request takes from the panel.
+FROM_PANEL = "the reviewer's own role, remit and reason"
 
 #: What makes a profile's name a path: a separator of either kind, or a drive's colon.
 _NOT_IN_A_NAME = ("/", chr(92), ":")
@@ -392,12 +396,39 @@ def _about(project: Project, namespace: dict) -> tuple[str, int]:
 
 
 def _inside(path: Path, directory: Path) -> bool:
-    """Whether `path`, with every link followed, is `directory` or under it."""
+    """Whether `path`, with every link followed, is `directory` or under it. A link that leads
+    back to itself is under nothing: `resolve` raises for one up to Python 3.12, and since 3.13
+    gives the link's own path."""
     try:
         path.resolve().relative_to(directory.resolve())
-    except (ValueError, OSError):
+    except (ValueError, OSError, RuntimeError):
         return False
+    for step in (path, *path.parents):
+        try:
+            step.stat()
+        except FileNotFoundError:  # not made yet, or, on Windows, under such a link
+            continue
+        except OSError as exc:  # 1921 is what Windows says of the link itself
+            return exc.errno != errno.ELOOP and getattr(exc, "winerror", None) != 1921
+        break
     return True
+
+
+def leads_out(project: Project) -> tuple[str, str] | None:
+    """The first of the paper's folders that is not under its own, by its key in `paths` and as it
+    is written, or None. One that `paper.yaml` does not name can still be a link.
+
+    The names are asked before the disk is, on either system's rules: on Windows, looking whether
+    `//computer/share` is there signs in to that computer.
+    """
+    folders = {**DEFAULT_PATHS, **project.paper.get("paths", {})}
+    for which, folder in folders.items():
+        written = PureWindowsPath(folder)
+        steps = posixpath.normpath(written.as_posix()).split("/")
+        if written.drive or written.root or steps[0] == "..":
+            return which, folder
+    linked = (one for one in folders if not _inside(project.path(one), project.root))
+    return next(((which, folders[which]) for which in linked), None)
 
 
 def _profile(project: Project, key: str, name: object, kind: str, find) -> Path | None:
@@ -750,6 +781,7 @@ def _methods_review(project: Project) -> tuple[str, Sent] | None:
 
 __all__ = [
     "DESIGN_SYSTEM",
+    "FROM_PANEL",
     "FROM_PAPER",
     "NOT_SENT",
     "NOT_SENT_DESIGN",

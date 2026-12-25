@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-providers/1",
+  "title": "manuscript-guard review --providers --json",
+  "description": "What `manuscript-guard review --providers --json` prints: the providers a review panel can be read by, whether each one's key is set, what is recorded of its terms, and the models paper.yaml lists. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "providers",
+    "models"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-providers/1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The project's folder, null outside one, where only the built-in providers are listed."
+    },
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "builtin",
+          "host",
+          "base_url",
+          "goes",
+          "key",
+          "terms",
+          "terms_passed_on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What `review.models` calls it: provider/model."
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "false: paper.yaml adds it, at an address of its author's choice."
+          },
+          "host": {
+            "type": "string",
+            "description": "The host, with its port, as the person is asked about it."
+          },
+          "base_url": {
+            "type": "string",
+            "description": "The whole address. A key is given to a provider at this address and no other."
+          },
+          "goes": {
+            "$ref": "#/$defs/goes"
+          },
+          "key": {
+            "$ref": "#/$defs/key"
+          },
+          "terms": {
+            "$ref": "#/$defs/terms"
+          },
+          "terms_passed_on": {
+            "$ref": "#/$defs/terms",
+            "description": "For a provider on this machine whose server passes some models on, the terms of whoever it passes them to. null for every other."
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reader",
+          "provider",
+          "model",
+          "goes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reader": {
+            "type": "string",
+            "description": "provider/model, as paper.yaml writes it."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "goes": {
+            "$ref": "#/$defs/goes"
+          }
+        }
+      },
+      "description": "The models of `review.models`, in its order."
+    }
+  },
+  "$defs": {
+    "goes": {
+      "enum": [
+        "third-party",
+        "this-machine",
+        "passed-on"
+      ],
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine, which may pass it on without this tool knowing. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models."
+    },
+    "terms": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows.",
+      "required": [
+        "who",
+        "read",
+        "trains",
+        "trained",
+        "kept",
+        "nothing_kept",
+        "mind",
+        "pages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "who": {
+          "type": "string",
+          "description": "The provider as a person knows it."
+        },
+        "read": {
+          "type": "string",
+          "format": "date",
+          "description": "The day the pages were read. They change."
+        },
+        "trains": {
+          "enum": [
+            "no",
+            "depends",
+            "yes"
+          ],
+          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and its pages name no setting that refuses it for the API."
+        },
+        "trained": {
+          "type": "string",
+          "description": "The same in words."
+        },
+        "kept": {
+          "type": "string",
+          "description": "How long a request is kept, and where."
+        },
+        "nothing_kept": {
+          "type": "string",
+          "description": "Whether the provider can be asked to keep nothing."
+        },
+        "mind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What is easy to miss, null where there is nothing."
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "url"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The provider's own pages that were read."
+        }
+      }
+    },
+    "key": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "null where the provider takes no key. The key is never here.",
+      "required": [
+        "variable",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "type": "string",
+          "description": "The environment variable the key is read from at a terminal, and its name in `keys` of `serve`'s `run`."
+        },
+        "state": {
+          "enum": [
+            "set",
+            "unset",
+            "unusable"
+          ],
+          "description": "Whether this process has it. unusable: it is set, to something that is not a key. A front end that gives keys itself sees unset."
+        }
+      }
+    }
+  }
+}

@@ -796,20 +796,46 @@ def _sends_without_asking(command: str, payload: dict) -> str | None:
 
     `--run` sends the round's panel to the models in `review.models`, and asks the person at
     the terminal first; `--yes` is the answer given in advance. It is for a script the author
-    wrote. An agent that types it answers for the author. `--dry-run` sends nothing.
+    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. The
+    fingerprint `--agreed` takes comes from another `review`, which can stand in the command as
+    `$(...)`, so the command is read with what is nested in it taken out, and then whole.
+    `--agreed` goes with a yes alone, and is taken for one. A `;`, `&` or `|` in quotes ends no
+    command, `review "../R&D/paper"`, so each reading is made again with those taken for text.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
-    for found in _REVIEW.finditer(joined):
-        rest = joined[found.end() :]
-        end = _INVOCATION_END.search(rest)
-        arguments = rest[: end.start() if end else len(rest)]
-        flags = set(re.findall(r"(?<![\w-])--(run|yes|dry-run|design)\b", arguments))
-        if {"run", "yes"} <= flags and "dry-run" not in flags:
-            return _what_is_sent(payload, design="design" in flags)
+    quoted = _quoted_as_text(joined)
+    for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
+        for found in _REVIEW.finditer(text):
+            rest = text[found.end() :]
+            end = _INVOCATION_END.search(rest)
+            arguments = rest[: end.start() if end else len(rest)]
+            flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
+            if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
+                return _what_is_sent(payload, design="design" in flags)
     return None
+
+
+def _quoted_as_text(command: str) -> str:
+    """`command` with `_` for each `;`, `&` or `|` in quotes. Quotes that hold the `review` itself,
+    as `bash -c "..."` does, are a command of their own: there, only in the quotes within."""
+
+    def written(found: re.Match[str]) -> str:
+        text = found[0]
+        if _REVIEW.search(text):
+            return text[0] + _quoted_as_text(text[1:-1]) + text[-1]
+        return re.sub("[;&|]", "_", text)
+
+    return _IN_QUOTES.sub(written, command)
+
+
+def _without_nested(command: str) -> str:
+    """`command` without what stands in `$(...)`, `(...)` or backquotes, to twenty levels."""
+    for _level in range(20):
+        command = re.sub(r"\$?\([^()]*\)|`[^`]*`", " ", command)
+    return command
 
 
 def _what_is_sent(payload: dict, *, design: bool = False) -> str:

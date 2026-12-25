@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard import cli, running
+from manuscript_guard import build_told, cli, running
 from manuscript_guard.checking import ItemsError
 from manuscript_guard.checking.bundle import same_page, standing_page, why_replaced
 from manuscript_guard.cli import main
@@ -515,7 +515,9 @@ def test_a_build_of_the_latex_writes_them_where_it_is_made_from_a_checked_draft(
 
     shutil.rmtree(project / "checks", ignore_errors=True)
     monkeypatch.setattr(running, "run_all", run)
-    monkeypatch.setattr(cli, "_build_markdown_latex", lambda *_args: done)
+    # One that ends badly says why, as the real one does.
+    monkeypatch.setattr(cli, "_build_markdown_latex", lambda *_args: done and build_told.refused(
+        done, build_told.LATEX, "the LaTeX is not built"))  # fmt: skip
     assert main(["build", str(project), "--latex", "--stage", stage]) == done
     assert bool(pages(project)) is written
 

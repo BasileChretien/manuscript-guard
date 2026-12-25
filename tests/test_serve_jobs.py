@@ -21,16 +21,19 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 pytest.importorskip("pygls")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_serve import Serve  # noqa: E402
+from test_process_tree import WRITES, Watched  # noqa: E402
+from test_serve import LIMIT, Serve  # noqa: E402
 
-from manuscript_guard import streams  # noqa: E402
+from manuscript_guard import build_told, process_tree, streams  # noqa: E402
 from manuscript_guard.auditing import progress  # noqa: E402
 from manuscript_guard.serve import jobs  # noqa: E402
 
@@ -42,11 +45,30 @@ PAPER = (
     "# References\n\n1. Martin L. A study. J Invented Educ. 2021;4:12-19. doi:10.1234/abc.5\n"
 )
 #: The analysis of a project whose `verify` runs until it is stopped. Its program writes a dot
-#: to the file `beat` every twentieth of a second.
+#: to the file `beat` every twentieth of a second, and holds none of the script's pipes, for
+#: whose end asyncio's own wait for a command waits too.
 ENDLESS = """import subprocess, sys, time
+none = subprocess.DEVNULL
 BEAT = "import time\\nwhile True:\\n    open(%r, 'a').write('.')\\n    time.sleep(0.05)"
-subprocess.Popen([sys.executable, "-c", BEAT % {beat!r}])
+subprocess.Popen([sys.executable, "-c", BEAT % {beat!r}], stdin=none, stdout=none, stderr=none)
 time.sleep(3600)
+"""
+
+
+#: `serve` starts the command, then puts it in its job: what the command starts before that is not
+#: in it. `verify` takes longer than this to start anything, and a plain command does not.
+ONCE_IN_ITS_JOB = "import time; time.sleep(2)\n"
+#: A command that starts the program it is given, with nothing of the command's own, and runs on.
+BELOW = f"""{ONCE_IN_ITS_JOB}import subprocess, sys, time
+none = subprocess.DEVNULL
+subprocess.Popen([sys.executable, "-c", *sys.argv[1:]], stdin=none, stdout=none, stderr=none)
+time.sleep(600)
+"""
+#: A command that starts a program and ends, leaving it running with nothing of the command's own.
+OPENS = f"""{ONCE_IN_ITS_JOB}import subprocess, sys
+none = subprocess.DEVNULL
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=none, stdout=none,
+                 stderr=none)
 """
 
 
@@ -178,6 +200,29 @@ def test_a_job_says_the_steps_an_audit_says_and_the_terminal_shows_none(
     _code, out, there_err = terminal(line, tmp_path, console)
     assert progress.MARK not in out + there_err
     assert err == there_err
+
+
+@needs_pandoc
+def test_a_build_says_its_steps_and_answers_with_what_it_built(
+    served: Serve, project: Path
+) -> None:
+    """A build is silent for half a minute, so it says each step as it starts, and nothing of
+    them is in what it printed; its answer is the object `--json` prints, and the sentences are
+    on standard error."""
+    asked = served.start("run", command="build", values={"offline": True, "json": True},
+                         folder=str(project))  # fmt: skip
+    result = served.answer(asked, limit=600)["result"]
+    assert result["line"] == ["build", "--offline", "--json"] and result["exit"] == 0
+    steps = [(n["step"], n["done"], n["total"]) for n in served.notes_of(asked, jobs.STEP)]
+    assert steps == [(step, 0, 0) for step in build_told.STEPS]
+    said, err = result["json"], printed(served, asked, "stderr")
+    assert json.loads(printed(served, asked, "stdout")) == said and said["sendable"]
+    assert [one["kind"] for one in said["built"]] == ["manuscript", "supplement"]
+    assert "built " in err and progress.MARK not in err
+    asked = served.start("run", command="build", folder=str(project),
+                         values={"offline": True, "annotated": True, "json": True})  # fmt: skip
+    assert served.answer(asked, limit=600)["result"]["exit"] == 0
+    assert [n["step"] for n in served.notes_of(asked, jobs.STEP)] == ["check", "write"]
 
 
 def test_a_script_verify_runs_finds_the_module_beside_it_as_at_the_terminal(
@@ -335,6 +380,101 @@ def test_a_job_past_its_limit_is_stopped_and_answered_so(
     assert error["code"] == jobs.OVERRAN and "had not ended after 1 s" in error["message"]
     assert error["data"] == {"line": ["verify"]}
     assert not beating(beat) or stopped(beat)
+
+
+def _cancelled(folder: Path, began: Path, then: Callable[[], Any]) -> Any:
+    """Run a job, cancel it once `began` is there, and give what `then` says at the answer."""
+
+    async def run() -> Any:
+        job = jobs.Asked("verify", [], folder, LIMIT, False)
+        running = asyncio.ensure_future(jobs.run(job, lambda _method, _params: None))
+        until = time.monotonic() + LIMIT
+        while not began.is_file():
+            assert time.monotonic() < until and not running.done()
+            await asyncio.sleep(0.05)
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+        return then()
+
+    return asyncio.run(run())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_a_cancel_is_answered_once_what_was_being_written_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows ends a program that is writing once that write is done. On GitHub's machines the
+    analysis's program wrote once more after the answer, up to a second later, in 4 of 100 jobs
+    stopped at their limit. Here a program below the command writes one large piece after
+    another."""
+    written = tmp_path / "written"
+    command = [sys.executable, "-c", BELOW, WRITES, str(written)]
+    monkeypatch.setattr(jobs, "interpreter", lambda: command)
+    began = written.with_name("written.pid")
+    end, watched = process_tree.Job.end, []
+
+    def seen(job: process_tree.Job, process: subprocess.Popen) -> None:
+        if not watched:
+            watched.append(Watched(int(began.read_text())))
+        end(job, process)
+
+    monkeypatch.setattr(process_tree.Job, "end", seen)
+    try:
+        assert _cancelled(tmp_path, began, lambda: watched[0].ended(0))
+    finally:
+        for one in watched:
+            one.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_a_program_started_as_the_job_is_ended_is_ended_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program that comes into the job just after it was ended was not told to end: the job is
+    ended again while it holds one. Here the first end reaches the command alone."""
+    beat = tmp_path / "beat.txt"
+    command = [sys.executable, "-c", ONCE_IN_ITS_JOB + ENDLESS.format(beat=str(beat))]
+    monkeypatch.setattr(jobs, "interpreter", lambda: command)
+    end, asked = process_tree.Job.end, []
+
+    def first_the_command(job: process_tree.Job, process: subprocess.Popen) -> None:
+        asked.append(job)
+        if len(asked) == 1:
+            process.kill()
+        else:
+            end(job, process)
+
+    monkeypatch.setattr(process_tree.Job, "end", first_the_command)
+    size = _cancelled(tmp_path, beat, lambda: beat.stat().st_size)
+    assert len(asked) > 1
+    time.sleep(1)
+    assert beat.stat().st_size == size
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere the command alone is waited for")
+def test_what_a_command_left_running_is_not_waited_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A command that ended on its own just before its job was cancelled: the browser it opened
+    is left, and the answer does not wait for it."""
+    monkeypatch.setattr(jobs, "interpreter", lambda: [sys.executable, "-c", OPENS])
+
+    async def stopped_after() -> tuple[int, int]:
+        child, group = await jobs._start(jobs.Asked("next", [], tmp_path, 60, False))
+        await child.wait()
+        assert group is not None
+        left = group.running()
+        await asyncio.wait_for(jobs._stop(child, group), jobs.ENDING / 3)
+        await asyncio.sleep(0.5)  # Long enough for one that was told to end to have ended.
+        still = group.running()
+        while group.running():  # It would hold the folder.
+            group.end(child._transport.get_extra_info("subprocess"))
+            await asyncio.sleep(0.02)
+        return left, still
+
+    left, still = asyncio.run(stopped_after())
+    assert left and still
 
 
 def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(

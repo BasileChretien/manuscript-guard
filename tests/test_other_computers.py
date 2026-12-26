@@ -843,6 +843,32 @@ def test_the_template_of_a_journal_named_elsewhere_is_not_looked_for(
 
 
 @pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+@pytest.mark.parametrize(
+    "latex",
+    [f"{{class: '{SHARED[0]}/a'}}", f"{{bibliography: {{kind: bibtex, bst: '{SHARED[0]}/a'}}}}",
+     f"{{bibliography: {{kind: biblatex, style: '{SHARED[0]}/a'}}}}"],
+    ids=["class", "bst", "style"],
+)  # fmt: skip
+def test_a_class_or_a_style_a_journal_s_profile_names_elsewhere_stops_a_latex_build(
+    project: Path, contacts: list[str], latex: str
+) -> None:
+    """TeX would open it, and `check` says nothing of it. Stopped before TeX is looked for."""
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import build_from_markdown
+    from manuscript_guard.contracts import load_namespace
+
+    with (project / "profiles/journals/demo-journal.yaml").open("a", encoding="utf-8") as out:
+        out.write(f"\nlatex: {latex}\n")
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    assembled, _report = assemble(loaded, namespace, results)
+    with pytest.raises(BuildError, match="profile names .* on another computer"):
+        build_from_markdown(loaded, assembled)
+    assert contacts == []
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
 def test_a_box_written_out_as_latex_opens_no_picture_elsewhere(
     project: Path, contacts: list[str]
 ) -> None:

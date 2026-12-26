@@ -92,10 +92,21 @@ def citations(project, csl: Path | None) -> Citations:
 
     stated = (((_profile(project) or {}).get("latex") or {}).get("bibliography")) or {}
     if stated.get("kind") == "bibtex":
-        return Citations("natbib", stated.get("bst"))
+        return Citations("natbib", _here(project, stated.get("bst"), "a BibTeX style"))
     if stated.get("kind") == "biblatex":
-        return Citations("biblatex", stated.get("style"))
+        return Citations("biblatex", _here(project, stated.get("style"), "a biblatex style"))
     return Citations("citeproc", csl=csl)
+
+
+def _here(project, named: str | None, what: str) -> str | None:
+    """`named`, a class or a style of the journal's profile, which TeX opens; refused where it
+    is on another computer."""
+    if named and other_computer(str(named), project.root):
+        raise BuildError(f"the journal's profile names {what} on another computer ({named}), and "
+                         "TeX would open it there, which on Windows signs you in to that "
+                         "computer: copy the file into the project, and name it "
+                         "there")  # fmt: skip
+    return named
 
 
 def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
@@ -359,7 +370,8 @@ def _template(project) -> list[str]:
     # which hyperref defines only in its recent versions: measured, MiKTeX's of 2024-06 does
     # not, and the compile stopped on it. Given where it is not defined, it prints the word.
     arguments = ["--variable=header-includes:\\providecommand{\\xmpquote}[1]{#1}",
-                 f"--variable=documentclass:{stated.get('class') or 'article'}"]  # fmt: skip
+                 "--variable=documentclass:"
+                 f"{_here(project, stated.get('class'), 'a class') or 'article'}"]  # fmt: skip
     arguments += [f"--variable=classoption:{option}" for option in stated.get("class_options", [])]
     template = _journal_template(project)
     if template is not None:

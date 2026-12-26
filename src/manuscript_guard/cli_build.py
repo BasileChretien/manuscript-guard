@@ -634,6 +634,19 @@ def cmd_build(args: argparse.Namespace) -> int:
         return told.status
 
 
+def _takes_marked_up(args: argparse.Namespace) -> bool:
+    """Whether this build, given `--marked-up` as well, would not be refused for it: a marked-up
+    copy is a Word document of a Markdown manuscript, and never the annotated one. Asked before
+    the project is loaded, so one that cannot be read has none either."""
+    if getattr(args, "annotated", False) or getattr(args, "latex", False):
+        return False
+    try:
+        project, _report = load_project(args.path)
+        return manuscript_format(project.path("manuscript")) != LATEX
+    except (ContractError, OSError):
+        return False
+
+
 def _build(args: argparse.Namespace) -> int:
     """Produce the .docx. Gates run first unless the author insists otherwise.
 
@@ -650,12 +663,10 @@ def _build(args: argparse.Namespace) -> int:
                                   "one at a time")  # fmt: skip
     marked_options = ("since", "since_supplement", "round", "highlight")
     if not marked_up and any(getattr(args, name, None) for name in marked_options):
-        # Not where the marked-up copy is refused too.
-        apart = getattr(args, "annotated", False) or getattr(args, "latex", False)
+        offered = (build_told.WITH_MARKED_UP,) if _takes_marked_up(args) else ()
         return build_told.refused(2, build_told.OPTIONS,
                                   "--since, --since-supplement, --round and --highlight go with "
-                                  "--marked-up",
-                                  *(() if apart else (build_told.WITH_MARKED_UP,)))  # fmt: skip
+                                  "--marked-up", *offered)  # fmt: skip
     build_told.step("check")
     report, project, stage, _deferred = running.run_all(
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
@@ -1032,11 +1043,16 @@ def cmd_submit(args: argparse.Namespace) -> int:
         # lying in build/ is how a supplement arrives at a journal a version behind the
         # paper it is supplementing.
         try:
-            _cli()._build_supplement(project, assembled, mode=mode, csl=style)
+            _cli()._build_supplement(project, assembled, mode=mode, csl=style, needed=True)
         except MisreadError as exc:
             print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
             print("\nThe pack is not assembled.")
             return 1
+        except BuildError as exc:
+            # The one on disk is an earlier build's, and was packed as this one's.
+            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            print(f"\nThe pack is not assembled.{_earlier_pack(project)}")
+            return 2
         _said_code_links(project, links)
 
     # A build refused as a misread removes its document and its supplement, and a pack was
@@ -1105,6 +1121,14 @@ def cmd_submit(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     return _packed(project, report, pack, marked_notes, coauthors)
+
+
+def _earlier_pack(project) -> str:
+    """Said where a pack is not assembled and one is there: it is left as it was, and nothing in
+    its folder says that it is not the one just asked for."""
+    pack = project.path("build") / "submission"
+    return (f" {_shown_path(project, pack)} holds the pack of an earlier run."
+            if pack.is_dir() else "")  # fmt: skip
 
 
 def _submit_latex(project, report, args: argparse.Namespace) -> int:

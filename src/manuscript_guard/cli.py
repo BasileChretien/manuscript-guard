@@ -344,6 +344,7 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
     at `--submission` (steps 9 and 11)."""
     mark = "" if report.ok else ".UNCHECKED"
     names = ("manuscript", "supplementary")
+    said = {left for document in compiled for left in document.undefined}
     project.path("build").mkdir(parents=True, exist_ok=True)
     for name, document in zip(names, compiled, strict=False):
         target = project.path("build") / f"{name}{mark}.pdf"
@@ -364,6 +365,10 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
             says = f"LaTeX left the {left} undefined"
             build_told.not_to_send(build_told.UNDEFINED, says)
             print(f"  {says}")
+        for left in getattr(document, "undefined_in_boxes", ()):
+            if left not in said:
+                build_told.not_to_send(build_told.UNDEFINED,
+                                       f"LaTeX left the {left} {build_told.IN_A_BOX}")  # fmt: skip
         for box_id, pdf in getattr(document, "boxes", ()):
             # Beside the paper, as the Word build writes a box set apart (`apart_latex.py`).
             box = target.with_name(f"{box_id}.pdf")
@@ -442,13 +447,7 @@ def _build_markdown_latex(project, report, args: argparse.Namespace) -> int:
     build_told.made(packed.folder, build_told.LATEX_SOURCE)
     print(f"the LaTeX source: {packed.folder}")
     # Each document with what LaTeX left undefined in it (round 1 of step 11).
-    done = _pdfs_built(project, report, args, list(packed.each))
-    said = {left for document in packed.each for left in document.undefined}
-    for left in packed.undefined:
-        if left not in said:
-            build_told.not_to_send(build_told.UNDEFINED,
-                                   f"LaTeX left the {left} {build_told.IN_A_BOX}")  # fmt: skip
-    return done
+    return _pdfs_built(project, report, args, list(packed.each))
 
 
 def _said_offline_citations(project, result, supplement: Path | None) -> None:
@@ -497,17 +496,19 @@ def _supplement_beside(output: Path, suffix: str) -> Path:
 
 
 def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
-                      output: Path | None = None) -> Path | None:  # fmt: skip
+                      output: Path | None = None, needed: bool = False) -> Path | None:  # fmt: skip
     """The supplement, as its own document, at `output`, or `build/supplementary.docx`.
     `None` when the project has none.
 
     Built alongside the paper rather than on request, because a supplement that has to be
     asked for is one that arrives at the journal a version behind the manuscript it belongs
     to. A failure here is reported and does not fail the build: the paper is what the author
-    was making. A refusal does (`MisreadError`, raised): pandoc reads the supplement
-    otherwise than the gates did, and the one from the last build is removed with it. So does
-    a supplement someone changed and that could not be copied, or saved while it was built
-    (`NotKept`, `SavedMeanwhile`): it is still there, and `submit` would pack it as this build's.
+    was making. Where it is `needed`, as by `submit` and the preprint `deposit`, which send it,
+    a failure is a `BuildError`: what is on disk is an earlier build's, or nothing. A refusal
+    is raised for each (`MisreadError`): pandoc reads the supplement otherwise than the gates
+    did, and the one from the last build is removed with it. So is a supplement someone changed
+    and that could not be copied, or saved while it was built (`NotKept`, `SavedMeanwhile`): it
+    is still there, and is not this build's.
     """
     from manuscript_guard.build.document import BuildError, MisreadError
     from manuscript_guard.build.kept import NotKept, SavedMeanwhile
@@ -523,6 +524,8 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
         raise
     except BuildError as exc:
         says = f"the supplement did not build: {exc}"
+        if needed:
+            raise BuildError(says) from exc
         build_told.not_to_send(build_told.NO_SUPPLEMENT, says)
         print(f"manuscript-guard: {says}", file=sys.stderr)
         return None

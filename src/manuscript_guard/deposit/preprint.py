@@ -191,7 +191,8 @@ def _word(project: Project) -> list[tuple[Path, str]]:
         if not built.report.ok:
             print(built.report.render(project.root))
             raise DepositError("the document did not build cleanly")
-        supplement = _build_supplement(project, assembled, mode=OFFLINE, csl=style)
+        # Without the one it has, the bundle would be staged as whole.
+        supplement = _build_supplement(project, assembled, mode=OFFLINE, csl=style, needed=True)
         # Its findings were printed as it was built.
         from manuscript_guard.build.hidden_text import check_hidden_text, hides
 

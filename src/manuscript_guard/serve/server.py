@@ -15,8 +15,9 @@ so the server keeps it (`ended_with`), and the command returns it. The end of st
 ends the process with 0.
 
 `run` runs a command as a job (`jobs`): an async handler, so that pygls cancels it on
-`$/cancelRequest` and other requests are answered while it runs. `exit` and the end of standard
-input stop every job still running, as a cancel does, before the process ends.
+`$/cancelRequest` and other requests are answered while it runs, and while its folder is looked
+for, as `line`'s is. `exit` and the end of standard input stop every job still running, as a
+cancel does, before the process ends.
 """
 
 from __future__ import annotations
@@ -104,18 +105,19 @@ def build() -> Server:
             raise JsonRpcInvalidParams(f"the map is refused: {refused}") from None
 
     @server.feature(LINE)
-    def _line(_server: Server, params: Any) -> dict[str, Any]:
-        return {"line": jobs.asked(params, LINE).line}
+    async def _line(_server: Server, params: Any) -> dict[str, Any]:
+        return {"line": (await jobs.placed(jobs.asked(params, LINE))).line}
 
     @server.feature(RUN)
     async def _run(ls: Server, params: Any) -> dict[str, Any]:
-        job = jobs.asked(params)
+        asking = ls.protocol.msg_id
+        job = await jobs.placed(jobs.asked(params))
+        # Nothing is awaited from here until the folder is taken.
         key = jobs.folder_key(job.folder)
         running = ls.busy.get(key)
         if running is not None:
             raise jobs.Refused(f"a job runs in {job.folder} already: {running['command']}",
                                jobs.BUSY, running)  # fmt: skip
-        asking = ls.protocol.msg_id
         ls.busy[key] = {"id": asking, "command": job.command, "folder": str(job.folder)}
 
         def say(method: str, said: dict[str, Any]) -> None:

@@ -182,8 +182,9 @@ setting can change while the server runs: turned off, what the last check said i
 turned on, a check starts.
 
 **What a diagnostic carries.** `data` holds the finding's `key`, its `gate` and its `route`, what
-answers it, each as `check --json` gives it ([audit](audit.md) has the route). `check --json` gives the place as
-`line`, `col` and `last_col`, from 1 and in characters, null where a finding names its line alone.
+answers it, each as `check --json` gives it ([audit](audit.md) has the route). `check --json` gives
+the place as `line`, `col` and `last_col`, from 1 and in characters, null where a finding names its
+line alone.
 The diagnostic's range is the same place, counted as the protocol counts.
 
 **What the text can use.** The request `manuscript-guard/usable`, with

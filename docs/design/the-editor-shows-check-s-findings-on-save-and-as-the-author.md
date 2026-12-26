@@ -139,7 +139,8 @@ save only.
   stand (`span`), and the columns are made of that in one place, for both. A finding whose
   words are not placed is not guessed at. With a first column alone, the underline runs to the
   end of the word there: it stops at white space, and a trailing comma, semicolon, colon, full
-  stop or closing bracket is left out. With none, it covers the line's text. A finding with no line goes on the first line of its file. A finding with no path, or
+  stop or closing bracket is left out. With none, it covers the line's text. A finding with
+  no line goes on the first line of its file. A finding with no path, or
   whose path is a folder, goes on the first line of `paper.yaml`, with the folder named at the
   start of the message (`journal-profile-missing` has no path, for instance). A relative path is
   read from the project's root.
@@ -160,13 +161,13 @@ way. Once the document is saved and that save's run has ended, the check's findi
 
 **A front end that checks by itself.** The desktop app runs one check after a save and shows
 it on the project's page and in the text. A server that ran its own would make it two, of some
-seven to sixteen seconds each. So a setting, `wholeCheck`, leaves the check to the front end. The server
-then starts no process, a spare included, and gives what it reads itself: G2's pass over each
-Markdown file open, all of it and from the open on, since no check of its own has said that
-part first. **Rejected: the server handed the front end's report**, to go on merging the two
+seven to sixteen seconds each. So a setting, `wholeCheck`, leaves the check to the front end.
+The server then starts no process, a spare included, and gives what it reads itself: G2's pass
+over each Markdown file open, all of it and from the open on, since no check of its own has
+said that part first. **Rejected: the server handed the front end's report**, to go on merging the two
 readings as above. The front end holds that report already, and would have sent it back to be
-given it a second time. It puts the two together as the server does, by the code, the place and the
-message. Not by the key: that of a sentence which stands in two files is numbered over both.
+given it a second time. It puts the two together as the server does, by the code, the place and
+the message. Not by the key: that of a sentence which stands in two files is numbered over both.
 
 **What the text can use** (`usable.py`). A page that shows `{{results.ror.point}}` as 3.84 needs
 what each binding prints, and "put a result here" needs the list to choose from. A front end

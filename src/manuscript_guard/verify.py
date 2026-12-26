@@ -63,6 +63,7 @@ from pathlib import Path
 
 from manuscript_guard import process_tree
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 
 GATE = "VERIFY"
@@ -630,6 +631,12 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                        f"receipt of {str(held.get('ran_at', ''))[:10]}"))
                 continue
 
+            elsewhere = _elsewhere(named, harvested, root)
+            if elsewhere is not None:
+                report.comparisons.append(Comparison(fragment.name, ran=False, error=say(
+                    "{script} is on another computer, and is not looked for",
+                    script=elsewhere)))  # fmt: skip
+                continue
             script = work / named
             if not script.exists():
                 report.comparisons.append(
@@ -713,9 +720,19 @@ def _scripts_to_run(fragments: list[Path], only: list[str] | None, root: Path) -
         if isinstance(harvested, dict) and isinstance(harvested.get("receipt"), dict):
             continue
         script = provenance.get("generated_by") if isinstance(provenance, dict) else None
-        if isinstance(script, str) and script and (root / script).exists():
+        if (isinstance(script, str) and script and not other_computer(script, root)
+                and (root / script).exists()):  # fmt: skip
             named.append(script)
     return named
+
+
+def _elsewhere(script: object, harvested: dict | None, root: Path) -> str | None:
+    """The first file on another computer that a fragment's re-run would ask for: the script,
+    or, of an output harvested, that output and the script recorded as the one that writes it."""
+    spec = (harvested or {}).get("spec")
+    asked = (script, (harvested or {}).get("output"),
+             spec.get("script") if isinstance(spec, dict) else None)  # fmt: skip
+    return next((str(one) for one in asked if one and other_computer(str(one), root)), None)
 
 
 def _with_interpreter(report: VerifyReport, interpreter: tuple[str, str | None, str],

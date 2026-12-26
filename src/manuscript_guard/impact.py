@@ -28,6 +28,7 @@ import yaml
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.text.placeholders import parse
 
 #: How long git may take to say which files changed.
@@ -216,7 +217,7 @@ def _drawn_by(script: Path, figures_dir: Path, root: Path) -> list[str]:
             drawn += [
                 _relative(figures_dir / name, root)
                 for name in (document.get("outputs") or {})
-                if (figures_dir / name).is_file()
+                if not other_computer(name, root) and (figures_dir / name).is_file()
             ]
     if drawn:
         return drawn

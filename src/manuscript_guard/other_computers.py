@@ -8,8 +8,8 @@ as much as opening is. A path the person typed on the command line is their own,
 about.
 
 The name says it on every system, so that a paper is read the same on each. A link and a drive
-letter are followed: they are of this computer. What is still looked for is in Known gaps, "`check`
-looks for an analysis's script and inputs on the computer a results file names".
+letter are followed: they are of this computer. What still opens one is in Known gaps, "TeX opens a
+file a paper names on another computer".
 """
 
 from __future__ import annotations
@@ -20,6 +20,9 @@ from pathlib import PurePath
 #: `//computer/share` with either slash, and `\??\`, which Windows takes for the start of one of
 #: its own names as it does `\\?\`.
 _COMPUTER = re.compile(r"(?:[\\/]{2}|\\\?\?\\)([^\\/]*)")
+#: What TeX takes off a file's name wherever it stands: its quotes, and the braces that hold a name
+#: with a dot in it, `{//computer/share/flow.chart}.png`. No computer's name holds either.
+_TAKEN_OFF = str.maketrans("", "", '"{}')
 #: A run of percent escapes, read as the UTF-8 they spell. By hand: a gate imports no network
 #: module, `urllib` among them (`tests/test_review_plan.py`).
 _PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
@@ -27,7 +30,7 @@ _PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
 def _computer(named: str) -> str | None:
     """The computer in `//computer/share`, written with either slash; None in any other name."""
-    found = _COMPUTER.match(named)
+    found = _COMPUTER.match(named.translate(_TAKEN_OFF))
     return found[1].casefold() if found else None
 
 

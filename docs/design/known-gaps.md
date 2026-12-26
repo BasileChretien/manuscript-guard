@@ -7716,17 +7716,15 @@ Open, recorded as each change landed:
   - *The Word document in the round's folder is not held*, since an author may put it there.
     Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
   - *`respond --open --sent` takes the folder's word for what was sent*, and `respond --sent`
-    its results: the note records no digest of them. Accepted.
-  - *`respond --sent` takes a folder with no `results/` in it too*, and says nothing: the copy
-    it writes, over a good one if there was one, keeps its bindings unfilled. They are read
-    with today's values, so a claim that only a result changed is refused.
-    Pinned by `tests/test_sent_copy.py::test_a_folder_with_no_results_is_taken_for_what_was_sent`.
-  - *`respond --sent` seals the paragraphs' digests as it finds them*, one edited by hand too:
-    it looks at the files' digests alone, and the finding that said the note was changed goes.
-    Pinned by `tests/test_sent_copy.py::test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair`.
-  - *Where two rounds record the same manuscript and the second note cannot be written*,
-    `respond --sent` says that nothing was written, and the first round has its copy.
-    Pinned by `tests/test_sent_copy.py::test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it`.
+    its results, where they give each value the text prints: the note records no digest of
+    them, so one computed again there since is not told. Accepted.
+  - *`respond --open` keeps a binding that nothing fills unfilled*, where the paper itself has
+    one, which `check` fails at every stage. It is read with the value it has later, so a claim
+    that only that result changed is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_round_opened_on_a_paper_with_an_unfilled_binding_keeps_it_unfilled`.
+  - *`respond --sent` refuses a round whose paragraphs an older version numbered otherwise*,
+    since nothing tells its digests from ones edited by hand. The refusal says so, and that
+    the round can be opened again from that folder. Accepted.
 - **A revision round is only seeded when the reviewer commented in a document this tool
   built.** `respond --open --from <docx>` reads the comments, groups them by author,
   numbers them, and records which paragraph each was attached to. A journal that sends a
@@ -17250,6 +17248,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     it. The command is then started with no such care, so where the computer is turned off just
     between the two, or `serve` was started in a folder of that computer and the request names
     none, `serve` may answer nothing until the system gives up. Accepted.
+  - A save of the text (`text/save`) waits for a job of the same `serve` only. A command in a
+    terminal, or under another `serve`, is not known to run: it writes nothing where the save
+    changed the text, and a save after it is refused. Accepted.
+  - No script says which files it writes, so `text/files` closes a file only for one statement
+    that is seen to write it, in a script that names it once, and gives any other script that
+    names the file beside it (`named_by`): one that reads it and writes it back, one that writes
+    it in a function or through a variable, `writeLines(tab, out)`, and one that only reads it or
+    names another file so called. A file whose name the script puts together from pieces is
+    listed with nothing beside it, and what is typed there is lost at the next run. Pinned by
+    `tests/test_serve_text.py::test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named`
+    and `tests/test_serve_text.py::test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s`.
   - A request that names no folder runs in the one `serve` was started in, by the path it was
     started with. Where that is a mapped drive or a link, a job there and one that names the
     folder are not known to be in one folder, and both run. Accepted.
@@ -17517,27 +17526,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
-- **`check` looks for an analysis's script and inputs on the computer a results file names.** On
-  Windows that signs in to it, and a paper can come from somebody else. Every other file the
-  paper names there, `//computer/share/...`, is refused by its name and never looked for
-  (`other_computers.py`). An analysis may well read its data from a laboratory's shared drive, and
-  `check` says when they changed, so what it should do of these is the author's to decide. To fix.
-  Pinned by
-  `tests/test_other_computers.py::test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for`.
-  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them. To fix. Pinned by
-    `tests/test_other_computers.py::test_an_input_the_plan_holds_out_elsewhere_is_still_looked_for`.
-  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a
-    folder of `\graphicspath` and an `\input`, so a build stops unless it is given
-    `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
-    nothing, and the build looks for the bibliography itself and runs TeX on the rest. To fix.
-    Pinned by
-    `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
-  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
-    picture `check` does not read, one named by a reference written apart or with an entity, is
-    looked for, and TeX opens it. To fix. Pinned by
-    `tests/test_other_computers.py::test_a_picture_pandoc_wrote_as_latex_is_still_looked_for`.
+- **TeX opens a file a paper names on another computer.** On Windows that signs in to it, and a
+  paper can come from somebody else. Whatever the paper names there, `//computer/share/...`, is
+  refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
+  `check` fails an `\includegraphics` there, a folder of `\graphicspath`, and the commands that
+  bring a file into the text (`\input`, `\include`, `\subfile`, `\lstinputlisting`,
+  `\verbatiminput`, `\includepdf`), so a build stops unless it is given `--skip-checks`. It says
+  nothing of a class, a package, a bibliography or its style, an `\includesvg`, an
+  `\includegraphics` inside a definition, or an `\input{{...}}` in the preamble, and the build
+  runs TeX on it. LaTeX typed in a Markdown paper is handed to TeX the same way, but for an
+  `\includegraphics` and a folder of `\graphicspath`. To fix. Pinned by
+  `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+  - A picture's name that TeX puts together is not seen to be there: its two slashes written by a
+    command or as `^^2f`, a comment between them, or one from `\graphicspath` and one from the
+    name. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.
+  - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
+    `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
+    the file, and to run the analysis again; the emitters say nothing when they write. Accepted.
 - **A command that writes the text can still miss a save made at the instant it writes.** It
   compares each file right before it puts the new one in its place, and no system does the two in
   one step. A save in between, far under a hundredth of a second, is lost. Accepted.

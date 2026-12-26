@@ -58,6 +58,12 @@ EXTENSIONS = (".pdf", ".png", ".jpg", ".mps", ".jpeg", ".jbig2", ".jb2", ".PDF",
 #: `\\graphicspath{{a/}{b/}}`, its list of folders.
 _GRAPHICSPATH = re.compile(r"\\graphicspath\s*\{\s*((?:\{[^{}]*\}\s*)*)\}")
 _FOLDER = re.compile(r"\{([^{}]*)\}")
+#: The commands that place a picture and that name folders of pictures, to before what they take.
+_PLACES = re.compile(r"\\includegraphics(?![A-Za-z@])\s*\*?\s*")
+_FOLDERS = re.compile(r"\\graphicspath(?![A-Za-z@])\s*")
+_SPACE = re.compile(r"\s*")
+#: What opens or closes an argument, and an escaped character, which does neither.
+_BRACKET = re.compile(r"\\.|[\[\]{}]", re.DOTALL)
 #: A LaTeX comment, an unescaped `%` to its line's end.
 _COMMENT = re.compile(r"(?<!\\)((?:\\\\)*)%[^\n]*")
 #: A Markdown image, `![description](path "title"){attributes}`: its path in angle brackets,
@@ -329,7 +335,7 @@ def _latex_elsewhere(manuscript: Path, root: Path) -> Iterator[Elsewhere]:
             if source.loose or source.path in seen:
                 continue
             seen.add(source.path)
-            named = [*_included_at(source), *_folders_at(source.text)]
+            named = [*_included_at(source), *folders_named(source.text)]
             for start, written in sorted(named):
                 if other_computer(written, root):
                     line = source.text.count("\n", 0, start) + 1
@@ -338,16 +344,71 @@ def _latex_elsewhere(manuscript: Path, root: Path) -> Iterator[Elsewhere]:
 
 def graphics_folders(texts) -> list[str]:
     """The folders the `\\graphicspath` of each text names, in order, comments left out."""
-    return list(dict.fromkeys(folder for text in texts for _start, folder in _folders_at(text)))
+    return list(dict.fromkeys(
+        one[1].strip() for text in texts for match in _GRAPHICSPATH.finditer(_shown(text))
+        for one in _FOLDER.finditer(match[1]) if one[1].strip()))  # fmt: skip
 
 
-def _folders_at(text: str) -> list[tuple[int, str]]:
-    """Where each folder a text's `\\graphicspath` names stands, and its name."""
-    # A comment is blanked, not taken out, so that what follows it stays where it is.
-    shown = _COMMENT.sub(lambda found: found[1] + " " * (len(found[0]) - len(found[1])), text)
-    return [(match.start(1) + one.start(), one[1].strip())
-            for match in _GRAPHICSPATH.finditer(shown)
-            for one in _FOLDER.finditer(match[1]) if one[1].strip()]  # fmt: skip
+def _shown(text: str) -> str:
+    """A LaTeX text with its comments blanked, not taken out: what follows one stays where it
+    is."""
+    return _COMMENT.sub(lambda found: found[1] + " " * (len(found[0]) - len(found[1])), text)
+
+
+def pictures_named(text: str) -> list[tuple[int, str]]:
+    """Where each `\\includegraphics` of a LaTeX text stands, and its path as written, by its form
+    alone: for a text the reader may stop in before its end, a journal's template among it."""
+    text = _shown(text)
+    closed = _closings(text)
+    named = []
+    for found in _PLACES.finditer(text):
+        at = found.end()
+        while text[at : at + 1] == "[" and at in closed:
+            at = _SPACE.match(text, closed[at] + 1).end()
+        if text[at : at + 1] == "{" and at in closed:
+            named.append((found.start(), text[at + 1 : closed[at]].strip()))
+    return named
+
+
+def folders_named(text: str) -> list[tuple[int, str]]:
+    """Where each folder a `\\graphicspath` of a LaTeX text names stands, and its name as
+    written, by its form alone: one in braces of its own too, which `graphics_folders` passes
+    over."""
+    text = _shown(text)
+    closed = _closings(text)
+    named = []
+    for found in _FOLDERS.finditer(text):
+        end = closed.get(found.end(), 0)
+        at = text.find("{", found.end() + 1, end)
+        while at != -1:
+            past = closed.get(at, at)  # an escaped brace opens nothing
+            if past > at:
+                named.append((at, text[at + 1 : past].strip()))
+            at = text.find("{", past + 1, end)
+    return named
+
+
+def _closings(text: str) -> dict[int, int]:
+    """Where what each `{` and each `[` of a LaTeX text opens is closed, as TeX reads what a
+    command takes: a brace by the one that balances it, a bracket by the first `]` that no brace
+    holds. Read once, from the end, so that a text of openings nothing closes takes no longer."""
+    closed: dict[int, int] = {}
+    braces: list[int] = []
+    # The next `]` in each group open here, the innermost last.
+    nearest: list[int | None] = [None]
+    for found in reversed(list(_BRACKET.finditer(text))):
+        sign, at = found[0], found.start()
+        if sign == "}":
+            braces.append(at)
+            nearest.append(None)
+        elif sign == "{" and braces:
+            closed[at] = braces.pop()
+            nearest.pop()
+        elif sign == "]":
+            nearest[-1] = at
+        elif sign == "[" and nearest[-1] is not None:
+            closed[at] = nearest[-1]
+    return closed
 
 
 def included(source) -> list[str]:
@@ -355,11 +416,12 @@ def included(source) -> list[str]:
     written: not in what TeX never prints, nor in a definition's body, which prints only
     where the command is used (round 1 of #630); one built by a command or a parameter,
     `#1`, is no path."""
-    return [written for _start, written in _included_at(source)]
+    return [written for _start, written in _included_at(source) if not set(written) & set("{}")]
 
 
 def _included_at(source) -> list[tuple[int, str]]:
-    """Where each picture `included` gives stands, and its path."""
+    """Where each picture `included` gives stands, and its path; and each whose path is in braces
+    of its own, `{flow.chart}.png`, which `included` passes over."""
     reading = source.reading
     out = []
     for start, end, opened in reading.graphics:
@@ -367,7 +429,7 @@ def _included_at(source) -> list[tuple[int, str]]:
                                                              *reading.bodies)):  # fmt: skip
             continue
         written = source.text[opened + 1 : end - 1].strip().strip('"').strip()
-        if written and not set(written) & set("#\\{}"):
+        if written and not set(written) & set("#\\"):
             out.append((start, written))
     return out
 
@@ -380,7 +442,9 @@ def resolve_graphic(
     then each folder of `\\graphicspath`. None where none is a file."""
     base = posixpath.dirname(entry)
     places = [base, *([posixpath.join(base, imported)] if imported else [])]
-    places += [posixpath.join(base, folder) for folder in folders]
+    # One on another computer is said by `_latex_elsewhere`; in quotes, it would be one here.
+    places += [posixpath.join(base, folder) for folder in folders
+               if not other_computer(folder, manuscript)]  # fmt: skip
     names = [written] if posixpath.splitext(written)[1] in EXTENSIONS else []
     names += [written + extension for extension in EXTENSIONS]
     for name in names:

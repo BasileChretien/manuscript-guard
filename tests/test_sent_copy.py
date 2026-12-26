@@ -10,9 +10,11 @@ Half of these are the honest claims, which have to go on passing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +79,13 @@ def _older(root: Path) -> None:
 def _said(root: Path, *, submission: bool = True) -> list[tuple[str, str]]:
     report = check_revision(load_project(root)[0], submission=submission)
     return [(found.code, found.severity) for found in report.findings]
+
+
+def _state(root: Path) -> dict[str, bytes]:
+    """Every file under `revision/`, which a refusal leaves as it was."""
+    folder = root / "revision"
+    return {path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in folder.rglob("*") if path.is_file()}  # fmt: skip
 
 
 def _edit(root: Path, old: str, new: str) -> None:
@@ -739,52 +748,288 @@ def test_a_round_opened_on_the_revised_text_is_told_how_to_begin_again(
     assert _said(project) == []
 
 
+def _built(sent: Path, name: str) -> bytes:
+    """A document of this name in the folder's `build/`, built from the manuscript there as
+    far as its stamp says, which is all that is asked of it."""
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.roundtrip import stamp_into
+
+    path = sent / "build" / name
+    path.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(path, "w") as made:
+        made.writestr("[Content_Types].xml", "<Types></Types>")
+        made.writestr("_rels/.rels", "<Relationships></Relationships>")
+        made.writestr("word/document.xml", f"<document>{name}</document>")
+    stamp_into(path, document_digest(load_project(sent)[0]))
+    return path.read_bytes()
+
+
 def test_a_document_put_in_the_round_by_hand_is_left(project: Path, sent: Path) -> None:
+    """Where the folder has the paper it built too, which is kept only where none is: its
+    supplement, which nobody put there, shows that the folder's documents were looked at."""
     _opened(project)
     document = _kept(project) / "manuscript.docx"
     document.write_bytes(b"the file the author sent")
     assert _said(project) == [(FAILED, "fail")]  # and nothing is said of the document
+    _built(sent, "manuscript.docx")
+    supplement = _built(sent, "supplementary.docx")
     assert main(["respond", str(project), "--sent", str(sent)]) == 0
     assert document.read_bytes() == b"the file the author sent"
+    assert (_kept(project) / "supplementary.docx").read_bytes() == supplement
 
 
-def test_a_folder_with_no_results_is_taken_for_what_was_sent(project: Path, sent: Path) -> None:
-    """Known gaps: the note has no digest of the results, so their absence is not told. The
-    copy then keeps its bindings unfilled, and they are read with today's values."""
-    _opened(project)
-    assert "{{results." not in (_kept(project) / "main.md").read_text(encoding="utf-8")
+# ------------------------------------------------ a folder that cannot give what was sent
+
+
+def _no_results(sent: Path) -> None:
     shutil.rmtree(sent / "results")
-    assert main(["respond", str(project), "--sent", str(sent)]) == 0
-    assert "{{results." in (_kept(project) / "main.md").read_text(encoding="utf-8")
+
+
+def _one_value_gone(sent: Path) -> None:
+    fragment = sent / "results" / "01_disproportionality.json"
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    del document["values"]["ror.point"]
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+
+
+def _no_literature(sent: Path) -> None:
+    shutil.rmtree(sent / "literature")
+
+
+LACKING = {
+    "no results": (_no_results, "results.ror.point", "`results/`"),
+    "one value gone": (_one_value_gone, "results.ror.point", "`results/`"),
+    "no literature": (_no_literature, "lit.", "`literature/`"),
+}
+
+
+@pytest.mark.parametrize("lacking", LACKING)
+def test_a_folder_that_cannot_fill_a_binding_is_refused(
+    project: Path, sent: Path, lacking: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The copy kept the binding unfilled, over a good copy if there was one, and it was read
+    with today's value: an honest claim that a result changed was refused. Nothing is
+    written, and the refusal says what the folder lacks."""
+    take_away, binding, folder = LACKING[lacking]
+    _opened(project)
+    before = _state(project)
+    take_away(sent)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert binding in said and folder in said and "Nothing was written" in said
+    assert "table." not in said and "figure." not in said
+    assert _state(project) == before
     fragment = project / "results" / "01_disproportionality.json"
     document = json.loads(fragment.read_text(encoding="utf-8"))
     document["values"]["ror.point"]["display"] = "7.77"
     fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
     write_digest(fragment)
+    assert _said(project) == []
+
+
+def test_a_round_with_no_copy_gets_none_from_a_folder_with_no_results(
+    project: Path, sent: Path
+) -> None:
+    _opened(project)
+    shutil.rmtree(_kept(project))
+    _older(project)
+    before = _state(project)
+    _no_results(sent)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    assert _state(project) == before and not _kept(project).exists()
+
+
+def test_no_round_is_opened_from_a_folder_with_no_results(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--open --sent` writes the same copy, so it is refused for the same reason."""
+    _no_results(sent)
+    assert main(["respond", str(project), "--open", "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert "results.ror.point" in said and "`results/`" in said
+    assert not (project / "revision").exists()
+
+
+def test_a_latex_folder_with_no_results_is_refused(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _twin(project)
+    _twin(sent)
+    _opened(project, [{"kind": "manuscript", "name": "main.tex"}])
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    before = _state(project)
+    _no_results(sent)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    assert "results.ror.point" in capsys.readouterr().out
+    assert _state(project) == before
+
+
+def test_a_binding_in_a_comment_asks_nothing_of_the_folder(project: Path, tmp_path: Path) -> None:
+    """Nothing prints it, and `check` passes it."""
+    path = _main(project)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + "\n<!-- was {{results.dropped_since}} -->\n", encoding="utf-8")
+    sent = tmp_path / "as-sent"
+    shutil.copytree(project, sent, ignore=shutil.ignore_patterns("build"))
+    _opened(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
     assert _said(project) == [(FAILED, "fail")]
 
 
-def test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair(
-    project: Path, sent: Path
+def test_a_round_opened_on_a_paper_with_an_unfilled_binding_keeps_it_unfilled(
+    project: Path,
 ) -> None:
-    """Known gaps: the repair looks at the files' digests, and not at the paragraphs'."""
+    """Known gaps: `check` fails the paper for it at every stage, and `--open` does not ask."""
+    _no_results(project)
     _opened(project)
-    _write(project, {**_document(project), "submitted_paragraphs": {"p1": "0" * 64}})
-    assert (ALTERED, "fail") in _said(project)
+    assert "{{results." in (_kept(project) / "main.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- the paragraphs' digests
+
+
+def _seeded(root: Path) -> str:
+    """The round as one read from a returned document has it: each paragraph's digest, and
+    its point on one of them, whose identifier is given. Not sealed, as before #1289."""
+    from manuscript_guard.roundtrip import tagged_paragraphs
+
+    _opened(root)
+    _older(root)
+    document = _document(root)
+    document["submitted_paragraphs"] = {
+        name: hashlib.sha256(entry[1].encode("utf-8")).hexdigest()
+        for name, entry in tagged_paragraphs(load_project(root)[0]).items()}  # fmt: skip
+    where = next(name for name, entry in tagged_paragraphs(load_project(root)[0]).items()
+                 if "a common reason" in entry[1])  # fmt: skip
+    document["reviewers"][0]["points"][0]["where"] = where
+    _write(root, document)
+    return where
+
+
+MISSED = "claimed-change-missed-the-point"
+
+
+@pytest.mark.parametrize("ends", [b"\n", b"\r\n"], ids=["LF", "CRLF"])
+def test_the_paragraphs_as_they_were_sent_are_sealed(
+    project: Path, sent: Path, ends: bytes
+) -> None:
+    where = _seeded(project)
+    recorded = _document(project)["submitted_paragraphs"]
+    path = _main(sent)
+    path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", ends))
     assert main(["respond", str(project), "--sent", str(sent)]) == 0
-    assert (ALTERED, "fail") not in _said(project)
-    assert _document(project)["submitted_paragraphs"]["p1"] == "0" * 64
+    assert _document(project)["submitted_paragraphs"] == recorded and where in recorded
+    _edit(project, "# Introduction", "# Background")
+    assert _said(project) == [(MISSED, "fail")]
+    _edit(project, "a common reason", "a frequent reason")
+    assert _said(project) == []
 
 
-def test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it(
+@pytest.mark.parametrize("typed", ["another", "another paragraph's", "of none"])
+def test_a_paragraph_s_digest_edited_by_hand_is_not_sealed(
+    project: Path, sent: Path, typed: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The folder says what each paragraph read when it was sent, so a digest that is not its
+    paragraph's is refused, and the finding that says the note was changed stays."""
+    where = _seeded(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    document = _document(project)
+    recorded = document["submitted_paragraphs"]
+    if typed == "of none":
+        where = "p1"
+    recorded[where] = "0" * 64 if typed != "another paragraph's" else next(
+        digest for name, digest in recorded.items() if name != where)
+    _write(project, document)
+    _edit(project, "# Introduction", "# Background")
+    assert (ALTERED, "fail") in _said(project)
+    before = _state(project)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert where in said and "submitted_paragraphs" in said and "Nothing was written" in said
+    assert _state(project) == before
+    assert (ALTERED, "fail") in _said(project)
+
+
+def test_the_paragraphs_digests_taken_out_are_not_sealed_as_none(
     project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Known gaps: the refusal says that nothing was written, and the first round was."""
+    """Without them a point on a paragraph is met by a change anywhere in the file."""
+    where = _seeded(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    document = _document(project)
+    del document["submitted_paragraphs"]
+    _write(project, document)
+    _edit(project, "# Introduction", "# Background")
+    assert _said(project) == [(ALTERED, "fail")]
+    before = _state(project)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert where in said and "`where`" in said and "Nothing was written" in said
+    assert _state(project) == before
+    del document["reviewers"][0]["points"][0]["where"]
+    _write(project, document)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    assert _said(project) == []
+
+
+# --------------------------------------------------------------- two rounds of one version
+
+
+def _second(root: Path, text: str | None = None) -> Path:
+    """A second round of the same manuscript, its note as given or as the first one's."""
+    note = _note(root).with_name("round-2.yaml")
+    note.write_text(text or yaml.safe_dump({**_document(root), "round": 2}, sort_keys=False),
+                    encoding="utf-8", newline="\n")  # fmt: skip
+    return note
+
+
+def test_two_rounds_of_the_version_sent_are_each_given_the_copy(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     _opened(project)
     _older(project)
-    _note(project).with_name("round-2.yaml").write_text(
-        json.dumps({**_document(project), "round": 2}), encoding="utf-8")  # fmt: skip
-    assert main(["respond", str(project), "--sent", str(sent)]) != 0
-    said = capsys.readouterr()
-    assert "Nothing was written" in said.out + said.err
-    assert "submitted_copy" in _document(project)
+    note = _second(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    said = capsys.readouterr().out
+    assert "round 1 now" in said and "round 2 now" in said
+    copies = [_kept(project), project / "revision" / "round-2" / "submitted"]
+    assert copies[0].joinpath("main.md").read_bytes() == copies[1].joinpath("main.md").read_bytes()
+    for held in (_document(project), yaml.safe_load(note.read_text(encoding="utf-8"))):
+        assert "submitted_copy" in held and "submitted_sha256" in held
+    assert ALTERED not in {code for code, _severity in _said(project)}
+
+
+def test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_as_it_was(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every note is looked at before any is written: the refusal said that nothing was
+    written, and the first round was."""
+    _opened(project)
+    _older(project)
+    _second(project, json.dumps({**_document(project), "round": 2}))
+    before = _state(project)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert "round-2.yaml" in said and "Nothing was written" in said
+    assert "one setting to a line" in said and "--open --sent" not in said
+    assert _state(project) == before
+
+
+def test_a_second_round_with_a_paragraph_edited_by_hand_leaves_the_first_as_it_was(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    where = _seeded(project)
+    document = {**_document(project), "round": 2}
+    document["submitted_paragraphs"] = {**document["submitted_paragraphs"], where: "0" * 64}
+    _second(project, yaml.safe_dump(document, sort_keys=False))
+    before = _state(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert "round 2" in said and where in said
+    assert _state(project) == before

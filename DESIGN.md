@@ -163,6 +163,7 @@ comment or a test, is to the page of that title below.
 - [A co-author reads the paper where its checks are](docs/design/a-co-author-reads-the-paper-where-its-checks-are.md)
 - [The desktop app follows the engine, which says what it can do](docs/design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md)
 - [A command run through `serve` is the command line the terminal runs](docs/design/a-command-run-through-serve-is-the-command-line-the-terminal.md)
+- [A save through `serve` is held to what was read, and to the paper's text](docs/design/a-save-through-serve-is-held-to-what-was-read.md)
 - [A command says what it may do, and what is not said is asked](docs/design/a-command-says-what-it-may-do-and-what-is-not-said-is-asked.md)
 - [A key goes to one job, and into no environment](docs/design/a-key-goes-to-one-job-and-into-no-environment.md)
 - [The app's yes to an install is tied to the plan the person saw](docs/design/the-app-s-yes-to-an-install-is-tied-to-the-plan-the-person.md)

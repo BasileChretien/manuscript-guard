@@ -382,8 +382,6 @@ READ = {
     "sent/__init__.py": ("head[:8192]",),
     "sent/keys.py": ("data[:8192]",),
     "sent/numbers.py": ("text[:17]",),
-    # What a call goes on to say after the file it names, read for how it opens the file.
-    "serve/script_files.py": ("code[found.end():found.end() + 400]",),
     # A file's name, made of the finding's id.
     "sign_offs.py": ("re.sub('[^\\\\w.-]+', '-', finding_id.casefold()).strip('-.')[:_SLUG]",),
     "stats/interval_words.py": ("blank[max(0, at - _BRACKET_REACH):at]",),

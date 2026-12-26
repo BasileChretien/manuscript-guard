@@ -34,14 +34,23 @@ clone of its own links it there.
 
 **A file the analysis is seen to write is not the paper's own text.** What is typed in it is lost
 at the next run. No record says which text files a script writes, so the scripts are read
-(`serve/script_files.py`). The file is a script's only where a call known to write names it by its
-whole path, `writeLines(tab, "manuscript/S1.md")`. It is then listed apart with the script's name, so
-the person is told where to change it. Any other script that names the file, but for one that reads
-it, is given beside it for the front end to say. **Rejected: taking each script that names the file
-for one that writes it**, as it was first done. `open("S1.md")`, which reads, and
-`results/methods.md`, another file, each kept an author out of their own text, and a file wrongly
-closed costs them more than a warning (round 1 of #1291). `main.md` and `main.tex` are always the
-author's.
+(`serve/script_files.py`). The two mistakes do not cost the same. A file wrongly closed keeps an
+author out of their own text, and a file wrongly said to be free loses what they type. So the file
+is closed on one exact form only: a statement of the script itself, in no function, condition or
+loop, that writes the file anew and gives its whole path in one string,
+`writeLines(tab, "manuscript/S1.md")`. Python is read by its own parser, and R by whole lines. The
+file is then listed apart with the script's name, so the person is told where to change it. In
+every other case where a script holds the file's name, or copies files and names its folder, the
+file is theirs to edit and the script is given beside it for the front end to say. A script that
+only reads the file is given too: a sentence too many costs less than the text. `main.md` and
+`main.tex` are always the author's.
+
+**Rejected: taking each script that names the file for one that writes it**, as it was first done.
+`open("S1.md")`, which reads, and `results/methods.md`, another file, each kept an author out of
+their own text (round 1 of #1291). **Rejected: working out what each call does with the name**, as
+it was done next. It took a copy made of the file, `BACKUP / "manuscript" / "methods.md"`, for the
+file, and code put between triple quotes for code, and said nothing of a script whose string ran
+over two lines (round 2).
 
 **No main file, no format, and the text is still there.** A paper is read as LaTeX where `main.tex`
 has its `\documentclass` and as Markdown elsewhere. A person may save `main.tex` with that line half

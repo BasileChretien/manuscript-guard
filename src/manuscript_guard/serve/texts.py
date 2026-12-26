@@ -5,7 +5,8 @@ and `text/save` writes one against the digest it was read with. The engine reads
 the front end holds no path of its own: a file is named as `text/files` names it, and a name
 that is not among those is refused before anything of it is looked at. So is a file a link takes
 out of the text's folder, and one a script of the analysis is seen to write, which its next run
-would write over. One a script only names is listed with that script (`script_files`).
+would write over. One that a script names in any other way is listed with that script
+(`script_files`).
 
 **What is typed is what is written.** The front end is given the text with `\\n` at the end of
 each line and no byte-order mark, as an editor holds it, and gives it back so. `as_saved` puts
@@ -152,7 +153,7 @@ def _readers(folder: Path) -> tuple[Reader, ...]:
 def _text_of(folder: Path) -> _Text:
     from manuscript_guard.contracts import load_paths
     from manuscript_guard.gates.software import scripts
-    from manuscript_guard.serve.script_files import script_of
+    from manuscript_guard.serve.script_files import scripts_of
 
     try:
         project, said = load_paths(folder)
@@ -160,22 +161,20 @@ def _text_of(folder: Path) -> _Text:
             raise JsonRpcInvalidParams(said)
         readers = _readers(project.path("manuscript"))
         paths = [(path, reader) for reader in readers for path in reader.files() if path.is_file()]
-        code = scripts(project)
+        found = scripts_of(scripts(project), [_name(path, project.root) for path, _ in paths])
     except (ContractError, OSError) as error:
         raise JsonRpcInvalidParams(str(error)) from None
     own: dict[str, _Own] = {}
     left_out: dict[str, dict[str, Any]] = {}
     for path, reader in paths:
         name = _name(path, project.root)
-        script, writes = script_of(code, name) or (None, False)
-        # The main file is the author's, whatever a script does to it.
-        main = path.name in ENTRY.values()
+        script, writes = found.get(name, (None, False))
         if not _inside(path, reader.manuscript_dir):
             left_out[name] = {"file": name, "why": LINK, "script": None}
-        elif writes and not main:
+        elif writes and path.name not in ENTRY.values():
             left_out[name] = {"file": name, "why": ANALYSIS, "script": script}
-        else:
-            own[name] = _Own(path, reader.format, script if writes or not main else None)
+        else:  # the main file is the author's, whatever a script does to it
+            own[name] = _Own(path, reader.format, script)
     return _Text(project.root, readers, own, left_out)
 
 

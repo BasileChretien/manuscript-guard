@@ -281,8 +281,8 @@ environment, which every job and every program a job starts can read:
 
 A front end with an editor reads and saves the paper's text through these. It opens no file of it
 by a path of its own, so what it may write is decided here. Each request takes the paper's
-`folder`, as `run` does, and names a file as `text/files` lists it, by its path from the project's
-root. The three wait for no job, but for a save while one writes the text.
+`folder`, as `run` does, and names a file as `text/files` lists it. The three wait for no job, but
+for a save while one writes the text.
 
 **`text/files`** lists the files of the text, in the order they are printed:
 
@@ -295,18 +295,21 @@ root. The three wait for no job, but for a save while one writes the text.
 - `part` is `main` or `supplement`, and `format` is `markdown` or `latex`. Where no main file says
   which the paper is, as while a LaTeX one is gone or its `\documentclass` is being typed, the files
   of both are listed.
-- A file is named by its path from the project's folder, with forward slashes, or by its whole path
-  where `paper.yaml` keeps the text outside that folder. Give the name back as it came.
+- A file is named by its path from the project's folder, with forward slashes. Where `paper.yaml`
+  keeps the text outside that folder, the name begins as `paper.yaml` says it: `../text/main.md`, or
+  a whole path. Give the name back as it came.
 - `digest` is the SHA-256 of the file's bytes, or null where the file cannot be read. Ask again
   where something changed outside, and compare it with the one you hold.
 - `left_out` are the files in the text's folder that are not to be edited, which the other two
   requests refuse. `why` is `analysis` where a script of `analysis/` or `figures/` is seen to write
-  the file, by its whole path: the script's next run would write over what is typed there. It is
-  `link` where a link takes the file out of the text's folder.
-- `named_by` is a script that names the file and is not seen to read it, or null. It may write it,
-  and nothing in its words shows that. Say so beside the file, with the script's name: where the
-  script does write it, what is typed is lost at its next run. For `main.md` and `main.tex` it is a
-  script seen to write them, since these two are never left out.
+  the file: a statement of its own, in no function, condition or loop, writes it anew and gives its
+  whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`. The script's next run would
+  write over what is typed there. `why` is `link` where a link takes the file out of the text's
+  folder.
+- `named_by` is any other script that holds the file's name, in whatever words, or that copies files
+  and names its folder; or null. It may write the file or only read it. Say so beside the file, with
+  the script's name: where the script does write it, what is typed is lost at its next run. A script
+  seen to write `main.md` or `main.tex` is given here too, since these two are never left out.
 
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what

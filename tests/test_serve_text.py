@@ -134,21 +134,23 @@ def test_a_latex_text_with_no_main_file_to_read_can_still_be_saved(
         assert (folder / "main.tex").read_bytes() == LATEX and "result" in answer
 
 
-def test_a_text_kept_outside_the_project_is_named_by_its_whole_path(
-    served: Serve, paper: Path
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_text_kept_outside_the_project_is_named_as_paper_yaml_says_it(
+    served: Serve, paper: Path, whole: bool
 ) -> None:
-    """`paper.yaml` may name one, on a mapped drive for one."""
+    """`paper.yaml` may name one, on a mapped drive for one, or beside the project."""
     kept = paper.parent / "elsewhere"
     (paper / "manuscript").rename(kept)
-    settings = f"title: A paper\npaths: {{manuscript: '{kept.as_posix()}'}}\n"
+    folder = kept.as_posix() if whole else "../elsewhere"
+    settings = f"title: A paper\npaths: {{manuscript: '{folder}'}}\n"
     (paper / "paper.yaml").write_text(settings, encoding="utf-8")
     said = served.ask("text/files", folder=str(paper))["result"]
-    main, supplement = (kept / "main.md").as_posix(), (kept / "supplementary" / "S1.md").as_posix()
+    main, supplement = f"{folder}/main.md", f"{folder}/supplementary/S1.md"
     assert [one["file"] for one in said["files"]] == [main, supplement]
     opened = read(served, paper, main)["result"]
     assert "result" in save(served, paper, "Mine.\n", opened["digest"], main)
     assert (kept / "main.md").read_bytes() == b"Mine.\n"
-    gone = save(served, paper, "Mine.\n", "0", (kept / "none.md").as_posix())["error"]
+    gone = save(served, paper, "Mine.\n", "0", f"{folder}/none.md")["error"]
     assert (gone["code"], gone["data"]["digest"]) == (texts.CHANGED, None)
     for other in (paper / "paper.yaml", kept / "notes.txt", paper.parent / "none.md"):
         assert save(served, paper, "Mine.\n", "0", other.as_posix())["error"]["code"] == REFUSED
@@ -189,7 +191,8 @@ def test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named(
 @pytest.mark.parametrize(
     ("line", "named_by"),
     [("writeLines(all, 'manuscript/main.md')", "analysis/all.R"),
-     ("count_words('manuscript/main.md')", None)],
+     ("count_words('manuscript/main.md')", "analysis/all.R"),
+     ("count_words('manuscript/results.md')", None)],
 )  # fmt: skip
 def test_the_main_file_is_the_author_s_whatever_a_script_does(
     served: Serve, paper: Path, line: str, named_by: str | None

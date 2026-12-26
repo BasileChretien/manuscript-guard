@@ -1,123 +1,220 @@
 """Which script of the analysis writes a file of the text (`serve/script_files.py`).
 
-A file is a script's only where a call known to write names it by its whole path: one taken for
-a script's by mistake is one its author cannot save. A script that names it in any other way is
-given beside it, and one that reads it, or names another file, is not.
+A file is a script's only where a statement of the script itself writes it anew and gives its
+whole path in one string: one taken for a script's by mistake is one its author cannot save. A
+script that holds the file's name in any other way is given beside it, since what is typed in a
+file that a script writes unseen is lost.
 """
 
 from __future__ import annotations
 
 import json
+import unicodedata
+from collections.abc import Callable
 
 import pytest
 
-from manuscript_guard.serve.script_files import script_of
+from manuscript_guard.serve import script_files
+from manuscript_guard.serve.script_files import scripts_of
 
 S1 = "manuscript/supplementary/S1.md"
+METHODS = "manuscript/methods.md"
 #: What is said of `S1` where a script holds the line: written there, named there, or nothing.
 WRITES, NAMES, NOTHING = True, False, None
 
 R = [
-    ('print(xtable(fit), file = "manuscript/supplementary/S1.md")', WRITES),
     ('writeLines(tab, "manuscript/supplementary/S1.md")', WRITES),
     ('writeLines(tab, con = "manuscript/supplementary/S1.md")', WRITES),
-    ('writeLines(tab,\n           "manuscript/supplementary/S1.md")', WRITES),
-    ('writeLines(text = tab, # the table\n  con = "manuscript/supplementary/S1.md")', WRITES),
+    ('writeLines(knitr::kable(tab), "manuscript/supplementary/S1.md")  # the table', WRITES),
     ('tab |> writeLines("manuscript/supplementary/S1.md")', WRITES),
-    ("writeLines(tab, file.path('manuscript', 'supplementary', 'S1.md'))", WRITES),
-    ("writeLines(tab, here::here('manuscript', 'supplementary', 'S1.md'))", WRITES),
-    ("cat(x, file = file.path('manuscript', 'supplementary', 'S1.md'), append = TRUE)", WRITES),
-    ("sink('manuscript/supplementary/S1.md')", WRITES),
-    ("con <- file('manuscript/supplementary/S1.md', 'w')", WRITES),
-    ("con <- file('manuscript/supplementary/S1.md', open = 'w')", WRITES),
+    ('kable(tab, format = md) %>% readr::write_lines("manuscript/supplementary/S1.md")', WRITES),
     ("readr::write_lines(tab, '../manuscript/supplementary/S1.md')", WRITES),
+    ("sink('manuscript/supplementary/S1.md')", WRITES),
+    ("cat(tab, file = './manuscript/supplementary/S1.md')", WRITES),
     ("write(tab, 'manuscript\\\\supplementary\\\\S1.md')", WRITES),
-    ("writeLines(c(readLines('manuscript/supplementary/S1.md'), x), "
-     "'manuscript/supplementary/S1.md')", WRITES),
-    # Named, and it is not shown that the file is written there.
-    ("con <- file('manuscript/supplementary/S1.md')", NAMES),
-    ("out <- file.path('manuscript', 'supplementary', 'S1.md')", NAMES),
-    ("writeLines('manuscript/supplementary/S1.md', 'list.txt')", NAMES),
-    ("cat('manuscript/supplementary/S1.md')", NAMES),
-    ("count_words('manuscript/supplementary/S1.md')", NAMES),
-    ("writeLines(tab, 'S1.md')", NAMES),
-    ("writeLines(tab, 'old/manuscript/supplementary/S1.md')", NAMES),
-    ("writeLines(tab, file.path(out, 'S1.md'))", NAMES),
+    ("fmt <- function(x) {\n  x\n}\n# (the table\n"
+     "writeLines(tab, 'manuscript/supplementary/S1.md')", WRITES),
+    ('x <- r"(it\'s {)"\nwriteLines(tab, "manuscript/supplementary/S1.md")', WRITES),
+    ('a <- "a \\" (" ; b %in% c # don\'t\n'
+     'writeLines(tab, "manuscript/supplementary/S1.md")', WRITES),
+    # Written, and in no form that shows it.
+    ('writeLines(tab,\n           "manuscript/supplementary/S1.md")', NAMES),
+    ("writeLines(tab, file.path('manuscript', 'supplementary', 'S1.md'))", NAMES),
+    ("cat(tab, file = 'manuscript/supplementary/S1.md', append = TRUE)", NAMES),
+    ("con <- file('manuscript/supplementary/S1.md', 'w')", NAMES),
+    ("out <- 'manuscript/supplementary/S1.md'", NAMES),
     ("writeLines(tab, paste0('manuscript/supplementary/', 'S1.md'))", NAMES),
-    # Read, in a comment, or another file.
-    ("text <- readLines('manuscript/supplementary/S1.md')", NOTHING),
-    ("writeLines(readLines('manuscript/supplementary/S1.md'), 'results/x.txt')", NOTHING),
-    ("writeLines(tab, 'results/S1.md')", NOTHING),
-    ("writeLines(tab, file.path('results', 'S1.md'))", NOTHING),
+    ("write_all <- function(tab) {\n  writeLines(tab, 'manuscript/supplementary/S1.md')\n}", NAMES),
+    ("save_it <- function(tab)\nwriteLines(tab, 'manuscript/supplementary/S1.md')", NAMES),
+    ('cat("Table\none", file = "manuscript/supplementary/S1.md")', NAMES),
+    ('writeLines(glue("\n| {n} |\n"), "manuscript/supplementary/S1.md")', NAMES),
+    ('file.copy("results/S1.md", "manuscript/supplementary/")', NAMES),
+    ('file.copy(made, "manuscript/supplementary")', NAMES),
+    ('file.copy(made, file.path("manuscript", "supplementary"), overwrite = TRUE)', NAMES),
+    # Not written, or not run: a sentence, and the file stays its author's.
+    ("if (FALSE) {\nwriteLines(tab, 'manuscript/supplementary/S1.md')\n}", NAMES),
+    ("if (FALSE)\nwriteLines(tab, 'manuscript/supplementary/S1.md')", NAMES),
+    ("if (a &&\n    b)\n\nwriteLines(tab, 'manuscript/supplementary/S1.md')", NAMES),
+    ('off <- "\nwriteLines(tab, \'manuscript/supplementary/S1.md\')\n"', NAMES),
+    ('off <- r"(\nwriteLines(tab, "manuscript/supplementary/S1.md")\n)"', NAMES),
+    ("# writeLines(tab, 'manuscript/supplementary/S1.md')", NAMES),
+    ("writeLines('manuscript/supplementary/S1.md', 'list.txt')", NAMES),
+    ("text <- readLines('manuscript/supplementary/S1.md')", NAMES),
+    ("writeLines(tab, 'results/S1.md')", NAMES),
+    ("writeLines(tab, 'manuscript/Supplementary/s1.md')", NAMES),
+    ('file.copy("manuscript/supplementary/S1.md", "backup")', NAMES),
+    # Another file, and a folder of the text in which nothing is put.
     ("writeLines(tab, 'manuscript/supplementary/notS1.md')", NOTHING),
-    ("# writeLines(tab, 'manuscript/supplementary/S1.md')", NOTHING),
-    ("x <- 1 # then 'manuscript/supplementary/S1.md'", NOTHING),
+    ("writeLines(tab, 'manuscript/supplementary/S1.mdx')", NOTHING),
+    ('file.copy("figures/a.png", "manuscript/figures")', NOTHING),
+    ('files <- list.files("manuscript/supplementary")', NOTHING),
 ]  # fmt: skip
 PYTHON = [
     ('Path("manuscript/supplementary/S1.md").write_text(table, encoding="utf-8")', WRITES),
-    ('(ROOT / "manuscript" / "supplementary" / "S1.md").write_text(table)', WRITES),
-    ('(Path("manuscript") / "supplementary" / "S1.md").write_text(table)', WRITES),
+    ('pathlib.Path("manuscript/supplementary/S1.md").write_bytes(table)', WRITES),
     ('Path(\n    "manuscript/supplementary/S1.md"\n).write_text(table)', WRITES),
     ('Path("manuscript/supplementary/S1.md").open("w").write(table)', WRITES),
-    ('with open("manuscript/supplementary/S1.md", "w", encoding="utf-8") as out:', WRITES),
-    ('with open("../manuscript/supplementary/S1.md", encoding="utf-8", mode="a") as out:', WRITES),
-    ('with open("manuscript/supplementary/S1.md", "r+") as both:', WRITES),
-    ('open(os.path.join("manuscript", "supplementary", "S1.md"), "w")', WRITES),
+    ('Path("manuscript/supplementary/S1.md").open(encoding="utf-8", mode="w").write(t)', WRITES),
+    ('with open("manuscript/supplementary/S1.md", "w", encoding="utf-8") as o:\n    pass', WRITES),
+    ('with lock:\n    with open("../manuscript/supplementary/S1.md", mode="w") as out:\n'
+     '        pass', WRITES),
+    ('out = open("manuscript/supplementary/S1.md", "w")', WRITES),
     ('table.to_markdown("manuscript/supplementary/S1.md")', WRITES),
-    ('table.to_markdown(buf="manuscript/supplementary/S1.md")', WRITES),
+    ('table.to_markdown(buf="manuscript/supplementary/S1.md", index=False)', WRITES),
     ('shutil.copy("results/S1.md", "manuscript/supplementary/S1.md")', WRITES),
-    ('shutil.copy("manuscript/supplementary/S1.md", "results/S1.md")', NAMES),
-    ('out = "manuscript/supplementary/S1.md"', NAMES),
+    ('r"""\nopen("x"\n"""\nopen("manuscript/supplementary/S1.md", "w").write(t)', WRITES),
+    # Written, and in no form that shows it.
+    ('(ROOT / "manuscript" / "supplementary" / "S1.md").write_text(table)', NAMES),
+    ('open(os.path.join("manuscript", "supplementary", "S1.md"), "w")', NAMES),
     ('open(f"{ROOT}/manuscript/supplementary/S1.md", "w")', NAMES),
-    # Python's ways to read, each of which once kept the author out (round 1 of #1291).
-    ('with open("manuscript/supplementary/S1.md") as text:', NOTHING),
-    ('with open("manuscript/supplementary/S1.md", "r") as text:', NOTHING),
-    ('with open("manuscript/supplementary/S1.md", encoding="utf-8") as text:', NOTHING),
-    ('with open("manuscript/supplementary/S1.md") as text, open("x.txt", "w") as out:', NOTHING),
-    ('count(open("manuscript/supplementary/S1.md"), "w")', NOTHING),
-    ('text = (Path("manuscript") / "supplementary" / "S1.md").read_text()', NOTHING),
-    ('text = Path("manuscript/supplementary/S1.md").open().read()', NOTHING),
+    ('open("manuscript/supplementary/S1.md", mode)', NAMES),
+    ('open("manuscript/supplementary/S1.md", "a").write(table)', NAMES),
+    ('table.to_markdown("manuscript/supplementary/S1.md", mode="a")', NAMES),
+    ('def main():\n    Path("manuscript/supplementary/S1.md").write_text(table)', NAMES),
+    ('if ready:\n    Path("manuscript/supplementary/S1.md").write_text(table)', NAMES),
+    ('json.dump(table, open("manuscript/supplementary/S1.md", "w"))', NAMES),
+    ('out = "manuscript/supplementary/S1.md"', NAMES),
+    ('shutil.copy("results/S1.md", "manuscript/supplementary/")', NAMES),
+    ('shutil.copytree("built", "manuscript", dirs_exist_ok=True)', NAMES),
+    ('shutil.move(made, Path("manuscript") / "supplementary")', NAMES),
+    ('open("manuscript/supplementary/S1.md", "w").write(  # not Python\n', NAMES),
+    # Not written, or not run: a sentence, and the file stays its author's.
+    ('"""\nwith open("manuscript/supplementary/S1.md", "w") as f:\n    f.write(t)\n"""', NAMES),
+    ('# open("manuscript/supplementary/S1.md", "w")', NAMES),
+    ('with open("manuscript/supplementary/S1.md") as text:\n    pass', NAMES),
+    ('text = Path("manuscript/supplementary/S1.md").read_text()', NAMES),
+    ('count(open("manuscript/supplementary/S1.md"), "w")', NAMES),
+    ('Path("list.txt").write_text("manuscript/supplementary/S1.md")', NAMES),
+    ('shutil.copy("manuscript/supplementary/S1.md", BACKUP / "manuscript" / "S1.md")', NAMES),
+    ('shutil.copy(*pair, "manuscript/supplementary/S1.md")', NAMES),
+    ('store.copy("results/S1.md", "manuscript/supplementary/S1.md")', NAMES),
+    ('open(3, "w").write("no file of the text")', NOTHING),
 ]  # fmt: skip
 
 
 def _said(script: str, text: str, file: str = S1) -> bool | None:
-    found = script_of({"analysis/none.R": "x <- 1\n", script: text + "\n"}, file)
-    if found is None:
+    found = scripts_of({"analysis/none.R": "x <- 1\n", script: text + "\n"}, [file, "a/b.md"])
+    assert "a/b.md" not in found
+    if file not in found:
         return None
-    assert found[0] == script
-    return found[1]
+    assert found[file][0] == script
+    return found[file][1]
 
 
 @pytest.mark.parametrize(("line", "said"), R, ids=[line for line, _ in R])
-def test_what_a_line_of_r_does_to_the_file_it_names(line: str, said: bool | None) -> None:
-    assert _said("analysis/tables.R", line) is said
-    assert _said("analysis/tables.Rmd", f"Prose.\n\n```{{r}}\n{line}\n```") is said
+def test_what_a_script_of_r_does_to_the_file_it_names(line: str, said: bool | None) -> None:
+    assert _said("analysis/tables.R", f"library(readr)\n{line}") is said
+    assert _said("analysis/tables.R", f"{line}\nx <- 1".replace("\n", "\r\n")) is said
 
 
 @pytest.mark.parametrize(("line", "said"), PYTHON, ids=[line for line, _ in PYTHON])
-def test_what_a_line_of_python_does_to_the_file_it_names(line: str, said: bool | None) -> None:
+def test_what_a_script_of_python_does_to_the_file_it_names(line: str, said: bool | None) -> None:
     assert _said("analysis/tables.py", line) is said
-    cells = [{"cell_type": "markdown", "source": ['open("manuscript/supplementary/S1.md", "w")']},
-             {"cell_type": "code", "source": line.splitlines(keepends=True)}]  # fmt: skip
+    cells = [{"cell_type": "markdown", "source": ["The table."]},
+             {"cell_type": "code", "source": ["%matplotlib inline\n",
+                                              *line.splitlines(keepends=True)]}]  # fmt: skip
     notebook = json.dumps({"cells": cells, "metadata": {}, "nbformat": 4})
     assert _said("analysis/tables.ipynb", notebook) is said
 
 
-def test_the_author_s_file_is_not_a_script_s_for_another_of_its_name() -> None:
-    """`manuscript/methods.md` was left out for `results/methods.md` (round 1 of #1291)."""
-    line = 'writeLines(tab, "results/methods.md")'
-    assert _said("analysis/tables.R", line, "manuscript/methods.md") is None
+@pytest.mark.parametrize("suffix", ["Rmd", "qmd"])
+def test_a_chunk_that_may_not_be_run_only_names_the_file(suffix: str) -> None:
+    """`eval = FALSE` is said in the chunk's options, in the file's header or in a setup chunk."""
+    line = f"writeLines(tab, '{S1}')"
+    assert _said(f"analysis/tables.{suffix}", f"Prose.\n\n```{{r}}\n{line}\n```") is NAMES
+
+
+@pytest.mark.parametrize("line", [
+    'shutil.copy("manuscript/methods.md", BACKUP / "manuscript" / "methods.md")',
+    'Path("list.txt").write_text("manuscript/methods.md")',
+    'open("results/methods.md", "w").write(text)',
+])  # fmt: skip
+def test_the_author_s_file_stays_theirs(line: str) -> None:
+    """Each once kept the author out of `methods.md` (rounds 1 and 2 of #1291)."""
+    assert _said("analysis/tables.py", line, METHODS) is NAMES
+    archived = 'file.copy("manuscript/methods.md", file.path(old, "manuscript", "methods.md"))'
+    assert _said("analysis/tables.R", archived, METHODS) is NAMES
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+def test_a_name_with_an_accent_is_found_however_it_is_typed(form: str) -> None:
+    file = "manuscript/" + unicodedata.normalize(form, "m\u00e9thode.md")
+    for typed in ("NFC", "NFD"):
+        line = f"text <- '{unicodedata.normalize(typed, file)}'"
+        assert _said("analysis/a.R", line, file) is NAMES
+        cell = {"cell_type": "code", "source": f"text = '''\n{line}'''"}
+        notebook = json.dumps({"cells": [cell], "metadata": {}, "nbformat": 4})
+        assert _said("analysis/a.ipynb", notebook, file) is NAMES
+
+
+@pytest.mark.parametrize("file", ["../text/S1.md", "D:/a paper/text/S1.md", "/home/a/text/S1.md"])
+def test_a_text_kept_outside_the_project_is_found_by_the_path_it_is_named_by(file: str) -> None:
+    assert _said("analysis/a.R", f"writeLines(tab, '{file}')", file) is WRITES
+    assert _said("analysis/a.R", "writeLines(tab, 'S1.md')", file) is NAMES
+    assert _said("analysis/a.R", "file.copy(made, 'text')", file) is NAMES
 
 
 def test_a_script_that_writes_the_file_comes_before_one_that_names_it() -> None:
     code = {"analysis/1.R": f"out <- '{S1}'", "analysis/2.R": f"writeLines(tab, '{S1}')",
-            "analysis/3.R": f"cat('{S1}')"}  # fmt: skip
-    assert script_of(code, S1) == ("analysis/2.R", True)
-    assert script_of({**code, "analysis/2.R": ""}, S1) == ("analysis/1.R", False)
+            "analysis/3.R": f"cat('{METHODS}')\nsink('{S1}')"}  # fmt: skip
+    files = [S1, METHODS, "manuscript/main.md"]
+    assert scripts_of(code, files) == {S1: ("analysis/2.R", True), METHODS: ("analysis/3.R", False)}
+    code["analysis/2.R"] = code["analysis/3.R"] = ""
+    assert scripts_of(code, files) == {S1: ("analysis/1.R", False)}
 
 
-def test_a_script_of_many_lines_is_read_in_a_moment() -> None:
-    """Each place is read from where its statement starts, however long the script is."""
-    line = "x = f(1, 'a', [2, 3])\n"
-    text = line * 20_000 + f"open('{S1}')\n" * 2_000
-    assert _said("analysis/long.py", text) is None
+#: What a line of data may be made of, and what a pattern could try again from each place of.
+LONG = {
+    "calls": "(1,2),", "strings": '"a",', "spaces": " ", "words": "a", "escapes": '\\"',
+    "raw strings": 'r"(', "dashes": 'r"-', "ticks": "`'", "operators": "%", "opens": "(",
+    "closes": ")", "folders": "manuscript ", "copies": "copy", "names": "S1.md ",
+}  # fmt: skip
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("unit", LONG.values(), ids=LONG)
+def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(
+    assert_linear: Callable[..., None], monkeypatch: pytest.MonkeyPatch, unit: str
+) -> None:
+    """The regular expression engine lets nothing else of `serve` run while it reads, a cancel
+    included: 100 kB of some of these once took it more than twelve seconds (round 2 of #1291)."""
+    monkeypatch.setattr(script_files, "_LONGEST", 1 << 40)
+
+    def scripts(count: int) -> list[dict[str, str]]:
+        line = unit * count
+        return [{script: f"{before}{line}{after}\nmanuscript/methods.md\n"}
+                for before, after in (("", ""), ("x = [", "]"), ("file.path(", f"'{S1}')"),
+                                      ("writeLines(", f", '{S1}')"), ("x = '", f"' ; '{S1}'"))
+                for script in ("analysis/a.R", "analysis/a.py")]  # fmt: skip
+
+    def read(given: list[dict[str, str]]) -> None:
+        for code in given:
+            scripts_of(code, [S1, METHODS])
+
+    assert_linear(scripts, read, 1_000, f"scripts read, by {unit!r}")
+
+
+def test_a_script_too_long_to_be_one_a_person_wrote_only_names_the_file() -> None:
+    line = f"writeLines(tab, '{S1}')\n"
+    assert _said("analysis/a.R", line + "x <- 1\n" * 10_000) is WRITES
+    assert _said("analysis/a.R", line + "x <- 1\n" * 40_000) is NAMES

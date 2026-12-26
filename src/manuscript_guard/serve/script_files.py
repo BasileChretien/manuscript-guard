@@ -1,191 +1,210 @@
 """Which script of the analysis writes a file of the paper's text, read from the script's words.
 
-What is typed in a file that a script writes is lost at that script's next run. No script says
-which files it writes, so this reads the calls that name the file. A file is said to be a
-script's only where the call is one known to write and the path in it is the file's whole path,
-from the project's folder or from the script's own. A guess there would keep the author out of
-their own paper, which costs more than the warning: every other script that names the file, but
-for one that reads it, is given beside it instead, for the front end to say.
+What is typed in a file that a script writes is lost at that script's next run, and no script
+says which files it writes. A rule that guesses closes an author's own file for one script and
+says nothing of the next one, which writes over it, so this one guesses nothing. A file is said
+to be a script's in one form only: a statement of the script itself, in no function, condition or
+loop, calls one of a few functions known to write a file anew, and gives it the file's whole path
+in one string. Any other script whose words hold the file's name, or that copies files and names
+its folder, is given beside the file for the front end to say, whether it writes the file, reads
+it or only speaks of it. A name too many costs a sentence, and one too few costs the text.
 """
 
 from __future__ import annotations
 
+import ast
+import json
 import posixpath
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+import unicodedata
+from collections.abc import Iterable, Iterator
 
-#: Calls that put a path together, looked through to the one they stand in.
-_PATH = re.compile(
-    r"(?:.*[.:])?(?:file\.path|here|join|joinpath|\w*Path|normalizePath|path|str|)")
-#: Calls that write the file named first in them, and those that write the one named second.
-_FIRST = re.compile(r"(?:.*[.:])?(?:sink|ggsave|savefig|to_\w+|write_(?:text|bytes))")
-_SECOND = re.compile(
-    r"(?:.*[.:])?(?:write(?:Lines|RDS|[._]\w+)?|save(?:RDS|_\w+)|gtsave|file\.(?:copy|rename)"
-    r"|copy(?:file|2)?|move)")  # fmt: skip
-#: Calls that write only where the file is given by name, `cat("Table 1", file = "S1.md")`.
-_NAMED = re.compile(r"(?:.*[.:])?(?:cat|print|capture\.output|write\w*|dump|export\w*|save\w*)")
-_A_PATH = {"file", "con", "path", "filename", "fname", "to", "dst", "buf", "path_or_buf"}
-_OPENS = re.compile(r"(?:.*[.:])?(?:open|file|gzfile)")
-_READS = re.compile(r"(?:.*[.:])?(?:read\w*|fread|scan|source|exists|isfile|is_file)")
-_GIVEN = re.compile(r"\s*([\w.]+)\s*=(?!=)")
-_CALLED = re.compile(r"[\w.:]*$")
-_PIPED = re.compile(r"(?:\|>|%>%)\s*$")
-#: What stands before a string that is the next part of a path: the parts before it.
-_ARGUMENTS = re.compile(r"""(?:(?:"[^"\n]*"|'[^'\n]*')\s*,\s*)+$""")
-_DIVIDED = re.compile(r"""(?:(?:"[^"\n]*"|'[^'\n]*')\s*\)*\s*/\s*)+$""")
-_STRING = re.compile(r""""([^"\n]*)"|'([^'\n]*)'""")
-#: A line that goes on to the next, by its last character before a comment, and how many such
-#: lines are read.
-_GOES_ON = re.compile(r"(?:[,(\[{=/+|~\\]|<-|%>%|\|>)\s*(?:#.*)?$")
-_LINES = 40
-#: After the file's name: the mode it is opened with, and what is asked of its `Path`.
-_MODE = (r"""["'](?:\s*\)){%d}(?:\s*,[^()]*?)?\s*,\s*(?:(?:mode|open)\s*=\s*)?"""
-         r"""["']([rwaxbt+U]+)["']""")  # fmt: skip
-_METHOD = re.compile(
-    r"""["'][\s)]*\)\s*\.\s*(\w+)\s*\(\s*(?:mode\s*=\s*)?(?:["']([rwaxbt+U]*)["'])?""")
-_ASKED = re.compile(r"write_\w+|read_\w+|open|exists|is_file|stat")
+#: The most characters of a script that are read for a statement: a longer one, which holds data
+#: for the most part, is only searched for the file's name.
+_LONGEST = 200_000
+#: A script that copies or moves files, whose words may hold a folder and not what goes into it.
+_COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)", re.IGNORECASE)
+#: The methods by which a pandas table writes itself, and the calls of `shutil` that write the
+#: file they are given second.
+_TABLES = {"to_markdown", "to_latex", "to_string"}
+_COPIED = {"copy", "copy2", "copyfile", "move"}
 
-
-@dataclass
-class _Call:
-    """A bracket still open: the call it is of, where what is in it starts, and where the
-    argument being read does, with how many are before it."""
-
-    name: str
-    start: int
-    argument: int
-    before: int = 0
-    piped: bool = field(default=False)
+#: A comment of R's, or what stands between two marks of its own: a string, over as many lines
+#: as it has, a name between backticks, an operator. Each one ends at the end of the text at the
+#: latest, so that no reading of it is tried again from another place.
+_R_WORDS = re.compile(
+    r"""(?P<comment>\#[^\n]*)
+    |(?<![\w.])[rR](?P<mark>["'])(?P<dashes>-*)
+       (?:\(.*?(?:\)(?P=dashes)(?P=mark)|\Z)
+         |\[.*?(?:\](?P=dashes)(?P=mark)|\Z)
+         |\{.*?(?:\}(?P=dashes)(?P=mark)|\Z))
+    |"(?:[^"\\]|\\.)*(?:"|\\?\Z)
+    |'(?:[^'\\]|\\.)*(?:'|\\?\Z)
+    |`[^`]*(?:`|\Z)
+    |%[^%\n]*%""",
+    re.VERBOSE | re.DOTALL,
+)
+#: What begins a statement of R that may go on at the next line with no sign of it.
+_R_BEGINS = re.compile(r"\b(?:if|else|for|while|repeat|function)\b|\\")
+_R_GIVEN = r"[\w.$:]+(?:\([\w.$:=,\ ]*\))?"
+#: A line of R that is one whole statement and writes the file whose path ends it.
+_R_WRITES = re.compile(
+    rf"""\s*(?:
+      (?:readr::)?(?:writeLines|write_lines|write)\(\s*{_R_GIVEN}\s*,\s*(?:(?:con|file)\s*=\s*)?
+     |{_R_GIVEN}\s*(?:\|>|%>%)\s*(?:readr::)?(?:writeLines|write_lines)\(\s*
+     |cat\(\s*{_R_GIVEN}\s*,\s*file\s*=\s*
+     |sink\(\s*
+    )(?:"([^"\n]*)"|'([^'\n]*)')\s*\)\s*(?:\#.*)?""",
+    re.VERBOSE,
+)
 
 
-def script_of(code: dict[str, str], file: str) -> tuple[str, bool] | None:
-    """The script of `code`, by its path from the project's folder, that names `file`, and
-    whether it is seen to write it: one that is, or else the first that names it other than to
-    read it. None where no script does."""
-    from manuscript_guard.gates.software import code_of
-
-    names = None
-    last = file.rpartition("/")[2]
+def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[str, bool]]:
+    """For each of `files` that a script of `code` names, that script, by its path from the
+    project's folder, and whether it is seen to write the file: one that is, or else the first
+    that names it."""
+    named = {file: _named(file) for file in files}
+    found: dict[str, tuple[str, bool]] = {}
     for script, text in code.items():
-        if last not in text:
-            continue
-        for lines in code_of(script, text).values():
-            for whole, writes in _named(lines, script, file):
-                if whole and writes:
-                    return script, True
-                if writes is not False:
-                    names = names or script
-    return None if names is None else (names, False)
+        copies = _COPIES.search(text) is not None
+        held = [file for file, (name, folder) in named.items()
+                if name.search(text) or (copies and folder is not None and folder.search(text))]
+        written = set(_written(script, text)) if held else set()
+        for file in held:
+            if file in written and not found.get(file, ("", False))[1]:
+                found[file] = script, True
+            found.setdefault(file, (script, False))
+    return found
 
 
-def _named(code: str, script: str, file: str) -> Iterator[tuple[bool, bool | None]]:
-    """For each place where `code` names `file`: whether by its whole path, and whether it is
-    written there, or read (False), or neither is known (None)."""
-    last = re.escape(file.rpartition("/")[2])
-    for found in re.finditer(rf"""["']((?:[^"'\n]*[/\\])?{last})(?=["'])""", code):
-        start = _statement(code, found.start())
-        before = code[start : found.start()]
-        calls = _open_calls(before)
-        if calls is None:  # in a comment, or in the words of another string
-            continue
-        path = _joined(before, calls, found.group(1))
-        beside = posixpath.join(posixpath.dirname(script), path)
-        whole = file in (posixpath.normpath(path), posixpath.normpath(beside))
-        if whole or _ends_alike(path, file):
-            yield whole, _writes(before, calls, code[found.end() : found.end() + 400])
+def _named(file: str) -> tuple[re.Pattern[str], re.Pattern[str] | None]:
+    """What finds the name of `file` in a script, however its letters are typed, and what finds
+    a string that ends in one of its folders, with nothing put after it."""
+    *folders, last = [part for part in file.split("/") if part not in ("", "..")]
+    typed = {unicodedata.normalize(form, last) for form in ("NFC", "NFD")}
+    typed |= {json.dumps(name)[1:-1] for name in typed}  # as an escape, and in a notebook
+    names = "|".join(re.escape(name) for name in sorted(typed))
+    name = re.compile(rf"(?:(?<!\w)|(?<=\\[nrt]))(?:{names})(?!\w)", re.IGNORECASE)
+    if not folders:
+        return name, None
+    ends = "|".join(re.escape(folder) for folder in folders)
+    return name, re.compile(rf"""(?<!\w)(?:{ends})[/\\]*["'](?!\s*[,/]\s*["'])""", re.IGNORECASE)
 
 
-def _statement(code: str, at: int) -> int:
-    """Where the statement that holds `at` starts, as far as its lines say that they go on."""
-    start = code.rfind("\n", 0, at) + 1
-    for _ in range(_LINES):
-        above = code.rfind("\n", 0, max(start - 1, 0)) + 1
-        if start == 0 or not _GOES_ON.search(code[above : start - 1]):
-            break
-        start = above
-    return start
+def _written(script: str, text: str) -> Iterator[str]:
+    """The files `script` is seen to write, each by its path from the project's folder, taken as
+    said from there and from the script's own."""
+    from manuscript_guard.gates.software import PYTHON, code_of
+
+    # A chunk of R Markdown or Quarto may be one that is shown and not run.
+    if len(text) > _LONGEST or script.lower().endswith((".rmd", ".qmd")):
+        return
+    for language, lines in code_of(script, text).items():
+        for path in _python(lines) if language == PYTHON else _r(lines):
+            said = path.replace("\\", "/")
+            yield posixpath.normpath(said)
+            yield posixpath.normpath(posixpath.join(posixpath.dirname(script), said))
 
 
-def _open_calls(text: str) -> list[_Call] | None:
-    """The calls still open at the end of `text`, the innermost last, or None where its end is
-    in a comment or in a string."""
-    calls: list[_Call] = []
-    at, quote = 0, ""
-    while at < len(text):
-        char = text[at]
-        if quote:
-            if char == "\\":
-                at += 1
-            elif char == quote or char == "\n":
-                quote = ""
-        elif char in "\"'":
-            quote = char
-        elif char == "#":
-            end = text.find("\n", at)
-            if end < 0:
-                return None
-            at = end
-        elif char in "([{":
-            called = _CALLED.search(text[:at].rstrip(" ")) if char == "(" else None
-            name = called.group(0) if called else ""
-            piped = bool(called and _PIPED.search(text[: called.start()]))
-            calls.append(_Call(name, at + 1, at + 1, piped=piped))
-        elif char in ")]}" and calls:
-            calls.pop()
-        elif char == "," and calls:
-            calls[-1].argument, calls[-1].before = at + 1, calls[-1].before + 1
-        at += 1
-    return None if quote else calls
+# ------------------------------------------------------------------------------- Python
 
 
-def _joined(before: str, calls: list[_Call], name: str) -> str:
-    """The path whose last part is the string `name`: with the parts divided from it by `/`, or
-    given before it to a call that puts a path together."""
-    parts = _DIVIDED.search(before)
-    if parts is None and calls and calls[-1].name and _PATH.fullmatch(calls[-1].name):
-        parts = _ARGUMENTS.search(before, calls[-1].start)
-    given = [one or other for one, other in _STRING.findall(parts.group(0))] if parts else []
-    return re.sub(r"[/\\]+", "/", "/".join([*given, name]))
+def _python(code: str) -> Iterator[str]:
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return
+    yield from _statements(tree.body)
 
 
-def _ends_alike(path: str, file: str) -> bool:
-    """Whether `path` may be `file`, named from another folder or by a longer path."""
-    said = [part for part in path.split("/") if part not in ("", ".", "..")]
-    parts = file.split("/")
-    both = min(len(said), len(parts))
-    return said[-both:] == parts[-both:]
+def _statements(body: list[ast.stmt]) -> Iterator[str]:
+    """The files written by the statements that always run: those of the script itself, and
+    those under a `with`."""
+    for one in body:
+        if isinstance(one, ast.With):
+            for item in one.items:
+                yield from _chain(item.context_expr)
+            yield from _statements(one.body)
+        elif isinstance(one, (ast.Expr, ast.Assign)):
+            yield from _chain(one.value)
 
 
-def _to_write(mode: str | None) -> bool:
-    """Whether a file opened with `mode` can be written, which one opened with none cannot."""
-    return bool(set(mode or "") & set("wax+"))
+def _chain(node: ast.expr | None) -> Iterator[str]:
+    """The files written by the calls `node` is made of, `open("a.md", "w").write(text)`, and by
+    none that is only given to one of them."""
+    while isinstance(node, ast.Call):
+        path = _target(node)
+        if path is not None:
+            yield path
+        node = node.func.value if isinstance(node.func, ast.Attribute) else None
 
 
-def _writes(before: str, calls: list[_Call], after: str) -> bool | None:
-    """Whether the call a file's name stands in writes the file, or reads it, or None."""
-    method = _METHOD.match(after)
-    if method and _ASKED.fullmatch(method.group(1)):
-        return method.group(1).startswith("write_") or _to_write(method.group(2))
-    call = next((one for one in reversed(calls) if not _PATH.fullmatch(one.name)), None)
-    if call is None:
+def _target(call: ast.Call) -> str | None:
+    """The path of the file `call` writes anew, where the call is one known to and the path is
+    a string."""
+    called = call.func
+    if any(isinstance(one, ast.Starred) for one in call.args):
         return None
-    if _OPENS.fullmatch(call.name):
-        mode = re.match(_MODE % (len(calls) - 1 - calls.index(call)), after)
-        if mode is None and not call.name.endswith("open"):
-            return None  # R's `file("S1.md")`: whether it is read is said elsewhere
-        return _to_write(mode and mode.group(1))
-    if _READS.fullmatch(call.name):
-        return False
-    given = _GIVEN.match(before, call.argument)
-    if given:
-        writes = _FIRST, _SECOND, _NAMED
-        by_name = given.group(1) in _A_PATH and any(one.fullmatch(call.name) for one in writes)
-        return True if by_name else None
-    place = call.before + call.piped
-    if _FIRST.fullmatch(call.name) and call.before == 0:
-        return True
-    return True if _SECOND.fullmatch(call.name) and place == 1 else None
+    if isinstance(called, ast.Name):
+        return _given(call, 0, "file") if called.id == "open" and _anew(call, 1) else None
+    if not isinstance(called, ast.Attribute):
+        return None
+    name, on = called.attr, called.value
+    if name in ("write_text", "write_bytes") or (name == "open" and _anew(call, 0)):
+        path = isinstance(on, ast.Call) and _dotted(on.func) in ("Path", "pathlib.Path")
+        return _given(on, 0, None) if path and len(on.args) == 1 else None
+    if name in _TABLES and len(call.args) < 2 and _argument(call, 1, "mode") is None:
+        return _given(call, 0, "buf")
+    return _given(call, 1, "dst") if name in _COPIED and _dotted(on) == "shutil" else None
 
 
-__all__ = ["script_of"]
+def _dotted(node: ast.expr) -> str:
+    """A name, or a name's attribute, as it is written; nothing for any other expression."""
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return f"{node.value.id}.{node.attr}"
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def _argument(call: ast.Call, place: int, name: str | None) -> ast.expr | None:
+    if len(call.args) > place:
+        return call.args[place]
+    return next((one.value for one in call.keywords if name and one.arg == name), None)
+
+
+def _given(call: ast.Call, place: int, name: str | None) -> str | None:
+    """The string `call` is given at `place`, or by `name`; None where it is no string."""
+    given = _argument(call, place, name)
+    held = given.value if isinstance(given, ast.Constant) else None
+    return held if isinstance(held, str) else None
+
+
+def _anew(call: ast.Call, place: int) -> bool:
+    """Whether `call` opens its file to write it anew, by the mode it is given."""
+    return "w" in (_given(call, place, "mode") or "")
+
+
+# ------------------------------------------------------------------------------------ R
+
+
+def _r(code: str) -> Iterator[str]:
+    """The files written by the lines that are a whole statement of the script itself."""
+    masked = _R_WORDS.sub(lambda found: (" " if found["comment"] else "_") * len(found[0]), code)
+    at = depth = 0
+    goes_on = begun = False
+    for line in masked.split("\n"):
+        end = at + len(line)
+        if words := line.strip():
+            if depth == 0:
+                found = None if goes_on else _R_WRITES.fullmatch(code, at, end)
+                if found:
+                    yield found[1] if found[1] is not None else found[2]
+                begun = False
+            begun = begun or _R_BEGINS.search(words) is not None
+            goes_on = begun and words[-1] != "}"
+        at = end + 1
+        depth += sum(map(line.count, "([{")) - sum(map(line.count, ")]}"))
+        if depth < 0:
+            return
+
+
+__all__ = ["scripts_of"]

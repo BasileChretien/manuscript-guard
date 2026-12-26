@@ -37,6 +37,7 @@ from manuscript_guard.literature.sources import (
     times_stated,
     words_beside,
 )
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.signatures import names_a_model
 from manuscript_guard.stats.granularity import (
@@ -99,9 +100,12 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
         # A recorded copy git ignores, not on this computer: `_sources_exist` notes it
         # (literature-source-not-here). Only the quote's being in the copy waits for it; what
         # reads the ledger alone runs here too.
-        here = not (source_file and not path.exists() and kept.holds(source_file))
-        if here and (not source_file or not path.exists()):
-            # `_sources_exist` reports both as literature-source-missing; one finding is
+        # One named on another computer is never looked for (`other_computers.py`).
+        there = (bool(source_file) and not other_computer(source_file, project.root)
+                 and path.exists())  # fmt: skip
+        here = there or not (source_file and kept.holds(source_file))
+        if here and not there:
+            # `_sources_exist` reports each as literature-source-missing; one finding is
             # enough. The value was checked against nothing, so it is not verified.
             failed += 1
             continue

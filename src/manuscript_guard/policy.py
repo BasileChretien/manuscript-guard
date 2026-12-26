@@ -163,6 +163,7 @@ BINDS_AT = {
     # Figures are still being redrawn while the text is drafted; their numbers must
     # nevertheless be real from the moment they are rendered.
     "figure-number-unbound": DRAFTING,
+    "figure-on-another-computer": DRAFTING,
     "figure-source-text-number": DRAFTING,
     "figure-source-hardcoded-data": DRAFTING,
     "figure-source-unclassified-number": DRAFTING,

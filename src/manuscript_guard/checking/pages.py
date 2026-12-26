@@ -32,6 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from manuscript_guard.other_computers import other_computer
+
 #: What a page is drawn at: a journal's smallest type is read at the first, where a page of text
 #: comes to some 200 kB; the second is for a file the first would make too large to send.
 RESOLUTIONS = (110, 90)
@@ -405,7 +407,10 @@ class SourcePages:
         return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16] if held else ""
 
     def file(self, named: str) -> Path | None:
-        """A file an item names, under `literature/`, and there; nothing outside it is sent."""
+        """A file an item names, under `literature/`, and there; nothing outside it is sent, nor
+        looked for on another computer."""
+        if other_computer(named, self._root):
+            return None
         path = (self._root / named).resolve()
         inside = any(path.is_relative_to(folder) for folder in self._folders)
         return path if inside and path.suffix.lower() == ".pdf" and path.is_file() else None

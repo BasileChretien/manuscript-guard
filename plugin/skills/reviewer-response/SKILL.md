@@ -52,9 +52,9 @@ compared with at resubmission. Where it says none was kept, ask the author for t
 sent and put it at `revision/round-<N>/submitted/manuscript.docx`.
 
 For a LaTeX manuscript it keeps the text as LaTeX prints it, with the values in, which is
-what G13 looks for a quote in; under `submitted/sources/` each `.tex` file, which a claim on
-that file is checked against; and under `submitted/latex/` each document as the submission
-folder writes it. A round cannot be seeded from a returned Word document
+what G13 looks for a quote in; in `revision/round-<N>/submitted/sources/` each `.tex` file,
+which a claim on that file is checked against; and in `revision/round-<N>/submitted/latex/`
+each document as the submission folder writes it. A round cannot be seeded from a returned Word document
 (`--from`), and `build --marked-up` makes no marked-up copy of it yet.
 
 If revising has already started, the baseline has to come from the version that was sent.

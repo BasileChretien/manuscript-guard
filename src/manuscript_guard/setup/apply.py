@@ -4,11 +4,12 @@ Nothing is written while a question is open. Then every change is worked out and
 in memory first, so that a setting `paper.yaml` would refuse, or an `authors.yaml` that
 would not read back as the authors given, stops the whole of it with the files as they were.
 Only then is anything written, in the order the files need: `init`, so that a Word paper
-refused writes nothing, the git repository, the settings with the title in the manuscript's
-header and the authors, all three or none, the journal's profile, `.gitignore`, the workflow,
-and last the date in the record. A value already there is never replaced: it is kept and said,
-and a change is `set`'s, with its guard. So the settings and the authors are taken before they
-are judged, and written only where they are still the ones judged (`text_files`).
+refused writes nothing, the settings with the title in the manuscript's header and the authors,
+all three or none, the journal's profile, `.gitignore`, the git repository, the workflow, and
+last the date in the record. A value already there is never replaced: it is kept and said, and a
+change is `set`'s, with its guard. So the settings and the authors are taken before they are
+judged, and written only where they are still the ones judged (`text_files`), before `git` is
+waited for.
 """
 
 from __future__ import annotations
@@ -540,19 +541,19 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
     if not folder.is_project and isinstance(start, str) and start.lower().endswith(".docx"):
         from manuscript_guard.from_word import init_from_word, what_was_done
 
-        _created, converted = init_from_word(root, root / start, title=given,
-                                             english=_english(answers))  # fmt: skip
+        created, converted = init_from_word(root, root / start, title=given,
+                                            english=_english(answers),
+                                            authors=plan.authors)  # fmt: skip
         notes.append(what_was_done(root / start, converted))
         done.append("the project")
     elif not folder.is_project:
-        init_project(root, title=given or UNTITLED, latex=start == "latex",
-                     english=_english(answers))  # fmt: skip
+        created = init_project(root, title=given or UNTITLED, latex=start == "latex",
+                               english=_english(answers), authors=plan.authors)  # fmt: skip
         done.append("the project")
-    if not folder.is_project:
-        found = found.and_at((path, people))  # those `init` has just made
-    if plan.git:
-        _git_init(root, run)
-        done.append("the git repository")
+    else:
+        created = []
+    # A file that is there and that `init` did not make is one somebody saved meanwhile.
+    found = found.and_at([one for one in (path, people) if one in created])
     mark, text = paper_edit.read(path)
     edited = plan.paper.run(text)
     texts: dict[Path, bytes] = {}
@@ -560,14 +561,15 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
         texts[path] = (mark + edited).encode("utf-8")
     if plan.header is not None:
         texts[plan.header[0]] = plan.header[1].encode("utf-8")
-    if plan.authors is not None and found.held[people] is not None:
-        texts[people] = plan.authors.encode("utf-8")
+    authors = None if people in created else plan.authors
+    if authors is not None and found.held[people] is not None:
+        texts[people] = authors.encode("utf-8")
     # All of them or none: a title in paper.yaml alone is one the next run would take as given.
     found.write(texts)
     done += [one.relative_to(root).as_posix() for one in texts]
-    if plan.authors is not None and people not in texts:
+    if authors is not None and people not in texts:
         with people.open("x", encoding="utf-8", newline="\n") as made:  # never over a file
-            made.write(plan.authors)
+            made.write(authors)
         done.append("authors.yaml")
     if plan.profile:
         target = root / "profiles" / "journals" / f"{plan.profile}.yaml"
@@ -582,6 +584,9 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
     if ignored:
         ignore.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         done.append(".gitignore")
+    if plan.git:  # after the authors' files: `git` takes a while, and a save goes on meanwhile
+        _git_init(root, run)
+        done.append("the git repository")
     if plan.workflow:
         write_github_workflow(root, __version__)
         done.append("the workflow")

@@ -35,8 +35,9 @@ _PIPED = re.compile(r"(?:\|>|%>%)\s*$")
 _ARGUMENTS = re.compile(r"""(?:(?:"[^"\n]*"|'[^'\n]*')\s*,\s*)+$""")
 _DIVIDED = re.compile(r"""(?:(?:"[^"\n]*"|'[^'\n]*')\s*\)*\s*/\s*)+$""")
 _STRING = re.compile(r""""([^"\n]*)"|'([^'\n]*)'""")
-#: A line that goes on to the next, by its last character, and how many such lines are read.
-_GOES_ON = re.compile(r"(?:[,(\[{=/+|~\\]|<-|%>%|\|>)\s*$")
+#: A line that goes on to the next, by its last character before a comment, and how many such
+#: lines are read.
+_GOES_ON = re.compile(r"(?:[,(\[{=/+|~\\]|<-|%>%|\|>)\s*(?:#.*)?$")
 _LINES = 40
 #: After the file's name: the mode it is opened with, and what is asked of its `Path`.
 _MODE = (r"""["'](?:\s*\)){%d}(?:\s*,[^()]*?)?\s*,\s*(?:(?:mode|open)\s*=\s*)?"""

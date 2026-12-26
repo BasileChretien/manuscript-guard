@@ -38,6 +38,7 @@ asked in the same way (`_runs_a_package`).
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import contextvars
 import json
@@ -166,10 +167,10 @@ def _submission_shaped(command: str) -> bool:
 #: it a command of their own (`_quoted_as_text`): quotes that pair oddly hold a quoted one too.
 _BARE_REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)
 _REVIEW = re.compile(_TOOL + r"[\"']?review\b", re.IGNORECASE)
-#: One `review` that opens the command, with the options of a run, each in full, and no folder;
 #: What a command writes to a file. Those of one command are read with a space between, since in
 #: `>a1>b` the digit may be the name's or the next one's, and each more doubled the ways to read.
 _REDIRECT = r"[\d*]?(?:>>?|&>)\s*(?:&\d|[^\s;&|()<>]+)"
+#: One `review` that opens the command, with the options of a run, each in full, and no folder;
 #: then where its output goes, and the end of that invocation.
 _ONE_REVIEW = re.compile(
     r"\s*(?:[\w.:~\\/-]*python[\d.]*(?:\.exe)?\s+-m\s+|[\w.:~\\/-]*[\\/])?" + _TOOL + r"review"
@@ -831,7 +832,9 @@ _MANUSCRIPT, _DESIGN, _UNTOLD = "manuscript", "design", "untold"
 #: options, these with their value, and a word with nothing in it that a shell expands.
 _REVIEW_OPTIONS = ("--design", "--run", "--yes", "--one-each", "--json", "--dry-run")
 _REVIEW_VALUED = ("--agreed", "--round")
-_PLAIN_WORD = re.compile("(?![-@])[^$`%*?\\[{}^<>\ue000-\uf8ff]+")
+_PLAIN_WORD = re.compile(r"(?![-@])[^$`%!*?\[{}^<>]+")
+#: What a shell takes from a word, `\--design`, the curly quotes PowerShell reads among them.
+_TAKEN_AWAY = re.compile("[\\\\\"'\u2018-\u201f]")
 _DESIGN_FLAG = re.compile(r"(?<![\w-])--design\b")
 _SENDING_FLAG = re.compile(r"(?<![\w-])--(?:run|yes|agreed)\b")
 #: Where a command written in the same text as a `review` begins: the tool, and a subcommand.
@@ -844,24 +847,33 @@ _ANY_REDIRECT = re.compile(r"(?:(?<!\S)[\d*])?(?:&>>?|>>?&?|<)\s*[^\s<>]*")
 
 
 def _rounds_sent(joined: str, quoted: str) -> set[str]:
-    """The rounds a command sends without asking, each `review` in it read by itself.
-
-    A `;`, `&` or `|` in quotes ends no command, `review "../R&D/paper"`, so the command is read
-    a second time with those taken for text (`quoted`). Where the two readings disagree, a
-    round is sent and which one is not told."""
-    readings = [_sent_in(text) for text in (joined, quoted)]
+    """The rounds a command sends without asking, each `review` in it read by itself. Where the
+    readings of it disagree, what they agree on is told, and that another may be sent."""
+    readings = [_sent_in(text) for text in _read_as(joined, quoted)]
     most = max(readings, key=len)
-    return most if all(reading <= most for reading in readings) else {_UNTOLD}
+    if all(reading <= most for reading in readings):
+        return most
+    return set.intersection(*filter(None, readings)) | {_UNTOLD}
+
+
+def _read_as(joined: str, quoted: str) -> list[str]:
+    """The ways a command is read. A `;`, `&` or `|` in quotes ends no command, `review
+    "../R&D/paper"`, so it is read with those taken for text too (`quoted`). And a backquote
+    opens a command in bash, where in PowerShell it only keeps what follows it, "`n" or
+    `My` Paper`: each is read with a `$` for one before a space or a letter, and no other."""
+    texts = (joined, quoted)
+    kept = [re.sub(r"`[^\S\n]|`(?=\w)", "$", text).replace("`", "") for text in texts]
+    return list(dict.fromkeys((*texts, *kept)))
 
 
 def _sent_in(text: str) -> set[str]:
-    """The rounds the `review`s of `text` send. One is named only where every word of its
-    `review` is told: with a variable in a word, `--$KIND`, an option not known here, or a run
-    or its yes in what stands in brackets or after a `#`, it is not told which."""
+    """The rounds the `review`s of `text` send. The manuscript's is named only where no word of
+    the `review` can hide a `--design`: with a variable in one, `--$KIND`, an option not known
+    here, or a run or its yes in what stands in brackets or after a `#`, it is not told which."""
     rounds = set()
-    for arguments, nested in _reviews(text):
+    for arguments, held in _reviews(text):
         words, beyond = _words_told(arguments)
-        options, held = set(), ""
+        options: set[str] = set()
         plain, valued = True, False
         for word in words:
             if valued and not word.startswith("--"):
@@ -870,21 +882,24 @@ def _sent_in(text: str) -> set[str]:
             name, given, _value = word.partition("=")
             valued = name in _REVIEW_VALUED and not given
             options.add(name if name in _REVIEW_VALUED else word)
-            if name in _REVIEW_VALUED:
-                continue
-            held += "".join(f" {nested.get(char, '')}" for char in word)
-            plain = plain and (word in _REVIEW_OPTIONS or bool(_PLAIN_WORD.fullmatch(word)))
-        held += "".join(f" {nested.get(char, '')}" for char in beyond)
-        named = set(_SENDING_FLAG.findall(arguments + held)) | options
+            plain = plain and (name in _REVIEW_VALUED or _is_plain(word))
+        named = set(_SENDING_FLAG.findall(f"{arguments}\n{held}")) | options
         if "--dry-run" in options or not _sends(named):
             continue
         if "--design" in options:
             rounds.add(_DESIGN)
-        elif plain and _sends(options) and not _DESIGN_FLAG.search(beyond):
+        elif plain and _sends(options) and not _DESIGN_FLAG.search(f"{beyond}\n{held}"):
             rounds.add(_MANUSCRIPT)
         else:
             rounds.add(_UNTOLD)
     return rounds
+
+
+def _is_plain(word: str) -> bool:
+    """Whether a word of a `review` is one of its options as it is written, or cannot be one."""
+    if word in _REVIEW_OPTIONS:
+        return True
+    return bool(_PLAIN_WORD.fullmatch(word)) and not _TAKEN_AWAY.sub("", word).startswith("-")
 
 
 def _sends(options: set[str]) -> bool:
@@ -892,19 +907,21 @@ def _sends(options: set[str]) -> bool:
     return "--agreed" in options or {"--run", "--yes"} <= options
 
 
-def _reviews(text: str) -> list[tuple[str, dict[str, str]]]:
+def _reviews(text: str) -> list[tuple[str, str]]:
     """What is written after each `review` of `text`, to its end: a `;`, `&`, `|` or line, the
     next command of the tool, or the close of the brackets it stands in. What stands in brackets,
-    braces or backquotes there, `$(...)`, may be a command of its own: it is given apart, by the
-    character that stands for it."""
+    braces or backquotes there, `$(...)`, may be a command of its own: a `$` stands for it, and
+    it is given apart, unless it holds a `review`, which is read by itself."""
     closes = _brackets(text)
     opened = {end: start for start, end in closes.items()}
     commands = {found.start() for found in _NEXT_COMMAND.finditer(text)}
-    found_reviews = []
-    for found in _REVIEW.finditer(text):
+    reviews = list(_REVIEW.finditer(text))
+    begin = [found.start() for found in reviews]
+    read = []
+    for found in reviews:
         start = found.end()
         start += found[0][-7:-6] in ("'", '"') and text[start : start + 1] == found[0][-7]
-        at, written, nested, quote_ends = start, [], {}, 0
+        at, written, held, quote_ends = start, [], [], 0
         while at < len(text) and at not in commands:
             char = text[at]
             if char in ";|\n" or (char == "&" and ">" not in (text[at - 1], text[at + 1 : at + 2])):
@@ -912,17 +929,17 @@ def _reviews(text: str) -> list[tuple[str, dict[str, str]]]:
             if opened.get(at, start) < start and at >= quote_ends:
                 break
             if at in closes:
-                stands = chr(0xE000 + len(nested) % 6400)
-                nested[stands] = f"{nested.get(stands, '')} {text[at + 1 : closes[at]]}"
-                written.append(stands)
+                if bisect.bisect(begin, at) == bisect.bisect(begin, closes[at]):
+                    held.append(text[at + 1 : closes[at]])
+                written.append("$")
                 at = closes[at] + 1
                 continue
-            if at >= quote_ends and char in "\"'" and (held := _SHORT_QUOTE.match(text, at)):
-                quote_ends = held.end()
+            if at >= quote_ends and char in "\"'" and (quote := _SHORT_QUOTE.match(text, at)):
+                quote_ends = quote.end()
             written.append(char)
             at += 1
-        found_reviews.append(("".join(written), nested))
-    return found_reviews
+        read.append(("".join(written), "\n".join(held)))
+    return read
 
 
 def _brackets(text: str) -> dict[int, int]:
@@ -948,10 +965,13 @@ def _brackets(text: str) -> dict[int, int]:
 def _words_told(arguments: str) -> tuple[list[str], str]:
     """The words of `arguments` as the shell gives them, without the files they are written to;
     and what follows them, after a `#` or a quote that closes what the `review` stands in, as in
-    `bash -c "..."`, whose words are not the `review`'s. A string in quotes is one word."""
-    told = _IN_QUOTES.sub(
-        lambda found: re.sub(r"[\s\"'#<>]", ".", found[0][1:-1]) or ".", arguments
-    )
+    `bash -c "..."`, whose words are not the `review`'s. A string in quotes is one word: a space
+    in it is given as a point, and a quote as a curly one."""
+
+    def one_word(found: re.Match[str]) -> str:
+        return re.sub(r"[\s#<>]", ".", re.sub("[\"']", "\u201d", found[0][1:-1])) or "."
+
+    told = _IN_QUOTES.sub(one_word, arguments)
     end = re.search(r"[\"']|(?<!\S)#", told)
     cut = end.start() if end else len(told)
     return _ANY_REDIRECT.sub(" ", told[:cut]).split(), told[cut:]

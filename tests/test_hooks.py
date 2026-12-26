@@ -1283,6 +1283,16 @@ def test_a_deposit_beside_a_review_hides_nothing_that_leaves(in_claude_code: Pat
         "mguard review ${PLAN:+--design} --run --yes",
         "mguard review --{one-each,design} --run --yes",
         "bash -c 'mguard review --run --yes' _ --design",
+        'Write-Host "Sending`n"; mguard review ..\\My` Paper --run --yes',
+        "echo 'a ` b'; mguard review --round `cat n` --run --yes",
+        "mguard review --run --round $(echo 2 --yes)",
+        "mguard review --run --yes --round $(echo 2 --design)",
+        'bash -c "mguard review \\"--design\\" --run --yes"',
+        "bash -c 'mguard review '\"--design\"' --run --yes'",
+        "mguard review \\--design --run --yes",
+        "mguard review \\-\\-design --run --yes",
+        "mguard review \u201c--design\u201d --run --yes",
+        "mguard review !KIND! --run --yes",
     ],
 )
 def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
@@ -1301,6 +1311,9 @@ def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
         "mguard review --run `echo --yes`",
         "mguard review @('--run','--yes')",
         "mguard review --$KIND --run --yes",
+        "Write-Host \"`n\"; mguard review ..\\My` Paper --run --yes",
+        "Write-Host \"`n\"; mguard review --run --yes ..\\My` Paper",
+        "mguard review ..\\My` Paper --run --yes; mguard review --design ..\\My` Paper --run --yes",
     ],
 )
 def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
@@ -1318,10 +1331,13 @@ def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
         ("mguard review --run --yes", ">a1", " ../paper"),
         ("mguard review --run --yes", " 2>a1", ""),
         ("", "mguard review --run --yes; ", ""),
+        ("mguard review --run --yes --round ", "()", ""),
+        ("", "mguard review --round $(", "mguard review --run --yes"),
+        ("mguard review --run --yes --round ", "`a` ", "3"),
     ],
-    ids=["redirects", "redirects apart", "reviews"],
+    ids=["redirects", "redirects apart", "reviews", "brackets", "reviews within", "backquotes"],
 )
-def test_a_command_with_many_redirects_or_reviews_is_read_in_linear_time(
+def test_a_command_with_many_parts_is_read_in_linear_time(
     opening: str, repeated: str, end: str, assert_linear
 ) -> None:
     """The hook has a limit, past which the command goes through unasked. Each redirect doubled
@@ -1330,7 +1346,7 @@ def test_a_command_with_many_redirects_or_reviews_is_read_in_linear_time(
 
     def read(command: str) -> None:
         quoted = hooks._quoted_as_text(command)
-        assert hooks._rounds_sent(command, quoted) == {"manuscript"}
+        assert hooks._rounds_sent(command, quoted)
         hooks._is_one_review(quoted)
 
     assert_linear(lambda count: opening + repeated * count + end, read, 200, "a review command")
@@ -1358,6 +1374,8 @@ def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manu
         ("mguard review --run --yes>$LOG", False),
         ("if ($x) { mguard review --run --yes } else { echo --design }", False),
         ('mguard review "../my --design paper" --run --yes', False),
+        ("mguard review \\\\server\\paper --run --yes", False),
+        ('mguard review --round "$(mguard review --run --yes | wc -l)" --json', False),
     ],
 )
 def test_a_round_the_command_tells_is_named_alone(
@@ -1384,6 +1402,7 @@ def test_a_round_the_command_tells_is_named_alone(
         'mguard review "../my #1 paper" --dry-run --run --yes',
         "mguard review --agreed --dry-run --run --yes",
         "if ($x) { mguard review --run --yes --dry-run } else { mguard 'review' --run }",
+        "if ($x) { mguard review --run } else { apt install --yes jq }",
         'mguard review --round "$(mguard review --run --yes --dry-run | wc -l)" --json',
     ],
 )

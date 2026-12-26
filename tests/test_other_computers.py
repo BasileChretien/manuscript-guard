@@ -633,5 +633,6 @@ def test_a_picture_pandoc_wrote_as_latex_is_still_looked_for(
 
     body = f"Words.\n\n\\includegraphics{{//{COMPUTER}/x.png}}\n"
     loaded = load_project(project)[0]
-    assert _pictures(loaded, body, body, read(body), project / "build", None) == body
+    with pytest.raises(FileNotFoundError):  # what `contacts` answers to a look
+        _pictures(loaded, body, body, read(body), project / "build", None)
     assert contacts != []

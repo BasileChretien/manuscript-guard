@@ -287,17 +287,26 @@ root. The three wait for no job, but for a save while one writes the text.
 **`text/files`** lists the files of the text, in the order they are printed:
 
 ```json
-{"files": [{"file": "manuscript/main.md", "part": "main", "format": "markdown", "digest": "9f2c…"}],
+{"files": [{"file": "manuscript/main.md", "part": "main", "format": "markdown", "digest": "9f2c…",
+            "named_by": null}],
  "left_out": [{"file": "manuscript/tables/t1.md", "why": "analysis", "script": "analysis/02_tables.R"}]}
 ```
 
-- `part` is `main` or `supplement`, and `format` is `markdown` or `latex`.
+- `part` is `main` or `supplement`, and `format` is `markdown` or `latex`. Where no main file says
+  which the paper is, as while a LaTeX one is gone or its `\documentclass` is being typed, the files
+  of both are listed.
+- A file is named by its path from the project's folder, with forward slashes, or by its whole path
+  where `paper.yaml` keeps the text outside that folder. Give the name back as it came.
 - `digest` is the SHA-256 of the file's bytes, or null where the file cannot be read. Ask again
   where something changed outside, and compare it with the one you hold.
 - `left_out` are the files in the text's folder that are not to be edited, which the other two
-  requests refuse. `why` is `analysis` where a script of `analysis/` or `figures/` names the file
-  other than to read it: its next run would write over what is typed there. It is `link` where a
-  link takes the file out of the text's folder.
+  requests refuse. `why` is `analysis` where a script of `analysis/` or `figures/` is seen to write
+  the file, by its whole path: the script's next run would write over what is typed there. It is
+  `link` where a link takes the file out of the text's folder.
+- `named_by` is a script that names the file and is not seen to read it, or null. It may write it,
+  and nothing in its words shows that. Say so beside the file, with the script's name: where the
+  script does write it, what is typed is lost at its next run. For `main.md` and `main.tex` it is a
+  script seen to write them, since these two are never left out.
 
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what
@@ -310,18 +319,18 @@ one, to give at the next save.
   nothing is written and the error is -32003, whose `data` has the digest of what is there, or null
   where the file is gone. Read it again and show the person both.
 - A text saved as it was read leaves the file the same, byte for byte, and does not write it. A
-  line that is still there keeps its line ending, and so does the file its byte-order mark. A line
-  changed keeps the ending of the one it takes the place of, and a new line ends as the one before
-  it.
-- While a job of the folder writes the text (`bind` or `import` with `apply`, `setup apply`), a
+  line that stays where it was among the others keeps its line ending, and the file its byte-order
+  mark. A line changed keeps the ending of the one it takes the place of, and a line added, or moved
+  to another place, ends as the one before it.
+- While a job of the paper writes the text (`bind` or `import` with `apply`, `setup apply`), a
   save waits for it, and is then held to the file as that job left it. A cancel ends the wait, and
   nothing is saved. A save waits for no other job: a check may run for minutes.
 - A save that is being written is written to its end, whatever is cancelled, and its answer says
   that it was. `exit` and the end of standard input wait for it, and give up one that waits.
 - The file is written beside the old one and put in its place, so a reader sees one or the other,
-  whole. Where another program holds it, that is tried for a fifth of a second. Then the error is
-  -32004, as for a file its owner made read-only, or one with a second hard link: nothing is
-  written, and the message says why.
+  whole. Where another program holds it, reading it and writing it are each tried for a fifth of a
+  second. Then the error is -32004, as for a file its owner made read-only, or one with a second
+  hard link: nothing is written, and the message says why.
 
 The text of a request is in no log and in no message of an error.
 

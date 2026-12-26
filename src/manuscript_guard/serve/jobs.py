@@ -104,8 +104,17 @@ class Refused(JsonRpcException):
     its limit (`OVERRAN`), or a save (`serve.texts`)."""
 
 
+@dataclass(frozen=True)
+class Found:
+    """A folder that was looked for, and the paper it is in: the folder that holds `paper.yaml`,
+    or itself where it is in none. Two folders of one paper have one text."""
+
+    folder: Path
+    paper: Path
+
+
 #: The folders being looked for, each by the name a request gives it (`placed`).
-_LOOKED_FOR: dict[Path, asyncio.Future[Path | Exception]] = {}
+_LOOKED_FOR: dict[Path, asyncio.Future[Found | Exception]] = {}
 
 
 @dataclass(frozen=True)
@@ -120,6 +129,7 @@ class Asked:
     json: bool
     keys: job_keys.Keys = field(default_factory=job_keys.Keys)
     writes_text: bool = False
+    paper: Path | None = None
 
 
 def _command(command: Any) -> dict[str, Any]:
@@ -189,19 +199,31 @@ def _look(folder: Path) -> Path | Exception:
         return error
 
 
-def _looked_for(folder: Path) -> asyncio.Future[Path | Exception]:
+def _in_paper(folder: Path) -> Found:
+    """`folder`, with the paper it is in."""
+    from manuscript_guard.contracts._schema import ContractError
+    from manuscript_guard.contracts.project import find_root
+
+    try:
+        return Found(folder, find_root(folder))
+    except (ContractError, OSError, RuntimeError, ValueError):
+        return Found(folder, folder)
+
+
+def _looked_for(folder: Path) -> asyncio.Future[Found | Exception]:
     """`folder` being looked for, in a thread. The thread is no executor's: Python waits for
     those before it ends. The look ends on the loop, so that no request comes between. What is
     wrong is given as a result: asyncio logs an error where each who waited was cancelled."""
     loop = asyncio.get_running_loop()
-    found: asyncio.Future[Path | Exception] = loop.create_future()
+    found: asyncio.Future[Found | Exception] = loop.create_future()
 
-    def end(where: Path | Exception) -> None:
+    def end(where: Found | Exception) -> None:
         del _LOOKED_FOR[folder]  # the next request looks again, for what may have changed
         found.set_result(where)
 
     def look() -> None:
-        where = _look(folder)
+        looked = _look(folder)
+        where = looked if isinstance(looked, Exception) else _in_paper(looked)
         with contextlib.suppress(RuntimeError):  # `serve` has ended meanwhile
             loop.call_soon_threadsafe(end, where)
 
@@ -212,16 +234,17 @@ def _looked_for(folder: Path) -> asyncio.Future[Path | Exception]:
 
 async def placed(job: Asked) -> Asked:
     """`job` with its folder found (`found`)."""
-    return replace(job, folder=await found(job.folder))
+    where = await found(job.folder)
+    return replace(job, folder=where.folder, paper=where.paper)
 
 
-async def found(folder: Path | None) -> Path:
+async def found(folder: Path | None) -> Found:
     """Where `folder` is, or `JsonRpcInvalidParams` where it is none. A folder left out is the
     one `serve` was started in, as it is. A cancel ends the wait, not the look, which nothing can
     stop: a folder that is still being looked for is not looked for again, and those who wait for
     it are answered in the order they asked."""
     if folder is None:
-        return Path.cwd()
+        return _in_paper(Path.cwd())
     where = await asyncio.shield(_LOOKED_FOR.get(folder) or _looked_for(folder))
     if isinstance(where, Exception):
         raise where

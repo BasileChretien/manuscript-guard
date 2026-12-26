@@ -271,22 +271,67 @@ def test_a_supplement_that_cannot_be_copied_stops_the_build_and_the_pack(
     assert supplement.read_bytes() == holds
 
 
-def test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed(
+def test_no_pack_is_made_where_the_supplement_does_not_build(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The limit in Known gaps: `submit --skip-checks` says that the supplement did not build, as
-    where it is open in Word, and packs the one the build before made. With the checks, `submit`
-    refuses it: it is of another text."""
+    """`submit --skip-checks` said that the supplement did not build, as where it is open in Word,
+    and packed the one the build before made, of another text, with exit 0. With the checks,
+    `submit` finds that the file is of another text, and packs nothing either."""
     build(project)
     supplement = project / "build" / "supplementary.docx"
     was = supplement.read_bytes()
     build_runs.add(build_runs._supplement(project), "A sentence added since.")
     build_runs._held_open(supplement.name)(project, monkeypatch)
-    code, said = run("submit", str(project), "--offline", "--skip-checks")
-    assert code == 0 and "the supplement did not build" in said, said
-    assert (project / "build" / "submission" / supplement.name).read_bytes() == was
+    code, said = run("submit", str(project), *OFFLINE)
+    assert code == 2 and "the supplement did not build" in said, said
+    assert "probably open in Word" in said and "The pack is not assembled." in said, said
+    assert "an earlier run" not in said and "submission pack:" not in said, said
+    assert not (project / "build" / "submission").exists() and supplement.read_bytes() == was
     code, said = run("submit", str(project), "--offline")
     assert code == 1 and f"{supplement.name} was built from a different manuscript" in said, said
+
+
+def test_an_earlier_pack_is_said_to_be_one_where_the_supplement_does_not_build(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It stays as it was, as it does wherever `submit` stops, and looks like the one asked for."""
+    code, said = run("submit", str(project), *OFFLINE)
+    assert code == 0, said
+    pack = project / "build" / "submission"
+    holds = {path: path.read_bytes() for path in pack.rglob("*") if path.is_file()}
+    build_runs.add(build_runs._supplement(project), "A sentence added since.")
+    build_runs._held_open("supplementary.docx")(project, monkeypatch)
+    code, said = run("submit", str(project), *OFFLINE)
+    assert code == 2 and "build/submission holds the pack of an earlier run" in said, said
+    assert {path: path.read_bytes() for path in pack.rglob("*") if path.is_file()} == holds
+
+
+def test_a_pack_of_a_document_given_takes_the_supplement_last_built(project: Path) -> None:
+    """The limit in Known gaps: with `--document` nothing is built, and that the supplement in
+    `build/` is of an older text is what the checks say, which were skipped."""
+    build(project)
+    supplement = project / "build" / "supplementary.docx"
+    was = supplement.read_bytes()
+    (project / "final").mkdir()
+    given = Path(shutil.copy2(project / "build" / "manuscript.docx", project / "final"))
+    build_runs.add(build_runs._supplement(project), "A sentence added since.")
+    code, said = run("submit", str(project), *OFFLINE, "--document", str(given))
+    pack = project / "build" / "submission"
+    assert code == 0 and (pack / supplement.name).read_bytes() == was, said
+    manifest = (pack / "MANIFEST.yaml").read_text(encoding="utf-8")
+    assert "checks: SKIPPED" in manifest and "stale" not in manifest
+    code, said = run("submit", str(project), "--offline", "--document", str(given))
+    assert code == 1 and f"{supplement.name} was built from a different manuscript" in said, said
+
+
+def test_no_preprint_is_staged_where_the_supplement_does_not_build(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bundle for medRxiv was staged without its supplement, and with exit 0."""
+    build_runs._held_open("supplementary.docx")(project, monkeypatch)
+    code, said = run("deposit", str(project), "--target", "medrxiv", "--bundle", "preprint")
+    assert code == 2 and "the supplement did not build" in said, said
+    assert "probably open in Word" in said and not (project / "build" / "deposit").exists(), said
 
 
 def test_a_save_made_while_the_boxes_are_built_stops_the_build_and_is_kept_by_the_next(

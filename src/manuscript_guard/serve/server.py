@@ -29,7 +29,6 @@ from __future__ import annotations
 import asyncio
 import sys
 from collections import defaultdict
-from dataclasses import replace
 from typing import Any
 
 import attrs
@@ -73,6 +72,9 @@ class Protocol(JsonRPCProtocol):
 
     def structure_message(self, data: dict[str, Any]) -> Any:
         params = data.get("params")
+        if data.get("jsonrpc") != self.VERSION:
+            # pygls writes one of these whole in its log, a person's text with it.
+            data = {key: value for key, value in data.items() if key != "params"}
         if "method" in data and isinstance(params, dict) and "keys" in params:
             data = {**data, "params": {**params, "keys": Withheld(params["keys"])}}
         if "jsonrpc" in data and "method" in data and data["method"] != CANCEL:
@@ -91,9 +93,10 @@ class Server(JsonRPCServer):
         #: The job running in each folder, by `jobs.folder_key`: its request's id, its command
         #: and its folder.
         self.busy: dict[str, dict[str, Any]] = {}
-        #: Set when the job that writes the text of a folder has ended, by the same key.
-        self.writing: dict[str, asyncio.Event] = {}
-        #: Held by the save being done in a folder, by the same key.
+        #: For each job that writes a paper's text, what is set once it has ended: by the key of
+        #: the paper's own folder, since a job may be given another folder of the same paper.
+        self.writing: defaultdict[str, set[asyncio.Event]] = defaultdict(set)
+        #: Held by the save being done in a paper, by the same key as `writing`.
         self.saving: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
@@ -130,8 +133,9 @@ def build() -> Server:
             raise jobs.Refused(f"a job runs in {job.folder} already: {running['command']}",
                                jobs.BUSY, running)  # fmt: skip
         ls.busy[key] = {"id": asking, "command": job.command, "folder": str(job.folder)}
+        writing, ended = ls.writing[jobs.folder_key(job.paper)], asyncio.Event()
         if job.writes_text:
-            ls.writing[key] = asyncio.Event()
+            writing.add(ended)
 
         def say(method: str, said: dict[str, Any]) -> None:
             ls.protocol.notify(method, {"id": asking, **said})
@@ -140,27 +144,26 @@ def build() -> Server:
             return await jobs.run(job, say)
         finally:
             ls.busy.pop(key, None)
-            if job.writes_text:
-                ls.writing.pop(key).set()
+            writing.discard(ended)
+            ended.set()
 
     @server.feature(texts.FILES)
     async def _files(_server: Server, params: Any) -> dict[str, Any]:
-        asked = texts.asked(params, texts.FILES)
-        return await texts.away(texts.files, replace(asked, folder=await jobs.found(asked.folder)))
+        asked, _paper = await texts.placed(texts.asked(params, texts.FILES))
+        return await texts.away(texts.files, asked)
 
     @server.feature(texts.READ)
     async def _read(_server: Server, params: Any) -> dict[str, Any]:
-        asked = texts.asked(params, texts.READ)
-        return await texts.away(texts.read, replace(asked, folder=await jobs.found(asked.folder)))
+        asked, _paper = await texts.placed(texts.asked(params, texts.READ))
+        return await texts.away(texts.read, asked)
 
     @server.feature(texts.SAVE)
     async def _save(ls: Server, params: Any) -> dict[str, Any]:
-        asked = texts.asked(params, texts.SAVE)
-        asked = replace(asked, folder=await jobs.found(asked.folder))
-        key = jobs.folder_key(asked.folder)
+        asked, paper = await texts.placed(texts.asked(params, texts.SAVE))
+        key = jobs.folder_key(paper)
         async with ls.saving[key]:
-            while (job := ls.writing.get(key)) is not None:
-                await job.wait()
+            while ls.writing[key]:
+                await next(iter(ls.writing[key])).wait()
             return await texts.away(texts.save, asked)
 
     @server.feature(SHUTDOWN)

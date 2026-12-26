@@ -2,7 +2,7 @@
 
 Three commands write in the paper's own text: `bind --apply` puts bindings in the place of typed
 numbers and pointers, `import --apply` brings a co-author's rewordings and moves back, and
-`setup --apply` puts the title in the manuscript's header, and the authors in `authors.yaml`. Each
+`setup apply` puts the title in the manuscript's header, and the authors in `authors.yaml`. Each
 reads the text, works, and writes, and an author may save the same file in an editor in between: an
 import takes as long as two builds, and `setup` asks the machine which programs it has. `bind` and `import` had taken the
 places of what they replace at the start, and wrote at those places into the file as it was at the
@@ -14,11 +14,20 @@ desktop app's design for its release 0.2, on 2026-12-26, which has an editor of 
 every file of it (`text_files.TextFiles.of`): the Markdown or LaTeX files the gates read, the
 supplement's with them, and the packages and classes beside a LaTeX paper. It writes through what
 it took. Where one of these files is no longer as it was found, or is gone, nothing is written,
-the command names the file, says to run it again, and ends with 2. All of them count and not only
+the command names the file, says to run it again, and ends with 2 (`setup apply` with 1, as for
+all it refuses). All of them count and not only
 those to be written: a paragraph is matched, and a number judged, by what the whole text says. An
 import that is refused so files none of the document's own comments either, and records no answer to
 a suggestion: run again, it does all of it. A reply to a comment on a reference is filed before the
 text is looked at, whatever becomes of the edits, and once however often the import is run.
+
+**What `setup` judges is what it writes over.** It fills in `paper.yaml` where a setting is missing
+and `authors.yaml` where it is still the one `init` made, so both are taken before they are judged,
+and an author who fills one in meanwhile keeps it. The two are written with the title in the
+manuscript's header, all three or none: with `paper.yaml` written first and the header then
+refused, the title stood in the settings alone, the next run took it as given, and the manuscript
+kept its placeholder for good (round 1 of #1290). A manuscript that cannot be written is refused
+before a repository is made or anything else is.
 
 **All of it is written, or none.** Each new text is written in full beside its file, then each is
 put in its place by a rename, as `set` writes `paper.yaml` ("One setting is written, and the file

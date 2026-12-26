@@ -70,6 +70,16 @@ class Compiled:
     #: Each box the journal takes as a file of its own, cut from the document and compiled
     #: as one of its own, by its id with its PDF (`apart_latex.py`).
     boxes: tuple[tuple[str, Path], ...] = ()
+    #: What LaTeX left undefined in those boxes' own documents, as `undefined` gives this one's.
+    undefined_in_boxes: tuple[str, ...] = ()
+
+
+def with_boxes(document: Compiled, boxes: list[tuple[str, Compiled]]) -> Compiled:
+    """`document` with each of its boxes set apart, by its id: its PDF, and what LaTeX left
+    undefined in it."""
+    return replace(document, boxes=tuple((box_id, box.pdf) for box_id, box in boxes),
+                   undefined_in_boxes=tuple(dict.fromkeys(
+                       left for _id, box in boxes for left in box.undefined)))  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -108,11 +118,11 @@ def build_latex(project, namespace, results, *, engine: str = "pdflatex") -> lis
     compiled = [_compile(project, copy, folder / ENTRY, programs, engine,
                          supplementary=folder != copy.manuscript)
                 for folder in copy.folders]  # fmt: skip
-    made = tuple((box_id, _compile(project, copy, entry, programs, engine, supplementary=False,
-                                   headings=False).pdf)
-                 for box_id, entry in boxes)  # fmt: skip
+    made = [(box_id, _compile(project, copy, entry, programs, engine, supplementary=False,
+                              headings=False))
+            for box_id, entry in boxes]  # fmt: skip
     if made:
-        compiled[0] = replace(compiled[0], boxes=made)
+        compiled[0] = with_boxes(compiled[0], made)
     return compiled
 
 

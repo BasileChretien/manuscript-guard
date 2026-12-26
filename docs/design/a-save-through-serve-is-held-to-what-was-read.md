@@ -32,8 +32,21 @@ names for a stream of a file are all refused in one place. The list leaves out a
 takes out of the text's folder. The folder itself may be a link: an author who keeps the text in a
 clone of its own links it there.
 
-**A file the analysis writes is not the paper's own text.** What is typed in it is lost at the next
-run. No record says which text files a script writes, so the scripts are read: one that names a
-file of the text, in quotes and not to read it, is taken to write it. `main.md` and `main.tex` are
-always the author's. The file is listed apart with the script's name, so the person is told where
-to change it.
+**A file the analysis is seen to write is not the paper's own text.** What is typed in it is lost
+at the next run. No record says which text files a script writes, so the scripts are read
+(`serve/script_files.py`). The file is a script's only where a call known to write names it by its
+whole path, `writeLines(tab, "manuscript/S1.md")`. It is then listed apart with the script's name, so
+the person is told where to change it. Any other script that names the file, but for one that reads
+it, is given beside it for the front end to say. **Rejected: taking each script that names the file
+for one that writes it**, as it was first done. `open("S1.md")`, which reads, and
+`results/methods.md`, another file, each kept an author out of their own text, and a file wrongly
+closed costs them more than a warning (round 1 of #1291). `main.md` and `main.tex` are always the
+author's.
+
+**No main file, no format, and the text is still there.** A paper is read as LaTeX where `main.tex`
+has its `\documentclass` and as Markdown elsewhere. A person may save `main.tex` with that line half
+typed, and the paper was then a Markdown one, with no file they could save, so that they could not
+put the line back. Where no main file says which it is, the files of both are the text.
+
+**A paper is one, whichever of its folders a request names.** A front end may give the project's
+folder or one in it. A save waits by the folder that holds `paper.yaml`.

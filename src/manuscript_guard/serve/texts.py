@@ -4,8 +4,8 @@
 and `text/save` writes one against the digest it was read with. The engine reads and writes, and
 the front end holds no path of its own: a file is named as `text/files` names it, and a name
 that is not among those is refused before anything of it is looked at. So is a file a link takes
-out of the text's folder, and one a script of the analysis writes, which the next run would
-write over.
+out of the text's folder, and one a script of the analysis is seen to write, which its next run
+would write over. One a script only names is listed with that script (`script_files`).
 
 **What is typed is what is written.** The front end is given the text with `\\n` at the end of
 each line and no byte-order mark, as an editor holds it, and gives it back so. `as_saved` puts
@@ -29,7 +29,7 @@ import re
 import threading
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -38,8 +38,13 @@ from pygls.exceptions import JsonRpcInvalidParams
 
 from manuscript_guard.contracts._schema import ContractError, decoded
 from manuscript_guard.serve import jobs
-from manuscript_guard.text.reader import ENTRY, GLOBS
-from manuscript_guard.text_files import TextChangedError, TextFiles, TextNotWrittenError
+from manuscript_guard.text.reader import ENTRY, GLOBS, LATEX, MARKDOWN, Reader, latex_entry
+from manuscript_guard.text_files import (
+    TextChangedError,
+    TextFiles,
+    TextNotWrittenError,
+    held_bytes,
+)
 
 FILES = "text/files"
 READ = "text/read"
@@ -89,22 +94,32 @@ def asked(params: Any, request: str) -> Asked:
 
 
 @dataclass(frozen=True)
+class _Own:
+    """A file of the text to edit, and the script that names it, which may write it."""
+
+    path: Path
+    format: str
+    named_by: str | None
+
+
+@dataclass(frozen=True)
 class _Text:
     """The files of a paper's text: those to edit, by the name each is given, and why each of
     the others is not one."""
 
     root: Path
-    reader: Any
-    own: dict[str, Path]
+    readers: tuple[Reader, ...]
+    own: dict[str, _Own]
     left_out: dict[str, dict[str, Any]]
 
     def is_gone(self, name: str) -> bool:
         """Whether `name` could be a file of the text, and none is there: it is written as one
         is listed, in the text's folder or one below it, wherever a link leads."""
-        folder = self.reader.manuscript_dir
-        inside = name.removeprefix(folder.relative_to(self.root).as_posix() + "/")
+        folder = self.readers[0].manuscript_dir
+        inside = name.removeprefix(_name(folder, self.root) + "/")
         parts = inside.split("/")
-        if inside == name or not name.endswith(GLOBS[self.reader.format].removeprefix("*")):
+        ends = tuple(GLOBS[reader.format].removeprefix("*") for reader in self.readers)
+        if inside == name or not name.endswith(ends):
             return False
         if any(not part or part[0] in "._" or set(part) & set('\\:') for part in parts):
             return False
@@ -112,58 +127,56 @@ class _Text:
         return _inside(path.parent, folder) and not path.exists()
 
 
+def _name(path: Path, root: Path) -> str:
+    """How a file is named: by its path from the project's folder, or its whole path where
+    `paper.yaml` keeps the text elsewhere."""
+    return (path.relative_to(root) if path.is_relative_to(root) else path).as_posix()
+
+
 def _inside(path: Path, folder: Path) -> bool:
     """Whether `path` is in `folder`, or is it, once every link is followed."""
     return Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder))
 
 
+def _readers(folder: Path) -> tuple[Reader, ...]:
+    """The reader of the text in `folder`, as the gates take it. Where no main file says which
+    it is, both: a LaTeX main file that is gone, or was saved while its `\\documentclass` was
+    being typed, would else leave a person no file they may save, that one included."""
+    if (folder / ENTRY[MARKDOWN]).is_file():
+        return (Reader(folder, MARKDOWN),)
+    if latex_entry(folder):
+        return (Reader(folder, LATEX),)
+    return Reader(folder, MARKDOWN), Reader(folder, LATEX)
+
+
 def _text_of(folder: Path) -> _Text:
     from manuscript_guard.contracts import load_paths
     from manuscript_guard.gates.software import scripts
-    from manuscript_guard.text.reader import reader_for
+    from manuscript_guard.serve.script_files import script_of
 
     try:
         project, said = load_paths(folder)
         if said:
             raise JsonRpcInvalidParams(said)
-        reader = reader_for(project)
-        paths = [path for path in reader.files() if path.is_file()]
+        readers = _readers(project.path("manuscript"))
+        paths = [(path, reader) for reader in readers for path in reader.files() if path.is_file()]
         code = scripts(project)
     except (ContractError, OSError) as error:
         raise JsonRpcInvalidParams(str(error)) from None
-    own, left_out = {}, {}
-    for path in paths:
-        name = path.relative_to(project.root).as_posix()
-        script = None if path.name in ENTRY.values() else _writer(code, path.name)
+    own: dict[str, _Own] = {}
+    left_out: dict[str, dict[str, Any]] = {}
+    for path, reader in paths:
+        name = _name(path, project.root)
+        script, writes = script_of(code, name) or (None, False)
+        # The main file is the author's, whatever a script does to it.
+        main = path.name in ENTRY.values()
         if not _inside(path, reader.manuscript_dir):
             left_out[name] = {"file": name, "why": LINK, "script": None}
-        elif script is not None:
+        elif writes and not main:
             left_out[name] = {"file": name, "why": ANALYSIS, "script": script}
         else:
-            own[name] = path
-    return _Text(project.root, reader, own, left_out)
-
-
-def _writer(code: dict[str, str], name: str) -> str | None:
-    """The first script of `code` that names the file `name` other than to read it, or None. No
-    script says which files it writes, so one that names a file of the text is taken to write
-    it: what is typed there would be lost at its next run."""
-    named = re.compile(rf"""(?<=["'/\\]){re.escape(name)}(?=\\?["'])""")
-    for script, text in code.items():
-        if name not in text:
-            continue
-        for line in text.splitlines():
-            found = named.search(line)
-            if found and not line.lstrip().startswith("#") and not _read_there(line, found):
-                return script
-    return None
-
-
-def _read_there(line: str, found: re.Match[str]) -> bool:
-    """Whether the file named at `found` is named to be read: `readLines("S1.md")`, or
-    `Path("S1.md").read_text()`."""
-    before = re.search(r"\b(?:read\w*|scan|source)\s*\([^()]*$", line[: found.start()])
-    return bool(before or re.match(r"""\\?["']\s*\)\s*\.read_""", line[found.end() :]))
+            own[name] = _Own(path, reader.format, script if writes or not main else None)
+    return _Text(project.root, readers, own, left_out)
 
 
 def files(asked: Asked) -> dict[str, Any]:
@@ -176,12 +189,14 @@ def files(asked: Asked) -> dict[str, Any]:
     text = _text_of(asked.folder)
     listed = []
     for part, supplementary in (("main", False), ("supplement", True)):
-        paths = [path for path in text.own.values()
-                 if is_supplementary(text.reader.manuscript_dir, path) == supplementary]
-        paths = text.reader.printed_order(paths, supplementary=supplementary)
-        listed += [{"file": path.relative_to(text.root).as_posix(), "part": part,
-                    "format": text.reader.format, "digest": _digest_at(path)}
-                   for path in paths]  # fmt: skip
+        for reader in text.readers:
+            paths = [one.path for one in text.own.values() if one.format == reader.format
+                     and is_supplementary(reader.manuscript_dir, one.path) == supplementary]
+            for path in reader.printed_order(paths, supplementary=supplementary):
+                name = _name(path, text.root)
+                named_by = text.own[name].named_by
+                listed.append({"file": name, "part": part, "format": reader.format,
+                               "digest": _digest_at(path), "named_by": named_by})  # fmt: skip
     return {"files": listed, "left_out": list(text.left_out.values())}
 
 
@@ -191,7 +206,7 @@ def _own(asked: Asked, *, saved: bool = False) -> tuple[Path, Path]:
     assert asked.folder is not None
     text = _text_of(asked.folder)
     if asked.file in text.own:
-        return text.root, text.own[asked.file]
+        return text.root, text.own[asked.file].path
     if saved and text.is_gone(asked.file):
         raise _changed(asked.file, None)
     why = text.left_out.get(asked.file)
@@ -213,7 +228,7 @@ def _digest(data: bytes) -> str:
 
 def _digest_at(path: Path) -> str | None:
     try:
-        return _digest(path.read_bytes())
+        return _digest(held_bytes(path))
     except OSError:
         return None
 
@@ -222,7 +237,7 @@ def read(asked: Asked) -> dict[str, Any]:
     """What a file of the text says, as an editor holds it, and the digest of its bytes."""
     _root, path = _own(asked)
     try:
-        data = path.read_bytes()
+        data = held_bytes(path)
         text = decoded(path, data)
     except OSError as error:
         said = error.strerror or str(error)
@@ -279,10 +294,10 @@ def _ends_kept(lines: list[str], ends: list[str], now: list[str]) -> list[str]:
 def save(asked: Asked) -> dict[str, Any]:
     """Write a file of the text, where it is still the one with the digest given."""
     root, path = _own(asked, saved=True)
-    found = TextFiles.at([path], root)
-    was = found.held[path]
+    was = _held(asked, path)
     if was is None or _digest(was) != asked.digest:
-        raise _changed(asked.file, None if was is None else _digest(was))
+        raise _changed(asked.file, was)
+    found = TextFiles({path: was}, root)
     try:
         new = as_saved(was, asked.text)
         if new != was:
@@ -290,25 +305,46 @@ def save(asked: Asked) -> dict[str, Any]:
     except UnicodeDecodeError:
         raise JsonRpcInvalidParams(f"{asked.file} is not UTF-8 text") from None
     except TextChangedError:
-        raise _changed(asked.file, _digest_at(path)) from None
+        raise _changed(asked.file, _held(asked, path)) from None
     except TextNotWrittenError as error:
         raise jobs.Refused(str(error), NOT_SAVED, {"file": asked.file}) from None
     return {"file": asked.file, "digest": _digest(new)}
 
 
-def _changed(file: str, now: str | None) -> jobs.Refused:
-    said = "is gone" if now is None else "changed"
+def _held(asked: Asked, path: Path) -> bytes | None:
+    """What the file to be saved holds, or None where it is gone. One that is there and cannot be
+    read is refused as one that cannot be written: another program has it."""
+    try:
+        return held_bytes(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as error:
+        said = error.strerror or str(error)
+        raise jobs.Refused(f"{asked.file} cannot be read ({said}), so nothing was saved. Where "
+                           "another program holds it, close it there and save again.", NOT_SAVED,
+                           {"file": asked.file}) from None  # fmt: skip
+
+
+def _changed(file: str, now: bytes | None) -> jobs.Refused:
+    said, digest = ("is gone", None) if now is None else ("changed", _digest(now))
     return jobs.Refused(f"{file} {said} since it was read, so nothing was saved", CHANGED,
-                        {"file": file, "digest": now})  # fmt: skip
+                        {"file": file, "digest": digest})  # fmt: skip
 
 
 # ------------------------------------------------------------------- away from the loop
 
 
+async def placed(asked: Asked) -> tuple[Asked, Path]:
+    """`asked` with its folder found, and the folder of the paper it is in."""
+    where = await jobs.found(asked.folder)
+    return replace(asked, folder=where.folder), where.paper
+
+
 async def away(work: Callable[[Asked], dict[str, Any]], asked: Asked) -> dict[str, Any]:
     """`work` done in a thread, so that a slow disk holds up no other request. A cancel ends the
     wait for a file that is read. One that is being written is written to its end, and answered
-    so, and `serve` does not end before it is."""
+    so: this waits for it through a cancel, and so does `serve`, which cancels each request and
+    waits for it before it ends."""
     loop = asyncio.get_running_loop()
     done: asyncio.Future[Any] = loop.create_future()
     writes = work is save
@@ -325,7 +361,7 @@ async def away(work: Callable[[Asked], dict[str, Any]], asked: Asked) -> dict[st
         with contextlib.suppress(RuntimeError):  # `serve` has ended meanwhile
             loop.call_soon_threadsafe(end, result)
 
-    threading.Thread(target=run, daemon=not writes).start()
+    threading.Thread(target=run, daemon=True).start()
     while True:
         try:
             result = await asyncio.shield(done)

@@ -29,7 +29,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import software
@@ -101,7 +101,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                         csl: Path | None = None):  # fmt: skip
     """Write the LaTeX folder of each document, check what pandoc wrote, and compile it alone:
     the folder, its files and the PDFs, as `latex_pack.LatexPack`."""
-    from manuscript_guard.build.latex import fresh_root
+    from manuscript_guard.build.latex import fresh_root, with_boxes
     from manuscript_guard.build.latex_pack import (
         MAIN,
         STAGED,
@@ -171,8 +171,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
     compiled_boxes = _alone(project, folder, boxes, engine, headings=False) if boxes else []
     _no_reference_list(folder, boxes)
     if compiled_boxes:
-        alone[0] = replace(alone[0], boxes=tuple(
-            (name, compiled.pdf) for name, compiled in zip(boxes, compiled_boxes, strict=True)))
+        alone[0] = with_boxes(alone[0], list(zip(boxes, compiled_boxes, strict=True)))
     # Every file but the documents' and the boxes' PDFs: a figure may be a PDF (round 2 of
     # step 11).
     made = {f"{name}.pdf" for name in [*written, *boxes]}

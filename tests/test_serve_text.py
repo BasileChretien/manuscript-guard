@@ -81,7 +81,7 @@ def test_the_files_of_the_text_are_listed_as_they_are_printed(served: Serve, pap
     assert said == {
         "files": [
             {"file": file, "part": part, "format": "markdown",
-             "digest": digest((paper / file).read_bytes())}
+             "digest": digest((paper / file).read_bytes()), "named_by": None}
             for file, part in ((MAIN, "main"), ("manuscript/a_part.md", "main"),
                                (supplement, "supplement"))
         ],
@@ -104,48 +104,100 @@ def test_the_files_of_a_latex_text_are_its_tex_files(served: Serve, paper: Path)
     assert read(served, paper, "manuscript/a.tex")["result"]["text"] == "Second.\n"
 
 
-@pytest.mark.parametrize(
-    ("script", "line"),
-    [
-        ("tables.R", 'print(xtable(fit), file = "manuscript/supplementary/S1.md")'),
-        ("tables.R", "out <- file.path('manuscript', 'supplementary', 'S1.md')"),
-        ("tables.py", 'Path("manuscript/supplementary/S1.md").write_text(table)'),
-        ("tables.ipynb", '{"source": ["open(\\"../manuscript/supplementary/S1.md\\", \\"w\\")"]}'),
-    ],
-)  # fmt: skip
-def test_a_file_the_analysis_writes_is_not_the_papers_own_text(
-    served: Serve, paper: Path, script: str, line: str
+LATEX = b"\\documentclass{article}\n\\begin{document}\nOne line.\n\\end{document}\n"
+
+
+@pytest.mark.parametrize("main", [None, b"\\documentclas{article}\nOne line.\n", b""],
+                         ids=["gone", "its class mistyped", "emptied"])  # fmt: skip
+def test_a_latex_text_with_no_main_file_to_read_can_still_be_saved(
+    served: Serve, paper: Path, main: bytes | None
 ) -> None:
+    """With no `\\documentclass` to say that it is LaTeX, the text was taken for Markdown, and no
+    file of it could be saved, the main one included."""
+    folder = paper / "manuscript"
+    (paper / MAIN).unlink()
+    (folder / "b.tex").write_bytes(b"First.\n")
+    if main is not None:
+        (folder / "main.tex").write_bytes(main)
+    said = served.ask("text/files", folder=str(paper))["result"]["files"]
+    named = {one["file"]: (one["part"], one["format"]) for one in said}
+    assert named.pop("manuscript/supplementary/S1.md") == ("supplement", "markdown")
+    assert named.pop("manuscript/b.tex") == ("main", "latex")
+    assert named == ({} if main is None else {"manuscript/main.tex": ("main", "latex")})
+    saved = save(served, paper, "Second.\n", digest(b"First.\n"), "manuscript/b.tex")
+    assert saved["result"]["digest"] == digest(b"Second.\n")
+    answer = save(served, paper, LATEX.decode(), digest(main or b""), "manuscript/main.tex")
+    if main is None:
+        assert answer["error"]["code"] == texts.CHANGED
+        assert answer["error"]["data"] == {"file": "manuscript/main.tex", "digest": None}
+    else:
+        assert (folder / "main.tex").read_bytes() == LATEX and "result" in answer
+
+
+def test_a_text_kept_outside_the_project_is_named_by_its_whole_path(
+    served: Serve, paper: Path
+) -> None:
+    """`paper.yaml` may name one, on a mapped drive for one."""
+    kept = paper.parent / "elsewhere"
+    (paper / "manuscript").rename(kept)
+    settings = f"title: A paper\npaths: {{manuscript: '{kept.as_posix()}'}}\n"
+    (paper / "paper.yaml").write_text(settings, encoding="utf-8")
+    said = served.ask("text/files", folder=str(paper))["result"]
+    main, supplement = (kept / "main.md").as_posix(), (kept / "supplementary" / "S1.md").as_posix()
+    assert [one["file"] for one in said["files"]] == [main, supplement]
+    opened = read(served, paper, main)["result"]
+    assert "result" in save(served, paper, "Mine.\n", opened["digest"], main)
+    assert (kept / "main.md").read_bytes() == b"Mine.\n"
+    gone = save(served, paper, "Mine.\n", "0", (kept / "none.md").as_posix())["error"]
+    assert (gone["code"], gone["data"]["digest"]) == (texts.CHANGED, None)
+    for other in (paper / "paper.yaml", kept / "notes.txt", paper.parent / "none.md"):
+        assert save(served, paper, "Mine.\n", "0", other.as_posix())["error"]["code"] == REFUSED
+
+
+SUPPLEMENT = "manuscript/supplementary/S1.md"
+
+
+def test_a_file_the_analysis_writes_is_not_the_papers_own_text(served: Serve, paper: Path) -> None:
     """The next run of the analysis would write over what is typed in it."""
-    (paper / "analysis" / script).write_text(line + "\n", encoding="utf-8")
-    table = "manuscript/supplementary/S1.md"
+    line = 'Path("manuscript/supplementary/S1.md").write_text(table)\n'
+    (paper / "analysis" / "tables.py").write_text(line, encoding="utf-8")
     said = served.ask("text/files", folder=str(paper))["result"]
     assert [one["file"] for one in said["files"]] == [MAIN]
     assert said["left_out"] == [
-        {"file": table, "why": "analysis", "script": f"analysis/{script}"}]  # fmt: skip
-    was = (paper / table).read_bytes()
-    for answer in (read(served, paper, table), save(served, paper, "Mine.\n", digest(was), table)):
+        {"file": SUPPLEMENT, "why": "analysis", "script": "analysis/tables.py"}]  # fmt: skip
+    was = (paper / SUPPLEMENT).read_bytes()
+    for answer in (read(served, paper, SUPPLEMENT),
+                   save(served, paper, "Mine.\n", digest(was), SUPPLEMENT)):  # fmt: skip
         assert answer["error"]["code"] == REFUSED
-        assert f"analysis/{script}" in answer["error"]["message"]
-    assert (paper / table).read_bytes() == was
+        assert "analysis/tables.py" in answer["error"]["message"]
+    assert (paper / SUPPLEMENT).read_bytes() == was
+
+
+def test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named(
+    served: Serve, paper: Path
+) -> None:
+    """It may be written there, and nothing shows it: the person is told, and is not kept out."""
+    line = 'out <- "manuscript/supplementary/S1.md"\nwriteLines(table, out)\n'
+    (paper / "analysis" / "tables.R").write_text(line, encoding="utf-8")
+    said = served.ask("text/files", folder=str(paper))["result"]
+    assert [(one["file"], one["named_by"]) for one in said["files"]] == [
+        (MAIN, None), (SUPPLEMENT, "analysis/tables.R")]  # fmt: skip
+    opened = read(served, paper, SUPPLEMENT)["result"]
+    assert "result" in save(served, paper, "Mine.\n", opened["digest"], SUPPLEMENT)
 
 
 @pytest.mark.parametrize(
-    "line",
-    [
-        'text <- readLines("manuscript/supplementary/S1.md")',
-        'codes = Path("manuscript/supplementary/S1.md").read_text()',
-        '# then paste it in "manuscript/supplementary/S1.md"',
-        'write("results/notS1.md")',
-        'count_words("manuscript/main.md")',
-    ],
-)
-def test_a_file_a_script_reads_or_only_speaks_of_is_the_papers_own(
-    served: Serve, paper: Path, line: str
+    ("line", "named_by"),
+    [("writeLines(all, 'manuscript/main.md')", "analysis/all.R"),
+     ("count_words('manuscript/main.md')", None)],
+)  # fmt: skip
+def test_the_main_file_is_the_author_s_whatever_a_script_does(
+    served: Serve, paper: Path, line: str, named_by: str | None
 ) -> None:
-    (paper / "analysis" / "words.R").write_text(line + "\n", encoding="utf-8")
+    (paper / "analysis" / "all.R").write_text(line + "\n", encoding="utf-8")
     said = served.ask("text/files", folder=str(paper))["result"]
-    assert len(said["files"]) == 2 and said["left_out"] == []
+    assert (said["files"][0]["file"], said["files"][0]["named_by"]) == (MAIN, named_by)
+    assert said["left_out"] == []
 
 
 def test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s(
@@ -156,6 +208,7 @@ def test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis
     (paper / "analysis" / "tables.R").write_text(line, encoding="utf-8")
     said = served.ask("text/files", folder=str(paper))["result"]
     assert len(said["files"]) == 2 and said["left_out"] == []
+    assert all(one["named_by"] is None for one in said["files"])
 
 
 # ------------------------------------------------------------------- kept as it is typed
@@ -311,6 +364,29 @@ def test_a_file_another_program_holds_is_said_to_be_held(
     assert not list(paper.rglob("*.tmp"))
 
 
+@pytest.mark.parametrize("held_for", [2, 1000])
+def test_a_file_that_cannot_be_read_is_not_said_to_be_gone(
+    paper: Path, monkeypatch: pytest.MonkeyPatch, held_for: int
+) -> None:
+    was, real, tries = (paper / MAIN).read_bytes(), Path.read_bytes, []
+
+    def held(path: Path) -> bytes:
+        if path.name == "main.md" and len(tries) < held_for:
+            tries.append(path)
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", held)
+    asked = texts.Asked(paper, MAIN, "Mine.\n", digest(was))
+    if held_for == 2:
+        assert texts.save(asked)["digest"] == digest(b"Mine.\n") and len(tries) == 2
+        return
+    with pytest.raises(jobs.Refused, match="cannot be read .Permission denied.") as refused:
+        texts.save(asked)
+    assert refused.value.code == texts.NOT_SAVED
+    assert real(paper / MAIN) == was
+
+
 # -------------------------------------------------------------- nothing but the text
 
 
@@ -377,6 +453,9 @@ def test_a_link_out_of_the_texts_folder_is_not_followed(
     against = digest(b"A secret.\n")
     assert save(served, paper, "Mine.\n", against, name)["error"]["code"] == REFUSED
     assert (outside / "secret.md").read_bytes() == b"A secret.\n"
+    if kind == "folder":  # nor is it said what is not there
+        missing = save(served, paper, "Mine.\n", against, "manuscript/more/none.md")["error"]
+        assert missing["code"] == REFUSED
 
 
 def test_a_text_folder_that_is_a_link_is_the_texts_folder(served: Serve, paper: Path) -> None:
@@ -424,7 +503,13 @@ def test_the_text_of_a_save_that_is_refused_is_in_no_log(paper: Path) -> None:
     waits = server.start("text/save", folder=str(paper), file=MAIN, text=typed, digest="0")
     server.cancel(waits)
     server.answer(waits)
+    # A message of another version is answered by nobody, and pygls logs it.
+    given = {"folder": str(paper), "file": MAIN, "text": typed, "digest": "0"}
+    for version in ({"jsonrpc": "1.0"}, {}):
+        server.send({**version, "id": 1, "method": "text/save", "params": given})
+    assert "result" in read(server, paper)
     server.end()
+    assert typed not in repr(texts.Asked(paper, MAIN, typed, "0"))
     assert typed.encode() not in b"".join([*server.said, *server.frames])
 
 
@@ -488,7 +573,9 @@ def test_a_save_waits_for_the_one_being_written(paper: Path, tmp_path: Path) -> 
     save_ = {"folder": str(paper), "file": MAIN, "digest": digest((paper / MAIN).read_bytes())}
     first = server.start("text/save", **save_, text="First.\n")
     server.until(mark.exists, "the first save being about to be written")
-    second = server.start("text/save", **save_, text="Second.\n")
+    # The same paper, named by another of its folders.
+    second = server.start("text/save", **{**save_, "folder": str(paper / "manuscript")},
+                          text="Second.\n")  # fmt: skip
     assert "result" in read(server, paper), "a read waits for no save"
     time.sleep(0.5)  # longer than a save takes that waits for nothing
     assert second not in server.answers
@@ -526,7 +613,8 @@ def binding(project: Path, tmp_path: Path):
     server.until(mark.exists, "bind being about to write")
     yield server, asked, mark.unlink
     mark.unlink(missing_ok=True)
-    server.end()
+    if server.process.poll() is None:  # a test of its end has ended it
+        server.end()
 
 
 def test_a_save_waits_for_a_job_that_writes_the_text(binding, project: Path) -> None:
@@ -535,8 +623,9 @@ def test_a_save_waits_for_a_job_that_writes_the_text(binding, project: Path) -> 
     waits = server.start("text/save", folder=str(project), file=MAIN,
                          text=opened["text"] + "\nTyped.\n", digest=opened["digest"])  # fmt: skip
     other = "manuscript/supplementary/S1_code_lists.md"
-    apart = server.start("text/save", folder=str(project), file=other, text="Mine.\n",
-                         digest=digest((project / other).read_bytes()))  # fmt: skip
+    # Of the same paper, though the request names another of its folders.
+    apart = server.start("text/save", folder=str(project / "manuscript"), file=other,
+                         text="Mine.\n", digest=digest((project / other).read_bytes()))  # fmt: skip
     assert "result" in server.ask("capabilities")
     assert waits not in server.answers and apart not in server.answers
     let_go()
@@ -562,6 +651,15 @@ def test_a_save_that_waits_can_be_given_up(binding, project: Path) -> None:
     opened = read(server, project)["result"]
     assert "Mine." not in opened["text"]
     assert "result" in save(server, project, "Mine.\n", opened["digest"])
+
+
+def test_a_save_that_waits_is_given_up_where_serve_is_told_to_end(binding, project: Path) -> None:
+    server, _job, _let_go = binding
+    was = (project / MAIN).read_bytes()
+    server.start("text/save", folder=str(project), file=MAIN, text="Mine.\n", digest=digest(was))
+    assert "result" in server.ask("capabilities")
+    assert server.end() == 0
+    assert (project / MAIN).read_bytes() == was
 
 
 def test_a_save_being_written_is_not_given_up_and_a_read_is(

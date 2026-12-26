@@ -43,6 +43,18 @@ def test_a_build_says_what_it_did_and_prints_what_it_did_before(
     build_runs.holds(run, project, monkeypatch, capsys)
 
 
+def test_the_marked_up_copy_is_not_offered_where_no_project_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Given `--marked-up` as well, that build would be refused too. The refusal itself is the one
+    a project gets."""
+    assert main(["build", str(tmp_path), "--since", "x.docx", "--json"]) == 2
+    out, err = capsys.readouterr()
+    error = held("build", out)["error"]
+    assert error["code"] == "options" and "go with --marked-up" in error["says"]
+    assert error["instead"] == [] and error["says"] in err
+
+
 # --------------------------------------------------------------------------- the option itself
 
 

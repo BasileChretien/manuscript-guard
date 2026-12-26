@@ -4,10 +4,11 @@ Nothing is written while a question is open. Then every change is worked out and
 in memory first, so that a setting `paper.yaml` would refuse, or an `authors.yaml` that
 would not read back as the authors given, stops the whole of it with the files as they were.
 Only then is anything written, in the order the files need: `init`, so that a Word paper
-refused writes nothing, the git repository, the settings, the title in the manuscript's
-header, the authors, the journal's profile, `.gitignore`, the workflow, and last the date in
-the record. A value already there is never replaced: it is kept and said, and a change is
-`set`'s, with its guard.
+refused writes nothing, the git repository, the settings with the title in the manuscript's
+header and the authors, all three or none, the journal's profile, `.gitignore`, the workflow,
+and last the date in the record. A value already there is never replaced: it is kept and said,
+and a change is `set`'s, with its guard. So the settings and the authors are taken before they
+are judged, and written only where they are still the ones judged (`text_files`).
 """
 
 from __future__ import annotations
@@ -264,7 +265,7 @@ class _Plan:
     workflow: bool
     commit_sources: bool
     header: tuple[Path, str] | None  # the manuscript, with the title answered in its header
-    found: TextFiles  # the manuscript and authors.yaml, as they were before this plan
+    found: TextFiles  # paper.yaml, authors.yaml and the manuscript, as they were when judged
 
 
 @dataclass(frozen=True)
@@ -433,13 +434,16 @@ def _pandoc_for(start: object) -> None:
         raise _Refused(f"{exc}; it brings {start} in") from exc
 
 
-def _plan(folder: Folder, answers: dict) -> _Plan:
+def _plan(folder: Folder, answers: dict, found: TextFiles) -> _Plan:
+    """What is to be written. `found` is `paper.yaml` and `authors.yaml` as they were before
+    `folder` was read."""
     from manuscript_guard import paper_edit
     from manuscript_guard.scaffold import UNTITLED, checked_title, paper_text
     from manuscript_guard.setup.authors_file import AuthorsRefused, authors_data, checked_authors
 
     changes: list[Change] = []
-    found = TextFiles.at((*_manuscripts(folder), folder.root / "authors.yaml"), folder.root)
+    if folder.is_project:
+        found = found.and_at(_manuscripts(folder))
     start = answer(answers, "start")
     if folder.is_project:
         base = paper_edit.read(folder.root / "paper.yaml")[1]
@@ -459,6 +463,8 @@ def _plan(folder: Folder, answers: dict) -> _Plan:
     header = _title_kept(paper, folder)
     paper.run(base)  # refused here, before anything is written
     _writable(folder, paper)
+    if header is not None:
+        found.writable([header[0]])  # as the settings: refused before anything is written
     changes += [Change("paper.yaml", f"{key}: {_shown(value)}", why)
                 for _kind, key, value, why in paper.edits]
     authors = None
@@ -526,9 +532,9 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
     from manuscript_guard.paths import SHIPPED_JOURNALS
     from manuscript_guard.scaffold import UNTITLED, init_project
 
-    root, notes = folder.root, []
-    if folder.is_project:
-        plan.found.unchanged()  # refused here, before anything is written
+    root, notes, found = folder.root, [], plan.found
+    path, people = root / "paper.yaml", root / "authors.yaml"
+    found.unchanged()  # refused here, before anything is written
     start, title = answer(answers, "start"), answer(answers, "title")
     given = title if isinstance(title, str) and title.strip() else None
     if not folder.is_project and isinstance(start, str) and start.lower().endswith(".docx"):
@@ -542,21 +548,26 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
         init_project(root, title=given or UNTITLED, latex=start == "latex",
                      english=_english(answers))  # fmt: skip
         done.append("the project")
+    if not folder.is_project:
+        found = found.and_at((path, people))  # those `init` has just made
     if plan.git:
         _git_init(root, run)
         done.append("the git repository")
-    path = root / "paper.yaml"
     mark, text = paper_edit.read(path)
     edited = plan.paper.run(text)
+    texts: dict[Path, bytes] = {}
     if edited != text:
-        paper_edit.write(path, mark + edited)
-        done.append("paper.yaml")
+        texts[path] = (mark + edited).encode("utf-8")
     if plan.header is not None:
-        manuscript, text = plan.header
-        plan.found.write({manuscript: text.encode("utf-8")})
-        done.append(manuscript.relative_to(root).as_posix())
-    if plan.authors is not None:
-        (root / "authors.yaml").write_text(plan.authors, encoding="utf-8", newline="\n")
+        texts[plan.header[0]] = plan.header[1].encode("utf-8")
+    if plan.authors is not None and found.held[people] is not None:
+        texts[people] = plan.authors.encode("utf-8")
+    # All of them or none: a title in paper.yaml alone is one the next run would take as given.
+    found.write(texts)
+    done += [one.relative_to(root).as_posix() for one in texts]
+    if plan.authors is not None and people not in texts:
+        with people.open("x", encoding="utf-8", newline="\n") as made:  # never over a file
+            made.write(plan.authors)
         done.append("authors.yaml")
     if plan.profile:
         target = root / "profiles" / "journals" / f"{plan.profile}.yaml"
@@ -590,6 +601,9 @@ def apply_answers(root: Path, *, dry_run: bool = False, today: str | None = None
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.setup.answers import load_answers
 
+    where = Path(root).resolve()
+    # Before they are read: what is written over is what was judged, and nothing saved since.
+    found = TextFiles.at((where / "paper.yaml", where / "authors.yaml"), where)
     folder = read_folder(root)
     answers = load_answers(folder.root)
     asked = ask(folder, answers)
@@ -597,7 +611,7 @@ def apply_answers(root: Path, *, dry_run: bool = False, today: str | None = None
         still = tuple(q.id for q in asked.questions) + tuple(place for place, _ in asked.waiting)
         return Applied(dry_run, refused="questions are still open", open=still)
     try:
-        plan = _plan(folder, answers)
+        plan = _plan(folder, answers, found)
     except (_Refused, ContractError) as exc:
         return Applied(dry_run, refused=str(exc))
     tools = prerequisites(answer(answers, "analysis"), run=run, which=which or shutil.which,

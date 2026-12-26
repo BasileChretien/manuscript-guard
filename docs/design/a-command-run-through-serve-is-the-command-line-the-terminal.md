@@ -86,6 +86,14 @@ job where it asks to.** An MSYS program, as the shell of Rtools is, asks for eve
 starts wherever the job allows it, so what R compiles a package with would have left the job
 (tried with Git's shell on 2026-12-24).
 
+**The folder looked for in a thread.** Windows took 43 seconds to say that a computer that is off
+has no such folder (measured on 2026-12-26), and `serve` answered nothing meanwhile, a cancel
+included, since it looked on the loop that answers. It looks in a thread now, one for each name
+being looked for, so that two runs that name one folder keep their order. A thread of its own
+and not an executor's, which Python waits for before it ends. **Rejected: refusing a folder on
+another computer by its name**, as `paths` in `paper.yaml` is (#1275): the person chose this
+folder, and a paper on a laboratory's shared drive is an ordinary one.
+
 **A limit.** No program the tool starts runs without one. A job is stopped after six hours,
 unless the request gives its own `limit`, of up to seven days, the most `verify --timeout`
 takes. A job stopped at its limit is answered with an error that says so.

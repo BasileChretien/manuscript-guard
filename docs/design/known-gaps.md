@@ -17195,6 +17195,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     where the command had ended on its own and left it running, where the system is not Windows,
     or `serve` runs inside an app's package and the program is not the package's, and where the
     cancel came while the job was being stopped at its limit. Accepted.
+  - A folder on a computer that is off is looked for until the system gives up, most of a minute
+    on Windows: a cancel ends the wait, and the look goes on by itself, since nothing can stop
+    it. The command is then started with no such care, so where the computer is turned off just
+    between the two, or `serve` was started in a folder of that computer and the request names
+    none, `serve` may answer nothing until the system gives up. Accepted.
+  - A request that names no folder runs in the one `serve` was started in, by the path it was
+    started with. Where that is a mapped drive or a link, a job there and one that names the
+    folder are not known to be in one folder, and both run. Accepted.
   - Neither `serve` nor a command it runs starts the daily update, but a program such a command
     starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
     runs that itself runs a manuscript-guard command may start it, as at the terminal.
@@ -17297,6 +17305,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     finds some of it afterwards. Accepted.
   - What marks a tool as writing, or as asking the web, is a hint the agent's application may
     ignore. Accepted.
+  - The server reads the paper's folder before each call, and answers no other meanwhile: most of
+    a minute on Windows, where the folder is on a computer that has been turned off. Accepted.
   - A file the agent names is held to the folder. What stands there is not: a link met while a
     command walks a folder, and a path `paper.yaml` gives outside it, are followed as they are at
     the terminal. Accepted.

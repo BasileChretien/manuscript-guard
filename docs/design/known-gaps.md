@@ -17474,10 +17474,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `check` says when they changed, so what it should do of these is the author's to decide. To fix.
   Pinned by
   `tests/test_other_computers.py::test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for`.
+  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them. To fix. Pinned by
+    `tests/test_other_computers.py::test_an_input_the_plan_holds_out_elsewhere_is_still_looked_for`.
   - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a
     folder of `\graphicspath` and an `\input`, so a build stops unless it is given
     `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
-    nothing, and the build runs TeX on it. To fix. Pinned by
+    nothing, and the build looks for the bibliography itself and runs TeX on the rest. To fix.
+    Pinned by
     `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
   - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
     picture `check` does not read, one named by a reference written apart or with an entity, is

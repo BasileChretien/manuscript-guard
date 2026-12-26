@@ -159,8 +159,8 @@ features:
       - tests/test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for
     docs: docs/gates.md
     limits: >-
-      The script and the inputs a results file names are still looked for there, and TeX opens
-      what a LaTeX paper names (Known gaps).
+      The script and the inputs a results file names, and an input the plan holds out, are still
+      looked for there, and TeX opens what a LaTeX paper names (Known gaps).
 
   - id: skills-edition
     stage: start

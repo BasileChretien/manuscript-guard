@@ -129,6 +129,7 @@ from manuscript_guard.contracts import (
     load_project,
 )
 from manuscript_guard.findings import Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.policy import (
     INTERNAL_REVIEW,
     stage_index,
@@ -767,6 +768,9 @@ def _same_file(project, recorded: str, out: Path) -> bool:
     import os
 
     path = Path(recorded)
+    if other_computer(recorded, project.root):
+        # Not looked for there: the register names such a file by the place it was written to.
+        return os.path.normcase(str(path)) == os.path.normcase(str(out.resolve()))
     path = path if path.is_absolute() else project.root / path
     if os.path.normcase(str(path.resolve())) == os.path.normcase(str(out.resolve())):
         return True

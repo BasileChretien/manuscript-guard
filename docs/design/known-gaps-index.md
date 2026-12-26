@@ -11,6 +11,7 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - `check` looks for an analysis's script and inputs on the computer a results file names.
+  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them.
   - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a folder of …
   - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a picture `check` …
 

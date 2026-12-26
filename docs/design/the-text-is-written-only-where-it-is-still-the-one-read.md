@@ -26,8 +26,13 @@ and `authors.yaml` where it is still the one `init` made, so both are taken befo
 and an author who fills one in meanwhile keeps it. The two are written with the title in the
 manuscript's header, all three or none: with `paper.yaml` written first and the header then
 refused, the title stood in the settings alone, the next run took it as given, and the manuscript
-kept its placeholder for good (round 1 of #1290). A manuscript that cannot be written is refused
-before a repository is made or anything else is.
+kept its placeholder for good (round 1 of #1290). In a project under way, one that cannot be
+written is refused before a repository is made or anything else is: the three are written first,
+and `git`, which may take seconds, is run after them. In a new project the authors are in
+`authors.yaml` from the start, since `init` writes the file with them: filled in after it, over
+the names of a Word paper's byline, they were dropped by a second run, which found the file begun.
+Only what `init` says it made is taken as its own, and a file that somebody saved before it is
+theirs (round 2 of #1290).
 
 **All of it is written, or none.** Each new text is written in full beside its file, then each is
 put in its place by a rename, as `set` writes `paper.yaml` ("One setting is written, and the file

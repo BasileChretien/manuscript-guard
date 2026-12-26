@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -171,8 +172,9 @@ def test_a_line_saved_while_setup_runs_is_not_written_over(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, when: str
 ) -> None:
     """Not where it is saved right after the folder was read, nor while `setup` asks the machine
-    for its tools or `git` for a repository, which take seconds. Neither of the other two is
-    written, so that the title is in both or in neither."""
+    for its tools, which takes seconds. Neither of the other two is written, so that the title is
+    in both or in neither. `git`, which takes seconds too, is waited for once all three are
+    written, and a save goes on top of them."""
     from manuscript_guard.setup import apply
 
     root = _set_up(tmp_path / "paper", repository={"git": True, "visibility": "none"})
@@ -193,9 +195,12 @@ def test_a_line_saved_while_setup_runs_is_not_written_over(
     if (name, when) == ("manuscript/main.md", "ask"):
         assert done.ok, "the manuscript is read after that, with what was saved"
         return
+    if when == "_git_init":
+        assert done.ok and all(one.read_bytes() != before[one] for one in others)
+        assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
+        return
     assert not done.ok and f"{name} changed while the command ran" in done.refused
-    wrote = "the git repository" if when == "_git_init" else "nothing"
-    assert done.refused.endswith(f"written before it: {wrote}")
+    assert done.refused.endswith("written before it: nothing")
     assert {one: one.read_bytes() for one in others} == before
     assert apply.apply_answers(root).ok
     assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
@@ -226,16 +231,18 @@ def test_a_title_is_in_the_header_and_the_settings_or_in_neither(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     """A title in `paper.yaml` alone is one the next run takes as given, and the manuscript
-    kept its placeholder for good."""
-    from manuscript_guard.setup.apply import apply_answers
+    kept its placeholder for good. No repository is made before a file that is held is refused."""
+    from manuscript_guard.setup import apply
 
-    root = _set_up(tmp_path / "paper")
+    root = _set_up(tmp_path / "paper", repository={"git": True, "visibility": "none"})
     with monkeypatch.context() as patch:
         _held(patch, Path(name).name, 1000)
-        done = apply_answers(root)
+        patch.setattr(apply, "_git_init", lambda *_given: pytest.fail("a repository was made"))
+        done = apply.apply_answers(root)
     assert not done.ok and f"{name} could not be written (Permission denied)" in done.refused
+    assert done.refused.endswith("written before it: nothing")
     assert _title_in(root) == []
-    assert apply_answers(root).ok
+    assert apply.apply_answers(root).ok
     assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
 
 
@@ -276,6 +283,117 @@ def test_setup_makes_the_authors_file_where_the_project_has_none(
     people.unlink()
     assert apply.apply_answers(root).ok
     assert "Byron" in people.read_text(encoding="utf-8")
+
+
+def test_a_repository_that_cannot_be_made_leaves_a_run_that_finishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`git` comes after all that is written from the answers, so that the next run, which takes
+    the journal as given, has no template of it to make."""
+    from manuscript_guard.setup import apply
+
+    root = _set_up(tmp_path / "paper", repository={"git": True, "visibility": "none"})
+    with monkeypatch.context() as patch:
+
+        def missing(*_given) -> None:
+            raise OSError("no git here")
+
+        patch.setattr(apply, "_git_init", missing)
+        done = apply.apply_answers(root)
+    assert not done.ok and "no git here" in done.refused and "paper.yaml" in done.refused
+    assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
+    asked: list[Path] = []
+    with monkeypatch.context() as patch:
+        patch.setattr(apply, "_git_init", lambda folder, _run: asked.append(folder))
+        assert apply.apply_answers(root).ok
+    assert asked == [root]
+    whole = _set_up(tmp_path / "whole", repository={"git": False, "visibility": "none"})
+    assert apply.apply_answers(whole).ok
+
+    def made(folder: Path) -> dict[str, bytes]:
+        return {path.relative_to(folder).as_posix(): path.read_bytes()
+                for path in folder.rglob("*")
+                if path.is_file() and path.name not in (".git", "setup.yaml")}  # fmt: skip
+
+    assert made(root) == made(whole)
+
+
+# ------------------------------------------------------------------------- a new project
+
+
+def _new(folder: Path, start: str) -> Path:
+    """A folder with no project and the answers to make one of, from a Word paper where `start`
+    is one. Its byline has two names: a single one is written as `init`'s own placeholder is."""
+    from test_setup import ANSWERS, answered, no_git
+
+    root, more = no_git(folder), {}
+    if start.endswith(".docx"):
+        if shutil.which("pandoc") is None:
+            pytest.skip("pandoc is not installed")
+        written = ("---\ntitle: From Word\nauthor: [Ada Byron, Shane Neil]\n---\n\n"
+                   "# Introduction\n\nText.\n")  # fmt: skip
+        subprocess.run(["pandoc", "-o", start], input=written, encoding="utf-8", cwd=root,
+                       check=True, timeout=120)  # fmt: skip
+        more = {"stage": "drafting"}
+    answered(root, {**ANSWERS, "start": start, **more})
+    return root
+
+
+STARTS = ["markdown", "latex", "paper.docx"]
+
+
+@pytest.mark.parametrize("start", STARTS)
+@pytest.mark.parametrize("name", ["authors.yaml", "paper.yaml"])
+def test_a_file_made_before_init_is_not_taken_for_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, start: str
+) -> None:
+    """`init` keeps a file that is there, and setup wrote over it as over one `init` had made.
+    For a Word paper pandoc's seconds are in between."""
+    from manuscript_guard import scaffold
+    from manuscript_guard.setup.apply import apply_answers
+
+    root = _new(tmp_path / "paper", start)
+    template = {"authors.yaml": scaffold.AUTHORS.replace('given: ""', 'given: "Saved"'),
+                "paper.yaml": scaffold.paper_text("Saved, by hand")}[name]  # fmt: skip
+    path = root / name
+    with monkeypatch.context() as patch:
+        first(scaffold, "init_project", lambda: path.write_text(template, encoding="utf-8"), patch)
+        done = apply_answers(root)
+    assert not done.ok and f"{name} changed while the command ran" in done.refused
+    assert done.refused.endswith("written before it: the project")
+    assert path.read_text(encoding="utf-8") == template
+    assert apply_answers(root).ok
+    assert "Saved" in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_the_authors_answered_are_in_a_new_project_whatever_comes_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: str
+) -> None:
+    """The names of a Word paper's byline were written first, each empty, and the answers over
+    them later: where a save of `paper.yaml` stopped setup in between, the next run found the
+    authors begun, wrote none of the answers and said that all was well."""
+    from test_setup import settings
+
+    from manuscript_guard import paper_edit
+    from manuscript_guard.setup.apply import apply_answers
+
+    root = _new(tmp_path / "paper", start)
+    path, people = root / "paper.yaml", root / "authors.yaml"
+
+    def saved() -> None:
+        path.write_text(path.read_text(encoding="utf-8") + f"# {SAVED}", encoding="utf-8")
+
+    with monkeypatch.context() as patch:
+        first(paper_edit, "read", saved, patch)
+        done = apply_answers(root)
+    assert not done.ok and "paper.yaml changed while the command ran" in done.refused
+    assert "Byron" in people.read_text(encoding="utf-8")
+    assert apply_answers(root).ok
+    whole = _new(tmp_path / "whole", start)
+    assert apply_answers(whole).ok
+    assert people.read_bytes() == (whole / "authors.yaml").read_bytes()
+    assert settings(root) == settings(whole) and SAVED in path.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------- the files themselves

@@ -13,7 +13,6 @@ import json
 import random
 import time
 import unicodedata
-from collections.abc import Callable
 
 import pytest
 
@@ -217,25 +216,26 @@ LONG = {
 
 @pytest.mark.timing
 @pytest.mark.parametrize("unit", LONG.values(), ids=LONG)
-def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(
-    assert_linear: Callable[..., None], monkeypatch: pytest.MonkeyPatch, unit: str
-) -> None:
+def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(unit: str) -> None:
     """The regular expression engine lets nothing else of `serve` run while it reads, a cancel
-    included: 100 kB of some of these once took it more than twelve seconds (round 2 of #1291)."""
-    monkeypatch.setattr(script_files, "_LONGEST", 1 << 40)
+    included: 100 kB of some of these once took it more than twelve seconds (round 2 of #1291).
+    Each line is as long as a script may be that is read for a statement: a longer one costs a
+    step more on Linux, in memory, which a ratio of two sizes took for a slide from linear."""
 
-    def scripts(count: int) -> list[dict[str, str]]:
-        line = unit * count
-        return [{script: f"{before}{line}{after}\nmanuscript/methods.md\n"}
-                for before, after in (("", ""), ("x = [", "]"), ("file.path(", f"'{S1}')"),
-                                      ("writeLines(", f", '{S1}')"), ("x = '", f"' ; '{S1}'"))
-                for script in ("analysis/a.R", "analysis/a.py")]  # fmt: skip
+    def script(before: str, after: str) -> str:
+        after += "\nmanuscript/methods.md\n"
+        room = script_files._LONGEST - len(before) - len(after)
+        return before + unit * (room // len(unit)) + after
 
-    def read(given: list[dict[str, str]]) -> None:
-        for code in given:
-            scripts_of(code, [S1, METHODS])
-
-    assert_linear(scripts, read, 1_000, f"scripts read, by {unit!r}")
+    codes = [{name: script(before, after)}
+             for before, after in (("", ""), ("x = [", "]"), ("file.path(", f"'{S1}')"),
+                                   ("writeLines(", f", '{S1}')"), ("x = '", f"' ; '{S1}'"))
+             for name in ("analysis/a.R", "analysis/a.py")]  # fmt: skip
+    begun = time.perf_counter()
+    for code in codes:
+        scripts_of(code, [S1, METHODS])
+    taken = time.perf_counter() - begun
+    assert taken < 10, f"{taken:.1f} s"
 
 
 @pytest.mark.timing
@@ -258,3 +258,12 @@ def test_a_script_too_long_to_be_one_a_person_wrote_only_names_the_file() -> Non
     line = f"writeLines(tab, '{S1}')\n"
     assert _said("analysis/a.R", line + "x <- 1\n" * 10_000) is WRITES
     assert _said("analysis/a.R", line + "x <- 1\n" * 40_000) is NAMES
+
+
+@pytest.mark.parametrize("one", ["-a", ".a", "()", "[a]", "<<a", "@a"])
+def test_a_python_script_nested_past_what_the_parser_holds_only_names_the_file(one: str) -> None:
+    """Python 3.10's own parser runs out of stack on such an expression and ends the process,
+    which is all of `serve`: no `except` sees it (Windows, the checks of #1291)."""
+    writes = f"open('{S1}', 'w').write(tab)\n"
+    assert _said("analysis/a.py", f"x = a{one * (190_000 // len(one))}\n{writes}") is NAMES
+    assert _said("analysis/a.py", f"x = a{one}\n" * 4_000 + writes) is WRITES

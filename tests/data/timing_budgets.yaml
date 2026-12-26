@@ -52,6 +52,17 @@ reads:
       72-character token: exponential, far past any budget, not a slide from linear.
     headroom: 0.75 to 1.42 ms against 0.5 s, about 350x.
 
+  - where: tests/test_script_files.py::test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment
+    kind: budget
+    budget: 10
+    why: >-
+      Ten scripts of one line, each as long as a script may be that is read, 200,000 characters.
+      Held to a ratio with that length lifted, the line of escapes read 17.4 for 8 on Linux while
+      linear: past half a million characters what the pattern keeps is taken from the system
+      afresh each time, a step of five times that no script read can reach. A pattern tried again
+      from each place of the line takes 36 s or more.
+    headroom: 0.05 to 1.7 s against 10 s, 6x or more; measured 2026-12-27 beside two other runs.
+
   - where: tests/test_script_files.py::test_a_notebook_that_holds_its_pictures_is_searched_in_a_moment
     kind: budget
     budget: 5

@@ -25,6 +25,11 @@ from dataclasses import dataclass
 #: The most characters of a script that are read for a statement: a longer one, which holds data
 #: for the most part, is only searched for the file's name.
 _LONGEST = 200_000
+#: The signs that put what is before them in Python one level deeper, `a.b`, `a(b)`, `a - b`, and
+#: the most of them in a script that is parsed. At some thirty thousand in one expression Python
+#: 3.10 runs out of stack on Windows and ends the process: nothing is raised that could be caught.
+_DEEPER = ("-", "+", "*", "/", "%", "@", "&", "|", "^", "<<", ">>", ".", "(", "[")
+_DEEPEST = 10_000
 #: A script that copies or moves files, whose words may hold a folder and not what goes into it.
 _COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)")
 #: The methods by which a pandas table writes itself, and the calls of `shutil` that write the
@@ -155,6 +160,8 @@ def _written(script: str, text: str) -> Iterator[str]:
 
 
 def _python(code: str) -> Iterator[str]:
+    if sum(map(code.count, _DEEPER)) > _DEEPEST:
+        return
     try:
         tree = ast.parse(code)
     except (SyntaxError, ValueError, RecursionError, MemoryError):

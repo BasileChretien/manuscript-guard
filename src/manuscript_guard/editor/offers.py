@@ -28,7 +28,11 @@ _CITE = re.compile(r"\\[A-Za-z]*[cC]ite[A-Za-z]*\*?\s*(?:\[[^\]\n]*\]\s*){0,2}"
                    r"\{(?:[^{}\n]*,)?\s*(?P<typed>[^{},\n]*)$")  # fmt: skip
 #: The rest of a name the cursor stands in, and the braces after it.
 _REST = re.compile(r"[a-z0-9_.]*\s*\}{0,2}")
-_REST_OF_KEY = re.compile(r"[\w:.#$%&+?<>~/-]*")
+#: The rest of a key the cursor stands in, as pandoc reads one: a mark is in it only where a
+#: letter or a digit follows, or in `://`, so the full stop of a sentence is not.
+_REST_OF_KEY = re.compile(r"(?:\w|[:.#$%&+?<>~/-](?=\w)|[:/](?=/))*")
+#: The rest of one of a LaTeX citation, up to the comma or the brace that ends it.
+_REST_IN_CITE = re.compile(r"[^\s{},]*(?=\s*[,}])")
 
 
 @dataclass(frozen=True)
@@ -64,8 +68,31 @@ def place(line: str, at: int, *, latex: bool) -> Place | None:
     citation = (_CITE if latex else _CITED).search(before)
     if citation is None:
         return None
-    rest = _REST_OF_KEY.match(after) if citation["typed"] else None
-    return Place(WORKS, citation.start("typed"), at + (rest.end() if rest is not None else 0))
+    typed = citation["typed"]
+    return Place(WORKS, citation.start("typed"), at + _rest_of_key(typed, after, latex=latex))
+
+
+def _rest_of_key(typed: str, after: str, *, latex: bool) -> int:
+    """How much of `after`, the text after the cursor, is of the key `typed` starts."""
+    if not typed:
+        return 0
+    if typed.startswith("{") and (closed := _brace_closed(typed, after)) is not None:
+        return closed
+    rest = (_REST_IN_CITE.match(after) if latex else None) or _REST_OF_KEY.match(after)
+    return rest.end() if rest is not None else 0
+
+
+def _brace_closed(typed: str, after: str) -> int | None:
+    """Where in `after` the brace that opens the key `typed`, `@{doi:10.1016/S0(20)3}`, is
+    closed, or None where nothing closes it."""
+    depth = typed.count("{") - typed.count("}")
+    for index, character in enumerate(after):
+        if depth == 0:
+            return index
+        if character.isspace():
+            return None
+        depth += (character == "{") - (character == "}")
+    return len(after) if depth == 0 else None
 
 
 def offers(listed: dict[str, list[dict[str, Any]]], where: Place, *, latex: bool) -> list[Offer]:

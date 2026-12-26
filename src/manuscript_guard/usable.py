@@ -22,6 +22,7 @@ from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
+from manuscript_guard.text.placeholders import PLACEHOLDER
 
 BIB_FILE = "references.bib"
 #: The kinds of a result. A table and a figure are placed whole; a pointer prints "Table 2" and
@@ -77,7 +78,8 @@ def _results(
         out.append(one(name, POINTER if kind == "ref" else NUMBER, shown, source, title=title))
     for key, step in results.steps.items():
         out.append({**one(f"method.{key}", STEP, "", step.source), "script": step.script})
-    return out
+    # A figure's key is its file's name, which no binding may be able to write: `forest-plot`.
+    return [each for each in out if PLACEHOLDER.fullmatch(f"{{{{{each['name']}}}}}")]
 
 
 def _numbered(project: Project) -> dict[str, str]:

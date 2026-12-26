@@ -17125,7 +17125,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     changed on disk. Accepted.
   - An input changed outside the editor, and outside `paper.yaml` and the results folder,
     is read at the next run; and where the client offers no registration of watched files,
-    a change to those two is read at the next run too. Accepted.
+    a change to those two is read at the next run too. Where the front end runs the check
+    itself there is no such run: `authors.yaml` and the files of the literature folder are
+    watched as well, and any other input, a new file of the text for one, is read at the
+    next save in the editor. Accepted.
   - After the daily update, the pass as the author types keeps the version the server
     started with until the editor starts it again, while each check run uses the new one.
     Accepted.

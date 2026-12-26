@@ -6,7 +6,8 @@ which classifies each number by itself: G2 judges a number under the headings ab
 findings go through the stage policy as `check`'s do, at the stage `check` resolves.
 
 What it reads besides the text is loaded at the moments the design names: when the server
-first sees a project, when a check run ends, and when a watched file changes. While
+first sees a project, when a check run ends, and when a watched file changes. Where the front
+end runs the check itself, no run of the server's ends: it is loaded at each save instead. While
 `paper.yaml` does not read, or names a stage the tool does not know, there is no reading.
 """
 
@@ -46,12 +47,14 @@ class Loaded:
 
 @dataclass(frozen=True)
 class Settings:
-    """What the server takes from `paper.yaml`: the results folder to watch, where it parses,
-    and the reading while typing, where it also reads and names a known stage; or why not."""
+    """What the server takes from `paper.yaml`: the results and the literature folder to watch,
+    where it parses, and the reading while typing, where it also reads and names a known stage;
+    or why not."""
 
     results: Path | None
     loaded: Loaded | None
     said: str = ""
+    literature: Path | None = None
 
 
 def load(root: Path) -> Settings:
@@ -60,16 +63,16 @@ def load(root: Path) -> Settings:
         project, _ = load_project(root)
     except ContractError as exc:
         return Settings(None, None, str(exc))
-    results = project.path("results")
+    results, cited = project.path("results"), project.path("literature")
     try:
         stage = resolve_stage(project, None, False)
         namespace, _results, literature, _ = load_namespace(project)
     except ContractError as exc:
-        return Settings(results, None, str(exc))
+        return Settings(results, None, str(exc), cited)
     folder = project.path("manuscript")
     files = {} if _is_latex(project) else {key(path): path for path in source_files(folder)}
     reading = reading_for(project, namespace, literature)
-    return Settings(results, Loaded(reading, stage, files))
+    return Settings(results, Loaded(reading, stage, files), literature=cited)
 
 
 def read_unsaved(loaded: Loaded, path: Path, text: str) -> list[dict]:

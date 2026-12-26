@@ -138,6 +138,18 @@ def test_a_title_is_read_without_its_marks() -> None:
         "Hepatic injury, 2010\N{EN DASH}2019: caf\N{LATIN SMALL LETTER E WITH ACUTE} au lait")
 
 
+@pytest.mark.parametrize("latex", [False, True])
+def test_a_figure_no_binding_can_name_is_not_listed(tmp_path: Path, latex: bool) -> None:
+    """`check` says of `{{figure.forest-plot}}` that it "is not a valid binding and will be
+    printed literally" (round 1 of #1292)."""
+    (tmp_path / "paper.yaml").write_text("title: A paper\n", encoding="utf-8")
+    (tmp_path / "figures").mkdir()
+    for name in ("forest-plot", "Figure1", "2_by_2", "two words", "good_one", "panel.a"):
+        (tmp_path / "figures" / f"{name}.png").write_bytes(b"")
+    listed = usable(load_project(tmp_path)[0], latex=latex)["results"]
+    assert [one["name"] for one in listed] == ["figure.good_one", "figure.panel.a"]
+
+
 def test_the_statement_on_ai_is_listed_once_the_authors_have_declared_it(tmp_path: Path) -> None:
     (tmp_path / "paper.yaml").write_text("title: A paper\n", encoding="utf-8")
     project, _ = load_project(tmp_path)
@@ -167,6 +179,18 @@ HERE = "|"
     ("As shown [see @a2001; @ev|ans2001]", "works", "evans2001", False),
     ("@|", "works", "", False),
     ("As @evans2001 [-@w|", "works", "w", False),
+    # A mark after the key is the sentence's, unless a letter or a digit follows it.
+    ("As @ev|. Then", "works", "ev", False),
+    ("As @ev|ans2001: then", "works", "evans2001", False),
+    ("Is it @ev|? No", "works", "ev", False),
+    ("As @ev|...", "works", "ev", False),
+    ("As @doi:10|.1016/j.x-2. Then", "works", "doi:10.1016/j.x-2", False),
+    ("At @https:|//example.org/a_1/.", "works", "https://example.org/a_1", False),
+    # A brace the editor closed by itself goes with the one it closes.
+    ("As shown [@{|}]", "works", "{}", False),
+    ("As shown [@{doi:|10.1016/S0(20)3}; @b]", "works", "{doi:10.1016/S0(20)3}", False),
+    ("As shown [@{a{|b}c}].", "works", "{a{b}c}", False),
+    ("As shown [@{ev|; @b] and {{results.a}}", "works", "{ev", False),
     ("One brace {|", None, "", False),
     ("Done {{results.a}} |", None, "", False),
     ("Write to name@|", None, "", False),
@@ -177,6 +201,8 @@ HERE = "|"
     (r"As shown \citep{|}", "works", "", True),
     (r"As shown \citep[see][p.~4]{a2001, ev|}", "works", "ev", True),
     (r"As shown \textcite{ev|ans2001}", "works", "evans2001", True),
+    (r"As shown \citep{ev|ans.2001. , b}", "works", "evans.2001.", True),
+    (r"As shown \citep{ev|. Then", "works", "ev", True),
     (r"The \emph{|}", None, "", True),
     (r"The {{|", None, "", True),
 ])  # fmt: skip
@@ -216,6 +242,9 @@ def test_a_choice_leaves_a_whole_binding_and_a_whole_citation() -> None:
                                       "Odds {{re|sults.old}}.")} == {whole}  # fmt: skip
     assert chosen(r"Odds \mg{r|}.", latex=True) == r"Odds \mg{results.ror.point}."
     assert chosen("Shown [@|].") == "Shown [@evans2001]."
+    assert chosen("Shown [@{|}].") == "Shown [@evans2001]."
+    assert [chosen(line) for line in ("As @ev|. Then", "As @ev|: then", "Is it @ev|? No")] == [
+        "As @evans2001. Then", "As @evans2001: then", "Is it @evans2001? No"]
     # A key pandoc reads in braces alone is written in them.
     assert chosen("Shown [@|].", which=1) == "Shown [@{doi:10.1016/S0(20)3}]."
     assert chosen(r"Shown \cite{a,|}.", latex=True) == r"Shown \cite{a,evans2001}."

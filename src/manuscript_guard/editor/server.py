@@ -8,7 +8,9 @@ last change, and a reading for a version already replaced is not published.
 
 A front end that runs the check itself after a save turns the whole check off here
 (`wholeCheck`), so that one save has one check. The server then starts no process, and gives of
-each Markdown file open what G2's pass says of its text as it is, from the open on.
+each Markdown file open what G2's pass says of its text as it is, from the open on. What that
+pass takes from the project is read again after a run, and here there is none: so it is read
+again at each save, and when a file of the literature folder or `authors.yaml` changes.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from pygls.lsp.server import LanguageServer
 from manuscript_guard import __version__
 from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import ContractError
-from manuscript_guard.contracts.project import PAPER_FILE, find_root
+from manuscript_guard.contracts.project import AUTHORS_FILE, PAPER_FILE, find_root
 from manuscript_guard.editor import diagnostics, edits, offers, runs, unsaved
 from manuscript_guard.editor.positions import BOM, UTF16, lines_of, units
 from manuscript_guard.editor.unsaved import key
@@ -49,8 +51,10 @@ SECTION = "manuscriptGuard"
 class Project:
     root: Path
     runs: runs.Runs | None = None
-    #: The results folder watched: the last `paper.yaml` that parsed named it.
+    #: The results and the literature folder watched: the last `paper.yaml` that parsed named
+    #: them.
     results: Path | None = None
+    literature: Path | None = None
     settings: unsaved.Settings | None = None
     #: The last report's findings, by the `key` of the file each goes on.
     findings: dict[str, list[dict]] = field(default_factory=dict)
@@ -120,6 +124,8 @@ class Editor:
                 self.check(project)
             else:
                 self.forget(project)
+                await self.reload(project)
+        await self.watch()
         if not self.whole_check:
             await self.end_spares()
 
@@ -159,7 +165,7 @@ class Editor:
         if root is None:
             return
         project = await self.project(root)
-        if self.watches(project, path):
+        if not self.whole_check or self.watches(project, path):
             await self.reload(project)
         self.check(project)
 
@@ -224,11 +230,31 @@ class Editor:
         self.check(project)
         return project
 
+    def watched(self, project: Project) -> list[tuple[Path, str]]:
+        """What of a project is watched, each a folder and a pattern in it: what starts a run,
+        and where no run of the server's reads the rest again, the rest of what G2's pass
+        takes."""
+        found = [(project.root, PAPER_FILE)]
+        if project.results is not None:
+            found.append((project.results, "**/*"))
+        if not self.whole_check:
+            found.append((project.root, AUTHORS_FILE))
+            if project.literature is not None:
+                found.append((project.literature, "*"))
+        return found
+
     def watches(self, project: Project, path: Path) -> bool:
-        """Whether a change to `path` is one the project's runs are started by."""
-        if key(path) == key(project.root / PAPER_FILE):
-            return True
-        return project.results is not None and inside(path, project.results)
+        """Whether a change to `path` is one of those `watched` names."""
+        for folder, pattern in self.watched(project):
+            if pattern == "**/*":
+                found = inside(path, folder)
+            elif pattern == "*":
+                found = key(path.parent) == key(folder)
+            else:
+                found = key(path) == key(folder / pattern)
+            if found:
+                return True
+        return False
 
     async def reload(self, project: Project) -> None:
         """What the reading while typing takes from the project, read again now, and the
@@ -236,23 +262,21 @@ class Editor:
         loop = asyncio.get_running_loop()
         settings = await loop.run_in_executor(self.reader, unsaved.load, project.root)
         project.settings = settings
-        if settings.results is not None and settings.results != project.results:
-            project.results = settings.results
+        named = (settings.results, settings.literature)
+        if settings.results is not None and named != (project.results, project.literature):
+            project.results, project.literature = named
             await self.watch()
         for opened in self.opened.values():
             if opened.root == project.root:
                 self.typed_later(opened, at_once=True)
 
     async def watch(self) -> None:
-        """Ask the editor to say when `paper.yaml` or a results file of a project changes."""
-        if not self.can_watch:
+        """Ask the editor to say when one of the files `watched` names changes."""
+        if not self.can_watch or not self.projects:
             return
         watchers = []
         for project in self.projects.values():
-            folders = [(project.root, PAPER_FILE)]
-            if project.results is not None:
-                folders.append((project.results, "**/*"))
-            for base, pattern in folders:
+            for base, pattern in self.watched(project):
                 glob = (types.RelativePattern(base_uri=uris.from_fs_path(str(base)) or "",
                                               pattern=pattern)
                         if self.relative_watch else f"{base.as_posix()}/{pattern}")  # fmt: skip

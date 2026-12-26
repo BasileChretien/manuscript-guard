@@ -181,6 +181,12 @@ code, the place and the message are the same: show the reading's, which follows 
 setting can change while the server runs: turned off, what the last check said is taken away, and
 turned on, a check starts.
 
+What the reading takes besides the text, it reads again at each save of a file of the project, and
+when `paper.yaml`, `authors.yaml`, a results file, or a file of the literature folder (`ledger.yaml`,
+`attested.yaml`, `references.bib`) changes on disk. The server asks for these with
+`client/registerCapability`, where your program says it takes that: send it
+`workspace/didChangeWatchedFiles` when the program, or a command it started, writes one of them.
+
 **What a diagnostic carries.** `data` holds the finding's `key`, its `gate` and its `route`, what
 answers it, each as `check --json` gives it ([audit](audit.md) has the route). `check --json` gives
 the place as `line`, `col` and `last_col`, from 1 and in characters, null where a finding names its
@@ -208,7 +214,8 @@ The diagnostic's range is the same place, counted as the protocol counts.
 - `kind` is `value`, `table`, `figure`, `pointer` (`{{ref.table.key}}`, "Table 2"), `number`
   (`{{num.table.key}}`, "2"), `step` (`{{method.key}}`, which prints nothing) or `statement`. A
   table or a figure is placed whole, and its `shown` is its number, or null where the text does not
-  place it yet.
+  place it yet. A figure whose file name no binding can write, `forest-plot.png` for one, is not
+  listed: give the file a name of small letters, digits and `_`.
 - `file` is the file that gave it and `script` the one that wrote that file, where one did. `role`
   is what the analysis said a value is (`parameter`, `software`, `dictionary`, `dataset`), `bounds`
   the value it is an end of, and `work` the citation key of a value taken from the literature.
@@ -229,7 +236,8 @@ The diagnostic's range is the same place, counted as the protocol counts.
 - The reading as you type reads the results as they were when the last run ended or a watched file
   last changed.
 - An input changed outside the editor, and outside `paper.yaml` and the results folder, is read at
-  the next run.
+  the next run. With `wholeCheck` off, one the server asked for is read at once, and any other at the
+  next save.
 - After the daily update, the reading as you type keeps the old version until the editor starts
   the server again, while each run uses the new one.
 - On the first line of a file saved with a byte-order mark, `check` reads the mark as a character,

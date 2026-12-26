@@ -45,6 +45,7 @@ def test_a_front_end_that_checks_itself_is_given_the_reading_of_the_text_and_no_
         assert mark["range"] == {"start": {"line": line, "character": 7},
                                  "end": {"line": line, "character": 11}}  # fmt: skip
         assert mark["data"]["route"]["skill"] and mark["data"]["gate"] == "G2"
+        assert _watched(client) == {"paper.yaml", "**/*", "authors.yaml", "*"}
         assert client.published[-1][1] == 1, "the version of the text it read"
 
         # Saved, it is read still, and nothing is checked.
@@ -73,6 +74,12 @@ def test_a_front_end_that_checks_itself_is_given_the_reading_of_the_text_and_no_
             path for path, _version, _found in client.published[:1]}  # fmt: skip
     finally:
         client.close()
+
+
+def _watched(client: Client) -> set[str]:
+    """The files the server last asked to be told of, by pattern."""
+    options = client.registered[-1]["registrations"][0]["registerOptions"]
+    return {one["globPattern"]["pattern"] for one in options["watchers"]}
 
 
 def _lists_what_the_text_can_use(client: Client, main: Path) -> None:
@@ -119,11 +126,13 @@ class Speaks:
 
     def __init__(self) -> None:
         self.published: list = []
+        self.messages: dict[str, list[str]] = {}
         self.workspace = SimpleNamespace(position_encoding="utf-16",
                                          get_text_document=lambda _uri: Text)  # fmt: skip
 
     def text_document_publish_diagnostics(self, params) -> None:
         self.published.append((Path(params.uri).name, len(params.diagnostics)))
+        self.messages[Path(params.uri).name] = [one.message for one in params.diagnostics]
 
     def window_log_message(self, params) -> None:
         pass
@@ -223,3 +232,57 @@ def test_the_check_is_handed_over_and_taken_back_while_the_editor_is_open(counte
         assert started.count("check") == 3 and dict(said) == {"main.md": 1, "other.md": 1}
 
     asyncio.run(session())
+
+
+CITED = "The class gave {{lit.class_ror}}, as Evans et al. (2001) found.\n"
+LEDGER = """schema: manuscript-guard/ledger/1
+entries:
+  - key: class_ror
+    value: 2.6
+    display: "2.6"
+    citekey: evans2001
+    depth: abstract-only
+    source_file: sources/evans2001.txt
+    locator: Abstract
+    quote: "A signal was detected for the class (ROR 2.6)."
+    verified_on: 2026-08-03
+"""
+WORK = "@article{evans2001, author = {Evans, S. and Waller, P.}, year = {2001}, title = {A}}\n"
+
+
+@pytest.mark.parametrize("told", [False, True], ids=["saved in the editor", "changed on disk"])
+@pytest.mark.parametrize(("name", "written", "before", "after"), [
+    ("ledger.yaml", LEDGER, "lit.class_ror", ""),
+    ("references.bib", WORK, "", "@evans2001"),
+], ids=["the ledger", "the reference list"])  # fmt: skip
+def test_the_literature_is_read_again_where_no_run_of_the_server_s_does_it(
+    counted, monkeypatch: pytest.MonkeyPatch, name: str, written: str, before: str, after: str,
+    told: bool,
+) -> None:  # fmt: skip
+    """A value just recorded was still said to be missing more than a minute later: the settings
+    were read again after a run alone, and here there is none (round 1 of #1292)."""
+    editor, main, started = counted
+    monkeypatch.setattr(Text, "source", CITED)
+    main.write_text(CITED, encoding="utf-8", newline="\n")
+    changed = main.parent.parent / "literature" / name
+    editor._configure({"wholeCheck": False})
+
+    def said() -> str:
+        return "\n".join(editor.server.messages["main.md"])
+
+    async def session() -> None:
+        await editor.did_open(_params(main, text=CITED))
+        await _still(editor)
+        assert before in said() and not (after and after in said())
+        changed.parent.mkdir()
+        changed.write_text(written, encoding="utf-8")
+        if told:
+            await editor.files_changed(
+                SimpleNamespace(changes=[SimpleNamespace(uri=changed.as_uri())]))
+        else:
+            await editor.did_save(_params(changed))
+        await _still(editor)
+
+    asyncio.run(session())
+    assert after in said() and not (before and before in said())
+    assert started == []

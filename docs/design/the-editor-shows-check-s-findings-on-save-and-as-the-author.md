@@ -164,10 +164,13 @@ it on the project's page and in the text. A server that ran its own would make i
 seven to sixteen seconds each. So a setting, `wholeCheck`, leaves the check to the front end.
 The server then starts no process, a spare included, and gives what it reads itself: G2's pass
 over each Markdown file open, all of it and from the open on, since no check of its own has
-said that part first. **Rejected: the server handed the front end's report**, to go on merging the two
-readings as above. The front end holds that report already, and would have sent it back to be
-given it a second time. It puts the two together as the server does, by the code, the place and
-the message. Not by the key: that of a sentence which stands in two files is numbered over both.
+said that part first. What that pass takes from the project was read again after each run, and
+with no run a value just recorded in the ledger went on being said to be missing (round 1 of
+#1292). So it is read again at each save, and when `authors.yaml` or a file of the literature
+folder changes, which the server then watches too. **Rejected: the server handed the front
+end's report**, to go on merging the two readings as above. The front end holds that report
+already, and would have sent it back to be given it a second time. It puts the two together as
+the server does, by the code, the place and the message. Not by the key: that of a sentence which stands in two files is numbered over both.
 
 **What the text can use** (`usable.py`). A page that shows `{{results.ror.point}}` as 3.84 needs
 what each binding prints, and "put a result here" needs the list to choose from. A front end
@@ -293,7 +296,8 @@ A workflow that publishes a release could come later, with his tokens as secrets
 - On the first line of a file saved with a byte-order mark, `check` reads the mark as a
   character, in front of a `---` or a `#` for instance. Its reading of that line may therefore
   differ from the reading while typing, which never sees the mark.
-- An input changed outside the editor and outside the watched folders is read at the next run.
+- An input changed outside the editor and outside the watched folders is read at the next run, or,
+  where the front end runs the check itself, at the next save.
 - After the daily update, the reading while typing keeps the old version until the editor starts
   the server again, while each check run uses the new one.
 - There is no quick fix and no hover.

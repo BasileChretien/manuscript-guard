@@ -642,6 +642,23 @@ def test_the_style_a_build_recorded_elsewhere_is_not_looked_for(
     assert said is not None and "on another computer" in said and "--csl FILE" in said
 
 
+def test_a_figure_a_render_record_puts_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str], capsys
+) -> None:
+    """`impact` lists the files a script drew by that record."""
+    record = project / "figures" / "forest.render.json"
+    document = json.loads(record.read_text(encoding="utf-8"))
+    document["outputs"][f"{SHARED[0]}/x.png"] = "0" * 64
+    record.write_text(json.dumps(document), encoding="utf-8")
+    capsys.readouterr()
+    with pytest.MonkeyPatch.context() as there:
+        there.chdir(project)
+        main(["impact", "figures/forest.py"])
+    out = capsys.readouterr().out
+    assert contacts == []
+    assert "figures/forest.svg" in out and COMPUTER not in out
+
+
 def test_a_page_the_checker_s_register_puts_elsewhere_is_not_looked_for(
     project: Path, contacts: list[str], capsys
 ) -> None:
@@ -841,6 +858,29 @@ def test_a_box_written_out_as_latex_opens_no_picture_elsewhere(
 
 
 # ------------------------------------------------------------------------ what is left
+
+
+def test_a_latex_paper_s_text_is_written_out_with_no_look_elsewhere(
+    project: Path, contacts: list[str]
+) -> None:
+    """What `review` sends and a revision round keeps, which no TeX has read before; `submit`
+    and a preprint write their folder the same way."""
+    from manuscript_guard.build.latex_pack import written_documents
+    from manuscript_guard.contracts import load_namespace
+
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    named = [f"\\{one}{{{SHARED[0]}/{file}}}" for one, file in (
+        ("includegraphics", "a.png"), ("bibliographystyle", "a"),
+        ("bibliography", "references"), ("addbibresource", "b.bib"))]  # fmt: skip
+    (project / "manuscript" / "main.tex").write_text("\n".join([
+        "\\documentclass{article}", f"\\usepackage{{{SHARED[0]}/b}}", "\\begin{document}",
+        "Words.", *named, "\\end{document}", ""]), encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    [(_name, text)] = written_documents(loaded, namespace, results).documents
+    assert contacts == []
+    assert f"\\bibliography{{{SHARED[0]}/references}}" in text  # left as typed
 
 
 def test_what_else_tex_opens_elsewhere_is_not_said(

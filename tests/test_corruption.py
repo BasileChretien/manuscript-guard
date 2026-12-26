@@ -11466,15 +11466,64 @@ def test_a_quoted_revision_in_another_section_fails(project: Path) -> None:
     assert _said(_g13(project), "quoted-text-elsewhere") == [("quoted-text-elsewhere", "fail")]
 
 
-def test_a_quoted_revision_in_a_round_without_a_copy_is_a_note(project: Path) -> None:
+#: What G13 says of a claim that a file was revised, and of what the claim is held to.
+_OF_THE_FILE = ("claimed-change-did-not-happen", "claimed-change-unchecked",
+                "submitted-copy-altered")  # fmt: skip
+
+
+def _claims_the_file(project: Path, **record: object) -> Path:
+    """A round whose one point claims that `main.md` was revised, nothing of which was, with
+    `record` in place of what its note says of the version sent; a field of `None` is taken
+    out."""
+    note = project / "revision" / "round-1.yaml"
+    _round_with(project, [_point(
+        response="We have revised the text.", changed=[{"kind": "manuscript", "name": "main.md"}]
+    )])  # fmt: skip
+    document = yaml.safe_load(note.read_text(encoding="utf-8")) | record
+    document = {key: value for key, value in document.items() if value is not None}
+    note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return project / "revision" / "round-1" / "submitted" / "main.md"
+
+
+def test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised(project: Path) -> None:
+    """The claim was held to the file's digest, so one blank line at its end met it."""
+    _claims_the_file(project)
+    text = project / "manuscript" / "main.md"
+    text.write_text(text.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert _said(_g13(project), *_OF_THE_FILE) == [("claimed-change-did-not-happen", "fail")]
+    _in_the_discussion(project, "A new sentence.")
+    assert _said(_g13(project), *_OF_THE_FILE) == []
+
+
+def test_a_digest_of_what_was_sent_edited_by_hand_is_caught(project: Path) -> None:
+    """It met the same claim with nothing changed at all."""
+    _claims_the_file(project, submitted_files={"main.md": "a" * 64})
+    assert _said(_g13(project), *_OF_THE_FILE) == [
+        ("submitted-copy-altered", "fail"), ("claimed-change-did-not-happen", "fail")]  # fmt: skip
+
+
+def test_a_copy_of_what_was_sent_edited_or_lost_is_caught(project: Path) -> None:
+    copy = _claims_the_file(project)
+    copy.write_text(copy.read_text(encoding="utf-8").replace("the", "some", 1), encoding="utf-8")
+    assert ("submitted-copy-altered", "fail") in _said(_g13(project), *_OF_THE_FILE)
+    copy.unlink()
+    assert ("submitted-copy-altered", "fail") in _said(_g13(project), *_OF_THE_FILE)
+
+
+def test_a_quoted_revision_in_an_older_round_without_a_copy_warns(project: Path) -> None:
+    """A round opened before the copy was kept: nobody can say whether the quote is new, and
+    a paper already under revision is not blocked for it (Basile, 2026-12-26)."""
     import shutil
 
-    _round_with(project, [_point(
-        response="We now say so.", changed=[{"kind": "text", "quote": "A new sentence."}]
-    )])  # fmt: skip
+    _claims_the_file(project, submitted_copy=None, submitted_sha256=None)
+    note = project / "revision" / "round-1.yaml"
+    document = yaml.safe_load(note.read_text(encoding="utf-8"))
+    document["reviewers"][0]["points"][0]["changed"] = [
+        {"kind": "text", "quote": "A new sentence."}]  # fmt: skip
+    note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     shutil.rmtree(project / "revision" / "round-1")
     _in_the_discussion(project, "A new sentence.")
-    assert _said(_g13(project), "quoted-text-unchecked") == [("quoted-text-unchecked", "info")]
+    assert _said(_g13(project), "quoted-text-unchecked") == [("quoted-text-unchecked", "warn")]
 
 
 @pytest.mark.parametrize(
@@ -55425,3 +55474,57 @@ def test_a_paper_named_as_its_only_output_is_no_audit(tmp_path: Path, capsys, fl
         assert "Every number compared" not in said.out
         if flags == ["--json"]:
             assert json.loads(said.out)["ok"] is False
+
+
+# --------------------------------------------------------------------------------------
+# A file the paper names on another computer: on Windows looking for it signs in there.
+
+
+@pytest.mark.parametrize(
+    ("file", "written", "instead", "caught"),
+    [
+        ("manuscript/main.md", "# Introduction",
+         "![A figure.](//192.0.2.1/share/x.png)\n\n# Introduction", "figure-on-another-computer"),
+        ("paper.yaml", "target_journal: demo-journal",
+         "target_journal: //192.0.2.1/share/demo-journal", "journal-profile-missing"),
+        ("paper.yaml", "  - DEMO-OBS", "  - //192.0.2.1/share/DEMO-OBS",
+         "checklist-not-retrieved"),
+        ("literature/ledger.yaml", "source_file: sources/",
+         "source_file: //192.0.2.1/share/", "literature-source-missing"),
+    ],
+    ids=["image", "journal", "guideline", "ledger"],
+)  # fmt: skip
+def test_a_file_named_on_another_computer_fails_and_is_never_looked_for(
+    project: Path, monkeypatch, file: str, written: str, instead: str, caught: str
+) -> None:
+    """A paper received from somebody else must not make the reader's computer sign in to a
+    server it names. Every look the check makes is watched, and none is let through; the other
+    ways of naming one, and the other commands, are in `tests/test_other_computers.py`."""
+    from manuscript_guard.running import run_all
+
+    looked: list[str] = []
+
+    def watched(look):
+        def asked(path, *args, **kwargs):
+            if "192.0.2.1" in str(path):
+                looked.append(str(path))
+                raise FileNotFoundError(str(path))
+            return look(path, *args, **kwargs)
+
+        return asked
+
+    for owner, names in ((os, ("stat", "lstat", "open", "scandir", "listdir")),
+                         (os.path, ("exists", "isfile", "isdir", "realpath")),
+                         (Path, ("stat", "exists", "is_file", "is_dir", "resolve", "open",
+                                 "read_text", "read_bytes"))):  # fmt: skip
+        for name in names:
+            monkeypatch.setattr(owner, name, watched(getattr(owner, name)))
+    path = project / file
+    text = path.read_text(encoding="utf-8")
+    assert written in text
+    path.write_text(text.replace(written, instead, 1), encoding="utf-8")
+    report = run_all(project, stage="submission")[0]
+    found = [one for one in report.findings if one.code == caught and "192.0.2.1" in one.message]
+    assert found and all(one.severity == "fail" for one in found)
+    assert all("on another computer" in one.message and "copy the" in one.hint for one in found)
+    assert looked == []

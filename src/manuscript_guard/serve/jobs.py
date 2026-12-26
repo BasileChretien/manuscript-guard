@@ -26,6 +26,9 @@ A job in a folder where another is running is refused with `BUSY`, naming the on
 (Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
 the same files. Jobs in different folders run side by side.
 
+The folder is looked for in a thread (`placed`): where it is on a computer that is off, Windows
+takes most of a minute to say so, and no other request, a Stop least of all, waits for that.
+
 `$/cancelRequest` stops the command and every program it started at once, as `build.latex` stops
 LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
 command as well (`process_tree`). Inside the desktop app's package the job object does not hold
@@ -49,10 +52,12 @@ import json
 import os
 import signal
 import socket
+import stat
 import subprocess
 import sys
+import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -98,13 +103,18 @@ class Refused(JsonRpcException):
     """A job serve does not start, or stopped at its limit: its code is `BUSY` or `OVERRAN`."""
 
 
+#: The folders being looked for, each by the name a request gives it (`placed`).
+_LOOKED_FOR: dict[Path, asyncio.Future[Path | Exception]] = {}
+
+
 @dataclass(frozen=True)
 class Asked:
-    """A job as the request asks for it."""
+    """A job as the request asks for it. `asked` leaves its folder as given, None where it is
+    left out, and `placed` looks for it."""
 
     command: str
     line: list[str]
-    folder: Path
+    folder: Path | None
     limit: float
     json: bool
     keys: job_keys.Keys = field(default_factory=job_keys.Keys)
@@ -155,13 +165,59 @@ def _read_as_asked(line: list[str], schema: dict[str, Any], values: dict[str, An
     raise JsonRpcInvalidParams(f"{', '.join(opening)} would be read as an option")
 
 
-def _folder(given: Any) -> Path:
-    if given is None:
-        return Path.cwd()
-    folder = Path(given) if isinstance(given, str) else None
-    if folder is None or not folder.is_dir():
+def _folder(given: Any) -> Path | None:
+    if given is not None and not isinstance(given, str):
         raise JsonRpcInvalidParams(f"the folder {given!r} is not a folder")
-    return folder.resolve()
+    return None if given is None else Path(given)
+
+
+def _look(folder: Path) -> Path | Exception:
+    """Where `folder` is, or what to say to a request that no job can run there."""
+    none = JsonRpcInvalidParams(f"the folder {str(folder)!r} is not a folder")
+    try:
+        # Not `is_dir`, which says no from Python 3.14 on, whatever the system says.
+        return folder.resolve() if stat.S_ISDIR(folder.stat().st_mode) else none
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return none
+    except OSError as error:  # a network that is down, or a computer that takes no sign-in
+        said = error.strerror or str(error)
+        return JsonRpcInvalidParams(f"the folder {str(folder)!r} cannot be reached: {said}")
+    except Exception as error:  # said to the request, which would otherwise wait for ever
+        return error
+
+
+def _looked_for(folder: Path) -> asyncio.Future[Path | Exception]:
+    """`folder` being looked for, in a thread. The thread is no executor's: Python waits for
+    those before it ends. The look ends on the loop, so that no request comes between. What is
+    wrong is given as a result: asyncio logs an error where each who waited was cancelled."""
+    loop = asyncio.get_running_loop()
+    found: asyncio.Future[Path | Exception] = loop.create_future()
+
+    def end(where: Path | Exception) -> None:
+        del _LOOKED_FOR[folder]  # the next request looks again, for what may have changed
+        found.set_result(where)
+
+    def look() -> None:
+        where = _look(folder)
+        with contextlib.suppress(RuntimeError):  # `serve` has ended meanwhile
+            loop.call_soon_threadsafe(end, where)
+
+    threading.Thread(target=look, daemon=True).start()
+    _LOOKED_FOR[folder] = found  # once the thread has started: the system can refuse one
+    return found
+
+
+async def placed(job: Asked) -> Asked:
+    """`job` with its folder found, or `JsonRpcInvalidParams` where it is none. A folder left out
+    is the one `serve` was started in, as it is. A cancel ends the wait, not the look, which
+    nothing can stop: a folder that is still being looked for is not looked for again, and those
+    who wait for it are answered in the order they asked."""
+    if job.folder is None:
+        return replace(job, folder=Path.cwd())
+    where = await asyncio.shield(_LOOKED_FOR.get(job.folder) or _looked_for(job.folder))
+    if isinstance(where, Exception):
+        raise where
+    return replace(job, folder=where)
 
 
 def _limit(given: Any) -> float:
@@ -216,7 +272,8 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
 
 def asked(params: Any, request: str = "run") -> Asked:
     """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
-    none), or `JsonRpcInvalidParams` saying what is wrong with it."""
+    none), or `JsonRpcInvalidParams` saying what is wrong with it. Its folder is still to be
+    looked for (`placed`)."""
     if not isinstance(params, dict):
         raise JsonRpcInvalidParams(
             f"{request} takes an object: {{command, values, folder, limit, keys}}")  # fmt: skip

@@ -144,6 +144,24 @@ features:
     tests: [tests/test_plugin.py, tests/test_skillcopy.py]
     docs: docs/agent-tools.md
 
+  - id: no-other-computer
+    stage: start
+    title: A paper from somebody else
+    says: >-
+      Reads a paper received from somebody else without contacting a computer the paper names.
+      A folder, picture, journal, checklist or stored source written `//computer/share/...` is
+      refused by its name, since on Windows just looking for it signs the reader in there.
+    status: partial
+    commands: [check, build]
+    gates: [G0, G3, G4, G5, G7]
+    tests:
+      - tests/test_other_computers.py
+      - tests/test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for
+    docs: docs/gates.md
+    limits: >-
+      The script and the inputs a results file names, and an input the plan holds out, are still
+      looked for there, and TeX opens what a LaTeX paper names (Known gaps).
+
   - id: skills-edition
     stage: start
     title: The skills alone
@@ -454,13 +472,15 @@ features:
     title: Numbers tied to results
     says: >-
       Every number in the text and the title is tied to a result, to a quoted source or to a
-      convention of writing; a number tied to nothing fails.
+      convention of writing; a number tied to nothing fails. The tool ties one for you on
+      request, and writes nothing over what you save meanwhile.
     status: works
     commands: [bind, explain]
     gates: [G2]
     skills: [results-binding]
     tests:
       - tests/test_binding.py
+      - tests/test_text_files.py
       - tests/test_rules.py
       - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
       - tests/test_g2_findings.py
@@ -1003,7 +1023,8 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled, the R or the installer it started with it; gives a key of the person's to
+      cancelled, the R or the installer it started with it; answers what else it is asked while
+      a command runs, or its folder is looked for on a computer that is off; gives a key of the person's to
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
       pattern and the values of what a finding says, for a translation.
@@ -1209,8 +1230,8 @@ features:
     stage: review
     title: Co-authors in Word
     says: >-
-      Brings a co-author's Word edits back into the source without losing a number, and
-      files each Word comment as a point to answer.
+      Brings a co-author's Word edits back into the source without losing a number, or
+      anything you save meanwhile, and files each Word comment as a point to answer.
     status: works
     commands: [import]
     gates: [G11]
@@ -1219,6 +1240,7 @@ features:
       - tests/test_roundtrip.py
       - tests/test_filed_comments.py
       - tests/test_import_damaged_word.py
+      - tests/test_text_files.py
     docs: docs/co-authors.md
 
   - id: co-author-checks
@@ -1306,13 +1328,20 @@ features:
     stage: submit
     title: Answer the reviewers
     says: >-
-      Writes the point-by-point response to the journal's reviewers, and checks that each
-      revision it claims was made.
+      Writes the point-by-point response to the journal's reviewers, and checks each revision
+      it claims against a copy, held fast, of the paper as it was sent.
     status: works
     commands: [respond]
     gates: [G13]
     skills: [reviewer-response]
-    tests: [tests/test_revision.py, tests/test_seed_revision.py]
+    hooks: [guard-write]
+    tests:
+      - tests/test_revision.py
+      - tests/test_seed_revision.py
+      - tests/test_sent_copy.py
+      - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
+      - tests/test_hooks.py::test_what_a_round_records_of_the_version_sent_is_not_an_agent_s_to_write
+      - tests/test_properties.py::test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not
 
   - id: marked-up
     stage: submit

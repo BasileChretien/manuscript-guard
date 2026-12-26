@@ -43,6 +43,7 @@ from manuscript_guard.roundtrip import (
     moves,
     only_definitions_between,
 )
+from manuscript_guard.text_files import TextFiles
 
 
 @dataclass(frozen=True)
@@ -2626,18 +2627,21 @@ def _identified(known: dict, plan: Plan, came_back: dict[str, str]) -> Plan:
     )
 
 
-def apply_plan(known: dict, plan: Plan) -> list[Path]:
+def apply_plan(known: dict, plan: Plan, found: TextFiles | None = None) -> list[Path]:
     """Write the moves and the rewordings, together, from one snapshot of the offsets.
+    `found` is the text's files as they were before that snapshot: where one has changed
+    since, nothing is written, and it raises (`TextFiles.write`). Without it they are the
+    files as they are now, for a caller that has only just taken the offsets.
 
     Per section of each file, every slot a paragraph occupied receives the paragraph that now
     belongs there, in its reworded form if it has one. Returns the files that changed.
     """
-    written = []
+    texts: dict[Path, bytes] = {}
+    if found is None:
+        found = TextFiles.at({path for path, *_ in known.values()}, Path())
     for path, occupants in _occupants(known, plan).items():
         edits = _edits(known, plan, occupants)
-        if not edits:
-            continue
-        text = _spliced(read_text(path), edits)
-        path.write_text(text, encoding="utf-8", newline="\n")
-        written.append(path)
-    return written
+        if edits:
+            texts[path] = _spliced(read_text(path), edits).encode("utf-8")
+    found.write(texts)
+    return list(texts)

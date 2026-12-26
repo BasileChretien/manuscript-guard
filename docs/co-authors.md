@@ -24,6 +24,11 @@ is named, with its key where `references.bib` holds it, and not merged as text. 
 moved in Word is moved in the source. A LaTeX manuscript has no round trip yet: `import`
 refuses it.
 
+Where you save a file of the text while `--apply` runs, nothing is written and none of the
+document's comments is filed: the command names the file and ends with 2. Run it again, with
+`--force` since the text is no longer the one the document was built from. `bind --apply` and
+`setup apply` stop in the same way, `setup` with 1, and are run again as they were.
+
 ### A file edited in `build/`
 
 Send a copy, and save what comes back outside `build/`: the next build writes its own files
@@ -64,7 +69,11 @@ changed since. It is the author's own act, and the plugin's hook puts it to you 
 agent runs it.
 
 A revision round opened with `respond --open` keeps the document the journal received, and
-`build --marked-up`
+the text of the paper as it was sent, which each revision the letter claims is checked
+against. Open it before you revise. Where revising has begun, or a round opened by an older
+version kept no copy, `respond --sent <folder>` takes the version sent from a folder that
+holds the project as it was then, such as a checkout of that commit: with `--open` for a new
+round, alone for one already open. `build --marked-up`
 writes the revision, and its supplement, with every change since that document shown as
 Word tracked changes, or highlighted with `--highlight`. `submit` packs it beside the
 revision.

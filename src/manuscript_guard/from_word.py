@@ -1372,13 +1372,15 @@ def authors_yaml(names: tuple[str, ...]) -> str:
 
 
 def init_from_word(root: Path, docx: Path, title: str | None = None,
-                   english: str | None = None) -> tuple[list[Path], Converted]:  # fmt: skip
+                   english: str | None = None,
+                   authors: str | None = None) -> tuple[list[Path], Converted]:  # fmt: skip
     """Make a project at `root` whose manuscript is the Word paper `docx`. `init` writes over
     nothing, so nothing is made where the paper cannot be read, where `root` already has a
     manuscript, where a picture cannot be written, or where `paper.yaml` or `authors.yaml`
     is there and the paper's title or names would go into neither. A file that is there and
     that nothing from the paper goes into is kept, as plain `init` keeps it. `english` is
-    the English `paper.yaml` declares, as for plain `init`."""
+    the English `paper.yaml` declares, as for plain `init`, and `authors` the text of
+    `authors.yaml`, where its author has given it: the paper's names then go nowhere."""
     from manuscript_guard.gates.numbers import source_files
     from manuscript_guard.scaffold import UNTITLED, init_project
 
@@ -1406,7 +1408,7 @@ def init_from_word(root: Path, docx: Path, title: str | None = None,
                                   bib_there=(root / typed_references.BIBLIOGRAPHY).exists())
     created = init_project(
         root, title if title is not None else converted.title or UNTITLED, text=typed.text,
-        authors=authors_yaml(converted.authors) if converted.authors else None,
+        authors=authors or (authors_yaml(converted.authors) if converted.authors else None),
         english=english,
     )  # fmt: skip
     typed = typed_references.write(root, typed, Path(docx).name, created)

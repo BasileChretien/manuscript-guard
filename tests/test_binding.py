@@ -13,12 +13,17 @@ import pytest
 
 from manuscript_guard.binding import SelectionError, apply, label, routes, select, unbound
 from manuscript_guard.contracts import load_namespace, load_project
+from manuscript_guard.text_files import TextFiles
 
 
 def loaded(root: Path):
     project, _ = load_project(root)
     namespace, _results, _lit, _r = load_namespace(project)
     return project, namespace
+
+
+def found(root: Path) -> TextFiles:
+    return TextFiles.of(load_project(root)[0])
 
 
 def test_a_clean_manuscript_has_nothing_to_bind(project: Path) -> None:
@@ -37,7 +42,7 @@ def test_a_typed_result_is_recognised_and_replaceable(project: Path) -> None:
     assert typed[0].certain == "results.ror.point"
     assert "replace it with {{results.ror.point}}" in routes(typed[0])[0]
 
-    applied, remaining = apply(select(items, [], project))
+    applied, remaining = apply(select(items, [], project), found(project))
     assert [binding for _item, binding in applied] == ["{{results.ror.point}}"]
     assert not remaining
     assert "{{results.ror.point}}" in path.read_text(encoding="utf-8")
@@ -57,7 +62,7 @@ def test_two_values_that_read_the_same_are_not_guessed_between(project: Path) ->
     assert typed.certain is None
     assert "Pick one by hand" in routes(typed)[0]
 
-    applied, remaining = apply(select(items, [], project))
+    applied, remaining = apply(select(items, [], project), found(project))
     assert applied == []
     assert remaining == [], "nothing was selected, so nothing is outstanding from the apply"
     assert "77 of these" in path.read_text(encoding="utf-8")
@@ -89,7 +94,7 @@ def test_replacement_is_by_offset_not_by_text(project: Path) -> None:
 
     items = unbound(*loaded(project))
     assert any(i.certain == "results.cohort.n_years" for i in items)
-    apply(select(items, [], project))
+    apply(select(items, [], project), found(project))
     after = path.read_text(encoding="utf-8")
     assert f"See Table {shown} and item {shown}." in after, "the structural ones stay put"
     assert after.count("{{results.cohort.n_years}}") == 1
@@ -134,7 +139,7 @@ def test_one_suggestion_can_be_accepted_without_the_others(project: Path) -> Non
     items = _two_typed(project)
     first, second = items[0], items[1]
 
-    applied, _rest = apply(select(items, [label(first, project)], project))
+    applied, _rest = apply(select(items, [label(first, project)], project), found(project))
     assert [item.text for item, _b in applied] == [first.text]
 
     after = (project / "manuscript" / "main.md").read_text(encoding="utf-8")

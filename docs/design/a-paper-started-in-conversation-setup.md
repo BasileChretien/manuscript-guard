@@ -47,17 +47,17 @@ a POSIX shell; and the file is the record a later session resumes from.
 
 **Apply.** Nothing is written while a question is open. Then every edit of `paper.yaml` is run
 on the text it will be made from (the file as it is, or as `init` writes it,
-`scaffold.paper_text`) and read back, and `authors.yaml` is written as text and read back as the
-authors given and held to its schema, before anything touches the disk; one refused stops all
-of it with the files as they were, as do a Word paper with no pandoc to bring it in and a
-`paper.yaml` that `set` would refuse to replace (read-only, a link). Then, in order: `init`
-(or `init --from` a Word paper, whose authors' file is replaced by the answers', since it was
-made in the same run), so that a conversion refused writes nothing, then `git init`, the
-settings through `paper_edit` (`edit`, and `edit_child` and `edit_block`, which keep every
-comment as `set` does), the title in the manuscript's header where that is `init`'s own,
-`authors.yaml`, the journal's profile from the template, `.gitignore`,
-the workflow, and the date in the record. A setting held already is never replaced: it is kept
-and said, and a change is `set`'s, with its guard. `--dry-run` says the same list and writes
+`scaffold.paper_text`) and read back, and `authors.yaml` is written as text and read back as
+the authors given and held to its schema, before anything touches the disk; one refused stops
+all of it with the files as they were, as do a Word paper with no pandoc to bring it in and a
+`paper.yaml` that `set` would refuse to replace (read-only, a link). Then, in order: `init` (or
+`init --from` a Word paper), which writes the authors as answered in a new project, so that a
+conversion refused writes nothing, then the settings through `paper_edit` (`edit`, and
+`edit_child` and `edit_block`, which keep every comment as `set` does), the title in the
+manuscript's header where that is `init`'s own, `authors.yaml`, the journal's profile from the
+template, `.gitignore`, `git init` once none of the authors' files is left to write, the
+workflow, and the date in the record. A setting held already is never replaced: it is kept and
+said, and a change is `set`'s, with its guard. `--dry-run` says the same list and writes
 nothing. Then the machine is asked for what the analysis language needs (`setup.tools`: R with
 `jsonlite`, `digest` and `manuscriptguard`, with a time limit), and the steps that follow are
 named with their skills (`setup.steps`), a step only a person may take (registering the vault)

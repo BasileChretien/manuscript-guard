@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from manuscript_guard.checking import register
 from manuscript_guard.checking.items import CODE_BY_DIGEST, Items, as_payload
 from manuscript_guard.checking.register import state_of
+from manuscript_guard.other_computers import other_computer
 
 if TYPE_CHECKING:
     from manuscript_guard.checking.pages import Carried, SourcePages
@@ -167,6 +168,12 @@ def build_page(
             if copy.get("kind") == "image":
                 named = copy.pop("file", None)
                 if named:
+                    if other_computer(str(named), items.path.absolute().parent):
+                        raise BundleError(
+                            f"{named} is named as evidence and is on another computer, where it is "
+                            "not looked for: on Windows that alone signs you in there. Copy it "
+                            "beside the items file and name it there"
+                        )
                     path = (items.path.parent / str(named)).resolve()
                     # By the picture itself, so that the same page is the same on another
                     # computer, and a picture filed twice is carried once.

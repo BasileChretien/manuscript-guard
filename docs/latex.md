@@ -253,8 +253,9 @@ from its `\begin{document}`, with no comment's text. The preamble stays on the m
 each name, address, ORCID iD and institution of `authors.yaml` is sent as `[withheld]` where
 the body holds it, a reference list typed in `thebibliography` apart. `respond --open` keeps
 that source of the round in `revision/round-N/submitted/latex/`, beside the printed copy G13
-reads; where the submission folder's writer refuses the source, it says so and keeps the
-printed copy only.
+looks for a quote in and, in `sources/`, each `.tex` file with its values in and its
+comments' text out, which a claim that the file was revised is held to; where the
+submission folder's writer refuses the source, it says so and keeps the other two.
 
 ## Not yet for LaTeX
 

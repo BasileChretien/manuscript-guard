@@ -105,8 +105,8 @@ data folder that is one of the toolkit's own, a title `init` would refuse.
 Nothing is written while a question is open. Then every change is worked out and read back
 first, so that a setting `paper.yaml` would refuse stops all of it, with the files as they
 were; so does a Word paper where no pandoc is found to bring it in. `apply` writes, in
-order: the project (`init`), the git repository, the settings of `paper.yaml`, the title in
-the manuscript's header, `authors.yaml`, the journal's profile, `.gitignore`, the workflow,
+order: the project (`init`), the settings of `paper.yaml`, the title in the manuscript's
+header, `authors.yaml`, the journal's profile, `.gitignore`, the git repository, the workflow,
 and last the date it did so, as `applied_on` in `design/setup.yaml`.
 
 - It fills only what is blank. A setting `paper.yaml` holds already is kept and said; a

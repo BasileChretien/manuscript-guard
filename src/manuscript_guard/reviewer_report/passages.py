@@ -22,6 +22,7 @@ from pathlib import Path
 
 from manuscript_guard import claims
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, cut
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.reviewer_report import GATE
 from manuscript_guard.said import say
 from manuscript_guard.signatures import names_a_model
@@ -237,6 +238,12 @@ def _source_text(one: Citing, passage: Passage, file: Path,
         return one.abstract, say("the abstract Europe PMC holds")
     from manuscript_guard.literature.sources import UnreadableSource, read_source
 
+    if other_computer(passage.source, file.absolute().parent):
+        return None, say(
+            "{file} is on another computer, and is not looked for: on Windows that alone signs "
+            "you in there. Copy it beside the report's passages and name it there",
+            file=passage.source,
+        )
     path = (file.parent / passage.source).resolve()
     if not path.is_file():
         return None, say("{file} is not there", file=passage.source)

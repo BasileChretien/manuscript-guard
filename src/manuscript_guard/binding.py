@@ -37,6 +37,7 @@ from manuscript_guard.gates.typed_citations import Works, works_by
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
+from manuscript_guard.text_files import TextFiles
 
 
 @dataclass(frozen=True)
@@ -338,8 +339,12 @@ def select(items: list[Unbound], wanted: list[str], root: Path) -> list[Unbound]
     return chosen
 
 
-def apply(items: list[Unbound]) -> tuple[list[tuple[Unbound, str]], list[Unbound]]:
+def apply(
+    items: list[Unbound], found: TextFiles
+) -> tuple[list[tuple[Unbound, str]], list[Unbound]]:
     """Replace the given literals with their bindings. Returns what changed, and what did not.
+    `found` is the text's files as they were before the literals were looked for: where one
+    has changed since, nothing is written, and it raises (`TextFiles.write`).
 
     Rewritten from the end of each file backwards, by offset. Replacing by text search
     would rewrite every occurrence of a string that may legitimately appear elsewhere —
@@ -358,8 +363,9 @@ def apply(items: list[Unbound]) -> tuple[list[tuple[Unbound, str]], list[Unbound
         if item.certain:
             by_file.setdefault(item.path, []).append(item)
 
+    texts: dict[Path, bytes] = {}
     for path, entries in by_file.items():
-        text = read_text(path)
+        text = read = read_text(path)
         for item in sorted(entries, key=lambda i: i.start, reverse=True):
             binding = item.binding(item.certain)
             # A LaTeX binding the reader would refuse is not written, each read with those
@@ -369,7 +375,9 @@ def apply(items: list[Unbound]) -> tuple[list[tuple[Unbound, str]], list[Unbound
                 continue
             text = f"{text[: item.start]}{binding}{text[item.end :]}"
             applied.append((item, binding))
-        path.write_text(text, encoding="utf-8", newline="\n")
+        if text != read:
+            texts[path] = text.encode("utf-8")
+    found.write(texts)
 
     applied.sort(key=lambda pair: (pair[0].path.name, pair[0].start))
     return applied, [item for item in items if (item.path, item.start) not in accepted]

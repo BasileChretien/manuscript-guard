@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1560" width="880" height="1560" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 11 work in part and 2 are planned.</title>
-  <rect width="880" height="1560" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1586" width="880" height="1586" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 12 work in part and 2 are planned.</title>
+  <rect width="880" height="1586" fill="#ffffff"/>
   <circle cx="25" cy="22" r="4.5" fill="#1a7f37"/>
   <text x="36" y="26" font-size="12.5" fill="#59636e">works (90)</text>
   <circle cx="125" cy="22" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#9a6700"/>
-  <text x="136" y="26" font-size="12.5" fill="#59636e">works in part (11)</text>
+  <text x="136" y="26" font-size="12.5" fill="#59636e">works in part (12)</text>
   <circle cx="281" cy="22" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
   <text x="292" y="26" font-size="12.5" fill="#59636e">planned (2)</text>
-  <rect x="20" y="44" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="20" y="44" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="32" y="68" font-size="15" font-weight="600" fill="#1f2328">1 &#183; Start</text>
   <text x="32" y="86" font-size="11.5" fill="#59636e">Set up a paper project, and find out what</text>
   <text x="32" y="101" font-size="11.5" fill="#59636e">to do next.</text>
@@ -34,23 +34,26 @@
   <text x="52" y="287" font-size="12" fill="#1f2328">Skills for agent tools</text>
   <rect x="28" y="298" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
   <circle cx="40" cy="308.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 40 304.0 A 4.5 4.5 0 0 0 40 313.0 Z" fill="#9a6700"/>
-  <text x="52" y="313" font-size="12" fill="#1f2328">The skills alone</text>
-  <rect x="28" y="324" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="40" cy="334.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="339" font-size="12" fill="#1f2328">Hooks that catch slips</text>
+  <text x="52" y="313" font-size="12" fill="#1f2328">A paper from somebody else</text>
+  <rect x="28" y="324" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="40" cy="334.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 40 330.0 A 4.5 4.5 0 0 0 40 339.0 Z" fill="#9a6700"/>
+  <text x="52" y="339" font-size="12" fill="#1f2328">The skills alone</text>
   <rect x="28" y="350" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="360.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="365" font-size="12" fill="#1f2328">Checks on GitHub</text>
+  <text x="52" y="365" font-size="12" fill="#1f2328">Hooks that catch slips</text>
   <rect x="28" y="376" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="386.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="391" font-size="12" fill="#1f2328">Checks before each commit</text>
+  <text x="52" y="391" font-size="12" fill="#1f2328">Checks on GitHub</text>
   <rect x="28" y="402" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="412.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="417" font-size="12" fill="#1f2328">Start from a template</text>
+  <text x="52" y="417" font-size="12" fill="#1f2328">Checks before each commit</text>
   <rect x="28" y="428" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="438.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="443" font-size="12" fill="#1f2328">Report a problem</text>
-  <rect x="306" y="44" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="52" y="443" font-size="12" fill="#1f2328">Start from a template</text>
+  <rect x="28" y="454" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="40" cy="464.5" r="4.5" fill="#1a7f37"/>
+  <text x="52" y="469" font-size="12" fill="#1f2328">Report a problem</text>
+  <rect x="306" y="44" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="318" y="68" font-size="15" font-weight="600" fill="#1f2328">2 &#183; Plan</text>
   <text x="318" y="86" font-size="11.5" fill="#59636e">Decide the study before its data are</text>
   <text x="318" y="101" font-size="11.5" fill="#59636e">analysed.</text>
@@ -75,7 +78,7 @@
   <rect x="314" y="272" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="282.5" r="4.5" fill="#1a7f37"/>
   <text x="338" y="287" font-size="12" fill="#1f2328">Review of the design</text>
-  <rect x="592" y="44" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="592" y="44" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="604" y="68" font-size="15" font-weight="600" fill="#1f2328">3 &#183; Analyse</text>
   <text x="604" y="86" font-size="11.5" fill="#59636e">Run the analysis so that each result is</text>
   <text x="604" y="101" font-size="11.5" fill="#59636e">kept with what made it.</text>
@@ -109,247 +112,247 @@
   <rect x="600" y="350" width="250" height="21" rx="5" fill="#ffffff" stroke="#59636e" stroke-width="1" stroke-dasharray="4 3"/>
   <circle cx="612" cy="360.5" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
   <text x="624" y="365" font-size="12" fill="#59636e">Health data warehouses</text>
-  <rect x="20" y="480" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="32" y="504" font-size="15" font-weight="600" fill="#1f2328">4 &#183; Write</text>
-  <text x="32" y="522" font-size="11.5" fill="#59636e">Write the paper with every number tied to</text>
-  <text x="32" y="537" font-size="11.5" fill="#59636e">its source.</text>
-  <rect x="28" y="552" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="40" cy="562.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="567" font-size="12" fill="#1f2328">Numbers tied to results</text>
+  <rect x="20" y="506" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="32" y="530" font-size="15" font-weight="600" fill="#1f2328">4 &#183; Write</text>
+  <text x="32" y="548" font-size="11.5" fill="#59636e">Write the paper with every number tied to</text>
+  <text x="32" y="563" font-size="11.5" fill="#59636e">its source.</text>
   <rect x="28" y="578" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="588.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="593" font-size="12" fill="#1f2328">Numbers filled in</text>
+  <text x="52" y="593" font-size="12" fill="#1f2328">Numbers tied to results</text>
   <rect x="28" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="614.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="619" font-size="12" fill="#1f2328">Word documents</text>
+  <text x="52" y="619" font-size="12" fill="#1f2328">Numbers filled in</text>
   <rect x="28" y="630" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="640.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="645" font-size="12" fill="#1f2328">The code behind each display</text>
+  <text x="52" y="645" font-size="12" fill="#1f2328">Word documents</text>
   <rect x="28" y="656" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="666.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="671" font-size="12" fill="#1f2328">A manuscript it can read</text>
-  <rect x="28" y="682" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="40" cy="692.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 40 688.0 A 4.5 4.5 0 0 0 40 697.0 Z" fill="#9a6700"/>
-  <text x="52" y="697" font-size="12" fill="#1f2328">LaTeX manuscripts</text>
-  <rect x="28" y="708" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="40" cy="718.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="723" font-size="12" fill="#1f2328">Tables and figures by key</text>
+  <text x="52" y="671" font-size="12" fill="#1f2328">The code behind each display</text>
+  <rect x="28" y="682" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="40" cy="692.5" r="4.5" fill="#1a7f37"/>
+  <text x="52" y="697" font-size="12" fill="#1f2328">A manuscript it can read</text>
+  <rect x="28" y="708" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="40" cy="718.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 40 714.0 A 4.5 4.5 0 0 0 40 723.0 Z" fill="#9a6700"/>
+  <text x="52" y="723" font-size="12" fill="#1f2328">LaTeX manuscripts</text>
   <rect x="28" y="734" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="744.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="749" font-size="12" fill="#1f2328">Figures from the results</text>
+  <text x="52" y="749" font-size="12" fill="#1f2328">Tables and figures by key</text>
   <rect x="28" y="760" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="770.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="775" font-size="12" fill="#1f2328">Figures every reader can read</text>
+  <text x="52" y="775" font-size="12" fill="#1f2328">Figures from the results</text>
   <rect x="28" y="786" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="796.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="801" font-size="12" fill="#1f2328">Prose that reads as written</text>
+  <text x="52" y="801" font-size="12" fill="#1f2328">Figures every reader can read</text>
   <rect x="28" y="812" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="822.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="827" font-size="12" fill="#1f2328">One English, one notation</text>
+  <text x="52" y="827" font-size="12" fill="#1f2328">Prose that reads as written</text>
   <rect x="28" y="838" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="848.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="853" font-size="12" fill="#1f2328">Methods that match the code</text>
-  <rect x="306" y="480" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="318" y="504" font-size="15" font-weight="600" fill="#1f2328">5 &#183; Cite</text>
-  <text x="318" y="522" font-size="11.5" fill="#59636e">Cite the literature, and keep each</text>
-  <text x="318" y="537" font-size="11.5" fill="#59636e">citation true to its source.</text>
-  <rect x="314" y="552" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="326" cy="562.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="567" font-size="12" fill="#1f2328">Citations that resolve</text>
+  <text x="52" y="853" font-size="12" fill="#1f2328">One English, one notation</text>
+  <rect x="28" y="864" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="40" cy="874.5" r="4.5" fill="#1a7f37"/>
+  <text x="52" y="879" font-size="12" fill="#1f2328">Methods that match the code</text>
+  <rect x="306" y="506" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="318" y="530" font-size="15" font-weight="600" fill="#1f2328">5 &#183; Cite</text>
+  <text x="318" y="548" font-size="11.5" fill="#59636e">Cite the literature, and keep each</text>
+  <text x="318" y="563" font-size="11.5" fill="#59636e">citation true to its source.</text>
   <rect x="314" y="578" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="588.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="593" font-size="12" fill="#1f2328">From the Zotero library</text>
-  <rect x="314" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="326" cy="614.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 610.0 A 4.5 4.5 0 0 0 326 619.0 Z" fill="#9a6700"/>
-  <text x="338" y="619" font-size="12" fill="#1f2328">A work cited by its identifier</text>
+  <text x="338" y="593" font-size="12" fill="#1f2328">Citations that resolve</text>
+  <rect x="314" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="326" cy="614.5" r="4.5" fill="#1a7f37"/>
+  <text x="338" y="619" font-size="12" fill="#1f2328">From the Zotero library</text>
   <rect x="314" y="630" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
   <circle cx="326" cy="640.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 636.0 A 4.5 4.5 0 0 0 326 645.0 Z" fill="#9a6700"/>
-  <text x="338" y="645" font-size="12" fill="#1f2328">Entries from an identifier</text>
-  <rect x="314" y="656" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="326" cy="666.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="671" font-size="12" fill="#1f2328">A written entry confirmed</text>
+  <text x="338" y="645" font-size="12" fill="#1f2328">A work cited by its identifier</text>
+  <rect x="314" y="656" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="326" cy="666.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 662.0 A 4.5 4.5 0 0 0 326 671.0 Z" fill="#9a6700"/>
+  <text x="338" y="671" font-size="12" fill="#1f2328">Entries from an identifier</text>
   <rect x="314" y="682" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="692.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="697" font-size="12" fill="#1f2328">Every cited work gathered</text>
+  <text x="338" y="697" font-size="12" fill="#1f2328">A written entry confirmed</text>
   <rect x="314" y="708" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="718.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="723" font-size="12" fill="#1f2328">Registries asked</text>
+  <text x="338" y="723" font-size="12" fill="#1f2328">Every cited work gathered</text>
   <rect x="314" y="734" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="744.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="749" font-size="12" fill="#1f2328">Numbers from other papers</text>
+  <text x="338" y="749" font-size="12" fill="#1f2328">Registries asked</text>
   <rect x="314" y="760" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="770.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="775" font-size="12" fill="#1f2328">Passages that support</text>
+  <text x="338" y="775" font-size="12" fill="#1f2328">Numbers from other papers</text>
   <rect x="314" y="786" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="796.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="801" font-size="12" fill="#1f2328">Who may sign</text>
+  <text x="338" y="801" font-size="12" fill="#1f2328">Passages that support</text>
   <rect x="314" y="812" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="822.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="827" font-size="12" fill="#1f2328">Works a claim could cite</text>
+  <text x="338" y="827" font-size="12" fill="#1f2328">Who may sign</text>
   <rect x="314" y="838" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="848.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="853" font-size="12" fill="#1f2328">Still the work to cite</text>
+  <text x="338" y="853" font-size="12" fill="#1f2328">Works a claim could cite</text>
   <rect x="314" y="864" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="874.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="879" font-size="12" fill="#1f2328">Claims to be first</text>
-  <rect x="314" y="890" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="326" cy="900.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 896.0 A 4.5 4.5 0 0 0 326 905.0 Z" fill="#9a6700"/>
-  <text x="338" y="905" font-size="12" fill="#1f2328">Topics not dropped</text>
+  <text x="338" y="879" font-size="12" fill="#1f2328">Still the work to cite</text>
+  <rect x="314" y="890" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="326" cy="900.5" r="4.5" fill="#1a7f37"/>
+  <text x="338" y="905" font-size="12" fill="#1f2328">Claims to be first</text>
   <rect x="314" y="916" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
   <circle cx="326" cy="926.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 922.0 A 4.5 4.5 0 0 0 326 931.0 Z" fill="#9a6700"/>
-  <text x="338" y="931" font-size="12" fill="#1f2328">Searches kept as they ran</text>
-  <rect x="314" y="942" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="326" cy="952.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="957" font-size="12" fill="#1f2328">Research resources</text>
+  <text x="338" y="931" font-size="12" fill="#1f2328">Topics not dropped</text>
+  <rect x="314" y="942" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="326" cy="952.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 948.0 A 4.5 4.5 0 0 0 326 957.0 Z" fill="#9a6700"/>
+  <text x="338" y="957" font-size="12" fill="#1f2328">Searches kept as they ran</text>
   <rect x="314" y="968" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="978.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="983" font-size="12" fill="#1f2328">Text from earlier papers</text>
+  <text x="338" y="983" font-size="12" fill="#1f2328">Research resources</text>
   <rect x="314" y="994" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1004.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1009" font-size="12" fill="#1f2328">Earlier outputs of the data</text>
-  <rect x="314" y="1020" width="250" height="21" rx="5" fill="#ffffff" stroke="#59636e" stroke-width="1" stroke-dasharray="4 3"/>
-  <circle cx="326" cy="1030.5" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
-  <text x="338" y="1035" font-size="12" fill="#59636e">Currency run unattended</text>
-  <rect x="592" y="480" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="604" y="504" font-size="15" font-weight="600" fill="#1f2328">6 &#183; Check</text>
-  <text x="604" y="522" font-size="11.5" fill="#59636e">Hold the paper to the journal, the</text>
-  <text x="604" y="537" font-size="11.5" fill="#59636e">guideline and its own records.</text>
-  <rect x="600" y="552" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="562.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="567" font-size="12" fill="#1f2328">Run every check</text>
+  <text x="338" y="1009" font-size="12" fill="#1f2328">Text from earlier papers</text>
+  <rect x="314" y="1020" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="326" cy="1030.5" r="4.5" fill="#1a7f37"/>
+  <text x="338" y="1035" font-size="12" fill="#1f2328">Earlier outputs of the data</text>
+  <rect x="314" y="1046" width="250" height="21" rx="5" fill="#ffffff" stroke="#59636e" stroke-width="1" stroke-dasharray="4 3"/>
+  <circle cx="326" cy="1056.5" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
+  <text x="338" y="1061" font-size="12" fill="#59636e">Currency run unattended</text>
+  <rect x="592" y="506" width="266" height="572" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="604" y="530" font-size="15" font-weight="600" fill="#1f2328">6 &#183; Check</text>
+  <text x="604" y="548" font-size="11.5" fill="#59636e">Hold the paper to the journal, the</text>
+  <text x="604" y="563" font-size="11.5" fill="#59636e">guideline and its own records.</text>
   <rect x="600" y="578" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="588.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="593" font-size="12" fill="#1f2328">Findings in the editor</text>
-  <rect x="600" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="612" cy="614.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 610.0 A 4.5 4.5 0 0 0 612 619.0 Z" fill="#9a6700"/>
-  <text x="624" y="619" font-size="12" fill="#1f2328">What the engine can do</text>
+  <text x="624" y="593" font-size="12" fill="#1f2328">Run every check</text>
+  <rect x="600" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="614.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="619" font-size="12" fill="#1f2328">Findings in the editor</text>
   <rect x="600" y="630" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
   <circle cx="612" cy="640.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 636.0 A 4.5 4.5 0 0 0 612 645.0 Z" fill="#9a6700"/>
-  <text x="624" y="645" font-size="12" fill="#1f2328">Tools for Claude Desktop</text>
-  <rect x="600" y="656" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="666.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="671" font-size="12" fill="#1f2328">The journal&#x27;s rules</text>
+  <text x="624" y="645" font-size="12" fill="#1f2328">What the engine can do</text>
+  <rect x="600" y="656" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="612" cy="666.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 662.0 A 4.5 4.5 0 0 0 612 671.0 Z" fill="#9a6700"/>
+  <text x="624" y="671" font-size="12" fill="#1f2328">Tools for Claude Desktop</text>
   <rect x="600" y="682" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="692.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="697" font-size="12" fill="#1f2328">Declarations</text>
+  <text x="624" y="697" font-size="12" fill="#1f2328">The journal&#x27;s rules</text>
   <rect x="600" y="708" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="718.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="723" font-size="12" fill="#1f2328">Questions for the authors</text>
+  <text x="624" y="723" font-size="12" fill="#1f2328">Declarations</text>
   <rect x="600" y="734" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="744.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="749" font-size="12" fill="#1f2328">Reporting checklist</text>
+  <text x="624" y="749" font-size="12" fill="#1f2328">Questions for the authors</text>
   <rect x="600" y="760" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="770.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="775" font-size="12" fill="#1f2328">Claims kept to the results</text>
+  <text x="624" y="775" font-size="12" fill="#1f2328">Reporting checklist</text>
   <rect x="600" y="786" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="796.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="801" font-size="12" fill="#1f2328">Understood by every reader</text>
+  <text x="624" y="801" font-size="12" fill="#1f2328">Claims kept to the results</text>
   <rect x="600" y="812" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="822.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="827" font-size="12" fill="#1f2328">Arithmetic that holds</text>
+  <text x="624" y="827" font-size="12" fill="#1f2328">Understood by every reader</text>
   <rect x="600" y="838" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="848.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="853" font-size="12" fill="#1f2328">Edits that keep the numbers</text>
+  <text x="624" y="853" font-size="12" fill="#1f2328">Arithmetic that holds</text>
   <rect x="600" y="864" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="874.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="879" font-size="12" fill="#1f2328">What a change reaches</text>
-  <rect x="20" y="1072" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="32" y="1096" font-size="15" font-weight="600" fill="#1f2328">7 &#183; Review</text>
-  <text x="32" y="1114" font-size="11.5" fill="#59636e">Have the paper read by co-authors, a panel</text>
-  <text x="32" y="1129" font-size="11.5" fill="#59636e">and the people who sign.</text>
-  <rect x="28" y="1144" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="40" cy="1154.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1159" font-size="12" fill="#1f2328">Review panel</text>
+  <text x="624" y="879" font-size="12" fill="#1f2328">Edits that keep the numbers</text>
+  <rect x="600" y="890" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="900.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="905" font-size="12" fill="#1f2328">What a change reaches</text>
+  <rect x="20" y="1098" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="32" y="1122" font-size="15" font-weight="600" fill="#1f2328">7 &#183; Review</text>
+  <text x="32" y="1140" font-size="11.5" fill="#59636e">Have the paper read by co-authors, a panel</text>
+  <text x="32" y="1155" font-size="11.5" fill="#59636e">and the people who sign.</text>
   <rect x="28" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1180.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1185" font-size="12" fill="#1f2328">Figures looked at</text>
+  <text x="52" y="1185" font-size="12" fill="#1f2328">Review panel</text>
   <rect x="28" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1206.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1211" font-size="12" fill="#1f2328">Co-authors in Word</text>
+  <text x="52" y="1211" font-size="12" fill="#1f2328">Figures looked at</text>
   <rect x="28" y="1222" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1232.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1237" font-size="12" fill="#1f2328">Questions for co-authors</text>
+  <text x="52" y="1237" font-size="12" fill="#1f2328">Co-authors in Word</text>
   <rect x="28" y="1248" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1258.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1263" font-size="12" fill="#1f2328">Approvals and sign-offs</text>
+  <text x="52" y="1263" font-size="12" fill="#1f2328">Questions for co-authors</text>
   <rect x="28" y="1274" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1284.5" r="4.5" fill="#1a7f37"/>
-  <text x="52" y="1289" font-size="12" fill="#1f2328">Text hidden in a file</text>
-  <rect x="306" y="1072" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="318" y="1096" font-size="15" font-weight="600" fill="#1f2328">8 &#183; Submit</text>
-  <text x="318" y="1114" font-size="11.5" fill="#59636e">Send the paper, answer the reviewers, and</text>
-  <text x="318" y="1129" font-size="11.5" fill="#59636e">publish what it rests on.</text>
-  <rect x="314" y="1144" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="326" cy="1154.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1159" font-size="12" fill="#1f2328">Submission pack</text>
+  <text x="52" y="1289" font-size="12" fill="#1f2328">Approvals and sign-offs</text>
+  <rect x="28" y="1300" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="40" cy="1310.5" r="4.5" fill="#1a7f37"/>
+  <text x="52" y="1315" font-size="12" fill="#1f2328">Text hidden in a file</text>
+  <rect x="306" y="1098" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="318" y="1122" font-size="15" font-weight="600" fill="#1f2328">8 &#183; Submit</text>
+  <text x="318" y="1140" font-size="11.5" fill="#59636e">Send the paper, answer the reviewers, and</text>
+  <text x="318" y="1155" font-size="11.5" fill="#59636e">publish what it rests on.</text>
   <rect x="314" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1180.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1185" font-size="12" fill="#1f2328">Answer the reviewers</text>
+  <text x="338" y="1185" font-size="12" fill="#1f2328">Submission pack</text>
   <rect x="314" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1206.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1211" font-size="12" fill="#1f2328">Marked-up copy</text>
+  <text x="338" y="1211" font-size="12" fill="#1f2328">Answer the reviewers</text>
   <rect x="314" y="1222" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1232.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1237" font-size="12" fill="#1f2328">Reproducibility package</text>
+  <text x="338" y="1237" font-size="12" fill="#1f2328">Marked-up copy</text>
   <rect x="314" y="1248" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1258.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1263" font-size="12" fill="#1f2328">Deposit</text>
+  <text x="338" y="1263" font-size="12" fill="#1f2328">Reproducibility package</text>
   <rect x="314" y="1274" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1284.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1289" font-size="12" fill="#1f2328">Nothing private sent</text>
+  <text x="338" y="1289" font-size="12" fill="#1f2328">Deposit</text>
   <rect x="314" y="1300" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1310.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1315" font-size="12" fill="#1f2328">The publisher&#x27;s proof</text>
+  <text x="338" y="1315" font-size="12" fill="#1f2328">Nothing private sent</text>
   <rect x="314" y="1326" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1336.5" r="4.5" fill="#1a7f37"/>
-  <text x="338" y="1341" font-size="12" fill="#1f2328">Posts and summaries</text>
-  <rect x="592" y="1072" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
-  <text x="604" y="1096" font-size="15" font-weight="600" fill="#1f2328">Other people&#x27;s papers</text>
-  <text x="604" y="1114" font-size="11.5" fill="#59636e">Read a paper written some other way, as</text>
-  <text x="604" y="1129" font-size="11.5" fill="#59636e">its author, an editor or a referee.</text>
-  <rect x="600" y="1144" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="1154.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1159" font-size="12" fill="#1f2328">Audit a paper</text>
-  <rect x="600" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="612" cy="1180.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1176.0 A 4.5 4.5 0 0 0 612 1185.0 Z" fill="#9a6700"/>
-  <text x="624" y="1185" font-size="12" fill="#1f2328">A PDF&#x27;s paragraphs</text>
-  <rect x="600" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="1206.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1211" font-size="12" fill="#1f2328">Tables and figures</text>
+  <text x="338" y="1341" font-size="12" fill="#1f2328">The publisher&#x27;s proof</text>
+  <rect x="314" y="1352" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="326" cy="1362.5" r="4.5" fill="#1a7f37"/>
+  <text x="338" y="1367" font-size="12" fill="#1f2328">Posts and summaries</text>
+  <rect x="592" y="1098" width="266" height="468" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="604" y="1122" font-size="15" font-weight="600" fill="#1f2328">Other people&#x27;s papers</text>
+  <text x="604" y="1140" font-size="11.5" fill="#59636e">Read a paper written some other way, as</text>
+  <text x="604" y="1155" font-size="11.5" fill="#59636e">its author, an editor or a referee.</text>
+  <rect x="600" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="1180.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="1185" font-size="12" fill="#1f2328">Audit a paper</text>
+  <rect x="600" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="612" cy="1206.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1202.0 A 4.5 4.5 0 0 0 612 1211.0 Z" fill="#9a6700"/>
+  <text x="624" y="1211" font-size="12" fill="#1f2328">A PDF&#x27;s paragraphs</text>
   <rect x="600" y="1222" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1232.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1237" font-size="12" fill="#1f2328">What the statements say</text>
+  <text x="624" y="1237" font-size="12" fill="#1f2328">Tables and figures</text>
   <rect x="600" y="1248" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1258.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1263" font-size="12" fill="#1f2328">Audit in a web browser</text>
+  <text x="624" y="1263" font-size="12" fill="#1f2328">What the statements say</text>
   <rect x="600" y="1274" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1284.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1289" font-size="12" fill="#1f2328">Compare in a web browser</text>
+  <text x="624" y="1289" font-size="12" fill="#1f2328">Audit in a web browser</text>
   <rect x="600" y="1300" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1310.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1315" font-size="12" fill="#1f2328">Audit page on a journal&#x27;s site</text>
+  <text x="624" y="1315" font-size="12" fill="#1f2328">Compare in a web browser</text>
   <rect x="600" y="1326" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1336.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1341" font-size="12" fill="#1f2328">How often a warning is wrong</text>
+  <text x="624" y="1341" font-size="12" fill="#1f2328">Audit page on a journal&#x27;s site</text>
   <rect x="600" y="1352" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1362.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1367" font-size="12" fill="#1f2328">Compare two versions</text>
+  <text x="624" y="1367" font-size="12" fill="#1f2328">How often a warning is wrong</text>
   <rect x="600" y="1378" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1388.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1393" font-size="12" fill="#1f2328">Start a referee&#x27;s report</text>
+  <text x="624" y="1393" font-size="12" fill="#1f2328">Compare two versions</text>
   <rect x="600" y="1404" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1414.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1419" font-size="12" fill="#1f2328">A reviewer&#x27;s report</text>
-  <rect x="600" y="1430" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="612" cy="1440.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1436.0 A 4.5 4.5 0 0 0 612 1445.0 Z" fill="#9a6700"/>
-  <text x="624" y="1445" font-size="12" fill="#1f2328">An editor&#x27;s report</text>
-  <rect x="600" y="1456" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="1466.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1471" font-size="12" fill="#1f2328">The trial&#x27;s registration</text>
+  <text x="624" y="1419" font-size="12" fill="#1f2328">Start a referee&#x27;s report</text>
+  <rect x="600" y="1430" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="1440.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="1445" font-size="12" fill="#1f2328">A reviewer&#x27;s report</text>
+  <rect x="600" y="1456" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="612" cy="1466.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1462.0 A 4.5 4.5 0 0 0 612 1471.0 Z" fill="#9a6700"/>
+  <text x="624" y="1471" font-size="12" fill="#1f2328">An editor&#x27;s report</text>
   <rect x="600" y="1482" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1492.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1497" font-size="12" fill="#1f2328">A DOI of another work</text>
+  <text x="624" y="1497" font-size="12" fill="#1f2328">The trial&#x27;s registration</text>
   <rect x="600" y="1508" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1518.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1523" font-size="12" fill="#1f2328">A letter to the authors</text>
+  <text x="624" y="1523" font-size="12" fill="#1f2328">A DOI of another work</text>
+  <rect x="600" y="1534" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="1544.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="1549" font-size="12" fill="#1f2328">A letter to the authors</text>
 </svg>

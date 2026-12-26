@@ -47,7 +47,7 @@ def _cli() -> ModuleType:
     return cli
 
 
-def _bind_pointers(args: argparse.Namespace, project) -> int:
+def _bind_pointers(args: argparse.Namespace, project, found) -> int:
     """`bind --pointers`: each typed pointer to a table or a figure, and the ref or num binding
     that prints it as it reads now (`binding.typed_pointers`). A typed pointer is not a
     defect, so finding some is no failure: the exit is 0 either way."""
@@ -68,7 +68,7 @@ def _bind_pointers(args: argparse.Namespace, project) -> int:
         except SelectionError as exc:
             print(f"manuscript-guard: {exc}", file=sys.stderr)
             return 2
-        applied, _rest = apply(chosen)
+        applied, _rest = apply(chosen, found)
         for item, binding in applied:
             print(f"{label(item, project.root)}  {item.text!r} -> {binding}")
         print(f"\nreplaced {len(applied)} typed pointer(s) with the binding that prints them.")
@@ -93,6 +93,7 @@ def cmd_bind(args: argparse.Namespace) -> int:
     """
     from manuscript_guard.binding import SelectionError, apply, label, routes, select, unbound
     from manuscript_guard.gates.numbers import _is_latex
+    from manuscript_guard.text_files import TextFiles
 
     project, _ = load_project(args.path)
     # A LaTeX manuscript has its entry file, and the gates read it (step 12).
@@ -101,8 +102,10 @@ def cmd_bind(args: argparse.Namespace) -> int:
         # "every number in the manuscript is accounted for" was said of no manuscript.
         print(f"manuscript-guard bind: {empty}", file=sys.stderr)
         return 2
+    # Before anything of them is read: `--apply` writes only where they are still these.
+    found = TextFiles.of(project)
     if args.pointers:
-        return _bind_pointers(args, project)
+        return _bind_pointers(args, project, found)
     namespace, _results, _literature, _ = load_namespace(project)
     items = unbound(project, namespace)
 
@@ -117,7 +120,7 @@ def cmd_bind(args: argparse.Namespace) -> int:
             print(f"manuscript-guard: {exc}", file=sys.stderr)
             return 2
 
-        applied, _rest = apply(chosen)
+        applied, _rest = apply(chosen, found)
         # Named, not counted. "replaced 7 literal(s)" tells an author nothing about which
         # seven, and every one of these rewrote a sentence: a suggestion is a guess from a
         # matching value, so the line where it landed is the only way to review it after the

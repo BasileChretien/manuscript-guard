@@ -73,6 +73,7 @@ from manuscript_guard.communicate.status import paper_doi_findings, status_findi
 from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.reworded import facts
 from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
@@ -578,6 +579,8 @@ def _shared(context: Context, path: Path, front: dict, channel: str, rules: dict
     found += sharing_findings(context.project, path, front, channel, rules,
                               lifecycle.now().date())  # fmt: skip
     for name in dict.fromkeys(listed(front, "attachments") or ()):
+        if other_computer(name, context.project.root):
+            continue  # no file under communication/, as `approval` says of it; not looked for
         image = path.parent / name
         if image.suffix.lower() == ".svg" and image.is_file():
             found += _svg_text(context, image, {})

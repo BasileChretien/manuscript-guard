@@ -8910,8 +8910,9 @@ def test_every_round_a_command_sends_is_told_and_no_other(
 ) -> None:
     """The author is told of each round a command sends without asking, the manuscript's and the
     design's: alone, one after the other, one in the other's `$(...)`, in a shell's quotes, in a
-    loop or a function, from a folder with an `&` in its name, `review` in quotes or not; that it
-    does not tell where its kind is in a variable; and of nothing where nothing is sent. And the
+    loop or a function, from a folder with an `&` in its name, `review` in quotes or not, with a
+    comment after it; that it does not tell where its kind is in a variable, whole or a part of a
+    word, or its yes in brackets; and of nothing where nothing is sent. And the
     models are said to be those listed only where the one review opens the command, with nothing
     that may change them first (`hooks._rounds_sent`, `hooks._is_one_review`)."""
     from manuscript_guard import hooks
@@ -41872,8 +41873,14 @@ BROKEN = {
        for case, name, broken in (
            ("the first round a command sends is told alone", "_sent_in",
             lambda read: lambda text: set(sorted(read(text))[:1])),
-           ("a round nested in another is not told", "_apart",
-            lambda read: lambda command: read(command)[:1]),
+           ("brackets are read as the words around them", "_brackets",
+            lambda read: lambda text: {}),
+           ("a yes in brackets is not seen", "_reviews",
+            lambda read: lambda text: [(written, {}) for written, _nested in read(text)]),
+           ("a comment is read as the command", "_words_told",
+            lambda read: lambda arguments: read(arguments.replace("#", "_"))),
+           ("a word that is partly a variable is plain", "_PLAIN_WORD",
+            lambda read: re.compile(".+")),
            ("a review in quotes is not told", "_REVIEW",
             lambda read: re.compile(read.pattern.replace("?review", "{0}review"), re.IGNORECASE)),
            ("a separator in quotes ends a review", "_quoted_as_text",
@@ -41884,6 +41891,8 @@ BROKEN = {
             lambda read: lambda quoted: read(quoted.removeprefix("until "))),
            ("the models are certain in a function", "_is_one_review",
             lambda read: lambda quoted: read(re.sub(r"^function f \{ | \}", "", quoted))),
+           ("the models are certain beside another command", "_is_one_review",
+            lambda read: lambda quoted: read(re.sub(r"(?<![>&|])[&|](?![>&|])", ";", quoted))),
            ("the models are certain before a second review", "_is_one_review",
             lambda read: lambda quoted: read(re.split(r"&&|;|\n|\|\|", quoted)[0])),
        )},  # fmt: skip

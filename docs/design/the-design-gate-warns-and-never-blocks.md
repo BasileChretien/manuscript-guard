@@ -71,7 +71,8 @@ study type's risks and a statistician who reads the plan against the feasibility
 a later design round needs its panel written. The guard hook puts `review --design --run
 --yes` to the author as it puts `review --run --yes`, saying that the plan is what goes. A
 command that sends both rounds is put with both, and one that does not tell which it sends,
-`review $KIND --run --yes`, is said not to.
+`review $KIND --run --yes`, is said not to: a round is named only where every word of its
+`review` is plain text, before any comment.
 
 A design remit read more than once, by several models or by a model and a person, is filed
 as a manuscript round's is: each reader the panel lists for the reviewer under `readers` has

@@ -149,18 +149,18 @@ features:
     title: A paper from somebody else
     says: >-
       Reads a paper received from somebody else without contacting a computer the paper names.
-      A folder, picture, journal, checklist or stored source written `//computer/share/...` is
-      refused by its name, since on Windows just looking for it signs the reader in there.
+      A folder, picture, journal, checklist, stored source, script or data file written
+      `//computer/share/...` is refused by its name, since on Windows just looking for it signs the
+      reader in there.
     status: partial
     commands: [check, build]
-    gates: [G0, G3, G4, G5, G7]
+    gates: [G0, G1, G3, G4, G5, G7]
     tests:
       - tests/test_other_computers.py
       - tests/test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for
     docs: docs/gates.md
     limits: >-
-      The script and the inputs a results file names, and an input the plan holds out, are still
-      looked for there, and TeX opens what a LaTeX paper names (Known gaps).
+      TeX opens what a LaTeX paper names there, and is not asked first (Known gaps).
 
   - id: skills-edition
     stage: start

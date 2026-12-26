@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.contracts.results import Step
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.text.placeholders import parse
 
 GROUP = {
@@ -98,7 +99,7 @@ def ran_of(project, results) -> Ran:
     stale: set[str] = set()
     for step in results.steps.values():
         script = project.root / step.script
-        if not script.is_file():
+        if other_computer(step.script, project.root) or not script.is_file():
             missing.add(step.script)
             continue
         if step.named:
@@ -318,6 +319,8 @@ def code_blocks(step: Step, ran: Ran) -> list[dict]:
         warning = (CHANGED if step.script in ran.changed
                    else UNRECORDED if step.script in ran.unrecorded else None)  # fmt: skip
     try:
+        if other_computer(step.script, ran.root):
+            raise OSError("on another computer, and not looked for")
         source = script.read_text(encoding="utf-8", errors="replace")
     except OSError:
         unread = f"{step.script} cannot be read here, so its code is not shown"

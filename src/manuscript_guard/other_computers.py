@@ -8,8 +8,8 @@ as much as opening is. A path the person typed on the command line is their own,
 about.
 
 The name says it on every system, so that a paper is read the same on each. A link and a drive
-letter are followed: they are of this computer. What is still looked for is in Known gaps, "`check`
-looks for an analysis's script and inputs on the computer a results file names".
+letter are followed: they are of this computer. What still opens one is in Known gaps, "TeX opens a
+file a paper names on another computer".
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ import re
 from pathlib import PurePath
 
 #: `//computer/share` with either slash, and `\??\`, which Windows takes for the start of one of
-#: its own names as it does `\\?\`.
-_COMPUTER = re.compile(r"(?:[\\/]{2}|\\\?\?\\)([^\\/]*)")
+#: its own names as it does `\\?\`. Past a quote, which TeX takes off a file's name and which no
+#: name on Windows holds.
+_COMPUTER = re.compile(r'"*(?:[\\/]{2}|\\\?\?\\)([^\\/]*)')
 #: A run of percent escapes, read as the UTF-8 they spell. By hand: a gate imports no network
 #: module, `urllib` among them (`tests/test_review_plan.py`).
 _PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2})+")

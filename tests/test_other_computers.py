@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -49,7 +50,8 @@ def contacts(monkeypatch) -> list[str]:
 
         return look
 
-    for name in ("stat", "lstat", "open", "scandir", "listdir", "mkdir", "readlink", "access"):
+    for name in ("stat", "lstat", "open", "scandir", "listdir", "mkdir", "readlink", "access",
+                 "unlink", "remove", "rmdir", "rename", "replace", "utime", "chmod"):  # fmt: skip
         monkeypatch.setattr(os, name, watched(name, getattr(os, name)))
     for name in ("realpath", "exists", "isdir", "isfile", "lexists"):
         monkeypatch.setattr(os.path, name, watched(name, getattr(os.path, name)))
@@ -84,13 +86,15 @@ def test_the_watch_sees_a_look_at_another_computer(contacts: list[str], tmp_path
     for look in (Path(SHARED[0]).is_dir, Path(SHARED[0]).read_text, lambda: os.stat(SHARED[1])):
         with pytest.raises(FileNotFoundError):
             look()
-    assert len(contacts) == 3
+    with pytest.raises(FileNotFoundError):
+        Path(SHARED[0]).unlink()
+    assert len(contacts) == 4
     text = tmp_path / "a.md"
     text.write_text(f"![A figure.]({SHARED[0]}/x.png)\n", encoding="utf-8")
     for command in (["git", "ls-files", SHARED[0]], ["pandoc", str(text), "-o", "a.docx"]):
         with pytest.raises(FileNotFoundError, match="run of"):
             subprocess.run(command, check=False)
-    assert len(contacts) == 5
+    assert len(contacts) == 6
 
 
 @pytest.mark.parametrize("folder", sorted(DEFAULT_PATHS))
@@ -245,7 +249,13 @@ NAMED = {
     "page": ("profiles/journals/demo-journal.yaml", "article_type:",
              "page_file: '{}/page.txt'\narticle_type:",
              "the profile names the journal's page on another computer"),
+    "input": (RESULTS, '"path": "data/reports.csv"', '"path": "{}/reports.csv"',
+              "is named on another computer, and is not looked for, so nothing says whether"),
+    "script": (RESULTS, '"generated_by": "', '"generated_by": "{}/',
+               "the script that produced these results is named on another computer"),
 }  # fmt: skip
+#: What every reader of a paper is given: a file it names there in each kind of record.
+EACH = ("image", "journal", "guideline", "ledger", "input", "script")
 
 
 def _named(project: Path, *which: str, where: str = SHARED[0]) -> None:
@@ -297,7 +307,10 @@ def test_a_file_is_refused_however_its_computer_is_written(
 #: The commands that read a paper, each with what it needs to reach the files the paper names.
 READ_IT = [["next", "--json"], ["doctor"], ["explain", MAIN], ["verify"], ["build", "--offline"],
            ["build", "--offline", "--skip-checks"], ["build", "--offline", "--annotated"],
-           ["submit"], ["package"], ["style"], ["references"],
+           ["submit"], ["package"], ["package", "--skip-checks", "--companion"], ["style"],
+           ["references"], ["trace"], ["methods"], ["values"],
+           *(["deposit", "--target", to, "--bundle", bundle, "--dry-run"] for to, bundle in (
+               ("zenodo", "release"), ("osf", "preregistration"), ("medrxiv", "preprint"))),
            ["checker", "build", "--for", "A. Reader"], ["checker", "status"], ["checklist"],
            ["review", "--run", "--dry-run"], ["communicate", "check"], ["audit", MAIN]]  # fmt: skip
 
@@ -306,7 +319,7 @@ READ_IT = [["next", "--json"], ["doctor"], ["explain", MAIN], ["verify"], ["buil
 def test_no_command_looks_for_a_file_the_paper_names_elsewhere(
     project: Path, contacts: list[str], capsys, command: list[str]
 ) -> None:
-    _named(project, "image", "journal", "guideline", "ledger")
+    _named(project, *EACH)
     with pytest.MonkeyPatch.context() as there:
         there.chdir(project)
         there.setattr(sys, "stdin", io.StringIO(""))
@@ -321,7 +334,7 @@ def test_no_command_looks_for_a_file_the_paper_names_elsewhere(
 def test_no_hook_looks_for_a_file_the_paper_names_elsewhere(
     project: Path, contacts: list[str], monkeypatch, capsys, event: str
 ) -> None:
-    _named(project, "image", "journal", "guideline", "ledger")
+    _named(project, *EACH)
     for file in (MAIN, LEDGER, "paper.yaml"):
         given = {"cwd": str(project), "tool_name": "Edit", "tool_input": {
             "file_path": str(project / file), "old_string": "a", "new_string": "b"}}  # fmt: skip
@@ -374,13 +387,14 @@ def test_a_latex_picture_or_its_folder_elsewhere_fails_and_is_not_looked_for(
     (project / "manuscript" / "parts").mkdir(parents=True)
     (project / "manuscript" / "main.tex").write_text(
         "\\documentclass{article}\n\\usepackage{graphicx}\n% a comment\n"
-        f"\\graphicspath{{{{figs/}}{{{SHARED[0]}/}}}}\n\\begin{{document}}\n"
-        "\\includegraphics{chart}\n\\input{parts/a}\n\\end{document}\n", encoding="utf-8")
+        f"\\graphicspath{{{{figs/}}{{{SHARED[0]}/}}}}\n\\graphicspath{{{{\"{SHARED[0]}/\"}}}}\n"
+        "\\begin{document}\n\\includegraphics{chart}\n\\input{parts/a}\n\\end{document}\n",
+        encoding="utf-8")  # fmt: skip
     (project / "manuscript" / "parts" / "a.tex").write_text(
         f"Words.\n\n\\includegraphics[width=3cm]{{{SHARED[0]}/x}}\n"
         f"% \\includegraphics{{{SHARED[0]}/y}}\n", encoding="utf-8")
     found = [(one.path.name, one.line) for one in _g3(project)]
-    assert found == [("main.tex", 4), ("a.tex", 3)]
+    assert found == [("main.tex", 4), ("main.tex", 5), ("a.tex", 3)]
     assert contacts == []
 
 
@@ -632,6 +646,23 @@ def test_the_style_a_build_recorded_elsewhere_is_not_looked_for(
     assert said is not None and "on another computer" in said and "--csl FILE" in said
 
 
+def test_a_figure_a_render_record_puts_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str], capsys
+) -> None:
+    """`impact` lists the files a script drew by that record."""
+    record = project / "figures" / "forest.render.json"
+    document = json.loads(record.read_text(encoding="utf-8"))
+    document["outputs"][f"{SHARED[0]}/x.png"] = "0" * 64
+    record.write_text(json.dumps(document), encoding="utf-8")
+    capsys.readouterr()
+    with pytest.MonkeyPatch.context() as there:
+        there.chdir(project)
+        main(["impact", "figures/forest.py"])
+    out = capsys.readouterr().out
+    assert contacts == []
+    assert "figures/forest.svg" in out and COMPUTER not in out
+
+
 def test_a_page_the_checker_s_register_puts_elsewhere_is_not_looked_for(
     project: Path, contacts: list[str], capsys
 ) -> None:
@@ -651,44 +682,318 @@ def test_a_page_the_checker_s_register_puts_elsewhere_is_not_looked_for(
 # ----------------------------------------------------------------- what is still looked for
 
 
-@pytest.mark.parametrize(
-    ("written", "instead"),
-    [('"generated_by": "', '"generated_by": "{}/'),
-     ('"path": "data/reports.csv"', '"path": "{}/reports.csv"')],
-    ids=["script", "input"],
-)  # fmt: skip
-def test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for(
-    project: Path, contacts: list[str], written: str, instead: str
-) -> None:
-    """A gap, held as it stands: Known gaps, "`check` looks for an analysis's script and inputs
-    on the computer a results file names"."""
+# --------------------------------------------------------- what an analysis read, and ran
+
+
+def _provenance(project: Path, change) -> None:
     at = project / RESULTS
-    text = at.read_text(encoding="utf-8")
-    assert written in text
-    at.write_text(text.replace(written, instead.format(SHARED[0]), 1), encoding="utf-8")
-    main(["check", str(project)])
-    assert contacts != []
+    document = json.loads(at.read_text(encoding="utf-8"))
+    change(document)
+    at.write_text(json.dumps(document), encoding="utf-8")
 
 
-def test_an_input_the_plan_holds_out_elsewhere_is_still_looked_for(
+@pytest.mark.parametrize("where", SHARED)
+def test_an_input_and_a_script_elsewhere_are_errors(
+    project: Path, contacts: list[str], where: str
+) -> None:
+    """Basile, 2026-12-26: refused as an error, with the drive letter to give instead."""
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.freshness import check_freshness
+
+    def elsewhere(document: dict) -> None:
+        document["provenance"]["inputs"][0]["path"] = f"{where}/reports.csv"
+        document["provenance"]["generated_by"] = f"{where}/a.py"
+
+    _provenance(project, elsewhere)
+    read = load_project(project)[0]
+    said = [one for one in check_freshness(read, load_namespace(read)[1]).findings
+            if "another computer" in one.message]  # fmt: skip
+    assert [one.code for one in said] == ["input-missing", "script-missing"]
+    assert all(one.severity == "fail" for one in said)
+    assert "a drive letter, as in `Z:/data.csv`" in said[0].hint
+    assert contacts == []
+
+
+def test_data_kept_at_a_site_need_not_be_looked_for(project: Path, contacts: list[str]) -> None:
+    """The receipt of a run there holds its digest, as it does for any input not here."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.freshness import check_freshness
+
+    def at_a_site(document: dict) -> None:
+        document["provenance"]["inputs"][0]["path"] = f"{SHARED[0]}/reports.csv"
+
+    _provenance(project, at_a_site)
+    read = load_project(project)[0]
+    results = load_namespace(read)[1]
+    harvested = {"output": "a.csv", "receipt": {"site": "Caen", "path": "receipts/a.json",
+                                                "sha256": "0" * 64, "ran_at": "2026-12-01"}}
+    fragments = [replace(one, harvested=harvested) for one in results.fragments]
+    said = check_freshness(read, SimpleNamespace(fragments=fragments)).findings
+    assert [one.severity for one in said if COMPUTER in one.message] == ["info"]
+    assert contacts == []
+
+
+def test_a_restricted_input_elsewhere_is_not_asked_of_git(
     project: Path, contacts: list[str]
 ) -> None:
-    """A gap, held as it stands: Known gaps, the same entry."""
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.custodian import check_restricted_inputs
+
+    def restricted(document: dict) -> None:
+        document["provenance"]["inputs"][0].update(path=f"{SHARED[0]}/a.csv", restricted=True)
+
+    _provenance(project, restricted)
+    read = load_project(project)[0]
+    assert check_restricted_inputs(read, load_namespace(read)[1]).findings == ()
+    assert contacts == []
+
+
+def test_an_input_the_plan_holds_out_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.gates.declarations import HeldOut
     from manuscript_guard.gates.held_out import _reads_of
 
     read = load_project(project)[0]
     held = HeldOut(f"{SHARED[0]}/a.csv", "analysis/v.py", (), (), 1)
-    with pytest.raises(FileNotFoundError):
-        _reads_of(read, load_namespace(read)[1], held, None)
-    assert contacts != []
+    assert _reads_of(read, load_namespace(read)[1], held, None) == []
+    assert contacts == []
+
+
+def test_a_place_in_a_file_elsewhere_is_not_read(tmp_path: Path, contacts: list[str]) -> None:
+    from manuscript_guard.tracing import WHOLE_FILE, state_of
+
+    named = f"{SHARED[0]}/a.csv"
+    place = {"path": named, "row": 1, "column": "n"}
+    state, why = state_of(tmp_path, (place,), "12", 12, inputs=frozenset([named]))
+    assert state == WHOLE_FILE and "is on another computer, and is not looked for" in why
+    assert contacts == []
+
+
+def test_a_step_s_script_elsewhere_is_not_read(project: Path, contacts: list[str]) -> None:
+    from manuscript_guard.checking.methods import code_blocks, ran_of
+    from manuscript_guard.contracts import load_namespace
+
+    _named(project, "script")
+    read = load_project(project)[0]
+    ran = ran_of(read, load_namespace(read)[1])
+    (block,) = code_blocks(ran.steps["ror"], ran)
+    assert ran.missing and "cannot be read here" in block["note"]
+    assert contacts == []
+
+
+@pytest.mark.parametrize("command", [["next", "--json"], ["check", "--next"], ["check"]],
+                         ids=" ".join)  # fmt: skip
+def test_a_step_the_text_does_not_describe_is_said_where_its_results_are(
+    project: Path, contacts: list[str], capsys, command: list[str]
+) -> None:
+    """A finding's file is looked for by whatever shows the finding, and this one's was the
+    script."""
+    _named(project, "script")
+    at = project / MAIN
+    at.write_text(at.read_text(encoding="utf-8").replace("{{method.ror}}", ""), encoding="utf-8")
+    with pytest.MonkeyPatch.context() as there:
+        there.chdir(project)
+        main(command)
+    assert contacts == [], capsys.readouterr()
+
+
+def test_a_step_s_finding_names_the_results_file_where_the_script_is_elsewhere(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.gates.methods import check_methods
+
+    at = project / MAIN
+    at.write_text(at.read_text(encoding="utf-8").replace("{{method.ror}}", ""), encoding="utf-8")
+
+    def said() -> tuple:
+        (one,) = [one for one in check_methods(load_project(project)[0]).findings
+                  if one.code == "method-step-undescribed"]  # fmt: skip
+        return one.path, one.line is None
+
+    assert said() == (project / "analysis" / "01_disproportionality.py", False)
+    _named(project, "script")
+    assert said() == (project / RESULTS, True)
+    assert contacts == []
+
+
+def test_a_package_that_withholds_a_file_elsewhere_is_not_asked_for_it(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.verify_package import withheld_inputs
+
+    _named(project, "input")
+    named = f"{SHARED[0]}/reports.csv"
+    (found,) = withheld_inputs(load_project(project)[0], {named: "declared restricted"})
+    assert found.path == named
+    assert contacts == []
+
+
+def test_verify_does_not_run_a_script_elsewhere(project: Path, contacts: list[str]) -> None:
+    from manuscript_guard.verify import verify
+
+    _named(project, "script")
+    (one,) = verify(load_project(project)[0]).comparisons
+    assert not one.ran and "is on another computer, and is not looked for" in str(one.error)
+    assert contacts == []
+
+
+@pytest.mark.parametrize("which", ["output", "script"])
+def test_verify_asks_nothing_of_a_harvested_output_or_its_script_elsewhere(
+    project: Path, contacts: list[str], which: str
+) -> None:
+    """`verify` deletes the copy of the output before the script writes it again. The script
+    that ran is the project's: the record of the harvest names one too."""
+    from manuscript_guard.verify import verify
+
+    (project / "analysis" / "a.py").write_text(
+        "open('a.csv', 'w').write('name,n\\nall,3\\n')\n", encoding="utf-8")  # fmt: skip
+    spec = {"key": "a", "output": "a.csv", "script": "analysis/a.py", "row_key": "name"}
+    harvested = {"output": "a.csv", "sha256": "0" * 64, "raw_sha256": "0" * 64, "bytes": 1,
+                 "spec": spec, "attribution": "declared"}  # fmt: skip
+    if which == "output":
+        harvested["output"] = f"{SHARED[0]}/a.csv"
+    else:
+        spec["script"] = f"{SHARED[0]}/a.py"
+
+    def harvest(document: dict) -> None:
+        document["provenance"].update(generated_by="analysis/a.py", harvested=harvested)
+
+    _provenance(project, harvest)
+    (one,) = verify(load_project(project)[0]).comparisons
+    assert contacts == []
+    assert not one.ran and "is on another computer, and is not looked for" in str(one.error)
+
+
+# ---------------------------------------------------- a Markdown paper written out as LaTeX
+
+#: LaTeX typed in the Markdown, which pandoc hands on as it is: TeX takes a name's quotes off.
+TYPED = {"typed": f"\\includegraphics{{//{COMPUTER}/share/x.png}}",
+         "quoted": f"\\includegraphics[width=\\linewidth]{{\"//{COMPUTER}/share/x.png\"}}",
+         "folder": f"\\graphicspath{{{{figs/}}{{//{COMPUTER}/share/}}}}",
+         "quoted folder": f"\\graphicspath{{{{\"//{COMPUTER}/share/\"}}}}"}  # fmt: skip
+#: Ways of naming a picture that end in `\\includegraphics`, which TeX opens.
+IN_LATEX = {"reference": UNREAD[0], "entity": UNREAD[1], **TYPED}
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+@pytest.mark.parametrize("text", IN_LATEX.values(), ids=IN_LATEX)
+@pytest.mark.parametrize("file", [MAIN, "manuscript/supplementary/s9.md"])
+def test_a_paper_written_out_as_latex_opens_no_picture_elsewhere(
+    project: Path, contacts: list[str], file: str, text: str
+) -> None:
+    """Stopped before TeX is looked for, so that it is no matter whether it is here."""
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import build_from_markdown
+    from manuscript_guard.contracts import load_namespace
+
+    (project / file).touch()
+    with (project / file).open("a", encoding="utf-8") as out:
+        out.write(f"\n\n{text}\n")
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    assembled, _report = assemble(loaded, namespace, results)
+    with pytest.raises(BuildError, match="on another computer .*into the project"):
+        build_from_markdown(loaded, assembled)
+    assert contacts == []
+
+
+def test_a_picture_of_a_latex_text_is_found_by_its_form() -> None:
+    from manuscript_guard.gates.placed_figures import pictures_named
+
+    text = ("\\includegraphics{a}\n% \\includegraphics{b}\n\\includegraphics*[0,0][1,1]{c}\n"
+            "50\\% \\includegraphics\n  [alt={A [b] c}, width=\\linewidth]{ d.png }\n")  # fmt: skip
+    assert pictures_named(text) == ["a", "c", "d.png"]
+
+
+def test_the_template_of_a_journal_named_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.build.latex_out import _template
+
+    _named(project, "journal")
+    assert not [one for one in _template(load_project(project)[0]) if "--template" in one]
+    assert contacts == []
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+@pytest.mark.parametrize(
+    "latex",
+    [f"{{class: '{SHARED[0]}/a'}}", f"{{bibliography: {{kind: bibtex, bst: '{SHARED[0]}/a'}}}}",
+     f"{{bibliography: {{kind: biblatex, style: '{SHARED[0]}/a'}}}}"],
+    ids=["class", "bst", "style"],
+)  # fmt: skip
+def test_a_class_or_a_style_a_journal_s_profile_names_elsewhere_stops_a_latex_build(
+    project: Path, contacts: list[str], latex: str
+) -> None:
+    """TeX would open it, and `check` says nothing of it. Stopped before TeX is looked for."""
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import build_from_markdown
+    from manuscript_guard.contracts import load_namespace
+
+    with (project / "profiles/journals/demo-journal.yaml").open("a", encoding="utf-8") as out:
+        out.write(f"\nlatex: {latex}\n")
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    assembled, _report = assemble(loaded, namespace, results)
+    # A folder compiled alone holds no class or style of the project's: TeX finds it installed.
+    said = "profile names .* on another computer .*install it in your TeX distribution, and give"
+    with pytest.raises(BuildError, match=said):
+        build_from_markdown(loaded, assembled)
+    assert contacts == []
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+@pytest.mark.parametrize("text", IN_LATEX.values(), ids=IN_LATEX)
+def test_a_box_written_out_as_latex_opens_no_picture_elsewhere(
+    project: Path, contacts: list[str], text: str
+) -> None:
+    from manuscript_guard.build.apart import Apart
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import _write_boxes, citations
+
+    loaded = load_project(project)[0]
+    box = Apart("highlights", project / MAIN, text)
+    with pytest.raises(BuildError, match="on another computer .*into the project"):
+        _write_boxes(loaded, [box], project / "build", citations(loaded, None))
+    assert contacts == []
+
+
+# ------------------------------------------------------------------------ what is left
+
+
+def test_a_latex_paper_s_text_is_written_out_with_no_look_elsewhere(
+    project: Path, contacts: list[str]
+) -> None:
+    """What `review` sends and a revision round keeps, which no TeX has read before; `submit`
+    and a preprint write their folder the same way."""
+    from manuscript_guard.build.latex_pack import written_documents
+    from manuscript_guard.contracts import load_namespace
+
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    named = [f"\\{one}{{{SHARED[0]}/{file}}}" for one, file in (
+        ("includegraphics", "a.png"), ("bibliographystyle", "a"),
+        ("bibliography", "references"), ("addbibresource", "b.bib"))]  # fmt: skip
+    (project / "manuscript" / "main.tex").write_text("\n".join([
+        "\\documentclass{article}", f"\\usepackage{{{SHARED[0]}/b}}", "\\begin{document}",
+        "Words.", *named, "\\end{document}", ""]), encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    [(_name, text)] = written_documents(loaded, namespace, results).documents
+    assert contacts == []
+    assert f"\\bibliography{{{SHARED[0]}/references}}" in text  # left as typed
 
 
 def test_what_else_tex_opens_elsewhere_is_not_said(
     project: Path, contacts: list[str], capsys
 ) -> None:
-    """A gap, held as it stands: Known gaps, the point that TeX opens what a LaTeX paper names.
+    """A gap, held as it stands: Known gaps, "TeX opens a file a paper names on another computer".
     `check` itself looks for none of it."""
     shutil.rmtree(project / "manuscript")
     (project / "manuscript").mkdir()
@@ -701,17 +1006,3 @@ def test_what_else_tex_opens_elsewhere_is_not_said(
     main(["check", str(project)])
     assert "main.tex" in (out := capsys.readouterr().out) and COMPUTER not in out
     assert contacts == []
-
-
-def test_a_picture_pandoc_wrote_as_latex_is_still_looked_for(
-    project: Path, contacts: list[str]
-) -> None:
-    """A gap, held as it stands: Known gaps, the point of a Markdown paper built as LaTeX."""
-    from manuscript_guard.build.latex_out import _pictures
-    from manuscript_guard.text.latex.mask import read
-
-    body = f"Words.\n\n\\includegraphics{{//{COMPUTER}/x.png}}\n"
-    loaded = load_project(project)[0]
-    with pytest.raises(FileNotFoundError):  # what `contacts` answers to a look
-        _pictures(loaded, body, body, read(body), project / "build", None)
-    assert contacts != []

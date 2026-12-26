@@ -10,10 +10,7 @@ hand: run it after adding an entry, closing one or changing a title.
 Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
-- `check` looks for an analysis's script and inputs on the computer a results file names.
-  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them.
-  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a folder of …
-  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a picture `check` …
+- TeX opens a file a paper names on another computer.
 
 ## From the start
 
@@ -959,5 +956,5 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
-- `check` looks for an analysis's script and inputs on the computer a results file names.
+- TeX opens a file a paper names on another computer.
 - A command that writes the text can still miss a save made at the instant it writes.

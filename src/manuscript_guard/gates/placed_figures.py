@@ -58,6 +58,8 @@ EXTENSIONS = (".pdf", ".png", ".jpg", ".mps", ".jpeg", ".jbig2", ".jb2", ".PDF",
 #: `\\graphicspath{{a/}{b/}}`, its list of folders.
 _GRAPHICSPATH = re.compile(r"\\graphicspath\s*\{\s*((?:\{[^{}]*\}\s*)*)\}")
 _FOLDER = re.compile(r"\{([^{}]*)\}")
+#: `\\includegraphics*[options]{path}`: an option may hold braces, and a bracket in them.
+_INCLUDED = re.compile(r"\\includegraphics\s*\*?\s*(?:\[(?:\{[^{}]*\}|[^\]{}])*\]\s*)*\{([^{}]*)\}")
 #: A LaTeX comment, an unescaped `%` to its line's end.
 _COMMENT = re.compile(r"(?<!\\)((?:\\\\)*)%[^\n]*")
 #: A Markdown image, `![description](path "title"){attributes}`: its path in angle brackets,
@@ -341,6 +343,12 @@ def graphics_folders(texts) -> list[str]:
     return list(dict.fromkeys(folder for text in texts for _start, folder in _folders_at(text)))
 
 
+def pictures_named(text: str) -> list[str]:
+    """The path of each `\\includegraphics` of a LaTeX text, by its form alone: for a text the
+    reader may stop in before its end, a journal's template among it. Comments left out."""
+    return [found[1].strip() for found in _INCLUDED.finditer(_COMMENT.sub(r"\1", text))]
+
+
 def _folders_at(text: str) -> list[tuple[int, str]]:
     """Where each folder a text's `\\graphicspath` names stands, and its name."""
     # A comment is blanked, not taken out, so that what follows it stays where it is.
@@ -380,7 +388,9 @@ def resolve_graphic(
     then each folder of `\\graphicspath`. None where none is a file."""
     base = posixpath.dirname(entry)
     places = [base, *([posixpath.join(base, imported)] if imported else [])]
-    places += [posixpath.join(base, folder) for folder in folders]
+    # One on another computer is said by `_latex_elsewhere`; in quotes, it would be one here.
+    places += [posixpath.join(base, folder) for folder in folders
+               if not other_computer(folder, manuscript)]  # fmt: skip
     names = [written] if posixpath.splitext(written)[1] in EXTENSIONS else []
     names += [written + extension for extension in EXTENSIONS]
     for name in names:

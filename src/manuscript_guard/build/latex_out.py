@@ -42,6 +42,7 @@ from manuscript_guard.build.document import (
 )
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.citations import bib_keys
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.text.reader import citation_uses
 
@@ -91,16 +92,52 @@ def citations(project, csl: Path | None) -> Citations:
 
     stated = (((_profile(project) or {}).get("latex") or {}).get("bibliography")) or {}
     if stated.get("kind") == "bibtex":
-        return Citations("natbib", stated.get("bst"))
+        return Citations("natbib", _here(project, stated.get("bst"), "a BibTeX style"))
     if stated.get("kind") == "biblatex":
-        return Citations("biblatex", stated.get("style"))
+        return Citations("biblatex", _here(project, stated.get("style"), "a biblatex style"))
     return Citations("citeproc", csl=csl)
+
+
+def _here(project, named: str | None, what: str) -> str | None:
+    """`named`, a class or a style of the journal's profile, which TeX opens; refused where it
+    is on another computer. One copied into the project is not found either: the folder is
+    compiled alone, and holds none."""
+    if named and other_computer(str(named), project.root):
+        raise BuildError(f"the journal's profile names {what} on another computer ({named}), and "
+                         "TeX would open it there, which on Windows signs you in to that "
+                         "computer: install it in your TeX distribution, and give its name "
+                         "alone")  # fmt: skip
+    return named
+
+
+def _refuse_typed(project, whole: str) -> None:
+    """`BuildError` where LaTeX that pandoc handed on as it was typed, or that the journal's
+    template holds, names a picture or a folder of pictures on another computer."""
+    from manuscript_guard.gates.placed_figures import graphics_folders, pictures_named
+
+    for path in pictures_named(whole):
+        if other_computer(path, project.root):
+            raise _picture_elsewhere(path)
+    for path in graphics_folders([whole]):
+        if other_computer(path, project.root):
+            raise BuildError(f"the text names a folder of pictures on another computer ({path}), "
+                             "and TeX would look in it, which on Windows signs you in to that "
+                             "computer: copy its pictures into the project, and name their "
+                             "folder there")  # fmt: skip
+
+
+def _picture_elsewhere(path: str) -> BuildError:
+    return BuildError(f"the text places a picture on another computer ({path}), and TeX would "
+                      "open it there, which on Windows signs you in to that computer: copy the "
+                      "file into the project, and name it there")  # fmt: skip
 
 
 def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                         csl: Path | None = None):  # fmt: skip
     """Write the LaTeX folder of each document, check what pandoc wrote, and compile it alone:
     the folder, its files and the PDFs, as `latex_pack.LatexPack`."""
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
     from manuscript_guard.build.latex import fresh_root, with_boxes
     from manuscript_guard.build.latex_pack import (
         MAIN,
@@ -138,11 +175,14 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         # whose `\nocite` pandoc writes from no list (`nocite_lines`).
         nocite = document_nocite(ordered)
         header = _header(project, supplementary, nocite, one_string=cited.kind != "citeproc")
+        # pandoc opens no picture to write LaTeX: this build looks for each, and TeX opens it.
+        refuse_elsewhere(header + body_markdown, project.root, pandoc(), settings=True)
         body = _pandoc(project, header + body_markdown, _citing(project, cited))
         reading = _checked(body, body_markdown, cited, name)
         keys |= {found.key for found in reading.cited}
         whole = _pandoc(project, header + body_markdown,
                         ["--standalone", *_template(project), *_citing(project, cited)])
+        _refuse_typed(project, whole)
         # Under natbib and biblatex pandoc's default template writes the `\nocite`, outside
         # the body: the `.bib` keeps the entries it names, `*` every one. A journal's own
         # template may write none, and nothing prints them.
@@ -199,15 +239,18 @@ def _write_boxes(project, apart: list, folder: Path, cited: Citations) -> list[s
     """Each box cut written as a LaTeX document of its own in `folder`, `<id>.tex`, as pandoc
     writes it with the journal's class and template, several sections of one box in one
     document: under no title, as the Word build writes a box's file. The name of each."""
-    from manuscript_guard.build.document import document_language
+    from manuscript_guard.build.document import document_language, pandoc
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     by_id: dict[str, list[str]] = {}
     for box in apart:
         by_id.setdefault(box.id, []).append(box.text)
     header = f"---\nlang: {document_language(project)}\n---\n\n"
     for box_id, texts in by_id.items():
+        refuse_elsewhere(header + "\n".join(texts), project.root, pandoc(), settings=True)
         whole = _pandoc(project, header + "\n".join(texts),
                         ["--standalone", *_template(project), *_citing(project, cited)])
+        _refuse_typed(project, whole)
         (folder / f"{box_id}.tex").write_text(whole, encoding="utf-8", newline="")
     return list(by_id)
 
@@ -352,7 +395,8 @@ def _template(project) -> list[str]:
     # which hyperref defines only in its recent versions: measured, MiKTeX's of 2024-06 does
     # not, and the compile stopped on it. Given where it is not defined, it prints the word.
     arguments = ["--variable=header-includes:\\providecommand{\\xmpquote}[1]{#1}",
-                 f"--variable=documentclass:{stated.get('class') or 'article'}"]  # fmt: skip
+                 "--variable=documentclass:"
+                 f"{_here(project, stated.get('class'), 'a class') or 'article'}"]  # fmt: skip
     arguments += [f"--variable=classoption:{option}" for option in stated.get("class_options", [])]
     template = _journal_template(project)
     if template is not None:
@@ -362,8 +406,11 @@ def _template(project) -> list[str]:
 
 def _journal_template(project) -> Path | None:
     """The journal's own pandoc template, `profiles/journals/latex/<slug>/template.latex`;
-    None where the project keeps none, and pandoc's default is used."""
+    None where the project keeps none, or the journal is named on another computer, where its
+    profile is not looked for either (`profile_path`), and pandoc's default is used."""
     slug = project.target_journal
+    if other_computer(str(slug), project.root):
+        return None
     template = project.root / "profiles" / "journals" / "latex" / str(slug) / "template.latex"
     return template if slug and template.is_file() else None
 
@@ -414,6 +461,8 @@ def _pictures(project, text: str, body: str, reading, folder: Path, names) -> st
     root = project.root.resolve()
     for _start, end, opened in reading.graphics:
         path = body[opened + 1 : end - 1].strip()
+        if other_computer(path, project.root):
+            raise _picture_elsewhere(path)
         found = (root / path).resolve()
         if not found.is_file() or not found.is_relative_to(root):
             continue

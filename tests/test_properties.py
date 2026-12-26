@@ -8912,7 +8912,8 @@ def test_every_round_a_command_sends_is_told_and_no_other(
     design's: alone, one after the other, one in the other's `$(...)`, in a shell's quotes, in a
     loop or a function, from a folder with an `&` in its name, `review` in quotes or not, with a
     comment after it; that it does not tell where its kind is in a variable, whole or a part of a
-    word, or its yes in brackets; and of nothing where nothing is sent. And the
+    word, or written so that a shell changes it, or its yes in brackets, or after a backquote of
+    PowerShell's; and of nothing where nothing is sent. And the
     models are said to be those listed only where the one review opens the command, with nothing
     that may change them first (`hooks._rounds_sent`, `hooks._is_one_review`)."""
     from manuscript_guard import hooks
@@ -41876,7 +41877,11 @@ BROKEN = {
            ("brackets are read as the words around them", "_brackets",
             lambda read: lambda text: {}),
            ("a yes in brackets is not seen", "_reviews",
-            lambda read: lambda text: [(written, {}) for written, _nested in read(text)]),
+            lambda read: lambda text: [(written, "") for written, _held in read(text)]),
+           ("a backquote only opens a command", "_read_as",
+            lambda read: lambda joined, quoted: [joined, quoted]),
+           ("what a shell takes from a word is not read", "_TAKEN_AWAY",
+            lambda read: re.compile("(?!)")),
            ("a comment is read as the command", "_words_told",
             lambda read: lambda arguments: read(arguments.replace("#", "_"))),
            ("a word that is partly a variable is plain", "_PLAIN_WORD",

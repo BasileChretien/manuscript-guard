@@ -13484,10 +13484,12 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
 #: with a folder whose name holds an `&`; one after the other; one in the other's `$(...)`; in a
 #: shell's quotes; in a loop; in a function; with the round's kind in a variable, whole or a
 #: part of a word; its yes in brackets, after a plain one; beside a command that changes the
-#: models; and with a comment that says what it is not.
+#: models; with a comment that says what it is not; its kind as a shell changes it, after a
+#: backslash or in curly quotes; and in a folder PowerShell keeps a space of, after "`n".
 SENT_BY = ("alone", "from a folder", "in turn", "nested", "in a shell", "in a loop",
            "in a function", "in a variable", "partly in a variable", "its yes in brackets",
-           "beside another", "with a comment")  # fmt: skip
+           "beside another", "with a comment", "changed by a shell",
+           "after a backquote")  # fmt: skip
 #: And how a command holds the words and sends nothing.
 SENT_BY_NONE = ("a dry run", "a run that asks", "the yes of another command")
 _REVIEWED_BY = ("manuscript-guard review", "mguard review", "mguard.exe review",
@@ -13534,6 +13536,10 @@ def review_commands(draw: st.DrawFn) -> tuple[list[str], list[tuple[set[str], bo
                             (paper, False))],
         "with a comment": [(review() + "  # no --dry-run", (paper, False)),
                            (review() + "  # then --design", ({"untold"}, False))],
+        "changed by a shell": [(review(draw(st.sampled_from(
+            ("\\--design", "\u201c--design\u201d")))), ({"untold"}, False))],
+        "after a backquote": [('Write-Host "`n"; ' + review("--design") + "; " + review(
+            r"..\My` Paper"), (plan | {"untold"}, False))],
         "a dry run": [(review("--dry-run"), (set(), False))],
         "a run that asks": [("mguard review --run", (set(), False))],
         "the yes of another command": [(f"mguard review --run{join}apt install --yes jq",

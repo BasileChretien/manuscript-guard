@@ -1283,6 +1283,19 @@ def test_a_deposit_beside_a_review_hides_nothing_that_leaves(in_claude_code: Pat
         "mguard review ${PLAN:+--design} --run --yes",
         "mguard review --{one-each,design} --run --yes",
         "bash -c 'mguard review --run --yes' _ --design",
+        'Write-Host "Sending`n"; mguard review ..\\My` Paper --run --yes',
+        "echo 'a ` b'; mguard review --round `cat n` --run --yes",
+        "mguard review --run --round $(echo 2 --yes)",
+        "mguard review --run --yes --round $(echo 2 --design)",
+        'bash -c "mguard review \\"--design\\" --run --yes"',
+        "bash -c 'mguard review '\"--design\"' --run --yes'",
+        "mguard review \\--design --run --yes",
+        "mguard review \\-\\-design --run --yes",
+        "mguard review \u201c--design\u201d --run --yes",
+        "mguard review !KIND! --run --yes",
+        'mguard review ""--design --run --yes',
+        "mguard review ''--design --run --yes",
+        "mguard review .,--design --run --yes",
     ],
 )
 def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
@@ -1301,6 +1314,9 @@ def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
         "mguard review --run `echo --yes`",
         "mguard review @('--run','--yes')",
         "mguard review --$KIND --run --yes",
+        "Write-Host \"`n\"; mguard review ..\\My` Paper --run --yes",
+        "Write-Host \"`n\"; mguard review --run --yes ..\\My` Paper",
+        "mguard review ..\\My` Paper --run --yes; mguard review --design ..\\My` Paper --run --yes",
     ],
 )
 def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
@@ -1312,19 +1328,31 @@ def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
     assert "this command does not tell which" in said
 
 
-@pytest.mark.parametrize("redirects", [">a1" * 60, " >a1" * 60, " 2>a1" * 60])
-def test_a_review_with_many_redirects_is_read_at_once(redirects: str) -> None:
-    """The hook has a limit, and past it the command goes through unasked."""
-    import time
-
+@pytest.mark.parametrize(
+    ("opening", "repeated", "end"),
+    [
+        ("mguard review --run --yes", ">a1", " ../paper"),
+        ("mguard review --run --yes", " 2>a1", ""),
+        ("", "mguard review --run --yes; ", ""),
+        ("mguard review --run --yes --round ", "()", ""),
+        ("", "mguard review --round $(", "mguard review --run --yes"),
+        ("mguard review --run --yes --round ", "`a` ", "3"),
+    ],
+    ids=["redirects", "redirects apart", "reviews", "brackets", "reviews within", "backquotes"],
+)
+def test_a_command_with_many_parts_is_read_in_linear_time(
+    opening: str, repeated: str, end: str, assert_linear
+) -> None:
+    """The hook has a limit, past which the command goes through unasked. Each redirect doubled
+    the time once: broken so again, this test does not end (round 1 of #1287)."""
     from manuscript_guard import hooks
 
-    began = time.perf_counter()
-    for end in ("", " ../paper"):
-        command = "mguard review --run --yes" + redirects + end
-        assert hooks._rounds_sent(command, command) == {"manuscript"}
-        hooks._is_one_review(command)
-    assert time.perf_counter() - began < 2
+    def read(command: str) -> None:
+        quoted = hooks._quoted_as_text(command)
+        assert hooks._rounds_sent(command, quoted)
+        hooks._is_one_review(quoted)
+
+    assert_linear(lambda count: opening + repeated * count + end, read, 200, "a review command")
 
 
 def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manuscript_s(
@@ -1349,6 +1377,8 @@ def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manu
         ("mguard review --run --yes>$LOG", False),
         ("if ($x) { mguard review --run --yes } else { echo --design }", False),
         ('mguard review "../my --design paper" --run --yes', False),
+        ("mguard review \\\\server\\paper --run --yes", False),
+        ('mguard review --round "$(mguard review --run --yes | wc -l)" --json', False),
     ],
 )
 def test_a_round_the_command_tells_is_named_alone(
@@ -1375,6 +1405,7 @@ def test_a_round_the_command_tells_is_named_alone(
         'mguard review "../my #1 paper" --dry-run --run --yes',
         "mguard review --agreed --dry-run --run --yes",
         "if ($x) { mguard review --run --yes --dry-run } else { mguard 'review' --run }",
+        "if ($x) { mguard review --run } else { apt install --yes jq }",
         'mguard review --round "$(mguard review --run --yes --dry-run | wc -l)" --json',
     ],
 )

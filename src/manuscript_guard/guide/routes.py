@@ -274,7 +274,8 @@ ROUTES: dict[str, Route] = {
     # A caption that points at a line it never names: the figure's marks are said in it.
     **_all("figure-review", None, "caption-line-unnamed"),
     **_all("reviewer-response", ("respond",), "point-unanswered", "claimed-change-",
-           "anchor-unrecorded", "quoted-text-", "response-", "reply-unbound-number"),
+           "anchor-unrecorded", "quoted-text-", "submitted-copy-", "response-",
+           "reply-unbound-number"),
     **_all("word-roundtrip", None, "comment-unanswered", "comments-", "docx-unreadable"),
     # -- what is sent ---------------------------------------------------------------------
     **_all("submission-pack", ("package",), "package-"),

@@ -353,6 +353,10 @@ def test_no_standard_input_at_all_is_an_empty_event(monkeypatch) -> None:
         ("literature/related/abstract/results/01_disproportionality.json", "related --take"),
         ("literature/related/abstract/design/plan.md", "related --take"),
         ("literature/related/abstract/snapshot.yaml", "related --take"),
+        # What the journal received, which G13 holds every claimed revision to.
+        ("revision/round-1/submitted/main.md", "as the journal received it"),
+        ("revision/round-12/submitted/sources/main.tex", "respond --sent"),
+        ("revision/round-1/submitted/manuscript.docx", "respond --open"),
     ],
 )
 def test_generated_files_cannot_be_edited(
@@ -1881,6 +1885,91 @@ def test_an_edit_of_the_package_doi_is_put_to_the_author(in_claude_code: Path, c
     # Codex cannot ask: refused, with the same reason.
     payload = {**changed, "turn_id": "turn-1"}
     assert decision(run("guard-write", payload, capsys)) == "deny"
+
+
+#: A round's note as `respond --open` leaves it, digests and all.
+_ROUND_NOTE = (
+    "schema: manuscript-guard/revision/1\nround: 1\njournal: demo\nreceived_on: '2026-08-04'\n"
+    f"submitted_files:\n  main.md: {'a' * 64}\n"
+    f"submitted_copy:\n  main.md: {'b' * 64}\nsubmitted_sha256: {'c' * 64}\n"
+    "reviewers:\n- id: reviewer-1\n  points:\n  - id: '1.1'\n    comment: State it.\n"
+    "    response: ''\n"
+)
+
+
+def _round_note(project: Path) -> Path:
+    path = project / "revision" / "round-1.yaml"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(_ROUND_NOTE, encoding="utf-8")
+    return path
+
+
+def _swapped(project: Path, tool: str, old: str, new: str) -> dict:
+    """The one change of `old` to `new` in the round's note, as each tool sends it."""
+    path = _round_note(project)
+    if tool == "apply_patch":
+        lines = [f"-{line}" for line in old.split("\n")]
+        lines += [f"+{line}" for line in new.split("\n")]
+        return codex_edit(project, patch_of("*** Update File: revision/round-1.yaml", "@@", *lines))
+    if tool == "Write":
+        text = _ROUND_NOTE.replace(old, new, 1)
+        return _writes(project, file_path=str(path), content=text)
+    return _writes(project, "Edit", file_path=str(path), old_string=old, new_string=new)
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "apply_patch"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (f"  main.md: {'a' * 64}", f"  main.md: {'d' * 64}"),
+        (f"  main.md: {'b' * 64}", f"  main.md: {'d' * 64}"),
+        (f"submitted_sha256: {'c' * 64}", f"submitted_sha256: {'d' * 64}"),
+        # Taken out, so that the round reads as one an older version opened.
+        (f"submitted_copy:\n  main.md: {'b' * 64}\nsubmitted_sha256: {'c' * 64}\nreviewers:",
+         "reviewers:"),
+        ("submitted_files:", "submitted_files: {}\nolder_files:"),
+        # With an answer in the same edit, and in a note YAML cannot read after it.
+        (f"  main.md: {'a' * 64}", f"  main.md: {'d' * 64}\nbroken: [:"),
+    ],
+)
+def test_what_a_round_records_of_the_version_sent_is_not_an_agent_s_to_write(
+    in_claude_code: Path, tool: str, old: str, new: str, capsys
+) -> None:
+    """G13 holds every claimed revision to it, and a digest edited by hand met a claim with
+    nothing changed."""
+    result = run("guard-write", _swapped(in_claude_code, tool, old, new), capsys)
+    assert decision(result) == "deny", result
+    assert "revision/round-1.yaml" in reason(result) and "respond --sent" in reason(result)
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "apply_patch"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("    response: ''", "    response: We now state it.\n    changed:\n"
+                             "    - {kind: manuscript, name: main.md}"),
+        ("received_on: '2026-08-04'", "received_on: '2026-08-01'"),
+        # A colon typed bare, which YAML cannot read: the edit is of a point all the same.
+        ("    response: ''", "    response: We now say: the count was wrong."),
+        ("reviewers:", "# The first is the statistician.\nreviewers:"),
+    ],
+)
+def test_a_round_s_points_stay_an_agent_s_to_write(
+    in_claude_code: Path, tool: str, old: str, new: str, capsys
+) -> None:
+    payload = _swapped(in_claude_code, tool, old, new)
+    assert run("guard-write", payload, capsys) is None
+
+
+def test_a_round_is_not_written_by_hand_with_a_baseline(in_claude_code: Path, capsys) -> None:
+    path = in_claude_code / "revision" / "round-1.yaml"
+    payload = _writes(in_claude_code, file_path=str(path), content=_ROUND_NOTE)
+    assert decision(run("guard-write", payload, capsys)) == "deny"
+    # One that says it has none is the documented case, and G13 warns of each claim there.
+    bare = _ROUND_NOTE[: _ROUND_NOTE.index("submitted_files")] + "submitted_files: {}\n" + \
+        _ROUND_NOTE[_ROUND_NOTE.index("reviewers:"):]  # fmt: skip
+    payload = _writes(in_claude_code, file_path=str(path), content=bare)
+    assert run("guard-write", payload, capsys) is None
 
 
 def test_a_patch_renaming_the_key_above_a_doi_asks_nothing(

@@ -543,6 +543,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A number inside a fenced block that is not a string is not judged.
 - The exemption inventory is open-world.
 - G13 checks that a claimed change happened, not that it answers the point.
+- What a claim that a file was revised is held to is the file's text and the copy of it.
 - A revision round is only seeded when the reviewer commented in a document this tool built.
 - The marked-up copy compares what the two documents print, and shows a change only as the writer knows to write it.
 - A paragraph identifier is positional, so `import --apply` can re-point it.

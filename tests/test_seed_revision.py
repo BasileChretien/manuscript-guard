@@ -153,3 +153,28 @@ def test_the_seeded_round_validates(project: Path, tmp_path: Path) -> None:
     assert "schema-violation" not in codes, report.render(project)
     # Unanswered, because nobody has answered it yet - which is the correct state.
     assert codes == {"point-unanswered"}, codes
+
+
+@needs_pandoc
+def test_a_round_is_seeded_against_the_version_sent_once_revising_has_begun(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--from` reads which paragraph a comment is on in the manuscript the document was built
+    from. That is the one of `--sent`, where the paper has moved on since."""
+    from manuscript_guard.cli import main
+
+    returned = commented(built(project), tmp_path / "back.docx", [("Reviewer 2", "Unclear.")])
+    sent = shutil.copytree(project, tmp_path / "sent")
+    text = project / "manuscript" / "main.md"
+    revised = text.read_text(encoding="utf-8").replace("a common reason", "a frequent reason", 1)
+    text.write_text(revised, encoding="utf-8", newline="\n")
+    seeded = ["respond", str(project), "--open", "--from", str(returned)]
+    assert main(seeded) == 1
+    assert "was not built from the manuscript as it now stands" in capsys.readouterr().out
+    assert main([*seeded, "--sent", str(sent)]) == 0
+
+    document = yaml.safe_load((project / "revision" / "round-1.yaml").read_text(encoding="utf-8"))
+    anchored = document["reviewers"][0]["points"][0]["where"]
+    assert anchored in document["submitted_paragraphs"]
+    kept = project / "revision" / "round-1" / "submitted" / "main.md"
+    assert "a common reason" in kept.read_text(encoding="utf-8")

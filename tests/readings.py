@@ -4578,6 +4578,14 @@ def _as_quoted() -> Reading:
     return as_quoted
 
 
+@reading("layout")
+def _layout() -> Reading:
+    """Whether two versions of a manuscript file print the same (G13)."""
+    from manuscript_guard.text.layout import prints_the_same
+
+    return lambda given: prints_the_same(given["one"], given["other"], latex=given["latex"])
+
+
 @reading("quotation")
 def _quotation() -> Reading:
     from manuscript_guard.literature.sources import contains, normalise, states_value

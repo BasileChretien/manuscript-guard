@@ -31863,6 +31863,110 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     return made
 
 
+#: What a file's layout may do and the paper print the same (`text/layout.py`), and what it
+#: may not: each example of `relaid` holds one of every kind.
+RELAID = ("a blank line at the end", "every blank line twice", "Windows line ends",
+          "spaces at the lines' ends", "a comment between blocks", "a comment in a sentence",
+          "a comment on a line of its own in a paragraph", "a paragraph wrapped at other words",
+          "a table's cells padded", "a list's items set apart")  # fmt: skip
+REPRINTED = ("a word of a heading", "a word of a paragraph", "a word of a list", "a cell",
+             "a word of a quotation", "a word of a listing", "a block taken out",
+             "two paragraphs in the other order", "a paragraph parted in two",
+             "a word in italics", "a comment opened up", "a blank line in a listing",
+             "a listing's line ended at another word")  # fmt: skip
+#: The word each block is told by, held by no other.
+_TOLD_BY = ("alphas", "bravos", "deltas", "echoes", "hotels", "indias", "kilos", "limas")
+
+
+@st.composite
+def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], dict[str, str]]:
+    """A manuscript file with one block of every kind and two paragraphs, in an order drawn;
+    the file with each kind of `RELAID` done to it, which prints the same; and with each of
+    `REPRINTED`, which does not. With `latex`, a LaTeX file, whose tables, listings and
+    italics are its reader's own tests'."""
+    several = st.lists(st.sampled_from(FILLER), min_size=5, max_size=9)
+    kinds = ["heading", "paragraph", "another", "list", "comment"]
+    kinds += [] if latex else ["table", "quotation", "listing", "underlined"]
+    told = dict(zip(kinds, draw(st.permutations((*_TOLD_BY, "novembers"))), strict=False))
+    words = {kind: draw(several) for kind in kinds}
+    for kind in kinds:
+        words[kind].insert(2, told[kind])
+    order = draw(st.permutations(kinds))
+    cut, other = draw(st.sampled_from(((3, 4), (4, 3), (3, 5))))
+
+    def block(kind: str, form: dict[str, Any]) -> str:
+        held = [form["words"].get((kind, word), word) for word in words[kind]]
+        said = " ".join(held)
+        if kind in ("paragraph", "another"):
+            at = other if "rewrapped" in form else cut
+            return " ".join(held[:at]) + form.get("break", "\n") + " ".join(held[at:]) + "."
+        if kind == "heading":
+            return f"\\section{{{said}}}" if latex else f"## {said}"
+        if kind == "underlined":
+            return f"{said}\n====="
+        if kind == "comment":
+            return said if "opened" in form else f"% {said}" if latex else f"<!-- {said} -->"
+        if kind == "list":
+            sign = "\\item" if latex else "-"
+            items = form.get("apart", "\n").join(
+                (f"{sign} {' '.join(held[:3])}", f"{sign} {' '.join(held[3:])}"))
+            return f"\\begin{{itemize}}\n{items}\n\\end{{itemize}}" if latex else items
+        if kind == "table":
+            pad = form.get("pad", "")
+            return (f"| {held[0]} | {held[1]} |\n|---{'-' * len(pad)}|---|\n"
+                    f"| {held[2]}{pad} | {held[3]} |")  # fmt: skip
+        if kind == "quotation":
+            return f"> {said}"
+        return f"```\n{held[0]}{form.get('listed', chr(10))}{' '.join(held[1:])}\n```"
+
+    def written(**form: Any) -> str:
+        form.setdefault("words", {})
+        here = form.get("order", order)
+        blocks = [block(kind, form) for kind in here if kind != form.get("without")]
+        text = form.get("between", "\n\n").join(blocks) + "\n" + form.get("last", "")
+        return text.replace("\n", form.get("ends", "\n"))
+
+    def said(kind: str, to: str) -> str:
+        return written(words={(kind, told[kind]): to})
+
+    aside = " % nota bene\n" if latex else " <!-- nota\n\nbene -->\n"
+    alone = "\n% nota bene\n" if latex else "\n<!-- nota bene -->\n"
+    swapped = {"paragraph": "another", "another": "paragraph"}
+    same = {
+        "a blank line at the end": written(last="\n"),
+        "every blank line twice": written(between="\n\n\n"),
+        "Windows line ends": written(ends="\r\n"),
+        "spaces at the lines' ends": written(ends="  \n"),
+        "a comment between blocks": written(between=f"\n{alone}\n"),
+        "a comment in a sentence": written(**{"break": aside}),
+        "a comment on a line of its own in a paragraph": written(**{"break": alone}),
+        "a paragraph wrapped at other words": written(rewrapped=True),
+        "a list's items set apart": written(apart="\n\n"),
+    }
+    changed = {
+        "a word of a heading": said("heading", "zulus"),
+        "a word of a paragraph": said("paragraph", "zulus"),
+        "a word of a list": said("list", "zulus"),
+        "a block taken out": written(without=draw(st.sampled_from(
+            [kind for kind in kinds if kind != "comment"]))),
+        "two paragraphs in the other order": written(
+            order=[swapped.get(kind, kind) for kind in order]),
+        "a paragraph parted in two": written(**{"break": "\n\n"}),
+        "a comment opened up": written(opened=True),
+    }  # fmt: skip
+    if not latex:
+        changed |= {
+            "a cell": said("table", "zulus"),
+            "a word of a quotation": said("quotation", "zulus"),
+            "a word of a listing": said("listing", "zulus"),
+            "a word in italics": said("another", f"*{told['another']}*"),
+            "a blank line in a listing": written(listed="\n\n"),
+            "a listing's line ended at another word": written(listed=" "),
+        }
+        same["a table's cells padded"] = written(pad="   ")
+    return written(), same, changed
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "build identifier keys": build_cited().map(
         lambda drawn: {name: {"text": text, "nocite": list(nocite)}
@@ -32183,6 +32287,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),
+    "layout": st.booleans().flatmap(lambda latex: relaid(latex).flatmap(
+        lambda drawn: st.sampled_from([*drawn[1].values(), *drawn[2].values()]).map(
+            lambda other: {"one": drawn[0], "other": other, "latex": latex}))),
     "data statement": texts(DATA_IDENTIFIERS + TEMPORARY_LINKS + FIXED_LINKS),
     "disclosures": st.one_of(
         declaration_papers().flatmap(lambda drawn: st.sampled_from(

@@ -17520,11 +17520,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **TeX opens a file a paper names on another computer.** On Windows that signs in to it, and a
   paper can come from somebody else. Whatever the paper names there, `//computer/share/...`, is
   refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
-  `check` fails a picture there, a folder of `\graphicspath` and an `\input`, so a build stops
-  unless it is given `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages
-  named there it says nothing, and the build runs TeX on it. LaTeX typed in a Markdown paper is
-  handed to TeX the same way, but for a picture and a folder of `\graphicspath`. To fix. Pinned by
+  `check` fails a picture there, a folder of `\graphicspath` and an `\input{...}`, so a build stops
+  unless it is given `--skip-checks`; of a package, a bibliography, a listing, a PDF's pages, a
+  `\subfile` or an `\input` with no braces or two pairs of them it says nothing, and the build runs
+  TeX on it. LaTeX typed in a Markdown paper is handed to TeX the same way, but for a picture and a
+  folder of `\graphicspath`. To fix. Pinned by
   `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+  - A picture's name that TeX puts together is not seen to be there: its two slashes written by a
+    command or as `^^2f`, a comment between them, or one from `\graphicspath` and one from the
+    name. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.

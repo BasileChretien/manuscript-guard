@@ -56,7 +56,9 @@ def contacts(monkeypatch) -> list[str]:
     for name in ("realpath", "exists", "isdir", "isfile", "lexists"):
         monkeypatch.setattr(os.path, name, watched(name, getattr(os.path, name)))
     for name in ("resolve", "stat", "lstat", "exists", "is_dir", "is_file", "is_symlink", "open",
-                 "iterdir", "glob", "rglob", "mkdir", "read_text", "read_bytes"):  # fmt: skip
+                 "iterdir", "glob", "rglob", "mkdir", "read_text", "read_bytes", "unlink",
+                 "rmdir", "rename", "replace", "touch", "chmod"):  # fmt: skip
+        # `Path`'s own too: on Python 3.10 it keeps the functions it took from `os` at import.
         monkeypatch.setattr(Path, name, watched(name, getattr(Path, name)))
     monkeypatch.setattr(builtins, "open", watched("open", builtins.open))
     monkeypatch.setattr(io, "open", builtins.open)
@@ -86,15 +88,18 @@ def test_the_watch_sees_a_look_at_another_computer(contacts: list[str], tmp_path
     for look in (Path(SHARED[0]).is_dir, Path(SHARED[0]).read_text, lambda: os.stat(SHARED[1])):
         with pytest.raises(FileNotFoundError):
             look()
-    with pytest.raises(FileNotFoundError):
-        Path(SHARED[0]).unlink()
-    assert len(contacts) == 4
+    there = Path(SHARED[0])
+    for change in (there.unlink, there.rmdir, there.touch, lambda: there.rename("x"),
+                   lambda: there.replace("x"), lambda: there.chmod(0o600)):  # fmt: skip
+        with pytest.raises(FileNotFoundError):
+            change()
+    assert len(contacts) == 9
     text = tmp_path / "a.md"
     text.write_text(f"![A figure.]({SHARED[0]}/x.png)\n", encoding="utf-8")
     for command in (["git", "ls-files", SHARED[0]], ["pandoc", str(text), "-o", "a.docx"]):
         with pytest.raises(FileNotFoundError, match="run of"):
             subprocess.run(command, check=False)
-    assert len(contacts) == 6
+    assert len(contacts) == 11
 
 
 @pytest.mark.parametrize("folder", sorted(DEFAULT_PATHS))
@@ -392,9 +397,11 @@ def test_a_latex_picture_or_its_folder_elsewhere_fails_and_is_not_looked_for(
         encoding="utf-8")  # fmt: skip
     (project / "manuscript" / "parts" / "a.tex").write_text(
         f"Words.\n\n\\includegraphics[width=3cm]{{{SHARED[0]}/x}}\n"
-        f"% \\includegraphics{{{SHARED[0]}/y}}\n", encoding="utf-8")
+        f"% \\includegraphics{{{SHARED[0]}/y}}\n"
+        f"\\includegraphics{{{{{SHARED[0]}/flow.chart}}.png}}\n"
+        f"\\includegraphics{{/\"/{COMPUTER}/share/z.png\"}}\n", encoding="utf-8")  # fmt: skip
     found = [(one.path.name, one.line) for one in _g3(project)]
-    assert found == [("main.tex", 4), ("main.tex", 5), ("a.tex", 3)]
+    assert found == [("main.tex", 4), ("main.tex", 5), ("a.tex", 3), ("a.tex", 5), ("a.tex", 6)]
     assert contacts == []
 
 
@@ -870,11 +877,17 @@ def test_verify_asks_nothing_of_a_harvested_output_or_its_script_elsewhere(
 
 # ---------------------------------------------------- a Markdown paper written out as LaTeX
 
-#: LaTeX typed in the Markdown, which pandoc hands on as it is: TeX takes a name's quotes off.
+#: LaTeX typed in the Markdown, which pandoc hands on as it is: TeX takes a name's quotes off,
+#: wherever they are, and the braces that hold a name with a dot in it.
 TYPED = {"typed": f"\\includegraphics{{//{COMPUTER}/share/x.png}}",
          "quoted": f"\\includegraphics[width=\\linewidth]{{\"//{COMPUTER}/share/x.png\"}}",
          "folder": f"\\graphicspath{{{{figs/}}{{//{COMPUTER}/share/}}}}",
-         "quoted folder": f"\\graphicspath{{{{\"//{COMPUTER}/share/\"}}}}"}  # fmt: skip
+         "quoted folder": f"\\graphicspath{{{{\"//{COMPUTER}/share/\"}}}}",
+         "braced": f"\\includegraphics{{{{//{COMPUTER}/share/flow.chart}}.png}}",
+         "quote in the name": f"\\includegraphics{{/\"/{COMPUTER}/share/x.png\"}}",
+         "deep option": f"\\includegraphics[alt={{A \\emph{{b}} c}}]{{//{COMPUTER}/share/x.png}}",
+         "brace in an option": f"\\includegraphics[alt={{A \\}} b}}]{{//{COMPUTER}/share/x.png}}",
+         "braced folder": f"\\graphicspath{{{{figs/}}{{{{//{COMPUTER}/share.a}}/}}}}"}  # fmt: skip
 #: Ways of naming a picture that end in `\\includegraphics`, which TeX opens.
 IN_LATEX = {"reference": UNREAD[0], "entity": UNREAD[1], **TYPED}
 
@@ -907,7 +920,28 @@ def test_a_picture_of_a_latex_text_is_found_by_its_form() -> None:
 
     text = ("\\includegraphics{a}\n% \\includegraphics{b}\n\\includegraphics*[0,0][1,1]{c}\n"
             "50\\% \\includegraphics\n  [alt={A [b] c}, width=\\linewidth]{ d.png }\n")  # fmt: skip
-    assert pictures_named(text) == ["a", "c", "d.png"]
+    assert [path for _start, path in pictures_named(text)] == ["a", "c", "d.png"]
+    options = "[alt={a \\emph{b [c} \\} d]}, width={0.5\\textwidth}]"
+    text = (f"\\verb|{{|\\includegraphics{options}{{{{f.g}}.png}} "
+            f"\\includegraphicsx{{no}} \\verb|}}|")  # fmt: skip
+    assert pictures_named(text) == [(text.index("\\incl"), "{f.g}.png")]
+
+
+def test_a_text_of_openings_nothing_closes_is_read_once() -> None:
+    """Each looked for to the end of the text took 20 seconds for this one."""
+    from manuscript_guard.gates.placed_figures import pictures_named
+
+    assert pictures_named("\\includegraphics[" * 40_000) == []
+    assert pictures_named("\\includegraphics{" * 40_000) == []
+
+
+def test_a_folder_of_pictures_is_found_by_its_form() -> None:
+    from manuscript_guard.gates.placed_figures import folders_named
+
+    text = ("% \\graphicspath{{a/}}\n\\graphicspath {{b/}\n {{c.d}/} \\{ {}}\n\\graphicspath{e/}"
+            "\\graphicspath{{f/}")  # fmt: skip
+    assert folders_named(text) == [(text.index("{b/}"), "b/"), (text.index("{{c.d}"), "{c.d}/"),
+                                   (text.index("{}"), "")]  # fmt: skip
 
 
 def test_the_template_of_a_journal_named_elsewhere_is_not_looked_for(
@@ -990,6 +1024,25 @@ def test_a_latex_paper_s_text_is_written_out_with_no_look_elsewhere(
     assert f"\\bibliography{{{SHARED[0]}/references}}" in text  # left as typed
 
 
+@pytest.mark.parametrize("text", [
+    f"\\includegraphics{{\\string/\\string/{COMPUTER}/share/x.png}}",
+    f"\\includegraphics{{^^2f^^2f{COMPUTER}/share/x.png}}",
+    f"\\includegraphics{{/%\n/{COMPUTER}/share/x.png}}",
+    f"\\graphicspath{{{{/}}}}\\includegraphics{{/{COMPUTER}/share/x.png}}",
+], ids=["command", "code", "comment", "folder"])  # fmt: skip
+def test_a_name_tex_puts_together_is_not_read(project: Path, text: str) -> None:
+    """A gap, held as it stands: the same entry of Known gaps, its first point."""
+    from manuscript_guard.build.latex_out import _refuse_typed
+
+    _refuse_typed(load_project(project)[0], text)
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    (project / "manuscript" / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\nWords.\n{text}\n\\end{{document}}\n",
+        encoding="utf-8")  # fmt: skip
+    assert _g3(project) == []
+
+
 def test_what_else_tex_opens_elsewhere_is_not_said(
     project: Path, contacts: list[str], capsys
 ) -> None:
@@ -998,7 +1051,8 @@ def test_what_else_tex_opens_elsewhere_is_not_said(
     shutil.rmtree(project / "manuscript")
     (project / "manuscript").mkdir()
     named = "\n".join(f"\\{one}{{{SHARED[0]}/a}}" for one in (
-        "lstinputlisting", "includepdf", "bibliographystyle", "bibliography"))  # fmt: skip
+        "lstinputlisting", "includepdf", "bibliographystyle", "bibliography", "subfile"))
+    named += f"\n\\input {SHARED[0]}/a\n\\input{{{{{SHARED[0]}/a}}}}"  # fmt: skip
     (project / "manuscript" / "main.tex").write_text(
         f"\\documentclass{{article}}\n\\usepackage{{{SHARED[0]}/b}}\n\\begin{{document}}\n"
         f"Words.\n{named}\n\\end{{document}}\n", encoding="utf-8")  # fmt: skip

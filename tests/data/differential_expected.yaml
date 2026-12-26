@@ -496,9 +496,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      each finding `check --json` prints holds its `route`, the skill, the command and whose
-      action answers it, as the capabilities document gives it for the finding's code, or null
-      (asked for by the desktop app, 2026-12-24); every other field is as before
+      each finding of `check --json`, and each form a finding gathers, gives `last_col`, the
+      last column of the words it is about, null where that is not known, and `col`, their
+      first, where a finding whose gate knew the place of its words gave its line alone. A
+      citation's `col` and a caption's are among those. No finding, key, line or message
+      differs
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

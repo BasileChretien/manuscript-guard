@@ -75,6 +75,12 @@ def folded(found: re.Match[str]) -> str | None:
     return unicodedata.normalize("NFC", base + chr(_MARKS[found["accent"]]))
 
 
+def letters(text: str) -> str:
+    """`text` with each accent command and each letter typed as a command written as the letter
+    it prints: a field of a `.bib` file, which is TeX with no mask of its own."""
+    return _FOLDING.sub(lambda found: folded(found) or "", text)
+
+
 def _marks_a_read_letter(found: re.Match[str], masked: str) -> bool:
     """Whether a match of `_FOLDING` is an accent over a letter written out, braced or
     bare, that the mask reads."""

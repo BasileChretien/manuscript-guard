@@ -340,7 +340,8 @@ def test_locked_titles_have_a_pattern_for_one_and_for_several() -> None:
 
 
 def test_an_identifier_key_gives_the_work_it_names() -> None:
-    use = SimpleNamespace(citekey="arxiv:2101.01234", raw="", path=Path("main.md"), line=3)
+    use = SimpleNamespace(citekey="arxiv:2101.01234", raw="", path=Path("main.md"), line=3,
+                          span=None)  # fmt: skip
     work = identifier_confirmation.Work("", "Smith", "2020")
     values = _values(identifier_confirmation._finding(use, work).message)
     assert values["kind"] == {"pattern": "arXiv identifier", "values": {}}

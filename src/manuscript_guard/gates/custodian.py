@@ -108,6 +108,7 @@ def check_small_cells(project: Project, results: Results) -> Report:
                     ),
                     path=path,
                     line=placeholder.line if lined else None,
+                    span=(placeholder.start, placeholder.end),
                     hint=UNREAD_HINT if wrong == UNREAD else
                     say(
                         'report it as fewer than the minimum, "<{minimum}", or merge the '

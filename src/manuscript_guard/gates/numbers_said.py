@@ -53,8 +53,8 @@ _PLAIN_NAME = re.compile(r"[\w+./-]+")
 
 def _keyed(atom, text: str, path: Path) -> dict:
     """What the key of a finding on a number is made of (`keys`): the number as typed, and
-    the sentence of `text` it stands in."""
-    return {"subject": statistic(atom.text), "at": atom.start,
+    the sentence of `text` it stands in; and where the number stands."""
+    return {"subject": statistic(atom.text), "at": atom.start, "span": (atom.start, atom.end),
             "sentence": placed(text, atom.start, in_supplement(path))}
 
 

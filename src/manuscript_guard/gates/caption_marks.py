@@ -192,5 +192,6 @@ def check_caption_marks(project: Project, results: Results | None) -> Report:
             "figure alone needs it: \"below the dashed line of equal shares\", \"right of the "
             "vertical line at an odds ratio of 1\"",
             subject=found["mark"].lower(), at=caption.start + found.start(),
+            span=(caption.start + found.start(), caption.start + found.end()),
         ))  # fmt: skip
     return report

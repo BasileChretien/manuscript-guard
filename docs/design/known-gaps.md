@@ -17109,17 +17109,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
   its unsaved text, and the check's other findings for it moved by the lines added or removed
   above them; a finding on a line edited stays on that line until the save. Pinned by
   `tests/test_lsp_reading.py::test_an_edited_document_shows_the_pass_over_its_text_in_place_of_the_check_s`.
-  - A finding has no end column, so the underline covers the word at its column: it stops at
-    white space and leaves out a trailing comma, semicolon, colon, full stop or closing
-    bracket, and does not cover all the finding is about. Pinned by
-    `tests/test_lsp_reading.py::test_the_underline_runs_to_the_end_of_the_word`.
+  - A finding about words that go on to the next line is placed, and underlined, to the end
+    of its first line: `check --json` gives one line for each finding. Accepted.
+  - A finding whose words its gate does not place keeps its first column alone, or its line
+    alone, and `last_col` is null. The underline is then the word at that column, without a
+    trailing comma, semicolon, colon, full stop or closing bracket, or the line's text.
+    Pinned by `tests/test_lsp_reading.py::test_the_underline_runs_to_the_end_of_the_word`.
+  - The list offered after `@` is `references.bib`'s, so a work that is in Zotero alone is
+    not in it until `sync-bib` or `lookup` writes it there. Accepted.
+  - The lists are read from the files as they are saved: a table placed since has no number
+    in them. They open wherever `{{` or `@` is typed, in a comment too. Accepted.
   - A LaTeX file is read on save only. Accepted.
   - The pass as the author types reads the namespace, the reference list and the stage as
     they were when the last check run ended, or when `paper.yaml` or a results file last
     changed on disk. Accepted.
   - An input changed outside the editor, and outside `paper.yaml` and the results folder,
     is read at the next run; and where the client offers no registration of watched files,
-    a change to those two is read at the next run too. Accepted.
+    a change to those two is read at the next run too. Where the front end runs the check
+    itself there is no such run: `authors.yaml` and the files of the literature folder are
+    watched as well, and any other input, a new file of the text for one, is read at the
+    next save in the editor. Accepted.
   - After the daily update, the pass as the author types keeps the version the server
     started with until the editor starts it again, while each check run uses the new one.
     Accepted.

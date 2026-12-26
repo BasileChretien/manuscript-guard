@@ -446,4 +446,5 @@ def _finding(entry: _Found, severity: str) -> Finding:
                  "code_names_kept:` in paper.yaml", what=what),
         subject=entry.name,
         at=first.offset,
+        span=(first.offset, first.offset + first.length),
     )

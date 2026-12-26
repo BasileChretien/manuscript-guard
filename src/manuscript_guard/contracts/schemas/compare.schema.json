@@ -85,6 +85,16 @@
         "message": { "$ref": "#/$defs/text" },
         "path": { "$ref": "#/$defs/path" },
         "line": { "$ref": "#/$defs/line" },
+        "col": {
+          "description": "In `check`: the first column of the word on that line, from 1, null where it is not known.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "last_col": {
+          "description": "In `check`: the word's last column there, null where it is not known.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
         "context": { "type": ["string", "null"] },
         "key": { "$ref": "#/$defs/key" },
         "said": { "$ref": "#/$defs/said" },

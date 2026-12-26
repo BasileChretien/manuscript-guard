@@ -85,6 +85,16 @@
         "message": { "$ref": "#/$defs/text" },
         "path": { "$ref": "#/$defs/path" },
         "line": { "$ref": "#/$defs/line" },
+        "col": {
+          "description": "In `check`: the first column of the word on that line, from 1, null where it is not known.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "last_col": {
+          "description": "In `check`: the word's last column there, null where it is not known.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
         "context": { "type": ["string", "null"] },
         "key": { "$ref": "#/$defs/key" },
         "said": { "$ref": "#/$defs/said" },
@@ -116,7 +126,7 @@
     },
     "finding": {
       "type": "object",
-      "required": ["gate", "code", "message", "severity", "path", "line", "col", "context", "hint", "route", "key"],
+      "required": ["gate", "code", "message", "severity", "path", "line", "col", "last_col", "context", "hint", "route", "key"],
       "additionalProperties": false,
       "properties": {
         "gate": {
@@ -130,8 +140,14 @@
         "path": { "$ref": "#/$defs/path" },
         "line": { "$ref": "#/$defs/line" },
         "col": {
-          "description": "The column on that line, from 1, null for none.",
-          "type": ["integer", "null"]
+          "description": "The first column, on that line, of the words it is about, from 1 and in characters; null where it gives its line alone.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "last_col": {
+          "description": "The last column of those words, on the same line; null where it is not known. Words that go on to the next line end with this one.",
+          "type": ["integer", "null"],
+          "minimum": 1
         },
         "context": {
           "description": "The words of the file it is about, or null.",

@@ -981,18 +981,22 @@ features:
     says: >-
       Shows check's findings in the editor, each at its place, after each save and when the
       results change; and, as the author types in a Markdown file, G2's reading of its
-      numbers before the save, held to the paper's stage as check holds them. VS Code and
-      Positron start it through the toolkit's extension, which offers to install what is
-      missing.
+      numbers before the save, held to the paper's stage as check holds them. Offers the
+      results and the works the text can use where one is being typed, each with what it
+      prints now. Leaves the check to a front end that runs its own, and gives it both lists
+      as data. VS Code and Positron start it through the toolkit's extension, which offers to
+      install what is missing.
     status: works
     commands: [lsp]
     tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,
+      tests/test_lsp_front_end.py, tests/test_usable.py, tests/test_columns.py,
       tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
       tests/test_vscode_extension.py]
     docs: docs/editor.md
     limits: >-
-      The underline covers the word at a finding's column; a LaTeX file is read on save only,
-      and as the author types only G2's pass over the file runs (Known gaps).
+      The underline ends with a finding's first line; a LaTeX file is read on save only, as the
+      author types only G2's pass over the file runs, and a work that is in Zotero alone is
+      not offered (Known gaps).
 
   - id: engine-capabilities
     stage: check

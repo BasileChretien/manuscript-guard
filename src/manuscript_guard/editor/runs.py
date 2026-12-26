@@ -260,6 +260,10 @@ class Runs:
             return
         self._running = asyncio.ensure_future(self._loop())
 
+    def forget(self) -> None:
+        """The run that waits for the one under way not started."""
+        self._again = False
+
     async def _loop(self) -> None:
         while True:
             self._again = False

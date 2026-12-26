@@ -69,7 +69,8 @@ def labelled(files: list[tuple[Path, str, list]], namespace: dict[str, Value]) -
         stops = sentence_stops(read)
         bindings = sorted(((p.start, p.end, p.ref, p.line) for p, _s in located),
                           key=lambda b: b[0])  # fmt: skip
-        for index, (_start, end, ref, line) in enumerate(bindings):
+        for index, (start, end, ref, line) in enumerate(bindings):
+            where = {"path": path, "line": line, "span": (start, end)}
             value = namespace.get(ref)
             if value is None or not (value.bounds or value.spread):
                 continue
@@ -79,18 +80,18 @@ def labelled(files: list[tuple[Path, str, list]], namespace: dict[str, Value]) -
                 if not value.level:
                     if estimate not in asked:
                         asked.add(estimate)
-                        report = report.with_findings(_undeclared(estimate, path, line))
+                        report = report.with_findings(_undeclared(estimate, where))
                     continue
                 stated = _stated_level(before)
                 if stated is not None and not _same_level(stated, value.level):
                     report = report.with_findings(
-                        _level_differs(value, estimate, stated, path, line)
+                        _level_differs(value, estimate, stated, where)
                     )
             if value.spread in _SPREADS:
                 after = _after(read, stops, bindings, index, end)
                 said = _stated_spread(before, after)
                 if said is not None and said != value.spread:
-                    report = report.with_findings(_spread_differs(value, said, path, line))
+                    report = report.with_findings(_spread_differs(value, said, where))
     return report
 
 
@@ -159,7 +160,7 @@ def _stated_spread(before: str, after: str) -> str | None:
     return first[1] if first else None
 
 
-def _undeclared(estimate: str, path: Path, line: int) -> Finding:
+def _undeclared(estimate: str, where: dict) -> Finding:
     return Finding(
         gate=GATE,
         code="interval-level-undeclared",
@@ -168,14 +169,13 @@ def _undeclared(estimate: str, path: Path, line: int) -> Finding:
             "the interval of {estimate} is quoted, and its level was not emitted",
             estimate=estimate,
         ),
-        path=path,
-        line=line,
+        **where,
         hint='say it where the analysis emits it: Emitter(..., ci_level="95%") for every '
         'interval of the script, mg_emitter(..., ci_level = "95%") in R',
     )
 
 
-def _level_differs(value: Value, estimate: str, stated: str, path: Path, line: int) -> Finding:
+def _level_differs(value: Value, estimate: str, stated: str, where: dict) -> Finding:
     return Finding(
         gate=GATE,
         code="interval-level-differs",
@@ -189,14 +189,13 @@ def _level_differs(value: Value, estimate: str, stated: str, path: Path, line: i
             estimate=estimate,
             stated=stated,
         ),
-        path=path,
-        line=line,
+        **where,
         hint="write the level the analysis emitted, or bind the bounds of the interval the "
         "text means",
     )
 
 
-def _spread_differs(value: Value, said: str, path: Path, line: int) -> Finding:
+def _spread_differs(value: Value, said: str, where: dict) -> Finding:
     return Finding(
         gate=GATE,
         code="spread-label-differs",
@@ -208,8 +207,7 @@ def _spread_differs(value: Value, said: str, path: Path, line: int) -> Finding:
             spread=_NAMES[value.spread],
             labelled=_NAMES[said],
         ),
-        path=path,
-        line=line,
+        **where,
         hint="write the label of what the analysis emitted, or bind the value the text means",
     )
 

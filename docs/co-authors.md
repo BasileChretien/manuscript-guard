@@ -24,6 +24,11 @@ is named, with its key where `references.bib` holds it, and not merged as text. 
 moved in Word is moved in the source. A LaTeX manuscript has no round trip yet: `import`
 refuses it.
 
+Where you save a file of the text while `--apply` runs, nothing is written and none of the
+document's comments is filed: the command names the file and ends with 2. Run it again, with
+`--force` since the text is no longer the one the document was built from. `bind --apply` and
+`setup --apply` stop in the same way, and are run again as they were.
+
 ### A file edited in `build/`
 
 Send a copy, and save what comes back outside `build/`: the next build writes its own files

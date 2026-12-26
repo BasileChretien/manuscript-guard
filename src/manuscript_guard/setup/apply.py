@@ -32,6 +32,7 @@ from manuscript_guard.setup.answers import (
 from manuscript_guard.setup.folder import Folder, read_folder
 from manuscript_guard.setup.questions import Step, ask
 from manuscript_guard.setup.tools import Tool, prerequisites
+from manuscript_guard.text_files import TextFiles
 
 #: Seconds `git init` is given.
 GIT_LIMIT = 60
@@ -263,6 +264,7 @@ class _Plan:
     workflow: bool
     commit_sources: bool
     header: tuple[Path, str] | None  # the manuscript, with the title answered in its header
+    found: TextFiles  # the manuscript and authors.yaml, as they were before this plan
 
 
 @dataclass(frozen=True)
@@ -361,16 +363,21 @@ def _latex_header(text: str, title: str) -> tuple[str, str] | None | _Keep:
     return made, _IN_THE_HEADER
 
 
+def _manuscripts(folder: Folder) -> tuple[Path, Path]:
+    """Where the manuscript of a project is, in Markdown and in LaTeX."""
+    paths = folder.setting("paths")
+    named = paths.get("manuscript", "manuscript") if isinstance(paths, dict) else "manuscript"
+    return folder.root / named / "main.md", folder.root / named / "main.tex"
+
+
 def _header_with(folder: Folder, title: str) -> tuple[Path, str, str] | str | _Keep:
     """The manuscript of a project under way with `title` in its header where the header holds
     `init`'s placeholder, with what was done to it; where nothing is written into it, why the
     title goes into paper.yaml alone; `_Keep`, with why, where it holds a title of its own,
     holds only the authors' comments beside a placeholder that cannot take this title, or
     cannot be read: none of which setup writes over."""
-    paths = folder.setting("paths")
-    named = paths.get("manuscript", "manuscript") if isinstance(paths, dict) else "manuscript"
-    for path, edit in ((folder.root / named / "main.md", _markdown_header),
-                       (folder.root / named / "main.tex", _latex_header)):  # fmt: skip
+    markdown, latex = _manuscripts(folder)
+    for path, edit in ((markdown, _markdown_header), (latex, _latex_header)):
         if path.is_file():
             text = _manuscript_text(path)
             if text is None:
@@ -432,6 +439,7 @@ def _plan(folder: Folder, answers: dict) -> _Plan:
     from manuscript_guard.setup.authors_file import AuthorsRefused, authors_data, checked_authors
 
     changes: list[Change] = []
+    found = TextFiles.at((*_manuscripts(folder), folder.root / "authors.yaml"), folder.root)
     start = answer(answers, "start")
     if folder.is_project:
         base = paper_edit.read(folder.root / "paper.yaml")[1]
@@ -492,7 +500,8 @@ def _plan(folder: Folder, answers: dict) -> _Plan:
     if workflow:
         changes.append(Change(".github/workflows/manuscript-guard.yml", "the workflow",
                               "check runs on each push and pull request"))
-    return _Plan(paper, base, authors, profile, changes, git, workflow, commit_sources, header)
+    return _Plan(paper, base, authors, profile, changes, git, workflow, commit_sources, header,
+                 found)  # fmt: skip
 
 
 def _notes(answers: dict) -> list[str]:
@@ -518,6 +527,8 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
     from manuscript_guard.scaffold import UNTITLED, init_project
 
     root, notes = folder.root, []
+    if folder.is_project:
+        plan.found.unchanged()  # refused here, before anything is written
     start, title = answer(answers, "start"), answer(answers, "title")
     given = title if isinstance(title, str) and title.strip() else None
     if not folder.is_project and isinstance(start, str) and start.lower().endswith(".docx"):
@@ -542,7 +553,7 @@ def _write(folder: Folder, answers: dict, plan: _Plan, today: str, run: Callable
         done.append("paper.yaml")
     if plan.header is not None:
         manuscript, text = plan.header
-        manuscript.write_bytes(text.encode("utf-8"))
+        plan.found.write({manuscript: text.encode("utf-8")})
         done.append(manuscript.relative_to(root).as_posix())
     if plan.authors is not None:
         (root / "authors.yaml").write_text(plan.authors, encoding="utf-8", newline="\n")

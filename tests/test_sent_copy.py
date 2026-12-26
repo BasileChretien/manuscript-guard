@@ -182,8 +182,10 @@ def test_a_sign_that_opens_a_block_still_does(one: str, other: str) -> None:
         ("| a | b |\n|---|---|\n| c | d |", "| a | b |\n|-----|---|\n| c | d |"),
         ("+---+---+\n| a | b |\n+===+===+\n| c | d |\n+---+---+",
          "+----+---+\n| a  | b |\n+====+===+\n| c  | d |\n+----+---+"),
+        ("a | b\n---|---\nc | d", "a | b\n----- | ---\nc | d"),
+        ("a | b\n:---|---:\nc | d", "a | b\n:----- | ---:\nc | d"),
     ],
-    ids=["columns", "pipes", "grid"],
+    ids=["columns", "pipes", "grid", "bars between", "bars between, aligned"],
 )
 def test_how_many_dashes_draw_a_table_s_rule_is_layout(one: str, other: str) -> None:
     """The rule under a simple table's titles is a line of their paragraph (round 2 of #1289)."""
@@ -191,8 +193,15 @@ def test_how_many_dashes_draw_a_table_s_rule_is_layout(one: str, other: str) -> 
     assert not prints_the_same(one, other.replace("d", "e").replace("3", "4"))
 
 
-def test_the_dashes_of_a_cell_are_its_text() -> None:
-    assert not prints_the_same("| 1-2 |\n|---|\n| a |", "| 1--2 |\n|---|\n| a |")
+@pytest.mark.parametrize(("one", "other"), [
+    ("| 1-2 |\n|---|\n| a |", "| 1--2 |\n|---|\n| a |"),
+    ("a | b\n---|---\nc | d", "a | b\n---|---:\nc | d"),
+    ("a b\nc d\n--|--\ne | f", "a b\nc d\n---|--\ne | f"),
+    ("One two -- three.", "One two\n--\nthree."),
+])  # fmt: skip
+def test_dashes_that_are_no_length_of_a_rule_are_read_as_typed(one: str, other: str) -> None:
+    """As pandoc reads each: a cell, an alignment, a paragraph's third line, a heading."""
+    assert not prints_the_same(one, other)
 
 
 @pytest.mark.parametrize("mark", ["```", "~~~"])
@@ -252,6 +261,7 @@ def test_a_latex_line_of_many_braces_is_read_in_linear_time(
         ("> one\n> two", "> one\n> <!-- c -->\n> two", False),
         ("One.\n\n```\nx\n```", "<!--\n```\n-->\n\nOne.\n\n```\nx\n```", False),
         ("| one two", "| one\n  two", False),
+        ("a | b\n---|---\nc | d", "a|b\n---+---\nc|d", False),
         ("[a]: http://x.org\n\nOne.", "[a]: http://x.org\nOne.", False),
         ("<div>\nOne.\n</div>", "<div> One.\n</div>", False),
         (r"A \emph{word} here.", r"A \textit{word} here.", True),
@@ -280,6 +290,7 @@ def test_what_latex_prints_otherwise_at_a_label_and_in_a_listing_is_no_revision(
     assert prints_the_same(r"One.\label{p} Two.", "One.\\label{p}\n\nTwo.", latex=True)
     listing = "\\begin{verbatim}\na\nb\n\\end{verbatim}"
     assert prints_the_same(listing, listing.replace("a\nb", "a b"), latex=True)
+    assert prints_the_same(r"See \verb|a & b|.", r"See \verb|a&b|.", latex=True)
 
 
 def test_a_list_nested_in_another_is_no_revision() -> None:

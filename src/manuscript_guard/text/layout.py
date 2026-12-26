@@ -41,7 +41,7 @@ _COMMENTED = re.compile(rf"^([ \t]*)(?:{_GONE}[ \t]*)+")
 #: none but a definition starts anything (`blocks.lines_going_on`): "p" over "> 0.05".
 _OPENS = re.compile(
     r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|\(?(?:\d+|#)[.)](?:\s|$)|\||:::|>|:(?:\s|$)|\[[^\]]+\]:|"
-    r"(?:[-=*_]\s*){3,}$|</?[A-Za-z][^>]*>$|\+(?:[-=:]+\+)+$"
+    r"(?:[-=*_]\s*){3,}$|--$|==?$|</?[A-Za-z][^>]*>$|\+(?:[-=:]+\+)+$"
 )
 #: Of those, the ones that end on their line, so that the next line starts a piece as well.
 _CLOSED = re.compile(
@@ -56,7 +56,9 @@ _SET_IN = re.compile(r" {4}| {0,3}\t")
 #: nothing else, and one under a simple table's titles.
 _DASHES = re.compile(r"-{2,}|={2,}")
 _RULER = re.compile(r"[|+][-=:|+\s]*$")
-_COLUMNS = re.compile(r"-{2,}(?:\s+-+)*$")
+_COLUMNS = re.compile(r"-{2,}(?:\s+-+)+$")
+#: A pipe table's with no bar at its ends. In a paragraph, which it would go on, it is text.
+_BARRED = re.compile(r":?-+:?(?:\s*\|\s*:?-+:?)+$")
 _CELL_EDGE = re.compile(r"\s*(?<!\\)\|\s*")
 
 #: A LaTeX command, or a sign escaped, and whether it is one that stands apart from the text
@@ -203,7 +205,9 @@ def _pieces(lines: list[tuple[str, bool]]) -> list[str]:
             pieces.append(line if goes_on else _row(line))
             height = 1
         else:
-            pieces[-1] += " " + (_DASHES.sub("-", line) if _COLUMNS.match(line) else line)
+            if _COLUMNS.match(line) or not goes_on and _BARRED.match(line):
+                line = _DASHES.sub("-", _CELL_EDGE.sub("|", line))
+            pieces[-1] += " " + line
             height += 1
         fresh = not goes_on and _CLOSED.match(line) is not None
     return pieces

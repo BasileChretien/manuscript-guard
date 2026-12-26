@@ -213,6 +213,9 @@ HERE = "|"
     (r"See \citet{ev|ans2001).}", "works", "evans2001", True),
     # The brace of what stands around a value is not the value's.
     (r"\textbf{\mg{r|}}", "results", "r}", True),
+    (r"\footnote{The odds were \mg{r|.}", "results", "r", True),
+    (r"The odds were \mg{res|ults.}", "results", "results.}", True),
+    (r"The odds were \mg{results|.ror}", "results", "results.ror}", True),
     (r"\footnote{We saw \mg{r|} of", "results", "r}", True),
     (r"The \emph{|}", None, "", True),
     (r"The {{|", None, "", True),

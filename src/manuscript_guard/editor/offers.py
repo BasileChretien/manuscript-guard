@@ -27,9 +27,10 @@ _MG = re.compile(r"\\mg\s*(?:\[[^\]\n]*\]\s*)?\{(?P<typed>[^{}\n]*)$")
 _CITE = re.compile(r"\\[A-Za-z]*[cC]ite[A-Za-z]*\*?\s*(?:\[[^\]\n]*\]\s*){0,2}"
                    r"\{(?:[^{}\n]*,)?\s*(?P<typed>[^{},\n]*)$")  # fmt: skip
 #: The rest of a name the cursor stands in, and the braces after it that are its own: one in
-#: LaTeX, where the next is that of what stands around it, `\textbf{\mg{results.a}}`.
+#: LaTeX, where the next is that of what stands around it, `\textbf{\mg{results.a}}`. A stop
+#: with no more of a name after it is the sentence's: `\footnote{They were \mg{results.a}.}`.
 _REST = re.compile(r"[a-z0-9_.]*\s*\}{0,2}")
-_REST_IN_MG = re.compile(r"[a-z0-9_.]*\s*\}?")
+_REST_IN_MG = re.compile(r"(?:\.*[a-z0-9_][a-z0-9_.]*)?\s*\}?")
 #: The rest of a key the cursor stands in, as pandoc reads one: a mark is in it only where a
 #: letter or a digit follows, or in `://`, so the full stop of a sentence is not.
 _REST_OF_KEY = re.compile(r"(?:\w|[:.#$%&+?<>~/-](?=\w)|[:/](?=/))*")

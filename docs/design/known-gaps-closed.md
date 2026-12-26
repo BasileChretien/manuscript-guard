@@ -3,6 +3,19 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`respond --sent` wrote a copy that was not what the journal received, and said nothing
+  (2026-12-27).** Under "What a claim that a file was revised is held to is the file's text and the
+  copy of it". A folder with no `results/` was taken, and its copy, over a good one if there was
+  one, kept its bindings unfilled: they were read with today's values, so an honest claim that a
+  result changed was refused. It is refused now, before anything is written, where a value the
+  manuscript prints is in none of the folder's records, and so is `respond --open --sent`, which
+  writes the same copy; the refusal names the values and where they come from. A paragraph's
+  digest edited by hand in `submitted_paragraphs` was sealed again, and the finding that said
+  the note was changed went away. Each is held to that paragraph in the folder now, whose files
+  are the ones the note records, and one that differs is refused, not put right; so is a round
+  whose points are on a paragraph and whose digests were taken out. And where two rounds record
+  the same manuscript and the second note could not be written, the refusal said that nothing
+  was, and the first round was: every note is worked out before any is written.
 - **`build --json` said two things wrong of a manuscript written in LaTeX (2026-12-26).** What
   LaTeX left undefined in a box that is a file of its own went no further than that box's
   compile, so a paper whose checks passed was `sendable` while the box's PDF printed `?`, and

@@ -14,7 +14,9 @@ the digest out again.
 
 A round opened by an older version has neither field, and may have no copy. `respond --sent`
 gives it one from the project as it was sent, in a folder of its own: only where each
-manuscript file there has the digest the note records.
+manuscript file there has the digest the note records, and each paragraph the note records
+the digest of; where the folder's own records fill each value its text binds; and where the
+note of every round it is for can be written. Else nothing is.
 
 The Word documents kept beside the text are not held: an author may put the file they sent
 there by hand (`markedup/rounds.py`), and no claim is checked against one.
@@ -26,12 +28,15 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
+
+if TYPE_CHECKING:
+    from manuscript_guard.text.placeholders import Placeholder
 
 #: The two fields of a round's note that hold its copy: each file's digest, and the digest
 #: of all the note records of what was sent.
@@ -42,10 +47,43 @@ RECORDED = ("submitted_files", "submitted_paragraphs", COPY)
 RECORD, MISSING, CHANGED = "record", "missing", "changed"
 #: Where the copy keeps each file of a LaTeX manuscript.
 SOURCES = "sources"
+#: What to do about a folder whose text is not the one a round records.
+_OPEN_AGAIN = (
+    "Where the round was opened on text already revised, set its points aside, delete it, and "
+    "open it again with `manuscript-guard respond --open --sent <folder>`."
+)
+#: Where a project keeps what fills a binding of each kind.
+_FILLED_FROM = {"results": "`results/`", "lit": "`literature/`"}
 
 
 class NotWhatWasSent(Exception):
-    """Why a folder is not taken for the project as it was sent, in a sentence."""
+    """Why no round can be given the copy a folder makes, in a sentence, and in others what
+    to do about it (`way`)."""
+
+    def __init__(self, why: str, way: str = _OPEN_AGAIN) -> None:
+        super().__init__(why)
+        self.way = way
+
+
+@dataclass(frozen=True)
+class Copy:
+    """The copy of a manuscript as it is worked out, before anything is written: each file's
+    bytes, and what to say where a part of it cannot be made."""
+
+    files: dict[str, bytes]
+    said: str | None = None
+
+    def kept_in(self, folder: Path) -> Kept:
+        digests = {name: _digest(data) for name, data in sorted(self.files.items())}
+        return Kept(folder, digests, self.said)
+
+    def write(self, folder: Path) -> Kept:
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, data in self.files.items():
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        return self.kept_in(folder)
 
 
 @dataclass(frozen=True)
@@ -112,6 +150,11 @@ def _edited(text: str, edits: list[tuple[int, int, str]]) -> str:
 
 def keep(sent: Project, folder: Path) -> Kept:
     """Write the manuscript of `sent` into `folder` as the round keeps it."""
+    return copy_of(sent).write(folder)
+
+
+def copy_of(sent: Project) -> Copy:
+    """The manuscript of `sent` as a round keeps it."""
     from manuscript_guard.gates.revision import PRINTED_COPY, displays, rendered_manuscript
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
@@ -126,15 +169,7 @@ def keep(sent: Project, folder: Path) -> Kept:
         texts[PRINTED_COPY] = rendered_manuscript(sent, rendered)
         documents, said = _documents(sent)
         texts |= {f"latex/{name}.tex": text for name, text in documents}
-    digests = {}
-    folder.mkdir(parents=True, exist_ok=True)
-    for name, text in texts.items():
-        target = folder / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        data = text.encode("utf-8")
-        target.write_bytes(data)
-        digests[name] = _digest(data)
-    return Kept(folder, dict(sorted(digests.items())), said)
+    return Copy({name: text.encode("utf-8") for name, text in texts.items()}, said)
 
 
 def _documents(sent: Project) -> tuple[tuple[tuple[str, str], ...], str | None]:
@@ -242,13 +277,98 @@ def not_as_recorded(document: dict[str, Any], sent: Project) -> list[str]:
                      if not _is_the_file(folder / name, digest)})  # fmt: skip
 
 
+def fills_its_values(sent: Project) -> None:
+    """`NotWhatWasSent` where the manuscript of `sent` binds a value its own records do not
+    hold: a folder without its `results/`, as where they are not in version control. The copy
+    would keep the binding, which is read with today's value (G13), so that a claim that the
+    result changed is refused. It is what `check` fails a paper for (`unresolved-binding`).
+
+    Only a value is asked for: a table or a figure is placed by its binding in every copy, and
+    the number of one is counted in the text."""
+    from manuscript_guard.gates.revision import displays
+
+    rendered = displays(sent)
+    lacking = list(dict.fromkeys(
+        one.ref for one in _bound(sent) if one.is_value and one.ref not in rendered))  # fmt: skip
+    if not lacking:
+        return
+    kinds = dict.fromkeys(ref.split(".", 1)[0] for ref in lacking)
+    where = " and ".join(_FILLED_FROM.get(kind, "records") for kind in kinds)
+    raise NotWhatWasSent(
+        f"its manuscript prints values that nothing there gives: {_some(lacking)}",
+        f"Give the folder its {where} as they were when the paper was sent, and run this "
+        f"again: a checkout has them only if they were committed. `manuscript-guard check` in "
+        f"that folder says what is wrong with a file that is there.",
+    )
+
+
+def _bound(sent: Project) -> list[Placeholder]:
+    """Each binding of the manuscript, but those in a comment."""
+    from manuscript_guard.gates.numbers import source_files
+    from manuscript_guard.text.placeholders import parse
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    folder = sent.path("manuscript")
+    if manuscript_format(folder) == LATEX:
+        from manuscript_guard.text.latex.views import files
+
+        return [one for file in files(folder) for one in file.placeholders]
+    return [one for path in source_files(folder) for one in parse(read_text(path))[0]]
+
+
+def _some(names: list[str]) -> str:
+    more = len(names) - 5
+    return ", ".join(names[:5]) + (f" and {more} more" if more > 0 else "")
+
+
+def _anchored(document: dict[str, Any]) -> list[str]:
+    """The paragraphs the note's points are on, each once."""
+    points = [point for one in document["reviewers"] or [] if isinstance(one, dict)
+              for point in one.get("points") or [] if isinstance(point, dict)]  # fmt: skip
+    return list(dict.fromkeys(str(point["where"]) for point in points if point.get("where")))
+
+
+def _holds_its_paragraphs(number: int, document: dict[str, Any], sent: Project) -> None:
+    """`NotWhatWasSent` where the note's digest of a paragraph is not that of the paragraph in
+    `sent`, whose files are the ones the note records: to seal it would be to say that the
+    journal received it. Nothing tells a digest typed by hand from one of a round that was
+    opened on revised text, or by a version that numbered paragraphs otherwise, so none is
+    put right here. The same where a point is on a paragraph and the note has no digests:
+    `respond --open --from` writes the two together."""
+    from manuscript_guard.roundtrip import tagged_paragraphs
+
+    recorded = document.get("submitted_paragraphs") or {}
+    if not recorded:
+        if named := _anchored(document):
+            raise NotWhatWasSent(
+                f"round {number} has a point on {_some(named)}, and no `submitted_paragraphs` "
+                f"to say what was sent there",
+                "Put the round's note back from version control, or take `where` out of the "
+                "point: its claim is then held to the whole file.",
+            )
+        return
+    held = {name: hashlib.sha256(entry[1].encode("utf-8")).hexdigest()
+            for name, entry in tagged_paragraphs(sent).items()}  # fmt: skip
+    differ = [name for name, digest in recorded.items() if held.get(name) != digest]
+    if differ:
+        raise NotWhatWasSent(
+            f"round {number} records in `submitted_paragraphs` other text for {_some(differ)} "
+            f"than that folder has there",
+            "Where the note was edited, put it back from version control. Where the round was "
+            "opened on text already revised, or by a version that numbered paragraphs "
+            "otherwise, set its points aside, delete it, and open it again with "
+            "`manuscript-guard respond --open --sent <folder>`, and the `--from` it had.",
+        )
+
+
 def give(project: Project, sent: Project) -> list[tuple[int, Kept]]:
     """Give each round whose note records the manuscript of `sent` its copy, and its note the
-    record of it. `NotWhatWasSent` where no round's note does."""
+    record of it. `NotWhatWasSent` where no round's note does, or where one that does cannot
+    be given it: every note is worked out before anything is written."""
     from manuscript_guard.contracts._schema import read_structured
     from manuscript_guard.gates.revision import rounds
 
-    given, refused = [], ""
+    found, refused = [], ""
     for number, note in rounds(project):
         document = read_structured(note)
         if not isinstance(document, dict) or "reviewers" not in document:
@@ -261,14 +381,19 @@ def give(project: Project, sent: Project) -> list[tuple[int, Kept]]:
                 "the manuscript sent, so nothing says which version that was"
             )  # fmt: skip
             continue
-        # Worked out before anything is written: a note that cannot be is refused first.
-        with_record(note, {COPY: {}, SEAL: "0" * 64})
-        kept = keep(sent, folder_of(project, number))
-        held = sealed(document, kept)
-        note.write_bytes(with_record(note, {COPY: held[COPY], SEAL: held[SEAL]}))
-        given.append((number, kept))
-    if not given:
+        found.append((number, note, document))
+    if not found:
         raise NotWhatWasSent(refused)
+    fills_its_values(sent)
+    copy, notes = copy_of(sent), []
+    for number, note, document in found:
+        _holds_its_paragraphs(number, document, sent)
+        held = sealed(document, copy.kept_in(folder_of(project, number)))
+        notes.append((number, note, with_record(note, {COPY: held[COPY], SEAL: held[SEAL]})))
+    given = []
+    for number, note, written in notes:
+        given.append((number, copy.write(folder_of(project, number))))
+        note.write_bytes(written)
     return given
 
 
@@ -284,7 +409,8 @@ def with_record(note: Path, fields: dict[str, Any]) -> bytes:
     at = next((i for i, line in enumerate(cut) if re.match(r"reviewers[ \t]*:", line)), None)
     refusal = NotWhatWasSent(
         f"{note.name} is not written as `respond --open` writes it, one setting to a line, so "
-        f"the record of the copy cannot be added to it"
+        f"the record of the copy cannot be added to it",
+        "Write the note so, each setting at the start of a line of its own, and run this again.",
     )
     if at is None:
         raise refusal

@@ -59,7 +59,9 @@ each document as the submission folder writes it. A round cannot be seeded from 
 
 If revising has already started, the baseline has to come from the version that was sent.
 Ask the author which commit that was, check it out somewhere (a `git worktree` works), and
-open the round from that folder:
+open the round from that folder. It needs its `results/` and `literature/` as they were: where
+they are not in version control, ask the author for them, since a folder that cannot fill
+the text's bindings is refused:
 
 ```bash
 manuscript-guard respond --open --sent ../paper-as-sent
@@ -67,10 +69,11 @@ manuscript-guard respond --open --sent ../paper-as-sent
 
 For a round already open that has no copy, as one an older version opened, or a copy of text
 already revised, run `respond --sent ../paper-as-sent` without `--open`. It takes the folder
-only if every manuscript file there is the one the round records, and leaves your points as
-they are. Where it refuses the folder because the round itself was opened on the revised text,
-set the round's points aside, have the author delete the round, and open it again with
-`--open --sent`. Tell the author what you did.
+only if every manuscript file and paragraph there is the one the round records, and leaves
+your points as they are. Where it refuses, it has written nothing, and says what to do. Where
+that is because the round itself was opened on the revised text, set the round's points aside,
+have the author delete the round, and open it again with `--open --sent`. Tell the author what
+you did.
 
 `received_on` is set to the day the round was opened. Correct it to the date of the
 decision letter.

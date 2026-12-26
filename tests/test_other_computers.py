@@ -594,6 +594,70 @@ def test_a_checker_s_picture_elsewhere_is_not_looked_for(
     assert contacts == []
 
 
+# -------------------------------------------------------- what a record of the paper's names
+
+
+@pytest.mark.parametrize("asks", ["--reread", "--store"])
+@pytest.mark.parametrize("named", [(), ("--page", f"{SHARED[0]}/page.txt")], ids=["", "page"])
+def test_a_journal_s_page_elsewhere_is_not_read_again_or_stored(
+    project: Path, contacts: list[str], capsys, asks: str, named: tuple[str, ...]
+) -> None:
+    _named(project, "page")
+    again = project / "again.txt"
+    again.write_text("Instructions for authors, revised.\n", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["journal", str(project), asks, str(again), *named]) == 2
+    assert contacts == []
+    said = " ".join(capsys.readouterr().err.split())
+    assert f"{COMPUTER}/share/page.txt is on another computer" in said and "page_file" in said
+
+
+def test_a_page_of_the_project_is_found_beside_one_elsewhere(
+    project: Path, contacts: list[str], capsys
+) -> None:
+    """The other pages of such a profile are read as before, and none is looked for there."""
+    from manuscript_guard.gates.journal_quotes import reread
+
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    with profile.open("a", encoding="utf-8") as out:
+        out.write(f"\nsharing:\n  source_url: https://example.invalid/s\n"
+                  f"  page_file: '{SHARED[0]}/s.txt'\n")  # fmt: skip
+    loaded = load_project(project)[0]
+    kept = "profiles/journals/../journals/sources/demo-journal.txt"
+    found = reread(loaded, "Revised.\n", kept)
+    assert found is not None and found.diff
+    with pytest.raises(LookupError, match="is no page of the profile"):
+        reread(loaded, "Revised.\n", "profiles/journals/sources/none.txt")
+    assert contacts == []
+
+
+def test_the_style_a_build_recorded_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.cli_review import _style_built_with
+
+    loaded = load_project(project)[0]
+    style, said = _style_built_with(loaded, "a.docx", "0" * 64, f"{SHARED[0]}/a.csl", None)
+    assert style is None and contacts == []
+    assert said is not None and "on another computer" in said and "--csl FILE" in said
+
+
+def test_a_page_the_checker_s_register_puts_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str], capsys
+) -> None:
+    from manuscript_guard.checking.register import FIELDS, register_path
+
+    register = register_path(project)
+    register.parent.mkdir(parents=True, exist_ok=True)
+    row = {"person": "B. Other", "state": "open", "token_sha256": "0" * 64,
+           "bundle": "b-1", "file": f"{SHARED[0]}/check.html"}  # fmt: skip
+    register.write_text(",".join(FIELDS) + "\n" + ",".join(row.get(one, "") for one in FIELDS)
+                        + "\n", encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    assert main(["checker", "build", str(project), "--for", "A. Reader"]) == 0, capsys.readouterr()
+    assert contacts == []
+
+
 # ----------------------------------------------------------------- what is still looked for
 
 
@@ -748,6 +812,16 @@ def test_a_paper_written_out_as_latex_opens_no_picture_elsewhere(
     assembled, _report = assemble(loaded, namespace, results)
     with pytest.raises(BuildError, match="on another computer .*copy the file into the project"):
         build_from_markdown(loaded, assembled)
+    assert contacts == []
+
+
+def test_the_template_of_a_journal_named_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.build.latex_out import _template
+
+    _named(project, "journal")
+    assert not [one for one in _template(load_project(project)[0]) if "--template" in one]
     assert contacts == []
 
 

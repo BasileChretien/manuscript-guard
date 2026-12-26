@@ -369,8 +369,11 @@ def _template(project) -> list[str]:
 
 def _journal_template(project) -> Path | None:
     """The journal's own pandoc template, `profiles/journals/latex/<slug>/template.latex`;
-    None where the project keeps none, and pandoc's default is used."""
+    None where the project keeps none, or the journal is named on another computer, where its
+    profile is not looked for either (`profile_path`), and pandoc's default is used."""
     slug = project.target_journal
+    if other_computer(str(slug), project.root):
+        return None
     template = project.root / "profiles" / "journals" / "latex" / str(slug) / "template.latex"
     return template if slug and template.is_file() else None
 

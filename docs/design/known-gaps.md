@@ -17472,8 +17472,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
   `check` fails a picture there, a folder of `\graphicspath` and an `\input`, so a build stops
   unless it is given `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages
-  named there it says nothing, and the build runs TeX on it. LaTeX typed in a Markdown paper is
-  handed to TeX the same way, but for a picture outside a box. To fix. Pinned by
+  named there it says nothing, and the build looks for the bibliography itself and runs TeX on
+  the rest. LaTeX typed in a Markdown paper is handed to TeX the same way, but for a picture
+  outside a box. To fix. Pinned by
   `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.

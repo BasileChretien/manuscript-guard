@@ -18,11 +18,18 @@ ends the process with 0.
 `$/cancelRequest` and other requests are answered while it runs, and while its folder is looked
 for, as `line`'s is. `exit` and the end of standard input stop every job still running, as a
 cancel does, before the process ends.
+
+`text/files`, `text/read` and `text/save` give a front end the paper's text (`texts`). A save
+waits for the job running in its folder where that job writes the text, and one save is done at
+a time in a folder: two against one digest are never both written.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
+from collections import defaultdict
+from dataclasses import replace
 from typing import Any
 
 import attrs
@@ -84,11 +91,15 @@ class Server(JsonRPCServer):
         #: The job running in each folder, by `jobs.folder_key`: its request's id, its command
         #: and its folder.
         self.busy: dict[str, dict[str, Any]] = {}
+        #: Set when the job that writes the text of a folder has ended, by the same key.
+        self.writing: dict[str, asyncio.Event] = {}
+        #: Held by the save being done in a folder, by the same key.
+        self.saving: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 def build() -> Server:
     """The server, with a handler for each request it answers."""
-    from manuscript_guard.serve import capabilities, jobs, parity
+    from manuscript_guard.serve import capabilities, jobs, parity, texts
 
     server = Server()
 
@@ -119,6 +130,8 @@ def build() -> Server:
             raise jobs.Refused(f"a job runs in {job.folder} already: {running['command']}",
                                jobs.BUSY, running)  # fmt: skip
         ls.busy[key] = {"id": asking, "command": job.command, "folder": str(job.folder)}
+        if job.writes_text:
+            ls.writing[key] = asyncio.Event()
 
         def say(method: str, said: dict[str, Any]) -> None:
             ls.protocol.notify(method, {"id": asking, **said})
@@ -127,6 +140,28 @@ def build() -> Server:
             return await jobs.run(job, say)
         finally:
             ls.busy.pop(key, None)
+            if job.writes_text:
+                ls.writing.pop(key).set()
+
+    @server.feature(texts.FILES)
+    async def _files(_server: Server, params: Any) -> dict[str, Any]:
+        asked = texts.asked(params, texts.FILES)
+        return await texts.away(texts.files, replace(asked, folder=await jobs.found(asked.folder)))
+
+    @server.feature(texts.READ)
+    async def _read(_server: Server, params: Any) -> dict[str, Any]:
+        asked = texts.asked(params, texts.READ)
+        return await texts.away(texts.read, replace(asked, folder=await jobs.found(asked.folder)))
+
+    @server.feature(texts.SAVE)
+    async def _save(ls: Server, params: Any) -> dict[str, Any]:
+        asked = texts.asked(params, texts.SAVE)
+        asked = replace(asked, folder=await jobs.found(asked.folder))
+        key = jobs.folder_key(asked.folder)
+        async with ls.saving[key]:
+            while (job := ls.writing.get(key)) is not None:
+                await job.wait()
+            return await texts.away(texts.save, asked)
 
     @server.feature(SHUTDOWN)
     def _shutdown(ls: Server, _params: Any) -> None:

@@ -3133,7 +3133,7 @@
 "{file} could not be read for what it holds besides its text: {why}",
 "{file} could not be read, so it was not audited: {why}",
 "{file} could not be written ({reason}), and {written} was written before it and could not be put back. Look at what changed there before running it again.",
-"{file} could not be written ({reason}), so nothing was written to the text. Where another program holds the file open, close it there and run the command again.",
+"{file} could not be written ({reason}), so nothing was written to the text. Where another program holds the file open, close it there, then try again.",
 "{file} declares a different title from paper.yaml",
 "{file} draws no primary finding of the brief ({statements})",
 "{file} draws {statement}, a secondary finding, larger than the primary one",

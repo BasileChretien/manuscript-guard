@@ -1199,6 +1199,10 @@ def _with_models(project: Path) -> None:
         "bash -c 'mguard review \"../R&D/paper\" --run --yes'",
         'manuscript-guard "review" --run --yes',
         "& '.venv/Scripts/manuscript-guard.exe' 'review' --run --yes",
+        "mguard review --run --yes  # no --dry-run this time",
+        "mguard review --run 2>&1 --yes",
+        'mguard review "../a) b" --run --yes',
+        'echo "("; mguard review "../a) b" --run --yes',
     ],
 )
 def test_a_panel_sent_without_asking_is_put_to_the_author(
@@ -1237,6 +1241,9 @@ def test_a_design_panel_sent_without_asking_is_put_to_the_author_as_the_plan(
         "mguard review --design --run --yes --agreed `mguard review --run --yes`",
         'bash -c "mguard review --design --run --yes; mguard review --run --yes"',
         'mguard review "../R&D/paper" --run --yes; mguard review --design --run --yes',
+        "mguard review --design --run --yes; mguard review --run --yes  # no --dry-run",
+        "if ($x) { mguard review --run --yes } else { mguard \"review\" --design --run --yes }",
+        "mguard review --round $(mguard review --design --run --yes | wc -l) --run --yes",
     ],
 )
 def test_a_command_that_sends_two_rounds_is_asked_about_with_both(
@@ -1271,8 +1278,11 @@ def test_a_deposit_beside_a_review_hides_nothing_that_leaves(in_claude_code: Pat
         "mguard review --run --yes $(cat options.txt)",
         "mguard review --run $(echo --yes --design)",
         'mguard review --run --yes "../R&D/paper" --design',
-        'mguard review "../my #1 paper" --design --run --yes',
         "mguard review --run --yes  # the round after --design",
+        "for k in design one-each; do mguard review --$k --run --yes; done",
+        "mguard review ${PLAN:+--design} --run --yes",
+        "mguard review --{one-each,design} --run --yes",
+        "bash -c 'mguard review --run --yes' _ --design",
     ],
 )
 def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
@@ -1282,6 +1292,39 @@ def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(
     assert decision(result) == "ask"
     assert "this command does not tell which" in reason(result)
     assert "the manuscript's text" in reason(result) and "the analysis plan" in reason(result)
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "mguard review --run $(echo --yes)",
+        "mguard review --run `echo --yes`",
+        "mguard review @('--run','--yes')",
+        "mguard review --$KIND --run --yes",
+    ],
+)
+def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
+    in_claude_code: Path, second: str, capsys
+) -> None:
+    command = f"mguard review --design --run --yes; {second}"
+    said = reason(run("guard-submission", _shell(in_claude_code, command), capsys))
+    assert "sends the design round's panel" in said
+    assert "this command does not tell which" in said
+
+
+@pytest.mark.parametrize("redirects", [">a1" * 60, " >a1" * 60, " 2>a1" * 60])
+def test_a_review_with_many_redirects_is_read_at_once(redirects: str) -> None:
+    """The hook has a limit, and past it the command goes through unasked."""
+    import time
+
+    from manuscript_guard import hooks
+
+    began = time.perf_counter()
+    for end in ("", " ../paper"):
+        command = "mguard review --run --yes" + redirects + end
+        assert hooks._rounds_sent(command, command) == {"manuscript"}
+        hooks._is_one_review(command)
+    assert time.perf_counter() - began < 2
 
 
 def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manuscript_s(
@@ -1300,6 +1343,12 @@ def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manu
         ("mguard review --run --yes 2> $null", False),
         ("mguard review --run --yes  # as agreed", False),
         ("mguard review --design $MORE --run --yes", True),
+        ("mguard review --run --yes 2>&1 --design", True),
+        ('mguard review "../my #1 paper" --design --run --yes', True),
+        ("mguard 'review' --run --yes", False),
+        ("mguard review --run --yes>$LOG", False),
+        ("if ($x) { mguard review --run --yes } else { echo --design }", False),
+        ('mguard review "../my --design paper" --run --yes', False),
     ],
 )
 def test_a_round_the_command_tells_is_named_alone(
@@ -1323,6 +1372,10 @@ def test_a_round_the_command_tells_is_named_alone(
         'bash -c "mguard review --run ; apt-get install --yes jq"',
         'mguard "review" --run',
         "echo don't; mguard review --run ; echo it's --yes",
+        'mguard review "../my #1 paper" --dry-run --run --yes',
+        "mguard review --agreed --dry-run --run --yes",
+        "if ($x) { mguard review --run --yes --dry-run } else { mguard 'review' --run }",
+        'mguard review --round "$(mguard review --run --yes --dry-run | wc -l)" --json',
     ],
 )
 def test_a_panel_that_asks_or_sends_nothing_is_let_through(

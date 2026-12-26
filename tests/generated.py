@@ -13482,9 +13482,12 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
 
 #: How a command sends a review round without asking (`hooks._rounds_sent`): the command alone;
 #: with a folder whose name holds an `&`; one after the other; one in the other's `$(...)`; in a
-#: shell's quotes; in a loop; in a function; and with the round's kind in a variable.
+#: shell's quotes; in a loop; in a function; with the round's kind in a variable, whole or a
+#: part of a word; its yes in brackets, after a plain one; beside a command that changes the
+#: models; and with a comment that says what it is not.
 SENT_BY = ("alone", "from a folder", "in turn", "nested", "in a shell", "in a loop",
-           "in a function", "in a variable")  # fmt: skip
+           "in a function", "in a variable", "partly in a variable", "its yes in brackets",
+           "beside another", "with a comment")  # fmt: skip
 #: And how a command holds the words and sends nothing.
 SENT_BY_NONE = ("a dry run", "a run that asks", "the yes of another command")
 _REVIEWED_BY = ("manuscript-guard review", "mguard review", "mguard.exe review",
@@ -13507,19 +13510,30 @@ def review_commands(draw: st.DrawFn) -> tuple[list[str], list[tuple[set[str], bo
     kept = draw(st.sampled_from(("", " && git status", " > sent.txt 2>&1", "; ls build")))
     first, second = draw(st.permutations([review(), review("--design", by=_REVIEW_IN_QUOTES)]))
     join = draw(st.sampled_from((" && ", "; ", "\n", " || ")))
-    inner, outer = draw(st.permutations([review(), review("--design")]))
+    # The words of the outer one stand before and after the brackets that hold the inner one.
+    plan_within = draw(st.booleans())
+    inner = review(*["--design"] * plan_within)
+    outer = review(f'--round "$({inner} | wc -l)"', *["--design"] * (not plan_within))
     lines = {
         "alone": [(review("--round 2") + kept, (paper, True)),
                   (review("--design", "--one-each") + kept, (plan, True))],
         "from a folder": [(review('"../R&D/paper"'), (paper, False))],
         "in turn": [(first + join + second, (plan | paper, False))],
-        "nested": [(f'{outer} --round "$({inner} | wc -l)"', (plan | paper, False))],
+        "nested": [(outer, (plan | paper, False))],
         "in a shell": [(f'bash -c "{review()}; {review("--design")}"', (plan | paper, False))],
         "in a loop": [(f"until {review()}; do {_CHANGES_MODELS}; done", (paper, False))],
         "in a function": [(f"function f {{ {review('--design')} }}; {_CHANGES_MODELS}; f",
                            (plan, False))],
         "in a variable": [(review(draw(st.sampled_from(("$KIND", '"$@"', "@more", "%KIND%")))),
                            ({"untold"}, False))],
+        "partly in a variable": [(review(draw(st.sampled_from(
+            ("--$KIND", "${PLAN:+--design}", "--{one-each,design}")))), ({"untold"}, False))],
+        "its yes in brackets": [(review("--design") + join + "mguard review --run " + draw(
+            st.sampled_from(("$(echo --yes)", "`echo --yes`"))), (plan | {"untold"}, False))],
+        "beside another": [(review() + draw(st.sampled_from((" & ", " | "))) + _CHANGES_MODELS,
+                            (paper, False))],
+        "with a comment": [(review() + "  # no --dry-run", (paper, False)),
+                           (review() + "  # then --design", ({"untold"}, False))],
         "a dry run": [(review("--dry-run"), (set(), False))],
         "a run that asks": [("mguard review --run", (set(), False))],
         "the yes of another command": [(f"mguard review --run{join}apt install --yes jq",

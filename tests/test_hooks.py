@@ -1293,6 +1293,9 @@ def test_a_deposit_beside_a_review_hides_nothing_that_leaves(in_claude_code: Pat
         "mguard review \\-\\-design --run --yes",
         "mguard review \u201c--design\u201d --run --yes",
         "mguard review !KIND! --run --yes",
+        'mguard review ""--design --run --yes',
+        "mguard review ''--design --run --yes",
+        "mguard review .,--design --run --yes",
     ],
 )
 def test_a_round_the_command_does_not_tell_is_not_said_to_be_one(

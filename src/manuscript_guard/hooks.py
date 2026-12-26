@@ -899,7 +899,8 @@ def _is_plain(word: str) -> bool:
     """Whether a word of a `review` is one of its options as it is written, or cannot be one."""
     if word in _REVIEW_OPTIONS:
         return True
-    return bool(_PLAIN_WORD.fullmatch(word)) and not _TAKEN_AWAY.sub("", word).startswith("-")
+    given = _TAKEN_AWAY.sub("", word)  # and PowerShell gives `a,b` as two
+    return bool(_PLAIN_WORD.fullmatch(word)) and not re.search("(?:^|,)-", given)
 
 
 def _sends(options: set[str]) -> bool:
@@ -966,10 +967,10 @@ def _words_told(arguments: str) -> tuple[list[str], str]:
     """The words of `arguments` as the shell gives them, without the files they are written to;
     and what follows them, after a `#` or a quote that closes what the `review` stands in, as in
     `bash -c "..."`, whose words are not the `review`'s. A string in quotes is one word: a space
-    in it is given as a point, and a quote as a curly one."""
+    in it is given as a point, and a quote, or nothing at all, as a curly one."""
 
     def one_word(found: re.Match[str]) -> str:
-        return re.sub(r"[\s#<>]", ".", re.sub("[\"']", "\u201d", found[0][1:-1])) or "."
+        return re.sub(r"[\s#<>]", ".", re.sub("[\"']", "\u201d", found[0][1:-1])) or "\u201d"
 
     told = _IN_QUOTES.sub(one_word, arguments)
     end = re.search(r"[\"']|(?<!\S)#", told)

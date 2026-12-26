@@ -411,7 +411,8 @@ def init_project(root: Path, title: str = UNTITLED, *, latex: bool = False,
     manuscript is `manuscript/main.tex`, with the values file beside it (step 12).
     `english` is the `english_variant` written into `paper.yaml`, one of `ENGLISHES`; with
     None, none is declared. With `text`, `main.md` is that text under its header, and with
-    `authors`, `authors.yaml` is that text: what `init --from` made of a Word paper."""
+    `authors`, `authors.yaml` is that text: what `init --from` made of a Word paper, or
+    `setup` of its authors' answers."""
     if english is not None and english not in ENGLISHES:
         raise ContractError(
             f"{english!r} is not an English paper.yaml can declare, so nothing was made; "

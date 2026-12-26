@@ -225,7 +225,7 @@ def _why(name: str, exc: Exception, left: list[str]) -> str:
             file=name, reason=reason, written=left)  # fmt: skip
     return say(
         "{file} could not be written ({reason}), so nothing was written to the text. Where "
-        "another program holds the file open, close it there and run the command again.",
+        "another program holds the file open, close it there, then try again.",
         file=name, reason=reason)  # fmt: skip
 
 

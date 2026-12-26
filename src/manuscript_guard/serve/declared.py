@@ -424,6 +424,16 @@ def with_paths(name: str, schema: dict[str, Any]) -> dict[str, Any]:
     return {**schema, "properties": properties}
 
 
+#: The runs that write in the paper's own text, by the argument that has the command do so. A
+#: save of the text waits for one (`serve.texts`). Each writes through `text_files.TextFiles`.
+WRITES_TEXT = {"bind": Given("apply"), "import": Given("apply"), "setup": _is("verb", "apply")}
+
+
+def writes_text(command: str, values: dict[str, Any]) -> bool:
+    """Whether a run of `command` with `values` writes in the paper's text."""
+    return command in WRITES_TEXT and WRITES_TEXT[command].holds(values)
+
+
 def _from_json(given: dict[str, Any]) -> Given:
     return Given(given["argument"], tuple(given.get("among", ())))
 

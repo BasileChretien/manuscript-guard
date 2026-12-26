@@ -124,10 +124,15 @@ def read_text(path: Path) -> str:
         data = path.read_bytes()
     except OSError as exc:
         raise Unreadable(path, f"cannot read: {exc.strerror or exc}") from exc
+    # Line endings as `Path.read_text` folds them. What was parsed before is what is
+    # parsed now, and every position a gate reports is an offset into this text.
+    return decoded(path, data).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def decoded(path: Path, data: bytes) -> str:
+    """What the file at `path` says, whose bytes are `data`, with its line endings as they are."""
     try:
-        # Line endings as `Path.read_text` folds them. What was parsed before is what is
-        # parsed now, and every position a gate reports is an offset into this text.
-        return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        return data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise Unreadable(path, *_not_utf8(data, exc)) from exc
 

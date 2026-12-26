@@ -59,8 +59,9 @@ def add_serve(sub: argparse._SubParsersAction) -> None:
         description="A JSON-RPC 2.0 server over standard input and output, in the Content-Length "
         "frames the Language Server Protocol uses. It answers `capabilities`, the description "
         "of every command, gate, feature and finding code; `parity`, which holds a front "
-        "end's map to it; and `run`, which runs a command as the terminal would, passing on "
-        "what it prints as it comes. docs/serve.md says what each holds. It needs the editor "
+        "end's map to it; `run`, which runs a command as the terminal would, passing on "
+        "what it prints as it comes; and `text/files`, `text/read` and `text/save`, which list, "
+        "read and save the paper's text. docs/serve.md says what each holds. It needs the editor "
         "extra: pip install \"manuscript-guard[editor]\".",
     )
     serve.set_defaults(func=cli.cmd_serve)

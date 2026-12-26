@@ -73,7 +73,9 @@ the text of the paper as it was sent, which each revision the letter claims is c
 against. Open it before you revise. Where revising has begun, or a round opened by an older
 version kept no copy, `respond --sent <folder>` takes the version sent from a folder that
 holds the project as it was then, such as a checkout of that commit: with `--open` for a new
-round, alone for one already open. `build --marked-up`
+round, alone for one already open. The folder needs its `results/` and `literature/` as they
+were too, which a checkout has only if they were committed: where a number the text prints is
+not there, the command names it and writes nothing. `build --marked-up`
 writes the revision, and its supplement, with every change since that document shown as
 Word tracked changes, or highlighted with `--highlight`. `submit` packs it beside the
 revision.

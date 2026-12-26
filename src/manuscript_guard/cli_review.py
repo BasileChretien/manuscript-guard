@@ -1643,7 +1643,13 @@ def cmd_respond(args: argparse.Namespace) -> int:
 
     from manuscript_guard.gates.review import file_digests
     from manuscript_guard.gates.revision import check_revision, rounds
-    from manuscript_guard.sent_copy import folder_of, keep, sealed
+    from manuscript_guard.sent_copy import (
+        NotWhatWasSent,
+        fills_its_values,
+        folder_of,
+        keep,
+        sealed,
+    )
 
     project, _ = load_project(args.path)
     sent = project
@@ -1660,6 +1666,11 @@ def cmd_respond(args: argparse.Namespace) -> int:
         sent, _ = load_project(args.sent)
         if not args.open:
             return _give_sent(project, sent)
+        try:
+            fills_its_values(sent)
+        except NotWhatWasSent as exc:
+            print(f"no round was opened from {sent.root}: {exc}.\n  {exc.way}")
+            return 1
 
     if args.open:
         if args.source:
@@ -1847,9 +1858,8 @@ def _give_sent(project, sent) -> int:
     try:
         given = give(project, sent)
     except NotWhatWasSent as exc:
-        print(f"{sent.root} was not taken for the version sent: {exc}.\n  Nothing was written. "
-              "Where the round was opened on text already revised, set its points aside, delete "
-              "it, and open it again with `manuscript-guard respond --open --sent <folder>`.")
+        print(f"no round was given the version in {sent.root}: {exc}.\n  Nothing was written. "
+              f"{exc.way}")  # fmt: skip
         return 1
     for number, kept in given:
         print(f"round {number} now keeps the manuscript as it was sent, in "
@@ -2404,9 +2414,10 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "--sent",
         type=Path,
         metavar="FOLDER",
-        help="the project as it was sent, such as a checkout of that commit: with --open the "
-        "round is opened from it, and alone it gives a round that has no copy of what was "
-        "sent, or the wrong one, its copy, if the files there are the ones the round records",
+        help="the project as it was sent, its results too, such as a checkout of that commit: "
+        "with --open the round is opened from it, and alone it gives a round that has no copy "
+        "of what was sent, or the wrong one, its copy, if the files there are the ones the "
+        "round records",
     )
     respond.add_argument("--submission", action="store_true")
     respond.add_argument(

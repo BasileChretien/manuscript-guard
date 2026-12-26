@@ -7716,17 +7716,15 @@ Open, recorded as each change landed:
   - *The Word document in the round's folder is not held*, since an author may put it there.
     Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
   - *`respond --open --sent` takes the folder's word for what was sent*, and `respond --sent`
-    its results: the note records no digest of them. Accepted.
-  - *`respond --sent` takes a folder with no `results/` in it too*, and says nothing: the copy
-    it writes, over a good one if there was one, keeps its bindings unfilled. They are read
-    with today's values, so a claim that only a result changed is refused.
-    Pinned by `tests/test_sent_copy.py::test_a_folder_with_no_results_is_taken_for_what_was_sent`.
-  - *`respond --sent` seals the paragraphs' digests as it finds them*, one edited by hand too:
-    it looks at the files' digests alone, and the finding that said the note was changed goes.
-    Pinned by `tests/test_sent_copy.py::test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair`.
-  - *Where two rounds record the same manuscript and the second note cannot be written*,
-    `respond --sent` says that nothing was written, and the first round has its copy.
-    Pinned by `tests/test_sent_copy.py::test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it`.
+    its results, where they give each value the text prints: the note records no digest of
+    them, so one computed again there since is not told. Accepted.
+  - *`respond --open` keeps a binding that nothing fills unfilled*, where the paper itself has
+    one, which `check` fails at every stage. It is read with the value it has later, so a claim
+    that only that result changed is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_round_opened_on_a_paper_with_an_unfilled_binding_keeps_it_unfilled`.
+  - *`respond --sent` refuses a round whose paragraphs an older version numbered otherwise*,
+    since nothing tells its digests from ones edited by hand. The refusal says so, and that
+    the round can be opened again from that folder. Accepted.
 - **A revision round is only seeded when the reviewer commented in a document this tool
   built.** `respond --open --from <docx>` reads the comments, groups them by author,
   numbers them, and records which paragraph each was attached to. A journal that sends a

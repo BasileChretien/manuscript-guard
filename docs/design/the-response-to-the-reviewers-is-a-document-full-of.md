@@ -59,7 +59,11 @@ to open a round late and paste in the digests of the version sent, which left a 
 revised text, and an honest claim there looks exactly like the two false ones above. And the
 way out is a command: `respond --sent <folder>` takes the project as it was sent, in a
 folder of its own, only if every manuscript file there has the digest the round records, and
-writes the copy and the record of it, each other line of the note as it was typed. With
+writes the copy and the record of it, each other line of the note as it was typed. The folder
+must fill each value its text prints, since a checkout without its `results/` made a copy
+that was read with today's values (2026-12-27); and each paragraph's digest in the note must
+be that of the paragraph there, since the record is sealed again. Neither is put right by
+guess: the command says what is missing or differs, and writes nothing, for any round. With
 `--open` it opens a round from that folder, which is what the skill says now to do once
 revising has begun; there nothing says that the folder is the version sent, and the author's
 word is taken, as it is for the manuscript as it stands.

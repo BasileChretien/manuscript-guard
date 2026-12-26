@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.findings import cut
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.places import described, kind_of, sheet_and_cell
 
 CHECKED = "checked"
@@ -155,6 +156,8 @@ def state_of(root: Path, at: tuple[dict, ...] | list[dict], printed: str,
         return WHOLE_FILE, ""
     if inputs is not None and str(place["path"]) not in inputs:
         return WHOLE_FILE, f"{place['path']} is no input its results record reading"
+    if other_computer(str(place["path"]), root):
+        return WHOLE_FILE, f"{place['path']} is on another computer, and is not looked for"
     try:
         texts = place_texts(root, place)
     except NoPdftotext:

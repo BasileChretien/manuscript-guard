@@ -44,6 +44,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import number_in
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reader import bound_files
@@ -403,6 +404,8 @@ def check_restricted_inputs(project: Project, results: Results) -> Report:
             if isinstance(record, dict) and record.get("restricted") and record.get("path")
             # A file of the vault is outside the project, and outside git.
             and not str(record["path"]).startswith("vault:")
+            # Nor is one on another computer, which git would look for (`other_computers.py`).
+            and not other_computer(str(record["path"]), project.root)
         }
     )
     report = Report()

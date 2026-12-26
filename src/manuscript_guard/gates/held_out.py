@@ -41,6 +41,7 @@ from manuscript_guard.digests import input_digest
 from manuscript_guard.emit import FIRST_READS, _first_reads_shaped
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.declarations import HeldOut, read_declarations
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 
 #: A finding of G1's and G12's for held-out data.
@@ -125,7 +126,7 @@ def _reads_of(
         digests |= {i.get("sha256") for i in read.get("inputs", []) if isinstance(i, dict)
                     and i.get("path") == entry.input == read.get("input")}  # fmt: skip
     on_disk = project.root / entry.input
-    if on_disk.is_file():
+    if not other_computer(entry.input, project.root) and on_disk.is_file():
         digests.add(input_digest(on_disk))
     digests.discard(None)
 

@@ -40,6 +40,7 @@ from manuscript_guard.build.latex import (
     recorded,
 )
 from manuscript_guard.findings import Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.text.latex.structure import FILECONTENTS, as_text, endinput
 
 #: Where the folder is written in the build's copy, which each build replaces.
@@ -388,7 +389,9 @@ class _Writer:
 
     def _bst(self, style: str) -> None:
         """A BibTeX style of the manuscript's beside the entry file, which BibTeX reads and the
-        recorder does not list."""
+        recorder does not list; one named on another computer is not looked for."""
+        if other_computer(style, self.project.root):
+            return
         relative = posixpath.join(posixpath.dirname(self.entry), f"{style}.bst")
         path = self.manuscript / relative
         if path.is_file() and self.names.claim(path, relative) == f"{style}.bst":
@@ -634,7 +637,9 @@ class _Writer:
     def _bib_file(self, file: str) -> Path | None:
         """The file a bibliography's name is, as the build finds it: `references.bib` from
         `literature/`, which the build puts beside each entry file, and any other from the
-        manuscript's folder."""
+        manuscript's folder. None outside it, on another computer too, which is not asked."""
+        if other_computer(file, self.project.root):
+            return None
         relative = posixpath.normpath(posixpath.join(posixpath.dirname(self.entry), file))
         if relative.startswith("../") or relative == "..":
             return None

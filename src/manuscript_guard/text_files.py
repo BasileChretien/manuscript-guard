@@ -1,6 +1,6 @@
 """The files of the paper's text, written only where they are still the ones that were read.
 
-`bind --apply`, `import --apply` and `setup --apply` read the text, work out what to write in
+`bind --apply`, `import --apply` and `setup apply` read the text, work out what to write in
 it, and write it. In between, an author may save the same file in an editor. `bind` and
 `import` take the places of what they replace when they read, and wrote at those places into
 the file as it stood at the end: a line saved in between was cut in two. `setup` lost it.
@@ -20,15 +20,15 @@ import stat
 import tempfile
 import time
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.said import say
 
-#: How many times a file is put in its place before the command gives up on it, and how long
-#: it waits in between, in seconds: Windows replaces no file that is open, and a program that
-#: keeps a folder in step, or looks for viruses, opens each for a moment.
+#: How many times a file is read, or put in its place, before the command gives up on it, and
+#: how long it waits in between, in seconds: Windows replaces no file that is open, and a program
+#: that keeps a folder in step, or looks for viruses, opens each for a moment.
 _ATTEMPTS = 5
 _PAUSE = 0.05
 
@@ -66,10 +66,23 @@ def beside(path: Path, data: bytes) -> Iterator[Path]:
                 made.unlink()
 
 
+def held_bytes(path: Path) -> bytes:
+    """What the file holds, read again for a moment while another program holds it: a file that
+    cannot be read just then is not one that somebody changed."""
+    for _attempt in range(1, _ATTEMPTS):
+        try:
+            return path.read_bytes()
+        except FileNotFoundError:
+            raise
+        except OSError:
+            time.sleep(_PAUSE)
+    return path.read_bytes()
+
+
 def _bytes(path: Path) -> bytes | None:
     """What the file holds, or None where there is none or it cannot be read."""
     try:
-        return path.read_bytes()
+        return held_bytes(path)
     except OSError:
         return None
 
@@ -101,6 +114,18 @@ class TextFiles:
     def at(cls, paths: Iterable[Path], root: Path) -> TextFiles:
         """The files at `paths` as they are now."""
         return cls({path: _bytes(path) for path in paths}, root)
+
+    def and_at(self, paths: Iterable[Path]) -> TextFiles:
+        """These, and the files at `paths` as they are now, but for one found already, which
+        stays as it was."""
+        new = {path: _bytes(path) for path in paths if self.held.get(path) is None}
+        return replace(self, held={**self.held, **new})
+
+    def writable(self, paths: Iterable[Path]) -> None:
+        """Raise `TextNotWrittenError` where one of the files at `paths` is not to be replaced,
+        for a command that would refuse before it does anything else."""
+        for path in paths:
+            self._place(path)
 
     def unchanged(self) -> None:
         """Raise `TextChangedError` where a file is no longer as it was found."""
@@ -204,4 +229,4 @@ def _why(name: str, exc: Exception, left: list[str]) -> str:
         file=name, reason=reason)  # fmt: skip
 
 
-__all__ = ["TextChangedError", "TextFiles", "TextNotWrittenError", "beside"]
+__all__ = ["TextChangedError", "TextFiles", "TextNotWrittenError", "beside", "held_bytes"]

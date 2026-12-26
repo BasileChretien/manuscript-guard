@@ -1,6 +1,6 @@
 """The paper's text is written only where it is still the text that was read.
 
-`bind --apply`, `import --apply` and `setup --apply` read a file of the text, work, and write
+`bind --apply`, `import --apply` and `setup apply` read a file of the text, work, and write
 it. An author who saves the file in between keeps what was saved: `bind` and `import` once
 wrote at the places they had taken before, into the file as it then was, and a line was cut
 in two; `setup` wrote its own copy over it.
@@ -62,8 +62,9 @@ def refused(project: Path, command: list[str], paths: list[Path], capsys) -> Non
 # ------------------------------------------------------------------------- the commands
 
 
+@pytest.mark.parametrize("when", ["unbound", "select"])
 def test_a_line_saved_while_bind_runs_is_not_cut_in_two(
-    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], when: str
 ) -> None:
     from manuscript_guard import binding
 
@@ -71,7 +72,8 @@ def test_a_line_saved_while_bind_runs_is_not_cut_in_two(
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("{{results.ror.point}} (95% CI", "3.84 (95% CI", 1), "utf-8")
     kept = path.read_text(encoding="utf-8")
-    first(binding, "select", save(path), monkeypatch)
+    once = iter([save(path)])
+    first(binding, when, lambda: next(once, lambda: None)(), monkeypatch)
     refused(project, ["bind", str(project), "--apply"], [path], capsys)
     assert path.read_text(encoding="utf-8").replace("\n" + SAVED, "", 1) == kept
     # Run again with nobody at work, it does what it was asked.
@@ -143,36 +145,137 @@ def test_a_line_saved_while_import_runs_is_not_cut_in_two(
     assert not (project / "review" / "comments").exists()
 
 
-@pytest.mark.parametrize("name", ["manuscript/main.md", "authors.yaml"])
-def test_a_line_saved_while_setup_runs_is_not_written_over(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    """`setup` asks the machine for its tools between the plan and the write, which takes
-    seconds. Refused before anything is written, `paper.yaml` included, so that the title is
-    in both or in neither."""
-    from test_setup import ANSWERS, answered, no_git
+def _set_up(folder: Path, **more) -> Path:
+    """A project `init` has just made, with the answers it is to be written from."""
+    from test_setup import ANSWERS, answered
 
+    folder.mkdir()
+    # A `.git` that is no repository keeps `git` from being asked, but where the test makes one.
+    if "repository" not in more:
+        (folder / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+    assert main(["init", str(folder)]) == 0
+    answered(folder, {**ANSWERS, **more})
+    return folder
+
+
+def _title_in(root: Path) -> list[str]:
+    from test_setup import ANSWERS
+
+    return [name for name in ("manuscript/main.md", "paper.yaml")
+            if str(ANSWERS["title"]) in (root / name).read_text(encoding="utf-8")]  # fmt: skip
+
+
+@pytest.mark.parametrize("when", ["ask", "prerequisites", "_git_init"])
+@pytest.mark.parametrize("name", ["manuscript/main.md", "authors.yaml", "paper.yaml"])
+def test_a_line_saved_while_setup_runs_is_not_written_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, when: str
+) -> None:
+    """Not where it is saved right after the folder was read, nor while `setup` asks the machine
+    for its tools or `git` for a repository, which take seconds. Neither of the other two is
+    written, so that the title is in both or in neither."""
     from manuscript_guard.setup import apply
 
-    root = no_git(tmp_path / "paper")
-    assert main(["init", str(root)]) == 0
-    answered(root, ANSWERS)
-    path, settings = root / name, root / "paper.yaml"
-    before, mark = settings.read_bytes(), f"# {SAVED}"
+    root = _set_up(tmp_path / "paper", repository={"git": True, "visibility": "none"})
+    path, mark = root / name, f"# {SAVED}"
+    others = {root / one for one in ("manuscript/main.md", "authors.yaml", "paper.yaml")} - {path}
+    before = {one: one.read_bytes() for one in others}
 
-    def saved() -> None:
+    def saved(*_given) -> None:
         path.write_text(path.read_text(encoding="utf-8") + mark, encoding="utf-8")
 
-    first(apply, "prerequisites", saved, monkeypatch)
-    done = apply.apply_answers(root)
-    assert not done.ok and f"{name} changed while the command ran" in done.refused
-    assert done.refused.endswith("written before it: nothing")
+    with monkeypatch.context() as patch:
+        if when == "_git_init":
+            patch.setattr(apply, when, saved)
+        else:
+            first(apply, when, saved, patch)
+        done = apply.apply_answers(root)
     assert path.read_text(encoding="utf-8").endswith(mark)
-    assert settings.read_bytes() == before
-    monkeypatch.undo()
+    if (name, when) == ("manuscript/main.md", "ask"):
+        assert done.ok, "the manuscript is read after that, with what was saved"
+        return
+    assert not done.ok and f"{name} changed while the command ran" in done.refused
+    wrote = "the git repository" if when == "_git_init" else "nothing"
+    assert done.refused.endswith(f"written before it: {wrote}")
+    assert {one: one.read_bytes() for one in others} == before
     assert apply.apply_answers(root).ok
-    text = (root / "manuscript" / "main.md").read_text(encoding="utf-8")
-    assert str(ANSWERS["title"]) in text and (name == "authors.yaml" or text.endswith(mark))
+    assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
+    # The authors are written over a placeholder, and the settings into the file as it is.
+    assert name == "authors.yaml" or path.read_text(encoding="utf-8").count(SAVED) == 1
+
+
+def test_authors_filled_in_while_setup_runs_are_the_ones_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file was judged blank before: written over, the authors just saved were gone, and
+    setup said that all was well."""
+    from manuscript_guard.setup import apply
+
+    root = _set_up(tmp_path / "paper")
+    people = root / "authors.yaml"
+    theirs = people.read_text(encoding="utf-8").replace("given: ", "given: Saved ", 1)
+    assert "Saved" in theirs
+    with monkeypatch.context() as patch:
+        first(apply, "ask", lambda: people.write_text(theirs, encoding="utf-8"), patch)
+        assert not apply.apply_answers(root).ok
+    assert apply.apply_answers(root).ok
+    assert people.read_text(encoding="utf-8") == theirs
+
+
+@pytest.mark.parametrize("name", ["manuscript/main.md", "authors.yaml"])
+def test_a_title_is_in_the_header_and_the_settings_or_in_neither(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """A title in `paper.yaml` alone is one the next run takes as given, and the manuscript
+    kept its placeholder for good."""
+    from manuscript_guard.setup.apply import apply_answers
+
+    root = _set_up(tmp_path / "paper")
+    with monkeypatch.context() as patch:
+        _held(patch, Path(name).name, 1000)
+        done = apply_answers(root)
+    assert not done.ok and f"{name} could not be written (Permission denied)" in done.refused
+    assert _title_in(root) == []
+    assert apply_answers(root).ok
+    assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_manuscript_setup_cannot_write_is_refused_before_anything_is_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool
+) -> None:
+    from manuscript_guard.setup import apply
+
+    root = _set_up(tmp_path / "paper", repository={"git": True, "visibility": "none"})
+    other = tmp_path / "other.md"
+    try:
+        os.link(root / "manuscript" / "main.md", other)
+    except OSError:
+        pytest.skip("no hard links here")
+    with monkeypatch.context() as patch:
+        patch.setattr(apply, "_git_init", lambda *_given: pytest.fail("a repository was made"))
+        done = apply.apply_answers(root, dry_run=dry_run)
+    assert not done.ok and "main.md has a second name on the disk" in done.refused
+    assert _title_in(root) == []
+    other.unlink()
+    assert apply.apply_answers(root).ok
+    assert _title_in(root) == ["manuscript/main.md", "paper.yaml"]
+
+
+def test_setup_makes_the_authors_file_where_the_project_has_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard.setup import apply
+
+    root = _set_up(tmp_path / "paper")
+    people = root / "authors.yaml"
+    people.unlink()
+    with monkeypatch.context() as patch:
+        first(apply, "prerequisites", lambda: people.write_text("theirs", encoding="utf-8"), patch)
+        assert "authors.yaml changed while" in apply.apply_answers(root).refused
+    assert people.read_text(encoding="utf-8") == "theirs"
+    people.unlink()
+    assert apply.apply_answers(root).ok
+    assert "Byron" in people.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------- the files themselves
@@ -248,6 +351,23 @@ def test_a_file_held_for_a_moment_is_written(
     assert _held(monkeypatch, "two.md", 2) == []
     found.write({one: b"1", two: b"2"})
     assert (one.read_bytes(), two.read_bytes()) == (b"1", b"2")
+
+
+def test_a_file_that_cannot_be_read_for_a_moment_is_no_changed_file(
+    tmp_path: Path, texts: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one, two = texts
+    found, real, tried = TextFiles.at(texts, tmp_path), Path.read_bytes, []
+
+    def read(path: Path) -> bytes:
+        if path == two and len(tried) < 2:
+            tried.append(path)
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    found.write({one: b"1"})
+    assert len(tried) == 2 and real(one) == b"1"
 
 
 def test_a_file_held_for_good_leaves_every_file_as_it_was(

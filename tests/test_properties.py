@@ -79,6 +79,7 @@ from generated import (
     PROOF_EDIT,
     PROOF_TYPOGRAPHY,
     RELAID,
+    RELAID_IN_LATEX,
     REPRINTED,
     RESIDUE,
     RESIDUE_LOOKALIKES,
@@ -6800,6 +6801,7 @@ def test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_n
         return sent_copy.latex_text(source, latex_views.bindings(source)[0], {})
 
     text, same, changed = drawn
+    assert set(same) == set(RELAID_IN_LATEX)
     for kind, other in same.items():
         assert layout.prints_the_same(read(text), read(other), latex=True), (kind, text, other)
     for kind, other in changed.items():
@@ -39528,24 +39530,29 @@ def _layout_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
-def _pieces_run_together(layout: Any) -> Any:
-    kept = layout._pieces
+def _pieces_run_together(kept: Any) -> Any:
     return lambda *given: [" ".join(kept(*given))]
 
 
-def _pieces_in_any_order(layout: Any) -> Any:
-    kept = layout._pieces
+def _pieces_in_any_order(kept: Any) -> Any:
     return lambda *given: sorted(kept(*given))
 
 
-def _a_piece_for_each_line(layout: Any) -> Any:
-    kept = layout._pieces
-    return lambda lines, _opens, closed: kept(lines, re.compile(""), closed)
+def _a_piece_for_each_line(kept: Any) -> Any:
+    def broken(given: Any) -> list[str]:
+        if isinstance(given, str):
+            return [piece for line in given.split("\n") for piece in kept(line)]
+        return [piece for line in given for piece in kept([line])]
+
+    return broken
 
 
-def _a_piece_for_each_blank_line(layout: Any) -> Any:
-    kept = layout._pieces
-    return lambda lines, *how: [*kept(lines, *how), *("" for line, _ in lines if not line)]
+def _a_piece_for_each_blank_line(kept: Any) -> Any:
+    def broken(given: Any) -> list[str]:
+        lines = given.split("\n") if isinstance(given, str) else [line for line, _ in given]
+        return [*kept(given), *("" for line in lines if not line)]
+
+    return broken
 
 
 def _exports_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
@@ -39570,10 +39577,13 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
 
 
 BROKEN = {
-    **{f"{case}{where}": (_layout_with("_pieces", broken), held)
-       for where, held in (
-           ("", test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not),
-           (", in LaTeX",
+    **{f"{case}{where}": (
+           _layout_with(name, lambda layout, broken=broken, name=name:
+                        broken(getattr(layout, name))), held)
+       for where, name, held in (
+           ("", "_pieces",
+            test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not),
+           (", in LaTeX", "_latex_pieces",
             test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not))
        for case, broken in (
            ("a paragraph parted prints the same", _pieces_run_together),
@@ -39584,12 +39594,25 @@ BROKEN = {
               test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not)
        for case, name, broken in (
            ("a comment prints", "html_comments", lambda layout: lambda text, fences=None: []),
-           ("a comment on a line of its own parts the paragraph", "_GONE", lambda layout: ""),
+           ("a comment on a line of its own parts the paragraph", "_uncommented",
+            lambda layout: lambda text, start: re.sub("(?s)<!--.*?-->", "", text[start:])),
            ("a listing is prose", "fenced_blocks", lambda layout: lambda text: []),
+           ("a sign opens a block in the middle of a paragraph", "lines_going_on",
+            lambda layout: lambda text: frozenset()),
+           ("a listing in a comment prints", "html_comments",
+            lambda layout: lambda text, real=layout.html_comments: [
+                (low, high) for low, high in real(text) if "```" not in text[low:high]]),
            ("a cell's padding prints", "_row", lambda layout: lambda line: line))},
-    "a comment's sign prints in LaTeX": (
-        _layout_with("_TEX_COMMENT", lambda layout: re.compile("(?!)()")),
-        test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not),
+    **{case: (_layout_with(name, broken),
+              test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not)
+       for case, name, broken in (
+           ("a comment's sign prints in LaTeX", "_TEX_COMMENT",
+            lambda layout: re.compile("(?!)()")),
+           ("a LaTeX command goes with the text after it", "_tex_parts",
+            lambda layout: lambda paragraph: [paragraph]),
+           ("a LaTeX line that ends on a brace ends its paragraph", "_latex_pieces",
+            lambda layout: lambda text, real=layout._latex_pieces: real(
+                re.sub(r"(?m)(?<=\})$", "\n", text))))},
     **{case: (broken, test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other)
        for case, broken in (
            ("words asked for near each other name nothing",

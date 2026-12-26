@@ -7684,10 +7684,9 @@ Open, recorded as each change landed:
     identifier, a list whose items are lettered set apart by blank lines, a quotation
     wrapped at other words, and in LaTeX `\textit` for `\emph`.
     Pinned by `tests/test_sent_copy.py::test_markup_that_prints_the_same_reads_as_a_revision`.
-  - *A blank line that changes what pandoc reads is not seen where the line under it opens a
-    piece*: above a list or a heading typed straight under a paragraph, which pandoc printed
-    as text of the paragraph and now prints as a list or a heading. The claim is refused.
-    Pinned by `tests/test_sent_copy.py::test_a_blank_line_that_makes_a_list_is_no_revision`.
+  - *How far a line is set in is layout*, so a list made one nested in the item above it, by
+    that alone, reads as it did. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_list_nested_in_another_is_no_revision`.
   - *Two spaces at a line's end, which print a line break inside a paragraph, are layout*,
     as spaces are at the end of any line. The claim is refused.
     Pinned by `tests/test_sent_copy.py::test_two_spaces_that_break_a_line_are_no_revision`.
@@ -7707,6 +7706,16 @@ Open, recorded as each change landed:
     Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
   - *`respond --open --sent` takes the folder's word for what was sent*, and `respond --sent`
     its results: the note records no digest of them. Accepted.
+  - *`respond --sent` takes a folder with no `results/` in it too*, and says nothing: the copy
+    it writes, over a good one if there was one, keeps its bindings unfilled. They are read
+    with today's values, so a claim that only a result changed is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_folder_with_no_results_is_taken_for_what_was_sent`.
+  - *`respond --sent` seals the paragraphs' digests as it finds them*, one edited by hand too:
+    it looks at the files' digests alone, and the finding that said the note was changed goes.
+    Pinned by `tests/test_sent_copy.py::test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair`.
+  - *Where two rounds record the same manuscript and the second note cannot be written*,
+    `respond --sent` says that nothing was written, and the first round has its copy.
+    Pinned by `tests/test_sent_copy.py::test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it`.
 - **A revision round is only seeded when the reviewer commented in a document this tool
   built.** `respond --open --from <docx>` reads the comments, groups them by author,
   numbers them, and records which paragraph each was attached to. A journal that sends a

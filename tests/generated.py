@@ -31868,7 +31868,15 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
 RELAID = ("a blank line at the end", "every blank line twice", "Windows line ends",
           "spaces at the lines' ends", "a comment between blocks", "a comment in a sentence",
           "a comment on a line of its own in a paragraph", "a paragraph wrapped at other words",
-          "a table's cells padded", "a list's items set apart")  # fmt: skip
+          "a table's cells padded", "a list's items set apart",
+          "a paragraph wrapped before a sign that opens a block",
+          "a listing in a comment")  # fmt: skip
+#: What `relaid` does to a LaTeX file: the first of these for the last two of `RELAID`, and
+#: not a table's cells.
+RELAID_IN_LATEX = (*(kind for kind in RELAID[:-2] if kind != "a table's cells padded"),
+                   "a line ended at a brace", "a line ended after a command")  # fmt: skip
+#: Signs that open a block at the start of one, and not in the middle of a paragraph.
+_OPENING_SIGNS = (">", "-", "+", "2019.", "(2)", "|", "#")
 REPRINTED = ("a word of a heading", "a word of a paragraph", "a word of a list", "a cell",
              "a word of a quotation", "a word of a listing", "a block taken out",
              "two paragraphs in the other order", "a paragraph parted in two",
@@ -31893,13 +31901,20 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
         words[kind].insert(2, told[kind])
     order = draw(st.permutations(kinds))
     cut, other = draw(st.sampled_from(((3, 4), (4, 3), (3, 5))))
+    # In one paragraph, a sign that opens a block or a LaTeX command with a word in braces.
+    sign = r"\emph{juliett}" if latex else draw(st.sampled_from(_OPENING_SIGNS))
+    words["another"].insert(4, sign)
 
     def block(kind: str, form: dict[str, Any]) -> str:
         held = [form["words"].get((kind, word), word) for word in words[kind]]
         said = " ".join(held)
         if kind in ("paragraph", "another"):
             at = other if "rewrapped" in form else cut
-            return " ".join(held[:at]) + form.get("break", "\n") + " ".join(held[at:]) + "."
+            if kind == "another":
+                at = form.get("at", 6 if "rewrapped" in form else 3)
+            opened = f"\\paragraph{{{told[kind]}}}{form.get('after', ' ')}" if latex else ""
+            return (opened + " ".join(held[:at]) + form.get("break", "\n")
+                    + " ".join(held[at:]) + ".")  # fmt: skip
         if kind == "heading":
             return f"\\section{{{said}}}" if latex else f"## {said}"
         if kind == "underlined":
@@ -31943,6 +31958,15 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
         "a paragraph wrapped at other words": written(rewrapped=True),
         "a list's items set apart": written(apart="\n\n"),
     }
+    if latex:
+        same |= {"a line ended at a brace": written(at=5),
+                 "a line ended after a command": written(after="\n")}  # fmt: skip
+    else:
+        listing = f"```\n{told['listing']}\n\n{told['another']}\n```"
+        same |= {
+            "a paragraph wrapped before a sign that opens a block": written(at=4),
+            "a listing in a comment": written(between=f"\n\n<!--\n{listing}\n-->\n\n"),
+        }
     changed = {
         "a word of a heading": said("heading", "zulus"),
         "a word of a paragraph": said("paragraph", "zulus"),

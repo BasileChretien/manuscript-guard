@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -131,6 +132,83 @@ def test_a_change_of_layout_does_not_meet_a_claim(project: Path, edit: str, olde
 
 
 @pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Groups with p > 0.05\nwere dropped.", "Groups with p\n> 0.05 were dropped."),
+        ("They enrolled in 2019. The\ncohort grew.", "They enrolled in\n2019. The cohort grew."),
+        ("A range of - 3 to\n5 kilos.", "A range of\n- 3 to 5 kilos."),
+        ("They gained + 4\nkilos.", "They gained\n+ 4 kilos."),
+        ("Given P(A | B) was\nlow.", "Given P(A\n| B) was low."),
+        ("The sign # of\nthe hash.", "The sign\n# of the hash."),
+        ("- With p > 0.05\n  they left.", "- With p\n  > 0.05 they left."),
+        ("Said.[^1]\n\n[^1]: With p > 0.05\n    here.",
+         "Said.[^1]\n\n[^1]: With p\n    > 0.05 here."),
+    ],
+)
+def test_a_line_wrapped_before_a_sign_goes_on_the_paragraph(one: str, other: str) -> None:
+    """Pandoc lets no quotation, list, table or heading interrupt a paragraph, so a wrap that
+    leaves its sign at a line's start is layout (round 1 of #1289)."""
+    assert prints_the_same(one, other)
+    assert not prints_the_same(one, other.replace("e", "a", 1))
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("- one\n- two", "- one - two"),
+        ("Term\n: what it is", "Term : what it is"),
+        ("| a | b |\n|---|---|\n| c | d |", "| a | b |\n|---|---|\n| c | e |"),
+        ("One.\n\n> Two.", "One. > Two."),
+    ],
+)
+def test_a_sign_that_opens_a_block_still_does(one: str, other: str) -> None:
+    assert not prints_the_same(one, other)
+
+
+@pytest.mark.parametrize("mark", ["```", "~~~"])
+def test_a_listing_in_a_comment_is_not_printed(mark: str) -> None:
+    """A fence was looked for before the comment round it (round 1 of #1289)."""
+    text = "One.\n\nTwo.\n"
+    listing = f"{mark}\nx <- 1\n\ny <- 2\n{mark}\n"
+    assert prints_the_same(text, f"One.\n\n<!--\n{listing}-->\n\nTwo.\n")
+    assert not prints_the_same(text, f"One.\n\n{listing}\nTwo.\n")
+    # In a listing a comment is code, and is printed.
+    assert not prints_the_same(f"{mark}\na\n{mark}\n", f"{mark}\na\n<!-- b -->\n{mark}\n")
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        (r"\paragraph{Design.} We used \emph{this} and that.",
+         "\\paragraph{Design.} We used \\emph{this}\nand that."),
+        (r"\paragraph{Design.} We used it.", "\\paragraph{Design.}\nWe used it."),
+        (r"\section{A long title} Text.", "\\section{A long\ntitle}\nText."),
+        (r"\item[\textbf{a}] one \item two", "\\item[\\textbf{a}]\none\n\\item two"),
+        ("\\caption{Of [0, 1) and {this}}\nText.", "\\caption{Of [0, 1)\nand {this}} Text."),
+        (r"One \label{a} two.", "One\n\\label{a}\ntwo."),
+    ],
+)
+def test_a_latex_line_ended_elsewhere_prints_the_same(one: str, other: str) -> None:
+    """A line of prose that ended on a brace cut its paragraph (round 1 of #1289)."""
+    assert prints_the_same(one, other, latex=True)
+    assert not prints_the_same(one, other.replace("t", "d", 1), latex=True)
+    assert not prints_the_same(one, one + "\n\nMore.", latex=True)
+
+
+@pytest.mark.parametrize("closed", ["}", ""], ids=["closed", "left open"])
+@pytest.mark.parametrize("sign", ["\\frac{a}{b", "\\item[{a", "\\section{a"])
+def test_a_latex_line_of_many_braces_is_read_in_linear_time(
+    assert_linear: Any, sign: str, closed: str
+) -> None:
+    """One line of 25 fractions held `check` for more than 20 s: the pattern tried every way
+    to share the braces out (round 1 of #1289)."""
+    assert_linear(
+        lambda count: "\\begin{align} " + (sign + closed + " + ") * count + "c",
+        lambda line: prints_the_same(line, line + " d", latex=True), 500,
+        f"a LaTeX line of {sign}{closed}")  # fmt: skip
+
+
+@pytest.mark.parametrize(
     ("one", "other", "latex"),
     [
         ("A *word* here.", "A _word_ here.", False),
@@ -147,16 +225,20 @@ def test_markup_that_prints_the_same_reads_as_a_revision(
     assert not prints_the_same(one, other, latex=latex)
 
 
-def test_a_blank_line_that_makes_a_list_is_no_revision() -> None:
-    """Known gaps: pandoc printed the first as one paragraph, and prints the second as a
-    paragraph and a list. The claim is refused, which the author sees."""
-    assert prints_the_same("We did:\n- one\n- two\n", "We did:\n\n- one\n- two\n")
+def test_a_blank_line_that_makes_a_list_is_a_revision() -> None:
+    """Pandoc prints the first as one paragraph, and the second as a paragraph and a list."""
+    assert not prints_the_same("We did:\n- one\n- two\n", "We did:\n\n- one\n- two\n")
 
 
 def test_two_spaces_that_break_a_line_are_no_revision() -> None:
     """Known gaps: inside a paragraph they print a line break. Spaces at a line's end are
     layout wherever they stand, since an editor leaves or strips them unasked."""
     assert prints_the_same("One line\nthen another.\n", "One line  \nthen another.\n")
+
+
+def test_a_list_nested_in_another_is_no_revision() -> None:
+    """Known gaps: how far a line is set in is layout, and in a list it is the list's depth."""
+    assert prints_the_same("- one\n- two\n", "- one\n  - two\n")
 
 
 def test_the_failure_names_the_file_and_the_way_out(project: Path) -> None:
@@ -592,3 +674,45 @@ def test_a_document_put_in_the_round_by_hand_is_left(project: Path, sent: Path) 
     assert _said(project) == [(FAILED, "fail")]  # and nothing is said of the document
     assert main(["respond", str(project), "--sent", str(sent)]) == 0
     assert document.read_bytes() == b"the file the author sent"
+
+
+def test_a_folder_with_no_results_is_taken_for_what_was_sent(project: Path, sent: Path) -> None:
+    """Known gaps: the note has no digest of the results, so their absence is not told. The
+    copy then keeps its bindings unfilled, and they are read with today's values."""
+    _opened(project)
+    assert "{{results." not in (_kept(project) / "main.md").read_text(encoding="utf-8")
+    shutil.rmtree(sent / "results")
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    assert "{{results." in (_kept(project) / "main.md").read_text(encoding="utf-8")
+    fragment = project / "results" / "01_disproportionality.json"
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"]["ror.point"]["display"] = "7.77"
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    assert _said(project) == [(FAILED, "fail")]
+
+
+def test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair(
+    project: Path, sent: Path
+) -> None:
+    """Known gaps: the repair looks at the files' digests, and not at the paragraphs'."""
+    _opened(project)
+    _write(project, {**_document(project), "submitted_paragraphs": {"p1": "0" * 64}})
+    assert (ALTERED, "fail") in _said(project)
+    assert main(["respond", str(project), "--sent", str(sent)]) == 0
+    assert (ALTERED, "fail") not in _said(project)
+    assert _document(project)["submitted_paragraphs"]["p1"] == "0" * 64
+
+
+def test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Known gaps: the refusal says that nothing was written, and the first round was."""
+    _opened(project)
+    _older(project)
+    _note(project).with_name("round-2.yaml").write_text(
+        json.dumps({**_document(project), "round": 2}), encoding="utf-8")  # fmt: skip
+    assert main(["respond", str(project), "--sent", str(sent)]) != 0
+    said = capsys.readouterr()
+    assert "Nothing was written" in said.out + said.err
+    assert "submitted_copy" in _document(project)

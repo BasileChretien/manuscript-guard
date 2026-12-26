@@ -1005,7 +1005,8 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled, the R or the installer it started with it; gives a key of the person's to
+      cancelled, the R or the installer it started with it; answers what else it is asked while
+      a command runs, or its folder is looked for on a computer that is off; gives a key of the person's to
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
       pattern and the values of what a finding says, for a translation.

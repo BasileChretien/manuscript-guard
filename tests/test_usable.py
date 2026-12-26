@@ -201,8 +201,19 @@ HERE = "|"
     (r"As shown \citep{|}", "works", "", True),
     (r"As shown \citep[see][p.~4]{a2001, ev|}", "works", "ev", True),
     (r"As shown \textcite{ev|ans2001}", "works", "evans2001", True),
-    (r"As shown \citep{ev|ans.2001. , b}", "works", "evans.2001.", True),
+    (r"As shown \citep{ev|ans.2001 , b}", "works", "evans.2001", True),
+    (r"As shown \citep{b, O|'Neil(2001)a}", "works", "O'Neil(2001)a", True),
+    # Not closed yet, the comma or the brace that comes next is the sentence's.
     (r"As shown \citep{ev|. Then", "works", "ev", True),
+    (r"(see \citep{ev|), and then", "works", "ev", True),
+    (r"(see \citep{ev|ans2001), and then {\em b}", "works", "evans2001", True),
+    (r"\footnote{See \citet{ev|.}", "works", "ev", True),
+    (r"\footnote{(see \citet{ev|)---also}", "works", "ev", True),
+    # The end of a footnote that an earlier line opens.
+    (r"See \citet{ev|ans2001).}", "works", "evans2001", True),
+    # The brace of what stands around a value is not the value's.
+    (r"\textbf{\mg{r|}}", "results", "r}", True),
+    (r"\footnote{We saw \mg{r|} of", "results", "r}", True),
     (r"The \emph{|}", None, "", True),
     (r"The {{|", None, "", True),
 ])  # fmt: skip
@@ -241,6 +252,7 @@ def test_a_choice_leaves_a_whole_binding_and_a_whole_citation() -> None:
     assert {chosen(line) for line in ("Odds {{|.", "Odds {{ror|.", "Odds {{|}}.",
                                       "Odds {{re|sults.old}}.")} == {whole}  # fmt: skip
     assert chosen(r"Odds \mg{r|}.", latex=True) == r"Odds \mg{results.ror.point}."
+    assert chosen(r"\textbf{\mg{r|}}", latex=True) == r"\textbf{\mg{results.ror.point}}"
     assert chosen("Shown [@|].") == "Shown [@evans2001]."
     assert chosen("Shown [@{|}].") == "Shown [@evans2001]."
     assert [chosen(line) for line in ("As @ev|. Then", "As @ev|: then", "Is it @ev|? No")] == [

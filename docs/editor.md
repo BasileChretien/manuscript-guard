@@ -215,7 +215,7 @@ The diagnostic's range is the same place, counted as the protocol counts.
   (`{{num.table.key}}`, "2"), `step` (`{{method.key}}`, which prints nothing) or `statement`. A
   table or a figure is placed whole, and its `shown` is its number, or null where the text does not
   place it yet. A figure whose file name no binding can write, `forest-plot.png` for one, is not
-  listed: give the file a name of small letters, digits and `_`.
+  listed: give the file a name of small letters, digits and `_` that starts with a letter.
 - `file` is the file that gave it and `script` the one that wrote that file, where one did. `role`
   is what the analysis said a value is (`parameter`, `software`, `dictionary`, `dataset`), `bounds`
   the value it is an end of, and `work` the citation key of a value taken from the literature.

@@ -26,13 +26,16 @@ _CITED = re.compile(rf"(?<![\w`\\]){_NOT_GLUED}@(?P<typed>[^\s@\[\]();,]*)$")
 _MG = re.compile(r"\\mg\s*(?:\[[^\]\n]*\]\s*)?\{(?P<typed>[^{}\n]*)$")
 _CITE = re.compile(r"\\[A-Za-z]*[cC]ite[A-Za-z]*\*?\s*(?:\[[^\]\n]*\]\s*){0,2}"
                    r"\{(?:[^{}\n]*,)?\s*(?P<typed>[^{},\n]*)$")  # fmt: skip
-#: The rest of a name the cursor stands in, and the braces after it.
+#: The rest of a name the cursor stands in, and the braces after it that are its own: one in
+#: LaTeX, where the next is that of what stands around it, `\textbf{\mg{results.a}}`.
 _REST = re.compile(r"[a-z0-9_.]*\s*\}{0,2}")
+_REST_IN_MG = re.compile(r"[a-z0-9_.]*\s*\}?")
 #: The rest of a key the cursor stands in, as pandoc reads one: a mark is in it only where a
 #: letter or a digit follows, or in `://`, so the full stop of a sentence is not.
 _REST_OF_KEY = re.compile(r"(?:\w|[:.#$%&+?<>~/-](?=\w)|[:/](?=/))*")
-#: The rest of one of a LaTeX citation, up to the comma or the brace that ends it.
-_REST_IN_CITE = re.compile(r"[^\s{},]*(?=\s*[,}])")
+#: The rest of one of a LaTeX citation, which may hold any mark but these, up to its last letter
+#: or digit: a mark after that is the sentence's.
+_REST_IN_CITE = re.compile(r"(?:[^\s{},]*\w)?")
 
 
 @dataclass(frozen=True)
@@ -62,23 +65,35 @@ def place(line: str, at: int, *, latex: bool) -> Place | None:
     before, after = line[:at], line[at:]
     binding = (_MG if latex else _BINDING).search(before)
     if binding is not None:
-        rest = _REST.match(after)
+        rest = (_REST_IN_MG if latex else _REST).match(after)
         end = at + (rest.end() if rest is not None and rest.group().endswith("}") else 0)
         return Place(RESULTS, binding.start("typed"), end, "}" if latex else "}}")
     citation = (_CITE if latex else _CITED).search(before)
     if citation is None:
         return None
-    typed = citation["typed"]
-    return Place(WORKS, citation.start("typed"), at + _rest_of_key(typed, after, latex=latex))
+    typed, start = citation["typed"], citation.start("typed")
+    if latex and _is_closed(line, after):
+        rest = _REST_IN_CITE.match(after) if typed else None
+        return Place(WORKS, start, at + (rest.end() if rest is not None else 0))
+    return Place(WORKS, start, at + _rest_of_key(typed, after))
 
 
-def _rest_of_key(typed: str, after: str, *, latex: bool) -> int:
+def _is_closed(line: str, after: str) -> bool:
+    """Whether the LaTeX citation the cursor stands in is closed in `after`: only keys, with
+    commas between them, stand before the next brace, and that brace is not one the line needs
+    for what is around the citation, `\\footnote{See \\citet{ev.}`."""
+    inside, brace, _rest = after.partition("}")
+    return (bool(brace) and "{" not in inside and line.count("}") >= line.count("{")
+            and all(len(key.split()) < 2 for key in inside.split(",")))  # fmt: skip
+
+
+def _rest_of_key(typed: str, after: str) -> int:
     """How much of `after`, the text after the cursor, is of the key `typed` starts."""
     if not typed:
         return 0
     if typed.startswith("{") and (closed := _brace_closed(typed, after)) is not None:
         return closed
-    rest = (_REST_IN_CITE.match(after) if latex else None) or _REST_OF_KEY.match(after)
+    rest = _REST_OF_KEY.match(after)
     return rest.end() if rest is not None else 0
 
 

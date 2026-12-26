@@ -336,7 +336,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row("apply force", _from_the_web(), document=READ, path=FOLDER, csl=READ),
-    "respond": _row("open submission force", path=FOLDER, source=READ),
+    "respond": _row("open submission force", path=FOLDER, source=READ, sent=FOLDER),
     "approve": _row(
         "as_ note",
         Effect(ACT, "Records that an author read the manuscript as it stands and approves it. "

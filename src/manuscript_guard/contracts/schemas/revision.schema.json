@@ -27,6 +27,17 @@
       "description": "The manuscript as the journal received it, one digest per identified paragraph. Written alongside submitted_files, and what lets a point anchored to a paragraph be checked against that paragraph rather than the whole file it sits in.",
       "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
     },
+    "submitted_copy": {
+      "type": "object",
+      "description": "The copy kept beside the round of the manuscript as the journal received it, in revision/round-<n>/submitted/: the SHA-256 of each text file there, its line ends read as \\n. A claimed revision is checked against that copy, so an edit of it is a finding. Written by `respond --open` and `respond --sent`, never by hand; absent from a round opened by an older version.",
+      "propertyNames": { "pattern": "^(?!/)(?!.*\\.\\.)[^\\\\:]+\\.(?:md|tex)$" },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "submitted_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The SHA-256 of submitted_files, submitted_paragraphs and submitted_copy together, so that a digest edited by hand is seen. Written with submitted_copy."
+    },
     "reviewers": {
       "type": "array",
       "minItems": 1,

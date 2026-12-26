@@ -23,6 +23,8 @@ from manuscript_guard.hooks_base import (
     COPIED,
     FORBIDDEN,
     PATCH_TOOL,
+    ROUND_NOTE,
+    SENT_COPY,
     _ask,
     _context,
     _deny,
@@ -48,7 +50,8 @@ def guard_write(payload: dict) -> int:
     refusals = [
         why
         for path in paths
-        if (why := _or_nothing(lambda file: _refusal(file, projects), path))
+        if (why := _or_nothing(lambda file: _refusal(file, projects), path)
+            or _or_nothing(lambda file: _baseline(file, payload), path))
     ]
     if refusals:
         return _deny("PreToolUse", "\n".join(refusals))
@@ -747,10 +750,63 @@ def _refusal(path: Path, projects: dict[Path, dict[str, str]]) -> str | None:
     for prefix, suffix, why in FORBIDDEN:
         if relative.startswith(prefix) and relative.endswith(suffix):
             return f"{relative} is generated, not written. {why}."
-    pattern, why = COPIED
-    if pattern.match(relative):
-        return f"{relative} is generated, not written. {why}."
+    for pattern, why in (COPIED, SENT_COPY):
+        if pattern.match(relative):
+            return f"{relative} is generated, not written. {why}."
     return None
+
+
+#: A line of a round's note that says something of the manuscript sent: one of its fields, or
+#: a digest under one.
+_RECORDED_LINE = re.compile(r"\bsubmitted_(?:files|paragraphs|copy|sha256)\b|\b[0-9a-f]{64}\b")
+
+
+def _keeps_the_record(before: str, after: str) -> bool:
+    """Whether two texts of a round's note record the same of the manuscript sent. Where YAML
+    cannot read one of them, as with a colon typed bare in a reply, both are read by their
+    lines: a mapping is never equal to a list of lines, and an edit of a point was refused."""
+    import yaml
+
+    from manuscript_guard.sent_copy import RECORDED, SEAL
+
+    texts = (before, after)
+    try:
+        documents = [yaml.safe_load(text) for text in texts]
+    except Exception:  # noqa: BLE001 - `2026-02-30` is a ValueError, not a YAML error
+        old, new = ([line.strip() for line in text.splitlines() if _RECORDED_LINE.search(line)]
+                    for text in texts)  # fmt: skip
+        return old == new
+    old, new = ({key: one[key] for key in (*RECORDED, SEAL) if one.get(key)}
+                if isinstance(one, dict) else {} for one in documents)  # fmt: skip
+    return old == new
+
+
+def _baseline(path: Path, payload: dict) -> str | None:
+    """Why an edit of a round's note may not be made, or None where it may: it changes what
+    the note records of the manuscript as submitted, which a claimed revision is checked
+    against. The points under it are the authors' to write, and an agent's with them."""
+    found = _relative_to_project(path)
+    if found is None or not ROUND_NOTE.match(found[1]):
+        return None
+    before, after = _whole_texts(payload, path)
+    if after is None:
+        command = payload.get("tool_input", {}).get("command")
+        if isinstance(command, str):
+            after = text_after(command, path, Path(payload.get("cwd") or Path.cwd()))
+    if after is None:
+        # An edit whose text is not in the file, which the tool will refuse: only what it
+        # would change.
+        if not any(_RECORDED_LINE.search(text) for text in before[1:]):
+            return None
+    elif _keeps_the_record(before[0], after):
+        return None
+    return (
+        f"{found[1]}: this edit changes what the round records of the manuscript as submitted, "
+        f"which every claimed revision is checked against. `manuscript-guard respond --open` "
+        f"writes it. Write the points under `reviewers:` and leave the `submitted_` lines as "
+        f"they are; where they are of the wrong version, `respond --sent <folder>` or `respond "
+        f"--open --sent <folder>` takes the version that was sent."
+    )
 
 
 def after_edit(payload: dict) -> int:

@@ -8,10 +8,10 @@ is a claim nobody verifies. The journal cannot see the diff, and the authors wro
 memory at the end of a long revision. **The commonest failure is not dishonesty — it is a
 response written before the change, and the change then made differently, or not at all.**
 
-So a revision round records the manuscript as the journal received it, one digest per file,
-and each response names what changed because of it. A claim that a file was revised is
-checked against whether that file differs from what went out; a claim about a results key,
-against whether the key exists. A point with neither a change nor a recorded rebuttal is
+So a revision round records the manuscript as the journal received it, a digest of each file
+and a copy, and each response names what changed because of it. A claim that a file was
+revised is checked against whether that file prints anything it did not print when it went
+out; a claim about a results key, against whether the key exists. A point with neither a change nor a recorded rebuttal is
 unanswered — "Done." names nothing and can be checked against nothing.
 
 When the points come from a document this tool built, the anchor comes with them. A Word
@@ -22,7 +22,47 @@ a revision can be asked the tighter question. A file differing is satisfied by a
 anywhere in it, and a paper's Methods is one file.
 
 The baseline is the whole mechanism, which is why `respond --open` says so: open the round
-before revising, or there is nothing to compare with.
+before revising, or the baseline is of the revised text.
+
+**A claim on a file is held to the text, not to its bytes (2026-12-26).** The digests were
+compared, so one blank line at the end of `main.md` met "we have revised the manuscript",
+and so did nothing at all once a digest in the round's note was edited by hand. The file as
+it prints now, its values in, is compared with the copy the round keeps of it
+(`text/layout.py`): in pieces, each paragraph, heading, list item and table row as its
+words, each line of a listing as it stands. Blank lines, spaces at a line's end, line ends, a
+line wrapped at another word and a comment are layout, the wrap that leaves `>` or `2019.`
+at a line's start too, since pandoc lets neither interrupt a paragraph
+(`blocks.lines_going_on`), in a note as in the text. So are the length of a table's rule and
+a comment that holds a listing. A word, a mark of emphasis, a
+paragraph moved, taken out or parted in two is a revision, since a reader sees it; pandoc
+reads each of the 25 edits of `tests/test_sent_copy.py` the same way, line breaks taken for
+spaces. A result computed again
+under a binding the text keeps is one too, where the bytes said that nothing had changed. A
+table or a figure is placed by the text and not held in it: it is claimed as `results` or
+`figure`.
+
+**The note and the copy are held to each other.** The note records the digest of each text
+file of the copy (`submitted_copy`), and one digest of all it says of the manuscript sent
+(`submitted_sha256`); a copy edited or lost, or a digest typed over, is
+`submitted-copy-altered`. It warns during the revision and fails at submission, as the rest
+of G13. As with every seal here, it catches an edit made without care. The write hook
+refuses an agent both: the copy, and those lines of the note, while the points stay an
+agent's to write. The Word document beside the copy is held by neither, since an author may
+be asked to put it there, and no claim is checked against it.
+
+**A round an older version opened must not turn red with no way out.** Three answers of
+Basile's (2026-12-26). One with no copy, or none of the file named, cannot say whether a
+claim is true: each is named in a warning, `claimed-change-unchecked` or
+`quoted-text-unchecked`, and does not block, except where the file's bytes are the ones
+sent. One whose copy contradicts the claim fails, though it may be honest: the skill said
+to open a round late and paste in the digests of the version sent, which left a copy of the
+revised text, and an honest claim there looks exactly like the two false ones above. And the
+way out is a command: `respond --sent <folder>` takes the project as it was sent, in a
+folder of its own, only if every manuscript file there has the digest the round records, and
+writes the copy and the record of it, each other line of the note as it was typed. With
+`--open` it opens a round from that folder, which is what the skill says now to do once
+revising has begun; there nothing says that the folder is the version sent, and the author's
+word is taken, as it is for the manuscript as it stands.
 
 **A reasoned rebuttal is a complete answer.** Disagreeing with a reviewer is often the right
 thing to do and is not the same as ignoring them — the same bargain as `overridden` on an

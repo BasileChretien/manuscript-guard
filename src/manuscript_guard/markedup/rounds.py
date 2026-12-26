@@ -56,14 +56,18 @@ def _sent(project: Project, name: str) -> Path | None:
     return None
 
 
-def keep_sent(project: Project, number: int) -> tuple[list[Path], str | None]:
-    """Copy the documents the journal received into round `number`'s folder. The copies
-    kept, and what to say where the paper's was not."""
+def keep_sent(
+    project: Project, number: int, sent: Project | None = None, *, over: bool = True
+) -> tuple[list[Path], str | None]:
+    """Copy the documents the journal received into round `number`'s folder, from the builds
+    of `sent`, the project as it was sent, where that is another folder. The copies kept,
+    and what to say where the paper's was not. Without `over`, a document already there is
+    left: the author may have put it there."""
     folder = round_folder(project, number)
     kept = []
     for name in (PAPER, SUPPLEMENT):
-        found = _sent(project, name)
-        if found is None:
+        found = _sent(sent or project, name)
+        if found is None or (not over and (folder / name).exists()):
             continue
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copy2(found, folder / name)

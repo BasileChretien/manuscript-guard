@@ -38,27 +38,39 @@ the file knowing what it quoted, and tell the author.
 manuscript-guard respond --open
 ```
 
-This writes `revision/round-<N>.yaml`, recording a digest of every manuscript file as it
-stands now. That record is the baseline every claimed revision is checked against. Open
-the round after revising and the baseline is the revised text, so nothing you changed can
-be confirmed.
+This writes `revision/round-<N>.yaml`, and in `revision/round-<N>/submitted/` a copy of every
+manuscript file as it prints now. That copy is the baseline every claimed revision is
+checked against. Open the round after revising and the baseline is the revised text, so
+nothing you changed can be confirmed. Never edit the copy, nor the `submitted_` lines of the
+round file, which hold it: G13 says so (`submitted-copy-altered`), and where the hooks run
+the write guard refuses it.
 
-It also keeps the document the journal received, in `revision/round-<N>/submitted/`: the
+The round also keeps there the document the journal received: the
 submission pack's `manuscript.docx` (and `supplementary.docx`) where it was built from the
 manuscript as it stands, otherwise the one in `build/`. That is what the marked-up copy is
 compared with at resubmission. Where it says none was kept, ask the author for the file they
 sent and put it at `revision/round-<N>/submitted/manuscript.docx`.
 
 For a LaTeX manuscript it keeps the text as LaTeX prints it, with the values in, which is
-what G13 reads, and in `revision/round-<N>/submitted/latex/` each document as the
-submission folder writes it. A round cannot be seeded from a returned Word document
+what G13 looks for a quote in; in `revision/round-<N>/submitted/sources/` each `.tex` file,
+which a claim on that file is checked against; and in `revision/round-<N>/submitted/latex/`
+each document as the submission folder writes it. A round cannot be seeded from a returned Word document
 (`--from`), and `build --marked-up` makes no marked-up copy of it yet.
 
 If revising has already started, the baseline has to come from the version that was sent.
-Check out the submitted commit somewhere (a `git worktree` works) and run
-`manuscript-guard review --files` there. It prints one digest per manuscript file. Paste
-the entries under `submitted_files:`, without the `file_sha256:` line above them, which the
-schema would refuse. Tell the author that is what you did.
+Ask the author which commit that was, check it out somewhere (a `git worktree` works), and
+open the round from that folder:
+
+```bash
+manuscript-guard respond --open --sent ../paper-as-sent
+```
+
+For a round already open that has no copy, as one an older version opened, or a copy of text
+already revised, run `respond --sent ../paper-as-sent` without `--open`. It takes the folder
+only if every manuscript file there is the one the round records, and leaves your points as
+they are. Where it refuses the folder because the round itself was opened on the revised text,
+set the round's points aside, have the author delete the round, and open it again with
+`--open --sent`. Tell the author what you did.
 
 `received_on` is set to the day the round was opened. Correct it to the date of the
 decision letter.
@@ -160,7 +172,7 @@ What each kind of `changed` entry actually proves:
 
 | `kind` | `name` | Checked |
 |---|---|---|
-| `manuscript` | `main.md`, `supplementary/S1.md` | the file differs from the baseline, by any byte; for a point seeded with `--from`, the paragraph it is attached to must differ too |
+| `manuscript` | `main.md`, `supplementary/S1.md` | the file prints something else than the copy kept of what was sent; blank lines, line wrapping and comments do not count, a result computed again does, and a table's cells or a figure go under the next two kinds; for a point seeded with `--from`, the paragraph it is attached to must differ too |
 | `results` | `case.n_cases`, `two_by_two` | the key is emitted, not that its value changed |
 | `figure` | `forest.svg` | the file exists in `figures/`, not that it changed |
 | `analysis` | `01_model.py` | the file exists in `analysis/`, not that it changed |
@@ -188,7 +200,9 @@ manuscript-guard respond --submission    # the same findings, as failures
 |---|---|
 | `point-unanswered` | the response is blank; a `rebutted` alone does not count |
 | `response-claims-nothing` | a response with neither `changed` nor `rebutted` |
-| `claimed-change-did-not-happen` | the named file is byte-identical to the baseline, or the key or path does not exist |
+| `claimed-change-did-not-happen` | the named file still reads as it did when it was sent, or the key or path does not exist |
+| `claimed-change-unchecked` | the round has no copy of that file, so nobody can tell: give it with `respond --sent <folder>` (step 1). A warning that does not block |
+| `submitted-copy-altered` | the copy of what was sent, or the round's record of it, was edited or lost: put it back from version control, or `respond --sent <folder>` |
 | `claimed-change-missed-the-point` | the paragraph the reviewer commented on is unchanged, though the response says the manuscript was revised. It is found by its text, so moving it or adding paragraphs above it does not count as revising it |
 | `anchor-unrecorded` | the point names a paragraph (`where`) the round's baseline does not hold, which only a round written by hand or by an older version has. Check the paragraph yourself, then delete `where` |
 | `quoted-text-absent` | a `text` entry quotes what the manuscript does not now read |
@@ -199,9 +213,9 @@ manuscript-guard respond --submission    # the same findings, as failures
 | `response-leak` | the tool's name, a gate with its finding code, or a place in the source files (`main.md:120`), none of which the journal should read |
 | `reply-unbound-number` | G2: a result typed into `response` or `rebutted`; bind it |
 
-All of these warn during the revision and fail at submission, but `reply-unbound-number`,
-which is a note until submission. A round opened before the copy
-was kept says `quoted-text-unchecked`, a note, where a quote cannot be checked for being
+All of these warn during the revision and fail at submission, but `claimed-change-unchecked`,
+and `reply-unbound-number`, which is a note until submission. A round with no copy says
+`quoted-text-unchecked`, a warning too, where a quote cannot be checked for being
 new. `respond` ignores `stage:` in
 `paper.yaml`, so pass `--submission` yourself. For `claimed-change-missed-the-point`, if
 revising somewhere else in the file really was the right answer, say so in `rebutted`.
@@ -256,8 +270,8 @@ Write each response after making the change, not before. A letter drafted in adv
 exactly the failure this gate exists for, and it only checks that something changed, not
 that it answers the point.
 
-Do not name a file in `changed` because it changed for some other reason. The byte check
-will pass and the letter will be false, and only you can tell the difference.
+Do not name a file in `changed` because it changed for some other reason. The check will
+pass and the letter will be false, and only you can tell the difference.
 
 Do not agree with every reviewer. Agreeing to an analysis the authors cannot justify changes
 the paper for the worse. Draft the rebuttal and let the author decide.

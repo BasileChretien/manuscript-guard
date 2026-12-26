@@ -24,7 +24,6 @@ from types import ModuleType
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.record import FIGURE_VERDICTS
 from manuscript_guard.record import VERDICTS as RECORD_VERDICTS
-from manuscript_guard.text.reader import LATEX, manuscript_format
 from manuscript_guard.text.shown import printable
 
 
@@ -1636,8 +1635,23 @@ def cmd_respond(args: argparse.Namespace) -> int:
 
     from manuscript_guard.gates.review import file_digests
     from manuscript_guard.gates.revision import check_revision, rounds
+    from manuscript_guard.sent_copy import folder_of, keep, sealed
 
     project, _ = load_project(args.path)
+    sent = project
+    if args.sent is not None:
+        # Asked of the folder itself: a project is looked for upwards, and a folder inside
+        # this paper would be read as this paper.
+        if not (args.sent / "paper.yaml").is_file():
+            print(
+                f"manuscript-guard: {args.sent} holds no paper.yaml: --sent takes the whole "
+                f"project as it was sent, such as a checkout of that commit",
+                file=sys.stderr,
+            )
+            return 2
+        sent, _ = load_project(args.sent)
+        if not args.open:
+            return _give_sent(project, sent)
 
     if args.open:
         if args.source:
@@ -1675,7 +1689,7 @@ def cmd_respond(args: argparse.Namespace) -> int:
                 return 1
             try:
                 numbered = numbering(
-                    project, args.source, stale=carried != document_digest(project)
+                    sent, args.source, stale=carried != document_digest(sent)
                 )
             except RoundTripError as exc:
                 print(f"manuscript-guard: {exc}", file=sys.stderr)
@@ -1693,11 +1707,12 @@ def cmd_respond(args: argparse.Namespace) -> int:
                 except RoundTripError as exc:
                     print(f"manuscript-guard: {exc}", file=sys.stderr)
                     return 2
-            if carried != document_digest(project) and not args.force:
+            if carried != document_digest(sent) and not args.force:
                 print(
                     f"{args.source.name} was not built from the manuscript as it now stands, "
                     f"so the paragraphs its comments point at are not the paragraphs on disk."
-                    f"\n  Re-send a current build, or pass --force and check every anchor."
+                    f"\n  Give the version it was built from with --sent <folder>, re-send a "
+                    f"current build, or pass --force and check every anchor."
                 )
                 return 1
 
@@ -1709,7 +1724,7 @@ def cmd_respond(args: argparse.Namespace) -> int:
             "round": number,
             "journal": project.paper.get("target_journal", "the journal"),
             "received_on": date.today().isoformat(),
-            "submitted_files": file_digests(project),
+            "submitted_files": file_digests(sent),
             "reviewers": _seeded(args.source, trusted, numbered.followed) if args.source else [
                 {
                     "id": "reviewer-1",
@@ -1736,24 +1751,28 @@ def cmd_respond(args: argparse.Namespace) -> int:
 
             document["submitted_paragraphs"] = {
                 name: hashlib.sha256(entry[1].encode("utf-8")).hexdigest()
-                for name, entry in tagged_paragraphs(project).items()
+                for name, entry in tagged_paragraphs(sent).items()
             }
+        kept = keep(sent, folder_of(project, number))
+        document = sealed(document, kept)
         path.write_text(
             yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
             encoding="utf-8",
             newline="\n",
         )
         print(f"opened {path.relative_to(project.root).as_posix()}")
-        copied = _keep_submitted(project, number)
         print(
-            f"  {copied.relative_to(project.root).as_posix()}/ keeps the manuscript as it "
-            f"renders now, so a response that quotes the revised text is checked for saying "
-            f"something the journal has not read"
+            f"  {kept.folder.relative_to(project.root).as_posix()}/ keeps the manuscript as it "
+            f"renders {'there' if args.sent else 'now'}, which every claimed revision is "
+            f"checked against; the round's note holds a digest of each file, so leave both as "
+            f"they are"
         )
+        if kept.said:
+            print(f"  {kept.said}")
         from manuscript_guard.markedup.rounds import keep_sent
 
-        kept, missing = keep_sent(project, number)
-        for path in kept:
+        documents, missing = keep_sent(project, number, sent)
+        for path in documents:
             print(
                 f"  {path.relative_to(project.root).as_posix()} is the document the journal "
                 f"received, which `build --marked-up` shows the revision's changes against"
@@ -1778,11 +1797,13 @@ def cmd_respond(args: argparse.Namespace) -> int:
                     f"longer names the text commented on, so they are recorded without one: "
                     f"say in each point which paragraph it is about."
                 )
-        print(
-            "  submitted_files records the manuscript as it stands now, which is what a\n"
-            "  claimed revision is checked against. Open the round *before* you start\n"
-            "  revising, or there is no baseline to compare with."
-        )
+        if args.sent is None:
+            print(
+                "  submitted_files records the manuscript as it stands now, which is what a\n"
+                "  claimed revision is checked against. Open the round *before* you start\n"
+                "  revising. If revising has begun, open it from the version you sent, with\n"
+                "  `respond --open --sent <folder>`: a checkout of that commit."
+            )
         return 0
 
     # The same renderer the submission pack uses, so the letter an author reads here and the
@@ -1804,44 +1825,34 @@ def cmd_respond(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
-def _keep_submitted(project, number: int) -> Path:
-    """Write each manuscript file as it renders now, bindings filled in, beside round
-    `number`: the text the journal received, which a quoted revision must not be in."""
-    from manuscript_guard.build.document import BuildError
-    from manuscript_guard.contracts._schema import read_text
-    from manuscript_guard.gates.numbers import source_files
-    from manuscript_guard.gates.revision import REVISION_DIR, SUBMITTED_DIR, displays
-    from manuscript_guard.text.placeholders import substitute
+def _give_sent(project, sent) -> int:
+    """`respond --sent`: give each round whose note records the manuscript of `sent` its copy
+    of it, where the round has none, or has one of text already revised."""
+    from manuscript_guard.gates.revision import rounds
+    from manuscript_guard.markedup.rounds import keep_sent
+    from manuscript_guard.sent_copy import NotWhatWasSent, give
 
-    folder = project.root / REVISION_DIR / f"round-{number}" / SUBMITTED_DIR
-    rendered = displays(project)
-    manuscript = project.path("manuscript")
-    if manuscript_format(manuscript) == LATEX:
-        from manuscript_guard.gates.revision import PRINTED_COPY, rendered_manuscript
-
-        # The documents as LaTeX prints them, values in, which is what G13 reads the paper
-        # in now (step 8); and the sources as the submission folder writes them, inputs and
-        # values in and comments out, the text the journal received (step 12).
-        folder.mkdir(parents=True, exist_ok=True)
-        text = rendered_manuscript(project, rendered)
-        (folder / PRINTED_COPY).write_text(text, encoding="utf-8", newline="\n")
-        from manuscript_guard.build.latex_pack import written_documents
-
-        namespace, results = load_namespace(project)[:2]
-        try:
-            documents = written_documents(project, namespace, results).documents
-        except BuildError as exc:
-            print(f"the round keeps no copy of the LaTeX sources: {exc}")
-            return folder
-        (folder / "latex").mkdir(exist_ok=True)
-        for name, written in documents:
-            (folder / "latex" / f"{name}.tex").write_text(written, encoding="utf-8", newline="")
-        return folder
-    for source in source_files(manuscript):
-        target = folder / source.relative_to(manuscript)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(substitute(read_text(source), rendered), encoding="utf-8", newline="\n")
-    return folder
+    if not rounds(project):
+        print("no revision rounds. `manuscript-guard respond --open --sent <folder>` starts one "
+              "from the version in that folder.")  # fmt: skip
+        return 1
+    try:
+        given = give(project, sent)
+    except NotWhatWasSent as exc:
+        print(f"{sent.root} was not taken for the version sent: {exc}.\n  Nothing was written. "
+              "Where the round was opened on text already revised, set its points aside, delete "
+              "it, and open it again with `manuscript-guard respond --open --sent <folder>`.")
+        return 1
+    for number, kept in given:
+        print(f"round {number} now keeps the manuscript as it was sent, in "
+              f"{kept.folder.relative_to(project.root).as_posix()}/")  # fmt: skip
+        if kept.said:
+            print(f"  {kept.said}")
+        for path in keep_sent(project, number, sent, over=False)[0]:
+            print(f"  {path.relative_to(project.root).as_posix()} is the document the journal "
+                  "received, which `build --marked-up` shows the revision's changes "
+                  "against")  # fmt: skip
+    return 0
 
 
 def cmd_approve(args: argparse.Namespace) -> int:
@@ -2380,6 +2391,14 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         dest="source",
         type=Path,
         help="seed the round from the comments in a returned .docx",
+    )
+    respond.add_argument(
+        "--sent",
+        type=Path,
+        metavar="FOLDER",
+        help="the project as it was sent, such as a checkout of that commit: with --open the "
+        "round is opened from it, and alone it gives a round that has no copy of what was "
+        "sent, or the wrong one, its copy, if the files there are the ones the round records",
     )
     respond.add_argument("--submission", action="store_true")
     respond.add_argument(

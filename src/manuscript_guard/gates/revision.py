@@ -9,11 +9,12 @@ diff, and not the authors, who wrote it from memory at the end of a long revisio
 commonest failure is not dishonesty. It is a response written before the change, and the
 change then made differently, or not at all.
 
-So a revision round records the manuscript as the journal received it, one digest per file,
-and each response names what changed because of it. A claim that a file was revised is
-checked against whether that file differs from what went out. A claim that a results key
-changed is checked against whether the key exists. A point with neither a change nor a
-recorded rebuttal is unanswered.
+So a revision round records the manuscript as the journal received it, a digest of each file
+and a copy, and each response names what changed because of it. A claim that a file was
+revised is checked against whether that file prints anything else than it did: a blank line,
+a comment or a digest edited by hand is no revision (`text/layout.py`, `sent_copy.py`). A
+claim that a results key changed is checked against whether the key exists. A point with
+neither a change nor a recorded rebuttal is unanswered.
 
 Severity follows the same rule as the internal panel: an author mid-revision must be able to
 build a document to read, so ordinary work warns. Resubmitting with an unanswered point, or
@@ -38,10 +39,18 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.gates.review import file_digests
 from manuscript_guard.roundtrip import _INLINE_HTML
 from manuscript_guard.said import Said, say
+from manuscript_guard.sent_copy import (
+    MISSING,
+    RECORD,
+    differences,
+    file_as_sent,
+    file_texts,
+    quoted_from,
+)
 
 GATE = "G13"
 REVISION_DIR = "revision"
@@ -94,13 +103,16 @@ def check_revision(project: Project, *, submission: bool = False) -> Report:
         if not schema_report.ok or not isinstance(document, dict):
             continue
 
-        submitted = document.get("submitted_files") or {}
         paragraphs = document.get("submitted_paragraphs") or {}
+        report = report.with_findings(
+            *(_altered(project, number, where, why, severity)
+              for where, why in differences(project, number, path, document))
+        )  # fmt: skip
         for reviewer in document["reviewers"]:
             for point in reviewer["points"]:
                 total += 1
                 report, ok = _check_point(
-                    report, project, number, reviewer["id"], point, submitted, current,
+                    report, project, number, reviewer["id"], point, document, current,
                     severity, paragraphs, seen,
                 )
                 answered += int(ok)
@@ -112,6 +124,49 @@ def check_revision(project: Project, *, submission: bool = False) -> Report:
         revision_rounds=len(found),
         revision_points=total,
         revision_points_answered=answered,
+    )
+
+
+#: The way back for a round whose copy is lost, edited, or of text already revised.
+_GIVE_IT = say(
+    "`manuscript-guard respond --sent <folder>` takes the version that was sent from the "
+    "project as it was then, such as a checkout of that commit"
+)
+
+
+def _altered(project: Project, number: int, path: Path, why: str, severity: str) -> Finding:
+    """The note of round `number` and its copy no longer agree on what the journal received."""
+    shown = path.relative_to(project.root).as_posix()
+    if why == RECORD:
+        message = say(
+            "round {round}: what the round records of the manuscript as submitted was changed "
+            "after it was written",
+            round=number,
+        )
+    elif why == MISSING:
+        message = say(
+            "round {round}: {file}, the copy kept of what the journal received, is missing",
+            round=number,
+            file=shown,
+        )
+    else:
+        message = say(
+            "round {round}: {file}, the copy kept of what the journal received, was changed "
+            "after it was kept",
+            round=number,
+            file=shown,
+        )
+    return Finding(
+        gate=GATE,
+        code="submitted-copy-altered",
+        severity=severity,
+        message=message,
+        path=path,
+        hint=say(
+            "every claimed change is checked against it. Put the file back as it was, from "
+            "version control, or give it again: {how}",
+            how=_GIVE_IT,
+        ),
     )
 
 
@@ -131,7 +186,7 @@ def _check_point(
     number: int,
     reviewer: str,
     point: dict,
-    submitted: dict,
+    document: dict,
     current: dict,
     severity: str,
     paragraphs: dict,
@@ -218,10 +273,31 @@ def _check_point(
 
     for entry in changed:
         if entry["kind"] == "text":
-            report, quoted = _quoted(report, project, number, where, entry, severity, seen)
+            report, quoted = _quoted(
+                report, project, number, where, entry, severity, seen, document
+            )
             ok = ok and quoted
             continue
-        problem = _unverified(project, entry, submitted, current)
+        if entry["kind"] == "manuscript":
+            problem, checked = _unrevised(
+                project, number, entry["name"], document, current, seen
+            )
+            if not checked:
+                report = report.with_findings(_unchecked(where, number, entry["name"], response))
+                continue
+            hint = say(
+                "the response tells a journal this changed. Make the change, or say in "
+                "`rebutted` that it was not made and why. A table or a figure that changed is "
+                "named by its own kind, `results` or `figure`. Where the round was opened after "
+                "revising began, its copy is of the revised text: {how}",
+                how=_GIVE_IT,
+            )
+        else:
+            problem = _unverified(project, entry)
+            hint = say(
+                "the response tells a journal this changed. Make the change, or say in "
+                "`rebutted` that it was not made and why"
+            )
         if problem is None:
             continue
         ok = False
@@ -232,8 +308,7 @@ def _check_point(
                 severity=severity,
                 message=say("{point}: {why}", point=where, why=problem),
                 context=cut(response, 140),
-                hint="the response tells a journal this changed. Make the change, or say in "
-                "`rebutted` that it was not made and why",
+                hint=hint,
             )
         )
     return report, ok
@@ -367,16 +442,6 @@ def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None
     return "\n\n".join(substitute(text, rendered) for text in texts)
 
 
-def submitted_copy(project: Project, number: int) -> str | None:
-    """The manuscript as the journal received it in round `number`, or None where the round
-    was opened without a copy. A copy that is not UTF-8 is refused in a sentence that names
-    it (`read_text`), where G13 "could not run" under the name of the error."""
-    folder = project.root / REVISION_DIR / f"round-{number}" / SUBMITTED_DIR
-    if not folder.is_dir():
-        return None
-    return "\n\n".join(read_text(path) for path in sorted(folder.rglob("*.md")))
-
-
 #: What a quote is compared without: comments, the marks of emphasis and code, and how the
 #: lines are wrapped. A response quotes the sentence, not its Markdown.
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -458,16 +523,16 @@ def _quoted(
     entry: dict,
     severity: str,
     seen: dict,
+    document: dict,
 ) -> tuple[Report, bool]:
     """A claim that the text now reads a quote: in the manuscript now, not in what the
     journal received, and in the section the response names."""
     from manuscript_guard.text.placeholders import substitute
 
     if "rendered" not in seen:
-        seen["displays"] = displays(project)
-        seen["rendered"] = rendered_manuscript(project, seen["displays"])
+        seen["rendered"] = rendered_manuscript(project, _displays(project, seen))
     # A quote may hold a binding, as the sentence it quotes does: it is read filled in.
-    quote = as_quoted(substitute(str(entry.get("quote", "")), seen["displays"]))
+    quote = as_quoted(substitute(str(entry.get("quote", "")), _displays(project, seen)))
     now = seen["rendered"]
     code = None
     if not quoted_in(quote, as_quoted(now)):
@@ -498,22 +563,22 @@ def _quoted(
             ),
             False,
         )
-    before = submitted_copy(project, number)
+    before = quoted_from(project, number, document)
     if before is None:
         return (
             report.with_findings(
                 Finding(
                     gate=GATE,
                     code="quoted-text-unchecked",
-                    severity=INFO,
+                    severity=WARN,
                     message=say(
                         "{point}: whether the quoted text is new cannot be told: round {round} "
-                        "was opened without a copy of the manuscript as submitted",
+                        "has no copy of the manuscript as submitted",
                         point=where,
                         round=number,
                     ),
                     context=cut(quote, 140),
-                    hint="a round opened with this version of `respond --open` keeps one",
+                    hint=_GIVE_IT,
                 )
             ),
             True,
@@ -531,8 +596,12 @@ def _quoted(
                         point=where,
                     ),
                     context=cut(quote, 140),
-                    hint="make the change, or say in `rebutted` that the text already said "
-                    "this, and where",
+                    hint=say(
+                        "make the change, or say in `rebutted` that the text already said "
+                        "this, and where. Where the round was opened after revising began, its "
+                        "copy is of the revised text: {how}",
+                        how=_GIVE_IT,
+                    ),
                 )
             ),
             False,
@@ -634,32 +703,83 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
     return report
 
 
-def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -> Said | None:
-    """Why this claimed change cannot be confirmed, or None if it can."""
-    kind, name = entry["kind"], entry["name"]
+def _displays(project: Project, seen: dict) -> dict[str, str]:
+    if "displays" not in seen:
+        seen["displays"] = displays(project)
+    return seen["displays"]
 
-    if kind == "manuscript":
-        if name not in current:
-            return say("the response names {file}, which is not a manuscript file", file=name)
-        if not submitted:
-            return None  # nothing to compare against; the round was opened without a baseline
-        if name not in submitted:
-            # Absent from a baseline that lists other files. `.get` returning None is never
-            # equal to a digest, so falling through read as "verified" - a claimed revision
-            # of any file the baseline happened not to list passed unconditionally, which is
-            # the one thing this function exists to refuse.
-            return say(
-                "the response says {file} was revised, and the round's baseline does not record "
-                "what it looked like when it was submitted, so nothing can confirm it",
-                file=name,
-            )
-        if submitted[name] == current[name]:
-            return say(
-                "the response says {file} was revised, and it is byte-identical to what was "
-                "submitted",
-                file=name,
-            )
-        return None
+
+def _unchecked(where: Said, number: int, name: str, response: str) -> Finding:
+    """A claim on a file the round holds no copy of. A warning at every stage: a paper whose
+    round an older version opened stays submittable (decided 2026-12-26)."""
+    return Finding(
+        gate=GATE,
+        code="claimed-change-unchecked",
+        severity=WARN,
+        message=say(
+            "{point}: whether {file} was revised, as the response says, cannot be told: round "
+            "{round} has no copy of it as submitted",
+            point=where,
+            file=name,
+            round=number,
+        ),
+        context=cut(response, 140),
+        hint=_GIVE_IT,
+    )
+
+
+def _unrevised(
+    project: Project, number: int, name: str, document: dict, current: dict, seen: dict
+) -> tuple[Said | None, bool]:
+    """Why the claim that a manuscript file was revised is not true, None where it is; and
+    whether that could be told, which it cannot where nothing says how the file was sent.
+
+    The file as it prints now, its values in, is held to the copy the round keeps of it. Its
+    bytes are not asked: a blank line changes them and nothing a reader sees, and a result
+    computed again changes what is printed under bytes that stay (`text/layout.py`)."""
+    from manuscript_guard.text.layout import prints_the_same
+    from manuscript_guard.text.placeholders import substitute
+
+    submitted = document.get("submitted_files") or {}
+    if name not in current:
+        return say("the response names {file}, which is not a manuscript file", file=name), True
+    if submitted and name not in submitted:
+        # Absent from a baseline that lists other files. `.get` returning None is never
+        # equal to a digest, so falling through read as "verified" - a claimed revision of
+        # any file the baseline happened not to list passed unconditionally, which is the
+        # one thing this function exists to refuse.
+        return say(
+            "the response says {file} was revised, and the round's baseline does not record "
+            "what it looked like when it was submitted, so nothing can confirm it",
+            file=name,
+        ), True
+    if "files" not in seen:
+        seen["files"] = file_texts(project, _displays(project, seen))
+    before, now = file_as_sent(project, number, document, name), seen["files"].get(name)
+    if before is None or now is None:
+        if submitted.get(name) != current[name]:
+            return None, False
+        return say(
+            "the response says {file} was revised, and it is byte-identical to what was "
+            "submitted",
+            file=name,
+        ), True
+    # A binding the copy has unfilled, as an older version left a table's number, is read
+    # with today's value: that it is filled now is no revision.
+    before = substitute(before, _displays(project, seen))
+    if not prints_the_same(before, now, latex=name.endswith(".tex")):
+        return None, True
+    return say(
+        "the response says {file} was revised, and it still reads as it did when it was "
+        "submitted, blank lines, line ends and comments aside",
+        file=name,
+    ), True
+
+
+def _unverified(project: Project, entry: dict) -> Said | None:
+    """Why a claimed change to a result, a figure or a script cannot be confirmed, or None
+    if it can."""
+    kind, name = entry["kind"], entry["name"]
 
     if kind == "results":
         from manuscript_guard.contracts import load_results

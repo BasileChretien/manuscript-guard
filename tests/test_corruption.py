@@ -11466,15 +11466,64 @@ def test_a_quoted_revision_in_another_section_fails(project: Path) -> None:
     assert _said(_g13(project), "quoted-text-elsewhere") == [("quoted-text-elsewhere", "fail")]
 
 
-def test_a_quoted_revision_in_a_round_without_a_copy_is_a_note(project: Path) -> None:
+#: What G13 says of a claim that a file was revised, and of what the claim is held to.
+_OF_THE_FILE = ("claimed-change-did-not-happen", "claimed-change-unchecked",
+                "submitted-copy-altered")  # fmt: skip
+
+
+def _claims_the_file(project: Path, **record: object) -> Path:
+    """A round whose one point claims that `main.md` was revised, nothing of which was, with
+    `record` in place of what its note says of the version sent; a field of `None` is taken
+    out."""
+    note = project / "revision" / "round-1.yaml"
+    _round_with(project, [_point(
+        response="We have revised the text.", changed=[{"kind": "manuscript", "name": "main.md"}]
+    )])  # fmt: skip
+    document = yaml.safe_load(note.read_text(encoding="utf-8")) | record
+    document = {key: value for key, value in document.items() if value is not None}
+    note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return project / "revision" / "round-1" / "submitted" / "main.md"
+
+
+def test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised(project: Path) -> None:
+    """The claim was held to the file's digest, so one blank line at its end met it."""
+    _claims_the_file(project)
+    text = project / "manuscript" / "main.md"
+    text.write_text(text.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert _said(_g13(project), *_OF_THE_FILE) == [("claimed-change-did-not-happen", "fail")]
+    _in_the_discussion(project, "A new sentence.")
+    assert _said(_g13(project), *_OF_THE_FILE) == []
+
+
+def test_a_digest_of_what_was_sent_edited_by_hand_is_caught(project: Path) -> None:
+    """It met the same claim with nothing changed at all."""
+    _claims_the_file(project, submitted_files={"main.md": "a" * 64})
+    assert _said(_g13(project), *_OF_THE_FILE) == [
+        ("submitted-copy-altered", "fail"), ("claimed-change-did-not-happen", "fail")]  # fmt: skip
+
+
+def test_a_copy_of_what_was_sent_edited_or_lost_is_caught(project: Path) -> None:
+    copy = _claims_the_file(project)
+    copy.write_text(copy.read_text(encoding="utf-8").replace("the", "some", 1), encoding="utf-8")
+    assert ("submitted-copy-altered", "fail") in _said(_g13(project), *_OF_THE_FILE)
+    copy.unlink()
+    assert ("submitted-copy-altered", "fail") in _said(_g13(project), *_OF_THE_FILE)
+
+
+def test_a_quoted_revision_in_an_older_round_without_a_copy_warns(project: Path) -> None:
+    """A round opened before the copy was kept: nobody can say whether the quote is new, and
+    a paper already under revision is not blocked for it (Basile, 2026-12-26)."""
     import shutil
 
-    _round_with(project, [_point(
-        response="We now say so.", changed=[{"kind": "text", "quote": "A new sentence."}]
-    )])  # fmt: skip
+    _claims_the_file(project, submitted_copy=None, submitted_sha256=None)
+    note = project / "revision" / "round-1.yaml"
+    document = yaml.safe_load(note.read_text(encoding="utf-8"))
+    document["reviewers"][0]["points"][0]["changed"] = [
+        {"kind": "text", "quote": "A new sentence."}]  # fmt: skip
+    note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     shutil.rmtree(project / "revision" / "round-1")
     _in_the_discussion(project, "A new sentence.")
-    assert _said(_g13(project), "quoted-text-unchecked") == [("quoted-text-unchecked", "info")]
+    assert _said(_g13(project), "quoted-text-unchecked") == [("quoted-text-unchecked", "warn")]
 
 
 @pytest.mark.parametrize(

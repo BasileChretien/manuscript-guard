@@ -1564,6 +1564,81 @@ def test_a_tool_known_by_neither_sign_is_refused(project: Path, nowhere, capsys)
     assert decision(result) == "deny"
 
 
+#: A command for each question the submission guard puts to the person, and what each says.
+QUESTIONS = {
+    "manuscript-guard deposit --stage": "`manuscript-guard deposit --stage`",
+    "grep -n mguard communicate --post a.md": "this command names `manuscript-guard communicate`",
+    "manuscript-guard review --run --yes": "with the manuscript's text",
+    "manuscript-guard review --design --run --yes": "with the analysis plan",
+    "manuscript-guard approve --as Ada": "`manuscript-guard approve` records",
+    "manuscript-guard sign G11 --as Ada": "`manuscript-guard sign` records",
+    "manuscript-guard references --refuse c1 --by Ada": "references --refuse` records",
+    "manuscript-guard checker import answers.json": "`manuscript-guard checker import` records",
+    "manuscript-guard communicate approve bluesky --as Ada": "communicate approve` records",
+    "manuscript-guard report-issue --open": "`manuscript-guard report-issue --open`",
+    "manuscript-guard set stage design": "manuscript-guard set",
+    "manuscript-guard audit paper.docx --journal j.yaml": "`manuscript-guard audit` with",
+    "manuscript-guard compare v1.docx v2.docx": "`manuscript-guard compare` sets",
+    "manuscript-guard verify --package other.zip": "`manuscript-guard verify --package` runs",
+}
+
+
+@pytest.mark.parametrize("command", QUESTIONS)
+def test_a_command_that_raises_one_question_is_put_with_it_alone(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert [said for said in QUESTIONS.values() if said in reason(result)] == [QUESTIONS[command]]
+    assert "\n\n" not in reason(result)
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        ("manuscript-guard approve --as Ada", "manuscript-guard review --run --yes"),
+        ("manuscript-guard approve --as Ada", "manuscript-guard sign G11 --as Ada"),
+        tuple(QUESTIONS),
+    ],
+    ids=["an approval and a send", "an approval and a sign-off", "all"],
+)
+@pytest.mark.parametrize("tool", ["asks", "cannot ask"])
+def test_every_question_a_command_raises_is_put(
+    in_claude_code: Path, commands: tuple[str, ...], tool: str, capsys
+) -> None:
+    """A yes to the question named alone would have been a yes to the others."""
+    more = {} if tool == "asks" else {"turn_id": "turn-1", "model": "gpt-test"}
+    for ordered in (commands, commands[::-1]):
+        payload = _shell(in_claude_code, "; ".join(ordered), **more)
+        result = run("guard-submission", payload, capsys)
+        assert decision(result) == ("ask" if tool == "asks" else "deny")
+        said = reason(result)
+        assert [one for one in commands if QUESTIONS[one] not in said] == []
+
+
+def test_each_entry_a_command_moves_is_named(tmp_path: Path, monkeypatch, capsys) -> None:
+    """With no project to read them from, each is put to the person."""
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    moves = [f"mguard references --mark main.md:3 --id {one}" for one in ("c1", "c2")]
+    result = run("guard-submission", _shell(tmp_path, " && ".join([*moves, moves[0]])), capsys)
+    assert decision(result) == "ask"
+    assert [reason(result).count(f"--id {one}`") for one in ("c1", "c2")] == [1, 1]
+
+
+def test_a_question_that_cannot_be_read_costs_the_others_nothing(
+    in_claude_code: Path, monkeypatch, capsys
+) -> None:
+    from manuscript_guard import hooks
+
+    def fails(*_given) -> None:
+        raise RuntimeError("invented")
+
+    monkeypatch.setattr(hooks, "_opens_report", fails)
+    command = "manuscript-guard approve --as Ada; manuscript-guard report-issue --open"
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask" and "`manuscript-guard approve` records" in reason(result)
+
+
 def test_a_submission_refused_says_the_panel_too(in_claude_code: Path, capsys) -> None:
     """Refused and asked at once is refused, with both reasons."""
     import shutil

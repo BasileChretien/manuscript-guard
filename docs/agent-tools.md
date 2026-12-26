@@ -82,9 +82,12 @@ person's sign-off of a finding, `sign`, are statements only that person can make
 of them runs, the
 hook answers "ask": Claude Code shows you the call and the reason, auto mode included, and
 it goes ahead only if you approve it. The reason names each round the command sends, the
-manuscript's or the design's, and the models in `review.models`, or the attester the edit adds. An edit that leaves the attesters as they were, a value or a date
-changed beside them, is not put to you, nor a run with `--dry-run` or without `--yes`, which
-asks you itself. Under `claude -p`, with nobody to answer, the call is refused.
+manuscript's or the design's, and the models in `review.models`, or the attester the edit adds.
+A command that does several of these things, or sends something else too, is put to you with the
+reason for each: your answer lets all of it through, or none. An edit that leaves the
+attesters as they were, a value or a date changed beside them, is not put to you, nor a run
+with `--dry-run` or without `--yes`, which asks you itself. Under `claude -p`, with nobody to
+answer, the call is refused.
 
 The submission guard matches against the **whole command string** rather than a prefix rule,
 because `cd example && manuscript-guard submit` and `FOO=1 manuscript-guard submit` both

@@ -135,7 +135,10 @@ from G2 without touching
 metadata, headings or listings is not compared. A refused build removes the document the last one
 left in build/, which is not this source's, so that it is not sent or packed; a refused
 supplement fails `build` and `submit` like the paper, and `submit --document` refuses a pack
-missing either, taking the supplement beside the document, or else the one in build/. It
+missing either, taking the supplement beside the document, or else the one in build/. A
+supplement that does not build for another reason, open in Word for instance, is said by
+`build`, which goes on, since the paper is what the author was making; and it stops `submit`
+and the preprint `deposit`, which would send an earlier one, or none, as this text's. `submit`
 refuses a document inside build/submission/ too, which the new pack replaces: the ninth
 review found `--document build/submission/manuscript.docx` deleted before it was copied. Two
 builds go without asking: `import`'s, since the document it rebuilds has already been sent,

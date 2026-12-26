@@ -416,13 +416,11 @@ RUNS = (
     Run("LaTeX, undefined at submission", ("--skip-checks", "--submission"), 1,
         Then(BOTH, "offline", "undefined-reference unchecked", chose=True),
         _twin_with(UNDEFINED), latex=True),
-    # Two limits known-gaps.md has: the box's PDF prints `?`, and nothing says so; and the
-    # marked-up copy is offered where a LaTeX manuscript has none.
     Run("LaTeX, undefined in a box", ("--skip-checks",), 0,
-        Then("manuscript box supplement", "offline", "unchecked", chose=True),
+        Then("manuscript box supplement", "offline", "undefined-reference unchecked", chose=True),
         _twin_with_a_box, latex=True),
-    Run("LaTeX, since, and not marked up", ("--since", "x.docx"), 2,
-        _stopped("options", marked_up=True), _twin),
+    # A LaTeX manuscript has no marked-up copy, so none is offered.
+    Run("LaTeX, since, and not marked up", ("--since", "x.docx"), 2, _stopped("options"), _twin),
     Run("LaTeX, an error", ("--skip-checks",), 1, _stopped("latex", "offline", chose=True),
         _twin_with("\\undefinedcommandhere"), latex=True),
     Run("LaTeX, the supplement not written", ("--skip-checks",), 2,

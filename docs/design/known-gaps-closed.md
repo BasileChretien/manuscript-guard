@@ -3,6 +3,22 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`build --json` said two things wrong of a manuscript written in LaTeX (2026-12-26).** What
+  LaTeX left undefined in a box that is a file of its own went no further than that box's
+  compile, so a paper whose checks passed was `sendable` while the box's PDF printed `?`, and
+  `submit` refused it. It takes a reference inside a command of the author's own, since a plain
+  one in such a box is refused. The paper is now not `sendable`, with the reference named
+  (`undefined-reference`), as one written in Markdown and built with `--latex` was already. And
+  where `--since` was given without `--marked-up`, `instead` offered `--marked-up`, which a
+  LaTeX manuscript is refused too: it is offered where the project is read and its manuscript is
+  Markdown. What the build prints is unchanged.
+- **`submit --skip-checks` packed the last supplement where the new one could not be made
+  (2026-12-26).** Where its supplement did not build, as while it was open in Word, `submit`
+  said so and then packed the `supplementary.docx` the build before made, of another text, with
+  exit 0. The preprint `deposit` for medRxiv said the same and staged the bundle without its
+  supplement, with exit 0. Each now stops there with exit 2, with no pack made and no bundle
+  staged. An earlier pack is left as it was, as wherever `submit` stops, and here `submit` says
+  that it is one.
 - **A send from another project was said to go to this one's models (2026-12-26).** The hook put
   `review ../second --run --yes` to the author with the models listed in the project it stood in
   as those the paper would go to. They are named as certain now only where the command opens with

@@ -100,11 +100,21 @@ ENDING = 60.0
 
 
 class Refused(JsonRpcException):
-    """A job serve does not start, or stopped at its limit: its code is `BUSY` or `OVERRAN`."""
+    """What serve refuses with a code of its own: a job it does not start (`BUSY`) or stopped at
+    its limit (`OVERRAN`), or a save (`serve.texts`)."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """A folder that was looked for, and the paper it is in: the folder that holds `paper.yaml`,
+    or itself where it is in none. Two folders of one paper have one text."""
+
+    folder: Path
+    paper: Path
 
 
 #: The folders being looked for, each by the name a request gives it (`placed`).
-_LOOKED_FOR: dict[Path, asyncio.Future[Path | Exception]] = {}
+_LOOKED_FOR: dict[Path, asyncio.Future[Found | Exception]] = {}
 
 
 @dataclass(frozen=True)
@@ -118,6 +128,8 @@ class Asked:
     limit: float
     json: bool
     keys: job_keys.Keys = field(default_factory=job_keys.Keys)
+    writes_text: bool = False
+    paper: Path | None = None
 
 
 def _command(command: Any) -> dict[str, Any]:
@@ -165,7 +177,8 @@ def _read_as_asked(line: list[str], schema: dict[str, Any], values: dict[str, An
     raise JsonRpcInvalidParams(f"{', '.join(opening)} would be read as an option")
 
 
-def _folder(given: Any) -> Path | None:
+def folder_of(given: Any) -> Path | None:
+    """The folder a request names, still to be looked for, or None where it names none."""
     if given is not None and not isinstance(given, str):
         raise JsonRpcInvalidParams(f"the folder {given!r} is not a folder")
     return None if given is None else Path(given)
@@ -186,19 +199,31 @@ def _look(folder: Path) -> Path | Exception:
         return error
 
 
-def _looked_for(folder: Path) -> asyncio.Future[Path | Exception]:
+def _in_paper(folder: Path) -> Found:
+    """`folder`, with the paper it is in."""
+    from manuscript_guard.contracts._schema import ContractError
+    from manuscript_guard.contracts.project import find_root
+
+    try:
+        return Found(folder, find_root(folder))
+    except (ContractError, OSError, RuntimeError, ValueError):
+        return Found(folder, folder)
+
+
+def _looked_for(folder: Path) -> asyncio.Future[Found | Exception]:
     """`folder` being looked for, in a thread. The thread is no executor's: Python waits for
     those before it ends. The look ends on the loop, so that no request comes between. What is
     wrong is given as a result: asyncio logs an error where each who waited was cancelled."""
     loop = asyncio.get_running_loop()
-    found: asyncio.Future[Path | Exception] = loop.create_future()
+    found: asyncio.Future[Found | Exception] = loop.create_future()
 
-    def end(where: Path | Exception) -> None:
+    def end(where: Found | Exception) -> None:
         del _LOOKED_FOR[folder]  # the next request looks again, for what may have changed
         found.set_result(where)
 
     def look() -> None:
-        where = _look(folder)
+        looked = _look(folder)
+        where = looked if isinstance(looked, Exception) else _in_paper(looked)
         with contextlib.suppress(RuntimeError):  # `serve` has ended meanwhile
             loop.call_soon_threadsafe(end, where)
 
@@ -208,16 +233,22 @@ def _looked_for(folder: Path) -> asyncio.Future[Path | Exception]:
 
 
 async def placed(job: Asked) -> Asked:
-    """`job` with its folder found, or `JsonRpcInvalidParams` where it is none. A folder left out
-    is the one `serve` was started in, as it is. A cancel ends the wait, not the look, which
-    nothing can stop: a folder that is still being looked for is not looked for again, and those
-    who wait for it are answered in the order they asked."""
-    if job.folder is None:
-        return replace(job, folder=Path.cwd())
-    where = await asyncio.shield(_LOOKED_FOR.get(job.folder) or _looked_for(job.folder))
+    """`job` with its folder found (`found`)."""
+    where = await found(job.folder)
+    return replace(job, folder=where.folder, paper=where.paper)
+
+
+async def found(folder: Path | None) -> Found:
+    """Where `folder` is, or `JsonRpcInvalidParams` where it is none. A folder left out is the
+    one `serve` was started in, as it is. A cancel ends the wait, not the look, which nothing can
+    stop: a folder that is still being looked for is not looked for again, and those who wait for
+    it are answered in the order they asked."""
+    if folder is None:
+        return _in_paper(Path.cwd())
+    where = await asyncio.shield(_LOOKED_FOR.get(folder) or _looked_for(folder))
     if isinstance(where, Exception):
         raise where
-    return replace(job, folder=where)
+    return where
 
 
 def _limit(given: Any) -> float:
@@ -274,6 +305,8 @@ def asked(params: Any, request: str = "run") -> Asked:
     """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
     none), or `JsonRpcInvalidParams` saying what is wrong with it. Its folder is still to be
     looked for (`placed`)."""
+    from manuscript_guard.serve import declared
+
     if not isinstance(params, dict):
         raise JsonRpcInvalidParams(
             f"{request} takes an object: {{command, values, folder, limit, keys}}")  # fmt: skip
@@ -285,9 +318,10 @@ def asked(params: Any, request: str = "run") -> Asked:
     flag = next((dest for dest, prop in schema["properties"].items()
                  if prop["x-argv"].get("option") == "--json"), None)  # fmt: skip
     gives_json = flag is not None and values.get(flag) is True
-    return Asked(params["command"], line, _folder(params.get("folder")),
+    return Asked(params["command"], line, folder_of(params.get("folder")),
                  _limit(params.get("limit")), gives_json,
-                 _keys(params.get("keys"), command, values))  # fmt: skip
+                 _keys(params.get("keys"), command, values),
+                 declared.writes_text(params["command"], values))  # fmt: skip
 
 
 def interpreter() -> list[str]:

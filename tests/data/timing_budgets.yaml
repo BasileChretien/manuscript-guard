@@ -52,6 +52,15 @@ reads:
       72-character token: exponential, far past any budget, not a slide from linear.
     headroom: 0.75 to 1.42 ms against 0.5 s, about 350x.
 
+  - where: tests/test_script_files.py::test_a_notebook_that_holds_its_pictures_is_searched_in_a_moment
+    kind: budget
+    budget: 5
+    why: >-
+      One fixed notebook of 5 MB and 40 files of the text. The regression tried a pattern for
+      each file at each letter of the pictures, 21 s and linear in both, so no ratio of one
+      size to another shows it.
+    headroom: 0.4 to 0.9 s against 5 s, 5x or more; measured 2026-12-26 beside another suite.
+
   - where: tests/test_robustness.py::test_deeply_nested_front_matter_is_not_composed
     kind: budget
     budget: 1.0

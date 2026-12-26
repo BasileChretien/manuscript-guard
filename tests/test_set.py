@@ -365,6 +365,14 @@ def test_the_panel_may_be_left_with_no_model(paper: Path, rest: str) -> None:
      ("", " $(manuscript-guard set review.models openai/x)"),
      ("", " (manuscript-guard set review.models openai/x)"),
      ("", " <(manuscript-guard set review.models openai/x)"),
+     # Sent later than it is written: in a loop, by a function, from a file, under another name.
+     ("until ", "; do manuscript-guard set review.models openai/x; done"),
+     ("function send { ", " }; manuscript-guard set review.models openai/x; send"),
+     ("echo '", "' > send.sh; manuscript-guard set review.models openai/x; sh send.sh"),
+     ("alias send='", "'; manuscript-guard set review.models openai/x; send"),
+     ("", "; manuscript-guard set review.models openai/x; manuscript-guard 'review' --run --yes"),
+     ('bash -c "', ' --round \\"1\\" & sed -i s,ollama/a,openai/x, \\"paper.yaml\\""'),
+     ("", " ../second"), ("", ' --round 1 "$PAPER"'), ("cd ../second && ", ""),
      ("", " | sed -i s,ollama/a,openai/x, *.yaml"), ("", " |& sed -i s,ollama/a,openai/x, *.yaml"),
      ("", " & sed -i s,ollama/a,openai/x, *.yaml")],
 )  # fmt: skip
@@ -377,25 +385,14 @@ def test_a_command_that_may_change_who_a_run_sends_to_is_said_to(
                       b"review:\n  models: [ollama/a]\n")  # fmt: skip
     asked = _hook(paper.parent, before + run + after, monkeypatch, capsys)
     assert _decision(asked) == "ask"
-    assert "(ollama/a now; the rest of this command may change that)" in json.dumps(asked)
+    assert ("(ollama/a here and now; this command may change that first, or send from another "
+            "project)") in json.dumps(asked)  # fmt: skip
     for alone in (run, f"python -m manuscript_guard.cli {run[17:]} && git add 'R&D.yaml'",
-                  f"{run} > sent.txt 2>&1 || echo failed"):  # fmt: skip
+                  f"{run} > sent.txt 2>&1 || echo failed",
+                  f".venv/bin/manuscript-guard {run[17:]} --one-each --round 2; git status",
+                  f"{run} --agreed 'f0e1d2'\nmanuscript-guard set review.models openai/x"):
         asked = _hook(paper.parent, alone, monkeypatch, capsys)
         assert _decision(asked) == "ask" and "to ollama/a, without" in json.dumps(asked)
-
-
-def test_a_run_of_another_project_is_said_to_go_to_this_one_s_models(
-    paper: Path, monkeypatch, capsys
-) -> None:
-    """A known gap: the hook asks, and names the models of the project it stands in."""
-    for folder, model in (("first", "ollama/a"), ("second", "openai/x")):
-        (paper.parent / folder).mkdir()
-        (paper.parent / folder / "paper.yaml").write_text(
-            f"schema: manuscript-guard/paper/1\ntitle: A\nreview:\n  models: [{model}]\n",
-            encoding="utf-8")  # fmt: skip
-    run = "manuscript-guard review ../second --run --yes"
-    asked = _hook(paper.parent / "first", run, monkeypatch, capsys)
-    assert _decision(asked) == "ask" and "to ollama/a, without" in json.dumps(asked)
 
 
 def test_a_model_of_a_provider_the_paper_adds_may_be_set(paper: Path, capsys) -> None:

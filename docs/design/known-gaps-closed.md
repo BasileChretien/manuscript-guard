@@ -19,6 +19,11 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   supplement, with exit 0. Each now stops there with exit 2, with no pack made and no bundle
   staged. An earlier pack is left as it was, as wherever `submit` stops, and here `submit` says
   that it is one.
+- **A send from another project was said to go to this one's models (2026-12-26).** The hook put
+  `review ../second --run --yes` to the author with the models listed in the project it stood in
+  as those the paper would go to. They are named as certain now only where the command opens with
+  its one `review`, of this project; anywhere else, in a loop, a function or a script file too,
+  they are said to be those listed here and now, which the command may change or not read.
 - **An audit's own earlier report backed the paper's numbers (2026-12-25).** Under "Another file
   that repeats the paper's numbers is read as one of its outputs": what `audit` or `compare`
   had printed or written of the paper, kept in the folder `--against` names, was read as an

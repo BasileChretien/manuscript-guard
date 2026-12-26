@@ -111,8 +111,9 @@ def guard_submission(payload: dict) -> int:
         return _deny("PreToolUse", "\n\n".join(refused))
     sends = deposits or names_posting or names_vault_run or names_vault
     sends = sends or _names_releases(command)
-    sends = sends or _or_nothing(lambda _path: _sends_without_asking(command, payload),
-                                 Path("."))  # fmt: skip
+    # Beside any of those: the person is told of everything that leaves.
+    review = _or_nothing(lambda _path: _sends_without_asking(command, payload), Path("."))
+    sends = "\n\n".join(filter(None, (sends, review))) or None
     sends = sends or _or_nothing(lambda _path: _approves(command), Path("."))
     sends = sends or _or_nothing(lambda _path: _places_again(command, payload), Path("."))
     sends = sends or _opens_report(command)
@@ -161,7 +162,20 @@ def _submission_shaped(command: str) -> bool:
     return _ONLY_HELP.fullmatch(command) is None and markers.search(command) is not None
 
 
-_REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)
+#: A `review` in quotes, `mguard "review"`, runs as one. Only a bare one makes the quotes around
+#: it a command of their own (`_quoted_as_text`): quotes that pair oddly hold a quoted one too.
+_BARE_REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)
+_REVIEW = re.compile(_TOOL + r"[\"']?review\b", re.IGNORECASE)
+#: One `review` that opens the command, with the options of a run, each in full, and no folder;
+#: What a command writes to a file. Those of one command are read with a space between, since in
+#: `>a1>b` the digit may be the name's or the next one's, and each more doubled the ways to read.
+_REDIRECT = r"[\d*]?(?:>>?|&>)\s*(?:&\d|[^\s;&|()<>]+)"
+#: then where its output goes, and the end of that invocation.
+_ONE_REVIEW = re.compile(
+    r"\s*(?:[\w.:~\\/-]*python[\d.]*(?:\.exe)?\s+-m\s+|[\w.:~\\/-]*[\\/])?" + _TOOL + r"review"
+    r"(?:\s+--(?:run|yes|design|one-each|round[= ]\d+|agreed[= ][\"']?\w+[\"']?))+"
+    rf"(?:\s*{_REDIRECT}(?:\s+{_REDIRECT})*)?\s*(?=[;&|\n]|$)", re.IGNORECASE
+)  # fmt: skip
 _APPROVE = re.compile(_TOOL + r"approve\b", re.IGNORECASE)
 _SIGN = re.compile(_TOOL + r"sign\b", re.IGNORECASE)
 #: The options of `checker` that take a value: what follows one is its value, not the verb.
@@ -793,46 +807,168 @@ def _moves_stage_back(command: str, payload: dict) -> str | None:
 
 
 def _sends_without_asking(command: str, payload: dict) -> str | None:
-    """What a `review --run --yes` in this command would send, and to whom, or None where
+    """What each `review --run --yes` in this command would send, and to whom, or None where
     the command runs none.
 
     `--run` sends the round's panel to the models in `review.models`, and asks the person at
     the terminal first; `--yes` is the answer given in advance. It is for a script the author
-    wrote. An agent that types it answers for the author. `--dry-run` sends nothing. The
-    fingerprint `--agreed` takes comes from another `review`, which can stand in the command as
-    `$(...)`, so the command is read with what is nested in it taken out, and then whole.
-    `--agreed` goes with a yes alone, and is taken for one. A `;`, `&` or `|` in quotes ends no
-    command, `review "../R&D/paper"`, so each reading is made again with those taken for text.
+    wrote. An agent that types it answers for the author. `--dry-run` sends nothing.
+    `--agreed` goes with a yes alone, and is taken for one.
 
     The other command that sends under the author's name, `communicate publish --post`, is
     read by `_posts`, as `deposit --publish` is by `_deposits`: it is refused, not asked.
     """
     joined = re.sub(r"[\\`]\r?\n", " ", command)  # a line continued in bash or PowerShell
     quoted = _quoted_as_text(joined)
-    after = _may_change_first(command, quoted)
-    for text in (_without_nested(joined), joined, _without_nested(quoted), quoted):
-        for found in _REVIEW.finditer(text):
-            rest = text[found.end() :]
-            end = _INVOCATION_END.search(rest)
-            arguments = rest[: end.start() if end else len(rest)]
-            flags = set(re.findall(r"(?<![\w-])--(run|yes|agreed|dry-run|design)\b", arguments))
-            if ("agreed" in flags or {"run", "yes"} <= flags) and "dry-run" not in flags:
-                return _what_is_sent(payload, design="design" in flags, after=after)
-    return None
+    rounds = _rounds_sent(joined, quoted)
+    return _what_is_sent(payload, rounds, plain=_is_one_review(quoted)) if rounds else None
 
 
-def _may_change_first(command: str, quoted: str) -> bool:
-    """Whether something in `command` may change the models or the folder before the last
-    `review` in it reads them: what stands before that review, what is nested anywhere, or what
-    runs beside it, after a `|` or an `&`. `quoted` is the command as `_quoted_as_text` has it."""
-    reviews = list(_REVIEW.finditer(quoted))
-    if not reviews:
-        return True
-    # As long as `quoted`. In PowerShell a line that ends in `\` is not continued.
-    before = re.sub(r"[\\`]\r?\n", "\n", command)[: reviews[-1].start()]
-    beside = re.sub(r"&&|\|\||>&|&>", "", quoted[reviews[-1].end() :])
-    return any(re.search(*look) for look in
-               ((r"[;&|\n]", before), (r"[(`]", quoted), (r"[&|]", beside)))  # fmt: skip
+#: What a `review` that sends would send: the manuscript's round, the design's, or one of the
+#: two that the command does not tell.
+_MANUSCRIPT, _DESIGN, _UNTOLD = "manuscript", "design", "untold"
+#: The words that may stand in a `review` that sends and leave no doubt of its round: these
+#: options, these with their value, and a word with nothing in it that a shell expands.
+_REVIEW_OPTIONS = ("--design", "--run", "--yes", "--one-each", "--json", "--dry-run")
+_REVIEW_VALUED = ("--agreed", "--round")
+_PLAIN_WORD = re.compile("(?![-@])[^$`%*?\\[{}^<>\ue000-\uf8ff]+")
+_DESIGN_FLAG = re.compile(r"(?<![\w-])--design\b")
+_SENDING_FLAG = re.compile(r"(?<![\w-])--(?:run|yes|agreed)\b")
+#: Where a command written in the same text as a `review` begins: the tool, and a subcommand.
+_NEXT_COMMAND = re.compile(_TOOL + r"(?:[A-Za-z]|[\"']review\b)", re.IGNORECASE)
+_BRACKET = re.compile(r"[(){}`]")
+_OPENED_BY = {")": "(", "}": "{", "`": "`"}
+#: A string in quotes that no separator cuts.
+_SHORT_QUOTE = re.compile(r"\"[^\"\n;&|]*\"|'[^'\n;&|]*'")
+_ANY_REDIRECT = re.compile(r"(?:(?<!\S)[\d*])?(?:&>>?|>>?&?|<)\s*[^\s<>]*")
+
+
+def _rounds_sent(joined: str, quoted: str) -> set[str]:
+    """The rounds a command sends without asking, each `review` in it read by itself.
+
+    A `;`, `&` or `|` in quotes ends no command, `review "../R&D/paper"`, so the command is read
+    a second time with those taken for text (`quoted`). Where the two readings disagree, a
+    round is sent and which one is not told."""
+    readings = [_sent_in(text) for text in (joined, quoted)]
+    most = max(readings, key=len)
+    return most if all(reading <= most for reading in readings) else {_UNTOLD}
+
+
+def _sent_in(text: str) -> set[str]:
+    """The rounds the `review`s of `text` send. One is named only where every word of its
+    `review` is told: with a variable in a word, `--$KIND`, an option not known here, or a run
+    or its yes in what stands in brackets or after a `#`, it is not told which."""
+    rounds = set()
+    for arguments, nested in _reviews(text):
+        words, beyond = _words_told(arguments)
+        options, held = set(), ""
+        plain, valued = True, False
+        for word in words:
+            if valued and not word.startswith("--"):
+                valued = False
+                continue
+            name, given, _value = word.partition("=")
+            valued = name in _REVIEW_VALUED and not given
+            options.add(name if name in _REVIEW_VALUED else word)
+            if name in _REVIEW_VALUED:
+                continue
+            held += "".join(f" {nested.get(char, '')}" for char in word)
+            plain = plain and (word in _REVIEW_OPTIONS or bool(_PLAIN_WORD.fullmatch(word)))
+        held += "".join(f" {nested.get(char, '')}" for char in beyond)
+        named = set(_SENDING_FLAG.findall(arguments + held)) | options
+        if "--dry-run" in options or not _sends(named):
+            continue
+        if "--design" in options:
+            rounds.add(_DESIGN)
+        elif plain and _sends(options) and not _DESIGN_FLAG.search(beyond):
+            rounds.add(_MANUSCRIPT)
+        else:
+            rounds.add(_UNTOLD)
+    return rounds
+
+
+def _sends(options: set[str]) -> bool:
+    """Whether a `review` with these options sends without asking."""
+    return "--agreed" in options or {"--run", "--yes"} <= options
+
+
+def _reviews(text: str) -> list[tuple[str, dict[str, str]]]:
+    """What is written after each `review` of `text`, to its end: a `;`, `&`, `|` or line, the
+    next command of the tool, or the close of the brackets it stands in. What stands in brackets,
+    braces or backquotes there, `$(...)`, may be a command of its own: it is given apart, by the
+    character that stands for it."""
+    closes = _brackets(text)
+    opened = {end: start for start, end in closes.items()}
+    commands = {found.start() for found in _NEXT_COMMAND.finditer(text)}
+    found_reviews = []
+    for found in _REVIEW.finditer(text):
+        start = found.end()
+        start += found[0][-7:-6] in ("'", '"') and text[start : start + 1] == found[0][-7]
+        at, written, nested, quote_ends = start, [], {}, 0
+        while at < len(text) and at not in commands:
+            char = text[at]
+            if char in ";|\n" or (char == "&" and ">" not in (text[at - 1], text[at + 1 : at + 2])):
+                break
+            if opened.get(at, start) < start and at >= quote_ends:
+                break
+            if at in closes:
+                stands = chr(0xE000 + len(nested) % 6400)
+                nested[stands] = f"{nested.get(stands, '')} {text[at + 1 : closes[at]]}"
+                written.append(stands)
+                at = closes[at] + 1
+                continue
+            if at >= quote_ends and char in "\"'" and (held := _SHORT_QUOTE.match(text, at)):
+                quote_ends = held.end()
+            written.append(char)
+            at += 1
+        found_reviews.append(("".join(written), nested))
+    return found_reviews
+
+
+def _brackets(text: str) -> dict[int, int]:
+    """Where each bracket, brace or backquote of `text` that is closed is closed."""
+    closes: dict[int, int] = {}
+    held: list[tuple[int, str]] = []
+    waiting = dict.fromkeys(_OPENED_BY.values(), 0)
+    for found in _BRACKET.finditer(text):
+        opening = _OPENED_BY.get(found[0])
+        if opening and waiting[opening]:
+            at, char = held.pop()
+            while char != opening:  # opened within, and closed by nothing
+                waiting[char] -= 1
+                at, char = held.pop()
+            waiting[char] -= 1
+            closes[at] = found.start()
+        elif opening in (None, "`"):
+            held.append((found.start(), found[0]))
+            waiting[found[0]] += 1
+    return closes
+
+
+def _words_told(arguments: str) -> tuple[list[str], str]:
+    """The words of `arguments` as the shell gives them, without the files they are written to;
+    and what follows them, after a `#` or a quote that closes what the `review` stands in, as in
+    `bash -c "..."`, whose words are not the `review`'s. A string in quotes is one word."""
+    told = _IN_QUOTES.sub(
+        lambda found: re.sub(r"[\s\"'#<>]", ".", found[0][1:-1]) or ".", arguments
+    )
+    end = re.search(r"[\"']|(?<!\S)#", told)
+    cut = end.start() if end else len(told)
+    return _ANY_REDIRECT.sub(" ", told[:cut]).split(), told[cut:]
+
+
+def _is_one_review(quoted: str) -> bool:
+    """Whether the command is plainly one `review`, of the project it is sent from, that reads
+    the models before anything else runs: it opens the command (`_ONE_REVIEW`), nothing is
+    nested in it or runs beside it, after a `|` or an `&`, and no other follows. Anything else,
+    a loop, a function or a script it is written to among them, may run it once the models have
+    changed. `quoted` is the command as `_quoted_as_text` has it."""
+    found = _ONE_REVIEW.match(quoted)
+    if found is None or re.search(r"[(`]", quoted):
+        return False
+    rest = quoted[found.end() :]
+    beside = re.search(r"[&|]", re.sub(r"&&|\|\||>&|&>", "", rest))
+    return beside is None and _REVIEW.search(rest) is None
 
 
 def _quoted_as_text(command: str) -> str:
@@ -841,24 +977,18 @@ def _quoted_as_text(command: str) -> str:
 
     def written(found: re.Match[str]) -> str:
         text = found[0]
-        if _REVIEW.search(text):
+        if _BARE_REVIEW.search(text):
             return text[0] + _quoted_as_text(text[1:-1]) + text[-1]
         return re.sub("[;&|]", "_", text)
 
     return _IN_QUOTES.sub(written, command)
 
 
-def _without_nested(command: str) -> str:
-    """`command` without what stands in `$(...)`, `(...)` or backquotes, to twenty levels."""
-    for _level in range(20):
-        command = re.sub(r"\$?\([^()]*\)|`[^`]*`", " ", command)
-    return command
-
-
-def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -> str:
-    """The reason the author is asked: the manuscript goes to the models the project names,
-    or in a design round the analysis plan does. Where the run comes `after` something else in
-    the command, the models are said to be those listed now."""
+def _what_is_sent(payload: dict, rounds: set[str], *, plain: bool) -> str:
+    """The reason the author is asked, a paragraph for each of the `rounds`: the manuscript goes
+    to the models the project names, in a design round the analysis plan does, or the command
+    does not tell which. Unless it is `plain` that the run reads the list as it stands, the
+    models are said to be those listed now."""
     models: list[str] = []
     root = hooks_base._project_root(payload)
     if root is not None:
@@ -871,21 +1001,30 @@ def _what_is_sent(payload: dict, *, design: bool = False, after: bool = False) -
         except (ContractError, ValueError, OSError):
             models = []
     to = ", ".join(models) if models else "the models in paper.yaml's review.models"
-    if models and after:
-        to = ("the models in paper.yaml's review.models "
-              f"({to} now; the rest of this command may change that)")  # fmt: skip
-    if design:
-        return (
+    if models and not plain:
+        to = (f"the models in paper.yaml's review.models ({to} here and now; this command may "
+              "change that first, or send from another project)")  # fmt: skip
+    said = {
+        _DESIGN: (
             f"`review --design --run --yes` sends the design round's panel, with the analysis "
             f"plan and the feasibility results, to {to}, without asking. Sending the plan away "
             "is the author's decision: `review --design --run --dry-run` shows which files "
             "would go to which host."
-        )
-    return (
-        f"`review --run --yes` sends the round's panel, with the manuscript's text, to {to}, "
-        f"without asking. Sending the manuscript away is the author's decision: `review --run "
-        f"--dry-run` shows which files would go to which host."
-    )
+        ),
+        _MANUSCRIPT: (
+            f"`review --run --yes` sends the round's panel, with the manuscript's text, to {to}, "
+            f"without asking. Sending the manuscript away is the author's decision: `review --run "
+            f"--dry-run` shows which files would go to which host."
+        ),
+        _UNTOLD: (
+            f"`review --run --yes` sends a round's panel to {to}, without asking, and this "
+            "command does not tell which: with the manuscript's text, or in a design round with "
+            "the analysis plan and the feasibility results. Sending either away is the author's "
+            "decision: `review --run --dry-run`, and the same with `--design`, show which files "
+            "would go to which host."
+        ),
+    }
+    return "\n\n".join(text for name, text in said.items() if name in rounds)
 
 
 def _check_from(cwd: Path, root: Path) -> str:

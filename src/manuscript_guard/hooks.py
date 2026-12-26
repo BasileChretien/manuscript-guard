@@ -44,6 +44,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from manuscript_guard import hooks_base, hooks_vault, hooks_words
@@ -109,19 +110,9 @@ def guard_submission(payload: dict) -> int:
     refused = [one for one in (publishes, posts, runs_vault, reads_vault) if one]
     if refused:
         return _deny("PreToolUse", "\n\n".join(refused))
-    sends = deposits or names_posting or names_vault_run or names_vault
-    sends = sends or _names_releases(command)
-    # Beside any of those: the person is told of everything that leaves.
-    review = _or_nothing(lambda _path: _sends_without_asking(command, payload), Path("."))
-    sends = "\n\n".join(filter(None, (sends, review))) or None
-    sends = sends or _or_nothing(lambda _path: _approves(command), Path("."))
-    sends = sends or _or_nothing(lambda _path: _places_again(command, payload), Path("."))
-    sends = sends or _opens_report(command)
-    sends = sends or _moves_stage_back(command, payload)
-    sends = sends or _or_nothing(lambda _path: _reads_in_confidence(command), Path("."))
-    sends = sends or _or_nothing(lambda _path: _runs_a_package(command, payload), Path("."))
+    asked = _questions(command, payload, (deposits, names_posting, names_vault_run, names_vault))
     if not _submission_shaped(command):
-        return _ask("PreToolUse", sends, payload) if sends else 0
+        return _ask("PreToolUse", asked, payload) if asked else 0
 
     root = hooks_base._project_root(payload)
     refusals = [_submission_refusal(root)] if root is not None else []
@@ -140,8 +131,34 @@ def guard_submission(payload: dict) -> int:
     ]
     refusals = [refusal for refusal in refusals if refusal]
     if refusals:
-        return _deny("PreToolUse", "\n\n".join(refusals + ([sends] if sends else [])))
-    return _ask("PreToolUse", sends, payload) if sends else 0
+        return _deny("PreToolUse", "\n\n".join(refusals + ([asked] if asked else [])))
+    return _ask("PreToolUse", asked, payload) if asked else 0
+
+
+def _questions(command: str, payload: dict, found: tuple[str | None, ...]) -> str | None:
+    """Every question this command raises for the person, a paragraph each: those `found`
+    already, then what the command would send, record in someone's name, open, set or run. One
+    answer lets the whole command through, so a question left out would be answered unread. One
+    that cannot be read costs the others nothing, and is recorded as `dispatch` records it."""
+
+    def read(ask: Callable[[], str | None]) -> str | None:
+        try:
+            return ask()
+        except Exception as exc:  # noqa: BLE001 - a hook must never break the session
+            _recorded(exc, "guard-submission")
+            return None
+
+    asks: tuple[Callable[[], str | None], ...] = (
+        lambda: _names_releases(command),
+        lambda: _sends_without_asking(command, payload),
+        lambda: _approves(command),
+        lambda: _places_again(command, payload),
+        lambda: _opens_report(command),
+        lambda: _moves_stage_back(command, payload),
+        lambda: _reads_in_confidence(command),
+        lambda: _runs_a_package(command, payload),
+    )
+    return "\n\n".join(filter(None, (*found, *map(read, asks)))) or None
 
 
 #: Where one invocation of the command ends: at the next `;`, `&`, `|` or line, or at the
@@ -323,76 +340,78 @@ def _approves(command: str) -> str | None:
     """Why an `approve`, a `sign` or a `checker import` in this command is put to the person:
     an approval is an author's statement that they read the manuscript, a sign-off a named
     person's that a finding is acceptable, and an import puts a co-author's name to the answers
-    in a file. An agent that runs any of them makes the statement for them."""
+    in a file. An agent that runs any of them makes the statement for them, so each has its
+    paragraph where the command makes several."""
     joined = re.sub(r"[\\`]\r?\n", " ", command)
+    said = []
     if _SIGN.search(joined):
-        return (
+        said.append(
             "`manuscript-guard sign` records that a person authors.yaml names judged a "
             "finding acceptable. Only that person can say so: run it yourself, as yourself."
         )
     if _REFUSES.search(joined):
-        return (
+        said.append(
             "`manuscript-guard references --refuse` records that a named person refused a "
             "proposed change to a citation, and why. Only that person can say so: run it "
             "yourself, as yourself."
         )
     if _ASSESSES_REFUSAL.search(joined):
-        return (
+        said.append(
             "`manuscript-guard references --assess ... --says refuses` reads a co-author's "
             "reply in Word as their refusal of a proposed change to a citation, and records it "
             "as their answer. Whether the reply refuses is the author's to confirm: run it "
             "yourself, or ask them."
         )
     if _NOT_A_CLAIM.search(joined):
-        return (
+        said.append(
             "`manuscript-guard references --novelty ... --not-a-claim` records a named "
             "person's word that a sentence makes no claim about the literature, which then "
             "needs no search for the earlier study. Only that person can say so: run it "
             "yourself, as yourself."
         )
     if _HAND_SEARCH.search(joined):
-        return (
+        said.append(
             "`manuscript-guard references --hand-search` files a search a named person ran by "
             "hand, in their name, as their word for what they searched and what it found. Only "
             "that person can say so: run it yourself, as yourself."
         )
     if _files_a_search(joined):
-        return (
+        said.append(
             "`manuscript-guard record search` files a search in the name of the person who ran "
             "it, with the number of records they read on the database's page. Say yes only if "
             "you ran this search, on that day, and read that number there."
         )
     if _imports_answers(joined):
-        return (
+        said.append(
             "`manuscript-guard checker import` records a co-author's answers under their name "
             "in checks/decisions.csv. Which file is taken as a person's word is the author's "
             "decision: run it yourself, with the files they sent you."
         )
     if _COMMUNICATE_APPROVE.search(joined):
-        return (
+        said.append(
             "`manuscript-guard communicate approve` records that an author read a channel's "
             "text and approves it to be posted under their name. Only that author can say so: "
             "run it yourself, as yourself."
         )
     if _COMMUNICATE_DONE.search(joined):
-        return (
+        said.append(
             "`manuscript-guard communicate publish researchgate --done` records that the author "
             "added the paper to ResearchGate by hand. Only the author can say so: run it "
             "yourself, once you have."
         )
     if _COMMUNICATE_ABANDON.search(joined):
-        return (
+        said.append(
             "`manuscript-guard communicate publish --abandon` records that a thread which "
             "stopped part-way is left as it is, its posts up under the author's name, and lets "
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if not _APPROVE.search(joined):
-        return None
-    return (
-        "`manuscript-guard approve` records that an author read the manuscript and approves "
-        "it. Only that author can say so: run it yourself, as yourself."
-    )
+    if _APPROVE.search(joined):
+        said.append(
+            "`manuscript-guard approve` records that an author read the manuscript and approves "
+            "it. Only that author can say so: run it yourself, as yourself."
+        )
+    return "\n\n".join(said) or None
 
 
 def _places_again(command: str, payload: dict) -> str | None:
@@ -403,9 +422,9 @@ def _places_again(command: str, payload: dict) -> str | None:
     clear `currency-change-unanswered`, a person's to clear, by re-placing the entry on a
     near copy). Where the entry holds neither, it is the agent's to run; where
     literature/currency.yaml or references.bib cannot be read, or there is no project here,
-    it is asked."""
+    it is asked. Each entry the command moves so has its paragraph."""
     joined = re.sub(r"[\\`]\r?\n", " ", command)
-    ids = [found[1] for found in _PLACES_AGAIN.finditer(joined)]
+    ids = list(dict.fromkeys(found[1] for found in _PLACES_AGAIN.finditer(joined)))
     if not ids:
         return None
     held: list[str] = []
@@ -436,27 +455,27 @@ def _places_again(command: str, payload: dict) -> str | None:
                 accepting.append(one)
     except Exception:  # noqa: BLE001 - what cannot be read is asked
         held = ids
-    if no_claim:
-        return (
-            f"`manuscript-guard references --novelty ... --id {no_claim[0]}` puts a sentence "
-            "into an entry that a person said makes no claim about the literature, which would "
-            "make the new sentence no claim too, unsearched. That is theirs to say: run it "
-            "yourself, or ask them."
-        )
-    if held:
-        return (
-            f"`manuscript-guard references --mark ... --id {held[0]}` puts that entry on "
-            "another sentence, with what a person decided or answered of it. That is theirs "
-            "to move: run it yourself, or ask them."
-        )
-    if accepting:
-        return (
-            f"`manuscript-guard references --mark ... --id {accepting[0]}` puts an entry whose "
-            "proposed change nobody has answered on a sentence that cites the work it "
-            "proposes, which counts as accepting the change. That is a person's to do: run it "
-            "yourself, or ask them."
-        )
-    return None
+    said = [
+        f"`manuscript-guard references --novelty ... --id {one}` puts a sentence "
+        "into an entry that a person said makes no claim about the literature, which would "
+        "make the new sentence no claim too, unsearched. That is theirs to say: run it "
+        "yourself, or ask them."
+        for one in no_claim
+    ]
+    said += [
+        f"`manuscript-guard references --mark ... --id {one}` puts that entry on "
+        "another sentence, with what a person decided or answered of it. That is theirs "
+        "to move: run it yourself, or ask them."
+        for one in held
+    ]
+    said += [
+        f"`manuscript-guard references --mark ... --id {one}` puts an entry whose "
+        "proposed change nobody has answered on a sentence that cites the work it "
+        "proposes, which counts as accepting the change. That is a person's to do: run it "
+        "yourself, or ask them."
+        for one in accepting
+    ]
+    return "\n\n".join(said) or None
 
 
 def _onto_the_candidate(command: str, entry_id: str, candidate: str, project) -> bool:
@@ -570,9 +589,9 @@ def _reads_in_confidence(command: str) -> str | None:
     flags = "|".join(re.escape(flag) for flag in READER_FLAGS)
     reading = re.compile(_TOOL + r"audit\b" + _SAME_COMMAND + rf"(?<![\w-])(?:{flags})(?![\w-])",
                          re.IGNORECASE)  # fmt: skip
-    if reading.search(joined):
-        return _READS_IN_CONFIDENCE
-    return _COMPARES_IN_CONFIDENCE if _COMPARES.search(joined) else None
+    said = [_READS_IN_CONFIDENCE] if reading.search(joined) else []
+    said += [_COMPARES_IN_CONFIDENCE] if _COMPARES.search(joined) else []
+    return "\n\n".join(said) or None
 
 
 _RUNS_A_PACKAGE = (

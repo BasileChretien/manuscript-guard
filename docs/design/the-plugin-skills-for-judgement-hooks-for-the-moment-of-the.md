@@ -62,7 +62,10 @@ the author decide. Sending the manuscript to model providers without being asked
 statements, and nothing in the files tells an agent's from theirs: G7 refuses a model's name
 as an attester, not a person's name typed by an agent. So for these two the hooks answer
 "ask", and Claude Code shows the person the call with the reason, which names the models in
-`review.models` or the attester the edit adds. An edit that leaves the attesters as they
+`review.models` or the attester the edit adds. The answer is to the whole command, so a
+command that raises several questions is put with all of them (`hooks._questions`): until
+2026-12-26 it was put with the first alone, and a yes to a send recorded an approval beside it
+unread. An edit that leaves the attesters as they
 were is not asked about, so changing a value beside a name costs no prompt. Codex reads "ask"
 and does not support it yet, failing the hook and letting the call through (its hooks page,
 read 2026-10-15), so where the event is not known to be Claude Code's the hook refuses the

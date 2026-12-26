@@ -17520,11 +17520,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **TeX opens a file a paper names on another computer.** On Windows that signs in to it, and a
   paper can come from somebody else. Whatever the paper names there, `//computer/share/...`, is
   refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
-  `check` fails a picture there, a folder of `\graphicspath` and an `\input{...}`, so a build stops
-  unless it is given `--skip-checks`; of a package, a bibliography, a listing, a PDF's pages, a
-  `\subfile` or an `\input` with no braces or two pairs of them it says nothing, and the build runs
-  TeX on it. LaTeX typed in a Markdown paper is handed to TeX the same way, but for a picture and a
-  folder of `\graphicspath`. To fix. Pinned by
+  `check` fails an `\includegraphics` there, a folder of `\graphicspath`, and the commands that
+  bring a file into the text (`\input`, `\include`, `\subfile`, `\lstinputlisting`,
+  `\verbatiminput`, `\includepdf`), so a build stops unless it is given `--skip-checks`. It says
+  nothing of a class, a package, a bibliography or its style, an `\includesvg`, an
+  `\includegraphics` inside a definition, or an `\input{{...}}` in the preamble, and the build
+  runs TeX on it. LaTeX typed in a Markdown paper is handed to TeX the same way, but for an
+  `\includegraphics` and a folder of `\graphicspath`. To fix. Pinned by
   `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
   - A picture's name that TeX puts together is not seen to be there: its two slashes written by a
     command or as `^^2f`, a comment between them, or one from `\graphicspath` and one from the

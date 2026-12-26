@@ -1043,20 +1043,72 @@ def test_a_name_tex_puts_together_is_not_read(project: Path, text: str) -> None:
     assert _g3(project) == []
 
 
+#: What else TeX opens, by what `check` says of it: nothing, or that it is not read.
+#: `HERE` stands for the name, on another computer.
+NOT_SAID = {
+    "class": "@documentclass{HERE}",
+    "usepackage": "@usepackage{HERE}",
+    "RequirePackage": "@RequirePackage{HERE}",
+    "addbibresource": "@addbibresource{HERE}",
+    "input-two-pairs-in-the-preamble": "@input{{HERE}}",
+    "bibliographystyle": "BODY@bibliographystyle{HERE}",
+    "bibliography": "BODY@bibliography{HERE}",
+    "includesvg": "BODY@includesvg{HERE}",
+    "picture-in-a-definition": "BODY@newcommand{@fig}{@includegraphics{HERE}}@fig",
+}
+REFUSED = {
+    "input": "BODY@input{HERE}",
+    "input-no-braces": "BODY@input HERE",
+    "input-two-pairs": "BODY@input{{HERE}}",
+    "input-no-braces-in-the-preamble": "@input HERE",
+    "include": "BODY@include{HERE}",
+    "subfile": "BODY@subfile{HERE}",
+    "lstinputlisting": "BODY@lstinputlisting{HERE}",
+    "verbatiminput": "BODY@verbatiminput{HERE}",
+    "includepdf": "BODY@includepdf{HERE}",
+}
+
+
+def _with_one_form(project: Path, form: str) -> int:
+    """A LaTeX paper that names one file elsewhere, by `form` alone, and the line it is on. The
+    reader stops at the first thing it refuses, so a second form would prove nothing."""
+    text = form.removeprefix("BODY").replace("@", "\\").replace("HERE", f"{SHARED[0]}/a")
+    lines = ["\\documentclass{article}", "\\begin{document}", "Words.", "\\end{document}", ""]
+    at = 3 if form.startswith("BODY") else 1
+    if text.startswith("\\documentclass"):
+        lines[0], at = text, 0
+    else:
+        lines.insert(at, text)
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    (project / "manuscript" / "main.tex").write_text("\n".join(lines), encoding="utf-8")
+    return at + 1
+
+
+@pytest.mark.parametrize("form", NOT_SAID.values(), ids=NOT_SAID)
 def test_what_else_tex_opens_elsewhere_is_not_said(
-    project: Path, contacts: list[str], capsys
+    project: Path, contacts: list[str], capsys, form: str
 ) -> None:
     """A gap, held as it stands: Known gaps, "TeX opens a file a paper names on another computer".
     `check` itself looks for none of it."""
-    shutil.rmtree(project / "manuscript")
-    (project / "manuscript").mkdir()
-    named = "\n".join(f"\\{one}{{{SHARED[0]}/a}}" for one in (
-        "lstinputlisting", "includepdf", "bibliographystyle", "bibliography", "subfile"))
-    named += f"\n\\input {SHARED[0]}/a\n\\input{{{{{SHARED[0]}/a}}}}"  # fmt: skip
-    (project / "manuscript" / "main.tex").write_text(
-        f"\\documentclass{{article}}\n\\usepackage{{{SHARED[0]}/b}}\n\\begin{{document}}\n"
-        f"Words.\n{named}\n\\end{{document}}\n", encoding="utf-8")  # fmt: skip
+    _with_one_form(project, form)
     capsys.readouterr()
     main(["check", str(project)])
-    assert "main.tex" in (out := capsys.readouterr().out) and COMPUTER not in out
+    out = capsys.readouterr().out
+    assert "main.tex" in out and COMPUTER not in out and "tex-refused" not in out
+    assert contacts == []
+
+
+@pytest.mark.parametrize("form", REFUSED.values(), ids=REFUSED)
+def test_a_command_that_brings_a_file_from_elsewhere_into_the_text_is_refused(
+    project: Path, contacts: list[str], capsys, form: str
+) -> None:
+    """The other half of that entry: the reader refuses each of these, so `check` fails, and a
+    build stops there unless it is given `--skip-checks`."""
+    line = _with_one_form(project, form)
+    capsys.readouterr()
+    assert main(["check", str(project), "--json"]) == 1
+    found = [one for one in json.loads(capsys.readouterr().out)["findings"]
+             if one["code"] == "tex-refused"]  # fmt: skip
+    assert [(one["severity"], one["line"]) for one in found] == [("fail", line)]
     assert contacts == []

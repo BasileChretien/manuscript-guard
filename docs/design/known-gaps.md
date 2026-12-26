@@ -17486,6 +17486,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   input is the author's to decide. A name that is a link, or a drive letter the person gave to a
   shared folder, is followed. To fix. Pinned by
   `tests/test_other_computers.py::test_what_the_paper_names_elsewhere_is_still_looked_for`.
+- **A command that writes the text can still miss a save made at the instant it writes.** It
+  compares each file right before it puts the new one in its place, and no system does the two in
+  one step. A save in between, far under a hundredth of a second, is lost. Accepted.
+  - A command stopped by force between two files has written the first and not the second. Each is
+    whole. Accepted.
+  - `references.bib`, where `lookup` writes its entries, and `paper.yaml`, which `set` writes, are
+    read right before they are written, and not compared again. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

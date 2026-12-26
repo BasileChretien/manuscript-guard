@@ -24,12 +24,8 @@ with nothing between them.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
-import shutil
-import stat
-import tempfile
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -39,6 +35,7 @@ import yaml
 
 from manuscript_guard import _lazy
 from manuscript_guard.contracts._schema import _not_utf8, _plain, load_schema
+from manuscript_guard.text_files import beside
 
 if TYPE_CHECKING:
     from jsonschema import Draft202012Validator
@@ -369,22 +366,8 @@ def read(path: Path) -> tuple[str, str]:
 def write(path: Path, text: str) -> None:
     """Replace `path` by `text` at once: a file in the same folder, then a rename over it,
     so that a reader sees the old file or the new one and never half of one."""
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".paper.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as out:
-            out.write(text.encode("utf-8"))
-            out.flush()
-            os.fsync(out.fileno())
-        # `mkstemp` makes the file readable by its owner only: the old file's mode is kept.
-        shutil.copymode(path, temporary)
-        os.replace(temporary, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            # On Windows a file marked read-only cannot be deleted until it is unmarked.
-            os.chmod(temporary, stat.S_IWRITE | stat.S_IREAD)
-        with contextlib.suppress(OSError):
-            os.unlink(temporary)
-        raise
+    with beside(path, text.encode("utf-8")) as made:
+        os.replace(made, path)
 
 
 def _writable(path: Path) -> None:

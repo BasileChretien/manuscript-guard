@@ -957,3 +957,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
 - `check` looks for some files on the computer a paper names.
+- A command that writes the text can still miss a save made at the instant it writes.

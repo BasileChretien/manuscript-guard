@@ -7,12 +7,14 @@ installs a pinned TeX Live and sets `MANUSCRIPT_GUARD_REQUIRE_LATEX`, with which
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
 import build_runs
 import pytest
 
+from manuscript_guard import build_told
 from manuscript_guard.build import BuildError, MisreadError
 from manuscript_guard.build import latex as latex_build
 from manuscript_guard.cli import main
@@ -266,3 +268,22 @@ def test_a_latex_build_says_what_it_did_and_prints_what_it_did_before(
     and its supplement, a box apart and the source's folder, a build LaTeX stops, and one that
     stops half way, which names the paper it had written and nothing else."""
     build_runs.holds(run, project, monkeypatch, capsys)
+
+
+@needs_latex
+def test_a_paper_whose_box_prints_a_question_mark_is_not_sendable_though_its_checks_pass(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`submit` refuses that paper, and `build --json` said it could be sent: what LaTeX left
+    undefined in the box's own document went no further than its compile (round 2 of #1270)."""
+    build_runs._twin_with_a_box(project, monkeypatch)
+    assert main(["values", str(project)]) == 0
+    capsys.readouterr()
+    assert main(["build", str(project), "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert [one["kind"] for one in said["built"]] == ["manuscript", "box", "supplement"]
+    assert all(one["checked"] for one in said["built"])
+    assert said["ok"] and not said["sendable"]
+    (why,) = said["not_sendable"]
+    assert why["code"] == "undefined-reference"
+    assert "tab:nowhere" in why["says"] and why["says"].endswith(build_told.IN_A_BOX)

@@ -1352,14 +1352,6 @@ a fix".
   where the supplement alone has any. `build --json` says both.
   Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
   and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
-- **`build --json` says two things wrong of a manuscript written in LaTeX** (round 2 of
-  #1270). What LaTeX left undefined in a box that is a file of its own is not told, so the
-  paper may be `sendable` while the box's PDF prints `?`: it takes a reference inside a
-  command of the author's own, since a plain one in such a box is refused, and `submit`
-  refuses the paper. And where `--since` is given without `--marked-up`, `instead` offers
-  `--marked-up`, which a LaTeX manuscript is refused too. To fix.
-  Pinned by `tests/test_latex_build.py::test_a_latex_build_says_what_it_did_and_prints_what_it_did_before`
-  and `tests/test_build_json.py::test_a_build_says_what_it_did_and_prints_what_it_did_before`.
 - **A Word file edited in `build/` is kept by the commands that write it again, and not in the
   pack.** `build`, `submit`, the preprint `deposit`, `review --suggestions` and `references
   --comments` copy a file changed since it was built before they write over it
@@ -1378,11 +1370,12 @@ a fix".
     its archive is written, and no copy is made of it. A script that edits the text inside and
     writes every other member back with the marks it had is taken for no edit, that once.
     Accepted.
-- **`submit --skip-checks` packs the last supplement where the new one could not be made.**
-  Where its supplement does not build, as while it is open in Word, `submit` says so, and
-  then packs the `supplementary.docx` the build before made, with exit 0. With the checks it
-  does not: they find that the file is of another text, and nothing is packed. To fix.
-  Pinned by `tests/test_edited_word.py::test_a_pack_made_without_the_checks_holds_the_last_supplement_where_the_new_one_failed`.
+- **`submit --document` with `--skip-checks` packs the supplement last built, whatever its
+  text.** It builds nothing: it takes the supplement beside the document given, or else the
+  one in `build/`. That the one in `build/` is of an older text is what the checks say
+  (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
+  which document is old.
+  Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
@@ -17232,6 +17225,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     where the command had ended on its own and left it running, where the system is not Windows,
     or `serve` runs inside an app's package and the program is not the package's, and where the
     cancel came while the job was being stopped at its limit. Accepted.
+  - A folder on a computer that is off is looked for until the system gives up, most of a minute
+    on Windows: a cancel ends the wait, and the look goes on by itself, since nothing can stop
+    it. The command is then started with no such care, so where the computer is turned off just
+    between the two, or `serve` was started in a folder of that computer and the request names
+    none, `serve` may answer nothing until the system gives up. Accepted.
+  - A request that names no folder runs in the one `serve` was started in, by the path it was
+    started with. Where that is a mapped drive or a link, a job there and one that names the
+    folder are not known to be in one folder, and both run. Accepted.
   - Neither `serve` nor a command it runs starts the daily update, but a program such a command
     starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
     runs that itself runs a manuscript-guard command may start it, as at the terminal.
@@ -17334,6 +17335,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     finds some of it afterwards. Accepted.
   - What marks a tool as writing, or as asking the web, is a hint the agent's application may
     ignore. Accepted.
+  - The server reads the paper's folder before each call, and answers no other meanwhile: most of
+    a minute on Windows, where the folder is on a computer that has been turned off. Accepted.
   - A file the agent names is held to the folder. What stands there is not: a link met while a
     command walks a folder, and a path `paper.yaml` gives outside it, are followed as they are at
     the terminal. Accepted.

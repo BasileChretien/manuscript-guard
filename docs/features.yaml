@@ -1287,7 +1287,8 @@ features:
     title: Submission pack
     says: >-
       Puts together what the journal asks for, with a list of its rules no gate checks,
-      only once the paper passes the check at submission standards.
+      only once the paper passes the check at submission standards, and stops where the
+      supplement cannot be built.
     status: works
     commands: [submit]
     hooks: [guard-submission]
@@ -1295,6 +1296,7 @@ features:
     tests:
       - tests/test_submission.py
       - tests/test_latex_submit.py
+      - tests/test_edited_word.py::test_no_pack_is_made_where_the_supplement_does_not_build
       - tests/test_corruption.py::test_funding_none_on_an_author_declares_none
       - tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command
       - tests/test_hooks.py::test_a_message_a_shell_reads_otherwise_is_read_as_a_command
@@ -1346,6 +1348,7 @@ features:
     tests:
       - tests/test_deposit.py
       - tests/test_deposit_remote.py
+      - tests/test_edited_word.py::test_no_preprint_is_staged_where_the_supplement_does_not_build
       - tests/test_corruption.py::test_a_reserved_doi_the_paper_gives_is_a_note_then_fails_at_submission
       - tests/test_corruption.py::test_a_doi_the_project_reserved_is_left_to_g4_and_one_it_published_asks_again
     docs: docs/deposit.md

@@ -17480,6 +17480,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
     `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
     the file, and to run the analysis again; the emitters say nothing when they write. Accepted.
+- **A command that writes the text can still miss a save made at the instant it writes.** It
+  compares each file right before it puts the new one in its place, and no system does the two in
+  one step. A save in between, far under a hundredth of a second, is lost. Accepted.
+  - A command stopped by force between two files has written the first and not the second. Each is
+    whole. Accepted.
+  - `references.bib`, where `lookup` writes its entries, and `paper.yaml`, which `set` writes, are
+    read right before they are written, and not compared again. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

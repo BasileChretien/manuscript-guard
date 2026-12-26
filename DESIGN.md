@@ -102,6 +102,7 @@ comment or a test, is to the page of that title below.
 - [A paper started in conversation: `setup`](docs/design/a-paper-started-in-conversation-setup.md)
 - [The commands are listed in six groups](docs/design/the-commands-are-listed-in-six-groups.md)
 - [One setting is written, and the file kept](docs/design/one-setting-is-written-and-the-file-kept.md)
+- [The text is written only where it is still the one that was read](docs/design/the-text-is-written-only-where-it-is-still-the-one-read.md)
 - [`check` says what it rests on, dimension by dimension](docs/design/check-says-what-it-rests-on-dimension-by-dimension.md)
 - [An approval is bound to what the author read](docs/design/an-approval-is-bound-to-what-the-author-read.md)
 - [A named person signs what an agent must not](docs/design/a-named-person-signs-what-an-agent-must-not.md)

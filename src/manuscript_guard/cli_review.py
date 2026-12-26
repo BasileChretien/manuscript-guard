@@ -705,6 +705,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         stamp_of,
         tagged_paragraphs,
     )
+    from manuscript_guard.text_files import TextFiles
 
     project, _loaded = load_project(args.path)
     edited = args.document
@@ -752,6 +753,8 @@ def cmd_import(args: argparse.Namespace) -> int:
     ours = [*offered, *({**one, "comment": one["written"]} for one in currency)]
     if currency and not _currency_replies(project, edited, currency, applying=args.apply):
         return 2
+    # The text as it is before anything of it is read: `--apply` writes only where it still is.
+    found = TextFiles.of(project)
     # Before the digest, and past --force: under other numbering an edit has no hunk to
     # check by hand, only a paragraph that is not the one it was made in.
     stale = carried != document_digest(project)
@@ -1049,6 +1052,10 @@ def cmd_import(args: argparse.Namespace) -> int:
     as_sent |= {b.names[0]: b.text for b in printed or () if b.names and not b.table}
     # Identifiers Word left on a figure or an equation: see `docxtext.Block.stranded`.
     stranded = {n: b.stranded for b in renamed if b.stranded for n in b.names}
+    if args.apply:
+        # Before the report, which says what is merged: where the text has changed since it was
+        # read, nothing is, and none of these comments is filed. Run again, it does both.
+        apply_plan(known, plan, found)
     _report_plan(
         project,
         known,
@@ -1066,7 +1073,6 @@ def cmd_import(args: argparse.Namespace) -> int:
         )
 
     if args.apply:
-        apply_plan(known, plan)
         if plan.moved:
             print(f"\nreordered {len(plan.moved)} paragraph(s) in the manuscript source.")
         if plan.merged:

@@ -54,8 +54,9 @@ class Runner:
     async def run(self, name: str, ctx: Context, **given: Any) -> dict[str, Any]:
         tool = TOOLS[name]
         try:
-            job = jobs.asked({"command": tool.command, "values": values(tool, self.folder, given),
-                              "folder": str(self.folder.root), "limit": LIMIT})  # fmt: skip
+            job = await jobs.placed(jobs.asked({
+                "command": tool.command, "values": values(tool, self.folder, given),
+                "folder": str(self.folder.root), "limit": LIMIT}))  # fmt: skip
         except (ValueError, JsonRpcException) as refused:
             raise ToolError(str(refused)) from None
         printed: dict[str, list[str]] = {"stdout": [], "stderr": []}

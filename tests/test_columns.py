@@ -5,6 +5,7 @@ column and the last, and nothing is guessed."""
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -126,3 +127,117 @@ def test_the_forms_a_question_gathers_have_each_its_place(tmp_path: Path) -> Non
     (said,) = as_json([asked], on_disk)
     assert (said["col"], said["last_col"]) == (5, 7)
     assert [(form["col"], form["last_col"]) for form in said["forms"]] == [(5, 7), (17, 19)]
+
+
+# ------------------------------------------------------------ the place each gate gives
+
+#: A fault or more of each gate that says where its words stand, in Markdown and in LaTeX.
+#: The letters at `LETTERS` are of another alphabet, one of them outside the Basic Multilingual
+#: Plane: a column counted in anything but characters is another.
+LETTERS = "\N{HIRAGANA LETTER A}\N{MATHEMATICAL ITALIC SMALL P}"
+SEEDED = """
+
+# Faults
+
+As in [@nobody2020; see @somebody2021] and by @doi:10.1000/none.such,
+tumour and tumor, randomised and randomized.
+
+LETTERS We saw 4.37 of them, and {{results.no_such_key}}
+LETTERS and {{results.}} in 2020-05-04.
+
+The odds ratio was {{results.ror.point}}
+(90% CI {{results.ror.ci_low}} to {{results.ror.ci_high}}).
+
+The ratio was {{results.ror.point}}
+(95% CI {{results.ror.ci_high}} to {{results.ror.ci_low}}),
+with P=0.01 and p = 0.03, 5mg and 12 %.
+
+See Table 9 and {{ref.table.no_such_table}}
+and Tables 2-3, in the dataframe df_main.
+
+It is important to note that this delves into a rich tapestry.
+Studies have shown that XYZ is common.
+""".replace("LETTERS", LETTERS)
+SEEDED_LATEX = r"""
+
+\section{Faults}
+
+As in \citep{nobody2020} and by
+\citet[see][p.~4]{somebody2021, fictionalHepaticCohort2021},
+tumour and tumor, randomised and randomized.
+
+LETTERS We saw 4.37 of them, and \mg{results.no_such_key} in 2020-05-04.
+
+The odds ratio was \mg{results.ror.point}
+(90\% CI \mg{results.ror.ci_low} to \mg{results.ror.ci_high}).
+
+The ratio was \mg{results.ror.point}
+(95\% CI \mg{results.ror.ci_high} to \mg{results.ror.ci_low}),
+with p<0.05, $P=0.01$ and p = 0.03, 5mg and 12 \%.
+
+See Table~9 and Tables 2--3, in the dataframe df\_main.
+
+It is \emph{important} to note that this delves into a rich tapestry.
+Studies have shown that XYZ is common.
+
+""".replace("LETTERS", LETTERS)
+WORDS = {
+    ("unclassified-number", "4.37"), ("unclassified-number", "2020-05-04"),
+    ("unclassified-number", "P=0.01"), ("unclassified-number", "0.03"),
+    ("unclassified-number", "5mg"), ("ai-phrasing", "delves into"),
+    ("ai-phrasing", "rich tapestry"), ("vague-attribution", "Studies have shown"),
+    ("notation-sign-spacing", "p = 0.03"), ("notation-unit", "5mg"),
+    ("spelling-variant", "tumor"), ("spelling-mixed", "randomized"),
+}  # fmt: skip
+MARKDOWN_WORDS = WORDS | {
+    ("unresolved-binding", "{{results.no_such_key}}"), ("malformed-placeholder", "{{results.}}"),
+    ("interval-level-differs", "{{results.ror.ci_low}}"),
+    ("interval-reversed", "{{results.ror.ci_high}}"),
+    ("unresolved-binding", "{{ref.table.no_such_table}}"), ("pointer-to-nothing", "Table 9"),
+    ("pointer-to-nothing", "Tables 2-3"), ("citation-unresolved", "@nobody2020"),
+    ("citation-unresolved", "@somebody2021"), ("code-name-in-prose", "df_main"),
+    ("identifier-key-not-looked-up", "@doi:10.1000/none.such"), ("notation-percent", "12 %"),
+    ("ai-phrasing", "It is important to note"),
+}  # fmt: skip
+LATEX_WORDS = WORDS | {
+    ("unresolved-binding", r"\mg{results.no_such_key}"),
+    ("interval-level-differs", r"\mg{results.ror.ci_low}"),
+    ("interval-reversed", r"\mg{results.ror.ci_high}"), ("citation-unresolved", "nobody2020"),
+    ("citation-unresolved", "somebody2021"), ("code-name-in-prose", r"df\_main"),
+    ("notation-percent", r"12 \%"), ("ai-phrasing", r"It is \emph{important} to note"),
+    ("unclassified-number", "2--3"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("latex", [False, True], ids=["markdown", "latex"])
+def test_each_gate_gives_the_place_of_the_words_its_finding_is_about(
+    project: Path, capsys: pytest.CaptureFixture[str], latex: bool
+) -> None:
+    from manuscript_guard.cli import main
+
+    text = project / "manuscript" / "main.md"
+    if latex:
+        shutil.rmtree(project / "manuscript")
+        shutil.copytree(Path(__file__).parent / "data" / "latex" / "manuscript",
+                        project / "manuscript")  # fmt: skip
+        text = project / "manuscript" / "main.tex"
+    was = text.read_text(encoding="utf-8")
+    end = was.index(r"\end{document}") if latex else len(was)
+    seeded = SEEDED_LATEX if latex else SEEDED
+    text.write_text(was[:end] + seeded + was[end:], encoding="utf-8", newline="\n")
+    lines = text.read_text(encoding="utf-8").split("\n")
+    first = was[:end].count("\n") + 1
+    capsys.readouterr()
+    main(["check", str(project), "--json", "--stage", "submission"])
+    covered = {
+        (one["code"], lines[one["line"] - 1][one["col"] - 1 : one["last_col"]])
+        for one in json.loads(capsys.readouterr().out)["findings"]
+        if one["path"] and Path(one["path"]).name == text.name and one["last_col"]
+        and one["line"] > first
+    }  # fmt: skip
+    assert covered >= (LATEX_WORDS if latex else MARKDOWN_WORDS)
+    # And no finding of the seeded lines covers other words than its own.
+    allowed = {code for code, _words in LATEX_WORDS | MARKDOWN_WORDS} | {"abbreviation-undefined"}
+    more = {one for one in covered - (LATEX_WORDS if latex else MARKDOWN_WORDS)
+            if one[0] in allowed}  # fmt: skip
+    assert {words for _code, words in more} <= {"12", "9", "4", "p<0.05"}, more

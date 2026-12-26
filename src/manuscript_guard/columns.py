@@ -60,6 +60,9 @@ def columns(finding: Finding, lines: Lines | None) -> tuple[int | None, int | No
     if words is None:
         return finding.col, None
     first, end = words
+    # A reading of LaTeX may stand `%` at the backslash of `\\%`: the sign goes with it.
+    if lines.text[end - 1 : end] == "\\" and lines.text[end : end + 1] in {*"%&#_$"}:
+        end += 1
     shown = lines.text[first : min(end, line[1])].rstrip()
     return first - line[0] + 1, first - line[0] + max(len(shown), 1)
 

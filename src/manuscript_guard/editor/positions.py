@@ -3,8 +3,8 @@
 `check --json` counts lines and columns from 1, and a column in characters. LSP counts from 0,
 and a column in UTF-16 code units, where a character outside the Basic Multilingual Plane
 counts as two, unless the client offered another encoding first (position encodings, LSP
-3.17), which pygls chooses. A finding has no end column: the underline runs to the end of the
-word at its column.
+3.17), which pygls chooses. The underline runs from a finding's first column to its last; where
+the last is not known, to the end of the word at the first.
 """
 
 from __future__ import annotations
@@ -59,10 +59,12 @@ def word_end(line: str, start: int) -> int:
     return end
 
 
-def span(lines: list[str], line: int | None, col: int | None, encoding: str) -> Span:
-    """Where a finding at `line` and `col` (from 1, in characters, as `check` counts them)
-    stands in a document of `lines`. No line is the first; a line past the end is the last.
-    No column covers the line's text."""
+def span(
+    lines: list[str], line: int | None, col: int | None, encoding: str, last: int | None = None
+) -> Span:
+    """Where a finding at `line`, from `col` to `last` (each from 1, in characters, as `check`
+    counts them), stands in a document of `lines`. No line is the first; a line past the end is
+    the last. No column covers the line's text."""
     at = 0 if line is None else min(max(line - 1, 0), max(len(lines) - 1, 0))
     text = lines[at] if lines else ""
     if col is None:
@@ -70,5 +72,5 @@ def span(lines: list[str], line: int | None, col: int | None, encoding: str) -> 
         end = len(text.rstrip())
     else:
         start = min(max(col - 1, 0), len(text))
-        end = word_end(text, start)
+        end = word_end(text, start) if last is None else max(min(last, len(text)), start)
     return Span(at, units(text[:start], encoding), units(text[:end], encoding))

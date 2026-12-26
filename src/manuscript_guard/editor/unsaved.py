@@ -16,6 +16,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.columns import as_json
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.gates.numbers import _is_latex, _markdown_read, source_files
@@ -72,7 +73,8 @@ def load(root: Path) -> Settings:
 
 def read_unsaved(loaded: Loaded, path: Path, text: str) -> list[dict]:
     """The findings of G2's pass over `text`, the unsaved text of the manuscript file at
-    `path`, held to the stage, in the form `check --json` gives them."""
+    `path`, held to the stage, in the form `check --json` gives them, their columns in
+    `text`."""
     one = pass_over(loaded.reading, _markdown_read(path, text))
     staged, _ = apply_stage(one.report, loaded.stage)
-    return [finding.as_dict() for finding in staged.findings]
+    return as_json(staged.findings, lambda _path: text)

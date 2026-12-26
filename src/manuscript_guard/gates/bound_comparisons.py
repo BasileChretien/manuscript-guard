@@ -194,6 +194,7 @@ def check_bound_comparisons(project: Project, results: Results) -> Report:
                     ),
                     path=path,
                     line=text.count("\n", 0, compared.start) + 1,
+                    span=(compared.start, compared.start),
                     hint=say(
                         "emit the value with the digits that keep the comparison true, or write "
                         "the bound the value meets; a display of the same claim, "

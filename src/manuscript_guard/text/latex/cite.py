@@ -34,5 +34,6 @@ def citations(source: Source, path: Path, bibliography: tuple[str, ...] = ()) ->
         raw = text[cited.start : cited.end]
         keys = bibliography if cited.key == EVERY else (cited.key,)
         uses += [CitationUse(citekey=key, path=path, line=line, narrative=cited.narrative,
-                             raw=raw, start=cited.offset) for key in keys]  # fmt: skip
+                             raw=raw, start=cited.offset,
+                             end=cited.offset + len(cited.key)) for key in keys]  # fmt: skip
     return uses

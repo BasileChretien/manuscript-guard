@@ -1,0 +1,225 @@
+"""`lsp` for a front end that runs the check itself, as the desktop app does after each save.
+
+With `wholeCheck` off the server starts no check and no spare process, so that one save has one
+check. It gives of each Markdown file open what G2's pass says of the text as it is, from the
+open on, with the version of the text it read.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("pygls")
+
+from lsp_client import Client, uri  # noqa: E402
+
+from manuscript_guard.editor import runs, server, unsaved  # noqa: E402
+
+TYPED = "We saw 7.77 of them."
+
+
+def _numbers(found: list[dict]) -> list[str]:
+    return [one["message"] for one in found if one["code"] == "unclassified-number"]
+
+
+def test_a_front_end_that_checks_itself_is_given_the_reading_of_the_text_and_no_check(
+    project: Path,
+) -> None:
+    main = project / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    typed = text.replace("# Results\n", f"# Results\n\n{TYPED}\n", 1)
+    main.write_text(typed, encoding="utf-8", newline="\n")
+    client = Client(project, options={"wholeCheck": False})
+    try:
+        # On the open, with nothing typed since: the number the file holds is said at once.
+        client.open(main)
+        found = client.until(lambda: _numbers(client.of(main)), 60, "the reading of the open file")
+        assert len(found) == 1 and "'7.77'" in found[0]
+        (mark,) = [one for one in client.of(main) if one["code"] == "unclassified-number"]
+        line = typed[: typed.index("7.77")].count("\n")
+        assert mark["range"] == {"start": {"line": line, "character": 7},
+                                 "end": {"line": line, "character": 11}}  # fmt: skip
+        assert mark["data"]["route"]["skill"] and mark["data"]["gate"] == "G2"
+        assert client.published[-1][1] == 1, "the version of the text it read"
+
+        # Saved, it is read still, and nothing is checked.
+        client.save(main, typed.replace("7.77", "8.88", 1))
+        client.until(lambda: "'8.88'" in "".join(_numbers(client.of(main))), 60, "the next reading")
+        assert client.published[-1][1] == 2
+        assert not [one for one in _numbers(client.of(main)) if "'7.77'" in one]
+
+        _lists_what_the_text_can_use(client, main)
+
+        # A result renamed by the analysis: the front end says so, and the text is read again.
+        results = project / "results" / "01_disproportionality.json"
+        document = json.loads(results.read_text(encoding="utf-8"))
+        document["values"]["ror.renamed"] = document["values"].pop("ror.point")
+        results.write_text(json.dumps(document), encoding="utf-8")
+        client.changed_on_disk(results)
+        client.until(lambda: "unresolved-binding" in {one["code"] for one in client.of(main)},
+                     60, "the reading of the new results")  # fmt: skip
+
+        client.request("workspace/executeCommand", {
+            "command": server.CHECK, "arguments": [uri(main)]})  # fmt: skip
+        client.until(lambda: "left to the front end" in client.logged[-1], 60, "the refusal")
+        assert client.runs_begun() == 0
+        # Nothing of a file that is not open, which the front end's own check says.
+        assert {path for path, _version, _found in client.published} == {
+            path for path, _version, _found in client.published[:1]}  # fmt: skip
+    finally:
+        client.close()
+
+
+def _lists_what_the_text_can_use(client: Client, main: Path) -> None:
+    """The list a front end asks for, and the same offered where `{{` and `[@` are typed."""
+    asked = {"textDocument": {"uri": uri(main)}}
+    listed = client.request(server.USABLE, asked)
+    assert listed["why"] is None and len(listed["results"]) > 40 and len(listed["works"]) == 3
+    odds = {one["name"]: one["shown"] for one in listed["results"]}["results.ror.point"]
+    apart = client.request(server.USABLE, {"textDocument": {"uri": uri(main.parents[2] / "a.md")}})
+    assert apart["results"] == [] and "paper.yaml" in apart["why"]
+
+    assert client.initialized["capabilities"]["completionProvider"]["triggerCharacters"] == [
+        "{", "@"]  # fmt: skip
+    text = main.read_text(encoding="utf-8") + "\nOdds {{ror}} and [@fic].\n"
+    client.change(main, text)
+    line, typed = text.count("\n") - 1, "Odds {{ror}} and [@fic]."
+
+    def offered(after: str) -> list[dict]:
+        at = {"line": line, "character": typed.index(after) + len(after)}
+        return client.request("textDocument/completion", {**asked, "position": at})["items"]
+
+    (point,) = [one for one in offered("{{ror") if one["label"] == "results.ror.point"]
+    assert point["labelDetails"] == {"description": odds} and odds in point["filterText"]
+    assert "analysis/01_disproportionality.py" in point["documentation"]
+    assert point["textEdit"] == {
+        "newText": "results.ror.point}}",
+        "range": {"start": {"line": line, "character": 7}, "end": {"line": line, "character": 12}},
+    }
+    works = offered("[@fic")
+    assert [one["label"] for one in works] == [one["name"] for one in listed["works"]]
+    assert "Fictional and Fictional, 2021" in works[0]["filterText"]
+    at = {"line": line, "character": 4}
+    assert client.request("textDocument/completion", {**asked, "position": at}) is None
+
+
+class Text:
+    """One open document, as pygls keeps it."""
+
+    version, source = 1, "One line.\n"
+
+
+class Speaks:
+    """What `Editor` asks of pygls, kept."""
+
+    def __init__(self) -> None:
+        self.published: list = []
+        self.workspace = SimpleNamespace(position_encoding="utf-16",
+                                         get_text_document=lambda _uri: Text)  # fmt: skip
+
+    def text_document_publish_diagnostics(self, params) -> None:
+        self.published.append((Path(params.uri).name, len(params.diagnostics)))
+
+    def window_log_message(self, params) -> None:
+        pass
+
+
+@pytest.fixture
+def counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """An editor of a small project, with each check and each spare it starts counted. A check
+    finds one thing in the open file and one in another."""
+    (tmp_path / "manuscript").mkdir()
+    (tmp_path / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+    paths = [tmp_path / "manuscript" / "main.md", tmp_path / "manuscript" / "other.md"]
+    for path in paths:
+        path.write_text(Text.source, encoding="utf-8")
+    started: list[str] = []
+    found = [{"gate": "G4", "code": "a-code", "severity": "fail", "message": "said", "line": 1,
+              "col": 1, "last_col": 3, "path": str(path)} for path in paths]  # fmt: skip
+
+    async def run_check(_root: Path, **_given) -> runs.Outcome:
+        started.append("check")
+        await asyncio.sleep(0)
+        return runs.Outcome({"findings": found, "counts": {}}, "", "")
+
+    async def start_spare(_root: Path) -> SimpleNamespace:
+        started.append("spare")
+        return SimpleNamespace()
+
+    async def end(_spare) -> None:
+        started.append("spare ended")
+
+    monkeypatch.setattr(runs, "run_check", run_check)
+    monkeypatch.setattr(runs, "start_spare", start_spare)
+    monkeypatch.setattr(runs, "take", lambda waiting: (None, waiting))
+    monkeypatch.setattr(runs, "end", end)
+    monkeypatch.setattr(runs, "summary", lambda _report: "")
+    return server.Editor(Speaks()), paths[0], started
+
+
+async def _still(editor: server.Editor) -> None:
+    """Until no run and no reading is under way."""
+    for _ in range(2000):
+        await asyncio.sleep(0.005)
+        reading = [one.waiting for one in editor.opened.values()]
+        if not any(one.runs.running for one in editor.projects.values()) and not any(
+            one is not None and not one.done() for one in reading
+        ):
+            return
+    raise AssertionError("something is still running")
+
+
+def _params(path: Path, **more) -> SimpleNamespace:
+    return SimpleNamespace(text_document=SimpleNamespace(uri=path.as_uri(), **more))
+
+
+@pytest.mark.parametrize(("whole", "checks"), [(True, 2), (False, 0)])
+def test_one_save_has_one_check_the_front_end_s(counted, whole: bool, checks: int) -> None:
+    editor, main, started = counted
+    editor._configure({"wholeCheck": whole})
+
+    async def session() -> None:
+        await editor.did_open(_params(main, text=Text.source))
+        await _still(editor)
+        await editor.did_save(_params(main))
+        await _still(editor)
+
+    asyncio.run(session())
+    assert started.count("check") == checks
+    assert ("spare" in started) == whole
+
+
+def test_the_check_is_handed_over_and_taken_back_while_the_editor_is_open(counted) -> None:
+    editor, main, started = counted
+    said = editor.server.published
+
+    def settings(whole: bool) -> SimpleNamespace:
+        return SimpleNamespace(settings={server.SECTION: {"wholeCheck": whole}})
+
+    async def session() -> None:
+        await editor.did_open(_params(main, text=Text.source))
+        await _still(editor)
+        assert dict(said) == {"main.md": 1, "other.md": 1}
+        await editor.configure(settings(False))
+        await _still(editor)
+        assert dict(said) == {"main.md": 0, "other.md": 0}, "what the check said is taken away"
+        assert started == ["spare", "check", "spare ended"]
+        await editor.did_save(_params(main))
+        await _still(editor)
+        assert started.count("check") == 1
+        # Handed over while a run is under way, with another waiting: neither shows anything.
+        await editor.configure(settings(True))
+        editor.check(editor.projects[unsaved.key(main.parent.parent)])
+        await editor.configure(settings(False))
+        await _still(editor)
+        assert started.count("check") == 2 and dict(said) == {"main.md": 0, "other.md": 0}
+        await editor.configure(settings(True))
+        await _still(editor)
+        assert started.count("check") == 3 and dict(said) == {"main.md": 1, "other.md": 1}
+
+    asyncio.run(session())

@@ -17464,24 +17464,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
-- **`check` looks for an analysis's script and inputs on the computer a results file names.** On
-  Windows that signs in to it, and a paper can come from somebody else. Every other file the
-  paper names there, `//computer/share/...`, is refused by its name and never looked for
-  (`other_computers.py`). An analysis may well read its data from a laboratory's shared drive, and
-  `check` says when they changed, so what it should do of these is the author's to decide. To fix.
-  Pinned by
-  `tests/test_other_computers.py::test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for`.
-  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a
-    folder of `\graphicspath` and an `\input`, so a build stops unless it is given
-    `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
-    nothing, and the build runs TeX on it. To fix. Pinned by
-    `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+- **TeX opens a file a paper names on another computer.** On Windows that signs in to it, and a
+  paper can come from somebody else. Whatever the paper names there, `//computer/share/...`, is
+  refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
+  `check` fails a picture there, a folder of `\graphicspath` and an `\input`, so a build stops
+  unless it is given `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages
+  named there it says nothing, and the build runs TeX on it. To fix. Pinned by
+  `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
   - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
     picture `check` does not read, one named by a reference written apart or with an entity, is
     looked for, and TeX opens it. To fix. Pinned by
     `tests/test_other_computers.py::test_a_picture_pandoc_wrote_as_latex_is_still_looked_for`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.
+  - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
+    `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
+    the file, and to run the analysis again; the emitters say nothing when they write. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

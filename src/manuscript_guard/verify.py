@@ -63,6 +63,7 @@ from pathlib import Path
 
 from manuscript_guard import process_tree
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 
 GATE = "VERIFY"
@@ -630,6 +631,11 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                        f"receipt of {str(held.get('ran_at', ''))[:10]}"))
                 continue
 
+            if other_computer(str(named), root):
+                report.comparisons.append(Comparison(fragment.name, ran=False, error=say(
+                    "{script} is on another computer, and is not looked for",
+                    script=named)))  # fmt: skip
+                continue
             script = work / named
             if not script.exists():
                 report.comparisons.append(
@@ -713,7 +719,8 @@ def _scripts_to_run(fragments: list[Path], only: list[str] | None, root: Path) -
         if isinstance(harvested, dict) and isinstance(harvested.get("receipt"), dict):
             continue
         script = provenance.get("generated_by") if isinstance(provenance, dict) else None
-        if isinstance(script, str) and script and (root / script).exists():
+        if (isinstance(script, str) and script and not other_computer(script, root)
+                and (root / script).exists()):  # fmt: skip
             named.append(script)
     return named
 

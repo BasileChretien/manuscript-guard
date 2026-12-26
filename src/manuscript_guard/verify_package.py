@@ -28,6 +28,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts import ContractError, find_root, load_project
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.verify import VerifyError, VerifyReport, _values_of, verify
 
 SCHEMA = "manuscript-guard/package-run/1"
@@ -117,7 +118,8 @@ def withheld_inputs(project: Project, withheld: Mapping[str, str]) -> list[Withh
             path = canonical(record["path"]) if isinstance(record, dict) and record.get("path") \
                 else ""  # fmt: skip
             key = os.path.normcase(path)
-            if path and key in why and not (project.root / path).is_file():
+            if path and key in why and (other_computer(path, project.root)
+                                        or not (project.root / path).is_file()):  # fmt: skip
                 held = found.setdefault(key, (path, why[key], set()))
                 held[2].add(str(provenance.get("generated_by") or ""))
     return [WithheldInput(path, said, tuple(sorted(scripts)))

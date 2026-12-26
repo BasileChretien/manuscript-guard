@@ -34,6 +34,7 @@ from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.datasets import dataset_of
 from manuscript_guard.gates.harvested import check_harvested, input_at_site, receipted
 from manuscript_guard.ledger_entries import entry_digests_of
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.paths import SOURCE_SUFFIXES, lockfiles
 from manuscript_guard.pointers import Pointer, pointer_at
 from manuscript_guard.r_package import older_copy
@@ -110,6 +111,12 @@ def check_freshness(project: Project, results: Results) -> Report:
                 # Outside the project, in the vault: held to design/vault.yaml's digest
                 # (`gates/vault.py`), as a site's receipt holds an input at the site.
                 continue
+            if other_computer(declared["path"], project.root):
+                # Not looked for, there or at a site's: a receipt has the digests of its own.
+                report = report.with_findings(
+                    input_at_site(fragment, declared) if receipted(fragment)
+                    else _input_elsewhere(fragment, declared["path"]))  # fmt: skip
+                continue
             input_path = project.root / declared["path"]
             # Before the file is read: a Git LFS or git-annex pointer stands where the data
             # is not fetched, and its own bytes are no evidence of a change (item 35).
@@ -165,6 +172,9 @@ def check_freshness(project: Project, results: Results) -> Report:
         report = report.merge(_check_environment(project, fragment))
         report = report.merge(check_harvested(project, fragment))
 
+        if other_computer(fragment.generated_by, project.root):
+            report = report.with_findings(_script_elsewhere(fragment))
+            continue
         script_path = project.root / fragment.generated_by
         if receipted(fragment) and script_path.exists():
             # The numbers are the site's run, and the script is held to the one it ran
@@ -222,7 +232,8 @@ def check_freshness(project: Project, results: Results) -> Report:
         newest_fragment = max(f.path.stat().st_mtime for f in results.fragments)
         declared_scripts = {
             (project.root / f.generated_by).resolve() for f in results.fragments
-        }
+            if not other_computer(f.generated_by, project.root)
+        }  # fmt: skip
         for path in sorted(analysis_dir.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in SOURCE_SUFFIXES:
                 continue
@@ -246,6 +257,42 @@ def check_freshness(project: Project, results: Results) -> Report:
     report = report.merge(_check_built_document(project))
     return report.with_counts(
         fragments_checked=len(results.fragments), inputs_checked=checked_inputs
+    )
+
+
+def _input_elsewhere(fragment, path: str) -> Finding:
+    """An input a results file names on another computer: an error, as one that is gone is,
+    since nothing says whether it changed (Basile, 2026-12-26)."""
+    return Finding(
+        gate=GATE,
+        code="input-missing",
+        message=say(
+            "input {path} is named on another computer, and is not looked for, so nothing says "
+            "whether it changed",
+            path=path,
+        ),
+        path=fragment.path,
+        hint=say(
+            "on Windows just looking for it signs you in to that computer; give the shared folder "
+            "a drive letter, as in `Z:/data.csv`, or copy the file into the project, name it so "
+            "in {generated_by}, and run that again",
+            generated_by=fragment.generated_by,
+        ),
+    )
+
+
+def _script_elsewhere(fragment) -> Finding:
+    return Finding(
+        gate=GATE,
+        code="script-missing",
+        message=say(
+            "the script that produced these results is named on another computer, and is not "
+            "looked for: {generated_by}",
+            generated_by=fragment.generated_by,
+        ),
+        path=fragment.path,
+        hint="on Windows just looking for it signs you in to that computer; copy the script into "
+        "analysis/ and run it there",
     )
 
 

@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -245,7 +246,13 @@ NAMED = {
     "page": ("profiles/journals/demo-journal.yaml", "article_type:",
              "page_file: '{}/page.txt'\narticle_type:",
              "the profile names the journal's page on another computer"),
+    "input": (RESULTS, '"path": "data/reports.csv"', '"path": "{}/reports.csv"',
+              "is named on another computer, and is not looked for, so nothing says whether"),
+    "script": (RESULTS, '"generated_by": "', '"generated_by": "{}/',
+               "the script that produced these results is named on another computer"),
 }  # fmt: skip
+#: What every reader of a paper is given: a file it names there in each kind of record.
+EACH = ("image", "journal", "guideline", "ledger", "input", "script")
 
 
 def _named(project: Path, *which: str, where: str = SHARED[0]) -> None:
@@ -297,7 +304,10 @@ def test_a_file_is_refused_however_its_computer_is_written(
 #: The commands that read a paper, each with what it needs to reach the files the paper names.
 READ_IT = [["next", "--json"], ["doctor"], ["explain", MAIN], ["verify"], ["build", "--offline"],
            ["build", "--offline", "--skip-checks"], ["build", "--offline", "--annotated"],
-           ["submit"], ["package"], ["style"], ["references"],
+           ["submit"], ["package"], ["package", "--skip-checks", "--companion"], ["style"],
+           ["references"], ["trace"], ["methods"], ["values"],
+           *(["deposit", "--target", to, "--bundle", bundle, "--dry-run"] for to, bundle in (
+               ("zenodo", "release"), ("osf", "preregistration"), ("medrxiv", "preprint"))),
            ["checker", "build", "--for", "A. Reader"], ["checker", "status"], ["checklist"],
            ["review", "--run", "--dry-run"], ["communicate", "check"], ["audit", MAIN]]  # fmt: skip
 
@@ -306,7 +316,7 @@ READ_IT = [["next", "--json"], ["doctor"], ["explain", MAIN], ["verify"], ["buil
 def test_no_command_looks_for_a_file_the_paper_names_elsewhere(
     project: Path, contacts: list[str], capsys, command: list[str]
 ) -> None:
-    _named(project, "image", "journal", "guideline", "ledger")
+    _named(project, *EACH)
     with pytest.MonkeyPatch.context() as there:
         there.chdir(project)
         there.setattr(sys, "stdin", io.StringIO(""))
@@ -321,7 +331,7 @@ def test_no_command_looks_for_a_file_the_paper_names_elsewhere(
 def test_no_hook_looks_for_a_file_the_paper_names_elsewhere(
     project: Path, contacts: list[str], monkeypatch, capsys, event: str
 ) -> None:
-    _named(project, "image", "journal", "guideline", "ledger")
+    _named(project, *EACH)
     for file in (MAIN, LEDGER, "paper.yaml"):
         given = {"cwd": str(project), "tool_name": "Edit", "tool_input": {
             "file_path": str(project / file), "old_string": "a", "new_string": "b"}}  # fmt: skip
@@ -587,29 +597,137 @@ def test_a_checker_s_picture_elsewhere_is_not_looked_for(
 # ----------------------------------------------------------------- what is still looked for
 
 
-@pytest.mark.parametrize(
-    ("written", "instead"),
-    [('"generated_by": "', '"generated_by": "{}/'),
-     ('"path": "data/reports.csv"', '"path": "{}/reports.csv"')],
-    ids=["script", "input"],
-)  # fmt: skip
-def test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for(
-    project: Path, contacts: list[str], written: str, instead: str
-) -> None:
-    """A gap, held as it stands: Known gaps, "`check` looks for an analysis's script and inputs
-    on the computer a results file names"."""
+# --------------------------------------------------------- what an analysis read, and ran
+
+
+def _provenance(project: Path, change) -> None:
     at = project / RESULTS
-    text = at.read_text(encoding="utf-8")
-    assert written in text
-    at.write_text(text.replace(written, instead.format(SHARED[0]), 1), encoding="utf-8")
-    main(["check", str(project)])
-    assert contacts != []
+    document = json.loads(at.read_text(encoding="utf-8"))
+    change(document)
+    at.write_text(json.dumps(document), encoding="utf-8")
+
+
+@pytest.mark.parametrize("where", SHARED)
+def test_an_input_and_a_script_elsewhere_are_errors(
+    project: Path, contacts: list[str], where: str
+) -> None:
+    """Basile, 2026-12-26: refused as an error, with the drive letter to give instead."""
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.freshness import check_freshness
+
+    def elsewhere(document: dict) -> None:
+        document["provenance"]["inputs"][0]["path"] = f"{where}/reports.csv"
+        document["provenance"]["generated_by"] = f"{where}/a.py"
+
+    _provenance(project, elsewhere)
+    read = load_project(project)[0]
+    said = [one for one in check_freshness(read, load_namespace(read)[1]).findings
+            if "another computer" in one.message]  # fmt: skip
+    assert [one.code for one in said] == ["input-missing", "script-missing"]
+    assert all(one.severity == "fail" for one in said)
+    assert "a drive letter, as in `Z:/data.csv`" in said[0].hint
+    assert contacts == []
+
+
+def test_data_kept_at_a_site_need_not_be_looked_for(project: Path, contacts: list[str]) -> None:
+    """The receipt of a run there holds its digest, as it does for any input not here."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.freshness import check_freshness
+
+    def at_a_site(document: dict) -> None:
+        document["provenance"]["inputs"][0]["path"] = f"{SHARED[0]}/reports.csv"
+
+    _provenance(project, at_a_site)
+    read = load_project(project)[0]
+    results = load_namespace(read)[1]
+    harvested = {"output": "a.csv", "receipt": {"site": "Caen", "path": "receipts/a.json",
+                                                "sha256": "0" * 64, "ran_at": "2026-12-01"}}
+    fragments = [replace(one, harvested=harvested) for one in results.fragments]
+    said = check_freshness(read, SimpleNamespace(fragments=fragments)).findings
+    assert [one.severity for one in said if COMPUTER in one.message] == ["info"]
+    assert contacts == []
+
+
+def test_a_restricted_input_elsewhere_is_not_asked_of_git(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.custodian import check_restricted_inputs
+
+    def restricted(document: dict) -> None:
+        document["provenance"]["inputs"][0].update(path=f"{SHARED[0]}/a.csv", restricted=True)
+
+    _provenance(project, restricted)
+    read = load_project(project)[0]
+    assert check_restricted_inputs(read, load_namespace(read)[1]).findings == ()
+    assert contacts == []
+
+
+def test_an_input_the_plan_holds_out_elsewhere_is_not_looked_for(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.declarations import HeldOut
+    from manuscript_guard.gates.held_out import _reads_of
+
+    read = load_project(project)[0]
+    held = HeldOut(f"{SHARED[0]}/a.csv", "analysis/v.py", (), (), 1)
+    assert _reads_of(read, load_namespace(read)[1], held, None) == []
+    assert contacts == []
+
+
+def test_a_place_in_a_file_elsewhere_is_not_read(tmp_path: Path, contacts: list[str]) -> None:
+    from manuscript_guard.tracing import WHOLE_FILE, state_of
+
+    named = f"{SHARED[0]}/a.csv"
+    place = {"path": named, "row": 1, "column": "n"}
+    state, why = state_of(tmp_path, (place,), "12", 12, inputs=frozenset([named]))
+    assert state == WHOLE_FILE and "is on another computer, and is not looked for" in why
+    assert contacts == []
+
+
+def test_a_step_s_script_elsewhere_is_not_read(project: Path, contacts: list[str]) -> None:
+    from manuscript_guard.checking.methods import code_blocks, ran_of
+    from manuscript_guard.contracts import load_namespace
+
+    _named(project, "script")
+    read = load_project(project)[0]
+    ran = ran_of(read, load_namespace(read)[1])
+    (block,) = code_blocks(ran.steps["ror"], ran)
+    assert ran.missing and "cannot be read here" in block["note"]
+    assert contacts == []
+
+
+def test_a_package_that_withholds_a_file_elsewhere_is_not_asked_for_it(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.verify_package import withheld_inputs
+
+    _named(project, "input")
+    named = f"{SHARED[0]}/reports.csv"
+    (found,) = withheld_inputs(load_project(project)[0], {named: "declared restricted"})
+    assert found.path == named
+    assert contacts == []
+
+
+def test_verify_does_not_run_a_script_elsewhere(project: Path, contacts: list[str]) -> None:
+    from manuscript_guard.verify import verify
+
+    _named(project, "script")
+    (one,) = verify(load_project(project)[0]).comparisons
+    assert not one.ran and "is on another computer, and is not looked for" in str(one.error)
+    assert contacts == []
+
+
+# ------------------------------------------------------------------------ what is left
 
 
 def test_what_else_tex_opens_elsewhere_is_not_said(
     project: Path, contacts: list[str], capsys
 ) -> None:
-    """A gap, held as it stands: Known gaps, the point that TeX opens what a LaTeX paper names.
+    """A gap, held as it stands: Known gaps, "TeX opens a file a paper names on another computer".
     `check` itself looks for none of it."""
     shutil.rmtree(project / "manuscript")
     (project / "manuscript").mkdir()

@@ -12,8 +12,7 @@ fix changes the test that pins it and moves the item to the closed page.
 
 - `build --json` says two things wrong of a manuscript written in LaTeX
 - `submit --skip-checks` packs the last supplement where the new one could not be made.
-- `check` looks for an analysis's script and inputs on the computer a results file names.
-  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a folder of …
+- TeX opens a file a paper names on another computer.
   - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a picture `check` …
 
 ## From the start
@@ -961,4 +960,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
-- `check` looks for an analysis's script and inputs on the computer a results file names.
+- TeX opens a file a paper names on another computer.

@@ -55442,8 +55442,12 @@ def test_a_paper_named_as_its_only_output_is_no_audit(tmp_path: Path, capsys, fl
          "checklist-not-retrieved"),
         ("literature/ledger.yaml", "source_file: sources/",
          "source_file: //192.0.2.1/share/", "literature-source-missing"),
+        ("results/01_disproportionality.json", '"path": "data/reports.csv"',
+         '"path": "//192.0.2.1/share/reports.csv"', "input-missing"),
+        ("results/01_disproportionality.json", '"generated_by": "',
+         '"generated_by": "//192.0.2.1/share/', "script-missing"),
     ],
-    ids=["image", "journal", "guideline", "ledger"],
+    ids=["image", "journal", "guideline", "ledger", "input", "script"],
 )  # fmt: skip
 def test_a_file_named_on_another_computer_fails_and_is_never_looked_for(
     project: Path, monkeypatch, file: str, written: str, instead: str, caught: str

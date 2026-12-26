@@ -277,7 +277,8 @@ Any other pair is refused, with the reason.
 | `release` for `gh-pages` | `index.html`, the companion page, and `.nojekyll`; the git commands to publish it from a `gh-pages` branch are printed, and none is run. |
 
 A preprint is refused while `check --stage submission` fails, as a release is and as `submit`
-is: a preprint is public, and held to the submission's standard.
+is: a preprint is public, and held to the submission's standard. It is refused too where its
+supplement does not build, as while that is open in Word.
 
 **The data custodian's checks come first**, whatever the bundle, and anything they find
 stops it before anything is built or written: a count below `custodian.minimum_cell_count`

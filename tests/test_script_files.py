@@ -267,3 +267,18 @@ def test_a_python_script_nested_past_what_the_parser_holds_only_names_the_file(o
     writes = f"open('{S1}', 'w').write(tab)\n"
     assert _said("analysis/a.py", f"x = a{one * (190_000 // len(one))}\n{writes}") is NAMES
     assert _said("analysis/a.py", f"x = a{one}\n" * 4_000 + writes) is WRITES
+
+
+@pytest.mark.parametrize("flat", ["# " + "-" * 78 + "\n", "x = [" + "0.12, " * 20 + "]\n",
+                                  "x = [" + "(1, 2), " * 20 + "]\n"])  # fmt: skip
+def test_a_python_script_with_many_signs_that_nest_nothing_is_still_read(flat: str) -> None:
+    writes = f"open('{S1}', 'w').write(tab)\n"
+    assert _said("analysis/a.py", flat * 600 + writes) is WRITES
+
+
+def test_the_most_signs_that_nest_in_a_python_script_that_is_parsed() -> None:
+    writes = f"open('{S1}', 'w').write(tab)\n"
+    assert _said("analysis/a.py", "x = a" + "-a" * 900 + "\n" + writes) is WRITES
+    lines = "x = a" + "-a" * 100 + "\n"
+    assert _said("analysis/a.py", lines * 99 + writes) is WRITES
+    assert _said("analysis/a.py", lines * 101 + writes) is NAMES

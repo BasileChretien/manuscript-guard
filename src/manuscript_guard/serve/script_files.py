@@ -28,7 +28,10 @@ _LONGEST = 200_000
 #: The signs that put what is before them in Python one level deeper, `a.b`, `a(b)`, `a - b`, and
 #: the most of them in a script that is parsed. At some thirty thousand in one expression Python
 #: 3.10 runs out of stack on Windows and ends the process: nothing is raised that could be caught.
-_DEEPER = ("-", "+", "*", "/", "%", "@", "&", "|", "^", "<<", ">>", ".", "(", "[")
+#: One sign repeated counts once, as of a ruler in a comment: a name stands between two that nest.
+_DEEPER = re.compile(r"([-+*/%@&|^<>.(\[])\1*")
+#: The point of a decimal is none, nor is a sign after a comma, a brace, an equals sign or a colon.
+_NO_DEEPER = re.compile(r"[,{=:][ \t]*[-+*/%@&|^<>.(\[]|(?<=\d)\.(?=\d)")
 _DEEPEST = 10_000
 #: A script that copies or moves files, whose words may hold a folder and not what goes into it.
 _COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)")
@@ -160,7 +163,7 @@ def _written(script: str, text: str) -> Iterator[str]:
 
 
 def _python(code: str) -> Iterator[str]:
-    if sum(map(code.count, _DEEPER)) > _DEEPEST:
+    if len(_DEEPER.findall(code)) - len(_NO_DEEPER.findall(code)) > _DEEPEST:
         return
     try:
         tree = ast.parse(code)

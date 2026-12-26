@@ -305,8 +305,9 @@ for a save while one writes the text.
   the file: a statement of its own, in no function, condition or loop, writes it anew and gives its
   whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`, and the script names the
   file nowhere else, in a comment either: one that does may read it and write it back. The script's
-  next run would write over what is typed there. `why` is `link` where a link takes the file out of the text's
-  folder.
+  next run would write over what is typed there. A script of more than 200,000 characters, or one in
+  Python with more than about 10,000 operators, dots and brackets that nest, is not read for this and
+  is only given in `named_by`. `why` is `link` where a link takes the file out of the text's folder.
 - `named_by` is any other script that holds the file's name, in whatever words, or that copies files
   and names its folder; or null. It may write the file or only read it. Say so beside the file, with
   the script's name: where the script does write it, what is typed is lost at its next run. A script

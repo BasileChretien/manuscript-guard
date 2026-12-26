@@ -39,8 +39,9 @@ def add_lsp(sub: argparse._SubParsersAction) -> None:
         description="A language server over standard input and output. It runs the whole "
         "check when it first sees a document of a project, after each save, and when "
         "paper.yaml or a results file changes; and, as you type in a Markdown file, G2's "
-        "reading of its numbers, 300 ms after the last change. docs/editor.md says how an "
-        "editor starts it. It needs the editor extra: pip install \"manuscript-guard[editor]\".",
+        "reading of its numbers, 300 ms after the last change. Where a binding or a citation "
+        "is being typed, it lists the results and the works to put in. docs/editor.md says how "
+        "an editor starts it. It needs the editor extra: pip install \"manuscript-guard[editor]\".",
     )
     lsp.add_argument("--stdio", action="store_true",
                      help="speak over standard input and output, the only way it speaks; an "

@@ -161,7 +161,7 @@ The server reads two settings, both on by default. Send them in the client's
 
 - `checkWhileTyping`: off, the findings wait for the save.
 - `wholeCheck`: off, the server starts no `check` and no spare process, for a front end that runs
-  the check itself (below).
+  the check itself (below). With both off, the server shows no finding.
 
 The command `manuscript-guard.check` (`workspace/executeCommand`) runs the check of the project of
 the document it is given, or of every project open.

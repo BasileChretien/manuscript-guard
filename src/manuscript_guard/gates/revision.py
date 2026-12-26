@@ -40,6 +40,7 @@ from manuscript_guard.contracts._schema import read_structured, read_text, valid
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, cut
 from manuscript_guard.gates.review import file_digests
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.roundtrip import _INLINE_HTML
 from manuscript_guard.said import Said, say
 
@@ -675,8 +676,10 @@ def _unverified(project: Project, entry: dict, submitted: dict, current: dict) -
     named = _ARTEFACTS[kind]
     root = project.path("figures" if kind == "figure" else "analysis").resolve()
     try:
-        path = (root / name).resolve()
-        inside = path.is_relative_to(root)
+        # By its name first: resolving a file on another computer looks for it there.
+        here = not other_computer(name, project.root)
+        path = (root / name).resolve() if here else root
+        inside = here and path.is_relative_to(root)
     except (OSError, ValueError):
         return say(
             "the response names {kind} {file}, which is not a usable path", kind=named, file=name

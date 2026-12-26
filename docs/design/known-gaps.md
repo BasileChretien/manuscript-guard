@@ -17467,16 +17467,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
-- **`check` looks for some files on the computer a paper names.** On Windows that signs in to
-  it, and a paper can come from somebody else. A folder under `paths` on another computer is
-  refused by its name, before it is looked for, by every command and hook. These are still
-  looked for where they are written `//computer/share/...`: an image of the manuscript, the
-  journal and the reporting guideline of `paper.yaml`, a ledger entry's `source_file`, and, in a
-  results file, the script that wrote it and each input. An analysis may well read its data from
-  a laboratory's shared drive, and `check` says when they changed, so what it should do of an
-  input is the author's to decide. A name that is a link, or a drive letter the person gave to a
-  shared folder, is followed. To fix. Pinned by
-  `tests/test_other_computers.py::test_what_the_paper_names_elsewhere_is_still_looked_for`.
+- **`check` looks for an analysis's script and inputs on the computer a results file names.** On
+  Windows that signs in to it, and a paper can come from somebody else. Every other file the
+  paper names there, `//computer/share/...`, is refused by its name and never looked for
+  (`other_computers.py`). An analysis may well read its data from a laboratory's shared drive, and
+  `check` says when they changed, so what it should do of these is the author's to decide. To fix.
+  Pinned by
+  `tests/test_other_computers.py::test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for`.
+  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them. To fix. Pinned by
+    `tests/test_other_computers.py::test_an_input_the_plan_holds_out_elsewhere_is_still_looked_for`.
+  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a
+    folder of `\graphicspath` and an `\input`, so a build stops unless it is given
+    `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
+    nothing, and the build looks for the bibliography itself and runs TeX on the rest. To fix.
+    Pinned by
+    `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
+    picture `check` does not read, one named by a reference written apart or with an entity, is
+    looked for, and TeX opens it. To fix. Pinned by
+    `tests/test_other_computers.py::test_a_picture_pandoc_wrote_as_latex_is_still_looked_for`.
+  - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
+    are of this computer. Accepted.
 - **A command that writes the text can still miss a save made at the instant it writes.** It
   compares each file right before it puts the new one in its place, and no system does the two in
   one step. A save in between, far under a hundredth of a second, is lost. Accepted.

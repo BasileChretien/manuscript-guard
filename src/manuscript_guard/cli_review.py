@@ -22,6 +22,7 @@ from pathlib import Path
 from types import ModuleType
 
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.record import FIGURE_VERDICTS
 from manuscript_guard.record import VERDICTS as RECORD_VERDICTS
 from manuscript_guard.text.reader import LATEX, manuscript_format
@@ -660,6 +661,13 @@ def _style_built_with(
         return None, (
             f"{given} is not the citation style {name} was built with: its digest differs, "
             "or it is not a file"
+        )
+    if recorded and other_computer(recorded, project.root):
+        return None, (
+            f"{name} was built with a citation style on another computer, {recorded}, which is not "
+            "looked for: on Windows that alone signs you in there. Its citations are compared with "
+            "the default style's, so each paragraph that cites is refused below. Pass the style it "
+            "was built with: --csl FILE."
         )
     if recorded:
         place = Path(recorded)

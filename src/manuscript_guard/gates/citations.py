@@ -52,6 +52,7 @@ from manuscript_guard.gates.identifiers import check_identifiers
 from manuscript_guard.gates.lookups import check_lookups
 from manuscript_guard.gates.printed_entries import prints_every_entry
 from manuscript_guard.literature.written import written_keys
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.zotero import Lookup, ZoteroUnavailable, available, lookup
 from manuscript_guard.zotero.citations import cited_as
@@ -506,6 +507,10 @@ def _sources_exist(project: Project, literature: Literature) -> Report:
                 )
             )
             continue
+        if other_computer(source, project.root):
+            missing += 1
+            report = report.with_findings(_source_elsewhere(key, source, value.source))
+            continue
         if (root / source).exists():
             continue
         if kept.holds(source):
@@ -551,6 +556,22 @@ def _sources_exist(project: Project, literature: Literature) -> Report:
         )
     return report.with_counts(literature_sources_missing=missing,
                               literature_sources_not_here=not_here)  # fmt: skip
+
+
+def _source_elsewhere(key: str, source: str, ledger: Path | None) -> Finding:
+    return Finding(
+        gate=GATE,
+        code="literature-source-missing",
+        message=say(
+            "{key}: the stored source is named on another computer ({source}), and is not looked "
+            "for",
+            key=key,
+            source=source,
+        ),
+        path=ledger,
+        hint="on Windows just looking for it signs you in to that computer; copy the file into "
+        "literature/sources/ and name it there, as in `source_file: sources/smith2020.pdf`",
+    )
 
 
 def _back_here(taken_from: str | None) -> str:

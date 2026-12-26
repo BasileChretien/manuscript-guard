@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 103 entries, 90 work, 11 work in part, and 2 are planned.
+Of the 104 entries, 90 work, 12 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 11 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 12 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -31,6 +31,7 @@ Set up a paper project, and find out what to do next.
 | **[Change a setting](commands.md#setup--guide)** | Changes one setting of paper.yaml, such as the stage, the journal or the models that read the review panel, and keeps every other line as it was. | works | [`set`](commands.md#setup--guide) | [`test_set.py`](../tests/test_set.py) |
 | **[Stages of a paper](stages.md)** | Says what each stage of a paper means, and from which stage each finding stops the paper. | works | [`stages`](commands.md#setup--guide) | [`test_policy.py`](../tests/test_policy.py) |
 | **[Skills for agent tools](agent-tools.md)** | Gives Claude Code, Codex and other agent tools a skill for each step, and copies the skills where a tool reads them. | works | [`install-skills`](commands.md#setup--guide) | [`test_plugin.py`](../tests/test_plugin.py)<br>[`test_skillcopy.py`](../tests/test_skillcopy.py) |
+| **[A paper from somebody else](gates.md)** | Reads a paper received from somebody else without contacting a computer the paper names. A folder, picture, journal, checklist or stored source written `//computer/share/...` is refused by its name, since on Windows just looking for it signs the reader in there. *The script and the inputs a results file names, and an input the plan holds out, are still looked for there, and TeX opens what a LaTeX paper names (Known gaps).* | works in part | [`check`](commands.md#checking--audit), [`build`](commands.md#build-release--communicate), [G0](gates.md), [G3](gates.md), [G4](gates.md), [G5](gates.md), [G7](gates.md) | [`test_other_computers.py`](../tests/test_other_computers.py)<br>[`test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for`](../tests/test_corruption.py) |
 | **[The skills alone](../CONTRIBUTING.md#the-skills-only-edition)** | Writes the skills, without the hooks, to a repository of their own at each release, for Anthropic's plugin directory, which takes a plugin with hooks only from an organization it has verified. *The edition's repository is empty until the release workflow first pushes to it, once its deploy key is in place, and the directory has it only once the maintainer submits it.* | works in part | &mdash; | [`test_skills_edition.py`](../tests/test_skills_edition.py) |
 | **[Hooks that catch slips](agent-tools.md)** | In an agent tool, refuses edits to files the tool writes, classifies each number as it is typed, and says where the paper stands when a session starts and a turn ends. | works | hook `guard-write`, hook `after-edit`, hook `session-start`, hook `stop` | [`test_hooks.py`](../tests/test_hooks.py)<br>[`test_text_cache.py`](../tests/test_text_cache.py) |
 | **[Checks on GitHub](github-actions.md)** | A GitHub workflow runs the checks and the build on each push and pull request of the paper's repository. | works | &mdash; | [`test_github_action.py`](../tests/test_github_action.py) |

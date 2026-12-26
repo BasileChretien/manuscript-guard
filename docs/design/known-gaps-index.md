@@ -11,7 +11,6 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - TeX opens a file a paper names on another computer.
-  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a picture `check` …
 
 ## From the start
 

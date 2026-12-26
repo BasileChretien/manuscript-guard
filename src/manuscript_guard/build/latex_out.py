@@ -42,6 +42,7 @@ from manuscript_guard.build.document import (
 )
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.citations import bib_keys
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 from manuscript_guard.text.reader import citation_uses
 
@@ -101,6 +102,8 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                         csl: Path | None = None):  # fmt: skip
     """Write the LaTeX folder of each document, check what pandoc wrote, and compile it alone:
     the folder, its files and the PDFs, as `latex_pack.LatexPack`."""
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
     from manuscript_guard.build.latex import fresh_root, with_boxes
     from manuscript_guard.build.latex_pack import (
         MAIN,
@@ -138,6 +141,8 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         # whose `\nocite` pandoc writes from no list (`nocite_lines`).
         nocite = document_nocite(ordered)
         header = _header(project, supplementary, nocite, one_string=cited.kind != "citeproc")
+        # pandoc opens no picture to write LaTeX: this build looks for each, and TeX opens it.
+        refuse_elsewhere(header + body_markdown, project.root, pandoc(), settings=True)
         body = _pandoc(project, header + body_markdown, _citing(project, cited))
         reading = _checked(body, body_markdown, cited, name)
         keys |= {found.key for found in reading.cited}
@@ -199,13 +204,15 @@ def _write_boxes(project, apart: list, folder: Path, cited: Citations) -> list[s
     """Each box cut written as a LaTeX document of its own in `folder`, `<id>.tex`, as pandoc
     writes it with the journal's class and template, several sections of one box in one
     document: under no title, as the Word build writes a box's file. The name of each."""
-    from manuscript_guard.build.document import document_language
+    from manuscript_guard.build.document import document_language, pandoc
+    from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     by_id: dict[str, list[str]] = {}
     for box in apart:
         by_id.setdefault(box.id, []).append(box.text)
     header = f"---\nlang: {document_language(project)}\n---\n\n"
     for box_id, texts in by_id.items():
+        refuse_elsewhere(header + "\n".join(texts), project.root, pandoc(), settings=True)
         whole = _pandoc(project, header + "\n".join(texts),
                         ["--standalone", *_template(project), *_citing(project, cited)])
         (folder / f"{box_id}.tex").write_text(whole, encoding="utf-8", newline="")
@@ -414,6 +421,12 @@ def _pictures(project, text: str, body: str, reading, folder: Path, names) -> st
     root = project.root.resolve()
     for _start, end, opened in reading.graphics:
         path = body[opened + 1 : end - 1].strip()
+        if other_computer(path, project.root):
+            # LaTeX typed in the Markdown, which pandoc hands on as it is.
+            raise BuildError(f"the text places a picture on another computer ({path}), and TeX "
+                             "would open it there, which on Windows signs you in to that "
+                             "computer: copy the file into the project, and name it "
+                             "there")  # fmt: skip
         found = (root / path).resolve()
         if not found.is_file() or not found.is_relative_to(root):
             continue

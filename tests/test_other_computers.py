@@ -721,6 +721,51 @@ def test_verify_does_not_run_a_script_elsewhere(project: Path, contacts: list[st
     assert contacts == []
 
 
+# ---------------------------------------------------- a Markdown paper written out as LaTeX
+
+#: Ways of naming a picture that end in `\\includegraphics`, which TeX opens: the last is LaTeX
+#: typed in the Markdown, which pandoc hands on as it is.
+IN_LATEX = [*UNREAD[:2], f"\\includegraphics{{//{COMPUTER}/share/x.png}}"]
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+@pytest.mark.parametrize("text", IN_LATEX, ids=["reference", "entity", "typed"])
+@pytest.mark.parametrize("file", [MAIN, "manuscript/supplementary/s9.md"])
+def test_a_paper_written_out_as_latex_opens_no_picture_elsewhere(
+    project: Path, contacts: list[str], file: str, text: str
+) -> None:
+    """Stopped before TeX is looked for, so that it is no matter whether it is here."""
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import build_from_markdown
+    from manuscript_guard.contracts import load_namespace
+
+    (project / file).touch()
+    with (project / file).open("a", encoding="utf-8") as out:
+        out.write(f"\n\n{text}\n")
+    loaded = load_project(project)[0]
+    namespace, results, *_ = load_namespace(loaded)
+    assembled, _report = assemble(loaded, namespace, results)
+    with pytest.raises(BuildError, match="on another computer .*copy the file into the project"):
+        build_from_markdown(loaded, assembled)
+    assert contacts == []
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+def test_a_box_written_out_as_latex_opens_no_picture_elsewhere(
+    project: Path, contacts: list[str]
+) -> None:
+    from manuscript_guard.build.apart import Apart
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_out import _write_boxes, citations
+
+    loaded = load_project(project)[0]
+    box = Apart("highlights", project / MAIN, UNREAD[0])
+    with pytest.raises(BuildError, match="copy the file into the project"):
+        _write_boxes(loaded, [box], project / "build", citations(loaded, None))
+    assert contacts == []
+
+
 # ------------------------------------------------------------------------ what is left
 
 
@@ -740,17 +785,3 @@ def test_what_else_tex_opens_elsewhere_is_not_said(
     main(["check", str(project)])
     assert "main.tex" in (out := capsys.readouterr().out) and COMPUTER not in out
     assert contacts == []
-
-
-def test_a_picture_pandoc_wrote_as_latex_is_still_looked_for(
-    project: Path, contacts: list[str]
-) -> None:
-    """A gap, held as it stands: Known gaps, the point of a Markdown paper built as LaTeX."""
-    from manuscript_guard.build.latex_out import _pictures
-    from manuscript_guard.text.latex.mask import read
-
-    body = f"Words.\n\n\\includegraphics{{//{COMPUTER}/x.png}}\n"
-    loaded = load_project(project)[0]
-    with pytest.raises(FileNotFoundError):  # what `contacts` answers to a look
-        _pictures(loaded, body, body, read(body), project / "build", None)
-    assert contacts != []

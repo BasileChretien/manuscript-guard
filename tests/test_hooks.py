@@ -1312,19 +1312,28 @@ def test_a_plain_review_does_not_hide_one_the_command_does_not_tell(
     assert "this command does not tell which" in said
 
 
-@pytest.mark.parametrize("redirects", [">a1" * 60, " >a1" * 60, " 2>a1" * 60])
-def test_a_review_with_many_redirects_is_read_at_once(redirects: str) -> None:
-    """The hook has a limit, and past it the command goes through unasked."""
-    import time
-
+@pytest.mark.parametrize(
+    ("opening", "repeated", "end"),
+    [
+        ("mguard review --run --yes", ">a1", " ../paper"),
+        ("mguard review --run --yes", " 2>a1", ""),
+        ("", "mguard review --run --yes; ", ""),
+    ],
+    ids=["redirects", "redirects apart", "reviews"],
+)
+def test_a_command_with_many_redirects_or_reviews_is_read_in_linear_time(
+    opening: str, repeated: str, end: str, assert_linear
+) -> None:
+    """The hook has a limit, past which the command goes through unasked. Each redirect doubled
+    the time once: broken so again, this test does not end (round 1 of #1287)."""
     from manuscript_guard import hooks
 
-    began = time.perf_counter()
-    for end in ("", " ../paper"):
-        command = "mguard review --run --yes" + redirects + end
-        assert hooks._rounds_sent(command, command) == {"manuscript"}
-        hooks._is_one_review(command)
-    assert time.perf_counter() - began < 2
+    def read(command: str) -> None:
+        quoted = hooks._quoted_as_text(command)
+        assert hooks._rounds_sent(command, quoted) == {"manuscript"}
+        hooks._is_one_review(quoted)
+
+    assert_linear(lambda count: opening + repeated * count + end, read, 200, "a review command")
 
 
 def test_a_design_round_asked_for_from_outside_the_review_is_said_to_be_the_manuscript_s(

@@ -19,6 +19,7 @@ import os
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from lsprotocol import types
 from pygls import uris
@@ -617,7 +618,7 @@ def build() -> LanguageServer:
         return await editor.offered(params)
 
     @server.feature(USABLE)
-    async def usable(params: object) -> dict:
+    async def usable(params: Any) -> dict:
         return await editor.usable(str(params.textDocument.uri))
 
     # The first parameter is named `ls`, so that pygls gives the server there and every

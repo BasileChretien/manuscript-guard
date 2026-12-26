@@ -39,10 +39,12 @@ def test_a_result_is_listed_with_what_it_prints_what_it_is_and_the_file_that_gav
         "script": "analysis/01_disproportionality.py", "title": None, "unit": None, "role": None,
         "bounds": {"of": "results.ror.point", "end": "low", "level": "95%"}, "work": None,
     }  # fmt: skip
-    # Every value of the results file, and none of another name.
-    assert {f"results.{key}" for key in held} == {
-        name for name in listed if name.startswith("results.")
+    # Every value of the results file, and beside them the facts of the models it fitted.
+    more = {name for name in listed if name.startswith("results.")} - {
+        f"results.{key}" for key in held
     }
+    assert {f"results.{key}" for key in held} <= set(listed)
+    assert more and all(name.startswith("results.model.") for name in more)
     assert listed["results.param.alpha"]["role"] == "parameter"
     ledger = listed["lit.background.reported_incidence"]
     assert (ledger["file"], ledger["script"]) == ("literature/ledger.yaml", None)
@@ -64,7 +66,6 @@ def test_a_table_a_figure_and_a_step_are_listed_with_their_numbers(example) -> N
     step = listed["method.ror"]
     assert (step["kind"], step["shown"], step["script"]) == (
         "step", "", "analysis/01_disproportionality.py")  # fmt: skip
-    assert listed["statement.ai_use"]["kind"] == "statement"
 
 
 def test_each_result_as_it_is_written_is_a_binding_the_check_resolves(
@@ -74,7 +75,9 @@ def test_each_result_as_it_is_written_is_a_binding_the_check_resolves(
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.gates.numbers import check_numbers
 
-    rows = [one["written"] for one in example["results"].values() if one["kind"] != "table"]
+    # A table or a figure placed a second time has no one number for a pointer to print.
+    placed = ("table", "figure")
+    rows = [one["written"] for one in example["results"].values() if one["kind"] not in placed]
     main = project / "manuscript" / "main.md"
     main.write_text(main.read_text(encoding="utf-8") + "\n\n" + "\n\n".join(rows) + "\n",
                     encoding="utf-8")  # fmt: skip
@@ -82,7 +85,7 @@ def test_each_result_as_it_is_written_is_a_binding_the_check_resolves(
     namespace, results, literature, _ = load_namespace(read)
     found = check_numbers(read, namespace, results, literature)
     codes = {one.code for one in found.findings}
-    assert not codes & {"unresolved-binding", "malformed-binding", "ref-number-unknown"}
+    assert not codes & {"unresolved-binding", "malformed-placeholder", "ref-number-unknown"}
 
 
 def test_a_work_is_listed_by_its_authors_and_year_and_written_as_a_citation(example) -> None:
@@ -97,7 +100,7 @@ def test_a_work_is_listed_by_its_authors_and_year_and_written_as_a_citation(exam
     assert "READUS-PV" in listed["doi:10.3389/fphar.2024.1488725"]["title"]
     for name, one in listed.items():
         (cited,) = find_citations(one["written"], Path("main.md"))
-        assert cited.keys == (name,)
+        assert cited.citekey == name
 
 
 def test_a_latex_file_is_given_the_same_list_as_latex_writes_it() -> None:
@@ -135,12 +138,16 @@ def test_a_title_is_read_without_its_marks() -> None:
         "Hepatic injury, 2010\N{EN DASH}2019: caf\N{LATIN SMALL LETTER E WITH ACUTE} au lait")
 
 
-def test_a_paper_with_nothing_yet_has_an_empty_list(tmp_path: Path) -> None:
+def test_the_statement_on_ai_is_listed_once_the_authors_have_declared_it(tmp_path: Path) -> None:
     (tmp_path / "paper.yaml").write_text("title: A paper\n", encoding="utf-8")
     project, _ = load_project(tmp_path)
-    listed = usable(project)
-    assert listed["works"] == []
-    assert {one["kind"] for one in listed["results"]} <= {"statement"}
+    assert usable(project) == {"results": [], "works": []}
+    (tmp_path / "authors.yaml").write_text(
+        "ai_use: {declared_by: Ada Example, declared_on: 2026-11-30, uses: []}\n",
+        encoding="utf-8")  # fmt: skip
+    (statement,) = usable(load_project(tmp_path)[0])["results"]
+    assert (statement["written"], statement["file"]) == ("{{statement.ai_use}}", "authors.yaml")
+    assert "no generative artificial intelligence" in statement["shown"]
 
 
 # --------------------------------------------------------------------------- the places

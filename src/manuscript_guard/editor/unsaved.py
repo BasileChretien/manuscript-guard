@@ -21,6 +21,7 @@ from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.gates.numbers import _is_latex, _markdown_read, source_files
 from manuscript_guard.gates.numbers_file import Reading, pass_over, reading_for
+from manuscript_guard.keys import keyed_json
 from manuscript_guard.policy import apply_stage, resolve_stage
 
 
@@ -77,4 +78,5 @@ def read_unsaved(loaded: Loaded, path: Path, text: str) -> list[dict]:
     `text`."""
     one = pass_over(loaded.reading, _markdown_read(path, text))
     staged, _ = apply_stage(one.report, loaded.stage)
-    return as_json(staged.findings, lambda _path: text)
+    found = list(staged.findings)
+    return keyed_json([one.keyed() for one in found], as_json(found, lambda _path: text))

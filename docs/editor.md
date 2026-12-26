@@ -126,9 +126,18 @@ malformed, a table written by hand. Those findings replace the ones the last run
 file. The run's other findings stay, moved by the lines added or removed above them, until the
 next save.
 
+Type `{{` in a Markdown file and the editor offers the results the text can use: each value by its
+name with what it prints now, the tables and figures with their numbers, and the steps the Methods
+point at. What you type next is searched for in the names and in what they print, so `{{3.84` finds
+the odds ratio. Type `@` and it offers the works of `literature/references.bib`, searched by key,
+author, year and title. A choice writes the whole binding or the whole key. In a LaTeX file the same
+lists open in the braces of `\mg{}` and of a citation command. Where your editor does not open a
+list by itself, use its key for completion.
+
 Each finding is one diagnostic. A failure is an Error, a warning a Warning, a note Information,
 and a question to the author Information starting "Question:". Its code is the finding's code. Its
-message is the finding's message, with the hint on the next line. Every file a finding names gets
+message is the finding's message, with the hint on the next line. The underline runs from the first
+of the words it is about to the last. Every file a finding names gets
 its diagnostics, open or not, so the editor's list of problems holds the whole check. A finding of
 no file, or of a folder, goes on the first line of `paper.yaml`.
 
@@ -146,17 +155,73 @@ reading as you type stops for that project.
 
 ## Settings
 
-The server reads one setting, `checkWhileTyping`, on by default. Send it in the client's
+The server reads two settings, both on by default. Send them in the client's
 `initializationOptions`, or in the `manuscriptGuard` section of `workspace/didChangeConfiguration`
-(`{"manuscriptGuard": {"checkWhileTyping": false}}`). Off, the findings wait for the save.
+(`{"manuscriptGuard": {"checkWhileTyping": false}}`).
+
+- `checkWhileTyping`: off, the findings wait for the save.
+- `wholeCheck`: off, the server starts no `check` and no spare process, for a front end that runs
+  the check itself (below).
 
 The command `manuscript-guard.check` (`workspace/executeCommand`) runs the check of the project of
 the document it is given, or of every project open.
 
+## For a front end of its own
+
+What follows is for a program that starts the server and does more with it than an editor does, as
+the desktop app does.
+
+**One check for a save.** With `wholeCheck` off, the server gives, for each Markdown file open, what
+G2's pass says of its text as it is, from the moment it is opened. `version` in
+`textDocument/publishDiagnostics` says which version of the text that is. It gives nothing of a file
+that is not open, and an empty list for a LaTeX one. The command `manuscript-guard.check` runs
+nothing and says so in the log. The rest comes from the front end's own `check --json`, which holds
+what the reading gave of the same text too. A finding of the check is one of the reading's where the
+code, the place and the message are the same: show the reading's, which follows what is typed. The
+setting can change while the server runs: turned off, what the last check said is taken away, and
+turned on, a check starts.
+
+**What a diagnostic carries.** `data` holds the finding's `key`, its `gate` and its `route`, what
+answers it, each as `check --json` gives it ([audit](audit.md) has the route). `check --json` gives the place as
+`line`, `col` and `last_col`, from 1 and in characters, null where a finding names its line alone.
+The diagnostic's range is the same place, counted as the protocol counts.
+
+**What the text can use.** The request `manuscript-guard/usable`, with
+`{"textDocument": {"uri": "file:///…/main.md"}}`, answers with everything the lists above hold:
+
+```json
+{"results": [{"name": "results.ror.ci_low", "kind": "value", "written": "{{results.ror.ci_low}}",
+              "shown": "2.89", "file": "results/01_disproportionality.json",
+              "script": "analysis/01_disproportionality.py",
+              "title": null, "unit": null, "role": null,
+              "bounds": {"of": "results.ror.point", "end": "low", "level": "95%"}, "work": null}],
+ "works": [{"name": "evans2001", "kind": "work", "written": "[@evans2001]",
+            "shown": "Evans et al., 2001", "file": "literature/references.bib",
+            "title": "Use of proportional reporting ratios"}],
+ "why": null}
+```
+
+- `written` is what to put in the text, as that document's format writes it, and `shown` what the
+  reader sees there now. A work is shown by its authors and year, whatever the journal's style
+  prints for a citation.
+- `kind` is `value`, `table`, `figure`, `pointer` (`{{ref.table.key}}`, "Table 2"), `number`
+  (`{{num.table.key}}`, "2"), `step` (`{{method.key}}`, which prints nothing) or `statement`. A
+  table or a figure is placed whole, and its `shown` is its number, or null where the text does not
+  place it yet.
+- `file` is the file that gave it and `script` the one that wrote that file, where one did. `role`
+  is what the analysis said a value is (`parameter`, `software`, `dictionary`, `dataset`), `bounds`
+  the value it is an end of, and `work` the citation key of a value taken from the literature.
+- It is read when it is asked for, from the files as they are saved. `why` says why both lists are
+  empty where the project does not read.
+
 ## Limits
 
-- A finding has no end column, so the underline covers the word at its column, not all the
-  finding is about.
+- The underline stays on one line: words that go on to the next are underlined to the end of the
+  first. A finding whose place in its line is not known underlines the line's text, or the word at
+  its first column.
+- A table or a figure placed since the last save has no number in the lists yet.
+- The works offered are those of `references.bib`. One that is only in Zotero is offered once
+  `manuscript-guard sync-bib` or `lookup` has written it there.
 - A LaTeX file is read on save only.
 - As you type, only G2's pass over the file runs. Other findings for that file move with their
   lines and wait for the save.
@@ -169,6 +234,7 @@ the document it is given, or of every project open.
 - On the first line of a file saved with a byte-order mark, `check` reads the mark as a character,
   so its reading of that line may differ from the reading as you type.
 - There is no quick fix and no hover.
+- A list opens wherever `{{` or `@` is typed, in a comment too.
 - The spare process of each open project holds about 90 MB of memory while it waits.
 
 [Known gaps](design/known-gaps.md) holds each of these.

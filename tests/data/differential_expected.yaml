@@ -24,6 +24,13 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: check
+    why: >-
+      each finding of `check --json`, and each form a finding gathers, gives `last_col`, the
+      last column of the words it is about, null where that is not known, and `col`, their
+      first, where a finding whose gate knew the place of its words gave its line alone. A
+      citation's `col` and a caption's are among those. No finding, key, line or message
+      differs
   - reading: unreadable identifier keys
     why: >-
       a DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key, `%`, `#`, `~`,

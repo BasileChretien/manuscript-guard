@@ -124,7 +124,7 @@ save only.
   to the author (`"question": true`) is Information, and its message starts "Question:".
 - `source` is `manuscript-guard` and `code` is the finding's code. The message is the finding's
   message, then its hint on a line of its own, as the CI annotation puts it. `data` holds the
-  finding's key, for a later quick fix.
+  finding's key, its gate and its route, what answers it, as `check --json` gives them.
 - `--json` counts lines and columns from 1, and a column in characters. LSP counts from 0, and a
   column in UTF-16 units unless the client offers UTF-32 (position encodings, LSP 3.17). VS Code
   offers only UTF-16. The server converts each column using the text of its line, so a character
@@ -134,10 +134,12 @@ save only.
   therefore takes one off the column of each finding from `check --json`, and never goes below
   the first character. The reading while typing reads the editor's text, which has no mark, so
   its columns stay as they are.
-- A finding has no end column. The underline runs from its column to the end of the word
-  there: it stops at white space, and a trailing comma, semicolon, colon, full stop or closing
-  bracket is left out. Some findings have no column: the underline then covers the line's
-  text. A finding with no line goes on the first line of its file. A finding with no path, or
+- The underline runs from the first of the words a finding is about to the last, as
+  `check --json` gives them (`col` and `last_col`, `columns.py`). A gate says where its words
+  stand (`span`), and the columns are made of that in one place, for both. A finding whose
+  words are not placed is not guessed at. With a first column alone, the underline runs to the
+  end of the word there: it stops at white space, and a trailing comma, semicolon, colon, full
+  stop or closing bracket is left out. With none, it covers the line's text. A finding with no line goes on the first line of its file. A finding with no path, or
   whose path is a folder, goes on the first line of `paper.yaml`, with the folder named at the
   start of the message (`journal-profile-missing` has no path, for instance). A relative path is
   read from the project's root.
@@ -155,6 +157,23 @@ pointers give `unresolved-binding` of a `{{ref...}}` (round 1 of #1132). The che
 them since the save. A finding on a line that was edited stays on that line until the next save.
 With the reading while typing off, the check's findings for the file all stand, moved the same
 way. Once the document is saved and that save's run has ended, the check's findings alone stand.
+
+**A front end that checks by itself.** The desktop app runs one check after a save and shows
+it on the project's page and in the text. A server that ran its own would make it two, of some
+seven to sixteen seconds each. So a setting, `wholeCheck`, leaves the check to the front end. The server
+then starts no process, a spare included, and gives what it reads itself: G2's pass over each
+Markdown file open, all of it and from the open on, since no check of its own has said that
+part first. **Rejected: the server handed the front end's report**, to go on merging the two
+readings as above. The front end holds that report already, and would have sent it back to be
+given it a second time. It puts the two together as the server does, by the code, the place and the
+message. Not by the key: that of a sentence which stands in two files is numbered over both.
+
+**What the text can use** (`usable.py`). A page that shows `{{results.ror.point}}` as 3.84 needs
+what each binding prints, and "put a result here" needs the list to choose from. A front end
+that read `results/` by itself would have a rule of its own on what a value is called and how it
+prints. The engine gives the list, with the way each is written, and `lsp` offers the same one as
+the author types. Nothing of it is kept between two requests: on the example it takes a tenth of
+a second to read (2026-12-26), and a list kept would go stale with each run of the analysis.
 
 **A run that does not end in a report.** `check` may exit 2, or print something that is not
 its JSON, for example when `paper.yaml` does not parse. The diagnostics then stay as the last

@@ -32,7 +32,8 @@ it prints now, its values in, is compared with the copy the round keeps of it
 words, each line of a listing as it stands. Blank lines, spaces at a line's end, line ends, a
 line wrapped at another word and a comment are layout, the wrap that leaves `>` or `2019.`
 at a line's start too, since pandoc lets neither interrupt a paragraph
-(`blocks.lines_going_on`), and a comment that holds a listing. A word, a mark of emphasis, a
+(`blocks.lines_going_on`), in a note as in the text. So are the length of a table's rule and
+a comment that holds a listing. A word, a mark of emphasis, a
 paragraph moved, taken out or parted in two is a revision, since a reader sees it; pandoc
 reads each of the 25 edits of `tests/test_sent_copy.py` the same way, line breaks taken for
 spaces. A result computed again

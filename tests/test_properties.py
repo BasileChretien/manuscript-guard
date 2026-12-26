@@ -39599,6 +39599,13 @@ BROKEN = {
            ("a listing is prose", "fenced_blocks", lambda layout: lambda text: []),
            ("a sign opens a block in the middle of a paragraph", "lines_going_on",
             lambda layout: lambda text: frozenset()),
+           ("a note is read as the text round it", "_going_on",
+            lambda layout: lambda text, fences: layout.lines_going_on(text)),
+           ("a colon opens a definition on any line", "_pieces",
+            lambda layout: lambda lines, real=layout._pieces: real(
+                [(line, goes_on and not line.startswith(":")) for line, goes_on in lines])),
+           ("the dashes under a table's titles print", "_COLUMNS",
+            lambda layout: re.compile("(?!)")),
            ("a listing in a comment prints", "html_comments",
             lambda layout: lambda text, real=layout.html_comments: [
                 (low, high) for low, high in real(text) if "```" not in text[low:high]]),
@@ -39608,6 +39615,8 @@ BROKEN = {
        for case, name, broken in (
            ("a comment's sign prints in LaTeX", "_TEX_COMMENT",
             lambda layout: re.compile("(?!)()")),
+           ("a comment after a LaTeX command joins it to the next word", "_TEX_NAMED",
+            lambda layout: re.compile("(?!)")),
            ("a LaTeX command goes with the text after it", "_tex_parts",
             lambda layout: lambda paragraph: [paragraph]),
            ("a LaTeX line that ends on a brace ends its paragraph", "_latex_pieces",

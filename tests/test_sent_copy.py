@@ -143,6 +143,10 @@ def test_a_change_of_layout_does_not_meet_a_claim(project: Path, edit: str, olde
         ("- With p > 0.05\n  they left.", "- With p\n  > 0.05 they left."),
         ("Said.[^1]\n\n[^1]: With p > 0.05\n    here.",
          "Said.[^1]\n\n[^1]: With p\n    > 0.05 here."),
+        ("Said.[^1]\n\n[^1]: One.\n\n    With p > 0.05\n    here.",
+         "Said.[^1]\n\n[^1]: One.\n\n    With p\n    > 0.05 here."),
+        ("Allotted at\nrandom, 2 : 1\nby site.", "Allotted at\nrandom, 2\n: 1 by site."),
+        ("- one\n- two here", "- one\n-\n  two here"),
     ],
 )
 def test_a_line_wrapped_before_a_sign_goes_on_the_paragraph(one: str, other: str) -> None:
@@ -159,10 +163,36 @@ def test_a_line_wrapped_before_a_sign_goes_on_the_paragraph(one: str, other: str
         ("Term\n: what it is", "Term : what it is"),
         ("| a | b |\n|---|---|\n| c | d |", "| a | b |\n|---|---|\n| c | e |"),
         ("One.\n\n> Two.", "One. > Two."),
+        ("The ratio was 2 : 1 by site.", "The ratio was 2\n: 1 by site."),
+        ("Term\n: one\n: two", "Term\n: one : two"),
+        ("Said.[^1]\n\n[^1]: One.\n\n    - a\n    - b", "Said.[^1]\n\n[^1]: One.\n\n    - a - b"),
+        ("Said.[^1]\n\n[^1]: One.\n\nWith p.\n\n> 0.05",
+         "Said.[^1]\n\n[^1]: One.\n\nWith p. > 0.05"),
     ],
 )
 def test_a_sign_that_opens_a_block_still_does(one: str, other: str) -> None:
     assert not prints_the_same(one, other)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Drug       Cases\n-------    -----\naspirin    3",
+         "Drug       Cases\n--------   -----\naspirin    3"),
+        ("| a | b |\n|---|---|\n| c | d |", "| a | b |\n|-----|---|\n| c | d |"),
+        ("+---+---+\n| a | b |\n+===+===+\n| c | d |\n+---+---+",
+         "+----+---+\n| a  | b |\n+====+===+\n| c  | d |\n+----+---+"),
+    ],
+    ids=["columns", "pipes", "grid"],
+)
+def test_how_many_dashes_draw_a_table_s_rule_is_layout(one: str, other: str) -> None:
+    """The rule under a simple table's titles is a line of their paragraph (round 2 of #1289)."""
+    assert prints_the_same(one, other)
+    assert not prints_the_same(one, other.replace("d", "e").replace("3", "4"))
+
+
+def test_the_dashes_of_a_cell_are_its_text() -> None:
+    assert not prints_the_same("| 1-2 |\n|---|\n| a |", "| 1--2 |\n|---|\n| a |")
 
 
 @pytest.mark.parametrize("mark", ["```", "~~~"])
@@ -186,6 +216,10 @@ def test_a_listing_in_a_comment_is_not_printed(mark: str) -> None:
         (r"\item[\textbf{a}] one \item two", "\\item[\\textbf{a}]\none\n\\item two"),
         ("\\caption{Of [0, 1) and {this}}\nText.", "\\caption{Of [0, 1)\nand {this}} Text."),
         (r"One \label{a} two.", "One\n\\label{a}\ntwo."),
+        ("\\item\nFirst thing", "\\item%\nFirst thing"),
+        ("\\centering\n\\includegraphics{at}", "\\centering%\n\\includegraphics{at}"),
+        (r"\caption{Of it}", "\\caption%\n  {Of it}"),
+        ("at & b \\\\\nc & d", "at &b\\\\%\nc& d"),
     ],
 )
 def test_a_latex_line_ended_elsewhere_prints_the_same(one: str, other: str) -> None:
@@ -215,6 +249,11 @@ def test_a_latex_line_of_many_braces_is_read_in_linear_time(
         ("## Methods", "## Methods {#sec:methods}", False),
         ("a. one\nb. two", "a. one\n\nb. two", False),
         ("> one two\n> three", "> one\n> two three", False),
+        ("> one\n> two", "> one\n> <!-- c -->\n> two", False),
+        ("One.\n\n```\nx\n```", "<!--\n```\n-->\n\nOne.\n\n```\nx\n```", False),
+        ("| one two", "| one\n  two", False),
+        ("[a]: http://x.org\n\nOne.", "[a]: http://x.org\nOne.", False),
+        ("<div>\nOne.\n</div>", "<div> One.\n</div>", False),
         (r"A \emph{word} here.", r"A \textit{word} here.", True),
     ],
 )
@@ -236,9 +275,31 @@ def test_two_spaces_that_break_a_line_are_no_revision() -> None:
     assert prints_the_same("One line\nthen another.\n", "One line  \nthen another.\n")
 
 
+def test_what_latex_prints_otherwise_at_a_label_and_in_a_listing_is_no_revision() -> None:
+    """Known gaps: a paragraph parted where a label stands, and two lines of a listing in one."""
+    assert prints_the_same(r"One.\label{p} Two.", "One.\\label{p}\n\nTwo.", latex=True)
+    listing = "\\begin{verbatim}\na\nb\n\\end{verbatim}"
+    assert prints_the_same(listing, listing.replace("a\nb", "a b"), latex=True)
+
+
 def test_a_list_nested_in_another_is_no_revision() -> None:
     """Known gaps: how far a line is set in is layout, and in a list it is the list's depth."""
     assert prints_the_same("- one\n- two\n", "- one\n  - two\n")
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Drug       Cases\n-------    -----\na              3",
+         "Drug       Cases\n-------    --------\na              3"),
+        ("- one\n  - two", "- one\n  -\n    two"),
+    ],
+    ids=["a column aligned to the left", "a heading of one dash"],
+)
+def test_what_a_rule_of_dashes_sets_is_no_revision(one: str, other: str) -> None:
+    """Known gaps: pandoc aligns a simple table's column by where its rule ends, and reads a
+    line over a dash as a heading. The words are the same."""
+    assert prints_the_same(one, other)
 
 
 def test_the_failure_names_the_file_and_the_way_out(project: Path) -> None:

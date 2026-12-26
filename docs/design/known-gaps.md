@@ -7682,11 +7682,21 @@ Open, recorded as each change landed:
   leaves is in the points under this one. Accepted.
   - *Markup that prints the same reads as a revision*: `_word_` for `*word*`, a heading's
     identifier, a list whose items are lettered set apart by blank lines, a quotation
-    wrapped at other words, and in LaTeX `\textit` for `\emph`.
+    wrapped at other words or holding a comment on a line of its own, a line of a line block
+    (`|`) wrapped, a blank line taken out under a link's address, an HTML tag's line joined to
+    the next, a comment that holds the opening of a listing and not its end, where the file has
+    a listing after it, and in LaTeX `\textit` for `\emph`.
     Pinned by `tests/test_sent_copy.py::test_markup_that_prints_the_same_reads_as_a_revision`.
   - *How far a line is set in is layout*, so a list made one nested in the item above it, by
     that alone, reads as it did. The claim is refused.
     Pinned by `tests/test_sent_copy.py::test_a_list_nested_in_another_is_no_revision`.
+  - *How a rule of dashes is drawn is layout*, so a simple table's column aligned otherwise by
+    its rule alone reads as it did, and so does an item of a list made a heading by one dash
+    under it. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_what_a_rule_of_dashes_sets_is_no_revision`.
+  - *In LaTeX, a paragraph parted where a `\label` stands, and two lines of a `verbatim` joined
+    into one*, read as they did. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_what_latex_prints_otherwise_at_a_label_and_in_a_listing_is_no_revision`.
   - *Two spaces at a line's end, which print a line break inside a paragraph, are layout*,
     as spaces are at the end of any line. The claim is refused.
     Pinned by `tests/test_sent_copy.py::test_two_spaces_that_break_a_line_are_no_revision`.

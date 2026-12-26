@@ -31869,19 +31869,23 @@ RELAID = ("a blank line at the end", "every blank line twice", "Windows line end
           "spaces at the lines' ends", "a comment between blocks", "a comment in a sentence",
           "a comment on a line of its own in a paragraph", "a paragraph wrapped at other words",
           "a table's cells padded", "a list's items set apart",
+          "a paragraph's third line opened on a colon",
           "a paragraph wrapped before a sign that opens a block",
+          "a note's second paragraph wrapped before a sign", "a table's rule drawn longer",
           "a listing in a comment")  # fmt: skip
-#: What `relaid` does to a LaTeX file: the first of these for the last two of `RELAID`, and
-#: not a table's cells.
-RELAID_IN_LATEX = (*(kind for kind in RELAID[:-2] if kind != "a table's cells padded"),
-                   "a line ended at a brace", "a line ended after a command")  # fmt: skip
+_IN_MARKDOWN = ("a table's cells padded", *RELAID[-4:])
+#: What `relaid` does to a LaTeX file.
+RELAID_IN_LATEX = (*(kind for kind in RELAID if kind not in _IN_MARKDOWN),
+                   "a line ended at a brace", "a line ended after a command",
+                   "a comment after a command")  # fmt: skip
 #: Signs that open a block at the start of one, and not in the middle of a paragraph.
 _OPENING_SIGNS = (">", "-", "+", "2019.", "(2)", "|", "#")
 REPRINTED = ("a word of a heading", "a word of a paragraph", "a word of a list", "a cell",
              "a word of a quotation", "a word of a listing", "a block taken out",
              "two paragraphs in the other order", "a paragraph parted in two",
              "a word in italics", "a comment opened up", "a blank line in a listing",
-             "a listing's line ended at another word")  # fmt: skip
+             "a listing's line ended at another word", "a word of a note",
+             "a word of a table of columns")  # fmt: skip
 #: The word each block is told by, held by no other.
 _TOLD_BY = ("alphas", "bravos", "deltas", "echoes", "hotels", "indias", "kilos", "limas")
 
@@ -31892,10 +31896,11 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
     the file with each kind of `RELAID` done to it, which prints the same; and with each of
     `REPRINTED`, which does not. With `latex`, a LaTeX file, whose tables, listings and
     italics are its reader's own tests'."""
-    several = st.lists(st.sampled_from(FILLER), min_size=5, max_size=9)
+    several = st.lists(st.sampled_from(FILLER), min_size=6, max_size=9)
     kinds = ["heading", "paragraph", "another", "list", "comment"]
-    kinds += [] if latex else ["table", "quotation", "listing", "underlined"]
-    told = dict(zip(kinds, draw(st.permutations((*_TOLD_BY, "novembers"))), strict=False))
+    kinds += [] if latex else ["table", "quotation", "listing", "underlined", "note", "columns"]
+    names = (*_TOLD_BY, "novembers", "quebecs", "romeos")
+    told = dict(zip(kinds, draw(st.permutations(names)), strict=False))
     words = {kind: draw(several) for kind in kinds}
     for kind in kinds:
         words[kind].insert(2, told[kind])
@@ -31904,6 +31909,7 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
     # In one paragraph, a sign that opens a block or a LaTeX command with a word in braces.
     sign = r"\emph{juliett}" if latex else draw(st.sampled_from(_OPENING_SIGNS))
     words["another"].insert(4, sign)
+    words["paragraph"].insert(6, ":")
 
     def block(kind: str, form: dict[str, Any]) -> str:
         held = [form["words"].get((kind, word), word) for word in words[kind]]
@@ -31912,6 +31918,9 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
             at = other if "rewrapped" in form else cut
             if kind == "another":
                 at = form.get("at", 6 if "rewrapped" in form else 3)
+            if kind == "paragraph" and "thirds" in form:
+                held = [" ".join(held[:3]) + "\n" + " ".join(held[3:6]), *held[6:]]
+                at = 1
             opened = f"\\paragraph{{{told[kind]}}}{form.get('after', ' ')}" if latex else ""
             return (opened + " ".join(held[:at]) + form.get("break", "\n")
                     + " ".join(held[at:]) + ".")  # fmt: skip
@@ -31923,8 +31932,9 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
             return said if "opened" in form else f"% {said}" if latex else f"<!-- {said} -->"
         if kind == "list":
             sign = "\\item" if latex else "-"
+            sign += form.get("signed", " ")
             items = form.get("apart", "\n").join(
-                (f"{sign} {' '.join(held[:3])}", f"{sign} {' '.join(held[3:])}"))
+                (sign + " ".join(held[:3]), sign + " ".join(held[3:])))
             return f"\\begin{{itemize}}\n{items}\n\\end{{itemize}}" if latex else items
         if kind == "table":
             pad = form.get("pad", "")
@@ -31932,6 +31942,12 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
                     f"| {held[2]}{pad} | {held[3]} |")  # fmt: skip
         if kind == "quotation":
             return f"> {said}"
+        if kind == "note":
+            return (f"[^1]: {held[0]} {held[1]}.\n\n    {held[2]} {held[3]}"
+                    f"{form.get('noted', ' ')}> {' '.join(held[4:])}.")  # fmt: skip
+        if kind == "columns":
+            rule = "-" * form.get("ruled", 12)
+            return f"{held[0]:14}{held[1]}\n{rule:14}-----\n{held[2]:14}{held[3]}"
         return f"```\n{held[0]}{form.get('listed', chr(10))}{' '.join(held[1:])}\n```"
 
     def written(**form: Any) -> str:
@@ -31957,15 +31973,19 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
         "a comment on a line of its own in a paragraph": written(**{"break": alone}),
         "a paragraph wrapped at other words": written(rewrapped=True),
         "a list's items set apart": written(apart="\n\n"),
+        "a paragraph's third line opened on a colon": written(thirds=True),
     }
     if latex:
         same |= {"a line ended at a brace": written(at=5),
-                 "a line ended after a command": written(after="\n")}  # fmt: skip
+                 "a line ended after a command": written(after="\n"),
+                 "a comment after a command": written(signed="%\n")}  # fmt: skip
     else:
         listing = f"```\n{told['listing']}\n\n{told['another']}\n```"
         same |= {
             "a paragraph wrapped before a sign that opens a block": written(at=4),
             "a listing in a comment": written(between=f"\n\n<!--\n{listing}\n-->\n\n"),
+            "a note's second paragraph wrapped before a sign": written(noted="\n    "),
+            "a table's rule drawn longer": written(ruled=13),
         }
     changed = {
         "a word of a heading": said("heading", "zulus"),
@@ -31986,6 +32006,8 @@ def relaid(draw: st.DrawFn, latex: bool = False) -> tuple[str, dict[str, str], d
             "a word in italics": said("another", f"*{told['another']}*"),
             "a blank line in a listing": written(listed="\n\n"),
             "a listing's line ended at another word": written(listed=" "),
+            "a word of a note": said("note", "zulus"),
+            "a word of a table of columns": said("columns", "zulus"),
         }
         same["a table's cells padded"] = written(pad="   ")
     return written(), same, changed

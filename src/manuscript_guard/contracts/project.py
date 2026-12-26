@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import yaml
@@ -24,6 +24,7 @@ from manuscript_guard.contracts._schema import (
     validate,
 )
 from manuscript_guard.findings import Finding, Report, merge_all
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.tex import Tex, tex_outside_maths
 
@@ -729,24 +730,6 @@ def _settings(paper: object, path: Path) -> dict:
     if said:
         raise ContractError(said)
     return paper
-
-
-def _computer(folder: str) -> str | None:
-    """The computer in `//computer/share`, written with either slash; None in any other name."""
-    found = re.match(r"[\\/]{2}([^\\/]*)", folder)
-    return found[1].casefold() if found else None
-
-
-def other_computer(folder: str, root: PurePath) -> bool:
-    """Whether `folder` is on another computer than the paper at `root`, by its name alone.
-
-    On Windows, looking whether `//computer/share` is there signs in to that computer, and gives
-    it what it needs to try the person's password. The name says so on every system, so that a
-    paper is read the same on each. `//?/` and `//./` begin Windows' other names for anything, a
-    computer among them.
-    """
-    named = _computer(folder)
-    return named is not None and (named in ("", "?", ".") or named != _computer(str(root)))
 
 
 def named_folder(paths: object, which: str, root: Path) -> Path:

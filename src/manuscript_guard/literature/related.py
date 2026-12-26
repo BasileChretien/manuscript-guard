@@ -313,6 +313,12 @@ def take(project: Project, output: Output, *, today: date | None = None) -> Path
     what was copied with each file's digest. Returns the record's path."""
     if output.project is None:
         raise TakeError(f"{output.id}: no `project` names its manuscript-guard project")
+    if other_computer(str(output.project), project.root):
+        raise TakeError(
+            f"{output.id}: `project` names a folder on another computer ({output.project}), and on "
+            "Windows just looking for it signs you in there; copy that project to this computer, "
+            "or give the shared folder a drive letter, as in `project: Z:/earlier-paper`"
+        )
     source = project.root / output.project
     if not source.is_dir():
         raise TakeError(f"{output.id}: {output.project} is not a folder")

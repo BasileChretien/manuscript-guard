@@ -56,6 +56,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.literature.sources import normalise
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import in_turn, say
 from manuscript_guard.sign_offs import CORRESPONDING, Signable, digest_of, settle
 
@@ -302,6 +303,8 @@ class Page:
     instructions: bool
     blocks: tuple[str, ...] = ()
     elsewhere: tuple[str, ...] = ()
+    #: Whether the profile names it on another computer, where it is not looked for.
+    away: bool = False
 
     def holds(self, key: str) -> bool:
         """Whether the quote filed under `key` is held to this page."""
@@ -341,12 +344,14 @@ def pages_of(project: Project, slug: str, document: dict) -> list[Page]:
             known.source if known else str(url) if url else say("the page of {name}", name=name),
             False,
             (*(known.blocks if known else ()), name),
+            away=other_computer(str(block["page_file"]), project.root),
         )
     elsewhere = tuple(name for page in own.values() for name in page.blocks)
     url = document.get("source_url")
     first = Page(instructions, (("", document.get("page_sha256")),),
                  str(url) if url else say("the instructions page"), True,
-                 tuple(held_there), elsewhere)  # fmt: skip
+                 tuple(held_there), elsewhere,
+                 other_computer(str(document.get("page_file") or slug), project.root))  # fmt: skip
     return [first, *own.values()]
 
 
@@ -355,14 +360,30 @@ def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Pa
     """What the quotes held to `page` say of it: that it is not stored, that it is not the
     text the profile recorded, and each quote that is not on it."""
     try:
-        text = page.path.read_text(encoding="utf-8")
+        text = None if page.away else page.path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
+        text = None
+    if text is None:
         # The instructions page is said wherever the profile quotes anything, as before; a
         # page of a block's own only where a quote is held to it.
         if not (quoted if page.instructions else said):
             return []
         held = say("quote of the profile" if page.instructions else "quote of {blocks}",
                    blocks=list(page.blocks))  # fmt: skip
+        if page.away:
+            return [_finding(
+                "journal-page-not-stored",
+                WARN,
+                say(
+                    "the profile names the journal's page on another computer ({where}), which is "
+                    "not looked for, so no {held} can be held to it",
+                    where=_where(page.path, project),
+                    held=held,
+                ),
+                path,
+                "on Windows just looking for it signs you in to that computer; copy the page into "
+                "profiles/journals/sources/ and name it there in page_file",
+            )]  # fmt: skip
         return [_finding(
             "journal-page-not-stored",
             WARN,
@@ -560,7 +581,7 @@ def reread(project: Project, new_text: str, page: str | None = None) -> Reread |
     read again; the rest of the difference is for the author to read, a rule the page added
     among it. Raises LookupError where `page` is no page of the profile's, the instructions
     page among them, and ValueError, with what the schema says, where a block that may name
-    a page of its own is not valid."""
+    a page of its own is not valid, and where the page is on another computer."""
     found = _target_profile(project)
     if found is None:
         return None
@@ -570,11 +591,17 @@ def reread(project: Project, new_text: str, page: str | None = None) -> Reread |
         raise ValueError(f"{_where(path, project)}: " + "; ".join(wrong))
     pages = pages_of(project, slug, document)
     chosen = pages[0] if page is None else next(
-        (one for one in pages if _same(one.path, project.root / page)), None)  # fmt: skip
+        (one for one in pages if _named_by(one, page, project)), None)  # fmt: skip
     if chosen is None:
         named = [_where(one.path, project) for one in pages]
         raise LookupError(f"{page} is no page of the profile; its pages: "
                           f"{', '.join(named)}")  # fmt: skip
+    if chosen.away:
+        raise ValueError(
+            f"{_where(chosen.path, project)} is on another computer, and is not looked for: on "
+            "Windows that alone signs you in there. Copy the page into profiles/journals/sources/ "
+            "and name it there in page_file"
+        )
     try:
         old = chosen.path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
@@ -881,10 +908,16 @@ def store_page(project: Project, saved: Path, slug: str, page: str | None = None
                           "page is not known")  # fmt: skip
     pages = pages_of(project, slug, document)
     chosen = pages[0] if page is None else next(
-        (one for one in pages if _same(one.path, project.root / page)), None)  # fmt: skip
+        (one for one in pages if _named_by(one, page, project)), None)  # fmt: skip
     if chosen is None:
         raise LookupError(f"{page} is no page of the profile; its pages: "
                           f"{', '.join(_where(one.path, project) for one in pages)}")  # fmt: skip
+    if chosen.away:
+        raise PageRefused(
+            f"{_where(chosen.path, project)} is on another computer, and a journal's page is "
+            "stored only in the project: name a page_file under the project's folder, or a "
+            "journal by its slug"
+        )
     if _a_link(chosen.path):
         raise PageRefused(
             f"{_where(chosen.path, project)} is a link, and a page is never written through "
@@ -925,6 +958,14 @@ def store_page(project: Project, saved: Path, slug: str, page: str | None = None
         raise PageRefused(f"{_where(chosen.path, project)} could not be written: "
                           f"{exc.strerror or exc}") from None  # fmt: skip
     return Stored(chosen.path, digest, text.count("\n"), blocks, True)
+
+
+def _named_by(page: Page, given: str, project: Project) -> bool:
+    """Whether the `--page` typed is this page of the profile's: by the name alone where either
+    is on another computer, which resolving would look for."""
+    if page.away or other_computer(given, project.root):
+        return page.path == project.root / given
+    return _same(page.path, project.root / given)
 
 
 def _same(one: Path, other: Path) -> bool:

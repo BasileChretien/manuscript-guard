@@ -6588,7 +6588,7 @@ Open, recorded as each change landed:
   Pinned by `tests/test_corruption.py::test_a_reply_that_says_a_section_now_reads_a_sentence_is_not_checked`,
   `tests/test_corruption.py::test_a_quote_is_compared_without_its_marks_and_breaks_but_with_its_punctuation`,
   `tests/test_corruption.py::test_a_quote_s_section_is_found_by_the_words_of_its_heading`,
-  `tests/test_corruption.py::test_a_quoted_revision_in_a_round_without_a_copy_is_a_note`,
+  `tests/test_corruption.py::test_a_quoted_revision_in_an_older_round_without_a_copy_warns`,
   `tests/test_corruption.py::test_what_must_not_reach_a_journal_in_a_reply_fails`,
   `tests/test_corruption.py::test_a_place_in_the_sources_is_a_file_s_line_and_a_gate_a_failing_code`,
   `tests/test_corruption.py::test_what_a_reply_may_say_passes`
@@ -7674,9 +7674,59 @@ Open, recorded as each change landed:
   "not checked looks like checked" has a version of it inside, and saying so is better than
   the list implying a completeness it does not have. Accepted.
 - **G13 checks that a claimed change happened, not that it answers the point.** A file that
-  differs satisfies it, whatever the difference was, and no gate can read a reviewer's
-  intent. It closes the gap between the letter and the diff, not the gap between the diff
-  and the request. Accepted.
+  prints anything else satisfies it, whatever the difference was, and no gate can read a
+  reviewer's intent. It closes the gap between the letter and the diff, not the gap between
+  the diff and the request. Accepted.
+- **What a claim that a file was revised is held to is the file's text and the copy of it.**
+  See "The response to the reviewers is a document full of unchecked claims". What that
+  leaves is in the points under this one. Accepted.
+  - *Markup that prints the same reads as a revision*: `_word_` for `*word*`, a heading's
+    identifier, a list whose items are lettered set apart by blank lines, a quotation
+    wrapped at other words or holding a comment on a line of its own, a line of a line block
+    (`|`) wrapped, a table with no bar at its ends whose bars lose their spaces or whose rule
+    has `+` for `|`, a blank line taken out under a link's address, an HTML tag's line joined to
+    the next, a comment that holds the opening of a listing and not its end, where the file has
+    a listing after it, and in LaTeX `\textit` for `\emph`.
+    Pinned by `tests/test_sent_copy.py::test_markup_that_prints_the_same_reads_as_a_revision`.
+  - *How far a line is set in is layout*, so a list made one nested in the item above it, by
+    that alone, reads as it did. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_list_nested_in_another_is_no_revision`.
+  - *How a rule of dashes is drawn is layout*, so a simple table's column aligned otherwise by
+    its rule alone reads as it did, and so does an item of a list made a heading by one dash
+    under it. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_what_a_rule_of_dashes_sets_is_no_revision`.
+  - *In LaTeX, a paragraph parted where a `\label` stands, two lines of a `verbatim` joined
+    into one, and the spaces round `&` in a `\verb`*, read as they did. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_what_latex_prints_otherwise_at_a_label_and_in_a_listing_is_no_revision`.
+  - *Two spaces at a line's end, which print a line break inside a paragraph, are layout*,
+    as spaces are at the end of any line. The claim is refused.
+    Pinned by `tests/test_sent_copy.py::test_two_spaces_that_break_a_line_are_no_revision`.
+  - *The cells of a table the text places, and a figure, are not the text's*: a claim on the
+    file that places one is refused where only that changed, and the finding says which kind
+    names it.
+    Pinned by `tests/test_sent_copy.py::test_a_table_and_a_figure_are_claimed_by_their_own_kinds`.
+  - *A round with both fields of its record taken out reads as one an older version opened*:
+    with its copy it is held to the copy, and with the copy gone too it warns and does not
+    block. The write hook refuses the first to an agent, and sees no file deleted, nor one
+    written by a shell command.
+    Pinned by `tests/test_sent_copy.py::test_a_round_with_no_copy_warns_and_does_not_block`.
+  - *A LaTeX round an older version opened* kept each document whole and not each file, so a
+    claim on a file whose bytes differ is said to be unchecked.
+    Pinned by `tests/test_sent_copy.py::test_a_latex_round_opened_before_says_the_claim_was_not_checked`.
+  - *The Word document in the round's folder is not held*, since an author may put it there.
+    Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
+  - *`respond --open --sent` takes the folder's word for what was sent*, and `respond --sent`
+    its results: the note records no digest of them. Accepted.
+  - *`respond --sent` takes a folder with no `results/` in it too*, and says nothing: the copy
+    it writes, over a good one if there was one, keeps its bindings unfilled. They are read
+    with today's values, so a claim that only a result changed is refused.
+    Pinned by `tests/test_sent_copy.py::test_a_folder_with_no_results_is_taken_for_what_was_sent`.
+  - *`respond --sent` seals the paragraphs' digests as it finds them*, one edited by hand too:
+    it looks at the files' digests alone, and the finding that said the note was changed goes.
+    Pinned by `tests/test_sent_copy.py::test_a_paragraph_s_digest_edited_by_hand_is_sealed_by_the_repair`.
+  - *Where two rounds record the same manuscript and the second note cannot be written*,
+    `respond --sent` says that nothing was written, and the first round has its copy.
+    Pinned by `tests/test_sent_copy.py::test_a_second_round_that_cannot_be_given_the_copy_leaves_the_first_with_it`.
 - **A revision round is only seeded when the reviewer commented in a document this tool
   built.** `respond --open --from <docx>` reads the comments, groups them by author,
   numbers them, and records which paragraph each was attached to. A journal that sends a
@@ -17478,16 +17528,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
-- **`check` looks for some files on the computer a paper names.** On Windows that signs in to
-  it, and a paper can come from somebody else. A folder under `paths` on another computer is
-  refused by its name, before it is looked for, by every command and hook. These are still
-  looked for where they are written `//computer/share/...`: an image of the manuscript, the
-  journal and the reporting guideline of `paper.yaml`, a ledger entry's `source_file`, and, in a
-  results file, the script that wrote it and each input. An analysis may well read its data from
-  a laboratory's shared drive, and `check` says when they changed, so what it should do of an
-  input is the author's to decide. A name that is a link, or a drive letter the person gave to a
-  shared folder, is followed. To fix. Pinned by
-  `tests/test_other_computers.py::test_what_the_paper_names_elsewhere_is_still_looked_for`.
+- **`check` looks for an analysis's script and inputs on the computer a results file names.** On
+  Windows that signs in to it, and a paper can come from somebody else. Every other file the
+  paper names there, `//computer/share/...`, is refused by its name and never looked for
+  (`other_computers.py`). An analysis may well read its data from a laboratory's shared drive, and
+  `check` says when they changed, so what it should do of these is the author's to decide. To fix.
+  Pinned by
+  `tests/test_other_computers.py::test_an_analysis_s_script_and_inputs_elsewhere_are_still_looked_for`.
+  - An input the plan holds out (`held_out` in `design/plan.md`) is one of them. To fix. Pinned by
+    `tests/test_other_computers.py::test_an_input_the_plan_holds_out_elsewhere_is_still_looked_for`.
+  - TeX opens what a LaTeX paper names, and is not asked first. `check` fails a picture there, a
+    folder of `\graphicspath` and an `\input`, so a build stops unless it is given
+    `--skip-checks`; of a package, a bibliography, a listing or a PDF's pages named there it says
+    nothing, and the build looks for the bibliography itself and runs TeX on the rest. To fix.
+    Pinned by
+    `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
+  - A Markdown paper built as LaTeX is not read by pandoc first, as one built for Word is. So a
+    picture `check` does not read, one named by a reference written apart or with an entity, is
+    looked for, and TeX opens it. To fix. Pinned by
+    `tests/test_other_computers.py::test_a_picture_pandoc_wrote_as_latex_is_still_looked_for`.
+  - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
+    are of this computer. Accepted.
 - **A command that writes the text can still miss a save made at the instant it writes.** It
   compares each file right before it puts the new one in its place, and no system does the two in
   one step. A save in between, far under a hundredth of a second, is lost. Accepted.

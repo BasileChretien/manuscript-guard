@@ -65,6 +65,7 @@ from manuscript_guard.literature.sources import (
     read_unfolded,
     states_value,
 )
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import anded, in_turn, ours, say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import substitute
@@ -201,7 +202,24 @@ def _files(project: Project, related: Related, output: Output) -> Report:
     findings = []
     literature = project.path("literature")
     for name in output.files:
-        if not (literature / name).is_file():
+        if other_computer(name, project.root):
+            findings.append(
+                _finding(
+                    related,
+                    "related-file-missing",
+                    say(
+                        "{name}: {file} is on another computer, and is not looked for",
+                        name=output.name,
+                        file=name,
+                    ),
+                    severity=WARN,
+                    line=output.line,
+                    hint="on Windows just looking for it signs you in to that computer; copy the "
+                    "earlier analysis's output under literature/ and name it there, or take it "
+                    "off `files`",
+                )
+            )
+        elif not (literature / name).is_file():
             findings.append(
                 _finding(
                     related,
@@ -743,6 +761,24 @@ def _recorded(
 
     path = project.path("literature") / recorded.source_file
     where = say("{name}: {value}", name=output.name, value=recorded.value)
+    if other_computer(recorded.source_file, project.root):
+        return Report(
+            (
+                _finding(
+                    related,
+                    "related-source-missing",
+                    say(
+                        "{where} is read from {source_file}, on another computer, which is not "
+                        "looked for",
+                        where=where,
+                        source_file=recorded.source_file,
+                    ),
+                    line=recorded.line,
+                    hint="on Windows just looking for it signs you in to that computer; copy the "
+                    "file into literature/sources/ and name it there",
+                ),
+            )
+        )
     if not path.is_file() and away(project).holds(recorded.source_file):
         seen.not_here += 1
         note = _finding(

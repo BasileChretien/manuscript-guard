@@ -239,7 +239,7 @@ ROUTES: dict[str, Route] = {
     **_all("related-outputs", ("related",), "related-"),
     # -- figures --------------------------------------------------------------------------
     **_all("figure-review", None, "figure-unreviewed", "figure-review-", "figure-alt-",
-           "figure-outside-project"),
+           "figure-outside-project", "figure-on-another-computer"),
     # A placed figure whose numbers are not traced: rendered from the analysis and bound.
     **_all("results-binding", None, "figure-untraced"),
     **_all("figure-design", ("palettes",), "figure-colours-", "figure-greyscale-confused",
@@ -274,7 +274,8 @@ ROUTES: dict[str, Route] = {
     # A caption that points at a line it never names: the figure's marks are said in it.
     **_all("figure-review", None, "caption-line-unnamed"),
     **_all("reviewer-response", ("respond",), "point-unanswered", "claimed-change-",
-           "anchor-unrecorded", "quoted-text-", "response-", "reply-unbound-number"),
+           "anchor-unrecorded", "quoted-text-", "submitted-copy-", "response-",
+           "reply-unbound-number"),
     **_all("word-roundtrip", None, "comment-unanswered", "comments-", "docx-unreadable"),
     # -- what is sent ---------------------------------------------------------------------
     **_all("submission-pack", ("package",), "package-"),

@@ -69,7 +69,11 @@ changed since. It is the author's own act, and the plugin's hook puts it to you 
 agent runs it.
 
 A revision round opened with `respond --open` keeps the document the journal received, and
-`build --marked-up`
+the text of the paper as it was sent, which each revision the letter claims is checked
+against. Open it before you revise. Where revising has begun, or a round opened by an older
+version kept no copy, `respond --sent <folder>` takes the version sent from a folder that
+holds the project as it was then, such as a checkout of that commit: with `--open` for a new
+round, alone for one already open. `build --marked-up`
 writes the revision, and its supplement, with every change since that document shown as
 Word tracked changes, or highlighted with `--highlight`. `submit` packs it beside the
 revision.

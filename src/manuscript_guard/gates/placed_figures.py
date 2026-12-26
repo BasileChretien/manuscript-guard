@@ -20,6 +20,9 @@ Found as the build finds them:
   project's root, which pandoc runs from. A web address is no file of the paper's, and a
   reference image, `![a][b]`, is not read.
 
+A picture named on another computer fails and is not looked for (`figure-on-another-computer`):
+on Windows looking alone signs in there (`other_computers.py`).
+
 A path that names no file is passed over: the build says so. A file written or linked
 outside the project, by a path from the root of the disk, one that climbs out with "..", or
 through a link, is checked where it is, named by its file name alone, so that no folder of
@@ -37,12 +40,14 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding, Report
+from manuscript_guard.other_computers import decoded, other_computer, picture_elsewhere
 from manuscript_guard.said import say
 
 GATE = "G3"
@@ -64,9 +69,6 @@ _IMAGE = re.compile(
 )
 #: A backslash escape in a bare path, which pandoc reads as the character after it.
 _ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
-#: A run of percent escapes, read as the UTF-8 they spell; a gate imports no network module,
-#: `urllib` among them (`tests/test_review_plan.py`).
-_PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 #: A web address: a scheme of two letters or more, so that a drive, `C:/`, is a path.
 _WEB = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]+:|//|#)")
 
@@ -101,7 +103,7 @@ def placed_files(project: Project) -> list[Placed]:
         return []
     root = project.root.absolute()
     real_root = _resolved(root) or root
-    named, emitted = _read(project, manuscript)
+    named, emitted, _elsewhere = _read(project, manuscript)
     figures = _resolved(project.path("figures"))
     # Found again on each call, outside what `_read` keeps: a file saved since the last call
     # is the one graphicx finds now (the fix-only round of #630).
@@ -132,41 +134,49 @@ def placed_files(project: Project) -> list[Placed]:
 #: the supplement's document holds it, its entry file, the folder its file was imported from
 #: and the document's `\\graphicspath` folders.
 Named = tuple[str, bool] | tuple[str, bool, str, str, tuple[str, ...]]
+#: A picture, or a folder of pictures, named on another computer: the file that names it, the
+#: line, and the name as written.
+Elsewhere = tuple[Path, int, str]
 #: What `_read` read, by what it read: `check` asks for the placed figures from four gates,
 #: and reading the LaTeX documents and the bindings each time took a sixth of its time on a
 #: twin of thirty pictures (round 1 of #630). Kept for the last few manuscripts: what they
 #: name, not the files that names, which are found on each call.
-_CACHE: dict[tuple[str, str], tuple[tuple[Named, ...], frozenset[str]]] = {}
+_Read = tuple[tuple[Named, ...], frozenset[str], tuple[Elsewhere, ...]]
+_CACHE: dict[tuple[str, str], _Read] = {}
 _CACHE_SIZE = 4
 #: The suffixes of the files what the manuscript places is read from.
 _SOURCES = {".md", ".tex", ".sty", ".cls"}
 
 
-def _read(project: Project, manuscript: Path) -> tuple[tuple[Named, ...], frozenset[str]]:
-    """Each picture the manuscript names, as it names it, and the names of the figures it
-    binds; read once for each content of its sources, so a changed file is read again."""
+def _read(project: Project, manuscript: Path) -> _Read:
+    """Each picture the manuscript names, as it names it, the names of the figures it binds,
+    and each picture it names on another computer; read once for each content of its sources,
+    so a changed file is read again."""
     from manuscript_guard.gates.figure_files import _placed
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     key = (f"{project.root.absolute()}|{manuscript.absolute()}", _sources_digest(manuscript))
     if key in _CACHE:
         return _CACHE[key]
-    named = tuple(latex_included(manuscript) if manuscript_format(manuscript) == LATEX
-                  else _markdown(manuscript))  # fmt: skip
+    latex = manuscript_format(manuscript) == LATEX
+    named = tuple(latex_included(manuscript) if latex else _markdown(manuscript))
+    elsewhere = tuple(_latex_elsewhere(manuscript, project.root) if latex
+                      else _markdown_elsewhere(manuscript, project.root))  # fmt: skip
     try:
         emitted = frozenset(name for name, _supplementary in _placed(project))
     except (ContractError, OSError):
         emitted = frozenset()  # a file that cannot be read is named by the check that reads it
     while len(_CACHE) >= _CACHE_SIZE:
         _CACHE.pop(next(iter(_CACHE)))
-    _CACHE[key] = (named, emitted)
-    return named, emitted
+    _CACHE[key] = (named, emitted, elsewhere)
+    return _CACHE[key]
 
 
 def _found(project: Project, manuscript: Path, named: Named) -> tuple[Path | None, bool]:
     """The file a picture the manuscript names is, as the build finds it, or None."""
     if len(named) == 2:
-        return project.root / named[0], named[1]
+        away = other_computer(named[0], project.root)
+        return None if away else project.root / named[0], named[1]
     written, supplementary, entry, imported, folders = named
     return resolve_graphic(manuscript, entry, imported, list(folders), written), supplementary
 
@@ -210,10 +220,6 @@ def _inside(path: Path, real_root: Path) -> bool:
     return found is not None and found.is_relative_to(real_root)
 
 
-def _decoded(match: re.Match[str]) -> str:
-    return bytes.fromhex(match[0].replace("%", "")).decode("utf-8", errors="replace")
-
-
 def _markdown(manuscript: Path) -> list[tuple[str, bool]]:
     """Each Markdown image's path, from the project's root, and whether the supplement holds
     it."""
@@ -231,10 +237,31 @@ def _markdown(manuscript: Path) -> list[tuple[str, bool]]:
     return found
 
 
+def _markdown_elsewhere(manuscript: Path, root: Path) -> Iterator[Elsewhere]:
+    """Each Markdown image named on another computer than the paper at `root`."""
+    from manuscript_guard.contracts._schema import read_text
+    from manuscript_guard.gates.numbers import source_files
+
+    for path in source_files(manuscript):
+        try:
+            text = read_text(path)
+        except (ContractError, OSError):
+            continue
+        for start, target, _web in _targets(text):
+            if picture_elsewhere(target, root):
+                yield path, text.count("\n", 0, start) + 1, target
+
+
 def images(text: str) -> list[str]:
     """The path of each image a Markdown text places, outside code, comments and the front
     matter, as written, with its percent escapes read where they are written; a web address
     left out."""
+    return [decoded(target) for _start, target, web in _targets(text) if not web]
+
+
+def _targets(text: str) -> list[tuple[int, str, bool]]:
+    """Where each image a Markdown text places stands, its address with its percent escapes
+    as written, and whether that is a web address."""
     from manuscript_guard.text.masking import (
         _code_spans,
         blank,
@@ -249,10 +276,9 @@ def images(text: str) -> list[str]:
     found = []
     for match in _IMAGE.finditer(blank(text, spans)):
         target = (match["angled"] or match["bare"]).strip()
-        if target and not _WEB.match(target):
-            if match["bare"]:
-                target = _ESCAPED.sub(r"\1", target)
-            found.append(_PERCENT.sub(_decoded, target))
+        if target:
+            named = _ESCAPED.sub(r"\1", target) if match["bare"] else target
+            found.append((match.start(), named, bool(_WEB.match(target))))
     return found
 
 
@@ -287,13 +313,41 @@ def latex_included(manuscript: Path) -> list[tuple[str, bool, str, str, tuple[st
     return found
 
 
+def _latex_elsewhere(manuscript: Path, root: Path) -> Iterator[Elsewhere]:
+    """Each `\\includegraphics`, and each folder of a `\\graphicspath`, named on another
+    computer than the paper at `root`. One that begins with two backslashes TeX reads as
+    commands, and is no path."""
+    from manuscript_guard.text.latex.structure import read_document
+
+    seen = set()
+    for supplementary in (False, True):
+        try:
+            document = read_document(manuscript, supplementary=supplementary)
+        except (ContractError, OSError):
+            continue
+        for source in document.sources:
+            if source.loose or source.path in seen:
+                continue
+            seen.add(source.path)
+            named = [*_included_at(source), *_folders_at(source.text)]
+            for start, written in sorted(named):
+                if other_computer(written, root):
+                    line = source.text.count("\n", 0, start) + 1
+                    yield manuscript / source.path, line, written
+
+
 def graphics_folders(texts) -> list[str]:
     """The folders the `\\graphicspath` of each text names, in order, comments left out."""
-    folders: list[str] = []
-    for text in texts:
-        for match in _GRAPHICSPATH.finditer(_COMMENT.sub(r"\1", text)):
-            folders += [found.strip() for found in _FOLDER.findall(match[1]) if found.strip()]
-    return list(dict.fromkeys(folders))
+    return list(dict.fromkeys(folder for text in texts for _start, folder in _folders_at(text)))
+
+
+def _folders_at(text: str) -> list[tuple[int, str]]:
+    """Where each folder a text's `\\graphicspath` names stands, and its name."""
+    # A comment is blanked, not taken out, so that what follows it stays where it is.
+    shown = _COMMENT.sub(lambda found: found[1] + " " * (len(found[0]) - len(found[1])), text)
+    return [(match.start(1) + one.start(), one[1].strip())
+            for match in _GRAPHICSPATH.finditer(shown)
+            for one in _FOLDER.finditer(match[1]) if one[1].strip()]  # fmt: skip
 
 
 def included(source) -> list[str]:
@@ -301,6 +355,11 @@ def included(source) -> list[str]:
     written: not in what TeX never prints, nor in a definition's body, which prints only
     where the command is used (round 1 of #630); one built by a command or a parameter,
     `#1`, is no path."""
+    return [written for _start, written in _included_at(source)]
+
+
+def _included_at(source) -> list[tuple[int, str]]:
+    """Where each picture `included` gives stands, and its path."""
     reading = source.reading
     out = []
     for start, end, opened in reading.graphics:
@@ -309,7 +368,7 @@ def included(source) -> list[str]:
             continue
         written = source.text[opened + 1 : end - 1].strip().strip('"').strip()
         if written and not set(written) & set("#\\{}"):
-            out.append(written)
+            out.append((start, written))
     return out
 
 
@@ -326,7 +385,10 @@ def resolve_graphic(
     names += [written + extension for extension in EXTENSIONS]
     for name in names:
         for place in places:
-            candidate = manuscript / posixpath.normpath(posixpath.join(place, name))
+            named = posixpath.normpath(posixpath.join(place, name))
+            if other_computer(named, manuscript):
+                continue  # `figure-on-another-computer`, and never looked for
+            candidate = manuscript / named
             if candidate.is_file():
                 return candidate
     return None
@@ -334,8 +396,8 @@ def resolve_graphic(
 
 def check_placed(project: Project) -> Report:
     """One note naming each placed figure outside `figures/`, whose numbers are not traced
-    to the results, and one naming each the manuscript reaches outside the project, through
-    a link."""
+    to the results, one naming each the manuscript reaches outside the project, through
+    a link, and a failure for each named on another computer."""
     from manuscript_guard.gates.figure_review import under
 
     figures = project.path("figures")
@@ -344,7 +406,25 @@ def check_placed(project: Project) -> Report:
     outside = [found for found in placed if found.outside]
     findings = ([_untraced(untraced)] if untraced else []) + (
         [_outside(outside)] if outside else [])  # fmt: skip
+    manuscript = project.path("manuscript")
+    if manuscript.is_dir():
+        findings += [_away(*one) for one in _read(project, manuscript)[2]]
     return Report(tuple(findings))
+
+
+def _away(path: Path, line: int, named: str) -> Finding:
+    return Finding(
+        gate=GATE,
+        code="figure-on-another-computer",
+        message=say(
+            "a picture is named on another computer ({named}), and is not looked for", named=named
+        ),
+        path=path,
+        line=line,
+        hint="on Windows just looking for it signs you in to that computer; copy the picture into "
+        "the project, beside the manuscript, and name it there. The address of a web page is "
+        "written whole, with its https:",
+    )
 
 
 def _outside(outside: list[Placed]) -> Finding:

@@ -56,6 +56,7 @@ from manuscript_guard.contracts.values import Value
 from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import WARN, Finding, Report, cut
 from manuscript_guard.gates.numbers import is_supplementary, source_files
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.paths import SOURCE_SUFFIXES
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import blank_comments
@@ -819,13 +820,12 @@ def _pairs(project: Project, results: Results, lock: dict | None) -> Report:
                 message=say(
                     "step {name} ran, and no text in the manuscript points at it", name=repr(name)
                 ),
-                path=project.root / step.script,
-                line=step.lines[0] if step.lines else None,
                 hint=say(
                     "end the Methods text that describes it with {{{{method.{name}}}}}, or "
                     "take the mark off the code",
                     name=name,
                 ),
+                **_code_at(project, step),
             )
         )
     findings += _code_step_findings(project, results)
@@ -835,6 +835,14 @@ def _pairs(project: Project, results: Results, lock: dict | None) -> Report:
         method_pairs_stale=stale,
         methods_open=len(open_),
     )
+
+
+def _code_at(project: Project, step: Step) -> dict:
+    """The file and the line of a finding on a step: its code, or the results file that records
+    it where the code is on another computer, since what shows a finding looks for its file."""
+    if other_computer(step.script, project.root):
+        return {"path": step.source, "line": None}
+    return {"path": project.root / step.script, "line": step.lines[0] if step.lines else None}
 
 
 def code_now(root: Path, step: Step) -> dict | None:
@@ -862,7 +870,7 @@ def _code_step_findings(project: Project, results: Results) -> list[Finding]:
     for name, step in sorted(results.steps.items()):
         if not step.named:
             continue
-        where = {"path": project.root / step.script, "line": step.lines[0] if step.lines else None}
+        where = _code_at(project, step)
         now = code_now(project.root, step)
         if now is None:
             out.append(Finding(

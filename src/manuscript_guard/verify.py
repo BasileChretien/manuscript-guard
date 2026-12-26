@@ -631,10 +631,11 @@ def verify(project, *, only: list[str] | None = None, rscript: str | None = None
                                        f"receipt of {str(held.get('ran_at', ''))[:10]}"))
                 continue
 
-            if other_computer(str(named), root):
+            elsewhere = _elsewhere(named, harvested, root)
+            if elsewhere is not None:
                 report.comparisons.append(Comparison(fragment.name, ran=False, error=say(
                     "{script} is on another computer, and is not looked for",
-                    script=named)))  # fmt: skip
+                    script=elsewhere)))  # fmt: skip
                 continue
             script = work / named
             if not script.exists():
@@ -723,6 +724,15 @@ def _scripts_to_run(fragments: list[Path], only: list[str] | None, root: Path) -
                 and (root / script).exists()):  # fmt: skip
             named.append(script)
     return named
+
+
+def _elsewhere(script: object, harvested: dict | None, root: Path) -> str | None:
+    """The first file on another computer that a fragment's re-run would ask for: the script,
+    or, of an output harvested, that output and the script recorded as the one that writes it."""
+    spec = (harvested or {}).get("spec")
+    asked = (script, (harvested or {}).get("output"),
+             spec.get("script") if isinstance(spec, dict) else None)  # fmt: skip
+    return next((str(one) for one in asked if one and other_computer(str(one), root)), None)
 
 
 def _with_interpreter(report: VerifyReport, interpreter: tuple[str, str | None, str],

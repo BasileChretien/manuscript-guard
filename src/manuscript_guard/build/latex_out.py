@@ -100,13 +100,36 @@ def citations(project, csl: Path | None) -> Citations:
 
 def _here(project, named: str | None, what: str) -> str | None:
     """`named`, a class or a style of the journal's profile, which TeX opens; refused where it
-    is on another computer."""
+    is on another computer. One copied into the project is not found either: the folder is
+    compiled alone, and holds none."""
     if named and other_computer(str(named), project.root):
         raise BuildError(f"the journal's profile names {what} on another computer ({named}), and "
                          "TeX would open it there, which on Windows signs you in to that "
-                         "computer: copy the file into the project, and name it "
-                         "there")  # fmt: skip
+                         "computer: install it in your TeX distribution, and give its name "
+                         "alone")  # fmt: skip
     return named
+
+
+def _refuse_typed(project, whole: str) -> None:
+    """`BuildError` where LaTeX that pandoc handed on as it was typed, or that the journal's
+    template holds, names a picture or a folder of pictures on another computer."""
+    from manuscript_guard.gates.placed_figures import graphics_folders, pictures_named
+
+    for path in pictures_named(whole):
+        if other_computer(path, project.root):
+            raise _picture_elsewhere(path)
+    for path in graphics_folders([whole]):
+        if other_computer(path, project.root):
+            raise BuildError(f"the text names a folder of pictures on another computer ({path}), "
+                             "and TeX would look in it, which on Windows signs you in to that "
+                             "computer: copy its pictures into the project, and name their "
+                             "folder there")  # fmt: skip
+
+
+def _picture_elsewhere(path: str) -> BuildError:
+    return BuildError(f"the text places a picture on another computer ({path}), and TeX would "
+                      "open it there, which on Windows signs you in to that computer: copy the "
+                      "file into the project, and name it there")  # fmt: skip
 
 
 def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
@@ -159,6 +182,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         keys |= {found.key for found in reading.cited}
         whole = _pandoc(project, header + body_markdown,
                         ["--standalone", *_template(project), *_citing(project, cited)])
+        _refuse_typed(project, whole)
         # Under natbib and biblatex pandoc's default template writes the `\nocite`, outside
         # the body: the `.bib` keeps the entries it names, `*` every one. A journal's own
         # template may write none, and nothing prints them.
@@ -226,6 +250,7 @@ def _write_boxes(project, apart: list, folder: Path, cited: Citations) -> list[s
         refuse_elsewhere(header + "\n".join(texts), project.root, pandoc(), settings=True)
         whole = _pandoc(project, header + "\n".join(texts),
                         ["--standalone", *_template(project), *_citing(project, cited)])
+        _refuse_typed(project, whole)
         (folder / f"{box_id}.tex").write_text(whole, encoding="utf-8", newline="")
     return list(by_id)
 
@@ -437,11 +462,7 @@ def _pictures(project, text: str, body: str, reading, folder: Path, names) -> st
     for _start, end, opened in reading.graphics:
         path = body[opened + 1 : end - 1].strip()
         if other_computer(path, project.root):
-            # LaTeX typed in the Markdown, which pandoc hands on as it is.
-            raise BuildError(f"the text places a picture on another computer ({path}), and TeX "
-                             "would open it there, which on Windows signs you in to that "
-                             "computer: copy the file into the project, and name it "
-                             "there")  # fmt: skip
+            raise _picture_elsewhere(path)
         found = (root / path).resolve()
         if not found.is_file() or not found.is_relative_to(root):
             continue

@@ -18,8 +18,9 @@ import re
 from pathlib import PurePath
 
 #: `//computer/share` with either slash, and `\??\`, which Windows takes for the start of one of
-#: its own names as it does `\\?\`.
-_COMPUTER = re.compile(r"(?:[\\/]{2}|\\\?\?\\)([^\\/]*)")
+#: its own names as it does `\\?\`. Past a quote, which TeX takes off a file's name and which no
+#: name on Windows holds.
+_COMPUTER = re.compile(r'"*(?:[\\/]{2}|\\\?\?\\)([^\\/]*)')
 #: A run of percent escapes, read as the UTF-8 they spell. By hand: a gate imports no network
 #: module, `urllib` among them (`tests/test_review_plan.py`).
 _PERCENT = re.compile(r"(?:%[0-9A-Fa-f]{2})+")

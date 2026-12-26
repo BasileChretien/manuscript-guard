@@ -5,9 +5,11 @@ says which files it writes. A rule that guesses closes an author's own file for 
 says nothing of the next one, which writes over it, so this one guesses nothing. A file is said
 to be a script's in one form only: a statement of the script itself, in no function, condition or
 loop, calls one of a few functions known to write a file anew, and gives it the file's whole path
-in one string. Any other script whose words hold the file's name, or that copies files and names
-its folder, is given beside the file for the front end to say, whether it writes the file, reads
-it or only speaks of it. A name too many costs a sentence, and one too few costs the text.
+in one string, and the script names the file nowhere else, since it may then read it and write it
+back with what was typed in it. Any other script whose words hold the file's name, or that copies
+files and names its folder, is given beside the file for the front end to say, whether it writes
+the file, reads it or only speaks of it. A name too many costs a sentence, and one too few costs
+the text.
 """
 
 from __future__ import annotations
@@ -18,12 +20,13 @@ import posixpath
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 
 #: The most characters of a script that are read for a statement: a longer one, which holds data
 #: for the most part, is only searched for the file's name.
 _LONGEST = 200_000
 #: A script that copies or moves files, whose words may hold a folder and not what goes into it.
-_COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)", re.IGNORECASE)
+_COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)")
 #: The methods by which a pandas table writes itself, and the calls of `shutil` that write the
 #: file they are given second.
 _TABLES = {"to_markdown", "to_latex", "to_string"}
@@ -59,36 +62,78 @@ _R_WRITES = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class _Name:
+    """What finds the name of a file of the text in a script's words, in small letters."""
+
+    #: The name as a script may type it.
+    typed: tuple[str, ...]
+    #: Each of those as a name of its own, and not the end of a longer one.
+    whole: re.Pattern[str]
+    #: The same where the words before it do not put it in another folder: `results/S1.md`.
+    here: re.Pattern[str]
+
+
 def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[str, bool]]:
     """For each of `files` that a script of `code` names, that script, by its path from the
     project's folder, and whether it is seen to write the file: one that is, or else the first
     that names it."""
-    named = {file: _named(file) for file in files}
+    parts = {file: [part.lower() for part in file.split("/") if part not in ("", "..")]
+             for file in files}  # fmt: skip
+    names = {file: _name(folders, last) for file, (*folders, last) in parts.items()}
+    folders = {file: tuple(own[:-1]) for file, own in parts.items()}
+    into = {own: _into(own) for own in folders.values() if own}
     found: dict[str, tuple[str, bool]] = {}
     for script, text in code.items():
-        copies = _COPIES.search(text) is not None
-        held = [file for file, (name, folder) in named.items()
-                if name.search(text) or (copies and folder is not None and folder.search(text))]
+        words = text.lower()
+        copies = _stands(_COPIES, ("copy", "move", "rename"), words)
+        reached = {own for own, folder in into.items() if copies and _stands(folder, own, words)}
+        held = [file for file, name in names.items()
+                if _stands(name.whole, name.typed, words) or folders[file] in reached]
         written = set(_written(script, text)) if held else set()
         for file in held:
-            if file in written and not found.get(file, ("", False))[1]:
+            # Named a second time, it may be read and written back, with what was typed in it.
+            writes = file in written and len(names[file].here.findall(words)) == 1
+            if writes and not found.get(file, ("", False))[1]:
                 found[file] = script, True
             found.setdefault(file, (script, False))
     return found
 
 
-def _named(file: str) -> tuple[re.Pattern[str], re.Pattern[str] | None]:
-    """What finds the name of `file` in a script, however its letters are typed, and what finds
-    a string that ends in one of its folders, with nothing put after it."""
-    *folders, last = [part for part in file.split("/") if part not in ("", "..")]
+def _stands(pattern: re.Pattern[str], starts: Iterable[str], words: str) -> bool:
+    """Whether `pattern`, which begins with one of `starts`, is found in `words`. Each place is
+    looked for as plain letters first: a notebook holds its pictures, megabytes of letters that
+    a pattern would be tried at one by one, for each file of the text and at each request."""
+    for start in starts:
+        at = words.find(start)
+        while at >= 0:
+            if pattern.match(words, at):
+                return True
+            at = words.find(start, at + 1)
+    return False
+
+
+def _name(folders: list[str], last: str) -> _Name:
+    """What finds the file called `last` in `folders`, however its letters are typed."""
     typed = {unicodedata.normalize(form, last) for form in ("NFC", "NFD")}
     typed |= {json.dumps(name)[1:-1] for name in typed}  # as an escape, and in a notebook
     names = "|".join(re.escape(name) for name in sorted(typed))
-    name = re.compile(rf"(?:(?<!\w)|(?<=\\[nrt]))(?:{names})(?!\w)", re.IGNORECASE)
-    if not folders:
-        return name, None
+    # What may stand for this file's folder: its own name, a variable's, or none that is said.
+    folder = "|".join([r"[^\w/\\-]", "%s", r"\$\w+",
+                       *(rf"(?<!\w){re.escape(one)}" for one in folders[-1:])])  # fmt: skip
+    return _Name(
+        tuple(sorted(typed)),
+        re.compile(rf"(?:(?<!\w)|(?<=\\[nrt]))(?:{names})(?!\w)"),
+        re.compile(rf"(?:(?:{folder})[/\\]+|(?<![\w/\\])|(?<=\\[nrt]))(?:{names})(?!\w)"),
+    )
+
+
+def _into(folders: tuple[str, ...]) -> re.Pattern[str]:
+    """What finds a string that ends in one of `folders`, with nothing put after it, or that
+    goes on with a name yet to be filled in: `f"manuscript/{name}"`."""
     ends = "|".join(re.escape(folder) for folder in folders)
-    return name, re.compile(rf"""(?<!\w)(?:{ends})[/\\]*["'](?!\s*[,/]\s*["'])""", re.IGNORECASE)
+    return re.compile(rf"""(?<!\w)(?:{ends})
+        (?:[/\\]*["'](?!\s*[,/]\s*["'])|[/\\]+[^"'\n/\\]*[{{%$])""", re.VERBOSE)  # fmt: skip
 
 
 def _written(script: str, text: str) -> Iterator[str]:

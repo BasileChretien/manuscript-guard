@@ -8,7 +8,10 @@ file that a script writes unseen is lost.
 
 from __future__ import annotations
 
+import base64
 import json
+import random
+import time
 import unicodedata
 from collections.abc import Callable
 
@@ -51,6 +54,16 @@ R = [
     ('file.copy("results/S1.md", "manuscript/supplementary/")', NAMES),
     ('file.copy(made, "manuscript/supplementary")', NAMES),
     ('file.copy(made, file.path("manuscript", "supplementary"), overwrite = TRUE)', NAMES),
+    ('file.copy(f, sprintf("manuscript/supplementary/%s", basename(f)))', NAMES),
+    ('file.copy(f, glue("manuscript/supplementary/S{n}.md"))', NAMES),
+    # Read and written back: what is typed there is kept at the next run.
+    ("s <- readLines('manuscript/supplementary/S1.md')\ns <- gsub('NNN', n, s)\n"
+     "writeLines(s, 'manuscript/supplementary/S1.md')", NAMES),
+    ("s <- readLines(file.path('manuscript', 'supplementary', 'S1.md'))\n"
+     "writeLines(s, 'manuscript/supplementary/S1.md')", NAMES),
+    ("s <- readLines(sprintf('%s/S1.md', folder))\n"
+     "writeLines(s, 'manuscript/supplementary/S1.md')", NAMES),
+    ("s <- readLines('results/S1.md')\nwriteLines(s, 'manuscript/supplementary/S1.md')", WRITES),
     # Not written, or not run: a sentence, and the file stays its author's.
     ("if (FALSE) {\nwriteLines(tab, 'manuscript/supplementary/S1.md')\n}", NAMES),
     ("if (FALSE)\nwriteLines(tab, 'manuscript/supplementary/S1.md')", NAMES),
@@ -98,6 +111,16 @@ PYTHON = [
     ('shutil.copytree("built", "manuscript", dirs_exist_ok=True)', NAMES),
     ('shutil.move(made, Path("manuscript") / "supplementary")', NAMES),
     ('open("manuscript/supplementary/S1.md", "w").write(  # not Python\n', NAMES),
+    ('shutil.copy(p, f"manuscript/supplementary/{p.name}")', NAMES),
+    ('shutil.copy(p, "manuscript/supplementary/%s" % p.name)', NAMES),
+    ('os.system(f"cp {p} manuscript/{p.parent.name}/{p.name}")  # a copy', NAMES),
+    # Read and written back: what is typed there is kept at the next run.
+    ('text = Path("manuscript/supplementary/S1.md").read_text()\n'
+     'Path("manuscript/supplementary/S1.md").write_text(text.replace("NNN", str(n)))', NAMES),
+    ('text = (ROOT / "manuscript" / "supplementary" / "S1.md").read_text()\n'
+     'Path("manuscript/supplementary/S1.md").write_text(fill(text))', NAMES),
+    ('text = open(f"{ROOT}/S1.md").read()\n'
+     'open("manuscript/supplementary/S1.md", "w").write(fill(text))', NAMES),
     # Not written, or not run: a sentence, and the file stays its author's.
     ('"""\nwith open("manuscript/supplementary/S1.md", "w") as f:\n    f.write(t)\n"""', NAMES),
     ('# open("manuscript/supplementary/S1.md", "w")', NAMES),
@@ -109,6 +132,7 @@ PYTHON = [
     ('shutil.copy(*pair, "manuscript/supplementary/S1.md")', NAMES),
     ('store.copy("results/S1.md", "manuscript/supplementary/S1.md")', NAMES),
     ('open(3, "w").write("no file of the text")', NOTHING),
+    ('print(f"manuscript/supplementary/{p.name}")', NOTHING),
 ]  # fmt: skip
 
 
@@ -212,6 +236,22 @@ def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(
             scripts_of(code, [S1, METHODS])
 
     assert_linear(scripts, read, 1_000, f"scripts read, by {unit!r}")
+
+
+@pytest.mark.timing
+def test_a_notebook_that_holds_its_pictures_is_searched_in_a_moment() -> None:
+    """Every request for the text reads every script: with 40 files of the text, one notebook of
+    5 MB made each wait for more than twenty seconds (round 3 of #1291)."""
+    picture = base64.b64encode(random.Random(1).randbytes(3_750_000)).decode()
+    cells = [{"cell_type": "code", "source": f"shutil.copy(made, '{S1}')", "metadata": {},
+              "outputs": [{"output_type": "display_data", "data": {"image/png": picture}}]}]
+    notebook = json.dumps({"cells": cells, "metadata": {}, "nbformat": 4})
+    files = [S1, *(f"manuscript/part_{number}/S{number}.md" for number in range(2, 41))]
+    begun = time.perf_counter()
+    found = scripts_of({"analysis/a.ipynb": notebook}, files)
+    taken = time.perf_counter() - begun
+    assert found == {S1: ("analysis/a.ipynb", NAMES)}
+    assert taken < 5, f"{taken:.1f} s"
 
 
 def test_a_script_too_long_to_be_one_a_person_wrote_only_names_the_file() -> None:

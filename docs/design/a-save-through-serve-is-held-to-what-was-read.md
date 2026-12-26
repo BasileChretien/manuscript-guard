@@ -38,8 +38,10 @@ at the next run. No record says which text files a script writes, so the scripts
 author out of their own text, and a file wrongly said to be free loses what they type. So the file
 is closed on one exact form only: a statement of the script itself, in no function, condition or
 loop, that writes the file anew and gives its whole path in one string,
-`writeLines(tab, "manuscript/S1.md")`. Python is read by its own parser, and R by whole lines. The
-file is then listed apart with the script's name, so the person is told where to change it. In
+`writeLines(tab, "manuscript/S1.md")`, in a script that names the file nowhere else. One that names
+it twice may fill a number into the authors' own text, read and written back, and its next run keeps
+what was typed (round 3 of #1291). Python is read by its own parser, and R by whole lines. The file
+is then listed apart with the script's name, so the person is told where to change it. In
 every other case where a script holds the file's name, or copies files and names its folder, the
 file is theirs to edit and the script is given beside it for the front end to say. A script that
 only reads the file is given too: a sentence too many costs less than the text. `main.md` and

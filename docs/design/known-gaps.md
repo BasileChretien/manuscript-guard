@@ -17204,11 +17204,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     terminal, or under another `serve`, is not known to run: it writes nothing where the save
     changed the text, and a save after it is refused. Accepted.
   - No script says which files it writes, so `text/files` closes a file only for one statement
-    that is seen to write it, and gives any other script that names the file beside it
-    (`named_by`): one that writes it in a function or through a variable, `writeLines(tab, out)`,
-    and one that only reads it or names another file so called. A file whose name the script puts
-    together from pieces is listed with nothing beside it, and what is typed there is lost at the
-    next run. Pinned by
+    that is seen to write it, in a script that names it once, and gives any other script that
+    names the file beside it (`named_by`): one that reads it and writes it back, one that writes
+    it in a function or through a variable, `writeLines(tab, out)`, and one that only reads it or
+    names another file so called. A file whose name the script puts together from pieces is
+    listed with nothing beside it, and what is typed there is lost at the next run. Pinned by
     `tests/test_serve_text.py::test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named`
     and `tests/test_serve_text.py::test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s`.
   - A request that names no folder runs in the one `serve` was started in, by the path it was

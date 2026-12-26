@@ -303,8 +303,9 @@ for a save while one writes the text.
 - `left_out` are the files in the text's folder that are not to be edited, which the other two
   requests refuse. `why` is `analysis` where a script of `analysis/` or `figures/` is seen to write
   the file: a statement of its own, in no function, condition or loop, writes it anew and gives its
-  whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`. The script's next run would
-  write over what is typed there. `why` is `link` where a link takes the file out of the text's
+  whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`, and the script names the
+  file nowhere else, in a comment either: one that does may read it and write it back. The script's
+  next run would write over what is typed there. `why` is `link` where a link takes the file out of the text's
   folder.
 - `named_by` is any other script that holds the file's name, in whatever words, or that copies files
   and names its folder; or null. It may write the file or only read it. Say so beside the file, with

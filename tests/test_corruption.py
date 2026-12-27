@@ -43507,6 +43507,7 @@ def test_a_remit_covers_the_figures_by_its_words(
     assert ("figures-not-seen" in _review_warnings(project)) is covers
 
 
+@pytest.mark.usefixtures("local_ollama")
 @pytest.mark.parametrize(
     ("models", "said"),
     [(["ollama/model-l", "relay/model-l"], False), (["ollama/model-l", "ollama/model-m"], True)],

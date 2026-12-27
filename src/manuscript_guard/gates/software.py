@@ -463,7 +463,8 @@ def script_files(project: Project, most: float = math.inf) -> list[Path]:
 
 
 def scripts(project: Project, paths: Iterable[Path] | None = None) -> dict[str, str]:
-    """The text of each of `script_files`, or of `paths` among them, by its path from the root."""
+    """The text of each of `script_files`, or of `paths` among them in the order they come, by its
+    path from the root."""
     found = {}
     for path in script_files(project) if paths is None else paths:
         try:
@@ -472,7 +473,7 @@ def scripts(project: Project, paths: Iterable[Path] | None = None) -> dict[str, 
             continue
         relative = path.relative_to(project.root).as_posix()
         found[relative] = raw.decode("utf-8-sig", errors="replace")
-    return dict(sorted(found.items()))
+    return dict(sorted(found.items())) if paths is None else found
 
 
 def own_modules(root: Path, read: Iterable[str]) -> frozenset[str]:

@@ -32,7 +32,7 @@ from test_serve import Serve  # noqa: E402
 from test_serve_jobs import beating, endless  # noqa: E402
 
 from manuscript_guard.cli import build_parser  # noqa: E402
-from manuscript_guard.serve import declared, jobs, texts  # noqa: E402
+from manuscript_guard.serve import declared, jobs, script_files, texts  # noqa: E402
 
 MAIN = "manuscript/main.md"
 REFUSED = -32602
@@ -88,6 +88,7 @@ def test_the_files_of_the_text_are_listed_as_they_are_printed(served: Serve, pap
                                (supplement, "supplement"))
         ],
         "left_out": [],
+        "unread": {"scripts": 0, "largest": []},
     }  # fmt: skip
 
 
@@ -444,14 +445,39 @@ def test_the_largest_scripts_are_left_where_all_are_more_than_is_read(
         named = {one["file"]: one["named_by"] for one in found["files"]}
         return [one["file"] for one in found["left_out"]], named
 
+    def unread() -> dict:
+        return texts.files(texts.Asked(paper))["unread"]
+
     left_out, named = said()
     assert left_out == ["manuscript/t1.md"] and named["manuscript/t2.md"] is None
+    assert unread() == {"scripts": 1, "largest": ["analysis/a.R"]}
     monkeypatch.setattr(texts, "SCRIPTS", 2_000)
     left_out, named = said()
     assert left_out == ["manuscript/t1.md"] and named["manuscript/t2.md"] == "analysis/a.R"
+    assert unread() == {"scripts": 0, "largest": []}
     # And so they are where the files of the text are many: each is looked for in each script.
     monkeypatch.setattr(texts, "LOOKS", 4 * (2 * texts._SHORT + 1_000))
     assert said() == (["manuscript/t1.md"], {**named, "manuscript/t2.md": None})
+    assert unread() == {"scripts": 1, "largest": ["analysis/a.R"]}
+
+
+def test_the_answer_says_how_many_scripts_were_not_read_and_names_the_largest(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Those left for their size and those left while they were looked through, largest first, and
+    ten names at most: there may be as many scripts as files are looked through."""
+    for number in range(14):
+        code = f"open('manuscript/{number}.md', 'w')\n" + "x = 1\n" * (100 + number)
+        (paper / "analysis" / f"{number}.py").write_bytes(code.encode())
+        (paper / "manuscript" / f"{number}.md").write_bytes(b"1\n")
+    sizes = [(paper / "analysis" / f"{number}.py").stat().st_size for number in range(14)]
+    monkeypatch.setattr(texts, "SCRIPTS", sum(sizes[:12]))
+    monkeypatch.setattr(script_files, "_READ", 700)
+    said = texts.files(texts.Asked(paper))
+    assert [one["file"] for one in said["left_out"]] == ["manuscript/0.md"]
+    assert said["unread"] == {
+        "scripts": 13, "largest": [f"analysis/{number}.py" for number in range(13, 3, -1)]
+    }  # fmt: skip
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipe with a name here")

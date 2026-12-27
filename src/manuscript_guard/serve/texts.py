@@ -80,6 +80,8 @@ MOST, MOST_TEXTS, LARGEST = 300_000, 1_000, 50_000_000
 #: whose names are looked for in them, about ten seconds. A short script takes as long as one of
 #: `_SHORT` bytes.
 SCRIPTS, LOOKS, _SHORT = 100_000_000, 4_000_000_000, 5_000
+#: The most scripts left unread that an answer names.
+_NAMED = 10
 #: And `paper.yaml`, which its parser can take the square of its length to read.
 LARGEST_SETTINGS = 200_000
 
@@ -131,6 +133,9 @@ class _Text:
     readers: tuple[Reader, ...]
     own: dict[str, _Own]
     left_out: dict[str, dict[str, Any]]
+    #: The scripts that were left unread, so that nothing is known of what they write, the
+    #: smallest first.
+    unread: tuple[str, ...]
 
     def is_gone(self, name: str) -> bool:
         """Whether `name` could be a file of the text, and none is there: it is written as one
@@ -208,20 +213,22 @@ def _size(path: Path, root: Path) -> int:
     raise ContractError(f"{_name(path, root)} is no file: it leads to a device or a pipe")
 
 
-def _scripts(project: Project, texts: int) -> dict[str, str]:
+def _scripts(project: Project, texts: int) -> tuple[dict[str, str], list[str]]:
     """The scripts of the analysis, the smallest first, as far as they are looked through for the
-    names of so many `texts`."""
+    names of so many `texts`, and the names of those that are left."""
     from manuscript_guard.gates.software import script_files, scripts
 
-    read, held, looks = [], 0, 0
-    for size, path in sorted((_size(path, project.root), path)
-                             for path in script_files(project, MOST)):  # fmt: skip
+    sized = sorted((_size(path, project.root), path) for path in script_files(project, MOST))
+    read, held, looks = 0, 0, 0
+    for size, _path in sized:
         held += size
         looks += (size + _SHORT) * texts
         if held > SCRIPTS or looks > LOOKS:
             break
-        read.append(path)
-    return scripts(project, read)
+        read += 1
+    paths = [path for _size, path in sized]
+    left = [path.relative_to(project.root).as_posix() for path in paths[read:]]
+    return scripts(project, paths[:read]), left
 
 
 def _readers(folder: Path) -> tuple[Reader, ...]:
@@ -251,7 +258,8 @@ def _text_of(folder: Path) -> _Text:
         readers = _readers(project.path("manuscript"))
         paths = [(path, reader) for reader in readers for path in reader.files() if path.is_file()]
         names = [_name(path, project.root) for path, _reader in paths]
-        found = scripts_of(_scripts(project, len(names)), names)
+        code, left = _scripts(project, len(names))
+        found, unread = scripts_of(code, names)
     except (ContractError, OSError) as error:
         raise JsonRpcInvalidParams(str(error)) from None
     own: dict[str, _Own] = {}
@@ -265,13 +273,13 @@ def _text_of(folder: Path) -> _Text:
             left_out[name] = {"file": name, "why": ANALYSIS, "script": script}
         else:  # the main file is the author's, whatever a script does to it
             own[name] = _Own(path, reader.format, script)
-    return _Text(project.root, readers, own, left_out)
+    return _Text(project.root, readers, own, left_out, (*unread, *left))
 
 
 def files(asked: Asked) -> dict[str, Any]:
     """The files of the text in the order they are printed, the main text first, and those in
     its folder that are not to be edited, each with why. A digest is null where the file cannot
-    be read."""
+    be read. And how many scripts were left unread for the limits, with the largest by name."""
     from manuscript_guard.gates.numbers import is_supplementary
 
     assert asked.folder is not None
@@ -286,7 +294,8 @@ def files(asked: Asked) -> dict[str, Any]:
                 named_by = text.own[name].named_by
                 listed.append({"file": name, "part": part, "format": reader.format,
                                "digest": _digest_at(path), "named_by": named_by})  # fmt: skip
-    return {"files": listed, "left_out": list(text.left_out.values())}
+    unread = {"scripts": len(text.unread), "largest": list(text.unread[: -_NAMED - 1 : -1])}
+    return {"files": listed, "left_out": list(text.left_out.values()), "unread": unread}
 
 
 def _own(asked: Asked, *, saved: bool = False) -> tuple[Path, Path]:

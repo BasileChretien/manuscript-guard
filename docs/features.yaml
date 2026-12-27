@@ -1047,7 +1047,7 @@ features:
       A code's gates are listed only where the source names them where the finding is made;
       only audit, compare and build say steps; a serve that is killed leaves its jobs running; many
       findings have no pattern yet (Known gaps). A text or an analysis too large to look through
-      is refused, with what to do.
+      is refused, with what to do, and scripts left unread for their size are said.
 
   - id: agent-tools
     stage: check

@@ -18,7 +18,14 @@ import unicodedata
 import pytest
 
 from manuscript_guard.serve import script_files
-from manuscript_guard.serve.script_files import scripts_of
+
+
+def scripts_of(code: dict[str, str], files: list[str]) -> dict[str, tuple[str, bool]]:
+    """The script of each file, where every script was read."""
+    found, unread = script_files.scripts_of(code, files)
+    assert unread == []
+    return found
+
 
 S1 = "manuscript/supplementary/S1.md"
 METHODS = "manuscript/methods.md"
@@ -203,7 +210,11 @@ def test_a_script_that_writes_the_file_comes_before_one_that_names_it() -> None:
             "analysis/3.R": f"cat('{METHODS}')\nsink('{S1}')"}  # fmt: skip
     files = [S1, METHODS, "manuscript/main.md"]
     assert scripts_of(code, files) == {S1: ("analysis/2.R", True), METHODS: ("analysis/3.R", False)}
-    code["analysis/2.R"] = code["analysis/3.R"] = ""
+    # Of several it is the first by its name, though the smallest is looked through first.
+    code["analysis/4.R"] = code["analysis/2.R"]
+    assert scripts_of(dict(reversed(code.items())), files) == scripts_of(code, files)
+    assert scripts_of(code, files)[S1] == ("analysis/2.R", True)
+    code["analysis/2.R"] = code["analysis/3.R"] = code["analysis/4.R"] = ""
     assert scripts_of(code, files) == {S1: ("analysis/1.R", False)}
 
 
@@ -309,18 +320,25 @@ def test_a_look_ends_where_the_names_stand_at_too_many_places(
     files = [METHODS, "notes.md", *(f"{'a' * long}/b.md" for long in range(1, 9))]
     assert scripts_of(code, files)["notes.md"] == ("analysis/3.R", False)
     monkeypatch.setattr(script_files, "_PLACES", 10_000)
-    assert scripts_of(code, files) == {METHODS: ("analysis/1.R", False)}
+    assert script_files.scripts_of(code, files) == (
+        {METHODS: ("analysis/1.R", False)}, ["analysis/2.py", "analysis/3.R"]
+    )  # fmt: skip
 
 
 def test_only_so_much_of_the_scripts_is_read_for_a_statement(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The first that come, which are the smallest where `serve` lists the text."""
     line = f'open("{S1}", "w")\n'
     code = {"analysis/1.py": f"# {S1}\n", "analysis/2.py": line}
+    shown = {"analysis/0.Rmd": f"{S1}\n" * 9, "analysis/1.R": "x <- 1\n" * 99, **code}
     monkeypatch.setattr(script_files, "_READ", len("".join(code.values())))
     assert scripts_of(code, [S1]) == {S1: ("analysis/2.py", True)}
+    assert scripts_of(shown, [S1]) == {S1: ("analysis/2.py", True)}, "only what is read counts"
     monkeypatch.setattr(script_files, "_READ", len("".join(code.values())) - 1)
-    assert scripts_of(code, [S1]) == {S1: ("analysis/1.py", False)}
+    assert script_files.scripts_of(code, [S1]) == (
+        {S1: ("analysis/1.py", False)}, ["analysis/2.py"]
+    )  # fmt: skip
 
 
 def test_a_script_too_long_to_be_one_a_person_wrote_only_names_the_file() -> None:

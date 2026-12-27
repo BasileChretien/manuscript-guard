@@ -107,16 +107,21 @@ class _Places:
                 at = words.find(start, at + 1)
 
 
-def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[str, bool]]:
+def scripts_of(
+    code: dict[str, str], files: Iterable[str]
+) -> tuple[dict[str, tuple[str, bool]], list[str]]:
     """For each of `files` that a script of `code` names, that script, by its path from the
-    project's folder, and whether it is seen to write the file: one that is, or else the first
-    that names it."""
+    project's folder, and whether it is seen to write the file: one that is, or else one that
+    names it, and of several the first by its name, whatever the order of `code`. And the scripts
+    that were not looked through, or not read for what they write, since those before them took
+    all that a request is given."""
     parts = {file: [part.lower() for part in file.split("/") if part not in ("", "..")]
              for file in files}  # fmt: skip
     names = {file: _name(folders, last) for file, (*folders, last) in parts.items()}
     folders = {file: tuple(own[:-1]) for file, own in parts.items()}
     into = {own: _into(own) for own in folders.values() if own}
-    found: dict[str, tuple[str, bool]] = {}
+    found: dict[str, tuple[bool, str]] = {}
+    unread: list[str] = []
     places, read = _Places(_PLACES), 0
 
     def stands(pattern: re.Pattern[str], starts: Iterable[str], words: str) -> bool:
@@ -130,18 +135,23 @@ def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[st
             reached = {own for own, folder in into.items() if copies and stands(folder, own, words)}
             held = [file for file, name in names.items()
                     if stands(name.whole, name.typed, words) or folders[file] in reached]
-            read += len(text) if held and len(text) <= _LONGEST else 0
-            written = set(_written(script, text)) if held and read <= _READ else set()
+            written: set[str] = set()
+            if held and _says_what_it_writes(script, text):
+                read += len(text)
+                if read <= _READ:
+                    written = set(_written(script, text))
+                else:
+                    unread.append(script)
             # Named a second time, it may be read and written back, with what was typed in it.
             writes = {file for file in held
                       if file in written and _named_once(names[file], words, places)}
         except _Enough:
+            unread += list(code)[list(code).index(script):]
             break
         for file in held:
-            if file in writes and not found.get(file, ("", False))[1]:
-                found[file] = script, True
-            found.setdefault(file, (script, False))
-    return found
+            said = file not in writes, script
+            found[file] = min(found.get(file, said), said)
+    return {file: (script, not only) for file, (only, script) in found.items()}, unread
 
 
 def _named_once(name: _Name, words: str, places: _Places) -> bool:
@@ -186,14 +196,17 @@ def _into(folders: tuple[str, ...]) -> re.Pattern[str]:
         (?:[/\\]*["'](?!\s*[,/]\s*["'])|[/\\]+[^"'\n/\\]*[{{%$])""", re.VERBOSE)  # fmt: skip
 
 
+def _says_what_it_writes(script: str, text: str) -> bool:
+    """Whether `script` is one whose statements are read. A chunk of R Markdown or Quarto may be
+    one that is shown and not run."""
+    return len(text) <= _LONGEST and not script.lower().endswith((".rmd", ".qmd"))
+
+
 def _written(script: str, text: str) -> Iterator[str]:
     """The files `script` is seen to write, each by its path from the project's folder, taken as
     said from there and from the script's own."""
     from manuscript_guard.gates.software import PYTHON, code_of
 
-    # A chunk of R Markdown or Quarto may be one that is shown and not run.
-    if len(text) > _LONGEST or script.lower().endswith((".rmd", ".qmd")):
-        return
     for language, lines in code_of(script, text).items():
         for path in _python(lines) if language == PYTHON else _r(lines):
             said = path.replace("\\", "/")

@@ -37,7 +37,7 @@ it is.
 | `parity` | `{"map": <the front end's map>}` | `{"missing": [...], "unknown": [...]}`, below |
 | `line` | `{"command", "values", "folder", "limit"}` | `{"line"}`, the command line `run` would run, with nothing run, below |
 | `run` | `{"command", "values", "folder", "limit"}` | when the command has ended, `{"exit", "line", "json"}`, below |
-| `text/files` | `{"folder"}` | `{"files", "left_out"}`, the files of the paper's text, [below](#the-papers-text-textfiles-textread-textsave) |
+| `text/files` | `{"folder"}` | `{"files", "left_out", "unread"}`, the files of the paper's text, [below](#the-papers-text-textfiles-textread-textsave) |
 | `text/read` | `{"folder", "file"}` | `{"file", "text", "digest"}`, what one says, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
@@ -289,7 +289,8 @@ for a save while one writes the text.
 ```json
 {"files": [{"file": "manuscript/main.md", "part": "main", "format": "markdown", "digest": "9f2c…",
             "named_by": null}],
- "left_out": [{"file": "manuscript/tables/t1.md", "why": "analysis", "script": "analysis/02_tables.R"}]}
+ "left_out": [{"file": "manuscript/tables/t1.md", "why": "analysis", "script": "analysis/02_tables.R"}],
+ "unread": {"scripts": 0, "largest": []}}
 ```
 
 - `part` is `main` or `supplement`, and `format` is `markdown` or `latex`. Where no main file says
@@ -321,6 +322,9 @@ for a save while one writes the text.
   read from the smallest up, to 100 MB in all, and to less where the text has more than some forty
   files: one past that, a notebook full of pictures for instance, is not given in `named_by`. Past
   5 MB of scripts that name a file of the text, a script is only given there, and closes no file.
+  `unread` says how many scripts were left so, and names the ten largest: say it to the person, since
+  one of them may write a file that is listed as theirs. It is `{"scripts": 0, "largest": []}` for a
+  paper of any usual size.
 
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what

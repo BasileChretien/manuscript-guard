@@ -17273,7 +17273,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_serve_text.py::test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s`.
   - The scripts are read for the text from the smallest up, to 100 MB in all, and to less where the
     text has more than some forty files: 4 MB where it has a thousand. One past that is not given
-    beside a file whose name it holds, and nothing says that it was left. Pinned by
+    beside a file whose name it holds; the answer says how many were left, and names ten. Pinned by
     `tests/test_serve_text.py::test_the_largest_scripts_are_left_where_all_are_more_than_is_read`.
   - Of the scripts that name a file of the text, the smallest are read for a statement that writes
     it, up to 5 MB in all. A file that one past that writes is open to a save, with the script given

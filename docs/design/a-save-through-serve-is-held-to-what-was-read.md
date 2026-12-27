@@ -79,7 +79,9 @@ was not parsed, which `check` could not have taken: it finds the steps of the an
 by its tokens, and the same reading of it found five kinds of code that measured nothing and ended the
 process. No level of a chain is made without a sign of its own, so `python_source.py` parses a script
 in a thread whose stack holds as many levels as it has signs, 256 bytes for each where one takes 80 at
-most, and then counts the levels of the tree it has. What nests by a word, as `not not …`, the parser
+most, and then counts the levels of the tree it has. They are counted on every Python: 3.12 and 3.13
+stop at a depth of their own, and 3.14 only where the stack of its thread is full, so that it read
+what the others refused. What nests by a word, as `not not …`, the parser
 counts itself, but afresh for each f-string in another, four at most, and the stack holds those
 besides. One form is refused before it is parsed, on every Python: a name of over a hundred parts,
 `import a.b.c…`, which the parser joins anew at each dot, ten gigabytes for a script of the length

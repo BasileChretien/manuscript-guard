@@ -172,6 +172,19 @@ def test_a_long_script_is_parsed_on_every_python(
         python_source.parsed(lines + "x = = 1\n")
 
 
+@pytest.mark.parametrize("ends", [True, False])
+def test_a_script_is_refused_from_the_same_depth_on_every_python(
+    monkeypatch: pytest.MonkeyPatch, ends: bool
+) -> None:
+    """Python 3.14 goes as deep as the stack of its thread, forty thousand levels under Linux, so
+    a script that one Python refused would be read by another."""
+    monkeypatch.setattr(python_source, "_ENDS_THE_PROCESS", ends)
+    monkeypatch.setattr(python_source, "DEEPEST", 500)
+    assert python_source.parsed("x = a" + "-a" * 450)
+    with pytest.raises(SyntaxError, match="deeper"):
+        python_source.parsed("x = a" + "-a" * 550)
+
+
 def test_where_no_such_stack_can_be_had_the_script_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

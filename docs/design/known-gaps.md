@@ -15148,8 +15148,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     read. A notebook's loads carry no line, since its lines are its JSON's. Before Python 3.12 so
     is one of more than nine hundred thousand brackets, dots and operators, whatever its depth: the
     parser would need more stack than is asked for. So is, under any Python, one that has a name of
-    over a hundred parts (`a.b.c`).
-    Pinned by `tests/test_corruption.py::test_a_script_no_parser_can_read_does_not_stop_the_check`.
+    over a hundred parts (`a.b.c`). How deep the parser goes differs from one Python to another,
+    and is ten thousand levels at most.
+    Pinned by `tests/test_corruption.py::test_a_script_no_parser_can_read_does_not_stop_the_check`,
+    `tests/test_python_source.py::test_a_script_is_refused_from_the_same_depth_on_every_python`.
   - The version an item gives and the functions it names are not compared with anything.
     Accepted.
   - A heading needs a blank line before it, as pandoc reads one: a "Considered and not used"

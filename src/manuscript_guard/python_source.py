@@ -2,9 +2,11 @@
 
 Code can nest deeper than the parser goes: each sign of `a - b - c - …`, each dot, call and
 index of a chain, puts what is before it one level down. From Python 3.12 on that is an
-exception. Before it, on Windows, some thirty thousand levels run the process out of stack and
-end it, with nothing printed and nothing an `except` could catch: `check` ended so on a script
-that added up that many names, and all of `serve` would.
+exception, which 3.14 raises where the stack of the thread is full and not at a depth of its
+own; so the levels are counted on every Python. Before 3.12, on Windows, some thirty thousand
+levels run the process out of stack and end it, with nothing printed and nothing an `except`
+could catch: `check` ended so on a script that added up that many names, and all of `serve`
+would.
 
 How deep a script goes is not worked out from its text. That was tried, and each reading of it
 missed a form the parser takes (`True + True + …`, a chain in brackets inside another). But
@@ -32,8 +34,8 @@ _SIGN = re.compile(r"[-+*/%@&|^<>(\[]|\.(?!\d)")
 #: at each dot and keeps each one, ten gigabytes for 200,000 characters.
 _PART = r"[^\s.\\!\"#$%&'()*+,\-/:;<=>?@\[\]^`{|}~]"
 _LONG_NAME = re.compile(rf"(?<!{_PART})(?<!{_PART}\.)(?:(?!\d){_PART}+[\s\\]*\.[\s\\]*){{100}}")
-#: The levels past which a script is refused, as later Pythons refuse one: a third of what ends
-#: the process.
+#: The levels past which a script is refused, whatever the Python: a third of what ends the
+#: process. Python 3.12 and 3.13 refuse one before that, of themselves.
 DEEPEST = 10_000
 _MB = 1 << 20
 #: The stack a level is given, in bytes, where it was seen to take 80 at most; what is given for
@@ -50,9 +52,8 @@ def parsed(code: str, mode: str = "exec") -> ast.AST:
     try:
         if code.count(".") >= 100 and _LONG_NAME.search(code):
             raise RecursionError
-        if not _ENDS_THE_PROCESS:
-            return parse()
-        tree = _with_stack(len(_SIGN.findall(code)) * _LEVEL + _BESIDES, parse)
+        stack = len(_SIGN.findall(code)) * _LEVEL + _BESIDES
+        tree = _with_stack(stack, parse) if _ENDS_THE_PROCESS else parse()
         if _levels(tree) > DEEPEST:
             raise RecursionError
         return tree

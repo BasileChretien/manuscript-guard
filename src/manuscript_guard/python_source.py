@@ -34,6 +34,8 @@ _SIGN = re.compile(r"[-+*/%@&|^<>(\[]|\.(?!\d)")
 #: at each dot and keeps each one, ten gigabytes for 200,000 characters.
 _PART = r"[^\s.\\!\"#$%&'()*+,\-/:;<=>?@\[\]^`{|}~]"
 _LONG_NAME = re.compile(rf"(?<!{_PART})(?<!{_PART}\.)(?:(?!\d){_PART}+[\s\\]*\.[\s\\]*){{100}}")
+#: What is said of code nested past that.
+TOO_DEEP = "nested deeper than Python's parser goes"
 #: The levels past which a script is refused, whatever the Python: a third of what ends the
 #: process. Python 3.12 and 3.13 refuse one before that, of themselves.
 DEEPEST = 10_000
@@ -58,7 +60,7 @@ def parsed(code: str, mode: str = "exec") -> ast.AST:
             raise RecursionError
         return tree
     except (RecursionError, MemoryError):
-        raise SyntaxError("nested deeper than Python's parser goes") from None
+        raise SyntaxError(TOO_DEEP) from None
 
 
 def _with_stack(size: int, work: Callable[[], ast.AST]) -> ast.AST:

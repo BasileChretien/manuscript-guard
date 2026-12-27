@@ -234,8 +234,24 @@ def test_a_step_of_a_script_the_parser_refuses_says_so(tmp_path: Path, monkeypat
     step is not recorded, and what is said is that, and not that the block is missing."""
     monkeypatch.setattr(python_source, "DEEPEST", 100)
     deep = f"    ror = a / b\n    x = 1{' + 1' * 200}\n"
-    with pytest.raises(ValueError, match=r"step 'ror': a\.py cannot be read as Python: nested"):
+    with pytest.raises(ValueError, match=r"step 'ror': \S+a\.py is nested deeper .+ statements$"):
         make(tmp_path, SCRIPT.replace("    ror = a / b\n", deep))
+
+
+@pytest.mark.parametrize(("raw", "said"), [
+    (b"\xef\xbb\xbf" + SCRIPT.encode(),
+     "begins with a byte order mark; save it as UTF-8 without one"),
+    (b"# coding: latin-1\n# \xe9t\xe9\n" + SCRIPT.encode(),
+     "is not in UTF-8; save it in UTF-8, without a line that names another encoding"),
+], ids=["mark", "latin-1"])  # fmt: skip
+def test_a_script_python_runs_in_another_encoding_is_told_how_to_be_saved(
+    tmp_path: Path, raw: bytes, said: str
+) -> None:
+    """Python runs both. The advice was to write an expression in several statements (#1303)."""
+    root = make(tmp_path)
+    (root / "analysis" / "a.py").write_bytes(raw)
+    with pytest.raises(ValueError, match=rf"step 'ror': \S+a\.py {said}$"):
+        runpy.run_path(str(root / "analysis" / "a.py"))
 
 
 def test_a_function_of_the_script_a_step_calls_is_part_of_its_digest(tmp_path: Path) -> None:

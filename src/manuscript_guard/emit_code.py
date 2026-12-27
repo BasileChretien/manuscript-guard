@@ -19,7 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from manuscript_guard.python_source import parsed
+from manuscript_guard.python_source import TOO_DEEP, parsed
 
 #: What binds a name: the nearest of these round an assignment is the name's scope.
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
@@ -327,15 +327,22 @@ def definition_code(source: str, qualname: str) -> dict | None:
     return record
 
 
-def unread(script: Path) -> str | None:
-    """Why `script` is not read as Python, or None where it is: `step_code` and
-    `definition_code` give None for that as for code that is not there, and an author told that
-    a block is missing looks for one that stands in front of them."""
+def unread(source: str) -> tuple[str, str] | None:
+    """Why the code of a file is not read, said after the file's name, and what to do about it;
+    None where it is read. `step_code` and `definition_code` give None for that as for code that
+    is not there, and an author told that a block is missing looks for one that stands in front
+    of them. A byte that is no UTF-8 is a lone surrogate in `source`, as `surrogateescape`
+    leaves it: Python runs such a script, and one that begins with a byte order mark."""
     try:
-        parsed(script.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError, UnicodeDecodeError, ValueError) as exc:
-        return (f"{script.name} cannot be read as Python: {exc}. Where an expression is nested "
-                "too deep, write it in several statements")  # fmt: skip
+        parsed(source)
+    except UnicodeError:
+        return "is not in UTF-8", "; save it in UTF-8, without a line that names another encoding"
+    except (SyntaxError, ValueError) as exc:
+        if source.startswith("\ufeff"):
+            return "begins with a byte order mark", "; save it as UTF-8 without one"
+        if TOO_DEEP in str(exc):
+            return f"is {TOO_DEEP}", "; write its longest expression in several statements"
+        return f"is not read as Python: {exc}", ""
     return None
 
 
@@ -422,7 +429,13 @@ def code_at(file: Path, shown: str, qualname: str, at: str, now: dict) -> tuple[
     blob = _git_here(folder, "cat-file", "blob", f"{sha}:{inside}")
     if blob.returncode != 0:
         raise _git_failed(blob, shown, at)
-    then = definition_code(blob.stdout.decode("utf-8", "replace"), qualname)
+    source = blob.stdout.decode("utf-8", "replace")
+    then = definition_code(source, qualname)
+    if then is None and (why := unread(source)):
+        raise ValueError(
+            f"{shown} at {at} (commit {sha[:12]}) {why[0]}, so {qualname} cannot be held to the "
+            "code that produced the results there"
+        )
     if then is None:
         raise ValueError(
             f"{qualname} is not defined in {shown} at {at} (commit {sha[:12]}); the Methods "

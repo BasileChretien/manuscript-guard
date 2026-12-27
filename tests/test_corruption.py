@@ -26,7 +26,12 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import EXAMPLE_DOI_CITED, EXAMPLE_DOI_KEY, cited_from_zotero_alone
+from conftest import (
+    EXAMPLE_DOI_CITED,
+    EXAMPLE_DOI_KEY,
+    cited_from_zotero_alone,
+    ollama_runs_them_here,
+)
 from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
@@ -3732,6 +3737,7 @@ def _keeps_data(root: Path, monkeypatch, *models: str, custodian: bool = True):
 
     transport = Providers()
     monkeypatch.setattr(client, "default_transport", transport)
+    ollama_runs_them_here(monkeypatch)
     monkeypatch.setenv("OPENAI_API_KEY", KEY_A)
     monkeypatch.setenv("MISTRAL_API_KEY", KEY_B)
     monkeypatch.setenv("LAB_API_KEY", "lab-key-0123456789SECRETC")
@@ -3808,6 +3814,32 @@ def test_a_model_on_this_machine_needs_no_authorisation_and_one_sent_on_from_it_
     assert _run_cli(["review", str(project), "--run", "--yes"]) == 2
     err = " ".join(capsys.readouterr().err.split())
     assert "and on to Ollama's servers" in err and transport.requests == []
+
+
+def test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """`ollama cp gpt-oss:120b-cloud mine` makes a copy that Ollama passes on as it does the
+    first, and the name alone was read: a manuscript whose custodian restricts sending went to
+    Ollama's servers as `ollama/mine`, said to stay on this machine (2026-12-27). Ollama says
+    where each of its models runs, and one it says nothing of is sent nothing."""
+    from manuscript_guard.panel import ollama
+    from manuscript_guard.panel.providers import Place
+
+    transport = _keeps_data(project, monkeypatch, "ollama/mine")
+    whole = "registry.ollama.ai/library/mine:latest"
+    monkeypatch.setattr(ollama, "listed", lambda: {whole: Place(passed_to="ollama.com")})
+    assert _run_cli(["review", str(project), "--run", "--yes"]) == 2
+    err = " ".join(capsys.readouterr().err.split())
+    assert "and on to Ollama's servers" in err and "restricts where" in err, err
+    assert transport.requests == [] and not (project / "review").exists()
+    monkeypatch.setattr(ollama, "listed", lambda: None)
+    assert _run_cli(["review", str(project), "--run", "--yes"]) == 2
+    assert "Ollama did not answer" in capsys.readouterr().err and transport.requests == []
+    # The same name for a model that Ollama runs here is sent to with nobody's word.
+    monkeypatch.setattr(ollama, "listed", lambda: {whole: Place()})
+    assert _run_cli(["review", str(project), "--run", "--yes"]) == 0
+    assert len(transport.requests) == 4
 
 
 def test_a_provider_the_author_adds_needs_authorisation_even_on_this_machine(
@@ -43293,6 +43325,7 @@ def _read_by_models(
     said = _A_MODEL_SAID if findings is None else findings
     transport.default = lambda request: answer(reply_text(verdict, said))
     monkeypatch.setattr(client, "default_transport", transport)
+    ollama_runs_them_here(monkeypatch)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-0123456789SECRETA")
     monkeypatch.setenv("MISTRAL_API_KEY", "sk-test-mistral-0123456789SECRETB")
     shutil.rmtree(root / "review")
@@ -43625,6 +43658,7 @@ def _ollama_panel(root: Path, monkeypatch, models: list[str], readers: dict | No
 
     transport = Providers()
     monkeypatch.setattr(client, "default_transport", transport)
+    ollama_runs_them_here(monkeypatch)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-0123456789SECRETA")
     paper = root / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8")

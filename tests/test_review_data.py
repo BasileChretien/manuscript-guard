@@ -196,6 +196,7 @@ def test_a_design_round_says_it_is_the_plan_that_is_sent(
     assert document["panel"]["path"].startswith("review/design/")
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_a_model_the_server_here_passes_on_is_said_to_leave_on_its_own_terms(
     project: Path, capsys
 ) -> None:

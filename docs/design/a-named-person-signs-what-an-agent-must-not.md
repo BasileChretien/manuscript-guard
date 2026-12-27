@@ -47,16 +47,17 @@ The data custodian authorises a model provider. Many data-use agreements forbid 
 data, or what is computed from them, anywhere the custodian has not agreed to, and a panel
 read by a model sends the manuscript, results and all, to whichever provider `review.models`
 names. Where `paper.yaml` says the custodian restricts that (`custodian: {restricts_sending:
-true}`), `review --run` sends to the built-in Ollama on this machine, and to any other
-provider only once the data custodian `authors.yaml` names under `roles:` has authorised it,
-with `manuscript-guard
-sign --as <them> --finding G11/custodian/send-to/<provider>`. The sign-off is bound to the
-provider's name, its address, and whether a server on this machine passes its calls on, so a
-provider pointed elsewhere, or an Ollama cloud model where only local ones were authorised,
-wants it again. A run with a provider not authorised sends nothing, writes nothing, and says
-who authorises it; a dry run says that a run would send nothing, and writes the requests for
-the custodian to read all the same. Only a built-in provider on this machine is taken at its
-address, for a model it is not known to pass on: a provider the author adds under
-`review.providers` is authorised whatever its address, because one at localhost may be a
-router or a tunnel that sends what it receives elsewhere, and was sent to unasked (round 1
-of #323). The design round sends the plan, and is held the same way.
+true}`), `review --run` sends to a model that the built-in Ollama says it runs on this
+machine, and to any other provider only once the data custodian `authors.yaml` names under
+`roles:` has authorised it, with `manuscript-guard sign --as <them> --finding
+G11/custodian/send-to/<provider>`. The sign-off is bound to the provider's name, its
+address, and whether a server on this machine passes its calls on, and to whom where that is
+not to Ollama's servers, so a provider pointed elsewhere, or an Ollama cloud model where
+only local ones were authorised, wants it again. A run with a provider not authorised sends
+nothing, writes nothing, and says who authorises it; a dry run says that a run would send
+nothing, and writes the requests for the custodian to read all the same. Only the built-in
+Ollama is taken at its address, for a model that it says it runs there: its cloud's models
+under any other name were once let through, by their names alone (2026-12-27). A provider
+the author adds under `review.providers` is authorised whatever its address, because one at
+localhost may be a router or a tunnel that sends what it receives elsewhere, and was sent to
+unasked (round 1 of #323). The design round sends the plan, and is held the same way.

@@ -18,7 +18,9 @@ from manuscript_guard.panel.providers import (
     configured_models,
     key_is_set,
     known_providers,
+    passed_on,
     read_key,
+    untold,
 )
 
 EXAMPLE = "review:\n  models: [openai/<model>, mistral/<model>, moonshot/<model>]"
@@ -51,11 +53,14 @@ def _table(rows: Sequence[tuple[str, ...]]) -> str:
 def list_providers(start: Path, environ: Mapping[str, str] | None = None, *,
                    as_json: bool = False) -> int:  # fmt: skip
     """List the providers, each key's variable and whether it is set, or with `as_json` say it as
-    data, with each one's terms.
+    data, with each one's terms. Where the list holds a model that Ollama serves here, that
+    Ollama is asked where it runs (`panel.ollama`).
 
     Works outside a project, where it shows the built-in providers only.
     """
-    from manuscript_guard.panel.plan import passed_on
+    from manuscript_guard.panel.ollama import located
+    from manuscript_guard.panel.plan import where_one_goes
+
     try:
         find_root(start)
     except ContractError:
@@ -67,7 +72,7 @@ def list_providers(start: Path, environ: Mapping[str, str] | None = None, *,
 
     try:
         known = known_providers(paper)
-        models = configured_models(paper)
+        models = located(configured_models(paper))
     except ConfigError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -105,8 +110,8 @@ def list_providers(start: Path, environ: Mapping[str, str] | None = None, *,
                 read_key(model.provider, environ)
             except ConfigError:
                 state = f"{model.provider.key_env} is set, but to something that is not a key"
-        if passed_on(model):
-            state += "; leaves this machine through Ollama's servers"
+        if passed_on(model) or untold(model):
+            state += f"; {where_one_goes(model)}"
         ready.append((f"  {model.reader}", state))
     print(_table(ready))
     return 0
@@ -185,7 +190,7 @@ def run_panel(
             return 1
         print("Every reading of this round is already on file, so there is nothing to send.")
         return 0
-    stopped = _not_authorised(plan, project)
+    stopped = " ".join(_not_to_be_sent(plan, project))
     if stopped and not dry_run:
         print(f"manuscript-guard: nothing was sent. {stopped}", file=sys.stderr)
         return 2
@@ -226,13 +231,17 @@ def _linked_outside(plan, project) -> Path | None:
     return next((one for one in places if not _inside(one, project.root)), None)
 
 
-def _not_authorised(plan, project) -> str:
-    """Why the data custodian's restriction stops this plan, or "" where it does not: a
-    provider off this machine that the custodian has not authorised as it now stands."""
+def _not_to_be_sent(plan, project) -> list[str]:
+    """Why this plan is not sent, whatever the person says: Ollama has not said whether one of
+    its models stays on this machine, or the data custodian restricts sending and has not
+    authorised a provider off it as it now stands. Of a model Ollama has said nothing of, the
+    first is said and not the second, which it may turn out not to need."""
     from manuscript_guard.panel.custodian import unauthorised
+    from manuscript_guard.panel.plan import not_known
 
-    called = [call.model for call in plan.calls]
-    return " ".join(f"{f.message}; {f.hint}." for f in unauthorised(project, called))
+    called = [call.model for call in plan.calls if not untold(call.model)]
+    restricted = " ".join(f"{f.message}; {f.hint}." for f in unauthorised(project, called))
+    return [why for why in (not_known(plan), restricted) if why]
 
 
 def _still_waiting(
@@ -272,7 +281,8 @@ def _dry_run_as_data(plan, project, environ: Mapping[str, str] | None) -> int:
         print(sending(plan, project, waiting=waiting, environ=environ))
         return 1 if waiting else 0
     write_dry_run(plan, project)
-    stops = [why for why in (_not_authorised(plan, project), unfileable(project, plan)) if why]
+    unfiled = unfileable(project, plan)
+    stops = [*_not_to_be_sent(plan, project), *([unfiled] if unfiled else [])]
     print(sending(plan, project, stops=stops, waiting=waiting, environ=environ))
     return 0
 
@@ -312,7 +322,7 @@ def _agreed(plan, hosts: str) -> bool:
 
 
 def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
-    from manuscript_guard.panel.plan import passed_on_calls, unread
+    from manuscript_guard.panel.plan import passed_on_to, unread
     from manuscript_guard.panel.run import (
         REFUSED_DIR,
         missing_keys,
@@ -355,8 +365,7 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
     # The line the author answers says where the manuscript goes, not only the address it
     # is handed to: an Ollama cloud model is reached at localhost and sent on from there.
     hosts = ", ".join(
-        provider.host
-        + (" and on to Ollama's servers" if passed_on_calls(plan, provider) else "")
+        " and on to ".join([provider.host, *passed_on_to(plan, provider)])
         for provider in providers_of(plan)
     )
     if not yes:

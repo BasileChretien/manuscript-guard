@@ -59,12 +59,36 @@ trains on it; that is in each provider's terms, and they differ and change. What
 is say what would leave the machine before anything does. `review --run --dry-run` builds
 every request exactly as a run would, prints which files go to which host and how many
 calls that is, writes the bodies under `build/` with a readable copy of their text, and
-opens no connection. A model that Ollama runs on this machine is the option that sends
-nothing anywhere. The statement used to say "this machine; nothing leaves it" of any
-address on this machine, and Ollama's server there also serves Ollama's cloud models, whose
-requests it sends to Ollama's servers. A model named as Ollama names those, `-cloud` or
-`:cloud`, is now said to leave the machine, and any other model on this machine is said to
-stay there unless the server there passes it on, which the address cannot show.
+opens no connection to a provider. A model that Ollama runs on this machine is the option
+that sends nothing anywhere.
+
+**Where a model of Ollama's runs is asked of Ollama.** Its server on this machine also serves
+Ollama's cloud models, and passes what they are sent on to Ollama's servers. The statement
+first said "this machine; nothing leaves it" of any address on this machine, and then went by
+the name, `-cloud` or `:cloud`. A name is not enough: `ollama cp gpt-oss:120b-cloud mine` makes
+a copy that is passed on too, and `ollama/mine` was said to stay, and sent to where the data
+custodian restricts sending (2026-12-27). Ollama keeps where each model runs, and its list of
+models (`GET /api/tags`) gives the host of one that runs elsewhere. So a command that says
+where the panel goes, `--providers`, `--dry-run` or `--run`, asks it once, before it says
+anything (`panel/ollama.py`), and so does `sign` where the data custodian restricts sending.
+`check` never asks, so that it says the same on every computer. A name that Ollama gives its cloud's models still settles it
+alone, since Ollama passes such a name on by the name. The question:
+
+- holds nothing of the paper, not even a model's name, and uses no key;
+- goes to the built-in Ollama's address and to no other. A provider the author adds is never
+  asked, because its address may be a tunnel to a machine that is not theirs;
+- takes five seconds at most in all, since Windows needs about four to say that nothing listens
+  at `localhost`.
+
+What Ollama does not say is not known: that it is off, does not list the model, or answers in
+a way that cannot be read is said as such, and the model is never said to stay. What was asked
+travels with the model, and a model nobody asked about reads as not known too, so a path that
+forgets to ask fails safe. A dry run goes on and gives the terms of Ollama's cloud as what may
+apply. A run stops before it asks, for every provider, because with `--yes` nobody reads the
+statement and because an Ollama that is off could read no paper either (Basile, 2026-12-27).
+Ollama can be set to pass a model on to a host that is not its own (`OLLAMA_REMOTES`): that host
+is then named, and no terms are given for it. The documents that `--json` prints say
+`not-known` for this, a word their first version did not have, so both are at `/2`.
 
 **What a reviewer is sent is a fixed list**: the paper's title, keywords, journal and
 guideline from `paper.yaml`; the journal profile and the reporting checklist where the

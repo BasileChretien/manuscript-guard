@@ -341,7 +341,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The journal profile and the checklist are sent whole.
 - The provider presets are a snapshot.
 - Plain http is taken for this machine only.
-- A server on this machine that passes requests on is recognised only by Ollama's names.
+- Where a model on this machine runs is what the Ollama there says.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
 - `--design` given to a `review` from outside it is not read.

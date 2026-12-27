@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://manuscript-guard.org/schemas/review-providers/1",
+  "$id": "https://manuscript-guard.org/schemas/review-providers/2",
   "title": "manuscript-guard review --providers --json",
-  "description": "What `manuscript-guard review --providers --json` prints: the providers a review panel can be read by, whether each one's key is set, what is recorded of its terms, and the models paper.yaml lists. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "description": "What `manuscript-guard review --providers --json` prints: the providers a review panel can be read by, whether each one's key is set, what is recorded of its terms, and the models paper.yaml lists. A field added keeps the schema at /2; a field renamed or removed, or a value added to a fixed list, makes it /3. /2 added `not-known` to `goes`.",
   "type": "object",
   "required": [
     "schema",
@@ -14,7 +14,7 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "const": "manuscript-guard/review-providers/1"
+      "const": "manuscript-guard/review-providers/2"
     },
     "tool_version": {
       "type": "string"
@@ -59,7 +59,8 @@
             "description": "The whole address. A key is given to a provider at this address and no other."
           },
           "goes": {
-            "$ref": "#/$defs/goes"
+            "$ref": "#/$defs/goes",
+            "description": "Where its server is, third-party or this-machine. The Ollama on this machine passes some models on to its own servers: `models` says it of each."
           },
           "key": {
             "$ref": "#/$defs/key"
@@ -82,7 +83,9 @@
           "reader",
           "provider",
           "model",
-          "goes"
+          "goes",
+          "where",
+          "terms"
         ],
         "additionalProperties": false,
         "properties": {
@@ -98,6 +101,14 @@
           },
           "goes": {
             "$ref": "#/$defs/goes"
+          },
+          "where": {
+            "type": "string",
+            "description": "The same in words, with whom a server on this machine passes it on to."
+          },
+          "terms": {
+            "$ref": "#/$defs/terms",
+            "description": "The terms of who reads what this model is sent: for passed-on, of whom it is passed on to, and for not-known, of whom it may be passed on to."
           }
         }
       },
@@ -109,16 +120,17 @@
       "enum": [
         "third-party",
         "this-machine",
-        "passed-on"
+        "passed-on",
+        "not-known"
       ],
-      "description": "third-party: to somebody else's server. this-machine: to a server on this machine, which may pass it on without this tool knowing. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models."
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine: one that paper.yaml adds may pass it on without this tool knowing, and of a model of Ollama's, Ollama said that it runs here. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models, whatever their name. not-known: to the Ollama on this machine, which has not said whether it sends it on: it did not answer, or does not list the model. Never show it as staying on this machine."
     },
     "terms": {
       "type": [
         "object",
         "null"
       ],
-      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows.",
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows, or a server that is not Ollama's and that the Ollama on this machine passes a call on to.",
       "required": [
         "who",
         "read",

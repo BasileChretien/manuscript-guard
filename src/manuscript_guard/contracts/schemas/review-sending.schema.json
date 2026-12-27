@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://manuscript-guard.org/schemas/review-sending/1",
+  "$id": "https://manuscript-guard.org/schemas/review-sending/2",
   "title": "manuscript-guard review --run --dry-run --json",
-  "description": "What `manuscript-guard review --run --dry-run --json` prints: what a run of the panel would send, to whom, how much and on what terms. It sends nothing. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2. docs/serve.md says how a front end asks the person with it.",
+  "description": "What `manuscript-guard review --run --dry-run --json` prints: what a run of the panel would send, to whom, how much and on what terms. It sends nothing. A field added keeps the schema at /2; a field renamed or removed, or a value added to a fixed list, makes it /3. /2 added `not-known` to `goes`. docs/serve.md says how a front end asks the person with it.",
   "type": "object",
   "required": [
     "schema",
@@ -29,7 +29,7 @@
   "additionalProperties": false,
   "properties": {
     "schema": {
-      "const": "manuscript-guard/review-sending/1"
+      "const": "manuscript-guard/review-sending/2"
     },
     "tool_version": {
       "type": "string"
@@ -256,7 +256,8 @@
             "$ref": "#/$defs/key"
           },
           "terms": {
-            "$ref": "#/$defs/terms"
+            "$ref": "#/$defs/terms",
+            "description": "For passed-on, the terms of whom its calls are passed on to, and for not-known, of whom they may be passed on to."
           }
         }
       },
@@ -375,7 +376,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Why a run would send nothing as things stand: the data custodian's restriction, or a record its replies could not be filed in. A key that is not set is not here: `to` says it."
+      "description": "Why a run would send nothing as things stand: an Ollama that has not said where a model runs, the data custodian's restriction, or a record its replies could not be filed in. A key that is not set is not here: `to` says it."
     },
     "fingerprint": {
       "type": [
@@ -391,16 +392,17 @@
       "enum": [
         "third-party",
         "this-machine",
-        "passed-on"
+        "passed-on",
+        "not-known"
       ],
-      "description": "third-party: to somebody else's server. this-machine: to a server on this machine, which may pass it on without this tool knowing. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models."
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine: one that paper.yaml adds may pass it on without this tool knowing, and of a model of Ollama's, Ollama said that it runs here. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models, whatever their name. not-known: to the Ollama on this machine, which has not said whether it sends it on: it did not answer, or does not list the model. Never show it as staying on this machine."
     },
     "terms": {
       "type": [
         "object",
         "null"
       ],
-      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows.",
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows, or a server that is not Ollama's and that the Ollama on this machine passes a call on to.",
       "required": [
         "who",
         "read",

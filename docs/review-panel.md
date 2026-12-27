@@ -41,15 +41,25 @@ review:
 **Your manuscript is unpublished, and sending it to a provider is your decision.** Before
 anything is sent, the command says which files go to which host and how many calls that is,
 and waits for you to type yes. `--dry-run` shows the same statement, writes the exact
-requests under `build/` for you to read, and opens no connection. What a provider keeps or
-does with what it receives is set by its terms, not by this toolkit, and [What a provider
-keeps](#what-a-provider-keeps) says what each one's terms said when they were last read. A
-model that Ollama runs on your own machine sends nothing anywhere. An Ollama cloud model,
-one whose name ends in `-cloud` or `:cloud`, is not one of those: the Ollama server on your
-machine passes the request on to Ollama's own servers, and the same goes for any server on
-this machine that forwards what it receives. The address is `localhost` either way, so check
-the model's name, and what any server at that address does with a request, before you rely
-on it.
+requests under `build/` for you to read, and opens no connection to a provider. What a
+provider keeps or does with what it receives is set by its terms, not by this toolkit, and
+[What a provider keeps](#what-a-provider-keeps) says what each one's terms said when they were
+last read.
+
+**A model that Ollama runs on your own machine sends nothing anywhere. An Ollama cloud model
+does**: the Ollama on your machine passes the request on to Ollama's own servers. The address
+is `localhost` either way, and the name does not always tell. Ollama names its cloud models
+`-cloud` or `:cloud`, but a copy of one (`ollama cp gpt-oss:120b-cloud mine`), or a model made
+from one, takes any name and is passed on all the same. So `--providers`, `--dry-run` and
+`--run` ask the Ollama on your machine where its models run, and say which leave it and to
+whose servers. The question holds nothing of your paper, and it is asked at the built-in
+Ollama's address and nowhere else.
+
+Where Ollama is off, or does not list the model, it is not known whether the model stays, and
+the statement says that, with the terms of Ollama's cloud as what may apply. A dry run still
+writes its requests. A run sends nothing, to any provider, until Ollama has said where the
+model runs. Of a server you add under `review.providers`, only you know what it does with a
+request: one at `localhost` that forwards what it receives looks the same as one that does not.
 
 **Each call is waited for up to ten minutes**, and a call that times out is not sent again,
 since a provider may have run it and billed for it. A model that Ollama runs on your machine
@@ -64,15 +74,15 @@ custodian:
   restricts_sending: true
 ```
 
-`review --run` then sends to a model the built-in Ollama runs on this machine, and to any
-other provider only once the data custodian has authorised that provider: a provider you add
-under `review.providers` needs it even at `localhost`, since it may be a router or a tunnel. Name them in `authors.yaml` (`roles:
-data_custodian:`, an author or `name:` someone who is not), and they authorise each
-provider themselves: `manuscript-guard sign --as "<them>" --finding
-G11/custodian/send-to/<provider>`. The authorisation is of the provider at its address: a
-provider pointed somewhere else, or an Ollama cloud model, wants it again. Until then a run
-sends nothing and says who authorises what; a dry run writes the requests, for the
-custodian to read before deciding.
+`review --run` then sends to a model that the built-in Ollama says it runs on this machine,
+and to any other provider only once the data custodian has authorised that provider: a
+provider you add under `review.providers` needs it even at `localhost`, since it may be a
+router or a tunnel. Name them in `authors.yaml` (`roles: data_custodian:`, an author or
+`name:` someone who is not), and they authorise each provider themselves: `manuscript-guard
+sign --as "<them>" --finding G11/custodian/send-to/<provider>`. The authorisation is of the
+provider at its address: a provider pointed somewhere else, or an Ollama cloud model, wants
+it again. Until then a run sends nothing and says who authorises what; a dry run writes the
+requests, for the custodian to read before deciding.
 
 What each model receives is the paper's title, short title, keywords, journal, guideline
 and English variant, the journal profile and the reporting checklist where the project has
@@ -226,8 +236,8 @@ when you add a provider.
 | Moonshot outside mainland China (`moonshot`, `kimi`) | as long as it says it needs, on servers outside your own country | yes, its terms say, unless you arrange otherwise with it; its privacy policy takes a request to opt out, and does not say that this covers the API | zero data retention for enterprise customers, on request | [Platform terms](https://platform.kimi.ai/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.ai/docs/agreement/userprivacy), [Zero retention](https://platform.kimi.ai/docs/guide/zero-data-retention.md) |
 | Moonshot in mainland China (`moonshot-cn`) | as long as the service needs it, in mainland China, under its law | yes, its service agreement lets it use what you send and what it returns to improve its models; no way to refuse found | none found | [Service agreement](https://platform.kimi.com/docs/agreement/modeluse), [Privacy policy](https://platform.kimi.com/docs/agreement/userprivacy) |
 | OpenRouter (`openrouter`) | OpenRouter says it keeps no request by default; the provider it passes one to keeps what that provider's terms say | not by OpenRouter, unless you opt in; some of the providers it passes requests to do | routing to zero-retention endpoints only, which you can require for the account | [Privacy policy](https://openrouter.ai/privacy), [What it collects](https://openrouter.ai/docs/guides/privacy/data-collection), [Choosing providers](https://openrouter.ai/docs/guides/routing/provider-selection), [Zero data retention](https://openrouter.ai/docs/guides/features/zdr) |
-| Ollama cloud (`ollama`, a model whose name ends in `-cloud` or `:cloud`) | not kept beyond the request, it says; some models are hosted by partners it holds to no logging | no | nothing to ask for, since it says it keeps nothing | [Privacy policy](https://ollama.com/privacy), [Cloud](https://docs.ollama.com/cloud), [Questions on the cloud](https://docs.ollama.com/cloud/faq) |
-| Ollama on your machine (`ollama`, any other model) | nothing leaves the machine, unless the server there passes it on | no | nothing to ask for | none needed |
+| Ollama cloud (`ollama`, a model that Ollama passes on, whatever its name) | not kept beyond the request, it says; some models are hosted by partners it holds to no logging | no | nothing to ask for, since it says it keeps nothing | [Privacy policy](https://ollama.com/privacy), [Cloud](https://docs.ollama.com/cloud), [Questions on the cloud](https://docs.ollama.com/cloud/faq) |
+| Ollama on your machine (`ollama`, a model that it runs there) | nothing leaves the machine, unless the server there passes it on | no | nothing to ask for | none needed |
 
 What is easy to miss in it:
 

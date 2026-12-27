@@ -372,15 +372,21 @@ unpublished, so a front end puts the question to the person itself, with what th
    receives a request, what they keep of it, whether they train models on it, what can be asked
    of them, the pages that say so and the day those were read
    ([`review-providers.schema.json`](../src/manuscript_guard/contracts/schemas/review-providers.schema.json)).
-   A provider the author added has no `terms`: only they know what they agreed to.
+   A provider the author added has no `terms`: only they know what they agreed to. `models`
+   gives each model of the paper's list with where it goes, in a word (`goes`) and in words
+   (`where`), and the `terms` of who reads it. `passed-on` is a model that the Ollama on this
+   computer passes on, to its own servers unless `where` names another host. `not-known` is one
+   that Ollama has not said it of, being off or not listing it: never show it as staying on this
+   computer. Start Ollama and ask again.
 2. `review` with `{"run": true, "dry_run": true, "json": true}` sends nothing and says what a run
    would send
    ([`review-sending.schema.json`](../src/manuscript_guard/contracts/schemas/review-sending.schema.json)).
    Show the person `sends` (the files, and what is never sent), `to` (each provider with its
    host, its `terms`, its calls and bytes), `size` and `reply`. `as_text` names a file that holds
    the requests as text, to read before they go. `goes` is `this-machine` for a server on this
-   computer, and `passed-on` where that server is known to hand the call to somebody else.
-   Where `stops` is not empty a run sends nothing, for the reason it gives.
+   computer, `passed-on` where that server is known to hand the call to somebody else, and
+   `not-known` where the Ollama there has not said. Where `stops` is not empty a run sends
+   nothing, for the reason it gives; a call that is `not-known` is always one.
    A paper may come from somebody else, and its `paper.yaml` with it. Where `builtin` is false,
    `paper.yaml` chose the address and the variable: `set` there may be a token of the person's for
    something else, so ask them for the key rather than count on the environment. Where one

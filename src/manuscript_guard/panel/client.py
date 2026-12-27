@@ -70,6 +70,7 @@ class HttpRequest:
     #: Holds the key, so it is left out of the request's printed form.
     headers: dict[str, str] = field(repr=False)
     body: bytes = field(repr=False, default=b"")
+    method: str = "POST"
 
 
 @dataclass(frozen=True)
@@ -219,7 +220,8 @@ def default_transport(request: HttpRequest, timeout: float) -> HttpResponse:
     try:
         opener = urllib.request.build_opener(*handlers)
         outgoing = urllib.request.Request(
-            request.url, data=request.body, headers=request.headers, method="POST"
+            request.url, data=request.body or None, headers=request.headers,
+            method=request.method,
         )
         try:
             with opener.open(outgoing, timeout=timeout) as response:

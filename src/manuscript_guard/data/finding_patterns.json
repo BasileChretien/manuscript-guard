@@ -3356,6 +3356,8 @@
 "{hint}: where the series already differ by one, give that as the reason in {name} under allow_colours, with the pair",
 "{hint}; or {why}",
 "{host} and on to Ollama's servers",
+"{host} and on to {others}",
+"{host}, which may pass it on to Ollama's servers",
 "{how}; for a figure that genuinely has no text, declare it in {stem}.guard.yaml under `no_text` with a reason",
 "{identifier} (named {times} times)",
 "{identifier} is in {registry}, which the audit does not ask: read its record at {address}",

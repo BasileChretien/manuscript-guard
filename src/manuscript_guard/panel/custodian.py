@@ -4,20 +4,32 @@ Many data-use agreements forbid sending the data, or what is computed from them,
 the custodian has not agreed to. A review panel read by a model sends the manuscript, and
 its results with it, to whichever provider `review.models` names. Where `paper.yaml` says
 the custodian restricts that (`custodian: {restricts_sending: true}`), `review --run` sends
-to the built-in Ollama on this machine, and to any other provider only where the data
-custodian `authors.yaml` names has authorised it: a sign-off (`sign_offs.py`) of that
-provider, bound to where its calls go. A provider the author adds is authorised whatever its
-address, since one at localhost may be a router or a tunnel, and an Ollama model that the
-server here passes on to Ollama's own servers leaves the machine too. Nothing here sends
-anything.
+to a model the built-in Ollama says it runs on this machine, and to any other provider only
+where the data custodian `authors.yaml` names has authorised it: a sign-off (`sign_offs.py`) of
+that provider, bound to where its calls go. A provider the author adds is authorised whatever
+its address, since one at localhost may be a router or a tunnel, and an Ollama model that the
+server here passes on to Ollama's own servers leaves the machine too, whatever its name. Nothing
+here sends anything: Ollama is asked where its models run (`panel.ollama`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding
-from manuscript_guard.panel.plan import passed_on
-from manuscript_guard.panel.providers import ConfigError, Model, Provider, configured_models
+from manuscript_guard.panel.ollama import located
+from manuscript_guard.panel.providers import (
+    OLLAMA_SERVERS,
+    ConfigError,
+    Model,
+    Provider,
+    configured_models,
+    is_ollama_s,
+    passed_on,
+    passed_to,
+    untold,
+)
 from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
@@ -37,47 +49,62 @@ def signable_id(provider: Provider) -> str:
 
 def leaves(model: Model) -> bool:
     """Whether a call to this model may take the manuscript off this machine. Only a
-    built-in provider here is taken at its address, for a model it is not known to pass on:
+    built-in provider here is taken at its address, for a model it has said that it runs here:
     a provider the author adds at localhost may be a router or a tunnel that sends what it
     receives elsewhere (round 1 of #323), so it is authorised like any other."""
     provider = model.provider
-    return not (provider.builtin and provider.local and not passed_on(model))
+    return not (provider.builtin and provider.local) or passed_on(model) or bool(untold(model))
 
 
-def _where(provider: Provider, passes_on: bool) -> str:
-    if provider.builtin and provider.local and passes_on:
+def _where(provider: Provider, models: list[Model]) -> str:
+    """Where `provider` takes what these models of its are sent, whom it passes it on to among
+    it. What may be passed on, for all that is known, is said to be so where nothing else is."""
+    if not (provider.builtin and provider.local):
+        return provider.host
+    others = dict.fromkeys(host for model in models if (host := passed_to(model)))
+    if not others:
+        return say("{host}, which may pass it on to Ollama's servers", host=provider.host)
+    if all(map(is_ollama_s, others)):
         return say("{host} and on to Ollama's servers", host=provider.host)
-    return provider.host
+    return say("{host} and on to {others}", host=provider.host, others=", ".join(others))
 
 
-def send_signables(project: Project) -> list[Signable]:
+def _passes_to(models: list[Model]) -> bool | list[str]:
+    """Whom a server here passes on to what these models are sent, as it is signed: False for
+    nobody, True for Ollama's servers alone, which is also the most that a model of which
+    nothing is known may come to, and otherwise each host."""
+    hosts = {passed_to(model) or OLLAMA_SERVERS for model in models
+             if passed_on(model) or untold(model)}  # fmt: skip
+    return bool(hosts) if all(map(is_ollama_s, hosts)) else sorted(hosts)
+
+
+def send_signables(project: Project, known: Sequence[Model] = ()) -> list[Signable]:
     """One for each provider `review.models` would send the manuscript off this machine
     through, where the custodian restricts sending; none otherwise. What is signed is the
-    provider, its address, and whether a server here passes its calls on."""
+    provider, its address, and whom a server here passes its calls on to. `known` are models
+    that Ollama was asked about already; it is asked about any other."""
     if not restricts_sending(project):
         return []
     try:
-        models = configured_models(project.paper)
+        listed = configured_models(project.paper)
     except ConfigError:
         return []
-    leaving: dict[str, tuple[Provider, bool]] = {}
-    for model in models:
-        if not leaves(model):
-            continue
-        provider = model.provider
-        on = provider.local and passed_on(model)
-        held = leaving.get(provider.name)
-        leaving[provider.name] = (provider, on or bool(held and held[1]))
+    asked = {model: model for model in known}
+    leaving: dict[str, list[Model]] = {}
+    for model in located([asked.get(model, model) for model in listed]):
+        if leaves(model):
+            leaving.setdefault(model.provider.name, []).append(model)
     out = []
-    for provider, on in leaving.values():
+    for models in leaving.values():
+        provider = models[0].provider
         finding = Finding(
             GATE,
             CODE,
             say("the data custodian restricts where the manuscript and its results may be sent, "
-                "and review.models sends them to {host}", host=_where(provider, on)),
+                "and review.models sends them to {host}", host=_where(provider, models)),
             path=project.root / "paper.yaml",
         )
-        digest = digest_of("send-to", provider.name, provider.base_url, on)
+        digest = digest_of("send-to", provider.name, provider.base_url, _passes_to(models))
         out.append(Signable(ROLE, signable_id(provider), digest, (finding,)))
     return out
 
@@ -89,7 +116,7 @@ def unauthorised(project: Project, models: list[Model]) -> list[Finding]:
     refused too, rather than sent to."""
     if not restricts_sending(project):
         return []
-    standing = {signable.id: signable for signable in send_signables(project)}
+    standing = {signable.id: signable for signable in send_signables(project, models)}
     stopped: list[Finding] = []
     for provider in {m.provider.name: m.provider for m in models if leaves(m)}.values():
         signable = standing.get(signable_id(provider))

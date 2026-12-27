@@ -70,8 +70,8 @@ guideline and choosing the first journal only add to what is checked, so they ar
 Nor are the English and the study type: a change of either is a change of what is asked,
 G14's spelling or G12's sections, more than a release from it (Known gaps). Nor are the models:
 no check passes for them, listing one sends nothing, and each sending is put to the author.
-Where something runs before the last `review` of a command that sends, nested in it or beside
-it, which could be a `set` of the models, the reason says that those listed now may change.
+The reason names those listed now as certain only where the command opens with its one `review`,
+and nothing nested in it or beside it could `set` others first; else it says that they may change.
 
 The guard reads the command as text, and where it cannot say what a `set` would change, it
 asks: that is the guarantee, since a guard that let a command through when unsure could be

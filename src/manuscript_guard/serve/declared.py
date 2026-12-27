@@ -336,7 +336,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row("apply force", _from_the_web(), document=READ, path=FOLDER, csl=READ),
-    "respond": _row("open submission force", path=FOLDER, source=READ),
+    "respond": _row("open submission force", path=FOLDER, source=READ, sent=FOLDER),
     "approve": _row(
         "as_ note",
         Effect(ACT, "Records that an author read the manuscript as it stands and approves it. "
@@ -422,6 +422,16 @@ def with_paths(name: str, schema: dict[str, Any]) -> dict[str, Any]:
     properties = {dest: {**prop, "x-path": list(said[dest])} if dest in said else prop
                   for dest, prop in schema["properties"].items()}  # fmt: skip
     return {**schema, "properties": properties}
+
+
+#: The runs that write in the paper's own text, by the argument that has the command do so. A
+#: save of the text waits for one (`serve.texts`). Each writes through `text_files.TextFiles`.
+WRITES_TEXT = {"bind": Given("apply"), "import": Given("apply"), "setup": _is("verb", "apply")}
+
+
+def writes_text(command: str, values: dict[str, Any]) -> bool:
+    """Whether a run of `command` with `values` writes in the paper's text."""
+    return command in WRITES_TEXT and WRITES_TEXT[command].holds(values)
 
 
 def _from_json(given: dict[str, Any]) -> Given:

@@ -12,7 +12,8 @@ from pathlib import Path
 
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
-from manuscript_guard.contracts.project import Project
+from manuscript_guard.contracts.project import PAPER_FILE, Project
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 
 BUILT_IN = Path(__file__).resolve().parent.parent / "data" / "evidence_hierarchies.yaml"
@@ -58,6 +59,12 @@ def hierarchies(project: Project | None = None) -> dict[str, Hierarchy]:
     under `references.hierarchy`, else the toolkit's."""
     named = ((project.setting("references") or {}).get("hierarchy")
              if project is not None else None)  # fmt: skip
+    if named and other_computer(str(named), project.root):
+        raise ContractError(
+            f"{project.root / PAPER_FILE}: `references.hierarchy` names a file on another computer "
+            f"({named}), and on Windows just looking for it signs you in there; copy the file into "
+            "the project and name it there"
+        )
     if named:
         return _read(project.root / str(named))
     return _read(BUILT_IN)

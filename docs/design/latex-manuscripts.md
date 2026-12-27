@@ -1482,7 +1482,8 @@ fourth, a LaTeX author has `check` on numbers and a PDF from their own editor.
    may be any number with the word before it (`quoted_in`). `respond --open` keeps that
    text as the round's
    copy (`printed.md`), so a quote the journal already read is told so; the copy of the
-   sources themselves is step 12's. G8's earlier outputs are cited through
+   sources themselves is step 12's, and that of each file, which a claim on it is held to,
+   is `sent_copy.latex_text`'s (2026-12-26). G8's earlier outputs are cited through
    `citation_uses`, a comment's citation, a `\nocite` and a file nothing inputs left out.
    A letter that names a `.tex` file's line, in either format,
    leaks it, as one that names a `.md` file's does, and the round's and G11's records key a

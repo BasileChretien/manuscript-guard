@@ -27,6 +27,7 @@ from manuscript_guard.gates.figure_files import check_figure_files
 from manuscript_guard.gates.journal_latex import check_latex_profile
 from manuscript_guard.gates.journal_quotes import check_quotes, manual_signable
 from manuscript_guard.gates.numbers import printed_order, source_files
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.paths import SHIPPED_JOURNALS
 from manuscript_guard.said import in_turn, say
 from manuscript_guard.sign_offs import settle
@@ -47,7 +48,10 @@ STALE_AFTER = timedelta(days=365)
 
 
 def profile_path(project: Project, slug: str) -> Path | None:
-    """Project profiles win over shipped ones, so a user can correct or add a journal."""
+    """Project profiles win over shipped ones, so a user can correct or add a journal. One named
+    on another computer is not looked for: None, which G4 says why of."""
+    if other_computer(str(slug), project.root):
+        return None
     local = project.root / "profiles" / "journals" / f"{slug}.yaml"
     if local.exists():
         return local
@@ -215,6 +219,19 @@ FROM_RECORDS = (
 )
 
 
+def _profile_elsewhere(slug: str) -> Finding:
+    return Finding(
+        gate=GATE,
+        code="journal-profile-missing",
+        message=say(
+            "target_journal names a profile on another computer ({slug}), which is not looked for",
+            slug=slug,
+        ),
+        hint="on Windows just looking for it signs you in to that computer; copy the profile into "
+        "profiles/journals/, and give target_journal its name alone, without a folder or `.yaml`",
+    )
+
+
 def check_journal(project: Project, *, records: bool = True,
                   cited: set[str] | None = None,
                   namespace: Mapping[str, object] | None = None) -> Report:  # fmt: skip
@@ -238,6 +255,8 @@ def check_journal(project: Project, *, records: bool = True,
         )
 
     path = profile_path(project, slug)
+    if path is None and other_computer(str(slug), project.root):
+        return Report((_profile_elsewhere(str(slug)),))
     if path is None:
         return Report(
             (

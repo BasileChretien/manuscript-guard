@@ -78,6 +78,9 @@ from generated import (
     PROOF_CORRECTIONS,
     PROOF_EDIT,
     PROOF_TYPOGRAPHY,
+    RELAID,
+    RELAID_IN_LATEX,
+    REPRINTED,
     RESIDUE,
     RESIDUE_LOOKALIKES,
     RESULTS_BY_ANOTHER_NAME,
@@ -215,9 +218,11 @@ from generated import (
     quotations,
     quoted_references,
     reference_titled,
+    relaid,
     reporting_titled,
     response_letters,
     results_named_papers,
+    review_commands,
     revisions,
     saved_pages,
     search_exports,
@@ -6764,6 +6769,46 @@ def test_a_quote_of_a_latex_sentence_holds_a_number_where_its_reference_stands(
     assert not quoted_in(as_quoted(changed), as_quoted(view)), (changed, view)
 
 
+@holds(60, relaid())
+def test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not(
+    drawn: tuple[str, dict[str, str], dict[str, str]],
+) -> None:
+    """G13 holds a claim that a file was revised to what it prints: each change of layout
+    leaves that as it was, and each change a reader could see does not, both ways round."""
+    from manuscript_guard.text import layout
+
+    text, same, changed = drawn
+    assert (set(same), set(changed)) == (set(RELAID), set(REPRINTED))
+    for kind, other in same.items():
+        assert layout.prints_the_same(text, other), (kind, text, other)
+        assert layout.prints_the_same(other, text), (kind, text, other)
+    for kind, other in changed.items():
+        assert not layout.prints_the_same(text, other), (kind, text, other)
+        assert not layout.prints_the_same(other, text), (kind, text, other)
+
+
+@holds(60, relaid(latex=True))
+def test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not(
+    drawn: tuple[str, dict[str, str], dict[str, str]],
+) -> None:
+    """The same of a LaTeX file, its comments cut down to their signs by the reader, as a
+    round keeps it (`sent_copy.latex_text`)."""
+    from manuscript_guard import sent_copy
+    from manuscript_guard.text import layout
+
+    def read(text: str) -> str:
+        text = text.replace("\r\n", "\n")
+        source = latex_structure.Source("main.tex", text, latex_mask.read(text, body=True))
+        return sent_copy.latex_text(source, latex_views.bindings(source)[0], {})
+
+    text, same, changed = drawn
+    assert set(same) == set(RELAID_IN_LATEX)
+    for kind, other in same.items():
+        assert layout.prints_the_same(read(text), read(other), latex=True), (kind, text, other)
+    for kind, other in changed.items():
+        assert not layout.prints_the_same(read(text), read(other), latex=True), (kind, text, other)
+
+
 @holds(60, latex_claims())
 def test_a_latex_claim_to_have_followed_a_guideline_is_read_where_it_prints(
     drawn: tuple[str, list[tuple[str, bool]]],
@@ -8898,6 +8943,30 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
     lines, held = drawn
     read = READINGS["submission shaped"]()
     assert [read({"command": line}) for line in lines] == held, lines
+
+
+# -------------------------------------------------- the review rounds a command sends
+
+
+@holds(60, review_commands())
+def test_every_round_a_command_sends_is_told_and_no_other(
+    drawn: tuple[list[str], list[tuple[set[str], bool]]],
+) -> None:
+    """The author is told of each round a command sends without asking, the manuscript's and the
+    design's: alone, one after the other, one in the other's `$(...)`, in a shell's quotes, in a
+    loop or a function, from a folder with an `&` in its name, `review` in quotes or not, with a
+    comment after it; that it does not tell where its kind is in a variable, whole or a part of a
+    word, or written so that a shell changes it, or its yes in brackets, or after a backquote of
+    PowerShell's; and of nothing where nothing is sent. And the
+    models are said to be those listed only where the one review opens the command, with nothing
+    that may change them first (`hooks._rounds_sent`, `hooks._is_one_review`)."""
+    from manuscript_guard import hooks
+
+    lines, sends = drawn
+    quoted = [hooks._quoted_as_text(line) for line in lines]
+    told = [(hooks._rounds_sent(line, text), hooks._is_one_review(text))
+            for line, text in zip(lines, quoted, strict=True)]  # fmt: skip
+    assert [(rounds, bool(rounds) and plain) for rounds, plain in told] == sends, lines
 
 
 # ------------------------------------------------ a submission in the body of a heredoc
@@ -33226,6 +33295,16 @@ def _loosened(patch: pytest.MonkeyPatch, pattern: str) -> None:
 _TOOL_HELP = r"(?:manuscript-guard|mguard)(?:\.exe)?(?: [a-z][a-z-]*)? "
 
 
+def _of_reviews(name: str, broken) -> Callable[[pytest.MonkeyPatch], None]:
+    """Break the rule `name` of how a command's review rounds are read, given as it is."""
+    def patched(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import hooks
+
+        patch.setattr(hooks, name, broken(getattr(hooks, name)))
+
+    return patched
+
+
 def _a_quoted_help_is_one(patch: pytest.MonkeyPatch) -> None:
     _loosened(patch, _TOOL_HELP + r"[\"']?(?:-h|--help)[\"']?")
 
@@ -39475,6 +39554,42 @@ def _topics_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _layout_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`text/layout.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.text import layout
+
+        patch.setattr(layout, name, broken(layout))
+
+    return break_it
+
+
+def _pieces_run_together(kept: Any) -> Any:
+    return lambda *given: [" ".join(kept(*given))]
+
+
+def _pieces_in_any_order(kept: Any) -> Any:
+    return lambda *given: sorted(kept(*given))
+
+
+def _a_piece_for_each_line(kept: Any) -> Any:
+    def broken(given: Any) -> list[str]:
+        if isinstance(given, str):
+            return [piece for line in given.split("\n") for piece in kept(line)]
+        return [piece for line in given for piece in kept([line])]
+
+    return broken
+
+
+def _a_piece_for_each_blank_line(kept: Any) -> Any:
+    def broken(given: Any) -> list[str]:
+        lines = given.split("\n") if isinstance(given, str) else [line for line, _ in given]
+        return [*kept(given), *("" for line in lines if not line)]
+
+    return broken
+
+
 def _exports_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`literature/exports.py` with one of its rules replaced."""
 
@@ -39497,6 +39612,51 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
 
 
 BROKEN = {
+    **{f"{case}{where}": (
+           _layout_with(name, lambda layout, broken=broken, name=name:
+                        broken(getattr(layout, name))), held)
+       for where, name, held in (
+           ("", "_pieces",
+            test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not),
+           (", in LaTeX", "_latex_pieces",
+            test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not))
+       for case, broken in (
+           ("a paragraph parted prints the same", _pieces_run_together),
+           ("a paragraph moved prints the same", _pieces_in_any_order),
+           ("a line wrapped at another word prints another text", _a_piece_for_each_line),
+           ("a blank line more prints another text", _a_piece_for_each_blank_line))},
+    **{case: (_layout_with(name, broken),
+              test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not)
+       for case, name, broken in (
+           ("a comment prints", "html_comments", lambda layout: lambda text, fences=None: []),
+           ("a comment on a line of its own parts the paragraph", "_uncommented",
+            lambda layout: lambda text, start: re.sub("(?s)<!--.*?-->", "", text[start:])),
+           ("a listing is prose", "fenced_blocks", lambda layout: lambda text: []),
+           ("a sign opens a block in the middle of a paragraph", "lines_going_on",
+            lambda layout: lambda text: frozenset()),
+           ("a note is read as the text round it", "_going_on",
+            lambda layout: lambda text, fences: layout.lines_going_on(text)),
+           ("a colon opens a definition on any line", "_pieces",
+            lambda layout: lambda lines, real=layout._pieces: real(
+                [(line, goes_on and not line.startswith(":")) for line, goes_on in lines])),
+           ("the dashes under a table's titles print", "_COLUMNS",
+            lambda layout: re.compile("(?!)")),
+           ("a listing in a comment prints", "html_comments",
+            lambda layout: lambda text, real=layout.html_comments: [
+                (low, high) for low, high in real(text) if "```" not in text[low:high]]),
+           ("a cell's padding prints", "_row", lambda layout: lambda line: line))},
+    **{case: (_layout_with(name, broken),
+              test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not)
+       for case, name, broken in (
+           ("a comment's sign prints in LaTeX", "_TEX_COMMENT",
+            lambda layout: re.compile("(?!)()")),
+           ("a comment after a LaTeX command joins it to the next word", "_TEX_NAMED",
+            lambda layout: re.compile("(?!)")),
+           ("a LaTeX command goes with the text after it", "_tex_parts",
+            lambda layout: lambda paragraph: [paragraph]),
+           ("a LaTeX line that ends on a brace ends its paragraph", "_latex_pieces",
+            lambda layout: lambda text, real=layout._latex_pieces: real(
+                re.sub(r"(?m)(?<=\})$", "\n", text))))},
     **{case: (broken, test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other)
        for case, broken in (
            ("words asked for near each other name nothing",
@@ -41835,6 +41995,37 @@ BROKEN = {
         _a_quoted_path_is_split_at_its_spaces,
         test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_beside_it,
     ),
+    **{case: (_of_reviews(name, broken), test_every_round_a_command_sends_is_told_and_no_other)
+       for case, name, broken in (
+           ("the first round a command sends is told alone", "_sent_in",
+            lambda read: lambda text: set(sorted(read(text))[:1])),
+           ("brackets are read as the words around them", "_brackets",
+            lambda read: lambda text: {}),
+           ("a yes in brackets is not seen", "_reviews",
+            lambda read: lambda text: [(written, "") for written, _held in read(text)]),
+           ("a backquote only opens a command", "_read_as",
+            lambda read: lambda joined, quoted: [joined, quoted]),
+           ("what a shell takes from a word is not read", "_TAKEN_AWAY",
+            lambda read: re.compile("(?!)")),
+           ("a comment is read as the command", "_words_told",
+            lambda read: lambda arguments: read(arguments.replace("#", "_"))),
+           ("a word that is partly a variable is plain", "_PLAIN_WORD",
+            lambda read: re.compile(".+")),
+           ("a review in quotes is not told", "_REVIEW",
+            lambda read: re.compile(read.pattern.replace("?review", "{0}review"), re.IGNORECASE)),
+           ("a separator in quotes ends a review", "_quoted_as_text",
+            lambda read: lambda command: command),
+           ("a round is told where its kind is in a variable", "_UNTOLD",
+            lambda read: "manuscript"),
+           ("the models are certain in a loop", "_is_one_review",
+            lambda read: lambda quoted: read(quoted.removeprefix("until "))),
+           ("the models are certain in a function", "_is_one_review",
+            lambda read: lambda quoted: read(re.sub(r"^function f \{ | \}", "", quoted))),
+           ("the models are certain beside another command", "_is_one_review",
+            lambda read: lambda quoted: read(re.sub(r"(?<![>&|])[&|](?![>&|])", ";", quoted))),
+           ("the models are certain before a second review", "_is_one_review",
+            lambda read: lambda quoted: read(re.split(r"&&|;|\n|\|\|", quoted)[0])),
+       )},  # fmt: skip
     "a quoted help is let through": (
         _a_quoted_help_is_one,
         test_a_submission_asked_only_for_its_help_is_let_through_and_no_other,

@@ -144,6 +144,24 @@ features:
     tests: [tests/test_plugin.py, tests/test_skillcopy.py]
     docs: docs/agent-tools.md
 
+  - id: no-other-computer
+    stage: start
+    title: A paper from somebody else
+    says: >-
+      Reads a paper received from somebody else without contacting a computer the paper names.
+      A folder, picture, journal, checklist, stored source, script or data file written
+      `//computer/share/...` is refused by its name, since on Windows just looking for it signs the
+      reader in there.
+    status: partial
+    commands: [check, build]
+    gates: [G0, G1, G3, G4, G5, G7]
+    tests:
+      - tests/test_other_computers.py
+      - tests/test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for
+    docs: docs/gates.md
+    limits: >-
+      TeX opens what a LaTeX paper names there, and is not asked first (Known gaps).
+
   - id: skills-edition
     stage: start
     title: The skills alone
@@ -1013,10 +1031,13 @@ features:
       a command runs, or its folder is looked for on a computer that is off; gives a key of the person's to
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
-      pattern and the values of what a finding says, for a translation.
+      pattern and the values of what a finding says, for a translation. Lists the files of the
+      paper's text, reads one, and saves it as it was typed, never over a change made
+      elsewhere, for a front end with an editor.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
+      tests/test_serve_text.py, tests/test_script_files.py,
       tests/test_declared.py, tests/test_number_limits.py, tests/test_process_tree.py,
       tests/test_output_schemas.py, tests/test_said.py, tests/test_finding_patterns.py,
       tests/test_our_words.py]
@@ -1314,13 +1335,20 @@ features:
     stage: submit
     title: Answer the reviewers
     says: >-
-      Writes the point-by-point response to the journal's reviewers, and checks that each
-      revision it claims was made.
+      Writes the point-by-point response to the journal's reviewers, and checks each revision
+      it claims against a copy, held fast, of the paper as it was sent.
     status: works
     commands: [respond]
     gates: [G13]
     skills: [reviewer-response]
-    tests: [tests/test_revision.py, tests/test_seed_revision.py]
+    hooks: [guard-write]
+    tests:
+      - tests/test_revision.py
+      - tests/test_seed_revision.py
+      - tests/test_sent_copy.py
+      - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
+      - tests/test_hooks.py::test_what_a_round_records_of_the_version_sent_is_not_an_agent_s_to_write
+      - tests/test_properties.py::test_a_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not
 
   - id: marked-up
     stage: submit

@@ -10,7 +10,7 @@ hand: run it after adding an entry, closing one or changing a title.
 Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
-- `check` looks for some files on the computer a paper names.
+- TeX opens a file a paper names on another computer.
 
 ## From the start
 
@@ -344,7 +344,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A server on this machine that passes requests on is recognised only by Ollama's names.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
-- A send from another project is said to go to this one's models.
+- `--design` given to a `review` from outside it is not read.
 - An attester is asked about by name, not by the value it attests.
 - A call that has been made cannot be recalled.
 - A refused reply is not asked for again by the run that got it.
@@ -540,6 +540,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A number inside a fenced block that is not a string is not judged.
 - The exemption inventory is open-world.
 - G13 checks that a claimed change happened, not that it answers the point.
+- What a claim that a file was revised is held to is the file's text and the copy of it.
 - A revision round is only seeded when the reviewer commented in a document this tool built.
 - The marked-up copy compares what the two documents print, and shows a change only as the writer knows to write it.
 - A paragraph identifier is positional, so `import --apply` can re-point it.
@@ -956,5 +957,5 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
-- `check` looks for some files on the computer a paper names.
+- TeX opens a file a paper names on another computer.
 - A command that writes the text can still miss a save made at the instant it writes.

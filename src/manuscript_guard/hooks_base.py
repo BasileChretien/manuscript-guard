@@ -111,6 +111,18 @@ COPIED = (
     "--take`; change it there and take it again",
 )
 
+#: What a revision round keeps of the manuscript as the journal received it, and the round's
+#: note, whose record of it an edit may not change (`hooks_write._baseline`). In any case
+#: where the system compares names so, as `hooks_write._an_approval` has it.
+_FOLDED = re.IGNORECASE if sys.platform in ("win32", "darwin") else 0
+SENT_COPY = (
+    re.compile(r"^revision/round-[^/]+/submitted/", _FOLDED),
+    "it is the copy kept of the manuscript as the journal received it, which every claimed "
+    "revision is checked against. `manuscript-guard respond --open` writes it, and `respond "
+    "--sent <folder>` writes it again from the version that was sent",
+)
+ROUND_NOTE = re.compile(r"^revision/round-[^/]+\.yaml$", _FOLDED)
+
 # Exempt from the rule above. Without this, the guard denies edits to
 # `profiles/reporting/recipes/*.recipe.yaml` — the exact file its own denial message tells
 # you to go and edit.

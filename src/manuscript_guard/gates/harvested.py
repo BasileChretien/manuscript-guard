@@ -17,9 +17,12 @@ A harvested fragment is held as an emitted one is, its inputs, its script and it
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.digests import input_digest_matches, source_digest_matches
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import say
 
 GATE = "G1"
@@ -52,9 +55,18 @@ def check_harvested(project: Project, fragment) -> Report:
         return Report()
     from manuscript_guard.harvest import standing
 
-    output = project.root / str(harvested.get("output", ""))
+    named = str(harvested.get("output", ""))
+    output = _named(project, named)
     findings = []
-    if not output.is_file():
+    if output is None:
+        findings.append(_finding(
+            "harvested-output-missing", fragment,
+            say("{output}, the output {fragment} was harvested from, is on another computer, and "
+                "is not looked for", output=named, fragment=fragment.path.name),
+            "on Windows just looking for it signs you in to that computer; copy the file into the "
+            "project, name it there in harvest.yaml, and harvest it again",
+        ))  # fmt: skip
+    elif not output.is_file():
         findings.append(_finding(
             "harvested-output-missing", fragment,
             say("{output}, the output {fragment} was harvested from, is not there",
@@ -85,13 +97,27 @@ def check_harvested(project: Project, fragment) -> Report:
     return Report(tuple(findings))
 
 
-def _receipt(project: Project, fragment, output) -> list[Finding]:
+def _named(project: Project, name: str) -> Path | None:
+    """The file a results file or a receipt names, from the project's root; None for one on
+    another computer, which is not looked for."""
+    return None if other_computer(name, project.root) else project.root / name
+
+
+def _receipt(project: Project, fragment, output: Path | None) -> list[Finding]:
     """What the receipt recorded for the fragment says now."""
     from manuscript_guard.harvest import HarvestError, read_receipt, run_of
 
     recorded = fragment.harvested["receipt"]
-    path = project.root / str(recorded.get("path", ""))
+    path = _named(project, str(recorded.get("path", "")))
     site = recorded.get("site", _THE_SITE)
+    if path is None:
+        return [_finding(
+            "receipt-changed", fragment,
+            say("the receipt of {site}, {file}, is on another computer, and is not looked for",
+                site=site, file=recorded.get("path")),
+            "on Windows just looking for it signs you in to that computer; copy the receipt into "
+            "receipts/ and harvest the output it covers again",
+        )]  # fmt: skip
     # By its digest with its line endings left out, as an input's: git may check a receipt
     # out with CRLF, and that is the same receipt.
     if not path.is_file() or not input_digest_matches(path, str(recorded.get("sha256", ""))):
@@ -115,15 +141,17 @@ def _receipt(project: Project, fragment, output) -> list[Finding]:
                          "ask the site for the receipt of the run")]  # fmt: skip
     found = []
     named = [out for out in run["outputs"] if out["path"] == fragment.harvested.get("output")]
-    if output.is_file() and not (named and input_digest_matches(output, named[0]["sha256"])):
+    sent = output is not None and output.is_file()
+    if sent and not (named and input_digest_matches(output, named[0]["sha256"])):
         found.append(_finding(
             "receipt-output-mismatch", fragment,
             say("{output} is not the output the receipt of {site} records",
                 output=fragment.harvested.get("output"), site=site),
             "harvest the output the site sent with its receipt",
         ))  # fmt: skip
-    script = project.root / run["script"]["path"]
-    if script.is_file() and not source_digest_matches(script, run["script"]["sha256"]):
+    script = _named(project, run["script"]["path"])
+    ran = script is not None and script.is_file()
+    if ran and not source_digest_matches(script, run["script"]["sha256"]):
         found.append(Finding(
             gate=GATE, code="script-newer",
             message=say("{script} has changed since {site} ran it for its receipt of {day}",

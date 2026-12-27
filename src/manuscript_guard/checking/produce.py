@@ -43,6 +43,7 @@ from manuscript_guard.checking.items import SCHEMA
 from manuscript_guard.checking.methods import GROUP as METHODS_GROUP
 from manuscript_guard.checking.methods import _section
 from manuscript_guard.literature.bibfile import read_entries as _records_read_here
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.text.citekeys import KEY, key_of
 from manuscript_guard.text.placeholders import ANCHOR, PLACEHOLDER, without_anchors
 from manuscript_guard.titles import printed_setting
@@ -589,7 +590,7 @@ def _named_copies(project, literature) -> tuple[dict[str, list[Path]], frozenset
     for value in (literature.values.values() if literature is not None else ()):
         detail = value.detail or {}
         source = str(detail.get("source_file") or "").strip()
-        if not source:
+        if not source or other_computer(source, project.root):
             continue
         path = root / source
         depths.setdefault(_same(path), set()).add(str(detail.get("depth") or ""))
@@ -872,7 +873,10 @@ def _quoted_pdf(project, detail: dict, stored: Callable[[str], list[Path]]) -> l
     from manuscript_guard.contracts.literature import ABSTRACT_ONLY
     from manuscript_guard.literature.sources import is_abstract
 
-    path = project.path("literature") / str(detail.get("source_file") or "").strip()
+    source = str(detail.get("source_file") or "").strip()
+    if other_computer(source, project.root):
+        return stored(str(detail.get("citekey") or ""))
+    path = project.path("literature") / source
     abstract = is_abstract(path) or detail.get("depth") == ABSTRACT_ONLY
     if path.suffix.lower() == ".pdf" and not abstract and path.is_file():
         return [path]

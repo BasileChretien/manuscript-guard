@@ -132,7 +132,8 @@ def test_an_earlier_output_not_compared_says_why_as_a_sentence() -> None:
 def _checked(project: Path, seen: dict | None = None, **point: object) -> Finding:
     report, ok = revision._check_point(
         Report(), load_project(project)[0], 2, "Reviewer 1", {"id": 3, "comment": "Why?", **point},
-        {"a.md": "1"}, {"a.md": "1"}, "warn", {"p1": "old"}, seen or {})  # fmt: skip
+        {"submitted_files": {"a.md": "1"}}, {"a.md": "1"}, "warn", {"p1": "old"},
+        seen or {})  # fmt: skip
     assert not ok
     (finding,) = report.findings
     return finding

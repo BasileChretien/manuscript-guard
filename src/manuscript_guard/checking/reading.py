@@ -26,6 +26,7 @@ from pathlib import Path
 from manuscript_guard.annotate import TIERS, Mark
 from manuscript_guard.checking.bundle import IMAGE_TYPES, MAX_IMAGE_BYTES
 from manuscript_guard.findings import cut
+from manuscript_guard.other_computers import other_computer
 
 #: How long pandoc may take over one document, reading or writing it.
 PANDOC_SECONDS = 120
@@ -289,7 +290,7 @@ def _built_in(project) -> tuple[bool, Path | None]:
         # "offline" all the same (round 1 of #1162).
         found = Path(named)
         found = found if found.is_absolute() else project.root / found
-        if found.is_file():
+        if not other_computer(named, project.root) and found.is_file():
             return True, found
     return (True, None) if cited == OFFLINE_CITATIONS and not named else (False, None)
 

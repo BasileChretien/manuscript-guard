@@ -163,6 +163,7 @@ BINDS_AT = {
     # Figures are still being redrawn while the text is drafted; their numbers must
     # nevertheless be real from the moment they are rendered.
     "figure-number-unbound": DRAFTING,
+    "figure-on-another-computer": DRAFTING,
     "figure-source-text-number": DRAFTING,
     "figure-source-hardcoded-data": DRAFTING,
     "figure-source-unclassified-number": DRAFTING,
@@ -469,6 +470,9 @@ BINDS_AT = {
     ),  # fmt: skip
     "response-claims-nothing": SUBMISSION,
     "claimed-change-did-not-happen": SUBMISSION,
+    # The copy a round keeps of the manuscript sent, or the note's record of it, changed: no
+    # claim of the letter can be held to it, and the letter goes at resubmission.
+    "submitted-copy-altered": SUBMISSION,
             "review-stale": SUBMISSION,
     "open-major-finding": SUBMISSION,
     # A sealed reading whose words changed: a major finding softened or deleted binds

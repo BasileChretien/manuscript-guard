@@ -54,11 +54,13 @@ one table that can be read in a sitting, and `tests/test_declared.py` holds them
 
 What a program does that a command starts is out of the first one's sight. Pandoc, writing a Word
 file, fetches an image the manuscript names by a web address, and wherever it formats the citations
-it fetches the style that a dependent style names and nobody kept beside it. So `build --offline`
-can reach the network, and so can `deposit --dry-run`, which builds the document to say what the
-bundle would hold, and `set stage`, which writes the co-authors' pages. The rows say it, a test
-with a server on this computer holds ten of these lines to what is fetched, and the modules that
-have pandoc do either are listed as those that open a connection are.
+it fetches the style that a dependent style names and nobody kept beside it. In a document built
+offline it is kept from both ([The build](the-build.md#a-document-built-offline-is-made-with-nothing-fetched)),
+so `build --offline`, `deposit --dry-run`, which builds the document to say what the bundle would
+hold, and `set stage`, which writes the co-authors' pages, send nothing. A live build and `import`
+still fetch, and their rows say it. A test with a server on this computer holds these lines to what
+is fetched, and the modules that have pandoc do either are listed as those that open a connection
+are.
 
 **The line that is run is the one the effects were worked out for.** A front end works them out
 from the values, and an option that takes several values would let one of them, `--lookup`, be read

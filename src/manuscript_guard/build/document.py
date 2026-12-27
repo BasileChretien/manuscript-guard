@@ -33,8 +33,9 @@ import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from manuscript_guard.build import pandoc_run
+from manuscript_guard.build import offline, pandoc_run
 from manuscript_guard.build.styles import reference_with
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import (
@@ -50,6 +51,9 @@ from manuscript_guard.contracts.project import (
 )
 from manuscript_guard.findings import INFO, WARN, Finding, Report, cut
 from manuscript_guard.said import say
+
+if TYPE_CHECKING:
+    from xml.etree import ElementTree as ET
 
 GATE = "BUILD"
 
@@ -543,12 +547,45 @@ def relative_to_root(project, path: Path) -> str:
         return path.resolve().as_posix()
 
 
-def beside_the_style(project, csl: Path) -> str:
+def beside_the_style(project, csl: Path, *, fetches: bool = False) -> str:
     """The argument that has pandoc look for a style's parent beside it. A dependent style names
     its parent, and pandoc looks for `<parent>.csl` on the resource path before it would fetch
     it: `style` keeps the parent beside the style. The working directory stays first, as it is
-    by default."""
+    by default. A parent pandoc would not find is refused, but where it `fetches`."""
+    missing = None if fetches else parent_not_kept(csl, project.root)
+    if missing is not None:
+        address, file = missing
+        raise BuildError(say(
+            "the citation style {style} formats as another style does, {address}, which is not "
+            "kept beside it, and a document built offline is made with nothing fetched. The "
+            "document is not built: save that style as {file} in the folder {style} is in. The "
+            "style the journal's profile names is kept whole by `manuscript-guard style`",
+            style=csl.name, address=address, file=file))  # fmt: skip
     return f"--resource-path=.{os.pathsep}{relative_to_root(project, csl.resolve().parent)}"
+
+
+def parent_not_kept(csl: Path, root: Path) -> tuple[str, str] | None:
+    """The address a dependent style gives its parent, and the file pandoc looks for before it
+    asks there, where that file is in none of the places it looks: the paper's folder, the
+    style's and pandoc's own. None for a style that depends on none, or that does not read."""
+    from manuscript_guard.safexml import UnsafeDocument, parse_xml
+
+    try:
+        address = _parent_of(parse_xml(csl.read_bytes(), what=csl.name))
+    except (OSError, UnsafeDocument, ValueError):
+        return None
+    name = (address or "").rpartition("/")[2]
+    if not name:
+        return None
+    file = name if "." in name else f"{name}.csl"
+    if any((folder / file).is_file() for folder in (root, csl.resolve().parent)):
+        return None
+    own = None
+    with contextlib.suppress(OSError, BuildError):
+        own = user_data_dir()
+    if own is not None and any((own / one / file).is_file() for one in ("csl", "csl/dependent")):
+        return None
+    return address, file
 
 
 def _zotero_here() -> dict[str, str]:
@@ -673,6 +710,13 @@ def _local(tag: object) -> str:
     return str(tag).rsplit("}", 1)[-1]
 
 
+def _parent_of(style: ET.Element) -> str | None:
+    """The address a dependent style gives the one it formats as; None for any other."""
+    link = next((node for node in style.iter() if _local(node.tag) == "link"
+                 and node.get("rel") == "independent-parent"), None)  # fmt: skip
+    return None if link is None else str(link.get("href", ""))
+
+
 def prints_a_list(style: Path, *, parent: bool = True) -> bool:
     """Whether a CSL style prints a reference list: an independent style has a
     `<bibliography>`; a dependent one says by its parent's, which `style` keeps beside it as
@@ -688,11 +732,10 @@ def prints_a_list(style: Path, *, parent: bool = True) -> bool:
     # By local names, as citeproc reads a style: one written with no `xmlns` is the same.
     if any(_local(child.tag) == "bibliography" for child in root):
         return True
-    link = next((node for node in root.iter() if _local(node.tag) == "link"
-                 and node.get("rel") == "independent-parent"), None)  # fmt: skip
-    if link is None:
+    address = _parent_of(root)
+    if address is None:
         return False
-    named = style.with_name(str(link.get("href", "")).rstrip("/").rsplit("/", 1)[-1] + ".csl")
+    named = style.with_name(address.rstrip("/").rsplit("/", 1)[-1] + ".csl")
     if not parent or not named.is_file() or named == style:
         return True
     return prints_a_list(named, parent=False)
@@ -970,6 +1013,7 @@ def build_document(
     verify_reading: bool = True,
     sent: bool = False,
     narrative: dict[str, str] | None = None,
+    fetches: bool = False,
 ) -> BuildResult:
     """Make the document.
 
@@ -978,6 +1022,11 @@ def build_document(
     written as the sent one's was, an escape that takes a letter and TeX outside dollar
     signs included, since refusing there kept back a document a co-author was holding.
     `check` and the next build still refuse it.
+
+    Pandoc fetches a picture the text names by a web address in a live build alone, and where
+    `fetches` is given: `import` compares a returned document with one built again, and without
+    the picture its paragraph would read as changed. Any other build refuses what it would have
+    fetched (`offline`).
 
     `stamp` writes the record of which text the document was built from, and there must be
     exactly one document carrying it: the annotated copy passes `stamp=False`.
@@ -998,6 +1047,7 @@ def build_document(
     from manuscript_guard.gates.numbers import SUPPLEMENTARY
 
     keep = not sent
+    fetches = fetches or mode == LIVE
 
     build_dir = project.path("build")
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -1090,7 +1140,8 @@ def build_document(
     from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     # Whatever `verify_reading` compared, a text it did not may hold metadata of its own.
-    refuse_elsewhere(header + body, root, pandoc(), settings=not verify_reading)
+    refuse_elsewhere(header + body, root, pandoc(), settings=not verify_reading,
+                     offline=not fetches)  # fmt: skip
     command = [pandoc(), "--standalone", str(source.resolve()), "-o", str(output.resolve())]
     from manuscript_guard.build.code_links import holds_a_link
 
@@ -1158,13 +1209,21 @@ def build_document(
                         for one in (bib, added) if one is not None and one.exists()]  # fmt: skip
             if csl is not None:
                 command += [f"--csl={relative_to_root(project, csl.resolve())}"]
-                command.append(beside_the_style(project, csl))
+                command.append(beside_the_style(project, csl, fetches=fetches))
 
         # Here and not sooner: a build refused above leaves the file and makes no copy.
         if keep:
             kept.make_way(project, output)
+        env = None if fetches else offline.environment()
         finished = pandoc_run.run(command, cwd=root,
-                                  env=_zotero_here() if mode == LIVE else None)  # fmt: skip
+                                  env=_zotero_here() if mode == LIVE else env)  # fmt: skip
+        refusal = None if fetches else offline.stopped(finished.stderr)
+        if refusal is not None:
+            if finished.returncode == 0:
+                # Written, with a description where the picture would be.
+                for made_without in (output, output.with_name(output.name + SOURCE_STAMP)):
+                    made_without.unlink(missing_ok=True)
+            raise refusal
         made = kept.written(project, output) if keep and finished.returncode == 0 else None
         boxes: list[Path] = []
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside

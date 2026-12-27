@@ -905,6 +905,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A re-wrap that begins a line with what opens a block cuts the sentence there.
 - A sentence is cut at a line opening on a block's mark only where the walk sees a block open.
 - A live build asks for a picture at an `http://` address without the proxy.
+- A document built offline relies on pandoc to ask for nothing it is kept from.
 - What says a citation is not a Zotero field reads the source and the document.
 - The editor's report parts each finding by its code.
 - The letter asks what the editor's report parts, and in English.

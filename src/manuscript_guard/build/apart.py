@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from manuscript_guard.build import pandoc_run
+from manuscript_guard.build import offline, pandoc_run
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.boxes import BoxRule, box_of, box_rules
@@ -174,7 +174,9 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
                    f"--reference-doc={reference.resolve()}"]  # fmt: skip
         kept.make_way(project, target)
-        finished = pandoc_run.run(command, cwd=project.root.resolve(), timeout=300)
+        # A box that may be sent holds no picture (`_refused`), and nothing else is fetched.
+        finished = pandoc_run.run(command, cwd=project.root.resolve(), timeout=300,
+                                  env=offline.environment())  # fmt: skip
         if finished.returncode != 0:
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
         kept.written(project, target)

@@ -17,7 +17,10 @@ citation format.
 An offline build without `--csl` formats with the stored style, and `--csl` still wins. The
 folder of whatever style the build is given is put on pandoc's resource path after the
 working directory, because pandoc looks there for a dependent style's parent, by its name,
-before it would fetch it: an offline build of a stored dependent style opens no connection.
+before it would fetch it: an offline build of a stored dependent style opens no connection. A
+style given by `--csl` whose parent is in none of the places pandoc looks is refused, with the
+parent's address and the name to keep it under (Basile, 2026-12-27): built in pandoc's default
+style instead, the document would not be in the style the person asked for by name.
 A live build hands the same name to Zotero, as before, so both format alike where Zotero
 has the style installed. G4 warns where the profile names a style and the project holds no
 copy (`journal-style-not-stored`); where a stored file is not what was fetched

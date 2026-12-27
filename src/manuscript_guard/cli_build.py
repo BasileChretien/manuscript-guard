@@ -1536,7 +1536,8 @@ def add_build(sub: argparse._SubParsersAction) -> None:
     build.add_argument(
         "--offline",
         action="store_true",
-        help="format citations from references.bib instead of live Zotero fields",
+        help="format citations from references.bib instead of live Zotero fields, and fetch "
+        "nothing from the web",
     )
     build.add_argument(
         "--annotated",

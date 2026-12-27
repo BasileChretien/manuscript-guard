@@ -632,6 +632,57 @@ def test_the_bar_counts_the_bytes_the_build_says_the_worker_fetches() -> None:
     assert "self.fetch = counted;" in worker and "self.fetch = ownFetch;" in worker
 
 
+def test_a_download_a_server_could_not_give_is_asked_for_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """GitHub answered 503 to one file of the build twice on 2026-12-26 and -27, and each time
+    the whole of CI's `web` job failed. A server that is busy, or a line that drops, is asked
+    again after a while; a file that is not there, or that is not the one pinned, is not."""
+    import http.client
+    import importlib.util
+    import io
+    import urllib.error
+
+    spec = importlib.util.spec_from_file_location("web_build", WEB / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    url, right = "https://host.invalid/file", b"the file"
+    waited: list[float] = []
+    answers: list[int | Exception | bytes] = []
+
+    def opened(asked: str, timeout: float) -> io.BytesIO:
+        assert asked == url
+        answer = answers.pop(0)
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(url, answer, "no", http.client.HTTPMessage(), None)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+    monkeypatch.setattr(build.urllib.request, "urlopen", opened)
+    monkeypatch.setattr(build.time, "sleep", waited.append)
+
+    def fetched(name: str, *given: int | Exception | bytes) -> bytes:
+        waited.clear()
+        answers[:] = given
+        return build.fetched(url, build.sha256(right), tmp_path / name)
+
+    dropped = http.client.IncompleteRead(b"the")
+    lines = ConnectionResetError(), urllib.error.URLError("no line"), dropped
+    for number, first in enumerate((503, 429, *lines)):
+        assert fetched(f"once-{number}", first, right) == right
+        assert waited == list(build.WAITS[:1])
+    with pytest.raises(urllib.error.HTTPError, match="503"):
+        fetched("never", *[503] * (len(build.WAITS) + 1), right)
+    assert waited == list(build.WAITS) and answers == [right]
+    with pytest.raises(urllib.error.HTTPError, match="404"):
+        fetched("absent", 404, right)
+    assert waited == []
+    with pytest.raises(SystemExit, match="nothing was built"):
+        fetched("other", b"another file", right)
+    assert waited == [] and answers == [right]
+
+
 # ------------------------------------------------------- the names the page gives a command
 
 NODE = shutil.which("node")

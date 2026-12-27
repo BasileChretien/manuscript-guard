@@ -234,7 +234,7 @@ def test_a_step_of_a_script_the_parser_refuses_says_so(tmp_path: Path, monkeypat
     step is not recorded, and what is said is that, and not that the block is missing."""
     monkeypatch.setattr(python_source, "DEEPEST", 100)
     deep = f"    ror = a / b\n    x = 1{' + 1' * 200}\n"
-    with pytest.raises(ValueError, match=r"step 'ror': \S+a\.py is nested deeper .+ statements$"):
+    with pytest.raises(ValueError, match=r"step 'ror': .+a\.py is nested deeper .+ statements$"):
         make(tmp_path, SCRIPT.replace("    ror = a / b\n", deep))
 
 
@@ -250,7 +250,7 @@ def test_a_script_python_runs_in_another_encoding_is_told_how_to_be_saved(
     """Python runs both. The advice was to write an expression in several statements (#1303)."""
     root = make(tmp_path)
     (root / "analysis" / "a.py").write_bytes(raw)
-    with pytest.raises(ValueError, match=rf"step 'ror': \S+a\.py {said}$"):
+    with pytest.raises(ValueError, match=rf"step 'ror': .+a\.py {said}$"):
         runpy.run_path(str(root / "analysis" / "a.py"))
 
 

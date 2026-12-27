@@ -537,6 +537,7 @@ def judge_spelling(
                     ),
                     subject=key,
                     at=offset,
+                    span=(offset, offset + len(key)),
                 )
             )
 
@@ -580,6 +581,7 @@ def judge_spelling(
                 # Both endings: which is used less changes with a count, the finding not.
                 subject="-ise/-ize",
                 at=offset,
+                span=(offset, offset + len(key)),
             )
         )
 

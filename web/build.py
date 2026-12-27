@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import io
 import json
 import posixpath
@@ -50,6 +51,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -108,15 +110,35 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+#: The seconds before each further try of a download.
+WAITS = (3, 15, 60)
+
+
+def asked(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=300) as answer:  # noqa: S310 - pinned https
+        return answer.read()
+
+
+def downloaded(url: str) -> bytes:
+    """What `url` holds now. A server that is busy or fails (429, 5xx) and a line that drops
+    are asked again after each of `WAITS`; any other refusal is final."""
+    for wait in WAITS:
+        try:
+            return asked(url)
+        except (OSError, http.client.HTTPException) as error:
+            code = getattr(error, "code", 503)
+            if code < 500 and code != 429:
+                raise
+            print(f"{url}: {error}; asked again in {wait} seconds", file=sys.stderr)
+            time.sleep(wait)
+    return asked(url)
+
+
 def fetched(url: str, digest: str, cache: Path) -> bytes:
     """The file at `url`, from the cache where it is there, refused unless its SHA-256 is
     `digest`."""
     kept = cache / digest
-    if kept.is_file():
-        data = kept.read_bytes()
-    else:
-        with urllib.request.urlopen(url, timeout=300) as answer:  # noqa: S310 - pinned https
-            data = answer.read()
+    data = kept.read_bytes() if kept.is_file() else downloaded(url)
     if sha256(data) != digest:
         raise SystemExit(f"{url}: SHA-256 {sha256(data)}, pinned {digest}; nothing was built")
     cache.mkdir(parents=True, exist_ok=True)

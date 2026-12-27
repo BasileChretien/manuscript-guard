@@ -115,7 +115,7 @@ def _finding(use, work: Work) -> Finding:
                                "person has confirmed that it is the work cited",
                                citation=cited_as(use.citekey, use.raw), kind=name,
                                work=work.said),
-                   path=use.path, line=use.line,
+                   path=use.path, line=use.line, span=use.span,
                    hint="check that it is: record a passage of the work that supports a "
                    "sentence citing it (`manuscript-guard passages --missing`), or have a "
                    "co-author answer \"ok\" on its reference item (`manuscript-guard checker "

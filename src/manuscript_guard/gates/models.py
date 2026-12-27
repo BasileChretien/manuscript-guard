@@ -736,11 +736,12 @@ def _names_in_methods(project: Project, models: dict[str, Model]) -> Report:
             fitted.setdefault(model.kind, []).append(model.key)
     findings = []
     for path, text, named in _named_files(project):
-        for start, _end, kind in named:
+        for start, end, kind in named:
             where = {
                 "path": Path(path),
                 "line": text.count("\n", 0, start) + 1,
                 "col": start - (text.rfind("\n", 0, start) + 1) + 1,
+                "span": (start, end),
             }
             if kind in fitted:
                 bindings = ored([f"{{{{results.model.{key}.kind}}}}" for key in fitted[kind]])

@@ -206,6 +206,10 @@ class Finding:
     subject: str | None = field(default=None, compare=False, repr=False)
     sentence: str | None = field(default=None, compare=False, repr=False)
     at: int | None = field(default=None, compare=False, repr=False)
+    #: Where the words it is about start and end in the text of its file, for the columns
+    #: `--json` gives (`columns`), or where a binding starts, twice: in no key, and never
+    #: compared.
+    span: tuple[int, int] | None = field(default=None, compare=False, repr=False)
     #: The words a key from the context is made of, where a finding reworded keeps the key of
     #: what it said before (G7's `reference-uncited`): never shown.
     keyed_on: str | None = field(default=None, compare=False, repr=False)
@@ -250,7 +254,7 @@ class Finding:
 
     def as_dict(self) -> dict:
         out = {name: value for name, value in asdict(self).items()
-               if name not in ("subject", "sentence", "at", "keyed_on",
+               if name not in ("subject", "sentence", "at", "span", "keyed_on",
                                "withheld_subject")}  # fmt: skip
         out["path"] = None if self.path is None else str(self.path)
         return keyed_json([self.keyed()], [with_said(out)])[0]
@@ -339,11 +343,11 @@ class Report:
             said["stage"] = stage
         said["counts"] = self.counts
         found = self.sorted().findings
-        # Read here, since the routes are written over this module's findings.
-        from manuscript_guard.guide.routes import said_route
+        # Read here, since it is written over this module's findings.
+        from manuscript_guard import columns
 
-        said["findings"] = keyed_json([f.keyed() for f in found], [
-            {**f.as_dict(), "route": said_route(f)} for f in found])  # fmt: skip
+        said["findings"] = keyed_json([f.keyed() for f in found],
+                                      columns.as_json(found, columns.on_disk))
         if assurance is not None:
             said["assurance"] = assurance
         if decided is not None:

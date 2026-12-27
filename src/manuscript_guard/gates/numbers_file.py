@@ -146,7 +146,7 @@ def _malformed(read: _Read) -> Report:
                     "{{ref.table.key}}, {{num.table.key}}, {{method.step}}",
                     last="{{statement.ai_use}}",
                 )),  # fmt: skip
-                subject=raw, at=offset,
+                subject=raw, at=offset, span=(offset, offset + len(raw)),
                 sentence=placed(read.text, offset, in_supplement(read.path)),
             )
         )

@@ -371,6 +371,7 @@ def _finding(code: str, use: _Use, message: str, hint: str, form: str) -> Findin
         hint=hint,
         subject=form,
         at=use.offset,
+        span=(use.offset, use.offset + use.length),
     )
 
 

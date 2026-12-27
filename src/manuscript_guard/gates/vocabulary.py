@@ -339,6 +339,7 @@ def judge_vocabulary(
                 "the count is of the whole manuscript",
                 subject=key,
                 at=offset,
+                span=(offset, offset + length),
             )
         )
 

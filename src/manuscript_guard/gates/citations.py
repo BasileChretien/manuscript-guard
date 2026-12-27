@@ -163,6 +163,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 ),
                 path=use.path,
                 line=use.line,
+                span=use.span,
                 hint="`manuscript-guard cite` prints the entry: add it to Zotero under that key "
                 "for a live build; an offline build, and `submit --latex`, add it themselves",
             )
@@ -231,6 +232,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
                     ),
                     path=use.path,
                     line=use.line,
+                    span=use.span,
                     hint=_nearest(use.citekey, known, use.raw) if use.citekey != software.KEY
                     else "add the entry `manuscript-guard cite --format bibtex` prints to "
                     "literature/references.bib",

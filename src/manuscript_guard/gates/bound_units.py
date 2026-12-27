@@ -184,6 +184,7 @@ def check_bound_units(project: Project, results: Results) -> Report:
                     ),
                     path=path,
                     line=text.count("\n", 0, written.start) + 1,
+                    span=(written.start, written.start),
                     hint="write the unit the value was emitted in, or emit it in the unit the "
                     "text gives; the number is the analysis's either way",
                 )

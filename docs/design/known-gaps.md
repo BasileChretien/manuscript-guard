@@ -4326,8 +4326,10 @@ Open, recorded as each change landed:
   built-in Ollama, that Ollama is asked before the panel's statement, and what it says is
   believed: another program at its address that lists models as Ollama does, a tunnel to an
   Ollama on another computer for instance, is taken for one that runs them here, and where the
-  data custodian restricts sending it is sent to without their word. It is asked once, before
-  the question, so a name given to another model between the question and the calls goes unseen.
+  data custodian restricts sending it is sent to without their word. It is asked before the
+  question and not again before the calls, so a name given to another model in between goes
+  unseen. Of the host a model is passed on to, the name alone is shown and signed for, not its
+  port or whether the way there is https.
   A server the author adds under `review.providers` is never asked, and is said to stay unless
   the server there passes it on: a proxy, a tunnel, or a llama.cpp or vLLM server that forwards
   what it receives; where the custodian restricts sending, it needs their word whatever its

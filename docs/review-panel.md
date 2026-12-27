@@ -55,11 +55,13 @@ from one, takes any name and is passed on all the same. So `--providers`, `--dry
 whose servers. The question holds nothing of your paper, and it is asked at the built-in
 Ollama's address and nowhere else.
 
-Where Ollama is off, or does not list the model, it is not known whether the model stays, and
-the statement says that, with the terms of Ollama's cloud as what may apply. A dry run still
-writes its requests. A run sends nothing, to any provider, until Ollama has said where the
-model runs. Of a server you add under `review.providers`, only you know what it does with a
-request: one at `localhost` that forwards what it receives looks the same as one that does not.
+Where Ollama is off, or does not list the model, it is not known whether the model stays,
+and the statement says that, with the terms of Ollama's cloud as what may apply. A dry run
+still writes its requests. A run sends nothing, to any provider, until Ollama has said where
+the model runs. With `MANUSCRIPT_GUARD_NO_OLLAMA` set in the environment, Ollama is not
+asked, as if it were off. Of a server you add under `review.providers`, only you know what
+it does with a request: one at `localhost` that forwards what it receives looks the same as
+one that does not.
 
 **Each call is waited for up to ten minutes**, and a call that times out is not sent again,
 since a provider may have run it and billed for it. A model that Ollama runs on your machine

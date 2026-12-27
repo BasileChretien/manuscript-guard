@@ -35,6 +35,7 @@ from manuscript_guard.cli import main  # noqa: E402
 from manuscript_guard.contracts import load_project  # noqa: E402
 from manuscript_guard.panel import client, commands, custodian, ollama, providers  # noqa: E402
 from manuscript_guard.panel.client import HttpRequest, TransportError  # noqa: E402
+from manuscript_guard.panel.terms import terms_of  # noqa: E402
 
 #: A copy of a cloud model, under a name that does not say it, and a model that runs here.
 COPY, HERE = "ollama/mine", "ollama/model-l"
@@ -156,6 +157,16 @@ def printed(capsys, *argv: str, code: int = 0) -> tuple[str, str]:
     return found.out, found.err
 
 
+def terms_said(out: str) -> None:
+    """The statement gives the terms of Ollama's cloud, whole and once."""
+    assert out.count("Terms of") == 1
+    cloud = terms_of(providers.PRESETS["ollama"], passed_on=True)
+    said = " ".join(out[out.index("Terms of Ollama cloud"):].split())
+    for held in (cloud["read"], cloud["kept"], f"used to train models: {cloud['trained']}",
+                 *(page["url"] for page in cloud["pages"])):  # fmt: skip
+        assert held in said, held
+
+
 def row(text: str, name: str = "ollama") -> str:
     """Where the statement says that a provider's calls go."""
     return next(line for line in text.splitlines() if re.match(rf"  {name} +\S+:?\d* ", line))
@@ -168,9 +179,11 @@ def test_the_statement_says_that_a_renamed_cloud_model_leaves(
     paper: Path, standing_in: Ollama, capsys
 ) -> None:
     configure(paper, COPY)
-    where = row(printed(capsys, str(paper), "--run", "--dry-run")[0])
+    out, _err = printed(capsys, str(paper), "--run", "--dry-run")
+    where = row(out)
     assert "all 4 leave this machine through Ollama's servers (mine)" in where
     assert "stay" not in where and "nothing leaves it" not in where
+    terms_said(out)
     assert standing_in.requests == [], "a dry run sends nothing of the paper"
 
 
@@ -180,6 +193,7 @@ def test_the_statement_still_says_that_a_model_ollama_runs_here_stays(
     configure(paper, HERE)
     out, _err = printed(capsys, str(paper), "--run", "--dry-run")
     assert STAYS in row(out) and "not known" not in out and "A run would send nothing" not in out
+    assert "Terms of" not in out, "nobody else reads it"
     assert "share the model's context window" in " ".join(out.split())
 
 
@@ -190,6 +204,13 @@ def test_the_copy_and_the_model_that_stays_are_told_apart_in_one_statement(
     where = row(printed(capsys, str(paper), "--run", "--dry-run")[0])
     assert "4 of these 8 calls (mine) leave this machine through Ollama's servers" in where
     assert "the rest stay" in where and "model-l" not in where
+
+
+def test_the_terms_are_given_once_for_a_copy_and_a_model_not_known(
+    paper: Path, standing_in: Ollama, capsys
+) -> None:
+    configure(paper, COPY, "ollama/not-pulled")
+    terms_said(printed(capsys, str(paper), "--run", "--dry-run")[0])
 
 
 def test_the_list_of_providers_says_it_of_each_model(
@@ -271,6 +292,39 @@ def test_a_model_that_stays_needs_no_word_of_the_custodian_s(
     assert authorise(paper) == 2, "there is nothing to authorise"
 
 
+LAB, CLOUD, UNLISTED = "https://gpu.lab.example:443", "https://ollama.com:443", None
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [[LAB], [CLOUD], [UNLISTED], [LAB, CLOUD], [LAB, UNLISTED], [CLOUD, UNLISTED],
+     [LAB, CLOUD, UNLISTED]],
+    ids=["a lab's", "Ollama's", "not known", "a lab's and Ollama's", "a lab's and not known",
+         "Ollama's and not known", "all three"],
+)  # fmt: skip
+def test_the_custodian_reads_each_host_that_they_sign_for(
+    paper: Path, standing_in: Ollama, hosts: list[str | None]
+) -> None:
+    """A model Ollama does not list may come to be a copy of its cloud's, and what is signed
+    covers that. Beside one passed on to a lab's server, the text named the lab's alone, and
+    the paper then went to Ollama's servers on that sign-off (round 1 of #1298)."""
+    models = {f"model-{at}": host for at, host in enumerate(hosts)}
+    unlisted = {name: CLOUD for name, host in models.items() if host is UNLISTED}
+    configure(paper, *(f"ollama/{name}" for name in models))
+    restrict(paper)
+    standing_in.models = [{"name": f"{name}:latest", "remote_model": "m", "remote_host": host}
+                          for name, host in models.items() if host]  # fmt: skip
+    (signed,) = custodian.send_signables(load_project(paper)[0])
+    said = signed.findings[0].message
+    assert said.count("gpu.lab.example") == (LAB in hosts), said
+    assert said.count("Ollama's servers") == (CLOUD in hosts or UNLISTED in hosts), said
+    # What is not listed is signed for as Ollama's own, so it asks for no other word later.
+    standing_in.models = [{"name": f"{name}:latest", "remote_model": "m", "remote_host": host}
+                          for name, host in {**models, **unlisted}.items()]
+    (later,) = custodian.send_signables(load_project(paper)[0])
+    assert later.digest == signed.digest
+
+
 def test_a_model_nobody_asked_ollama_about_is_not_taken_to_stay(standing_in: Ollama) -> None:
     """Whatever forgets to ask is told so: it is not said to stay, and the rule holds it."""
     listed = {"review": {"models": [HERE]}}
@@ -294,6 +348,7 @@ def test_where_ollama_is_off_it_is_said_that_it_is_not_known(
     where = row(out)
     assert "it is not known whether all 4 stay on this machine: Ollama did not answer" in where
     assert "(model-l)" in where and "nothing leaves it" not in where
+    terms_said(out)
     assert "A run would send nothing: Ollama did not answer" in out and "Start Ollama" in out
     assert len(list((paper / "build" / "review" / "round-1" / "dry-run").glob("*.json"))) == 4
 
@@ -353,6 +408,19 @@ def test_a_design_round_says_it_of_the_plan(
     _out, err = printed(capsys, *design, "--yes", code=2)
     assert "not known whether the plan would stay on this machine with mine" in err
     assert standing_in.requests == [] and not (paper / "review").exists()
+
+
+def test_an_ollama_that_is_not_asked_is_not_said_to_be_off(
+    paper: Path, standing_in: Ollama, monkeypatch, capsys
+) -> None:
+    """With the variable set that keeps the question from being asked, starting Ollama changes
+    nothing: the message names the variable (round 1 of #1298)."""
+    monkeypatch.setenv(ollama.NO_OLLAMA, "1")
+    configure(paper, HERE)
+    _out, err = printed(capsys, str(paper), "--run", "--yes", code=2)
+    assert f"{ollama.NO_OLLAMA} is set" in err and f"Unset {ollama.NO_OLLAMA}" in err
+    assert "did not answer" not in err and "Start Ollama" not in err
+    assert standing_in.httpd.seen == []
 
 
 def _with(**row: object) -> bytes:
@@ -566,6 +634,8 @@ def test_a_model_passed_to_a_server_that_is_not_ollama_s_is_said_to_go_there(
     (model,) = said(capsys, str(paper), "--providers")["models"]
     assert (model["goes"], model["terms"]) == ("passed-on", None)
     assert model["where"] == "leaves this machine through gpu.lab.example"
+    out, _err = printed(capsys, str(paper), "--run", "--dry-run")
+    assert "Terms of gpu.lab.example: none are recorded here" in out and "Ollama cloud" not in out
     (to,) = said(capsys, str(paper), "--run", "--dry-run")["to"]
     assert to["terms"] is None and "Ollama's servers" not in to["where"]
     assert "all 4 leave this machine through gpu.lab.example (mine)" in to["where"]

@@ -62,16 +62,18 @@ calls that is, writes the bodies under `build/` with a readable copy of their te
 opens no connection to a provider. A model that Ollama runs on this machine is the option
 that sends nothing anywhere.
 
-**Where a model of Ollama's runs is asked of Ollama.** Its server on this machine also serves
-Ollama's cloud models, and passes what they are sent on to Ollama's servers. The statement
-first said "this machine; nothing leaves it" of any address on this machine, and then went by
-the name, `-cloud` or `:cloud`. A name is not enough: `ollama cp gpt-oss:120b-cloud mine` makes
-a copy that is passed on too, and `ollama/mine` was said to stay, and sent to where the data
-custodian restricts sending (2026-12-27). Ollama keeps where each model runs, and its list of
-models (`GET /api/tags`) gives the host of one that runs elsewhere. So a command that says
-where the panel goes, `--providers`, `--dry-run` or `--run`, asks it once, before it says
-anything (`panel/ollama.py`), and so does `sign` where the data custodian restricts sending.
-`check` never asks, so that it says the same on every computer. A name that Ollama gives its cloud's models still settles it
+**Where a model of Ollama's runs is asked of Ollama.** Its server on this machine also
+serves Ollama's cloud models, and passes what they are sent on to Ollama's servers. The
+statement first said "this machine; nothing leaves it" of any address on this machine, and
+then went by the name, `-cloud` or `:cloud`. A name is not enough: `ollama cp
+gpt-oss:120b-cloud mine` makes a copy that is passed on too, and `ollama/mine` was said to
+stay, and sent to where the data custodian restricts sending (2026-12-27). Ollama keeps
+where each model runs, and its list of models (`GET /api/tags`) gives the host of one that
+runs elsewhere. So a command that says where the panel goes, `--providers`, `--dry-run` or
+`--run`, asks it before it says anything (`panel/ollama.py`), and so does `sign` where the
+data custodian restricts sending. That is one question, or two where the custodian restricts
+sending and a listed model is not called or not known. `check` never asks, so that it says
+the same on every computer. A name that Ollama gives its cloud's models still settles it
 alone, since Ollama passes such a name on by the name. The question:
 
 - holds nothing of the paper, not even a model's name, and uses no key;

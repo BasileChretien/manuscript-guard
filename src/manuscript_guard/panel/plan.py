@@ -45,7 +45,14 @@ from manuscript_guard.gates.review import (
     round_dir,
 )
 from manuscript_guard.panel.client import ANTHROPIC_DEFAULT_MAX_TOKENS, TIMEOUT_SECONDS, build_body
-from manuscript_guard.panel.ollama import NO_ANSWER, NOT_LISTED, UNREADABLE, located
+from manuscript_guard.panel.ollama import (
+    NO_ANSWER,
+    NO_OLLAMA,
+    NOT_LISTED,
+    SWITCHED_OFF,
+    UNREADABLE,
+    located,
+)
 from manuscript_guard.panel.prompt import (
     FROM_PANEL,
     FROM_PAPER,
@@ -71,6 +78,7 @@ from manuscript_guard.panel.providers import (
     untold,
     whose,
 )
+from manuscript_guard.panel.terms import terms_for
 
 DRY_RUN_DIR = ("review", "dry-run")
 AS_TEXT = "as-text.txt"
@@ -562,9 +570,30 @@ def where_one_goes(model: Model) -> str:
 #: What a person can do where Ollama has not said where a model runs, for each reason.
 _WAYS = {
     NO_ANSWER: "Start Ollama and ask again",
+    SWITCHED_OFF: f"Unset {NO_OLLAMA} and ask again",
     NOT_LISTED: "`ollama list` gives the names it has",
     UNREADABLE: "`ollama show` says what a model is made from",
 }
+
+
+def _terms_lines(plan: Plan) -> list[str]:
+    """The terms of who reads what the Ollama here passes on, or may for all that is known
+    (Basile, 2026-12-27): of a model on this machine nobody has looked them up."""
+    said: dict[str, None] = {}
+    for model in (call.model for call in plan.calls):
+        if not of_ollama(model) or not (passed_on(model) or untold(model)):
+            continue
+        terms = terms_for(model)
+        lines = [f"  Terms of {passed_to(model)}: none are recorded here."]
+        if terms is not None:
+            lines = [
+                f"  Terms of {terms['who']}, read on {terms['read']}, for a call passed on to it:",
+                f"    kept: {terms['kept']}",
+                f"    used to train models: {terms['trained']}",
+                f"    {' '.join(page['url'] for page in terms['pages'])}",
+            ]
+        said["\n".join(lines)] = None
+    return list(said)
 
 
 def not_known(plan: Plan) -> str:
@@ -688,6 +717,7 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
         where = where_it_goes(plan, provider)
         rows.append((provider.name, provider.host, _plural(count, "call"), key, where))
     lines += _columns(rows)
+    lines += _terms_lines(plan)
 
     return "\n".join([*lines, "", *reply_lines(plan)])
 

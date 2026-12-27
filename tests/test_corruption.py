@@ -3833,7 +3833,7 @@ def test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too(
     err = " ".join(capsys.readouterr().err.split())
     assert "and on to Ollama's servers" in err and "restricts where" in err, err
     assert transport.requests == [] and not (project / "review").exists()
-    monkeypatch.setattr(ollama, "listed", lambda: None)
+    monkeypatch.setattr(ollama, "listed", lambda: ollama.NO_ANSWER)
     assert _run_cli(["review", str(project), "--run", "--yes"]) == 2
     assert "Ollama did not answer" in capsys.readouterr().err and transport.requests == []
     # The same name for a model that Ollama runs here is sent to with nobody's word.

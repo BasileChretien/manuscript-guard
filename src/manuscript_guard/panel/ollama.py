@@ -9,9 +9,9 @@ cloud's is passed on whatever the list says, so its name is enough (`providers.p
 
 **The question sends nothing of the paper**, not even the name of a model, and it goes to the
 built-in Ollama's address on this machine and no other: a provider the author adds is never
-asked. It is asked once, by a command that says where the panel goes, or by `sign` where the
-data custodian restricts that, and only where `review.models` lists a model whose name does not
-say it. `check` never asks: what it says does not depend on the computer it is run on.
+asked. It is asked by a command that says where the panel goes, before it says it, or by `sign`
+where the data custodian restricts that, and only where `review.models` lists a model whose name
+does not say it. `check` never asks: what it says does not depend on the computer it is run on.
 
 **What is not said is not known.** Where Ollama does not answer within `PATIENCE`, does not list
 the model, or says something that cannot be read, the model is never taken to stay here.
@@ -46,6 +46,7 @@ PATIENCE = 5.0
 NO_OLLAMA = "MANUSCRIPT_GUARD_NO_OLLAMA"
 
 NO_ANSWER = "Ollama did not answer"
+SWITCHED_OFF = f"Ollama was not asked, since {NO_OLLAMA} is set"
 NOT_LISTED = "Ollama does not list it"
 UNREADABLE = "what Ollama says of it cannot be read"
 
@@ -73,9 +74,9 @@ def _to_ask(model: Model) -> bool:
     return of_ollama(model) and not passed_on(model) and model.place == NOT_ASKED
 
 
-def _place(name: str, said: dict[str, Place] | None) -> Place:
-    if said is None:
-        return Place(unknown=NO_ANSWER)
+def _place(name: str, said: dict[str, Place] | str) -> Place:
+    if isinstance(said, str):
+        return Place(unknown=said)
     found = said.get(_full(name)) or said.get(_full(name.removesuffix(_LOCAL)))
     return found or Place(unknown=NOT_LISTED)
 
@@ -89,16 +90,17 @@ def _full(name: str) -> str:
     return "/".join([*_REGISTRY[: max(0, 3 - len(parts))], *parts]).lower() + f":{tag.lower()}"
 
 
-def listed() -> dict[str, Place] | None:
-    """Where each model runs that Ollama lists, by its whole name. None where it did not say."""
-    body = None if os.environ.get(NO_OLLAMA) else _answer()
+def listed() -> dict[str, Place] | str:
+    """Where each model runs that Ollama lists, by its whole name, or why it did not say."""
+    if os.environ.get(NO_OLLAMA):
+        return SWITCHED_OFF
     try:
-        document = json.loads(body or b"")
+        document = json.loads(_answer() or b"")
     except (ValueError, RecursionError):
-        return None
+        return NO_ANSWER
     rows = document.get("models") if isinstance(document, dict) else None
     if not isinstance(rows, list):
-        return None
+        return NO_ANSWER
     places: dict[str, Place] = {}
     for row in rows:
         name = row.get("name") if isinstance(row, dict) else None
@@ -152,4 +154,13 @@ def _answer() -> bytes | None:
     return bodies[0] if bodies else None
 
 
-__all__ = ["NOT_LISTED", "NO_ANSWER", "NO_OLLAMA", "PATIENCE", "UNREADABLE", "listed", "located"]
+__all__ = [
+    "NOT_LISTED",
+    "NO_ANSWER",
+    "NO_OLLAMA",
+    "PATIENCE",
+    "SWITCHED_OFF",
+    "UNREADABLE",
+    "listed",
+    "located",
+]

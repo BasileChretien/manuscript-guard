@@ -429,6 +429,11 @@ def test_an_ollama_that_passes_a_call_on_is_said_with_its_host() -> None:
     lab = replace(model, place=Place(passed_to="gpu.lab.example"))
     _says(custodian._where(model.provider, [lab]), f"{host} and on to gpu.lab.example",
           "{host} and on to {others}", host=host, others="gpu.lab.example")  # fmt: skip
+    # Beside it, one that Ollama has said nothing of is signed for as Ollama's own.
+    _says(custodian._where(model.provider, [lab, model]),
+          f"{host} and on to gpu.lab.example, Ollama's servers",
+          "{host} and on to {others}", host=host,
+          others="gpu.lab.example, Ollama's servers")  # fmt: skip
     # Of a model that Ollama has said nothing of, no more is said than is known.
     _says(custodian._where(model.provider, [model]),
           f"{host}, which may pass it on to Ollama's servers",

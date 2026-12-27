@@ -29,6 +29,7 @@ from manuscript_guard.panel.providers import (
     passed_on,
     passed_to,
     untold,
+    whose,
 )
 from manuscript_guard.said import say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
@@ -57,16 +58,17 @@ def leaves(model: Model) -> bool:
 
 
 def _where(provider: Provider, models: list[Model]) -> str:
-    """Where `provider` takes what these models of its are sent, whom it passes it on to among
-    it. What may be passed on, for all that is known, is said to be so where nothing else is."""
+    """Where `provider` takes what these models of its are sent, with whom it passes it on to:
+    each host that is signed for (`_passes_to`), so that nobody signs for one they did not read."""
     if not (provider.builtin and provider.local):
         return provider.host
-    others = dict.fromkeys(host for model in models if (host := passed_to(model)))
-    if not others:
-        return say("{host}, which may pass it on to Ollama's servers", host=provider.host)
-    if all(map(is_ollama_s, others)):
+    others = _passes_to(models)
+    if isinstance(others, list):
+        named = dict.fromkeys(map(whose, others))
+        return say("{host} and on to {others}", host=provider.host, others=", ".join(named))
+    if any(map(passed_on, models)):
         return say("{host} and on to Ollama's servers", host=provider.host)
-    return say("{host} and on to {others}", host=provider.host, others=", ".join(others))
+    return say("{host}, which may pass it on to Ollama's servers", host=provider.host)
 
 
 def _passes_to(models: list[Model]) -> bool | list[str]:

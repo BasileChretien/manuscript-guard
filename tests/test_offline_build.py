@@ -248,13 +248,19 @@ def test_a_live_build_warns_of_a_picture_it_cannot_reach_in_a_box_and_in_the_pap
     with socket.socket() as held:  # bound and not listening, so a connection is refused
         held.bind(("127.0.0.1", 0))
         at = f"http://127.0.0.1:{held.getsockname()[1]}"
-        adds(boxed, f"![Flow [1]]({at}/box.png)\n\n# Another box\n\n![The flow]({at}/paper.png)")
+        adds(boxed, f"![Flow [1]]({at}/box.png)\n\n![Flow [2]]({at}/second.png)\n\n"
+                    f"# Another box\n\n![The flow]({at}/paper.png)")  # fmt: skip
         capsys.readouterr()
         assert main(["build", str(boxed), "--skip-checks"]) == 0
-    warned = re.findall(r"\[WARN\] BUILD build.(\S+)\s+\[WARNING\] Could not fetch resource (\S+):",
-                        capsys.readouterr().out)  # fmt: skip
-    assert sorted(warned) == [("highlights.docx", f"{at}/box.png"),
-                              ("manuscript.docx", f"{at}/paper.png")]  # fmt: skip
+    said = capsys.readouterr().out.replace("[WARNING]", "")
+    in_box, in_paper = sorted(re.findall(r"\[WARN\] BUILD build.(\S+)([^\0]+?)(?=  \[|\Z)", said))
+    assert (in_box[0], in_paper[0]) == ("highlights.docx", "manuscript.docx")
+    # Each picture, where the first alone was named, and why it was not had (#1303).
+    assert re.findall(r"fetch resource (\S+):", in_box[1]) == [f"{at}/box.png", f"{at}/second.png"]
+    assert re.findall(r"fetch resource (\S+):", in_paper[1]) == [f"{at}/paper.png"]
+    assert "ConnectionFailure" in in_paper[1]
+    # Nor the request in full, nor a number that is another at each run, and the key with it.
+    assert not re.search("requestHeaders|<socket", in_box[1] + in_paper[1])
     assert not pictures(boxed / "build" / "highlights.docx")
 
 
@@ -405,6 +411,16 @@ def test_what_was_asked_for_is_read_in_what_pandoc_prints(printed: str, address:
 ])  # fmt: skip
 def test_any_other_warning_is_no_refusal(printed: str) -> None:
     assert offline.stopped(printed) is None
+
+
+def test_what_pandoc_warned_of_is_said_to_be_cut_where_it_is() -> None:
+    line = "[WARNING] Citeproc: citation {} not found"
+    for many in (3, 300):
+        printed = "\n".join(line.format(f"a{number}") for number in range(many))
+        (warned,) = document.pandoc_warned(printed, Path("a.docx")).findings
+        assert (str(warned.message) == printed) is (many == 3)
+        assert warned.hint == (None if many == 3 else "pandoc printed more than is said here")
+    assert not document.pandoc_warned(" \n", Path("a.docx")).findings
 
 
 def test_every_run_of_pandoc_that_could_ask_is_given_the_environment() -> None:

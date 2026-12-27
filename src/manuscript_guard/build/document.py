@@ -161,17 +161,29 @@ def refuse_held_open(output: Path) -> None:
         raise DocumentHeldOpen(held_open(output)) from exc
 
 
+#: What pandoc prints of a request that failed, between its address and why it failed: some
+#: fifteen lines, the address among them in parts. And the number of the socket, another at each
+#: run, which would give the finding another key at each.
+_REQUEST = re.compile(
+    r"HttpExceptionRequest Request \{\n.*?\n\s*\}\n\s*|<socket: \d+>: ", re.DOTALL
+)
+#: How much of what pandoc printed is said: ten pictures it could not reach, or so.
+_WARNED = 2_000
+
+
 def pandoc_warned(printed: str, output: Path) -> Report:
     """What pandoc `printed` as it made `output`, as a warning at it; none where it printed
     nothing."""
-    if not printed.strip():
+    said = _REQUEST.sub("", printed.strip())
+    if not said:
         return Report()
     return Report().with_findings(
         Finding(
             gate=GATE,
             code="pandoc-warning",
             severity=WARN,
-            message=cut(printed.strip(), 400),
+            message=cut(said, _WARNED),
+            hint="pandoc printed more than is said here" if len(said) > _WARNED else None,
             path=output,
         )
     )

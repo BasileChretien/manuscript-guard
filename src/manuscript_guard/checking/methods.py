@@ -39,6 +39,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.results import Step
 from manuscript_guard.other_computers import other_computer
+from manuscript_guard.python_source import parsed
 from manuscript_guard.text.placeholders import parse
 
 GROUP = {
@@ -362,7 +363,7 @@ def functions_in(source: str) -> dict[str, tuple[int, int]]:
     """Where each function the script defines at its top level stands, decorators included:
     the functions `emit_code.step_code` follows a step into."""
     try:
-        tree = ast.parse(source)
+        tree = parsed(source)
     except (SyntaxError, ValueError):
         return {}
     return {

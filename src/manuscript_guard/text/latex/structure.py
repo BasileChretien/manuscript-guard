@@ -502,7 +502,7 @@ def _bodies(text: str) -> list[tuple[int, int]]:
     in a package made the paper's abstract the package's). A body that is not closed runs to
     the end of the text. A definition inside a body is part of it."""
     spans: list[tuple[int, int]] = []
-    at = 0
+    at, opens = 0, True
     while (found := _DEFINES.search(text, at)) is not None:
         at = found.end()
         if _LET.search(text, max(found.start() - 80, 0), found.start()):
@@ -512,8 +512,9 @@ def _bodies(text: str) -> list[tuple[int, int]]:
             name = _CONTROL.match(text, at)
             if name is None and text.startswith("{", at):
                 at = _closing(text, at)
-            opened = _next_brace(text, name.end() if name else at)
-            if opened < 0:
+            opened = _next_brace(text, name.end() if name else at) if opens else -1
+            if opened < 0:  # nor is there one for any after it, which would look as far
+                opens = False
                 continue
             at = _closing(text, opened)
             spans.append((opened, at))

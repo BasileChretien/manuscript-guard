@@ -54,6 +54,43 @@ it was done next. It took a copy made of the file, `BACKUP / "manuscript" / "met
 file, and code put between triple quotes for code, and said nothing of a script whose string ran
 over two lines (round 2).
 
+**What is looked through has a limit, and `serve` still looks by itself.** The text is listed inside
+`serve`, in a thread, and nothing can stop a thread. A paper from somebody else can make that look
+endless: a text folder set to a whole disk, a link to a device, a `paper.yaml` of ten lines whose
+aliases repeat each other into a hundred million values. So a look goes through so many files and
+folders and so many bytes, and past that says which folder is too large and what to do. The numbers
+are far above what a paper holds, since a refusal keeps a person out of their text. Only the files
+of the paper's own format are counted: with both formats together, a LaTeX paper at the root of its
+project was refused for the README of each package in the `node_modules` beside it (the review of
+this change). The scripts are the exception: a project's notebooks can hold more than the 100 MB
+that are read, so the largest are left, nothing is refused, and the answer says how many were left
+and names the largest (`unread`).
+That mostly costs a name beside a file, since only a script of under 200,000 characters can close
+one. Each script is searched for the name of each file, so the
+two are limited together as well, and so are the places where a name stands and what is parsed:
+limits on each alone left a look of hours (the security readings of this change). These are counts
+and no clock, so that a slow computer lists what a fast one does. **Rejected: a process for each request, stopped at a time limit**, as a job has. It
+starts in a second or more, and a person who opens a file would wait for it each time. The bound on
+aliases is in `read_structured` (`contracts/_schema.py`), which reads `paper.yaml` here and for
+`check`. Where YAML's parser is called by itself, for the data dictionary or in a hook for instance,
+there is none (Known gaps).
+
+**The parser is given room, and the depth of a script is not guessed.** Before Python 3.12, on
+Windows, a script nested some thirty thousand levels deep ends the process that parses it. #1291
+counted the signs of the whole script and refused one with many, so a script of a few thousand lines
+was not parsed, which `check` could not have taken: it finds the steps of the analysis there.
+**Rejected: working out from the script's words how deep it goes.** The first form of this change did,
+by its tokens, and the same reading of it found five kinds of code that measured nothing and ended the
+process. No level of a chain is made without a sign of its own, so `python_source.py` parses a script
+in a thread whose stack holds as many levels as it has signs, 256 bytes for each where one takes 80 at
+most, and then counts the levels of the tree it has. They are counted on every Python: 3.12 and 3.13
+stop at a depth of their own, and 3.14 only where the stack of its thread is full, so that it read
+what the others refused. What nests by a word, as `not not …`, the parser
+counts itself, but afresh for each f-string in another, four at most, and the stack holds those
+besides. One form is refused before it is parsed, on every Python: a name of over a hundred parts,
+`import a.b.c…`, which the parser joins anew at each dot, ten gigabytes for a script of the length
+`serve` reads.
+
 **No main file, no format, and the text is still there.** A paper is read as LaTeX where `main.tex`
 has its `\documentclass` and as Markdown elsewhere. A person may save `main.tex` with that line half
 typed, and the paper was then a Markdown one, with no file they could save, so that they could not

@@ -33,6 +33,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import json
+import math
 import os
 import re
 import sys
@@ -40,9 +41,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.python_source import parsed
 from manuscript_guard.said import say
 from manuscript_guard.text.blocks import list_items
 from manuscript_guard.text.code import chunks
@@ -345,8 +348,8 @@ def python_loads(text: str) -> list[Load]:
     lines. Code the Python running the check cannot parse is read line by line, for the
     lines that open with an import."""
     try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, *_TOO_DEEP):
+        tree = parsed(text)
+    except (SyntaxError, ValueError):
         return [Load(module, PYTHON, _line(text, found.start()))
                 for found in _PYTHON_IMPORT.finditer(text)
                 for module in (_import_list(found.group(1)) if found.group(1)
@@ -431,10 +434,11 @@ def _loads_in(relative: str, code: dict[str, str]) -> list[Load]:
     return loads
 
 
-def scripts(project: Project) -> dict[str, str]:
-    """The text of each script of `analysis/` and `figures/` that may load a package, by its
-    path from the root, a hidden folder and an installed library aside."""
-    found = {}
+def script_files(project: Project, most: float = math.inf) -> list[Path]:
+    """Each script of `analysis/` and `figures/` that may load a package, a hidden folder and an
+    installed library aside. `ContractError` where the two hold more than `most` files and
+    folders to look through."""
+    found, seen = [], 0
     for folder in FOLDERS:
         base = project.root / folder
         if not base.is_dir():
@@ -443,17 +447,33 @@ def scripts(project: Project) -> dict[str, str]:
         for here, folders, files in os.walk(base):
             folders[:] = sorted(name for name in folders
                                 if not name.startswith(".") and name not in LIBRARIES)
+            seen += len(folders) + len(files)
+            if seen > most:
+                raise ContractError(say(
+                    "analysis/ and figures/ hold more than {most} files and folders, which are "
+                    "too many to look through for the scripts; keep what the analysis makes in "
+                    "another folder", most=f"{most:,}"))  # fmt: skip
             for file in files:
                 path = Path(here) / file
-                if file.startswith(".") or path.suffix.lower() not in _BY_SUFFIX:
-                    continue
-                try:
-                    raw = path.read_bytes()
-                except OSError:
-                    continue
-                relative = path.relative_to(project.root).as_posix()
-                found[relative] = raw.decode("utf-8-sig", errors="replace")
-    return dict(sorted(found.items()))
+                # A link may lead to a device, which has no end, or to a pipe nobody writes to.
+                if (not file.startswith(".") and path.suffix.lower() in _BY_SUFFIX
+                        and os.path.isfile(path)):  # fmt: skip
+                    found.append(path)
+    return found
+
+
+def scripts(project: Project, paths: Iterable[Path] | None = None) -> dict[str, str]:
+    """The text of each of `script_files`, or of `paths` among them in the order they come, by its
+    path from the root."""
+    found = {}
+    for path in script_files(project) if paths is None else paths:
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        relative = path.relative_to(project.root).as_posix()
+        found[relative] = raw.decode("utf-8-sig", errors="replace")
+    return dict(sorted(found.items())) if paths is None else found
 
 
 def own_modules(root: Path, read: Iterable[str]) -> frozenset[str]:

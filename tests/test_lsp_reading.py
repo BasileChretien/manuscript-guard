@@ -47,6 +47,25 @@ def test_the_underline_runs_to_the_end_of_the_word(line: str, word: str, covered
     assert line[placed.start : placed.end] == covered
 
 
+def test_the_underline_runs_to_the_last_of_a_finding_s_words() -> None:
+    line = "\N{MATHEMATICAL ITALIC SMALL P} was shown to be safe, and more"
+    words = "was shown to be safe"
+    first = line.index(words) + 1
+    placed = span([line], 1, first, UTF16, first + len(words) - 1)
+    # The letter before the words is two units to the editor, and one character here.
+    assert (placed.start, placed.end) == (first, first + len(words))
+    mark = diagnostics.mark(
+        {"gate": "G4", "code": "a-code", "severity": "warn", "message": "said", "path": __file__,
+         "line": 1, "col": first, "last_col": first + len(words) - 1, "key": "k",
+         "route": {"skill": "a-skill"}},
+        Path(__file__).parent, lambda _path: [line], UTF16,
+    )  # fmt: skip
+    assert (mark.span, mark.key, mark.gate, mark.route) == (
+        placed, "k", "G4", {"skill": "a-skill"})  # fmt: skip
+    # The line edited since, and shorter than the finding's last column: to its end.
+    assert span(["was shown"], 1, 1, UTF16, 20).end == len("was shown")
+
+
 def test_a_finding_with_no_column_or_no_line_or_past_the_end_is_placed() -> None:
     lines = lines_of("first line\r\n  second, indented  \nthird")
     assert lines == ["first line", "  second, indented  ", "third"]
@@ -103,14 +122,15 @@ def test_a_file_saved_with_a_byte_order_mark_has_its_first_line_at_the_editor_s_
     plain.write_bytes(b"# Title 4.37\n")
     # As `check` counts: the mark is the first character of the first line.
     report = {"findings": [
-        {"code": "a", "path": str(marked), "line": 1, "col": 10},
-        {"code": "at-the-mark", "path": str(marked), "line": 1, "col": 1},
+        {"code": "a", "path": str(marked), "line": 1, "col": 10, "last_col": 13},
+        {"code": "at-the-mark", "path": str(marked), "line": 1, "col": 1, "last_col": None},
         {"code": "b", "path": str(marked), "line": 2, "col": 10},
         {"code": "c", "path": str(plain), "line": 1, "col": 9},
     ]}  # fmt: skip
     found = by_file(report, tmp_path)
     columns = {f["code"]: f["col"] for fs in found.values() for f in fs}
     assert columns == {"a": 9, "at-the-mark": 1, "b": 10, "c": 9}
+    assert {f["last_col"] for fs in found.values() for f in fs if f["code"] == "a"} == {12}
     lines = lines_of(disk_text(marked))
     placed = diagnostics.mark(next(f for f in found[next(iter(found))] if f["code"] == "a"),
                               tmp_path, lambda _path: lines, UTF16)  # fmt: skip
@@ -318,8 +338,9 @@ def test_the_reading_of_a_saved_file_is_what_check_says_of_it_from_g2_s_pass(
     number typed, a table row written by hand, a binding misspelt and one malformed, and a
     pointer to a table that is not there: every finding the reading while typing gives on its
     saved text is one `check --json` gives for that file, with the same code, severity, line,
-    column and message. Edited, the file shows the check's other findings, the pointer's
-    `unresolved-binding` among them, and the reading's over the new text (round 1 of #1132)."""
+    columns, message, key and route, one number typed twice in a sentence among them. Edited,
+    the file shows the check's other findings, the pointer's `unresolved-binding` among
+    them, and the reading's over the new text (round 1 of #1132)."""
     from collections import Counter
 
     from manuscript_guard.cli import main
@@ -331,9 +352,14 @@ def test_the_reading_of_a_saved_file_is_what_check_says_of_it_from_g2_s_pass(
     assert any("supplementary" in path.parts for path in files)
     # `check` reads a byte-order mark as a character of the first line (Known gaps).
     assert not [path for path in files if path.read_bytes().startswith(b"\xef\xbb\xbf")]
-    seeded = "\n\nWe saw 4.37 of them, and {{results.no_such_key}} and {{results.}}.\n\n" \
-             "| Arm | n |\n|---|---|\n| A | 12 |\n\nSee {{ref.table.no_such_table}}.\n"  # fmt: skip
     for path in files:
+        # In words of each file's own: one sentence in two files has its keys numbered in both.
+        own = "".join(letter for letter in path.stem if letter.isalpha())
+        seeded = f"\n\nIn {own} we saw 4.37 of them, " \
+                 "and {{results.no_such_key}} and {{results.}}.\n\n" \
+                 f"The {own} part saw 4.37 of them, and 4.37 again.\n\n" \
+                 f"| Arm | n |\n|---|---|\n| {own} | 12 |\n\n" \
+                 "See {{ref.table.no_such_table}}.\n"  # fmt: skip
         path.write_text(path.read_text(encoding="utf-8") + seeded, encoding="utf-8")
 
     capsys.readouterr()
@@ -342,7 +368,8 @@ def test_the_reading_of_a_saved_file_is_what_check_says_of_it_from_g2_s_pass(
 
     def said(finding: dict) -> tuple:
         return (finding["gate"], finding["code"], finding["severity"], finding.get("line"),
-                finding.get("col"), finding["message"])  # fmt: skip
+                finding["col"], finding["last_col"], finding["message"], finding["key"],
+                json.dumps(finding["route"], sort_keys=True))  # fmt: skip
 
     loaded = load(project).loaded
     assert loaded is not None

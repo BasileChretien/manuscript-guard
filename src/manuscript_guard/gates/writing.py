@@ -178,6 +178,7 @@ def _zero_width(
                 gate=GATE, code="zero-width-in-word", severity=severity,
                 message=spot.why, path=path, line=text.count("\n", 0, spot.start) + 1,
                 hint=hint, subject=f"zero-width: {spot.said.casefold()}", at=spot.start,
+                span=(spot.start, spot.end),
                 sentence=placed(text, spot.start, in_supplement(path)),
             ))  # fmt: skip
     for where in printed:
@@ -429,11 +430,13 @@ def _line_of(text: str, match: re.Match[str]) -> int:
 def _keyed(rule: dict, match: re.Match[str], text: str, path: Path | None) -> dict:
     """What a G6 finding's key is made of (`keys`): the rule's id and the words it matched,
     in lower case with one space between them, and the sentence the words begin in, `text`
-    being the file as read (or a text outside the manuscript)."""
+    being the file as read (or a text outside the manuscript, with no `path`); and where the
+    words stand in that file."""
     found = match.group(0)
     at = match.start() + len(found) - len(found.lstrip())
     words = " ".join(found.split()).casefold()
     return {"subject": f"{rule['id']}: {words}", "at": at,
+            "span": None if path is None else (at, match.start() + len(found.rstrip())),
             "sentence": placed(text, at, in_supplement(path))}
 
 

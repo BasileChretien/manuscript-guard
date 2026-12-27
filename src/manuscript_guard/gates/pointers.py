@@ -130,6 +130,9 @@ class Pointer:
     binding: Placeholder | None = None
     #: The pointer opens its line, after a heading's hashes or the marks of bold at most.
     opens: bool = False
+    #: Where it is written in its file, bindings and all; None where `path` is not the text
+    #: it was read in.
+    span: tuple[int, int] | None = None
 
 
 def _kind(word: str) -> str:
@@ -252,6 +255,7 @@ def pointers_at(
                 cites=line not in heads and not caption,
                 binding=read.binding_at(at),
                 opens=opens,
+                span=(read.origin(match.start()), read.origin(match.end())),
             )
             found.append((match.start(), pointer))
     return found
@@ -427,6 +431,7 @@ def check_pointers(project: Project, results=None) -> Report:
                 ),
                 path=pointer.path,
                 line=pointer.line,
+                span=pointer.span,
                 hint=say(
                     "number tables and figures as the document places them, or name one by "
                     "its key, `{{{{ref.table.<key>}}}}`, and the build prints its number; a "
@@ -480,6 +485,7 @@ def _bound(text: str, path: Path, numbers: Numbers, found: list[Pointer]) -> Rep
                     path=path,
                     line=binding.line,
                     col=binding.col,
+                    span=(binding.start, binding.end),
                     hint=display.hint,
                 )
             )
@@ -519,6 +525,7 @@ def _bound(text: str, path: Path, numbers: Numbers, found: list[Pointer]) -> Rep
                 path=path,
                 line=binding.line,
                 col=binding.col,
+                span=(binding.start, binding.end),
                 hint=say(
                     "write {{{{ref.{kind}.{key}}}}}, which prints {whole} whole, or put "
                     "{{{{{num}.{kind}.{key}}}}} after the words that name a {word} of {where}",
@@ -586,6 +593,7 @@ def _ranges(text: str, shown: str, path: Path, numbers: Numbers) -> list[Finding
                 path=path,
                 line=first.line,
                 col=first.col,
+                span=(first.start, last.end),
                 # The range is its two ends, whatever stands between them this time.
                 subject=subject(f"{first.raw} {last.raw}"),
                 hint=say(
@@ -746,6 +754,7 @@ def _captions(
                 ),
                 path=path,
                 line=caption.line,
+                span=caption.span,
                 hint=say("write {{{{ref.{kind}.{key}}}}} for the number", kind=display.kind,
                          key=display.key),
             )  # fmt: skip
@@ -779,6 +788,7 @@ def _captions(
                 ),
                 path=path,
                 line=shown.count("\n", 0, placed.start()) + 1,
+                span=placed.span(),
                 hint="emit the caption without its number: the build prints the number the table "
                 "has before it",
             )  # fmt: skip
@@ -961,6 +971,7 @@ def _in_order(
                         ),
                         path=pointer.path,
                         line=pointer.line,
+                        span=pointer.span,
                         hint=say(
                             "ICMJE: number {words} in the order of their first citation in the "
                             "text, so that the first one cited is 1",

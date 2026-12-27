@@ -360,7 +360,7 @@ def _placed(view, at: int, folder: Path, pointer: Pointer) -> Pointer | None:
     if where is None:
         return None
     source, line = where
-    return replace(pointer, path=folder / source.path, line=line)
+    return replace(pointer, path=folder / source.path, line=line, span=None)
 
 
 def _unchecked(

@@ -160,6 +160,7 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
             ),
             path=use.path,
             line=use.line,
+            span=use.span,
             hint=say(
                 "cite it in braces, @{{{citekey}}}, which pandoc reads to the closing brace",
                 citekey=whole,
@@ -180,6 +181,7 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
         ),
         path=use.path,
         line=use.line,
+        span=use.span,
         hint=say(
             "write the {kind} as the registry gives it, or cite the work under "
             "a key of references.bib",
@@ -225,6 +227,7 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
         ),  # fmt: skip
         path=use.path,
         line=use.line,
+        span=use.span,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
         "in references.bib under another key",
     )
@@ -375,6 +378,7 @@ def latex_finding(use) -> Finding | None:
         ),  # fmt: skip
         path=use.path,
         line=use.line,
+        span=use.span,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
         "in references.bib under another key",
     )
@@ -397,7 +401,7 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
         return Finding(gate=GATE, code="identifier-key-not-looked-up",
                        message=say("{citation} is cited by its {kind}, which was never looked "
                                    "up, so it has no entry", citation=shown, kind=name),
-                       path=use.path, line=use.line,
+                       path=use.path, line=use.line, span=use.span,
                        hint=say("run `manuscript-guard lookup`: it asks the registries for the "
                                 "{kind} and writes the work's entry into references.bib",
                                 kind=name))  # fmt: skip
@@ -407,7 +411,7 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
                        message=say("{citation} is cited by its {kind}, and its record in "
                                    "literature/lookups is not as `lookup` wrote it for this key, "
                                    "so it has no entry", citation=shown, kind=name),
-                       path=use.path, line=use.line,
+                       path=use.path, line=use.line, span=use.span,
                        hint="run `manuscript-guard lookup --again`, which writes the record "
                        "again")  # fmt: skip
     entry = written.entry(use.citekey, record)
@@ -416,7 +420,7 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
     return Finding(gate=GATE, code="identifier-key-unwritten",
                    message=say("{citation} is cited by its {kind}, and no entry can be written "
                                "for it: {why}", citation=shown, kind=name, why=entry.why),
-                   path=use.path, line=use.line,
+                   path=use.path, line=use.line, span=use.span,
                    hint="run `manuscript-guard lookup`, which asks again" if entry.again
                    else "cite the work under a key of references.bib, with its entry from "
                    "Zotero or written by hand")  # fmt: skip
@@ -439,7 +443,7 @@ def isbn_finding(project, use) -> Finding | None:
                    message=say("{citation} is cited by its ISBN, and its entry rests on one "
                                "catalogue's word: {why}",
                                citation=cited_as(use.citekey, use.raw), why=why),
-                   path=use.path, line=use.line,
+                   path=use.path, line=use.line, span=use.span,
                    hint="hold the entry against the book's title page. Where it is another "
                    "book, or another edition, correct the ISBN; where the catalogue is wrong, "
                    "write the entry by hand under the same key, outside the two lines that "

@@ -36,6 +36,8 @@ class Mark:
     #: The finding's key, which a later quick fix can name it by.
     key: str | None
     gate: str
+    #: What answers it, as `check --json` says it, or None.
+    route: dict | None = None
 
 
 def severity(finding: dict) -> int:
@@ -73,13 +75,13 @@ def target(finding: dict, root: Path) -> tuple[Path, str]:
 
 def as_the_editor_counts(finding: dict) -> dict:
     """A finding of `check` on the first line of a file saved with a byte-order mark, with its
-    column as the editor counts it: `check` reads the mark as the line's first character, and
+    columns as the editor counts them: `check` reads the mark as the line's first character, and
     the editor leaves it out. One to the left, never before the first character. The reading
     while typing reads the editor's text, and its columns stand as they are."""
-    col = finding.get("col")
-    if finding.get("line") != 1 or not isinstance(col, int):
+    if finding.get("line") != 1:
         return finding
-    return {**finding, "col": max(col - 1, 1)}
+    return {**finding, **{name: max(finding[name] - 1, 1) for name in ("col", "last_col")
+                          if isinstance(finding.get(name), int)}}  # fmt: skip
 
 
 def mark(
@@ -90,13 +92,14 @@ def mark(
     path, named = target(finding, root)
     on_file = not named
     line = finding.get("line") if on_file else None
-    col = finding.get("col") if on_file else None
+    col, last = (finding.get("col"), finding.get("last_col")) if on_file else (None, None)
     return Mark(
         path=path,
-        span=span(lines_of(path), line, col, encoding),
+        span=span(lines_of(path), line, col, encoding, last),
         severity=severity(finding),
         code=str(finding.get("code") or ""),
         message=named + message(finding),
         key=finding.get("key"),
         gate=str(finding.get("gate") or ""),
+        route=finding.get("route"),
     )

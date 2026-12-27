@@ -131,6 +131,20 @@ class CitationUse:
     #: after `@doi:10.1016/S0140-6736`, which `citekey` holds with its stops taken off and
     #: this without them (`gates/identifier_keys.py`). Nothing after a braced key.
     glued: str = ""
+    #: Where the key ends, past its closing brace where it is braced, and before a stop that
+    #: is the sentence's; -1 where `start` is.
+    end: int = -1
+
+    @property
+    def span(self) -> tuple[int, int] | None:
+        """Where the key is written, from its sign to its end, or None where it is not: the
+        toolkit, cited by the statement the build writes."""
+        return None if self.start < 0 or self.end < 0 else (self.start, self.end)
+
+
+def _ended(written: str, start: int) -> int:
+    """Where a key matched at `start` ends, as `key_of` reads it."""
+    return start + len(written if is_braced(written) else key_of(written))
 
 
 def _glued(written: str, text: str, end: int) -> str:
@@ -172,6 +186,7 @@ def find_citations(text: str, path: Path) -> list[CitationUse]:
                     raw=match.group(0),
                     start=body_start + key_match.start(),
                     glued=_glued(written, body, key_match.end("key")),
+                    end=_ended(written, body_start + key_match.start("key")),
                 )
             )
 
@@ -191,6 +206,7 @@ def find_citations(text: str, path: Path) -> list[CitationUse]:
                 raw=match.group(0),
                 start=match.start(),
                 glued=_glued(written, text, match.end("key")),
+                end=_ended(written, match.start("key")),
             )
         )
 

@@ -131,6 +131,7 @@ def _typed(placeholder, value: Value, path: Path, word: str) -> Finding:
         path=path,
         line=placeholder.line,
         col=placeholder.col,
+        span=(placeholder.start, placeholder.end),
         hint='declare the data with em.dataset("<name>", "<file>", extracted="2024-03-01", '
         'covers=(...), fingerprint=...) and bind {{results.dataset.<name>.extracted}}: the '
         "date is then pinned to the file, and data extracted again need a date of their own. "

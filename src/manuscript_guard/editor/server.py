@@ -5,6 +5,12 @@ when the server first sees a document of a project, after each save of a file in
 a watched file changes: `paper.yaml`, or a file in the results folder its `paths:` names. As
 the author types in a Markdown file G2 reads, G2's pass reads the unsaved text 300 ms after the
 last change, and a reading for a version already replaced is not published.
+
+A front end that runs the check itself after a save turns the whole check off here
+(`wholeCheck`), so that one save has one check. The server then starts no process, and gives of
+each Markdown file open what G2's pass says of its text as it is, from the open on. What that
+pass takes from the project is read again after a run, and here there is none: so it is read
+again at each save, and when a file of the literature folder or `authors.yaml` changes.
 """
 
 from __future__ import annotations
@@ -15,16 +21,18 @@ import os
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from lsprotocol import types
 from pygls import uris
 from pygls.lsp.server import LanguageServer
 
 from manuscript_guard import __version__
+from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import ContractError
-from manuscript_guard.contracts.project import PAPER_FILE, find_root
-from manuscript_guard.editor import diagnostics, edits, runs, unsaved
-from manuscript_guard.editor.positions import BOM, UTF16, lines_of
+from manuscript_guard.contracts.project import AUTHORS_FILE, PAPER_FILE, find_root
+from manuscript_guard.editor import diagnostics, edits, offers, runs, unsaved
+from manuscript_guard.editor.positions import BOM, UTF16, lines_of, units
 from manuscript_guard.editor.unsaved import key
 
 NAME = "manuscript-guard"
@@ -32,7 +40,10 @@ NAME = "manuscript-guard"
 DEBOUNCE = 0.3
 #: The command that checks a project now: its argument is a document's URI.
 CHECK = "manuscript-guard.check"
-#: The settings' section: `checkWhileTyping` under it turns the reading while typing off.
+#: The request for what a document's text can use (`usable.py`): `{"textDocument": {"uri": ...}}`.
+USABLE = "manuscript-guard/usable"
+#: The settings' section: under it, `checkWhileTyping` turns the reading while typing off, and
+#: `wholeCheck` leaves the whole check to the front end.
 SECTION = "manuscriptGuard"
 
 
@@ -40,8 +51,10 @@ SECTION = "manuscriptGuard"
 class Project:
     root: Path
     runs: runs.Runs | None = None
-    #: The results folder watched: the last `paper.yaml` that parsed named it.
+    #: The results and the literature folder watched: the last `paper.yaml` that parsed named
+    #: them.
     results: Path | None = None
+    literature: Path | None = None
     settings: unsaved.Settings | None = None
     #: The last report's findings, by the `key` of the file each goes on.
     findings: dict[str, list[dict]] = field(default_factory=dict)
@@ -79,6 +92,7 @@ class Editor:
         self.projects: dict[str, Project] = {}
         self.opened: dict[str, Opened] = {}
         self.while_typing = True
+        self.whole_check = True
         self.unprojected: set[str] = set()
         self.can_watch = False
         self.relative_watch = False
@@ -97,15 +111,31 @@ class Editor:
         self.can_progress = bool(caps.window and caps.window.work_done_progress)
         self._configure(params.initialization_options)
 
-    def configure(self, params: types.DidChangeConfigurationParams) -> None:
+    async def configure(self, params: types.DidChangeConfigurationParams) -> None:
         settings = params.settings if isinstance(params.settings, dict) else {}
+        before = self.whole_check
         self._configure(settings.get(SECTION, settings))
         for opened in self.opened.values():
             self.typed_later(opened, at_once=True)
+        if before == self.whole_check:
+            return
+        for project in list(self.projects.values()):
+            if self.whole_check:
+                self.check(project)
+            else:
+                self.forget(project)
+                await self.reload(project)
+        await self.watch()
+        if not self.whole_check:
+            await self.end_spares()
 
     def _configure(self, options: object) -> None:
-        if isinstance(options, dict) and isinstance(options.get("checkWhileTyping"), bool):
+        if not isinstance(options, dict):
+            return
+        if isinstance(options.get("checkWhileTyping"), bool):
             self.while_typing = options["checkWhileTyping"]
+        if isinstance(options.get("wholeCheck"), bool):
+            self.whole_check = options["wholeCheck"]
 
     async def did_open(self, params: types.DidOpenTextDocumentParams) -> None:
         uri = params.text_document.uri
@@ -116,7 +146,10 @@ class Editor:
         text = params.text_document.text
         self.opened[key(path)] = Opened(uri, path, root, saved=text, checked=text)
         project = await self.project(root)
-        self.publish(project, path)
+        if self.whole_check:
+            self.publish(project, path)
+        else:
+            self.typed_later(self.opened[key(path)], at_once=True)
 
     def did_change(self, params: types.DidChangeTextDocumentParams) -> None:
         opened = self.opened.get(key(uris.to_fs_path(params.text_document.uri) or ""))
@@ -132,7 +165,7 @@ class Editor:
         if root is None:
             return
         project = await self.project(root)
-        if self.watches(project, path):
+        if not self.whole_check or self.watches(project, path):
             await self.reload(project)
         self.check(project)
 
@@ -159,6 +192,9 @@ class Editor:
                     self.check(project)
 
     async def check_now(self, arguments: list | None) -> None:
+        if not self.whole_check:
+            self.log("the whole check is left to the front end (`wholeCheck`): none was started")
+            return
         given = arguments[0] if arguments else None
         if isinstance(given, str):
             root = self.root_of(Path(uris.to_fs_path(given) or given))
@@ -194,11 +230,31 @@ class Editor:
         self.check(project)
         return project
 
+    def watched(self, project: Project) -> list[tuple[Path, str]]:
+        """What of a project is watched, each a folder and a pattern in it: what starts a run,
+        and where no run of the server's reads the rest again, the rest of what G2's pass
+        takes."""
+        found = [(project.root, PAPER_FILE)]
+        if project.results is not None:
+            found.append((project.results, "**/*"))
+        if not self.whole_check:
+            found.append((project.root, AUTHORS_FILE))
+            if project.literature is not None:
+                found.append((project.literature, "*"))
+        return found
+
     def watches(self, project: Project, path: Path) -> bool:
-        """Whether a change to `path` is one the project's runs are started by."""
-        if key(path) == key(project.root / PAPER_FILE):
-            return True
-        return project.results is not None and inside(path, project.results)
+        """Whether a change to `path` is one of those `watched` names."""
+        for folder, pattern in self.watched(project):
+            if pattern == "**/*":
+                found = inside(path, folder)
+            elif pattern == "*":
+                found = key(path.parent) == key(folder)
+            else:
+                found = key(path) == key(folder / pattern)
+            if found:
+                return True
+        return False
 
     async def reload(self, project: Project) -> None:
         """What the reading while typing takes from the project, read again now, and the
@@ -206,23 +262,21 @@ class Editor:
         loop = asyncio.get_running_loop()
         settings = await loop.run_in_executor(self.reader, unsaved.load, project.root)
         project.settings = settings
-        if settings.results is not None and settings.results != project.results:
-            project.results = settings.results
+        named = (settings.results, settings.literature)
+        if settings.results is not None and named != (project.results, project.literature):
+            project.results, project.literature = named
             await self.watch()
         for opened in self.opened.values():
             if opened.root == project.root:
                 self.typed_later(opened, at_once=True)
 
     async def watch(self) -> None:
-        """Ask the editor to say when `paper.yaml` or a results file of a project changes."""
-        if not self.can_watch:
+        """Ask the editor to say when one of the files `watched` names changes."""
+        if not self.can_watch or not self.projects:
             return
         watchers = []
         for project in self.projects.values():
-            folders = [(project.root, PAPER_FILE)]
-            if project.results is not None:
-                folders.append((project.results, "**/*"))
-            for base, pattern in folders:
+            for base, pattern in self.watched(project):
                 glob = (types.RelativePattern(base_uri=uris.from_fs_path(str(base)) or "",
                                               pattern=pattern)
                         if self.relative_watch else f"{base.as_posix()}/{pattern}")  # fmt: skip
@@ -241,8 +295,18 @@ class Editor:
     # ---------------------------------------------------------------------- check runs
 
     def check(self, project: Project) -> None:
-        if project.runs is not None:
+        if self.whole_check and project.runs is not None:
             project.runs.ask()
+
+    def forget(self, project: Project) -> None:
+        """What the last run found taken away from the files not open: a front end that checks by
+        itself says what is found there. An open file is given its reading (`read_typed`)."""
+        if project.runs is not None:
+            project.runs.forget()
+        project.findings = {}
+        for k, (path, _uri) in list(project.shown.items()):
+            if k not in self.opened:
+                self.publish(project, path)
 
     async def run(self, project: Project) -> runs.Outcome:
         reading = {k: opened.saved for k, opened in self.opened.items()
@@ -254,7 +318,7 @@ class Editor:
         except BaseException:
             self.progress_end(project, "the check was stopped")
             raise
-        if project.spare is None:  # used up: the next one starts once this run has ended
+        if self.whole_check and project.spare is None:  # used up: the next starts now
             project.spare = await runs.start_spare(project.root)
         return runs.Outcome(outcome.report, outcome.said, outcome.log, read=reading)
 
@@ -289,6 +353,9 @@ class Editor:
     async def _ran(self, project: Project, outcome: runs.Outcome) -> None:
         if outcome.log:
             self.log(outcome.log)
+        if not self.whole_check:  # the front end took the check over while this one ran
+            self.progress_end(project, "the check is left to the front end")
+            return
         if outcome.report is None:
             said = outcome.said or "the check gave no report"
             self.server.window_show_message(types.ShowMessageParams(
@@ -345,12 +412,12 @@ class Editor:
             return
         loaded = self.loaded_for(project, opened)
         typed = None
-        if loaded is not None and text != opened.checked:
+        if loaded is not None and not (self.whole_check and text == opened.checked):
             path = loaded.files[key(opened.path)]
             loop = asyncio.get_running_loop()
             checked = opened.checked
             try:
-                if opened.passed_of != checked:
+                if self.whole_check and opened.passed_of != checked:
                     opened.passed = await loop.run_in_executor(
                         self.reader, unsaved.read_unsaved, loaded, path, checked)  # fmt: skip
                     opened.passed_of = checked
@@ -374,6 +441,39 @@ class Editor:
             return None
         return loaded
 
+    # ------------------------------------------------------- what the text can use
+
+    async def usable(self, uri: str) -> dict:
+        """The results and the works the document's text can use, read now, and why there are
+        none where the project does not read."""
+        path = Path(uris.to_fs_path(uri) or "")
+        root = self.root_of(path)
+        if root is None:
+            return {"results": [], "works": [], "why": f"no {PAPER_FILE} above {path.parent}"}
+        loop = asyncio.get_running_loop()
+        try:
+            listed = await loop.run_in_executor(self.reader, _usable, root, is_latex(path))
+        except (ContractError, OSError) as error:
+            return {"results": [], "works": [], "why": str(error)}
+        return {**listed, "why": None}
+
+    async def offered(self, params: types.CompletionParams) -> types.CompletionList | None:
+        """The list wanted where the author types, or None where none is."""
+        uri, at = params.text_document.uri, params.position
+        lines = lines_of(self.server.workspace.get_text_document(uri).source)
+        if at.line >= len(lines):
+            return None
+        line, latex = lines[at.line], is_latex(Path(uris.to_fs_path(uri) or ""))
+        encoding = str(self.server.workspace.position_encoding or UTF16)
+        where = offers.place(line, offers.characters(line, at.character, encoding), latex=latex)
+        if where is None:
+            return None
+        listed = await self.usable(uri)
+        span = types.Range(*(types.Position(at.line, units(line[:column], encoding))
+                             for column in (where.start, where.end)))  # fmt: skip
+        found = [as_item(one, span, where) for one in offers.offers(listed, where, latex=latex)]
+        return types.CompletionList(is_incomplete=False, items=found)
+
     # -------------------------------------------------------------------------- showing
 
     def publish(self, project: Project, path: Path) -> None:
@@ -384,7 +484,9 @@ class Editor:
         if opened is not None:
             text = self.text(opened)
             now = lines_of(text)
-            if text != opened.checked:
+            if not self.whole_check:
+                found = opened.typed or [] if opened.typed_version == self.version(opened) else []
+            elif text != opened.checked:
                 current = (opened.typed_version == self.version(opened)
                            and opened.passed_of == opened.checked)  # fmt: skip
                 typed = opened.typed if current and self.loaded_for(project, opened) else None
@@ -404,7 +506,8 @@ class Editor:
         if marks:
             project.shown[k] = (path, uri)
         self.server.text_document_publish_diagnostics(types.PublishDiagnosticsParams(
-            uri=uri, diagnostics=[as_diagnostic(m) for m in marks]))  # fmt: skip
+            uri=uri, diagnostics=[as_diagnostic(m) for m in marks],
+            version=self.version(opened) if opened is not None else None))  # fmt: skip
 
     def text(self, opened: Opened) -> str:
         return self.server.workspace.get_text_document(opened.uri).source
@@ -458,6 +561,30 @@ def by_file(report: dict, root: Path) -> dict[str, list[dict]]:
     return out
 
 
+def is_latex(path: Path) -> bool:
+    return path.suffix.lower() == ".tex"
+
+
+def _usable(root: Path, latex: bool) -> dict:
+    from manuscript_guard.usable import usable
+
+    project, _report = load_project(root)
+    return usable(project, latex=latex)
+
+
+def as_item(one: offers.Offer, span: types.Range, where: offers.Place) -> types.CompletionItem:
+    kinds = types.CompletionItemKind
+    return types.CompletionItem(
+        label=one.label,
+        label_details=types.CompletionItemLabelDetails(description=one.shown),
+        kind=kinds.Value if where.wanted == offers.RESULTS else kinds.Reference,
+        detail=one.shown,
+        documentation=one.about,
+        filter_text=one.searched,
+        text_edit=types.TextEdit(range=span, new_text=one.text),
+    )
+
+
 def as_diagnostic(mark: diagnostics.Mark) -> types.Diagnostic:
     start = types.Position(line=mark.span.line, character=mark.span.start)
     end = types.Position(line=mark.span.line, character=mark.span.end)
@@ -467,7 +594,7 @@ def as_diagnostic(mark: diagnostics.Mark) -> types.Diagnostic:
         code=mark.code,
         source=diagnostics.SOURCE,
         message=mark.message,
-        data={"key": mark.key, "gate": mark.gate},
+        data={"key": mark.key, "gate": mark.gate, "route": mark.route},
     )
 
 
@@ -481,8 +608,8 @@ def build() -> LanguageServer:
         editor.initialize(params)
 
     @server.feature(types.WORKSPACE_DID_CHANGE_CONFIGURATION)
-    def configuration(params: types.DidChangeConfigurationParams) -> None:
-        editor.configure(params)
+    async def configuration(params: types.DidChangeConfigurationParams) -> None:
+        await editor.configure(params)
 
     # pygls answers `shutdown` itself, once this has run.
     @server.feature(types.SHUTDOWN)
@@ -508,6 +635,15 @@ def build() -> LanguageServer:
     @server.feature(types.WORKSPACE_DID_CHANGE_WATCHED_FILES)
     async def files(params: types.DidChangeWatchedFilesParams) -> None:
         await editor.files_changed(params)
+
+    @server.feature(types.TEXT_DOCUMENT_COMPLETION,
+                    types.CompletionOptions(trigger_characters=list(offers.TRIGGERS)))  # fmt: skip
+    async def offered(params: types.CompletionParams) -> types.CompletionList | None:
+        return await editor.offered(params)
+
+    @server.feature(USABLE)
+    async def usable(params: Any) -> dict:
+        return await editor.usable(str(params.textDocument.uri))
 
     # The first parameter is named `ls`, so that pygls gives the server there and every
     # argument of the command after it: given another, it takes the server for an argument.

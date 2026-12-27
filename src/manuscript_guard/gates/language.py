@@ -3781,6 +3781,7 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
             sentence=None if code != "abbreviation-redefined" else placed_in(
                 file.text, mark.offset, file.supplementary),
             at=mark.offset,
+            span=(mark.offset, mark.offset + len(short)),
         )
 
     findings: list[Finding] = []
@@ -4037,7 +4038,7 @@ def _one_question(
                   "{forms}. Do any of them need defining?", count=count,
                   forms=[said for _form, said, _warning in undefined])  # fmt: skip
     question = Asked(gate=GATE, code=UNDEFINED, message=message, path=first.path,
-                     line=first.line, context=first.context, hint=ASK_HINT,
+                     line=first.line, span=first.span, context=first.context, hint=ASK_HINT,
                      forms=tuple((form, warning) for form, _said, warning in undefined))
     taken = {id(warning) for _form, _said, warning in undefined}
     out: list[Finding] = []

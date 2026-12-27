@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import re
 import shutil
+import socket
 import subprocess
 import threading
 import zipfile
@@ -234,6 +235,27 @@ def test_a_live_build_fetches_a_box_s_picture(
     assert main(["build", str(boxed), "--skip-checks"]) == 0
     assert web.asked == ["/flow.png"]
     assert pictures(boxed / "build" / "highlights.docx")
+
+
+@needs_pandoc
+def test_a_live_build_warns_of_a_picture_it_cannot_reach_in_a_box_and_in_the_paper(
+    boxed: Path, monkeypatch, capsys
+) -> None:
+    """The box's file was written without its picture and nothing said so, where the same
+    picture in the paper is a warning. Each is said at the document that lacks it."""
+    for proxy in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(proxy, raising=False)
+    with socket.socket() as held:  # bound and not listening, so a connection is refused
+        held.bind(("127.0.0.1", 0))
+        at = f"http://127.0.0.1:{held.getsockname()[1]}"
+        adds(boxed, f"![Flow [1]]({at}/box.png)\n\n# Another box\n\n![The flow]({at}/paper.png)")
+        capsys.readouterr()
+        assert main(["build", str(boxed), "--skip-checks"]) == 0
+    warned = re.findall(r"\[WARN\] BUILD build.(\S+)\s+\[WARNING\] Could not fetch resource (\S+):",
+                        capsys.readouterr().out)  # fmt: skip
+    assert sorted(warned) == [("highlights.docx", f"{at}/box.png"),
+                              ("manuscript.docx", f"{at}/paper.png")]  # fmt: skip
+    assert not pictures(boxed / "build" / "highlights.docx")
 
 
 @needs_pandoc

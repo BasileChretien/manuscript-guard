@@ -28,6 +28,7 @@ from pathlib import Path
 
 from manuscript_guard.build import offline, pandoc_run
 from manuscript_guard.contracts._schema import read_text
+from manuscript_guard.findings import Report
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.boxes import BoxRule, box_of, box_rules
 from manuscript_guard.text.masking import front_matter_end
@@ -154,16 +155,19 @@ def box_path(document: Path, box_id: str) -> Path:
 
 
 def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pandoc: str,
-                language: str, *, fetches: bool = False) -> list[Path]:  # fmt: skip
+                language: str, *, fetches: bool = False) -> tuple[list[Path], Report]:  # fmt: skip
     """Each box as a document beside `output`, several sections of one box in one file, made
     by pandoc with the manuscript's reference document, one someone changed kept first
     (`kept`). A picture on the web is fetched where the build `fetches`, and else refused, as
     the paper's own (`offline.py`): `_refused` does not see each way of writing one. Raises
-    `SetApartError` where pandoc fails."""
+    `SetApartError` where pandoc fails. With them, what pandoc warned of, as for the paper: a
+    picture it could not reach is not in the file."""
     from manuscript_guard.build import kept
+    from manuscript_guard.build.document import pandoc_warned
     from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     written: list[Path] = []
+    warned = Report()
     by_id: dict[str, list[str]] = {}
     for box in boxes:
         by_id.setdefault(box.id, []).append(box.text)
@@ -186,7 +190,8 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
         kept.written(project, target)
         written.append(target)
-    return written
+        warned = warned.merge(pandoc_warned(finished.stderr, target))
+    return written, warned
 
 
 def written_before(folder: Path) -> set[str]:

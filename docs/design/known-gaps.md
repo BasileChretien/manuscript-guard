@@ -17524,14 +17524,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   one given to a command that only prints elsewhere, `\code`, and that the paper defines to open a
   file; nor a font by its file's name, which fontspec takes in brackets,
   `\setmainfont{[//computer/share/a.otf]}`; nor what follows a `%` of breakurl's `\burl{}` on its
-  line. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
+  line; nor what a listing runs by a sign other than the backslash, `+input{//computer/share/a}`
+  under `commandchars=+\{\}`; nor a later one of the names a loop goes through,
+  `\foreach \x in {a,//computer/share/b}`. Pinned by
+  `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
   - A file that only a definition inputs is not looked into where it is in a folder set aside, whose
     name starts with `_`, or where its suffix is none of LaTeX's and it is a picture by what it
     holds, a NUL character or PostScript's first line. Pinned by
     `tests/test_other_computers.py::test_a_file_a_definition_inputs_past_what_check_reads_is_not_read`.
   - A name that the paper only prints fails too where a command of the paper's own takes it,
-    `\data{//computer/share/a}`, where it follows a comma in a group right after a command, or
-    where a listing shows LaTeX that takes one, since a listing may be told to run it. In
+    `\data{//computer/share/a}`, where it follows a comma in a group right after a command, where
+    braces of its own hold it, in a caption or a box after another command too, or where a listing
+    shows LaTeX that takes one, since a listing may be told to run it. In
     `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.

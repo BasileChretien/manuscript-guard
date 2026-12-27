@@ -623,9 +623,13 @@ of #1293 and a probe after it each found commands that the list before them lack
 of what only prints, `\texttt` among it. In 744 LaTeX files of real papers, with their lists of
 references and their other text files, no name is found, nor in the 3,124 of MiKTeX's own packages;
 a publisher's `\httpsAddr{//site/page}`, an address without its scheme, was the one false alarm, and
-is on that list. A listing is not passed over, since `escapeinside` or `commandchars`, set in any
-file, has TeX run what is in it: there a name counts where a command takes it, and the code's own
-braces, `if (dirty) { //read/write lock`, take nothing. A computer's name with nothing after it,
+is on that list. A box, a size or a table's cell is on it too, and may hold a plot,
+`\makebox[\textwidth]{…\addplot table [x=a] {//computer/share/a.dat};…}`: a name in braces of its own
+counts there once a command that is not on the list stands before it (2026-12-28). A listing is not
+passed over, since `escapeinside` or `commandchars`, set in any file, has TeX run what is in it:
+there a name counts where a command that begins with a backslash takes it, and the code's own
+braces, `if (dirty) { //read/write lock`, take nothing. `commandchars` may make another sign begin a
+command, and what that one takes is not seen (Known gaps). A computer's name with nothing after it,
 an algorithm's `{//reset}`, is no file: Windows 11 answers `//localhost` with error 161, a path that
 is not valid, in about a tenth of a millisecond, and `//localhost/share` by asking for it.
 Under MiKTeX it turns the package installer off and names a missing package rather than

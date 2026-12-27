@@ -5322,6 +5322,14 @@ LATEX_FILES_OPENED = {
     "listing": r"\lstinputlisting[language=R]{HERE.R}",
     "table's data": r"\csvreader[head to column names]{HERE.csv}{}{}",
     "plot's data": r"\addplot table [x=a, y=b] {HERE.dat};",
+    "plot in a box": r"\makebox[\textwidth]{\begin{axis}\addplot table [x=a] {HERE.dat};"
+                     r"\end{axis}}",
+    "plot in a table's cell":
+        r"\multicolumn{2}{c}{\addplot+[red] table [x=a] {HERE.dat};}",
+    "plot in a size": r"\small{\addplot[red] table [x=a] {HERE.dat};}",
+    "plot of a name as typed": r"\addplot table [x=a] {\detokenize{HERE.dat}};",
+    "plot in a frame, of a name as typed":
+        r"\fbox{\addplot table [x=a] {\detokenize{HERE.dat}};}",
     "font": r"\font\x=HERE ",
     "file read by hand": r"\openin1=HERE ",
     "Lua": r'\directlua{dofile("HERE.lua")}',
@@ -5371,6 +5379,9 @@ LATEX_FILES_NOT_OPENED = {
     "heading pandoc writes": r"\section{\texorpdfstring{\texttt{HERE}}{HERE}}",
     "code as typed": r"\texttt{\detokenize{HERE}}",
     "words as typed": r"\detokenize{HERE}",
+    "group of code as typed": r"Some {\ttfamily\detokenize{HERE}} of these.",
+    "braces in a caption": r"\caption{The \emph{data} of {HERE}.}",
+    "group in a caption, after a command": r"\caption{\label{a}One. {\small Of these, HERE}.}",
     "code that breaks anywhere": r"\texttt{\seqsplit{HERE}}",
     "small print": r"\footnotesize{HERE}",
     "colour": r"\color{gray}{HERE}",

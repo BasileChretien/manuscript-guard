@@ -11,10 +11,13 @@ holds is opened where the command is used, and so does what follows a place the 
 It is no file in a comment, in `\\verb`, `verbatim` or `comment`, in an address (`\\url`, `\\href`),
 in running text, nor in what a command only prints (`PRINTED`): a paper may say in `\\texttt` where
 its data are. A listing is code, whose braces are its own, and yet may run what is in it, by an
-option of its own (`escapeinside`, `commandchars`): there a name counts only where a command takes
+option of its own (`escapeinside`, `commandchars`): there a name counts where a `\\command` takes
 it. Nor is a computer's name alone a file, an algorithm's `{//reset}`: Windows answers that it is no
 path, and looks nowhere. Of 744 LaTeX files of real papers none holds a name this counts
 (2026-12-27).
+
+A box or a size, which prints, may hold a plot, `\\makebox{\\addplot table [x=a] {//computer/a}}`: a
+name in braces of its own counts there once a command that may open it stands before it.
 
 What a name TeX puts together would open is not seen: Known gaps, "TeX opens a file on another
 computer whose name it puts together".
@@ -114,28 +117,35 @@ def _read(
     #: takes a name with no braces.
     taking: _Command | None = None
     bare: _Command | None = None
+    #: The brace right before; and where the last command that may open a file stands.
+    brace: _Command | None = None
+    opener = -1
     end = part[0]
     for token in _TOKEN.finditer(text, *part):
         sign, at = token[0], token.start()
         if _BETWEEN.fullmatch(text, end, at) is None:
-            taking = bare = None
+            taking = bare = brace = None
+        first, brace = brace, None
         end = token.end()
         holder = open_here[-1][1] if open_here else None
         if sign[0] == "\\":
             word = token["word"]
             taking = (word, at) if word else None
+            if word and word not in PRINTED:
+                opener = at
             if word in _AS_WRITTEN:
-                taking = bare or holder or taking
+                taking = bare or holder or first or taking
             bare = taking if word in _BARE else bare if word else None
             _count(found, text, end, bare)
         elif sign in "{[":
             # A bracket no command takes is a bracket of the text's, `[0, 1)`, and may never close.
             if sign == "{" or taking:
-                holder = taking or holder
+                holder = taking or _held(holder, opener)
                 open_here.append((sign, holder))
                 # A group no command stands right before may be one's all the same, as TikZ's
                 # `table [x=a] {//computer/a.dat}` is, and no paper begins one so to print it.
-                _count(found, text, end, holder or (None if code else ("", at)))
+                brace = None if code or sign == "[" else ("", at)
+                _count(found, text, end, holder or brace)
             taking = bare = None
         elif sign in "}]":
             taking = _closed(open_here, sign)
@@ -145,6 +155,12 @@ def _read(
                 _count(found, text, end, bare)
             _count(found, text, end, holder)
             taking = None
+
+
+def _held(holder: _Command | None, opener: int) -> _Command | None:
+    """What holds a group no command stands right before: `holder`, that of the text round it, but
+    for one that prints where a command that may open the group, at `opener`, came after it."""
+    return None if holder and holder[0] in PRINTED and holder[1] < opener else holder
 
 
 def _count(

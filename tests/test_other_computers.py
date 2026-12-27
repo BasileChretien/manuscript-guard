@@ -1041,6 +1041,11 @@ PUT_TOGETHER = {
     "slashes and computer": f"\\newcommand{{\\host}}{{//{COMPUTER}}}\\usepackage{{\\host/share/x}}",
     "font by its file's name": f"\\setmainfont{{[//{COMPUTER}/share/x.otf]}}",
     "after a sign in breakurl's address": f"\\burl{{a.b/1%2}}\\input{{//{COMPUTER}/share/x}}",
+    "listing with a sign of its own for commands":
+        "\\begin{Verbatim}[commandchars=+\\{\\}]\n"
+        f"+input{{//{COMPUTER}/share/x}}\n\\end{{Verbatim}}",
+    "later one of a loop's list":
+        f"\\foreach \\x in {{a,//{COMPUTER}/share/x}} {{\\includegraphics{{\\x}}}}",
 }
 
 
@@ -1123,6 +1128,18 @@ def test_a_file_a_latex_paper_names_elsewhere_fails_at_its_line_once(
                         "tex-refused"), code  # fmt: skip
         assert said == line or code == "tex-refused", (found, text)
     assert contacts == []
+
+
+@pytest.mark.parametrize("way", LATEX_FILES_OPENED)
+def test_a_file_named_inside_what_only_prints_is_found(way: str) -> None:
+    """A box, a size or a heading prints what it takes, and may hold a plot or an `\\input` all the
+    same: a command put on the list of those that print hides none. An address holds characters."""
+    from manuscript_guard.text.latex.elsewhere import PRINTED, files_named
+
+    form = LATEX_FILES_OPENED[way].replace("HERE", f"{SHARED[0]}/a")
+    boxes = {f"\\{command}{{{form}}}": command
+             for command in PRINTED - {"url", "nolinkurl", "path", "href", "verb"}}  # fmt: skip
+    assert [command for text, command in boxes.items() if len(files_named(text)) != 1] == []
 
 
 @pytest.mark.parametrize("form", LATEX_FILES_NOT_OPENED.values(), ids=LATEX_FILES_NOT_OPENED)

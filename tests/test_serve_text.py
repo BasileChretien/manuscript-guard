@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import random
 import subprocess
 import sys
 import threading
@@ -26,6 +27,7 @@ pytest.importorskip("pygls")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
+from pygls.exceptions import JsonRpcInvalidParams  # noqa: E402
 from test_serve import Serve  # noqa: E402
 from test_serve_jobs import beating, endless  # noqa: E402
 
@@ -270,6 +272,42 @@ def test_a_line_that_was_not_touched_keeps_its_ending(was: bytes, text: str, the
     assert texts.as_saved(was, text) == then
 
 
+def _mixed(lines: list[str]) -> bytes:
+    ends = random.Random(1).choices(["\n", "\r\n"], k=len(lines))
+    return "".join(line + end for line, end in zip(lines, ends, strict=True)).encode()
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("kinds", [2, 100, 1_000, 300_000])
+def test_a_long_file_of_two_endings_is_saved_in_a_moment(kinds: int) -> None:
+    """A line said very often was looked for at each place it is said: a million short lines
+    changed at both ends held the save for hours."""
+    draw = random.Random(2)
+    lines = [str(draw.randrange(kinds)) for _ in range(300_000)]
+    begun = time.perf_counter()
+    saved = texts.as_saved(_mixed(lines), "\n".join(["first", *lines, "last", ""]))
+    taken = time.perf_counter() - begun
+    assert taken < 30, f"{taken:.1f} s"
+    assert saved.decode().replace("\r\n", "\n").split("\n") == ["first", *lines, "last", ""]
+
+
+def test_a_long_file_changed_at_both_ends_keeps_the_ending_of_each_line() -> None:
+    """As a short one does, where most of its lines are said once or a few times."""
+    lines = [f"line {number % 5_000}" for number in range(20_000)]
+    was = _mixed(lines)
+    saved = texts.as_saved(was, "\n".join(["first", *lines, "last", ""]))
+    assert saved.split(b"first", 1)[1].split(b"\n", 1)[1].startswith(was)
+
+
+def test_in_a_long_file_a_line_said_very_often_takes_the_ending_at_its_place() -> None:
+    lines = [str(number % 2) for number in range(20_000)]
+    was = _mixed(lines)
+    assert texts.as_saved(was, "\n".join([*lines, ""])) == was
+    now = texts.as_saved(was, "\n".join(["first", *lines, "last", ""]))
+    ends = [line.endswith(b"\r\n") for line in was.splitlines(keepends=True)]
+    assert [line.endswith(b"\r\n") for line in now.splitlines(keepends=True)][:20_000] == ends
+
+
 ENDS = st.sampled_from(["\n", "\r\n", "\r"])
 
 
@@ -292,6 +330,161 @@ def test_a_line_that_was_not_touched_keeps_its_ending_whatever_was_done(
         if line in now:
             after = saved.decode().split(line, 1)[1] if line + "!" not in now else ""
             assert after.startswith(end) and not (end == "\r" and after.startswith("\r\n"))
+
+
+# ---------------------------------------------------------------- how much is looked through
+
+
+def _refused(root: Path, *requests: str) -> str:
+    """What each request for the text of `root` is refused with, the same for all of them."""
+    said = set()
+    for request in requests or (texts.FILES, texts.READ, texts.SAVE):
+        given = {"folder": str(root), "file": MAIN, "text": "Mine.\n", "digest": "0" * 64}
+        work = {texts.FILES: texts.files, texts.READ: texts.read, texts.SAVE: texts.save}[request]
+        with pytest.raises(JsonRpcInvalidParams) as refusal:
+            work(texts.asked(given, request))
+        said.add(str(refusal.value))
+    (one,) = said
+    return one
+
+
+def test_a_text_folder_too_large_to_look_through_is_refused(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`paths.manuscript` may name a whole disk, and nothing can stop a look once it began."""
+    monkeypatch.setattr(texts, "MOST", 12)
+    many = paper / "manuscript" / "figures"
+    many.mkdir()
+    for number in range(7):
+        (many / f"{number}.png").touch()
+    assert texts.files(texts.Asked(paper))["files"]
+    for number in range(7, 20):
+        (many / f"{number}.png").touch()
+    said = _refused(paper)
+    assert "manuscript" in said and "12 files and folders" in said
+
+
+def test_an_analysis_too_large_to_look_through_is_refused(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The scripts say which files are not to be typed in, so none is said to be free unread."""
+    monkeypatch.setattr(texts, "MOST", 12)
+    for folder in ("renv", ".cache", "out"):
+        (paper / "analysis" / folder).mkdir()
+        for number in range(20 if folder != "out" else 5):
+            (paper / "analysis" / folder / f"{number}.rds").touch()
+    assert texts.files(texts.Asked(paper))["files"], "an installed library is not looked through"
+    (paper / "figures").mkdir()
+    for number in range(9):
+        (paper / "figures" / f"{number}.png").touch()
+    said = _refused(paper)
+    assert "analysis/ and figures/" in said and "12 files and folders" in said
+
+
+def test_a_text_of_more_files_than_a_paper_has_is_refused(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each script is searched for the name of each file, at every request."""
+    monkeypatch.setattr(texts, "MOST_TEXTS", 4)
+    for folder in ("_drafts", ".venv", "more"):
+        (paper / "manuscript" / folder).mkdir()
+        for number in range(2 if folder == "more" else 9):
+            (paper / "manuscript" / folder / f"{number}.md").touch()
+    assert len(texts.files(texts.Asked(paper))["files"]) == 4, "what is set aside does not count"
+    (paper / "manuscript" / "more" / "2.md").touch()
+    assert "4 files of text" in _refused(paper)
+
+
+@pytest.mark.parametrize("name", ["main.md", "supplementary/S1.md", "notes/a.sty"])
+def test_a_text_too_large_to_edit_is_refused(
+    paper: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """All of it is read at each request, and a file of any size is one a link can lead to."""
+    monkeypatch.setattr(texts, "LARGEST", 1_000)
+    if name.endswith(".sty"):
+        (paper / MAIN).unlink()
+        (paper / "manuscript" / "main.tex").write_bytes(b"\\documentclass{article}\n")
+        (paper / "manuscript" / "notes").mkdir()
+    (paper / "manuscript" / "picture.png").write_bytes(b"0" * 5_000)
+    (paper / "manuscript" / "_old").mkdir()
+    (paper / "manuscript" / "_old" / "a.md").write_bytes(b"0" * 5_000)
+    assert texts.files(texts.Asked(paper))["files"]
+    (paper / "manuscript" / name).write_bytes(b"0" * 1_001)
+    said = _refused(paper)
+    assert "manuscript" in said and "of text" in said
+
+
+def test_a_paper_yaml_too_large_to_be_one_is_refused(paper: Path) -> None:
+    """Its parser takes the square of the length for some of what it may hold."""
+    (paper / "paper.yaml").write_text("title: A\n#" + "x" * texts.LARGEST_SETTINGS, "utf-8")
+    assert "paper.yaml" in _refused(paper)
+
+
+def test_a_paper_yaml_of_aliases_without_end_is_refused(paper: Path) -> None:
+    lines = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
+    lines += [f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 10)}]" for n in range(1, 30)]
+    (paper / "paper.yaml").write_text("\n".join(lines), encoding="utf-8")
+    assert "aliases" in _refused(paper)
+
+
+def test_the_largest_scripts_are_left_where_all_are_more_than_is_read(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A notebook that holds its pictures is read last: no notebook is seen to write a file,
+    and one that is not read is one less to say beside it."""
+    (paper / "manuscript" / "t1.md").write_bytes(b"1\n")
+    (paper / "manuscript" / "t2.md").write_bytes(b"1\n")
+    (paper / "analysis" / "z.R").write_text("writeLines(tab, 'manuscript/t1.md')\n", "utf-8")
+    long = paper / "analysis" / "a.R"
+    long.write_text("# manuscript/t2.md\n" + "x <- 1\n" * 200, "utf-8")
+    monkeypatch.setattr(texts, "SCRIPTS", 1_000)
+
+    def said() -> tuple[list, dict]:
+        found = texts.files(texts.Asked(paper))
+        named = {one["file"]: one["named_by"] for one in found["files"]}
+        return [one["file"] for one in found["left_out"]], named
+
+    left_out, named = said()
+    assert left_out == ["manuscript/t1.md"] and named["manuscript/t2.md"] is None
+    monkeypatch.setattr(texts, "SCRIPTS", 2_000)
+    left_out, named = said()
+    assert left_out == ["manuscript/t1.md"] and named["manuscript/t2.md"] == "analysis/a.R"
+    # And so they are where the files of the text are many: each is looked for in each script.
+    monkeypatch.setattr(texts, "LOOKS", 4 * (2 * texts._SHORT + 1_000))
+    assert said() == (["manuscript/t1.md"], {**named, "manuscript/t2.md": None})
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no pipe with a name here")
+@pytest.mark.parametrize("to", ["/dev/zero", None, "/proc/self/pagemap"],
+                         ids=["device", "pipe", "made up as it is read"])  # fmt: skip
+@pytest.mark.parametrize("name", ["paper.yaml", "manuscript/main.tex", "manuscript/more.sty",
+                                  "manuscript/more.md", "analysis/a.R"])  # fmt: skip
+def test_what_is_no_file_is_not_read(paper: Path, name: str, to: str | None) -> None:
+    """A device gives bytes without end, a pipe none until somebody writes to it, and what Linux
+    makes up as it is read says that it is a file of no bytes. In a
+    process of its own: where it fails, it fills the memory or never ends."""
+    if name.endswith((".tex", ".sty")):
+        (paper / MAIN).unlink()
+        (paper / "manuscript" / "main.tex").write_bytes(b"\\documentclass{article}\n")
+    if to and not os.path.exists(to):
+        pytest.skip("this system has no such file")
+    (paper / name).unlink(missing_ok=True)
+    os.symlink(to, paper / name) if to else os.mkfifo(paper / name)
+    code = (
+        "import resource, sys\nfrom pathlib import Path\n"
+        "resource.setrlimit(resource.RLIMIT_AS, (2_000_000_000,) * 2)\n"
+        "from manuscript_guard.serve import texts\n"
+        "asked = texts.Asked(Path(sys.argv[1]))\n"
+        "try:\n    print([one['file'] for one in texts.files(asked)['files']])\n"
+        "except Exception as error:\n    print(type(error).__name__, error)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code, str(paper)], capture_output=True,
+                          text=True, timeout=60)  # fmt: skip
+    assert done.returncode == 0, done.stderr[-500:]
+    if name == "analysis/a.R" and to != "/proc/self/pagemap":  # passed over, as it is no file
+        assert done.stdout.startswith("['manuscript/main.md'")
+    else:
+        assert "JsonRpcInvalidParams" in done.stdout and name.split("/")[-1] in done.stdout
 
 
 # ----------------------------------------------------------------- saved against a digest
@@ -459,6 +652,29 @@ def test_a_link_out_of_the_texts_folder_is_not_followed(
     if kind == "folder":  # nor is it said what is not there
         missing = save(served, paper, "Mine.\n", against, "manuscript/more/none.md")["error"]
         assert missing["code"] == REFUSED
+
+
+@pytest.mark.parametrize("folder", ["..", ".", "up"])
+def test_a_link_out_of_the_project_is_not_the_papers_own_where_the_text_is_kept_above_it(
+    served: Serve, paper: Path, folder: str
+) -> None:
+    """The text's folder is then more than the project, and the name of the link says that the
+    file is in the project: a person would type in a file of another one."""
+    (paper / "paper.yaml").write_text(f"paths:\n  manuscript: {folder}\n", encoding="utf-8")
+    if folder == "up":
+        if os.name == "nt":
+            pytest.skip("a junction to a folder above it is entered again and again, for minutes")
+        _linked(paper / "up", paper.parent)
+    (paper.parent / "other").mkdir()
+    (paper.parent / "other" / "b.md").write_bytes(b"Another's.\n")
+    _linked(paper / "more", paper.parent / "other")
+    here = {"..": "../paper/", ".": "", "up": "up/paper/"}[folder]
+    said = served.ask("text/files", folder=str(paper))["result"]
+    names = [one["file"] for one in said["files"]]
+    assert here + MAIN in names and here + "more/b.md" not in names
+    assert (f"{folder}/other/b.md" in names) == (folder != ".")
+    assert read(served, paper, here + "more/b.md")["error"]["code"] == REFUSED
+    assert "result" in read(served, paper, here + MAIN)
 
 
 def test_a_text_folder_that_is_a_link_is_the_texts_folder(served: Serve, paper: Path) -> None:
@@ -668,16 +884,20 @@ def test_a_save_that_waits_is_given_up_where_serve_is_told_to_end(binding, proje
 def test_a_save_being_written_is_not_given_up_and_a_read_is(
     paper: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The answer says what was done: a save that was written is not answered as cancelled."""
+    """The answer says what was done: a save that was written is not answered as cancelled, and
+    one that still looks for its file is given up, with nothing written then or later."""
     began, go = threading.Event(), threading.Event()
-    real = texts._own
 
-    def slow(*asked, **named):
-        began.set()
-        assert go.wait(60)
-        return real(*asked, **named)
+    def slowly(patch: pytest.MonkeyPatch, name: str) -> None:
+        real = getattr(texts, name)
 
-    monkeypatch.setattr(texts, "_own", slow)
+        def slow(*asked, **named):
+            began.set()
+            assert go.wait(60)
+            return real(*asked, **named)
+
+        patch.setattr(texts, name, slow)
+
     asked = texts.Asked(paper, MAIN, "Mine.\n", digest((paper / MAIN).read_bytes()))
 
     async def given_up(work):
@@ -692,8 +912,15 @@ def test_a_save_being_written_is_not_given_up_and_a_read_is(
         go.set()
         return ended, (await asyncio.gather(doing, return_exceptions=True))[0]
 
-    ended, said = asyncio.run(given_up(texts.read))
-    assert ended and isinstance(said, asyncio.CancelledError)
+    was = (paper / MAIN).read_bytes()
+    with monkeypatch.context() as looking:
+        slowly(looking, "_own")
+        for work in (texts.read, texts.save):
+            ended, said = asyncio.run(given_up(work))
+            assert ended and isinstance(said, asyncio.CancelledError)
+        time.sleep(0.3)  # longer than a save takes
+        assert (paper / MAIN).read_bytes() == was
+    slowly(monkeypatch, "as_saved")
     ended, said = asyncio.run(given_up(texts.save))
     assert not ended and said == {"file": MAIN, "digest": digest(b"Mine.\n")}
     assert (paper / MAIN).read_bytes() == b"Mine.\n"

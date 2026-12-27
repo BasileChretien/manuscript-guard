@@ -160,6 +160,41 @@ _NOT_KEPT = object()
 _FIXED = (str, int, float, bool, type(None))
 
 
+#: The most values the aliases of a file may repeat. Each is made anew at every place that names
+#: it, and ten of ten of ten of them, in a file of a few lines, were hours of reading.
+REPEATED = 100_000
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML as `yaml.safe_load` reads it, and refused before anything is made of it where its
+    aliases (`*name`) stand for more than `REPEATED` values."""
+
+    def get_single_node(self) -> yaml.Node | None:
+        node = super().get_single_node()
+        written: dict[int, int] = {}
+        if node is not None and _values(node, written) - len(written) > REPEATED:
+            raise yaml.YAMLError(
+                f"its aliases (`*name`) repeat more than {REPEATED:,} values; write out what "
+                "each one stands for, or take away those that repeat others"
+            )
+        return node
+
+
+def _values(node: yaml.Node, written: dict[int, int]) -> int:
+    """How many values `node` is with each of its aliases written out. `written` holds the
+    answer for each node by its `id`; one that holds itself is refused later, as it is copied."""
+    known = written.get(id(node))
+    if known is not None:
+        return known
+    written[id(node)] = values = 1
+    if isinstance(node, yaml.SequenceNode):
+        values += sum(_values(one, written) for one in node.value)
+    elif isinstance(node, yaml.MappingNode):
+        values += sum(_values(one, written) for pair in node.value for one in pair)
+    written[id(node)] = values
+    return values
+
+
 def _own(node: Any) -> Any:
     """A copy of a parsed document that is its caller's to change. Callers fill in defaults
     and take keys out of what they are given, and the next reader must not see that."""
@@ -237,7 +272,7 @@ def read_structured(path: Path) -> Any:
             # BOM", and `check` stopped on a fragment it could read.
             document = json.loads(text.removeprefix("\N{ZERO WIDTH NO-BREAK SPACE}"))
         else:
-            document = _plain(yaml.safe_load(text))
+            document = _plain(yaml.load(text, _Loader))
         return _keep(as_json, text, document)
     except Exception as exc:  # noqa: BLE001 - whatever the parser raises is about this file
         # Not only the parsers' own two errors. `verified_on: 2026-09-31` is a date to YAML

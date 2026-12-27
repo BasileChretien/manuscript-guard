@@ -8,6 +8,7 @@ file that a script writes unseen is lost.
 
 from __future__ import annotations
 
+import ast
 import base64
 import json
 import random
@@ -216,11 +217,25 @@ LONG = {
 
 @pytest.mark.timing
 @pytest.mark.parametrize("unit", LONG.values(), ids=LONG)
-def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(unit: str) -> None:
+def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(
+    monkeypatch: pytest.MonkeyPatch, unit: str
+) -> None:
     """The regular expression engine lets nothing else of `serve` run while it reads, a cancel
     included: 100 kB of some of these once took it more than twelve seconds (round 2 of #1291).
     Each line is as long as a script may be that is read for a statement: a longer one costs a
-    step more on Linux, in memory, which a ratio of two sizes took for a slide from linear."""
+    step more on Linux, in memory, which a ratio of two sizes took for a slide from linear.
+    Python's own parser is timed apart and left out: it takes a second or more for each of these
+    lines, which is most of the time and none of the patterns'."""
+    parser, parsing = script_files.parsed, []
+
+    def parsed(code: str) -> ast.AST:
+        begun = time.perf_counter()
+        try:
+            return parser(code)
+        finally:
+            parsing.append(time.perf_counter() - begun)
+
+    monkeypatch.setattr(script_files, "parsed", parsed)
 
     def script(before: str, after: str) -> str:
         after += "\nmanuscript/methods.md\n"
@@ -234,7 +249,8 @@ def test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment(unit: str) -> Non
     begun = time.perf_counter()
     for code in codes:
         scripts_of(code, [S1, METHODS])
-    taken = time.perf_counter() - begun
+    taken = time.perf_counter() - begun - sum(parsing)
+    assert parsing, "a script of Python is parsed"
     assert taken < 10, f"{taken:.1f} s"
 
 
@@ -252,6 +268,59 @@ def test_a_notebook_that_holds_its_pictures_is_searched_in_a_moment() -> None:
     taken = time.perf_counter() - begun
     assert found == {S1: ("analysis/a.ipynb", NAMES)}
     assert taken < 5, f"{taken:.1f} s"
+
+
+def test_where_a_file_is_named_is_told_as_one_pattern_over_the_whole_script_tells_it() -> None:
+    """The pattern is tried only where the name stands. Over the whole script, for each file that
+    it writes, it took half an hour for scripts within every limit (the security reading)."""
+    draw = random.Random(0)
+    names = [script_files._name(folders, last) for folders, last in
+             ((["manuscript"], "s1.md"), ([], "s1.md"), (["a", "s1.md"], "s1.md"))]  # fmt: skip
+    bits = ["s1.md", "manuscript", "/", "\\", "\\n", "%s", "$dir", "$", "a", "-", " ", '"', "é",
+            "_", ".", "s1"]  # fmt: skip
+    once = 0
+    for _ in range(4_000):
+        words = "".join(draw.choice(bits) for _ in range(draw.randrange(12)))
+        for name in names:
+            said = script_files._named_once(name, words, script_files._Places(1_000))
+            assert said == (len(name.here.findall(words)) == 1), words
+            once += said
+    assert once > 1_000
+
+
+@pytest.mark.timing
+def test_a_script_that_writes_every_file_of_the_text_is_read_in_a_moment() -> None:
+    files = [f"manuscript/s{number}.md" for number in range(1_000)]
+    code = {f"analysis/{number}.py": "".join(f'open("{file}", "w")\n' for file in files)
+            for number in range(2)}  # fmt: skip
+    begun = time.perf_counter()
+    found = scripts_of(code, files)
+    taken = time.perf_counter() - begun
+    assert found == dict.fromkeys(files, ("analysis/0.py", True))
+    assert taken < 10, f"{taken:.1f} s"
+
+
+def test_a_look_ends_where_the_names_stand_at_too_many_places(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Folders called `a`, `aa`, `aaa` stand at every letter of a script of nothing else."""
+    code = {"analysis/1.R": "file.copy(x, 'manuscript')", "analysis/2.py": "copy" + "a" * 5_000,
+            "analysis/3.R": "# notes.md"}  # fmt: skip
+    files = [METHODS, "notes.md", *(f"{'a' * long}/b.md" for long in range(1, 9))]
+    assert scripts_of(code, files)["notes.md"] == ("analysis/3.R", False)
+    monkeypatch.setattr(script_files, "_PLACES", 10_000)
+    assert scripts_of(code, files) == {METHODS: ("analysis/1.R", False)}
+
+
+def test_only_so_much_of_the_scripts_is_read_for_a_statement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    line = f'open("{S1}", "w")\n'
+    code = {"analysis/1.py": f"# {S1}\n", "analysis/2.py": line}
+    monkeypatch.setattr(script_files, "_READ", len("".join(code.values())))
+    assert scripts_of(code, [S1]) == {S1: ("analysis/2.py", True)}
+    monkeypatch.setattr(script_files, "_READ", len("".join(code.values())) - 1)
+    assert scripts_of(code, [S1]) == {S1: ("analysis/1.py", False)}
 
 
 def test_a_script_too_long_to_be_one_a_person_wrote_only_names_the_file() -> None:
@@ -280,5 +349,4 @@ def test_the_most_signs_that_nest_in_a_python_script_that_is_parsed() -> None:
     writes = f"open('{S1}', 'w').write(tab)\n"
     assert _said("analysis/a.py", "x = a" + "-a" * 900 + "\n" + writes) is WRITES
     lines = "x = a" + "-a" * 100 + "\n"
-    assert _said("analysis/a.py", lines * 99 + writes) is WRITES
-    assert _said("analysis/a.py", lines * 101 + writes) is NAMES
+    assert _said("analysis/a.py", lines * 600 + writes) is WRITES  # no line is deeper

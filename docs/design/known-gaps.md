@@ -15145,7 +15145,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A Python file this Python cannot parse, or nested deeper than its parser goes, is read
     line by line, for lines that open with `import` or `from`: an import in a triple-quoted
     string is then read, and one after a semicolon is not. A notebook nested too deep is not
-    read. A notebook's loads carry no line, since its lines are its JSON's.
+    read. A notebook's loads carry no line, since its lines are its JSON's. Before Python 3.12 so
+    is one of more than nine hundred thousand brackets, dots and operators, whatever its depth: the
+    parser would need more stack than is asked for. So is, under any Python, one that has a name of
+    over a hundred parts (`a.b.c`).
     Pinned by `tests/test_corruption.py::test_a_script_no_parser_can_read_does_not_stop_the_check`.
   - The version an item gives and the functions it names are not compared with anything.
     Accepted.
@@ -17259,6 +17262,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     listed with nothing beside it, and what is typed there is lost at the next run. Pinned by
     `tests/test_serve_text.py::test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named`
     and `tests/test_serve_text.py::test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s`.
+  - The scripts are read for the text from the smallest up, to 100 MB in all, and to less where the
+    text has more than some forty files: 4 MB where it has a thousand. One past that is not given
+    beside a file whose name it holds, and nothing says that it was left. Pinned by
+    `tests/test_serve_text.py::test_the_largest_scripts_are_left_where_all_are_more_than_is_read`.
+  - Of the scripts that name a file of the text, the smallest are read for a statement that writes
+    it, up to 5 MB in all. A file that one past that writes is open to a save, with the script given
+    beside it. Pinned by
+    `tests/test_script_files.py::test_only_so_much_of_the_scripts_is_read_for_a_statement`.
+  - In a file of two line endings and thousands of lines, changed near both its ends, a line that
+    is said very often between them takes the ending of the line at its place and may lose its own.
+    What it says is kept. Pinned by
+    `tests/test_serve_text.py::test_in_a_long_file_a_line_said_very_often_takes_the_ending_at_its_place`.
+  - In a file of two line endings and thousands of lines, a save that changes thousands of them
+    apart from each other, as every other line, takes the square of their number to compare, some
+    minutes for 20,000 lines, and cannot be cancelled meanwhile. Accepted.
+  - A junction in the text's folder to a folder above it, which Python up to 3.12 does not take
+    for a link, is entered again and again, as far as a path can be long: the text is then listed
+    in minutes. Accepted.
   - A request that names no folder runs in the one `serve` was started in, by the path it was
     started with. Where that is a mapped drive or a link, a job there and one that names the
     folder are not known to be in one folder, and both run. Accepted.
@@ -17541,7 +17562,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     command or as `^^2f`, a comment between them, or one from `\graphicspath` and one from the
     name. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
-    are of this computer. Accepted.
+    are of this computer. So is a link in the text's folder where `serve` lists the text
+    (`text/files`, `text/read`, `text/save`), before it is said to lead out of the folder. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
     `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
     the file, and to run the analysis again; the emitters say nothing when they write. Accepted.

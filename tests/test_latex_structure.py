@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard.text.latex.structure import read_tree
+from manuscript_guard.text.latex.structure import _bodies, read_tree
 
 DOC = "\\documentclass{article}\n\\begin{document}\n"
 END = "\\end{document}\n"
@@ -487,3 +487,13 @@ def test_a_heading_is_found_where_its_command_stands(tmp_path: Path) -> None:
         (0, 1, "Methods 2"), (text.index("\\abstract"), 1, "Abstract")
     ]
     assert reading.abstracts == ((text.index("\\abstract"), len(text) - 1),)
+
+
+# Not in the `timing` run: at the square of the length this takes minutes, and linear, a moment.
+def test_definitions_with_no_brace_after_them_are_read_in_linear_time(assert_linear) -> None:
+    """Each `\\def` looked for its brace to the end of the package: 25 kB of them took 19 s, and a
+    package may be megabytes (the security reading of the limits of `serve`)."""
+    assert_linear(lambda lines: "\\def\\a\n" * lines, _bodies, 2_000, "definitions with no body")
+    body = "\\def\\a{\\input{b}}"
+    assert _bodies(body + "\\def\\a\n" * 3) == [(6, len(body))]
+    assert _bodies("\\def\\a \\def\\b{c}\\def\\d") == [(13, 16)]

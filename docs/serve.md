@@ -306,12 +306,21 @@ for a save while one writes the text.
   whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`, and the script names the
   file nowhere else, in a comment either: one that does may read it and write it back. The script's
   next run would write over what is typed there. A script of more than 200,000 characters, or one in
-  Python with more than about 10,000 operators, dots and brackets that nest, is not read for this and
-  is only given in `named_by`. `why` is `link` where a link takes the file out of the text's folder.
+  Python that nests deeper than its parser goes, is not read for this and is only given in
+  `named_by`. `why` is `link` where a link takes the file out of the text's folder, or out of the
+  project where the text's folder is one above it.
 - `named_by` is any other script that holds the file's name, in whatever words, or that copies files
   and names its folder; or null. It may write the file or only read it. Say so beside the file, with
   the script's name: where the script does write it, what is typed is lost at its next run. A script
   seen to write `main.md` or `main.tex` is given here too, since these two are never left out.
+- How much is looked through has a limit, for each of the three requests, since nothing can stop a
+  look that has begun. A text's folder of more than 300,000 files and folders, of more than 1,000
+  files of text or of more than 50 MB of text is refused (-32602) with what to do, and so are
+  `analysis/` and `figures/` where they hold more than 300,000 files and folders between them, and a
+  `paper.yaml` of more than 200 kB. So is a device or a pipe in the place of a file. The scripts are
+  read from the smallest up, to 100 MB in all, and to less where the text has more than some forty
+  files: one past that, a notebook full of pictures for instance, is not given in `named_by`. Past
+  5 MB of scripts that name a file of the text, a script is only given there, and closes no file.
 
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what
@@ -325,13 +334,15 @@ one, to give at the next save.
   where the file is gone. Read it again and show the person both.
 - A text saved as it was read leaves the file the same, byte for byte, and does not write it. A
   line that stays where it was among the others keeps its line ending, and the file its byte-order
-  mark. A line changed keeps the ending of the one it takes the place of, and a line added, or moved
+  mark; in a file of thousands of lines, one that is said very often may take the ending at its
+  place. A line changed keeps the ending of the one it takes the place of, and a line added, or moved
   to another place, ends as the one before it.
 - While a job of the paper writes the text (`bind` or `import` with `apply`, `setup apply`), a
   save waits for it, and is then held to the file as that job left it. A cancel ends the wait, and
   nothing is saved. A save waits for no other job: a check may run for minutes.
 - A save that is being written is written to its end, whatever is cancelled, and its answer says
-  that it was. `exit` and the end of standard input wait for it, and give up one that waits.
+  that it was. `exit` and the end of standard input wait for it, and give up one that waits, or
+  that still looks for its file: nothing is then written.
 - The file is written beside the old one and put in its place, so a reader sees one or the other,
   whole. Where another program holds it, reading it and writing it are each tried for a fifth of a
   second. Then the error is -32004, as for a file its owner made read-only, or one with a second

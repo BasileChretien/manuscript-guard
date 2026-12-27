@@ -22,17 +22,17 @@ import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from manuscript_guard.python_source import parsed
+
 #: The most characters of a script that are read for a statement: a longer one, which holds data
 #: for the most part, is only searched for the file's name.
 _LONGEST = 200_000
-#: The signs that put what is before them in Python one level deeper, `a.b`, `a(b)`, `a - b`, and
-#: the most of them in a script that is parsed. At some thirty thousand in one expression Python
-#: 3.10 runs out of stack on Windows and ends the process: nothing is raised that could be caught.
-#: One sign repeated counts once, as of a ruler in a comment: a name stands between two that nest.
-_DEEPER = re.compile(r"([-+*/%@&|^<>.(\[])\1*")
-#: The point of a decimal is none, nor is a sign after a comma, a brace, an equals sign or a colon.
-_NO_DEEPER = re.compile(r"[,{=:][ \t]*[-+*/%@&|^<>.(\[]|(?<=\d)\.(?=\d)")
-_DEEPEST = 10_000
+#: And the most of all the scripts together that are read so, at each request: a parser takes a
+#: second for each `_LONGEST` of data.
+_READ = 5_000_000
+#: The places in the scripts where a name is tried, some ten seconds of them. A paper has a few
+#: thousand; past this the scripts that are left are not searched.
+_PLACES = 10_000_000
 #: A script that copies or moves files, whose words may hold a folder and not what goes into it.
 _COPIES = re.compile(r"(?<![a-z])(?:copy|move|rename)")
 #: The methods by which a pandas table writes itself, and the calls of `shutil` that write the
@@ -80,6 +80,31 @@ class _Name:
     whole: re.Pattern[str]
     #: The same where the words before it do not put it in another folder: `results/S1.md`.
     here: re.Pattern[str]
+    #: The folder it is in, the last of them, or nothing.
+    folder: str
+
+
+class _Enough(Exception):
+    """Names were tried at as many places as they are at one request."""
+
+
+class _Places:
+    """Where names stand in the scripts, up to so many places in all. Each is looked for as plain
+    letters: a notebook holds its pictures, megabytes of letters that a pattern would be tried at
+    one by one, for each file of the text and at each request."""
+
+    def __init__(self, most: int) -> None:
+        self._left = most
+
+    def of(self, starts: Iterable[str], words: str) -> Iterator[int]:
+        for start in starts:
+            at = words.find(start)
+            while at >= 0:
+                self._left -= 1
+                if self._left < 0:
+                    raise _Enough
+                yield at
+                at = words.find(start, at + 1)
 
 
 def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[str, bool]]:
@@ -92,33 +117,49 @@ def scripts_of(code: dict[str, str], files: Iterable[str]) -> dict[str, tuple[st
     folders = {file: tuple(own[:-1]) for file, own in parts.items()}
     into = {own: _into(own) for own in folders.values() if own}
     found: dict[str, tuple[str, bool]] = {}
+    places, read = _Places(_PLACES), 0
+
+    def stands(pattern: re.Pattern[str], starts: Iterable[str], words: str) -> bool:
+        """Whether `pattern`, which begins with one of `starts`, is found in `words`."""
+        return any(pattern.match(words, at) for at in places.of(starts, words))
+
     for script, text in code.items():
         words = text.lower()
-        copies = _stands(_COPIES, ("copy", "move", "rename"), words)
-        reached = {own for own, folder in into.items() if copies and _stands(folder, own, words)}
-        held = [file for file, name in names.items()
-                if _stands(name.whole, name.typed, words) or folders[file] in reached]
-        written = set(_written(script, text)) if held else set()
-        for file in held:
+        try:
+            copies = stands(_COPIES, ("copy", "move", "rename"), words)
+            reached = {own for own, folder in into.items() if copies and stands(folder, own, words)}
+            held = [file for file, name in names.items()
+                    if stands(name.whole, name.typed, words) or folders[file] in reached]
+            read += len(text) if held and len(text) <= _LONGEST else 0
+            written = set(_written(script, text)) if held and read <= _READ else set()
             # Named a second time, it may be read and written back, with what was typed in it.
-            writes = file in written and len(names[file].here.findall(words)) == 1
-            if writes and not found.get(file, ("", False))[1]:
+            writes = {file for file in held
+                      if file in written and _named_once(names[file], words, places)}
+        except _Enough:
+            break
+        for file in held:
+            if file in writes and not found.get(file, ("", False))[1]:
                 found[file] = script, True
             found.setdefault(file, (script, False))
     return found
 
 
-def _stands(pattern: re.Pattern[str], starts: Iterable[str], words: str) -> bool:
-    """Whether `pattern`, which begins with one of `starts`, is found in `words`. Each place is
-    looked for as plain letters first: a notebook holds its pictures, megabytes of letters that
-    a pattern would be tried at one by one, for each file of the text and at each request."""
-    for start in starts:
-        at = words.find(start)
-        while at >= 0:
-            if pattern.match(words, at):
-                return True
-            at = words.find(start, at + 1)
-    return False
+def _named_once(name: _Name, words: str, places: _Places) -> bool:
+    """Whether `name.here` is found once in `words`. It is tried only where the name stands, from
+    each place that what comes before the name may begin at."""
+    ends = set()
+    for at in places.of(name.typed, words):
+        begins, folder = {at}, at
+        while folder and words[folder - 1] in "/\\":
+            folder -= 1
+        if folder < at:
+            variable = folder
+            while variable and (words[variable - 1].isalnum() or words[variable - 1] == "_"):
+                variable -= 1
+            begins |= {folder - 1, folder - 2, folder - len(name.folder), variable - 1}
+        found = (name.here.match(words, begin) for begin in begins if begin >= 0)
+        ends |= {one.end() for one in found if one and one.end() > at}
+    return len(ends) == 1
 
 
 def _name(folders: list[str], last: str) -> _Name:
@@ -133,6 +174,7 @@ def _name(folders: list[str], last: str) -> _Name:
         tuple(sorted(typed)),
         re.compile(rf"(?:(?<!\w)|(?<=\\[nrt]))(?:{names})(?!\w)"),
         re.compile(rf"(?:(?:{folder})[/\\]+|(?<![\w/\\])|(?<=\\[nrt]))(?:{names})(?!\w)"),
+        "".join(folders[-1:]),
     )
 
 
@@ -163,11 +205,9 @@ def _written(script: str, text: str) -> Iterator[str]:
 
 
 def _python(code: str) -> Iterator[str]:
-    if len(_DEEPER.findall(code)) - len(_NO_DEEPER.findall(code)) > _DEEPEST:
-        return
     try:
-        tree = ast.parse(code)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = parsed(code)
+    except (SyntaxError, ValueError):
         return
     yield from _statements(tree.body)
 

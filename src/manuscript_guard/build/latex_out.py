@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import software
+from manuscript_guard.build import offline
 from manuscript_guard.build.document import (
     GATE,
     BuildError,
@@ -340,9 +341,12 @@ def _pandoc(project, markdown: str, arguments: list[str]) -> str:
     try:
         done = subprocess.run(command, input=markdown, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", cwd=project.root,
+                              env=offline.environment(),
                               timeout=PANDOC_SECONDS, check=False)  # fmt: skip
     except subprocess.TimeoutExpired as exc:
         raise BuildError(f"pandoc took longer than {PANDOC_SECONDS} s to write the LaTeX") from exc
+    if (refusal := offline.stopped(done.stderr)) is not None:
+        raise refusal
     if done.returncode != 0:
         raise BuildError(f"pandoc failed:\n{done.stderr.strip()}")
     return done.stdout

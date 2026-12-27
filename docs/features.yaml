@@ -503,6 +503,8 @@ features:
       citations, says why when a citation could not be one, puts the reference list under
       its heading, and on request every number coloured by what backs it. A Word file someone
       changed since it was built is copied before it is written over, and the build says where.
+      Built offline, it is made with nothing fetched from the web: a picture or a citation style
+      that would have been is named, with what to save in its place, and no document is made.
       Tells a program, as the desktop app, which files it made, which it kept, whether the
       paper may be sent and why not.
     status: works
@@ -510,6 +512,7 @@ features:
     tests:
       - tests/test_build.py
       - tests/test_build_json.py
+      - tests/test_offline_build.py
       - tests/test_edited_word.py
       - tests/test_annotate.py
       - tests/test_zotero_word.py

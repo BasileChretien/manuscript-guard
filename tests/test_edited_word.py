@@ -347,10 +347,10 @@ def test_a_save_made_while_the_boxes_are_built_stops_the_build_and_is_kept_by_th
     build(project)
     built, was, held = project / "build" / "manuscript.docx", apart.write_boxes, []
 
-    def slowly(*given: object) -> list[Path]:
+    def slowly(*given: object, **named: object) -> list[Path]:
         if not held:
             held.append(saved_in_word(built, FUNDING, MORE))
-        return was(*given)
+        return was(*given, **named)
 
     monkeypatch.setattr(apart, "write_boxes", slowly)
     build_runs.add(build_runs.main_text(project), "A sentence added since.")

@@ -120,7 +120,7 @@ def test_what_nobody_declared_is_said_to_be_unknown_and_never_none(monkeypatch) 
 #: whether or not the line is among those run below.
 SAID: dict[str, str] = {
     "doctor": "sends", "doctor --install": "installs sends",
-    "set stage design": "act sends", "set reporting_guideline STROBE": "act",
+    "set stage design": "act", "set reporting_guideline STROBE": "act",
     "set target_journal a-journal": "act", "set english_variant en-GB": "",
     "style": "sends", "style --dry-run": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
@@ -139,7 +139,7 @@ SAID: dict[str, str] = {
     "references --search c1 --terms x --as Ada": "sends",
     "references --search c1 --terms x --as Ada --dry-run": "",
     "references --replay c1": "sends", "references --replay c1 --dry-run": "",
-    "references --comments": "sends",
+    "references --comments": "",
     "references --refuse c1 --as Ada --why x": "act",
     "references --assess c1 --says refuses": "act", "references --assess c1 --says agrees": "",
     "references --not-a-claim x --as Ada": "act",
@@ -151,16 +151,14 @@ SAID: dict[str, str] = {
     "review --run --dry-run": "",
     "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",
     "review --report-check a.md --lookup --dry-run": "",
-    "review --suggestions": "sends",
-    "checker status": "", "checker build": "sends", "checker import a.yaml": "act",
+    "review --suggestions": "",
+    "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act",
     "sign --as Ada --finding x": "act",
-    "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act sends",
-    "sign --as Ada --finding DEPOSIT/custodian/arxiv/preprint": "act sends",
-    "sign --as Ada --finding DEPOSIT/custodian/zenodo/release": "act",
-    "build": "sends sends", "build --offline": "sends", "build --latex": "sends",
-    "submit": "sends sends", "submit --offline": "sends", "submit --latex": "sends",
+    "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act",
+    "build": "sends sends", "build --offline": "", "build --latex": "",
+    "submit": "sends sends", "submit --offline": "", "submit --latex": "",
     "submit --document a.docx": "",
     "deposit --target zenodo --bundle release": "",
     "deposit --target zenodo --bundle release --reserve-doi": "sends terminal",
@@ -169,9 +167,8 @@ SAID: dict[str, str] = {
     "deposit --target zenodo --bundle release --stage --dry-run": "",
     "deposit --target zenodo --bundle release --publish": "act sends terminal",
     "deposit --target zenodo --bundle release --publish --dry-run": "",
-    "deposit --target medrxiv --bundle preprint": "sends",
-    "deposit --target medrxiv --bundle preprint --dry-run": "sends",
-    "deposit --target arxiv --bundle preprint": "sends",
+    "deposit --target medrxiv --bundle preprint": "",
+    "deposit --target medrxiv --bundle preprint --dry-run": "",
     "communicate status": "", "communicate orcid": "sends",
     "communicate approve bluesky-post": "act", "communicate publish bluesky-post": "",
     "communicate publish bluesky-post --post": "act sends",
@@ -492,9 +489,9 @@ WATCHED: dict[str, list[list[str]]] = {
 #: a document, and the ones that need another program or a host stood up for them. `SAID` holds
 #: every row, theirs too.
 NOT_WATCHED = {
-    "build": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
-    "submit": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
-    "import": "tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched",
+    "build": "tests/test_declared.py::test_only_a_live_build_and_import_fetch_what_a_paper_names",
+    "submit": "tests/test_declared.py::test_only_a_live_build_and_import_fetch_what_a_paper_names",
+    "import": "tests/test_declared.py::test_only_a_live_build_and_import_fetch_what_a_paper_names",
     "deposit": "tests/test_deposit_remote.py::"
                "test_a_sandbox_doi_is_reserved_recorded_and_never_written",
     "proof": "tests/test_declared.py::test_only_these_modules_open_a_connection_or_ask",
@@ -549,8 +546,6 @@ CALLED = {
     "api.anaconda.org": "conda-forge",
     "journal.example": "from its publisher's address, or the one given",
 }  # fmt: skip
-#: What pandoc fetches by itself, which no watched line sees: `FETCHED` below does.
-BY_PANDOC = declared.COMMANDS["import"].effects[0].says
 #: What `doctor` asks through a program it starts, `apt list --upgradable` for one. It opens a
 #: connection of its own only where something is missing that conda-forge would bring, so on a
 #: machine that has it all, as CI's, the program is all there is to see.
@@ -559,7 +554,6 @@ BY_PROGRAM = declared.COMMANDS["doctor"].effects[0].says
 
 def _wrong(saw: dict[str, Any], effects: list[dict[str, Any]], values: dict[str, Any]) -> list[str]:
     """How what a line did differs from the effects that apply to it."""
-    effects = [one for one in effects if one["says"] != BY_PANDOC]
     asks = [one for one in effects if one["kind"] == declared.TERMINAL
             or (one["yes"] and not values.get(one["yes"]))]  # fmt: skip
     kinds = {one["kind"] for one in effects if one not in asks}
@@ -689,8 +683,9 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
 
 def test_only_these_modules_have_pandoc_fetch_what_a_paper_names() -> None:
     """Pandoc fetches the images named by a web address where it writes a Word file, and the
-    style where it formats the citations: each command that comes to one of these says that it
-    sends, and one added comes to `FETCHED` below."""
+    style where it formats the citations, but where it is kept from it (`build/offline.py`): a
+    module that comes to one of these has its commands say that they send, or keeps pandoc
+    from asking, and one added comes to `FETCHED` below."""
     assert _doors("build_document", ".build_document", "write_boxes", ".write_boxes") == {
         "build/document.py", "cli.py", "cli_build.py", "cli_review.py", "currency/comments.py",
         "deposit/preprint.py", "suggestions.py",
@@ -698,6 +693,9 @@ def test_only_these_modules_have_pandoc_fetch_what_a_paper_names() -> None:
     formats = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
                if '"--citeproc"' in path.read_text(encoding="utf-8")}  # fmt: skip
     assert formats == {"build/document.py", "build/latex_out.py", "checking/reading.py"}
+    asking = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
+              if "fetches=True" in path.read_text(encoding="utf-8")}  # fmt: skip
+    assert asking == {"cli_review.py"}
 
 
 #: A citation style that depends on another, by its web address, and one that depends on none.
@@ -741,58 +739,105 @@ def web(monkeypatch) -> Iterator[ThreadingHTTPServer]:
     server.server_close()
 
 
+LIVE = "build {paper} --skip-checks"
 BUILT = "build {paper} --offline --skip-checks"
-#: Lines that have pandoc write the paper or format it, each with the line run before it and
-#: what is then asked for: an image the paper names by a web address, or the style that the one
-#: given, `{style}`, depends on, which nobody kept beside it.
+STYLED = f"{BUILT} --csl {{style}}"
+#: Lines that have pandoc write the paper or format it, each with what stands ready before it, a
+#: line run or the style's parent kept, and what is then asked for: the image the paper names by
+#: a web address, or the style that the one given, `{style}`, depends on.
 FETCHED = [
-    ("", BUILT, "/image"),
+    ("", LIVE, "/image"),
+    ("", "submit {paper} --skip-checks", "/image"),
+    (LIVE, "import {built} {paper}", "/image"),
+    ("", BUILT, ""),
+    ("", STYLED, ""),
+    ("", f"{BUILT} --annotated", ""),
     ("", "build {paper} --latex --skip-checks", ""),
-    ("", "build {paper} --latex --skip-checks --csl {style}", "/style"),
-    ("", "submit {paper} --offline --skip-checks", "/image"),
-    (BUILT, "submit {paper} --skip-checks --document {built}", ""),
-    (BUILT, "import {built} {paper}", "/image"),
-    ("", "deposit {paper} --target medrxiv --bundle preprint --dry-run", "/image"),
-    ("", "sign {paper} --as Ada --finding DEPOSIT/custodian/medrxiv/preprint", "/image"),
-    (f"{BUILT} --csl {{style}}", "checker build {paper} --for Ada", "/style"),
-    (f"{BUILT} --csl {{style}}", "set --path {paper} stage internal-review", "/style"),
+    ("", "build {paper} --latex --skip-checks --csl {style}", ""),
+    ("", "submit {paper} --offline --skip-checks", ""),
+    (LIVE, "submit {paper} --skip-checks --document {built}", ""),
+    ("", "deposit {paper} --target medrxiv --bundle preprint --dry-run", ""),
+    ("", "sign {paper} --as Ada --finding DEPOSIT/custodian/medrxiv/preprint", ""),
 ]
+#: The same of a paper with no image, built in the style while its parent was kept, which has
+#: been taken away since: the pages are in the style the document was built in.
+IN_THE_STYLE = [
+    ("checker build {paper} --for Ada", ""),
+    ("set --path {paper} stage internal-review", ""),
+    ("import {built} {paper}", "/style"),
+]
+
+
+def _small_paper(root: Path) -> Path:
+    paper = root / "small"
+    assert main(["init", str(paper), "--title", "A small paper"]) == 0
+    authors = paper / "authors.yaml"
+    named = authors.read_text(encoding="utf-8").replace('given: ""', 'given: "Ada"', 1)
+    authors.write_text(named.replace('family: ""', 'family: "Example"', 1), encoding="utf-8")
+    return paper
+
+
+def _argv(words: str, paper: Path) -> list[str]:
+    built = paper / "build" / "manuscript.docx"
+    return [one.format(paper=paper, style=paper / "journal.csl", built=built)
+            for one in words.split()]  # fmt: skip
+
+
+@pytest.fixture
+def no_filter(monkeypatch, tmp_path: Path) -> None:
+    """A live build of a paper that cites nothing asks Zotero nothing, and here downloads no
+    filter: one that does nothing stands in for Better BibTeX's."""
+    from manuscript_guard.build import document
+
+    empty = tmp_path / "none.lua"
+    empty.write_text("return {}\n", encoding="utf-8")
+    monkeypatch.setattr(document, "ensure_zotero_lua", lambda _cache: empty)
+    monkeypatch.delenv("CI", raising=False)
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 @pytest.mark.paper_view
 @pytest.mark.parametrize(("first", "line", "asked"), FETCHED)
-def test_what_the_paper_names_by_a_web_address_is_fetched(
+def test_only_a_live_build_and_import_fetch_what_a_paper_names(
     first: str, line: str, asked: str, commands: dict, web: ThreadingHTTPServer, tmp_path: Path,
-    monkeypatch, capsys,
+    no_filter: None, monkeypatch, capsys,
 ) -> None:  # fmt: skip
-    """`--offline` leaves out Zotero and the filter's download, and `--dry-run` the bundle's
-    files, and neither what pandoc fetches itself: were it to stop, the rows should say so."""
+    """By a live build and by `import`, and by nothing that builds the paper offline."""
     from manuscript_guard.deposit import command
     from manuscript_guard.findings import Report
 
-    monkeypatch.delenv("CI", raising=False)
     monkeypatch.setattr(command, "_checked", lambda *_: Report())
-    paper = tmp_path / "small"
-    assert main(["init", str(paper), "--title", "A small paper"]) == 0
-    authors, style = paper / "authors.yaml", paper / "journal.csl"
-    named = authors.read_text(encoding="utf-8").replace('given: ""', 'given: "Ada"', 1)
-    authors.write_text(named.replace('family: ""', 'family: "Example"', 1), encoding="utf-8")
-    style.write_text(DEPENDENT.format(at=web.at), encoding="utf-8")
+    paper = _small_paper(tmp_path)
+    (paper / "journal.csl").write_text(DEPENDENT.format(at=web.at), encoding="utf-8")
     text = paper / "manuscript" / "main.md"
-    text.write_text(text.read_text(encoding="utf-8") + f"\n![The flow]({web.at}/image)\n",
-                    encoding="utf-8")  # fmt: skip
-
-    def argv(words: str) -> list[str]:
-        built = paper / "build" / "manuscript.docx"
-        return [one.format(paper=paper, style=style, built=built) for one in words.split()]
-
+    # A line in the style names no image, which would stop the build before the style is asked of.
+    if "{style}" not in line:
+        text.write_text(text.read_text(encoding="utf-8") + f"\n![The flow]({web.at}/image)\n",
+                        encoding="utf-8")  # fmt: skip
     if first:
-        assert main(argv(first)) == 0, capsys.readouterr()
+        assert main(_argv(first, paper)) == 0, capsys.readouterr()
     web.asked.clear()
-    main(argv(line))
+    main(_argv(line, paper))
     assert set(web.asked) == ({asked} if asked else set()), capsys.readouterr()
-    assert declared.SENDS in _kinds(commands, argv(line)) or not asked
+    assert declared.SENDS in _kinds(commands, _argv(line, paper)) or not asked
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+@pytest.mark.paper_view
+@pytest.mark.parametrize(("line", "asked"), IN_THE_STYLE)
+def test_a_style_whose_parent_is_gone_is_fetched_by_import_alone(
+    line: str, asked: str, commands: dict, web: ThreadingHTTPServer, tmp_path: Path,
+    no_filter: None, capsys,
+) -> None:  # fmt: skip
+    paper = _small_paper(tmp_path)
+    parent = paper / "style.csl"
+    parent.write_text(INDEPENDENT, encoding="utf-8")
+    (paper / "journal.csl").write_text(DEPENDENT.format(at=web.at), encoding="utf-8")
+    assert main(_argv(STYLED, paper)) == 0, capsys.readouterr()
+    parent.unlink()
+    main(_argv(line, paper))
+    assert set(web.asked) == ({asked} if asked else set()), capsys.readouterr()
+    assert declared.SENDS in _kinds(commands, _argv(line, paper)) or not asked
 
 
 @pytest.mark.parametrize("name", TOOLS)

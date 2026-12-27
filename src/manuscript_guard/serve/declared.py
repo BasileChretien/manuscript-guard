@@ -113,11 +113,11 @@ def _is(argument: str, *among: str) -> Given:
     return Given(argument, among)
 
 
-def _from_the_web(*when: Given, unless: tuple[Given, ...] = ()) -> Effect:
-    """What pandoc fetches by itself wherever it writes a Word file or formats the citations."""
-    return Effect(SENDS, "Where the manuscript names an image by a web address, or the citation "
-                  "style depends on another that is not kept beside it, pandoc fetches that from "
-                  "its address. Nothing of the paper is sent.", when, unless)  # fmt: skip
+def _picture_from_the_web(*unless: str) -> Effect:
+    """What pandoc fetches by itself in a live build. One made offline refuses what it would
+    have fetched (`build/offline.py`)."""
+    return Effect(SENDS, "Where the manuscript names an image by a web address, pandoc fetches it "
+                  "from there. Nothing of the paper is sent.", unless=_given(*unless))  # fmt: skip
 
 
 _DRY = _given("dry_run")
@@ -153,8 +153,6 @@ COMMANDS: dict[str, Declared] = {
                "replacing the journal are the author's decisions: each can make a check pass "
                "with nothing fixed.", (_is("key", "stage", "reporting_guideline",
                                            "target_journal"),)),
-        # From internal review on, the co-authors' pages are written with it.
-        _from_the_web(_is("key", "stage")),
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
@@ -288,7 +286,7 @@ COMMANDS: dict[str, Declared] = {
     ),  # fmt: skip
     "references": _row(
         "explain readings mark novelty assess reply quote why replaces as_ terms against forward "
-        "not_searched question json",
+        "not_searched question comments json",
         Effect(SENDS, "Sends the search's terms as they are written to PubMed, Europe PMC, "
                "OpenAlex and ClinicalTrials.gov, and asks them and Crossref about the works it "
                "finds." + _CONTACT,
@@ -297,7 +295,6 @@ COMMANDS: dict[str, Declared] = {
                "and ClinicalTrials.gov, and asks them and Crossref about the works they find."
                + _CONTACT,
                _given("replay"), _DRY),
-        _from_the_web(*_given("comments")),
         Effect(ACT, "Records that a named person refused a proposed change to a citation, and "
                f"why. {_AS_A_PERSON}", _given("refuse")),
         Effect(ACT, "Records a co-author's reply as their refusal of a proposed change. Whether "
@@ -314,7 +311,7 @@ COMMANDS: dict[str, Declared] = {
     # -- co-authors and review ------------------------------------------------------------
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
-        "summary ai_use providers one_each json agreed",
+        "summary ai_use providers one_each json agreed suggestions",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",
@@ -324,7 +321,6 @@ COMMANDS: dict[str, Declared] = {
                "gives, and for a work with neither its title, first author and year. No other "
                "words of it are sent."
                + _CONTACT, _given("lookup"), _DRY),
-        _from_the_web(*_given("suggestions")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
         lookup_cache=FOLDER,
     ),  # fmt: skip
@@ -332,10 +328,17 @@ COMMANDS: dict[str, Declared] = {
         "name every leave_out to title check",
         Effect(ACT, "Records a co-author's answers under their name. Which file is taken as a "
                "person's word is the author's decision.", (_is("verb", "import"),)),
-        _from_the_web(_is("verb", "build")),
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
-    "import": _row("apply force", _from_the_web(), document=READ, path=FOLDER, csl=READ),
+    "import": _row(
+        "apply force",
+        # The one document built offline that still fetches: it is compared with the one that came
+        # back, where the picture is.
+        Effect(SENDS, "Where the manuscript names an image by a web address, or the citation "
+               "style depends on another that is not kept beside it, pandoc fetches that from "
+               "its address. Nothing of the paper is sent."),
+        document=READ, path=FOLDER, csl=READ,
+    ),  # fmt: skip
     "respond": _row("open submission force", path=FOLDER, source=READ, sent=FOLDER),
     "approve": _row(
         "as_ note",
@@ -344,12 +347,9 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "sign": _row(
-        "as_ note retrospective",
+        "as_ note retrospective finding",
         Effect(ACT, "Records that the person authors.yaml names judged a finding acceptable. "
                f"{_AS_A_PERSON}"),
-        # A preprint's bundle is worked out as it would be sent, its document built.
-        _from_the_web(_is("finding", "DEPOSIT/custodian/medrxiv/preprint",
-                          "DEPOSIT/custodian/arxiv/preprint")),
         path=FOLDER,
     ),  # fmt: skip
     # -- build, release and communicate ---------------------------------------------------
@@ -357,19 +357,19 @@ COMMANDS: dict[str, Declared] = {
     "build": _row(
         "annotated skip_checks stage submission marked_up round highlight json",
         _zotero_filter("offline", "latex"),
-        _from_the_web(),
+        _picture_from_the_web("offline", "latex"),
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
     "submit": _row(
         "skip_checks highlight",
         _zotero_filter("offline", "latex", "document"),
-        _from_the_web(unless=_given("document")),
+        _picture_from_the_web("offline", "latex", "document"),
         path=FOLDER, csl=READ, document=READ,
     ),  # fmt: skip
     "package": _row("dry_run with_manuscript skip_checks citation ro_crate root_citation "
                     "companion", path=FOLDER),  # fmt: skip
     "deposit": _row(
-        "target retrospective",
+        "target bundle retrospective",
         Effect(SENDS, "Asks Zenodo to make a draft with a DOI reserved, in the account of the "
                "token in the environment.", _given("reserve_doi"), _DRY),
         Effect(SENDS, "Sends the bundle to a Zenodo draft or a private OSF project, in the "
@@ -382,8 +382,6 @@ COMMANDS: dict[str, Declared] = {
         Effect(TERMINAL, "Asks at a terminal whether to write the DOI into paper.yaml, and "
                "leaves the file as it is where nobody answers.", _given("reserve_doi"), _DRY,
                yes="yes"),
-        # `--dry-run` too: the document is built, and only the bundle's files are not written.
-        _from_the_web(_is("bundle", "preprint")),
         path=FOLDER,
     ),  # fmt: skip
     "proof": _row("supplementary json", proof=READ, path=FOLDER, against=READ, out=WRITE),

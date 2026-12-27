@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import subprocess
 from dataclasses import dataclass, field, replace
@@ -389,6 +388,7 @@ def _reading(project, body: str, nocite, style: Path | None) -> list[str]:
     from manuscript_guard.build.document import (
         FIGURE_CAPTION_LUA,
         _references_filter,
+        beside_the_style,
         nocite_asks,
         outside_code,
         relative_to_root,
@@ -409,19 +409,23 @@ def _reading(project, body: str, nocite, style: Path | None) -> list[str]:
     arguments += [f"--bibliography={relative_to_root(project, one)}"
                   for one in (bib, added) if one is not None and one.exists()]  # fmt: skip
     if style is not None:
-        folder = relative_to_root(project, style.resolve().parent)
         arguments += [f"--csl={relative_to_root(project, style.resolve())}",
-                      f"--resource-path=.{os.pathsep}{folder}"]  # fmt: skip
+                      beside_the_style(project, style)]  # fmt: skip
     return arguments
 
 
 def _pandoc(exe: str, project, arguments: list[str], given: str, said: list[str]) -> str:
-    """Pandoc's output for `given`, run from the project's root; what it warns of, said."""
+    """Pandoc's output for `given`, run from the project's root and asking the web for nothing;
+    what it warns of, said."""
+    from manuscript_guard.build import offline
     from manuscript_guard.build.document import BuildError
 
     finished = subprocess.run([exe, *arguments], input=given, capture_output=True,
                               encoding="utf-8", cwd=project.root.resolve(),
+                              env=offline.environment(),
                               timeout=PANDOC_SECONDS, check=False)  # fmt: skip
+    if (refusal := offline.stopped(finished.stderr)) is not None:
+        raise refusal
     if finished.returncode != 0:
         raise BuildError(f"pandoc could not put the paper in the pages: "
                          f"{cut(finished.stderr.strip(), 400)}")  # fmt: skip

@@ -150,9 +150,9 @@ plan's fingerprint ([below](#asking-before-an-install-doctor)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
-  already, and `build --offline` fetches an image only where the manuscript names one by a web
-  address, or a citation style only where the one given depends on it and it is not kept beside
-  it. One not listed does not happen.
+  already, and a live `build` fetches an image only where the manuscript names one by a web
+  address. One not listed does not happen: `build --offline` lists none, and refuses a paper it
+  would have to fetch something for.
 - **What is not said is not "none".** `effects` is `null` for a command the engine has not said
   anything of, and `undeclared` lists the arguments it has not. Ask the person before running
   such a command, or one given such an argument, and before a `kind` you do not know. The

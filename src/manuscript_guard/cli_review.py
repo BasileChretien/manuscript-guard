@@ -894,6 +894,9 @@ def cmd_import(args: argparse.Namespace) -> int:
                     supplementary=supplementary,
                     verify_reading=False,
                     sent=True,
+                    # As the document that came back has it: without its picture a paragraph
+                    # reads as changed.
+                    fetches=True,
                 )
             abbreviated = abbreviations()
         except BuildError as exc:

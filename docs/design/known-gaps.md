@@ -12552,6 +12552,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.
     Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
+  - The rule sees a picture written `![...](...)` with no bracket in its description. One
+    written by a reference (`![The flow][flow]`), or with a bracket there, is not refused by
+    it, and is in the box's Word file. Pinned by
+    `tests/test_offline_build.py::test_a_live_build_fetches_a_box_s_picture`.
   - A box set apart is in no document a co-author is sent: it is edited in the source, a
     comment of a review anchored in it has no paragraph to stand on, and a round of
     `respond` keeps no copy of its file. The text of a LaTeX manuscript a review panel is
@@ -16445,6 +16449,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - On Windows, pandoc's web library also reads the proxy of the system's settings. Where that is
     written for each protocol and does not leave local addresses out, the filter's requests to
     Zotero may still go to it, and the live build then reaches no Zotero. Accepted.
+- **A document built offline relies on pandoc to ask for nothing it is kept from.** The build
+  refuses a picture named by a web address and a style whose parent is not kept, before pandoc
+  runs. Anything else a paper's files name on the web, a picture in a bibliography's entry for
+  instance, is stopped by an `http_proxy` that is no address, which pandoc reads before it opens
+  a connection. That was measured with pandoc 3.9.0.2, the version CI installs, and read in the
+  source of 2.19 and 3.15, whose `openURL` does the same; a pandoc that read the variable
+  otherwise could ask for such a picture. Pinned by
+  `tests/test_offline_build.py::test_pandoc_run_offline_asks_for_nothing_and_what_it_wanted_is_named`.
+  - A picture named by a scheme pandoc does not fetch, `ftp:` for one, is asked of nobody and is
+    not refused: the document is built with its description in its place, and pandoc's warning is
+    in the report (`pandoc-warning`). Pinned by
+    `tests/test_offline_build.py::test_any_other_warning_is_no_refusal`.
+  - `build --offline` asks Zotero, on this computer, whether a live build would work, to say so.
+    Accepted.
+  - `check` does not say that a picture is on the web: the build does. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the
@@ -17281,10 +17300,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     command says what it may do, and what is not said is asked"): `set stage` is said to be a
     person's act, though only moving the paper back is one, and a front end asks each time.
     Pinned by `tests/test_declared.py::test_a_stage_moved_forward_is_said_to_be_an_act_too`.
-  - `build --offline` is said to send, and so is each command that has pandoc write or format the
-    paper, since pandoc fetches an image the manuscript names by a web address, and the style that
-    a dependent citation style names where it is not kept beside it: most papers have neither.
-    Pinned by `tests/test_declared.py::test_what_the_paper_names_by_a_web_address_is_fetched`.
+  - `import` is said to send, and most papers have it send nothing. It compares the document that
+    came back with one built again, and there pandoc still fetches an image the manuscript names
+    by a web address, and the style that a dependent citation style names where nobody kept it:
+    without the image its paragraph would read as changed. Pinned by
+    `tests/test_declared.py::test_only_a_live_build_and_import_fetch_what_a_paper_names` and
+    `tests/test_declared.py::test_a_style_whose_parent_is_gone_is_fetched_by_import_alone`.
   - `reworded --since` and `impact --since` are said to send nothing, and git, in a clone made
     without its older files (`git clone --filter`), may fetch one from the project's own remote to
     answer them. Accepted.

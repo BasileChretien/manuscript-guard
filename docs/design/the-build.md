@@ -181,6 +181,40 @@ the abstract. Any other value, a number or `yes`, is refused rather than guessed
 PyYAML's composer and pandoc 3.9 were compared on each of these spellings, and on a
 duplicated key, where both keep the last.
 
+## A document built offline is made with nothing fetched
+
+pandoc asks the web by itself for two things: a picture named by a web address, where it writes a
+Word file, and the style that a dependent citation style names, where it formats the citations and
+finds no copy. So `build --offline` could reach the network, which its name denies and which a
+front end had to say to the person (#1245).
+
+- **Both are refused, and the build says what to do** (Basile, 2026-12-27). A picture: save it in
+  the project and name it there, as for one on another computer. A style's parent: save it beside
+  the style, under the name pandoc looks for. A document made without the picture, with a warning,
+  could still be sent on with a figure missing. One made in pandoc's default style would not be in
+  the style the person asked for by name.
+- **They are refused before pandoc runs**, from pandoc's own reading of the text and from the
+  places it looks for a style, so that the last Word file is left as it was. The text of a box that
+  goes to a file of its own is read so too, before the paper is written. A supplement refused so is
+  one that did not build, as for any other reason: `build` makes the paper and says it, and
+  `submit` stops.
+- **What those two do not see, pandoc is kept from asking for.** A bibliography's entry can place a
+  picture, and an annotated copy's text can name a style in its metadata. The run is given an
+  `http_proxy` that is no address: pandoc reads it before it opens a connection, stops there, and
+  quotes it in what it prints, by which the build knows the refusal. `--sandbox`, pandoc's own
+  option, was measured and is not the way: citeproc is a filter, which it does not limit, so the
+  style was fetched all the same, and it hid the paper's own pictures from the Word writer.
+- **It holds for each document built offline**: by `build --offline` and `submit --offline`, by
+  either where a work is cited by its identifier, by `--latex`, by the preprint bundle of `deposit`
+  and `sign`, by `references --comments` and `review --suggestions`, and for the paper in the
+  co-authors' pages (`checker build`, `set stage`). A live build still fetches a picture, a box's
+  too, and so does `import`, which compares the document that came back with one built again:
+  without its picture a paragraph would read as changed.
+- **With `--latex` it is TeX that stops at a picture on the web.** pandoc opens no picture to write
+  LaTeX, so the build does not refuse one by name before it writes. TeX looks for a file of that
+  name, finds none, and the build stops with the address ("LaTeX found no file"), with `--offline`
+  or without.
+
 ## A Word file someone changed is kept
 
 A co-author's sentence typed in `build/manuscript.docx` and saved was gone at the next build,

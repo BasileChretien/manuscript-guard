@@ -556,6 +556,10 @@ def test_a_word_paper_is_brought_in_with_the_authors_as_given(tmp_path: Path) ->
     assert (root / "manuscript" / "main.md").is_file()
     authors = yaml.safe_load((root / "authors.yaml").read_text(encoding="utf-8"))
     assert [a["family"] for a in authors["authors"]] == ["Byron", "O'Neil"]
+    # The two given are split, and the note said to split them (#1290, round 3).
+    said = "\n".join(done.notes)
+    assert "authors: 1 named in Author paragraphs; authors.yaml holds the authors you gave" in said
+    assert "split each name" not in said
 
 
 # ---------------------------------------------------------------------------- the machine

@@ -127,25 +127,59 @@ _STEP_NAME = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
 _UNSAID = frozenset({"kind", "type_comment", "ctx"})
 
 
-def _canonical(node: object) -> object:
-    """A node as data, without its positions, so the digest leaves layout and comments out.
+def _fields(node: ast.AST) -> list[tuple[str, object]]:
+    """The fields of a node that say something, without a function's docstring. Empty ones are
+    left out: 3.13 leaves some out of `ast.dump`, which is why the digest is not made of that,
+    and a step re-run on another Python would read as changed."""
+    said = [(name, value) for name, value in ast.iter_fields(node)
+            if name not in _UNSAID and value is not None and value != []]  # fmt: skip
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return said
+    documented = ast.get_docstring(node, clean=False) is not None
+    return [(name, value[1:] if name == "body" and documented else value) for name, value in said]
 
-    Not `ast.dump`, which writes a node differently from one Python to the next (3.13 drops
-    empty fields): a step re-run on another Python would read as changed. Empty fields are
-    left out here on every version, and a function's docstring with them.
+
+def _part(value: object) -> object:
+    """A node or a list as it is, to be taken apart in its turn, and anything else as JSON."""
+    if isinstance(value, (ast.AST, list)):
+        return value
+    return json.dumps(repr(value)).encode("ascii")
+
+
+def _taken_apart(item: ast.AST | list) -> list[object]:
+    """The JSON of `item` one level down: what is written, in bytes, and between them each node
+    and list it holds, still to be taken apart."""
+    if isinstance(item, list):
+        opens, held, closes = b"[", [[_part(value)] for value in item], b"]"
+    else:
+        opens, closes = f'["{type(item).__name__}", ['.encode("ascii"), b"]]"
+        held = [[f'["{name}", '.encode("ascii"), _part(value), b"]"]
+                for name, value in _fields(item)]  # fmt: skip
+    parts: list[object] = [opens]
+    for at, one in enumerate(held):
+        parts += [b", ", *one] if at else one
+    return [*parts, closes]
+
+
+def _digest(code: list) -> str:
+    """The digest of `code`, a list of nodes and of lists of them, read as data without their
+    positions, so that layout and comments change nothing.
+
+    What is digested is JSON: a node is `[its type, [[field, value], ...]]`, and what is neither
+    a node nor a list is its `repr`. Every step a project has recorded was digested from these
+    bytes, so they stay as they are. They are written from a list of what is left to write, and
+    not by a call for each level, which `json.dumps` makes too: the thousandth term of a sum is a
+    thousand levels down, past where Python stops the calls.
     """
-    if isinstance(node, ast.AST):
-        fields = []
-        for name, value in ast.iter_fields(node):
-            if name in _UNSAID or value is None or value == []:
-                continue
-            if name == "body" and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                value = value[1:] if ast.get_docstring(node, clean=False) is not None else value
-            fields.append([name, _canonical(value)])
-        return [type(node).__name__, fields]
-    if isinstance(node, list):
-        return [_canonical(item) for item in node]
-    return repr(node)
+    digest = hashlib.sha256()
+    left: list[object] = [code]
+    while left:
+        item = left.pop()
+        if isinstance(item, bytes):
+            digest.update(item)
+        else:
+            left += reversed(_taken_apart(item))
+    return digest.hexdigest()
 
 
 def _names_step(node: ast.AST, name: str) -> bool:
@@ -206,10 +240,9 @@ def step_code(script: Path, line: int, name: str) -> dict | None:
             ):
                 follows.add(node.func.id)
                 waiting.append([functions[node.func.id]])
-    code = [_canonical(body), *(_canonical(functions[f]) for f in sorted(follows))]
     record: dict = {
         "lines": [body[0].lineno, body[-1].end_lineno or body[-1].lineno],
-        "digest": hashlib.sha256(json.dumps(code).encode("utf-8")).hexdigest(),
+        "digest": _digest([body, *(functions[f] for f in sorted(follows))]),
     }
     if follows:
         record["follows"] = sorted(follows)
@@ -241,13 +274,13 @@ def _definition(tree: ast.Module, qualname: str) -> ast.AST | None:
     return found
 
 
-def _canonical_definition(node: ast.AST) -> object:
-    """`_canonical`, with a class's docstring left out as a function's is: rewording what a
-    class is for changes nothing it does."""
+def _undocumented(node: ast.AST) -> ast.AST:
+    """A definition with a class's docstring left out, as `_fields` leaves out a function's:
+    rewording what a class is for changes nothing it does."""
     if isinstance(node, ast.ClassDef) and ast.get_docstring(node, clean=False) is not None:
         node = copy.copy(node)
         node.body = node.body[1:]
-    return _canonical(node)
+    return node
 
 
 def definition_code(source: str, qualname: str) -> dict | None:
@@ -283,16 +316,27 @@ def definition_code(source: str, qualname: str) -> dict | None:
             ):
                 follows.add(inner.func.id)
                 waiting.append(functions[inner.func.id])
-    code = [_canonical_definition(node), *(_canonical(functions[f]) for f in sorted(follows))]
     decorators = getattr(node, "decorator_list", [])
     record: dict = {
         "lines": [min([node.lineno, *(d.lineno for d in decorators)]),
                   node.end_lineno or node.lineno],
-        "digest": hashlib.sha256(json.dumps(code).encode("utf-8")).hexdigest(),
+        "digest": _digest([_undocumented(node), *(functions[f] for f in sorted(follows))]),
     }  # fmt: skip
     if follows:
         record["follows"] = sorted(follows)
     return record
+
+
+def unread(script: Path) -> str | None:
+    """Why `script` is not read as Python, or None where it is: `step_code` and
+    `definition_code` give None for that as for code that is not there, and an author told that
+    a block is missing looks for one that stands in front of them."""
+    try:
+        parsed(script.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError) as exc:
+        return (f"{script.name} cannot be read as Python: {exc}. Where an expression is nested "
+                "too deep, write it in several statements")  # fmt: skip
+    return None
 
 
 def _git_here(folder: Path, *args: str) -> subprocess.CompletedProcess[bytes]:

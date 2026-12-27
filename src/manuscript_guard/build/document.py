@@ -161,6 +161,22 @@ def refuse_held_open(output: Path) -> None:
         raise DocumentHeldOpen(held_open(output)) from exc
 
 
+def pandoc_warned(printed: str, output: Path) -> Report:
+    """What pandoc `printed` as it made `output`, as a warning at it; none where it printed
+    nothing."""
+    if not printed.strip():
+        return Report()
+    return Report().with_findings(
+        Finding(
+            gate=GATE,
+            code="pandoc-warning",
+            severity=WARN,
+            message=cut(printed.strip(), 400),
+            path=output,
+        )
+    )
+
+
 def _pandoc_failed(stderr: str, output: Path) -> BuildError:
     """The error for a pandoc run that failed. Where it could not write `output`, the file
     and the likely cause, without pandoc's backtrace; under `MANUSCRIPT_GUARD_DEBUG`, with
@@ -1229,28 +1245,22 @@ def build_document(
             raise refusal
         made = kept.written(project, output) if keep and finished.returncode == 0 else None
         boxes: list[Path] = []
+        in_boxes = Report()
         # Not for `import`'s reference nor the annotated copy: one file of each box, beside
         # the document that may be sent.
         if finished.returncode == 0 and apart and stamp and not sent:
             from manuscript_guard.build.apart import write_boxes
 
             try:
-                boxes = write_boxes(project, apart, output, reference, pandoc(),
-                                    document_language(project), fetches=fetches)  # fmt: skip
+                boxes, in_boxes = write_boxes(
+                    project, apart, output, reference, pandoc(), document_language(project),
+                    fetches=fetches,
+                )  # fmt: skip
             except SetApartError as exc:
                 raise BuildError(str(exc)) from exc
     if finished.returncode != 0:
         raise _pandoc_failed(finished.stderr, output)
-    if finished.stderr.strip():
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="pandoc-warning",
-                severity=WARN,
-                message=cut(finished.stderr.strip(), 400),
-                path=output,
-            )
-        )
+    report = report.merge(pandoc_warned(finished.stderr, output)).merge(in_boxes)
     # A document that cites nothing has no fields to find, and warning that its citations
     # will be plain text only taught the author to ignore the warning.
     if mode == LIVE and cites:

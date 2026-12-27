@@ -9,6 +9,9 @@ correctly is the person's to say, and nothing here pretends to check it.
 
 from __future__ import annotations
 
+import ast
+import hashlib
+import json
 import re
 import runpy
 import shutil
@@ -19,6 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard import emit_code, python_source
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.emit import Emitter
@@ -140,6 +144,98 @@ def test_a_change_to_the_code_of_a_step_changes_its_digest_and_no_other(tmp_path
     after = run(tmp_path, SCRIPT.replace("ror = a / b", "ror = b / a"))
     assert after["ror"]["digest"] != before["ror"]["digest"]
     assert after["ci"]["digest"] == before["ci"]["digest"]
+
+
+def _as_recorded(node: object) -> object:
+    """A node as data, as it was read up to 0.2.578, by a call for each level: what the digests
+    of the steps recorded until then were made of."""
+    if isinstance(node, ast.AST):
+        fields = []
+        for name, value in ast.iter_fields(node):
+            if name in {"kind", "type_comment", "ctx"} or value is None or value == []:
+                continue
+            if name == "body" and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                value = value[1:] if ast.get_docstring(node, clean=False) is not None else value
+            fields.append([name, _as_recorded(value)])
+        return [type(node).__name__, fields]
+    return [_as_recorded(one) for one in node] if isinstance(node, list) else repr(node)
+
+
+#: What the code of a script may hold that the package's own does not.
+FORMS = '''\
+async def every(a, /, b: int = 1, *c, d, e=None, **f) -> "x":
+    """Only this."""
+async def waits():
+    async with a as b, c: pass
+    async for x in y: await z
+    else: return [i async for i in j if k]
+@one
+class Two(Three, metaclass=Four): "Its words."
+class Five: ...
+global_ = (1, 2.5, 3j, 1e400, True, None, ..., b"\\x00\\xff", "\\ud800 \\u00e9 \\" \\n",
+           u"u", 0xFFFFFFFFFFFFFFFFFF)
+x[1:2, ::3, ...] = {**a, "b": 1} | {*c, 2}
+lambda: (yield)
+print(f"{a!r:>{b}} {c=}", *d, sep="", **e)
+a = b = c; d: int; e: int = 1; f @= g; del h, i[0]
+if (n := 10) > 5 < 6 is not None not in []: pass
+elif not a or b and c: raise X from Y
+while a: break
+else: assert b, "c"
+try: import a.b as c, d
+except (E, F) as g: from ..h import i as j, k
+except G: pass
+finally: from . import *
+'''
+
+
+def test_a_digest_is_byte_for_byte_what_it_was(tmp_path: Path) -> None:
+    """Were it another, each step a project has recorded would read as changed. Held on the
+    example's steps as they are committed, and on the package's own code."""
+    example = Path(__file__).parent.parent / "example"
+    fragment = (example / "results" / "01_disproportionality.json").read_text(encoding="utf-8")
+    recorded = json.loads(fragment)["steps"]
+    assert len(recorded) == 5
+    for name, step in recorded.items():
+        script = example / "analysis" / "01_disproportionality.py"
+        assert emit_code.step_code(script, step["lines"][0] - 1, name) == step
+
+    package = Path(emit_code.__file__).parent
+    sources = [path.read_text(encoding="utf-8") for path in sorted(package.glob("*.py"))[::4]]
+    assert len(sources) > 15
+    for source in [FORMS, *sources]:
+        code = ast.parse(source).body
+        was = hashlib.sha256(json.dumps(_as_recorded(code)).encode("utf-8")).hexdigest()
+        assert emit_code._digest(code) == was, source[:200]
+
+
+#: Code that runs and nests past a thousand levels, which is as deep as Python's calls go.
+DEEP = {
+    "calls": "x = text" + ".replace('a', 'b')" * 600,
+    "terms": "x = 1" + " + 1" * 1_100,
+}
+
+
+@pytest.mark.parametrize("kind", DEEP)
+def test_a_step_of_a_thousand_levels_is_recorded(tmp_path: Path, kind: str) -> None:
+    """It raised RecursionError in the author's own analysis, which stopped there."""
+    deep = f"    ror = a / b\n    text = 'a'\n    {DEEP[kind]}\n"
+    script = SCRIPT.replace("    ror = a / b\n", deep)
+    before = run(make(tmp_path, script), script)["ror"]
+    assert before["lines"] == [16, 18]
+    assert run(tmp_path, script.replace("# the ratio", "# a ratio"))["ror"] == before
+    last = script.rindex("'b'" if kind == "calls" else "+ 1\n")
+    edited = script[:last] + ("'c'" if kind == "calls" else "+ 2") + script[last + 3 :]
+    assert run(tmp_path, edited)["ror"]["digest"] != before["digest"]
+
+
+def test_a_step_of_a_script_the_parser_refuses_says_so(tmp_path: Path, monkeypatch) -> None:
+    """Python 3.14 runs a chain of 6,000 calls, which is past the levels a script is read to. The
+    step is not recorded, and what is said is that, and not that the block is missing."""
+    monkeypatch.setattr(python_source, "DEEPEST", 100)
+    deep = f"    ror = a / b\n    x = 1{' + 1' * 200}\n"
+    with pytest.raises(ValueError, match=r"step 'ror': a\.py cannot be read as Python: nested"):
+        make(tmp_path, SCRIPT.replace("    ror = a / b\n", deep))
 
 
 def test_a_function_of_the_script_a_step_calls_is_part_of_its_digest(tmp_path: Path) -> None:

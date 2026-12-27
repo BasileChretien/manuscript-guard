@@ -544,6 +544,18 @@ def test_a_project_file_is_refused_only_where_the_word_paper_would_fill_it(
     assert (root / kept).read_text(encoding="utf-8") == "mine\n"
 
 
+@pytest.mark.parametrize("given", [None, "authors: []\n"])
+def test_the_names_are_said_to_be_split_only_where_the_paper_gave_them(
+        tmp_path: Path, monkeypatch, given: str | None) -> None:  # fmt: skip
+    _as_read(monkeypatch, title=None, authors=("Anne Example", "Bo Else"))
+    paper, root = tmp_path / "paper.docx", tmp_path / "project"
+    _created, converted = from_word.init_from_word(root, paper, authors=given)
+    said = from_word.what_was_done(paper, converted)
+    assert "authors: 2 named in Author paragraphs" in said
+    assert ("split each name into given and family" in said) is (given is None)
+    assert ('- given: ""' in (root / "authors.yaml").read_text(encoding="utf-8")) is (given is None)
+
+
 @pytest.mark.parametrize(
     ("media", "there"),
     [

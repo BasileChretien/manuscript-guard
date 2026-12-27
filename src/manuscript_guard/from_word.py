@@ -123,6 +123,8 @@ class Converted:
     #: The headings of the text: those in Word's heading styles, or else those made of its
     #: typed titles (`typed_headings`).
     headings: int
+    #: `authors.yaml` holds the authors its author gave, and not the names in `authors`.
+    authors_given: bool = False
     #: The Title paragraph holds what its plain text leaves out, and is in the comment too.
     title_noted: bool = False
     #: The footnote marks at the Title paragraph's end, left out of `title`.
@@ -1296,8 +1298,9 @@ def what_was_done(docx: Path, converted: Converted) -> str:
                      "the mark of a note and left out of it; if it is part of the title, put "
                      "it back in paper.yaml and in main.md's header")  # fmt: skip
     if converted.authors:
-        lines.append(f"  authors: {len(converted.authors)} named in Author paragraphs, in "
-                     "authors.yaml; split each name into given and family")  # fmt: skip
+        where = ("; authors.yaml holds the authors you gave" if converted.authors_given
+                 else ", in authors.yaml; split each name into given and family")  # fmt: skip
+        lines.append(f"  authors: {len(converted.authors)} named in Author paragraphs{where}")
     if converted.abstract:
         lines.append("  abstract: from its Abstract paragraphs, as the section # Abstract")
     lines.append(f"  title page: {converted.title_page}")
@@ -1412,7 +1415,8 @@ def init_from_word(root: Path, docx: Path, title: str | None = None,
         english=english,
     )  # fmt: skip
     typed = typed_references.write(root, typed, Path(docx).name, created)
-    converted = replace(converted, text=typed.text, references=typed)
+    converted = replace(converted, text=typed.text, references=typed,
+                        authors_given=authors is not None)  # fmt: skip
     for name, data in converted.media:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)

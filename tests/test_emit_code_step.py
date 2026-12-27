@@ -21,7 +21,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.emit import Emitter
+from manuscript_guard.gates.methods import code_now
 
 needs_git = pytest.mark.skipif(not shutil.which("git"), reason="git is not installed")
 
@@ -118,6 +120,20 @@ def test_a_code_step_records_the_function_its_file_and_the_commit(tmp_path: Path
     assert step["lines"] == [8, 11], "the definition, from its def to its last line"
     assert step["follows"] == ["_weights"], "a function of the same file it calls is followed"
     assert len(step["digest"]) == 64
+
+
+@needs_git
+def test_code_of_a_thousand_levels_is_recorded_and_checked(tmp_path: Path) -> None:
+    """A sum of a thousand terms: the run raised RecursionError, and so did `check`."""
+    line = "    w = _weights(len(rows))\n"
+    code = CODE.replace(line, f"{line}    n = 1{' + 1' * 1_100}\n")
+    root = study(tmp_path, code)
+    step = run(root)["model.stacked"]
+    assert step["follows"] == ["_weights"] and step["commit"]
+    project, _ = load_project(root)
+    _namespace, results, _literature, loaded = load_namespace(project)
+    assert loaded.ok, loaded.render(root)
+    assert code_now(root, results.steps["model.stacked"])["digest"] == step["digest"]
 
 
 @needs_git

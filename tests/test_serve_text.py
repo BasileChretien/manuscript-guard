@@ -488,7 +488,8 @@ def test_the_answer_says_how_many_scripts_were_not_read_and_names_the_largest(
 def test_what_is_no_file_is_not_read(paper: Path, name: str, to: str | None) -> None:
     """A device gives bytes without end, a pipe none until somebody writes to it, and what Linux
     makes up as it is read says that it is a file of no bytes. In a
-    process of its own: where it fails, it fills the memory or never ends."""
+    process of its own: where it fails, it fills the memory or never ends. macOS takes no limit on
+    the memory, so there it is the time that ends it."""
     if name.endswith((".tex", ".sty")):
         (paper / MAIN).unlink()
         (paper / "manuscript" / "main.tex").write_bytes(b"\\documentclass{article}\n")
@@ -498,7 +499,8 @@ def test_what_is_no_file_is_not_read(paper: Path, name: str, to: str | None) -> 
     os.symlink(to, paper / name) if to else os.mkfifo(paper / name)
     code = (
         "import resource, sys\nfrom pathlib import Path\n"
-        "resource.setrlimit(resource.RLIMIT_AS, (2_000_000_000,) * 2)\n"
+        "if sys.platform == 'linux':\n"
+        "    resource.setrlimit(resource.RLIMIT_AS, (2_000_000_000,) * 2)\n"
         "from manuscript_guard.serve import texts\n"
         "asked = texts.Asked(Path(sys.argv[1]))\n"
         "try:\n    print([one['file'] for one in texts.files(asked)['files']])\n"

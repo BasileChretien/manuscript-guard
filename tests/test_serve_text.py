@@ -396,6 +396,57 @@ def test_a_text_of_more_files_than_a_paper_has_is_refused(
     assert "4 files of text" in _refused(paper)
 
 
+def _beside_node_modules(paper: Path, main: str, says: bytes, other: str) -> str:
+    """The paper with its text at the root of the project, in `main`, and nine other files so named
+    in `node_modules`. The name of the main file is given back."""
+    (paper / MAIN).unlink()
+    (paper / "manuscript" / "supplementary" / "S1.md").unlink()
+    (paper / "paper.yaml").write_text("title: A\npaths:\n  manuscript: .\n", encoding="utf-8")
+    (paper / main).write_bytes(says)
+    for number in range(9):
+        folder = paper / "node_modules" / f"p{number}"
+        folder.mkdir(parents=True)
+        (folder / other).write_bytes(b"0" * 500)
+    return main
+
+
+@pytest.mark.parametrize("limit, most", [("MOST_TEXTS", 4), ("LARGEST", 1_000)])
+@pytest.mark.parametrize(
+    "main, says, other",
+    [("main.tex", b"\\documentclass{article}\n", "README.md"),
+     ("main.md", b"# Results\n", "guide.tex")],
+    ids=["latex", "markdown"],
+)  # fmt: skip
+def test_only_the_files_of_the_paper_s_own_format_count(
+    paper: Path, monkeypatch: pytest.MonkeyPatch, main: str, says: bytes, other: str,
+    limit: str, most: int,
+) -> None:  # fmt: skip
+    """A LaTeX paper at the root of its project was refused for the README of each package in the
+    `node_modules` beside it, which are no text of its own."""
+    _beside_node_modules(paper, main, says, other)
+    monkeypatch.setattr(texts, limit, most)
+    assert [one["file"] for one in texts.files(texts.Asked(paper))["files"]] == [main]
+    was = texts.read(texts.Asked(paper, main))
+    assert was["text"] == says.decode()
+    texts.save(texts.Asked(paper, main, was["text"] + "Mine.\n", was["digest"]))
+    assert (paper / main).read_bytes() == says + b"Mine.\n"
+
+
+@pytest.mark.parametrize(
+    "main, says", [("main.md", b"# Results\n"), ("main.tex", b"\\documentclas{article}\n")],
+    ids=["markdown", "no main file says which"],
+)  # fmt: skip
+def test_a_paper_whose_format_is_that_of_a_library_beside_it_is_refused(
+    paper: Path, monkeypatch: pytest.MonkeyPatch, main: str, says: bytes
+) -> None:
+    """A README is a file of a Markdown paper's text where the text's folder is the project's own
+    (Known gaps): what is refused is said, with what to do."""
+    _beside_node_modules(paper, main, says, "README.md")
+    monkeypatch.setattr(texts, "MOST_TEXTS", 4)
+    said = _refused(paper)
+    assert "4 files of text" in said and "a folder of its own" in said
+
+
 @pytest.mark.parametrize("name", ["main.md", "supplementary/S1.md", "notes/a.sty"])
 def test_a_text_too_large_to_edit_is_refused(
     paper: Path, monkeypatch: pytest.MonkeyPatch, name: str
@@ -413,6 +464,16 @@ def test_a_text_too_large_to_edit_is_refused(
     (paper / "manuscript" / name).write_bytes(b"0" * 1_001)
     said = _refused(paper)
     assert "manuscript" in said and "of text" in said
+
+
+def test_a_main_file_too_large_is_not_read_for_its_format(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (paper / MAIN).unlink()
+    (paper / "manuscript" / "main.tex").write_bytes(b"\\documentclass{article}\n" + b"0" * 1_000)
+    monkeypatch.setattr(texts, "LARGEST", 1_000)
+    monkeypatch.setattr(texts, "latex_entry", lambda _folder: pytest.fail("it was read"))
+    assert "1,000 bytes of text" in _refused(paper)
 
 
 def test_a_paper_yaml_too_large_to_be_one_is_refused(paper: Path) -> None:

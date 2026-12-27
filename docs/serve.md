@@ -316,15 +316,18 @@ for a save while one writes the text.
   seen to write `main.md` or `main.tex` is given here too, since these two are never left out.
 - How much is looked through has a limit, for each of the three requests, since nothing can stop a
   look that has begun. A text's folder of more than 300,000 files and folders, of more than 1,000
-  files of text or of more than 50 MB of text is refused (-32602) with what to do, and so are
+  files of text or of more than 50 MB of text is refused (-32602) with what to do: the files of the
+  paper's own format, or of both where no main file says which it is. So are
   `analysis/` and `figures/` where they hold more than 300,000 files and folders between them, and a
-  `paper.yaml` of more than 200 kB. So is a device or a pipe in the place of a file. The scripts are
+  `paper.yaml` of more than 200 kB. So is a device or a pipe in the place of `paper.yaml` or of a
+  file of the text. The scripts are
   read from the smallest up, to 100 MB in all, and to less where the text has more than some forty
   files: one past that, a notebook full of pictures for instance, is not given in `named_by`. Past
   5 MB of scripts that name a file of the text, a script is only given there, and closes no file.
   `unread` says how many scripts were left so, and names the ten largest: say it to the person, since
   one of them may write a file that is listed as theirs. It is `{"scripts": 0, "largest": []}` for a
-  paper of any usual size.
+  paper of any usual size. A script that cannot be opened, because another program holds it for
+  instance, is passed over and is not counted there.
 
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what

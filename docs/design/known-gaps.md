@@ -15148,10 +15148,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     read. A notebook's loads carry no line, since its lines are its JSON's. Before Python 3.12 so
     is one of more than nine hundred thousand brackets, dots and operators, whatever its depth: the
     parser would need more stack than is asked for. So is, under any Python, one that has a name of
-    over a hundred parts (`a.b.c`). How deep the parser goes differs from one Python to another,
-    and is ten thousand levels at most.
+    over a hundred parts (`a.b.c`), or as many words with a point after each, in a string too. How
+    deep the parser goes differs from one Python to another, and is ten thousand levels at most.
     Pinned by `tests/test_corruption.py::test_a_script_no_parser_can_read_does_not_stop_the_check`,
-    `tests/test_python_source.py::test_a_script_is_refused_from_the_same_depth_on_every_python`.
+    `tests/test_python_source.py::test_a_name_of_thousands_of_parts_is_refused_unread`,
+    `tests/test_python_source.py::test_no_script_is_read_past_the_most_levels_on_any_python`.
   - The version an item gives and the functions it names are not compared with anything.
     Accepted.
   - A heading needs a blank line before it, as pandoc reads one: a "Considered and not used"
@@ -17273,6 +17274,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     listed with nothing beside it, and what is typed there is lost at the next run. Pinned by
     `tests/test_serve_text.py::test_a_file_a_script_only_names_is_the_papers_own_and_said_to_be_named`
     and `tests/test_serve_text.py::test_a_file_whose_name_a_script_puts_together_is_not_seen_to_be_the_analysis_s`.
+  - A Markdown paper whose text's folder is the project's own (`manuscript: .`) has the README of
+    each package in a `node_modules` beside it among the files of its text, as in the gates. Past a
+    thousand files the text is refused, for the list, the reading and the saving, with the advice
+    to keep it in a folder of its own. So is a LaTeX paper there while no main file says that it is
+    one, as when its `\documentclass` is being typed again. Pinned by
+    `tests/test_serve_text.py::test_a_paper_whose_format_is_that_of_a_library_beside_it_is_refused`.
+  - How much the aliases of a YAML file may repeat is limited where `read_structured` reads the
+    file, as it reads `paper.yaml` for the text and for `check`. It is not where YAML's parser is
+    called by itself, for the data dictionary (`contracts/dictionary.py`) or in a hook that reads
+    `paper.yaml` (`hooks.py`) for instance: a file of a few lines, made so that its aliases repeat
+    each other, keeps `check` or the hook reading. Pinned by
+    `tests/test_contracts.py::test_yaml_read_by_the_parser_itself_has_no_limit_on_its_aliases`.
   - The scripts are read for the text from the smallest up, to 100 MB in all, and to less where the
     text has more than some forty files: 4 MB where it has a thousand. One past that is not given
     beside a file whose name it holds; the answer says how many were left, and names ten. Pinned by

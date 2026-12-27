@@ -59,17 +59,21 @@ over two lines (round 2).
 endless: a text folder set to a whole disk, a link to a device, a `paper.yaml` of ten lines whose
 aliases repeat each other into a hundred million values. So a look goes through so many files and
 folders and so many bytes, and past that says which folder is too large and what to do. The numbers
-are far above what a paper holds, since a refusal keeps a person out of their text. The scripts are
-the exception: a project's notebooks can hold more than the 100 MB that are read, so the largest are
-left, nothing is refused, and the answer says how many were left and names the largest (`unread`).
+are far above what a paper holds, since a refusal keeps a person out of their text. Only the files
+of the paper's own format are counted: with both formats together, a LaTeX paper at the root of its
+project was refused for the README of each package in the `node_modules` beside it (the review of
+this change). The scripts are the exception: a project's notebooks can hold more than the 100 MB
+that are read, so the largest are left, nothing is refused, and the answer says how many were left
+and names the largest (`unread`).
 That mostly costs a name beside a file, since only a script of under 200,000 characters can close
 one. Each script is searched for the name of each file, so the
 two are limited together as well, and so are the places where a name stands and what is parsed:
 limits on each alone left a look of hours (the security readings of this change). These are counts
 and no clock, so that a slow computer lists what a fast one does. **Rejected: a process for each request, stopped at a time limit**, as a job has. It
 starts in a second or more, and a person who opens a file would wait for it each time. The bound on
-aliases is where every YAML file is read (`contracts/_schema.py`), so `check` and the hooks have it
-too.
+aliases is in `read_structured` (`contracts/_schema.py`), which reads `paper.yaml` here and for
+`check`. Where YAML's parser is called by itself, for the data dictionary or in a hook for instance,
+there is none (Known gaps).
 
 **The parser is given room, and the depth of a script is not guessed.** Before Python 3.12, on
 Windows, a script nested some thirty thousand levels deep ends the process that parses it. #1291

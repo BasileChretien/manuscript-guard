@@ -128,14 +128,16 @@ def test_no_code_nests_deeper_than_the_signs_it_has() -> None:
 @pytest.mark.parametrize(
     "code",
     ["import a" + ".a" * 5_000, "from .a" + ".a" * 5_000 + " import b",
-     "import a" + " . \\\n a" * 5_000, "import e\u0301" + ".e\u0301" * 5_000],
-    ids=["import", "from", "over lines", "accents"],
+     "import a" + " . \\\n a" * 5_000, "import e\u0301" + ".e\u0301" * 5_000,
+     'said = """' + "Yes.\n" * 160 + '"""'],
+    ids=["import", "from", "over lines", "accents", "words in a string"],
 )  # fmt: skip
 def test_a_name_of_thousands_of_parts_is_refused_unread(
     monkeypatch: pytest.MonkeyPatch, code: str
 ) -> None:
     """On every Python the parser joins the name anew at each dot and keeps each one: a script
-    of 200,000 characters, the most `serve` reads, took it ten gigabytes."""
+    of 200,000 characters, the most `serve` reads, took it ten gigabytes. Words with a point after
+    each are taken for one in a string too (Known gaps)."""
     ast.parse(code)  # it is Python, so what is refused below is its length
     parses = []
     with monkeypatch.context() as patch:  # no longer than that: pytest reads code with it as well
@@ -173,11 +175,11 @@ def test_a_long_script_is_parsed_on_every_python(
 
 
 @pytest.mark.parametrize("ends", [True, False])
-def test_a_script_is_refused_from_the_same_depth_on_every_python(
+def test_no_script_is_read_past_the_most_levels_on_any_python(
     monkeypatch: pytest.MonkeyPatch, ends: bool
 ) -> None:
-    """Python 3.14 goes as deep as the stack of its thread, forty thousand levels under Linux, so
-    a script that one Python refused would be read by another."""
+    """Python 3.14 goes as deep as the stack of its thread, forty thousand levels under Linux.
+    3.12 and 3.13 refuse some code before the most, so it is a most and not one depth for all."""
     monkeypatch.setattr(python_source, "_ENDS_THE_PROCESS", ends)
     monkeypatch.setattr(python_source, "DEEPEST", 500)
     assert python_source.parsed("x = a" + "-a" * 450)

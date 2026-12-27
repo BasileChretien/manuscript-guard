@@ -1326,6 +1326,33 @@ def test_a_long_file_with_no_alias_is_never_one_that_repeats(
         read_structured(path)
 
 
+def test_yaml_read_by_the_parser_itself_has_no_limit_on_its_aliases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two of the places that call the parser and not `read_structured` (Known gaps)."""
+    from manuscript_guard.contracts import _schema
+    from manuscript_guard.contracts.dictionary import DICTIONARY, load_dictionary
+    from manuscript_guard.hooks import _build_folder
+
+    monkeypatch.setattr(_schema, "REPEATED", 0)
+    (tmp_path / "paper.yaml").write_text(
+        "title: &named A\nrunning_title: *named\npaths: {build: out}\n", encoding="utf-8"
+    )
+    dictionary = tmp_path / DICTIONARY
+    dictionary.parent.mkdir()
+    dictionary.write_text(
+        "schema: manuscript-guard/data-dictionary/1\nvariables:\n"
+        "  - {name: id, label: &said Report, definition: *said, type: identifier}\n",
+        encoding="utf-8",
+    )
+    for path in (tmp_path / "paper.yaml", dictionary):
+        with pytest.raises(ContractError, match="aliases"):
+            read_structured(path)
+    assert _build_folder(tmp_path) == "out"
+    read, report = load_dictionary(tmp_path)
+    assert read is not None and not report.findings
+
+
 def test_a_list_that_holds_itself_is_still_refused(tmp_path: Path) -> None:
     path = tmp_path / "data.yaml"
     path.write_text("a: &a [1, *a]\n", encoding="utf-8")

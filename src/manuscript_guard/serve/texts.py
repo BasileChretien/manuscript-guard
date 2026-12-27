@@ -64,8 +64,8 @@ NOT_SAVED = -32004
 #: Why a file in the text's folder is not one to edit: a script writes it, or it is elsewhere.
 ANALYSIS, LINK = "analysis", "link"
 
-#: The endings of what is read of the text: its files, and the packages and classes beside them.
-_TEXT = frozenset({".md", ".tex", ".sty", ".cls"})
+#: The endings of what is read of a text: its files, and the packages and classes beside them.
+_TEXT = {MARKDOWN: (".md",), LATEX: (".tex", ".sty", ".cls")}
 _BREAK = re.compile(r"(\r\n|\r|\n)")
 _MARK = "\ufeff"
 #: Past this many pairs of lines, a line said many times is matched only beside another. So is
@@ -172,13 +172,15 @@ def _is_own(path: Path, folder: Path, root: Path) -> bool:
     return real.is_relative_to(kept) and not left
 
 
-def _measured(folder: Path, root: Path) -> None:
-    """`ContractError` where the text's `folder` holds more than is looked through. It is walked
-    here as the readers walk it."""
+def _measured(readers: tuple[Reader, ...], root: Path) -> None:
+    """`ContractError` where the text's folder holds more than is looked through. It is walked
+    here as the `readers` walk it, and what none of them reads is no text: a LaTeX paper may lie
+    beside a library that has a README for each of a thousand packages."""
+    folder, read = readers[0].manuscript_dir, {end for one in readers for end in _TEXT[one.format]}
     size = texts = 0
     for seen, path in enumerate(folder.rglob("*"), 1):
         end = path.suffix.lower()
-        if end in _TEXT and not any(part[0] in "._" for part in path.relative_to(folder).parts):
+        if end in read and not any(part[0] in "._" for part in path.relative_to(folder).parts):
             size += _size(path, root)
             texts += end in (".md", ".tex")
         for much, most, of in (
@@ -231,13 +233,14 @@ def _scripts(project: Project, texts: int) -> tuple[dict[str, str], list[str]]:
     return scripts(project, paths[:read]), left
 
 
-def _readers(folder: Path) -> tuple[Reader, ...]:
+def _readers(folder: Path, root: Path) -> tuple[Reader, ...]:
     """The reader of the text in `folder`, as the gates take it. Where no main file says which
     it is, both: a LaTeX main file that is gone, or was saved while its `\\documentclass` was
-    being typed, would else leave a person no file they may save, that one included."""
+    being typed, would else leave a person no file they may save, that one included. So it is where
+    that file is too large to be read for it, which `_measured` then refuses."""
     if (folder / ENTRY[MARKDOWN]).is_file():
         return (Reader(folder, MARKDOWN),)
-    if latex_entry(folder):
+    if _size(folder / ENTRY[LATEX], root) <= LARGEST and latex_entry(folder):
         return (Reader(folder, LATEX),)
     return Reader(folder, MARKDOWN), Reader(folder, LATEX)
 
@@ -254,8 +257,8 @@ def _text_of(folder: Path) -> _Text:
         project, said = load_paths(root)
         if said:
             raise JsonRpcInvalidParams(said)
-        _measured(project.path("manuscript"), root)
-        readers = _readers(project.path("manuscript"))
+        readers = _readers(project.path("manuscript"), root)
+        _measured(readers, root)
         paths = [(path, reader) for reader in readers for path in reader.files() if path.is_file()]
         names = [_name(path, project.root) for path, _reader in paths]
         code, left = _scripts(project, len(names))

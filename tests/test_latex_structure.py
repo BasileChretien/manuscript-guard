@@ -489,7 +489,6 @@ def test_a_heading_is_found_where_its_command_stands(tmp_path: Path) -> None:
     assert reading.abstracts == ((text.index("\\abstract"), len(text) - 1),)
 
 
-# Not in the `timing` run: at the square of the length this takes minutes, and linear, a moment.
 def test_definitions_with_no_brace_after_them_are_read_in_linear_time(assert_linear) -> None:
     """Each `\\def` looked for its brace to the end of the package: 25 kB of them took 19 s, and a
     package may be megabytes (the security reading of the limits of `serve`)."""

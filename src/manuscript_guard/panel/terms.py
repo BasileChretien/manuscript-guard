@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard.panel.providers import Provider
+from manuscript_guard.panel.providers import Model, Provider, is_ollama_s, passed_to, untold
 from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "provider_terms.yaml"
@@ -36,4 +36,14 @@ def terms_of(provider: Provider, *, passed_on: bool = False) -> dict[str, Any] |
     return {**found, "mind": found.get("mind"), "read": document["read"].isoformat()}
 
 
-__all__ = ["DATA", "recorded", "terms_of"]
+def terms_for(model: Model) -> dict[str, Any] | None:
+    """The terms of who reads what `model` is sent: where a server here passes it on, or may
+    for all that is known, of whom it passes it to. None where nothing is recorded of them, as
+    of a host that Ollama passes a model on to and that is not Ollama's."""
+    host = passed_to(model)
+    if host is not None and not is_ollama_s(host):
+        return None
+    return terms_of(model.provider, passed_on=bool(host or untold(model)))
+
+
+__all__ = ["DATA", "recorded", "terms_for", "terms_of"]

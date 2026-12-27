@@ -22,7 +22,7 @@ import os
 import re
 import urllib.request
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from manuscript_guard import job_keys
@@ -40,8 +40,11 @@ NAME = re.compile(r"[a-z][a-z0-9-]*")
 KEY_ENV = re.compile(r"[A-Z][A-Z0-9_]*")
 #: How a model a server on this machine passes on is named. Ollama serves its cloud models
 #: through the same local API as the ones it runs, and sends their requests to its own
-#: servers; it names them with a `-cloud` suffix or a `cloud` tag.
+#: servers; it names them with a `-cloud` suffix or a `cloud` tag. A person can give one
+#: another name, so only Ollama can say that a model of its runs here (`panel.ollama`).
 PASSED_ON = ("-cloud", ":cloud")
+#: Where Ollama's own servers are.
+OLLAMA_SERVERS = "ollama.com"
 #: Visible ASCII and nothing else: what an address or a key is made of.
 PRINTABLE = re.compile("[!-~]+")
 #: A host name as it is connected to: no percent sign, which urllib would decode.
@@ -82,9 +85,24 @@ class Provider:
 
 
 @dataclass(frozen=True)
+class Place:
+    """Where a model runs that the Ollama on this machine serves, as that Ollama said it: here,
+    unless it is passed to a host, or it is not known, for the reason in `unknown`."""
+
+    passed_to: str | None = None
+    unknown: str | None = None
+
+
+#: What is known of a model until Ollama has been asked: that it stays is never assumed.
+NOT_ASKED = Place(unknown="Ollama was not asked")
+
+
+@dataclass(frozen=True)
 class Model:
     provider: Provider
     name: str
+    #: Read only for a model of the built-in Ollama. The same model is the same whatever was said.
+    place: Place = field(default=NOT_ASKED, compare=False)
 
     @property
     def reader(self) -> str:
@@ -92,22 +110,54 @@ class Model:
         return f"{self.provider.name}/{self.name}"
 
 
-def passed_on(model: Model) -> bool:
-    """Whether a model served on this machine is known to be sent on from there.
+def of_ollama(model: Model) -> bool:
+    """Whether the built-in Ollama serves this model: the one that is asked where it runs."""
+    return model.provider.builtin and model.provider.name == "ollama"
+
+
+def passed_to(model: Model) -> str | None:
+    """The host that a model served on this machine is known to be sent on to from there.
 
     The address cannot say: an Ollama cloud model is reached at `localhost:11434` like a
     model Ollama runs, and the statement said "this machine; nothing leaves it" of a
-    manuscript about to go to Ollama's servers. The name can, for Ollama's cloud models.
+    manuscript about to go to Ollama's servers. The name can, for a model named as Ollama
+    names its cloud's, and Ollama can for every model of its (`place`).
     """
-    return model.provider.local and model.name.lower().endswith(PASSED_ON)
+    if not model.provider.local:
+        return None
+    if model.name.lower().endswith(PASSED_ON):
+        return OLLAMA_SERVERS
+    return model.place.passed_to if of_ollama(model) else None
+
+
+def passed_on(model: Model) -> bool:
+    """Whether a model served on this machine is known to be sent on from there."""
+    return passed_to(model) is not None
+
+
+def untold(model: Model) -> str | None:
+    """Why it is not known whether a model of the built-in Ollama is sent on, or None where it
+    is. A server the author adds is not asked, and what is said of it says so."""
+    return model.place.unknown if of_ollama(model) and not passed_on(model) else None
+
+
+def is_ollama_s(host: str) -> bool:
+    """Whether a host is one of Ollama's own servers. Ollama can be set to pass a model on to
+    another (`OLLAMA_REMOTES`), of whose terms nothing is known here."""
+    return host == OLLAMA_SERVERS or host.endswith(f".{OLLAMA_SERVERS}")
+
+
+def whose(host: str) -> str:
+    """How a person is told of the host a server here passes a call on to."""
+    return "Ollama's servers" if is_ollama_s(host) else host
 
 
 def in_context_window(model: Model) -> bool:
     """Whether a model's reply has the room its context window leaves after the prompt, as
     Ollama sets the window (`num_ctx`), where no output cap is set: a model the built-in
-    Ollama runs on this machine (Drug_Japan D45). A cloud model it passes on is not one."""
-    provider = model.provider
-    return provider.builtin and provider.name == "ollama" and not passed_on(model)
+    Ollama runs on this machine (Drug_Japan D45). A model it passes on is not one, and one
+    that may be passed on is not said to be."""
+    return of_ollama(model) and not passed_on(model) and not untold(model)
 
 
 def _preset(name: str, base_url: str, key_env: str | None, **facts) -> Provider:
@@ -151,7 +201,8 @@ PRESETS: dict[str, Provider] = {
             max_tokens_field=None,
         ),
         # Ollama on this machine: no key. A model it runs here keeps the manuscript here; its
-        # cloud models, served at the same address, are sent on to Ollama's servers. Ollama
+        # cloud models, served at the same address, are sent on to Ollama's servers, and it
+        # says which is which when it is asked (`panel.ollama`). Ollama
         # documents structured outputs from a JSON schema.
         _preset("ollama", "http://localhost:11434/v1", None, **_SCHEMA),
         _preset("anthropic", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", api=ANTHROPIC),
@@ -172,7 +223,7 @@ def _as_connected(url: str) -> str | None:
         return None
 
 
-def _plain_host(hostname: str) -> bool:
+def plain_host(hostname: str) -> bool:
     """Whether a host is a name, or an address written the one way everybody reads alike.
 
     A host that ends in a number is an address, and must be four numbers with dots:
@@ -235,7 +286,7 @@ def _checked_url(name: str, url: object) -> str:
     # the shapes that do this missed one twice (a `%` after the address in brackets reads
     # as a zone id), so the rule is held directly: the host shown must be the host urllib
     # derives from the address, and no `%` is taken in it at all.
-    if "%" in parts.netloc or _as_connected(url) != parts.netloc or not _plain_host(
+    if "%" in parts.netloc or _as_connected(url) != parts.netloc or not plain_host(
         parts.hostname
     ):
         raise ConfigError(
@@ -390,16 +441,24 @@ def usable_key(key: str) -> bool:
 
 __all__ = [
     "ANTHROPIC",
+    "OLLAMA_SERVERS",
     "OPENAI",
     "PRESETS",
     "ConfigError",
     "Model",
+    "Place",
     "Provider",
     "configured_models",
     "in_context_window",
+    "is_ollama_s",
     "key_is_set",
     "known_providers",
+    "of_ollama",
     "passed_on",
+    "passed_to",
+    "plain_host",
     "read_key",
+    "untold",
     "usable_key",
+    "whose",
 ]

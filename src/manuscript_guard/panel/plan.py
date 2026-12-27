@@ -26,7 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
@@ -45,6 +45,14 @@ from manuscript_guard.gates.review import (
     round_dir,
 )
 from manuscript_guard.panel.client import ANTHROPIC_DEFAULT_MAX_TOKENS, TIMEOUT_SECONDS, build_body
+from manuscript_guard.panel.ollama import (
+    NO_ANSWER,
+    NO_OLLAMA,
+    NOT_LISTED,
+    SWITCHED_OFF,
+    UNREADABLE,
+    located,
+)
 from manuscript_guard.panel.prompt import (
     FROM_PANEL,
     FROM_PAPER,
@@ -63,9 +71,14 @@ from manuscript_guard.panel.providers import (
     configured_models,
     in_context_window,
     key_is_set,
+    of_ollama,
     passed_on,
+    passed_to,
     read_key,
+    untold,
+    whose,
 )
+from manuscript_guard.panel.terms import terms_for
 
 DRY_RUN_DIR = ("review", "dry-run")
 AS_TEXT = "as-text.txt"
@@ -242,11 +255,12 @@ class Plan:
 
     @property
     def fingerprint(self) -> str:
-        """What stands for every request of this plan, where each goes and under which key, by its
-        variable's name: a person who has said yes to one plan has said it to no other
-        (`run_panel`'s `agreed`)."""
+        """What stands for every request of this plan, where each goes, on from a server here
+        too, and under which key, by its variable's name: a person who has said yes to one plan
+        has said it to no other (`run_panel`'s `agreed`)."""
         sent = [
-            [call.reviewer, call.model.reader, to.base_url, to.key_env, call.prompt_sha256]
+            [call.reviewer, call.model.reader, to.base_url, to.key_env, call.prompt_sha256,
+             passed_to(call.model), untold(call.model)]
             for call in self.calls
             for to in [call.model.provider]
         ]
@@ -409,7 +423,8 @@ def make_plan(
     design: bool = False,
 ) -> Plan:
     """Every call a run of this round would make. Nothing is written and nothing is sent.
-    With `design`, of a design round: the plan is what is read."""
+    With `design`, of a design round: the plan is what is read. Where a call is of a model that
+    Ollama serves here, that Ollama is asked where its models run (`panel.ollama`)."""
     try:
         models = configured_models(project.paper)
     except ConfigError as exc:
@@ -467,6 +482,10 @@ def make_plan(
         body = build_body(model, system_text(reviewer, design=design), material.user,
                           max_output_tokens=cap)  # fmt: skip
         calls.append(Call(reviewer["id"], model, body))
+    if any(of_ollama(call.model) for call in calls):
+        models = located(models)
+        placed = {model.reader: model for model in models}
+        calls = [replace(call, model=placed[call.model.reader]) for call in calls]
 
     return Plan(
         round=number,
@@ -500,21 +519,101 @@ def passed_on_calls(plan: Plan, provider) -> list[Call]:
     ]
 
 
+def passed_on_to(plan: Plan, provider) -> list[str]:
+    """Whom the server of `provider` here passes this plan's calls on to, in words."""
+    hosts = [passed_to(call.model) or "" for call in passed_on_calls(plan, provider)]
+    return list(dict.fromkeys(map(whose, hosts)))
+
+
+STAYS = "this machine; nothing leaves it unless the server there passes it on"
+THIRD_PARTY = "a third party"
+
+
 def where_it_goes(plan: Plan, provider) -> str:
     """Where a provider's calls go, as far as this tool can know it."""
     if not provider.local:
-        return "a third party"
-    calls = [call for call in plan.calls if call.model.provider == provider]
-    leaving = passed_on_calls(plan, provider)
-    if not leaving:
-        return "this machine; nothing leaves it unless the server there passes it on"
-    names = ", ".join(dict.fromkeys(call.model.name for call in leaving))
-    if len(leaving) == len(calls):
-        return f"all {len(calls)} leave this machine through Ollama's servers ({names})"
-    return (
-        f"{len(leaving)} of these {len(calls)} calls ({names}) leave this machine through "
-        "Ollama's servers; the rest stay unless the server here passes them on"
-    )
+        return THIRD_PARTY
+    calls = [call.model for call in plan.calls if call.model.provider == provider]
+    #: What is said of some of the calls, before and after how many they are, with their models.
+    apart: dict[tuple[str, str], list[Model]] = {}
+    for model in calls:
+        why = untold(model)
+        if passed_on(model):
+            on = f" leave this machine through {whose(passed_to(model) or '')}"
+            apart.setdefault(("", on), []).append(model)
+        elif why:
+            stay = ("it is not known whether ", f" stay on this machine: {why}")
+            apart.setdefault(stay, []).append(model)
+    if not apart:
+        return STAYS
+    said = []
+    for (before, after), models in apart.items():
+        names = ", ".join(dict.fromkeys(model.name for model in models))
+        some = f"{before}{len(models)} of these {len(calls)} calls ({names}){after}"
+        every = f"{before}all {len(calls)}{after} ({names})"
+        said.append(every if len(models) == len(calls) else some)
+    if sum(map(len, apart.values())) < len(calls):
+        said.append("the rest stay unless the server here passes them on")
+    return "; ".join(said)
+
+
+def where_one_goes(model: Model) -> str:
+    """Where what `model` is sent goes, as far as this tool can know it."""
+    why = untold(model)
+    if passed_on(model):
+        return f"leaves this machine through {whose(passed_to(model) or '')}"
+    if why:
+        return f"not known whether it stays on this machine: {why}"
+    return STAYS if model.provider.local else THIRD_PARTY
+
+
+#: What a person can do where Ollama has not said where a model runs, for each reason.
+_WAYS = {
+    NO_ANSWER: "Start Ollama and ask again",
+    SWITCHED_OFF: f"Unset {NO_OLLAMA} and ask again",
+    NOT_LISTED: "`ollama list` gives the names it has",
+    UNREADABLE: "`ollama show` says what a model is made from",
+}
+
+
+def _terms_lines(plan: Plan) -> list[str]:
+    """The terms of who reads what the Ollama here passes on, or may for all that is known
+    (Basile, 2026-12-27): of a model on this machine nobody has looked them up."""
+    said: dict[str, None] = {}
+    for model in (call.model for call in plan.calls):
+        if not of_ollama(model) or not (passed_on(model) or untold(model)):
+            continue
+        terms = terms_for(model)
+        lines = [f"  Terms of {passed_to(model)}: none are recorded here."]
+        if terms is not None:
+            lines = [
+                f"  Terms of {terms['who']}, read on {terms['read']}, for a call passed on to it:",
+                f"    kept: {terms['kept']}",
+                f"    used to train models: {terms['trained']}",
+                f"    {' '.join(page['url'] for page in terms['pages'])}",
+            ]
+        said["\n".join(lines)] = None
+    return list(said)
+
+
+def not_known(plan: Plan) -> str:
+    """Why a run of this plan sends nothing until Ollama has said where each of its models runs,
+    or "" where it has (Basile, 2026-12-27). With `--yes` nobody reads the statement, and an
+    Ollama that does not answer could read no paper either."""
+    named: dict[str, list[str]] = {}
+    for call in plan.calls:
+        why = untold(call.model)
+        if why and call.model.name not in named.setdefault(why, []):
+            named[why].append(call.model.name)
+    said = []
+    for why, models in named.items():
+        names, what = ", ".join(models), "plan" if plan.design else "manuscript"
+        them = "them" if len(models) > 1 else "it"
+        reason = why.replace(" it", f" {names}", 1)
+        said.append(f"{reason[0].upper()}{reason[1:]}, so it is not known whether the {what} would "
+                    f"stay on this machine with {names}. {_WAYS.get(why, 'Ask again')}, or take "
+                    f"{them} out of review.models in paper.yaml.")  # fmt: skip
+    return " ".join(said)
 
 
 def _plural(count: int, word: str) -> str:
@@ -618,6 +717,7 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
         where = where_it_goes(plan, provider)
         rows.append((provider.name, provider.host, _plural(count, "call"), key, where))
     lines += _columns(rows)
+    lines += _terms_lines(plan)
 
     return "\n".join([*lines, "", *reply_lines(plan)])
 
@@ -740,6 +840,9 @@ __all__ = [
     "Call",
     "Plan",
     "PlanError",
+    "not_known",
+    "passed_on_to",
+    "where_one_goes",
     "as_text",
     "allowed",
     "describe",

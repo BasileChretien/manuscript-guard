@@ -4322,17 +4322,19 @@ Open, recorded as each change landed:
   localhost, is the way through.
   Pinned by `tests/test_review_providers.py::test_a_url_a_key_should_not_travel_to_is_refused`
   and `tests/test_review_providers.py::test_plain_http_is_allowed_to_this_machine_only`.
-- **A server on this machine that passes requests on is recognised only by Ollama's names.**
-  A model whose name ends in `-cloud` or `:cloud` at an address on this machine is said to
-  leave it through Ollama's servers, in the statement, the question and `review --providers`.
-  Anything else at such an address is said to stay unless the server there passes it on:
-  a cloud model Ollama names some other way, a proxy, a tunnel, or a llama.cpp or vLLM
-  server that forwards what it receives, none of which the address or the name shows. A
-  local server's model whose own name happens to end in `-cloud` is warned of needlessly.
-  Where the data custodian restricts sending, a provider the author adds is authorised
-  whatever its address, so a server they declare is covered; the built-in Ollama at
-  localhost is not, and an Ollama server set up to forward under other names is sent to
-  without the custodian's word. Accepted.
+- **Where a model on this machine runs is what the Ollama there says.** Of a model of the
+  built-in Ollama, that Ollama is asked before the panel's statement, and what it says is
+  believed: another program at its address that lists models as Ollama does, a tunnel to an
+  Ollama on another computer for instance, is taken for one that runs them here, and where the
+  data custodian restricts sending it is sent to without their word. It is asked before the
+  question and not again before the calls, so a name given to another model in between goes
+  unseen. Of the host a model is passed on to, the name alone is shown and signed for, not its
+  port or whether the way there is https.
+  A server the author adds under `review.providers` is never asked, and is said to stay unless
+  the server there passes it on: a proxy, a tunnel, or a llama.cpp or vLLM server that forwards
+  what it receives; where the custodian restricts sending, it needs their word whatever its
+  address. A model of Ollama's whose own name ends in `-cloud` is said to leave, though it may
+  run here. Accepted.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that

@@ -11,6 +11,7 @@ the tests hand it one that answers from a list.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -465,7 +466,8 @@ def error(status: int, message: str = "no", headers: dict | None = None) -> Http
 
 
 def ask(name: str, transport, **kwargs):
-    found = model(name)
+    # As Ollama says it of a model that runs here. One with a cloud's name is passed on.
+    found = replace(model(name), place=providers.Place())
     naps: list[float] = []
     reply = client.call(
         found,

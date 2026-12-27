@@ -86,6 +86,11 @@ os.environ["MANUSCRIPT_GUARD_DEBUG"] = "1"
 #: through (`zotero_kept_away`), and a test that fakes the transport lifts it in the test.
 os.environ["MANUSCRIPT_GUARD_NO_ZOTERO"] = "1"
 
+#: Nor does the review panel ask the Ollama of the machine the suite runs on where its models
+#: run: none is known to run here unless the test says it (`local_ollama`), or asks a server
+#: that stands in for Ollama (tests/test_review_ollama.py).
+os.environ["MANUSCRIPT_GUARD_NO_OLLAMA"] = "1"
+
 #: Nor does `next` look for the programs of the machine the suite runs on: what it would say
 #: would differ from one machine to the next. A test of that step hands in its own.
 os.environ["MANUSCRIPT_GUARD_NO_PROGRAMS"] = "1"
@@ -487,6 +492,24 @@ def project(built_example: Path, tmp_path: Path) -> Path:
     root = tmp_path / "paper"
     shutil.copytree(built_example, root, ignore=IGNORE)
     return root
+
+
+def ollama_runs_them_here(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Has the Ollama of this machine say, without one, that it runs here whatever model it is
+    asked about. What it says of others is tested in tests/test_review_ollama.py."""
+    from manuscript_guard.panel import ollama
+    from manuscript_guard.panel.providers import Place
+
+    class Whatever(dict):
+        def get(self, name: str, default: object = None) -> Place:
+            return Place()
+
+    monkeypatch.setattr(ollama, "listed", Whatever)
+
+
+@pytest.fixture
+def local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    ollama_runs_them_here(monkeypatch)
 
 
 #: The one work the example cites by its identifier, its DOI, with its record, its written

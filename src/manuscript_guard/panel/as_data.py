@@ -30,22 +30,27 @@ from manuscript_guard.panel.plan import (
     reply_lines,
     usable,
     where_it_goes,
+    where_one_goes,
 )
 from manuscript_guard.panel.prompt import FROM_PANEL, FROM_PAPER, NOT_SENT, NOT_SENT_DESIGN
-from manuscript_guard.panel.providers import Model, Provider, key_is_set, passed_on
-from manuscript_guard.panel.terms import terms_of
+from manuscript_guard.panel.providers import Model, Provider, key_is_set, passed_on, untold
+from manuscript_guard.panel.terms import terms_for, terms_of
 
-PROVIDERS = "manuscript-guard/review-providers/1"
-SENDING = "manuscript-guard/review-sending/1"
+#: /2 of both: `goes` has the value `not-known`.
+PROVIDERS = "manuscript-guard/review-providers/2"
+SENDING = "manuscript-guard/review-sending/2"
 
-#: Where a call goes: to somebody else, to a server on this machine, or to one that is known to
-#: pass it on, as Ollama does for its cloud models.
+#: Where a call goes: to somebody else, to a server on this machine, to one that is known to
+#: pass it on, as Ollama does for its cloud models, or to an Ollama that has not said.
 THIRD_PARTY, THIS_MACHINE, PASSED_ON = "third-party", "this-machine", "passed-on"
+NOT_KNOWN = "not-known"
 
 
 def goes(model: Model) -> str:
     if passed_on(model):
         return PASSED_ON
+    if untold(model):
+        return NOT_KNOWN
     return THIS_MACHINE if model.provider.local else THIRD_PARTY
 
 
@@ -87,14 +92,17 @@ def providers(project: Project | None, known: Mapping[str, Provider], models: Se
             "provider": model.provider.name,
             "model": model.name,
             "goes": goes(model),
+            "where": where_one_goes(model),
+            "terms": terms_for(model),
         } for model in models],
     })  # fmt: skip
 
 
 def _to(plan: Plan, provider: Provider, environ: Mapping[str, str] | None) -> dict[str, Any]:
     calls = [call for call in plan.calls if call.model.provider == provider]
-    on = passed_on_calls(plan, provider)
-    way = PASSED_ON if on else THIS_MACHINE if provider.local else THIRD_PARTY
+    ways = {goes(call.model) for call in calls}
+    rest = THIS_MACHINE if provider.local else THIRD_PARTY
+    way = next((one for one in (PASSED_ON, NOT_KNOWN) if one in ways), rest)
     return {
         "provider": provider.name,
         "builtin": provider.builtin,
@@ -103,11 +111,18 @@ def _to(plan: Plan, provider: Provider, environ: Mapping[str, str] | None) -> di
         "goes": way,
         "where": where_it_goes(plan, provider),
         "calls": len(calls),
-        "calls_passed_on": len(on),
+        "calls_passed_on": len(passed_on_calls(plan, provider)),
         "bytes": sum(len(call.body) for call in calls),
         "key": _key(provider, environ),
-        "terms": terms_of(provider, passed_on=way == PASSED_ON),
+        "terms": _terms(provider, [call.model for call in calls if goes(call.model) == way]),
     }
+
+
+def _terms(provider: Provider, models: Sequence[Model]) -> dict[str, Any] | None:
+    """The terms of who reads what these models are sent, all of which go one way: none where
+    nothing is recorded of one of them, so that what is known of another is not taken for it."""
+    each = [terms_for(model) for model in models] or [terms_of(provider)]
+    return None if None in each else each[0]
 
 
 def sending(plan: Plan, project: Project, *, stops: Sequence[str] = (),

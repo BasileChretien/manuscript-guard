@@ -402,6 +402,7 @@ def test_two_models_whose_names_make_one_file_name_are_refused(project: Path) ->
         plan.make_plan(loaded(project), round_number=2)
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_the_statement_gives_an_ollama_model_s_prompt_against_its_window(
     project: Path, capsys, no_network
 ) -> None:
@@ -646,6 +647,7 @@ def test_a_dry_run_says_when_a_binding_has_no_value(mixed: Path, capsys, no_netw
     assert "1 binding has no value" in capsys.readouterr().out
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_a_local_model_is_said_to_stay_on_this_machine(project: Path, capsys, no_network) -> None:
     configure(project, "ollama/model-l")
     assert main(["review", str(project), "--run", "--dry-run", "--round", "2"]) == 0
@@ -653,6 +655,7 @@ def test_a_local_model_is_said_to_stay_on_this_machine(project: Path, capsys, no
     assert "localhost:11434" in out and "this machine" in out
 
 
+@pytest.mark.usefixtures("local_ollama")
 @pytest.mark.parametrize("model", ["gpt-oss:120b-cloud", "gemma4:cloud", "Qwen3-Coder:480B-Cloud"])
 def test_an_ollama_cloud_model_is_not_said_to_stay_on_this_machine(
     project: Path, capsys, no_network, model: str
@@ -680,6 +683,7 @@ def test_calls_that_all_go_to_ollama_s_servers_are_said_to_leave(
     assert "stay" not in where
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_a_cloud_model_no_call_goes_to_is_not_named(project: Path, capsys, no_network) -> None:
     """The row was built from the models listed, not from the calls about to be made, so it
     warned of a cloud model that `--one-each` had dealt no reviewer."""
@@ -689,6 +693,7 @@ def test_a_cloud_model_no_call_goes_to_is_not_named(project: Path, capsys, no_ne
     assert "gpt-oss" not in where and "unless" in where
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_a_model_on_this_machine_is_said_to_stay_there_only_if_its_server_keeps_it(
     project: Path, capsys, no_network
 ) -> None:
@@ -700,6 +705,7 @@ def test_a_model_on_this_machine_is_said_to_stay_there_only_if_its_server_keeps_
     assert "this machine" in where and "unless" in where
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_the_provider_list_says_a_cloud_model_leaves_this_machine(
     project: Path, capsys, no_network
 ) -> None:

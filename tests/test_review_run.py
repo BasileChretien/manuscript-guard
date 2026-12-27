@@ -362,6 +362,7 @@ def test_a_comment_typed_into_a_panel_is_lost_when_a_run_adds_its_readers(
         assert now == {**was, "readers": [MODEL_A, MODEL_B]}
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_a_local_model_needs_no_key(project: Path, providers: Providers, monkeypatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY")
     monkeypatch.delenv("MISTRAL_API_KEY")
@@ -1320,6 +1321,7 @@ def test_the_refusal_without_a_yes_names_ollama_s_servers_for_a_cloud_model(
     assert providers.requests == []
 
 
+@pytest.mark.usefixtures("local_ollama")
 def test_the_question_for_a_model_ollama_runs_here_names_only_this_machine(
     project: Path, providers: Providers, monkeypatch
 ) -> None:

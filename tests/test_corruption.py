@@ -55532,3 +55532,23 @@ def test_a_file_named_on_another_computer_fails_and_is_never_looked_for(
     assert found and all(one.severity == "fail" for one in found)
     assert all("on another computer" in one.message and "copy the" in one.hint for one in found)
     assert looked == []
+
+
+@pytest.mark.parametrize("named", [
+    "\\usepackage{//192.0.2.1/share/a}", "\\bibliography{references,//192.0.2.1/share/a}",
+    "\\newcommand{\\fig}{\\includegraphics{//192.0.2.1/share/a.png}}"],
+    ids=["package", "bibliography", "picture in a definition"])  # fmt: skip
+def test_a_file_tex_would_open_on_another_computer_fails(project: Path, named: str) -> None:
+    """The same of a LaTeX paper, whose build has TeX open what it names: `check` said nothing of
+    a package, a bibliography or a picture inside a definition there."""
+    from manuscript_guard.running import run_all
+
+    shutil.rmtree(project / "manuscript")
+    (project / "manuscript").mkdir()
+    (project / "manuscript" / "main.tex").write_text(
+        f"\\documentclass{{article}}\n{named}\n\\begin{{document}}\nWords.\n\\end{{document}}\n",
+        encoding="utf-8")  # fmt: skip
+    [found] = [one for one in run_all(project, stage="design")[0].findings
+               if "192.0.2.1" in one.message]  # fmt: skip
+    assert (found.gate, found.code) == ("BUILD", "tex-file-on-another-computer")
+    assert (found.severity, found.line) == ("fail", 2) and "copy the file" in found.hint

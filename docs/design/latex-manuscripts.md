@@ -610,6 +610,19 @@ by a path that leaves it. Files found through TeX's own search paths are still r
 `TEXINPUTS` names the copy before the standard trees, and `TEXMFHOME` points at an empty
 folder, so that an author's own folder of packages is not searched. Both settings are measured
 under TeX Live and MiKTeX in step 9.
+MiKTeX reads what it is told to, `//computer/share/a` too, which on Windows signs in to that
+computer. So before TeX is started each text file of the copy is read for such a name, and the
+build stops at the first (`latex._refuse_elsewhere`, 2026-12-27); `check` fails each
+(`tex-file-on-another-computer`). The list of references is read too, since BibTeX copies
+`note = {\input{//computer/a}}` into the `.bbl` that TeX reads; an entry's
+`file = {//computer/a.pdf}` is its owner's note, and passes. A name is known by its form and by
+where it stands, not by a list of the commands that open a file (`text/latex/elsewhere.py`): a
+class, a listing, a plot's data and a command of the paper's own each take one, and the last review
+of #1293 and a probe after it each found commands that the list before them lacked. The list kept is
+of what only prints, `\texttt` among it. In 744 LaTeX files of real papers, with their lists of
+references and their other text files, no name is found, nor in the 3,124 of MiKTeX's own packages;
+a publisher's `\httpsAddr{//site/page}`, an address without its scheme, was the one false alarm, and
+is on that list.
 Under MiKTeX it turns the package installer off and names a missing package rather than
 fetching it mid-build. The log is read: an error is a `BuildError`, with its file and line
 mapped back to the source, and an undefined citation or reference fails at `submission`. The

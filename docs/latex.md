@@ -56,6 +56,12 @@ text: `check` fails it (`tex-second-document`). If it is the supplement, make it
 `manuscript/supplementary/main.tex`, with its paths to pictures written from that folder;
 if it is not, move it out of `manuscript/` or into a folder whose name starts with `_`.
 
+A file named on another computer, as `\usepackage{//computer/share/macros}` names one, fails
+`check` whatever the command (`tex-file-on-another-computer`), and no build starts TeX on it, with
+`--skip-checks` too: on Windows opening it signs you in to that computer. Copy the file beside the
+manuscript and name it there. To say in the text where a file is, write its name in `\texttt{}` or
+`\url{}`.
+
 ## Bindings
 
 | Markdown | LaTeX |

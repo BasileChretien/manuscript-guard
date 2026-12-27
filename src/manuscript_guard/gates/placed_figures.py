@@ -429,7 +429,8 @@ def _included_at(source) -> list[tuple[int, str]]:
                                                              *reading.bodies)):  # fmt: skip
             continue
         written = source.text[opened + 1 : end - 1].strip().strip('"').strip()
-        if written and not set(written) & set("#\\"):
+        # Nor is one a comment stands in, which TeX takes out: BUILD says where that is elsewhere.
+        if written and not set(written) & set("#\\%"):
             out.append((start, written))
     return out
 
@@ -470,10 +471,14 @@ def check_placed(project: Project) -> Report:
     outside = [found for found in placed if found.outside]
     findings = ([_untraced(untraced)] if untraced else []) + (
         [_outside(outside)] if outside else [])  # fmt: skip
-    manuscript = project.path("manuscript")
-    if manuscript.is_dir():
-        findings += [_away(*one) for one in _read(project, manuscript)[2]]
+    findings += [_away(*one) for one in pictures_elsewhere(project)]
     return Report(tuple(findings))
+
+
+def pictures_elsewhere(project: Project) -> tuple[Elsewhere, ...]:
+    """Each picture, or folder of pictures, that `check_placed` fails as on another computer."""
+    manuscript = project.path("manuscript")
+    return _read(project, manuscript)[2] if manuscript.is_dir() else ()
 
 
 def _away(path: Path, line: int, named: str) -> Finding:

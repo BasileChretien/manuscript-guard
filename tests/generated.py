@@ -5290,6 +5290,93 @@ def latex_lengths(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
     return text + "\n", planted
 
 
+#: Where a LaTeX text names a file TeX opens, `HERE` its name, whatever the command that takes it:
+#: alone, in a list, as an option's value, in quotes, with no braces, in a definition, over a
+#: line, and after what looks like a comment and is none.
+LATEX_FILES_OPENED = {
+    "class": r"\documentclass[a4paper]{HERE}",
+    "package": r"\usepackage{HERE}",
+    "one of several packages": r"\usepackage[a=1]{b, HERE}",
+    "package a package asks for": r"\RequirePackage{HERE}",
+    "bibliography": r"\bibliography{HERE}",
+    "second bibliography": r"\bibliography{references,HERE}",
+    "bibliography's style": r"\bibliographystyle{HERE}",
+    "biblatex's bibliography": r"\addbibresource[location=local]{HERE.bib}",
+    "input": r"\input{HERE}",
+    "input in two pairs": r"\input{{HERE}}",
+    "input with no braces": r"\input HERE ",
+    "input with no space": r"\inputHERE ",
+    "input in quotes": r'\input "HERE" ',
+    "LaTeX's own input": r"\@input{HERE}",
+    "input where there": r"\InputIfFileExists{HERE}{}{}",
+    "svg": r"\includesvg[width=2cm]{HERE}",
+    "picture": r"\includegraphics*[width=2cm]{HERE}",
+    "picture over two lines": "\\includegraphics{%\n  HERE}",
+    "folder of pictures": r"\graphicspath{{figs/}{HERE/}}",
+    "picture in a definition": r"\newcommand{\fig}{\includegraphics{HERE}}",
+    "name in a definition": r"\newcommand{\name}{HERE}",
+    "name in TeX's definition": r"\def\name#1{HERE/#1}",
+    "use of a command of the paper's": r"\fig{HERE}",
+    "option": r"\usepackage[config=HERE]{b}",
+    "key": r"\epsfig{file=HERE.eps,width=2cm}",
+    "listing": r"\lstinputlisting[language=R]{HERE.R}",
+    "table's data": r"\csvreader[head to column names]{HERE.csv}{}{}",
+    "plot's data": r"\addplot table [x=a, y=b] {HERE.dat};",
+    "font": r"\font\x=HERE ",
+    "file read by hand": r"\openin1=HERE ",
+    "Lua": r'\directlua{dofile("HERE.lua")}',
+    "another document": r"\externaldocument{HERE}",
+    "input in a note": r"\footnote{\input{HERE}}",
+    "input after a sign in verb": r"\verb|%| \input{HERE}",
+    "input after a sign in an address": r"\url{a.b/1%2} \input{HERE}",
+    "input between two comments": "% \\begin{comment}\n\\input{HERE}\n% \\end{comment}",
+    "input in a file written out":
+        "\\begin{filecontents}{a.sty}\n\\usepackage{HERE}\n\\end{filecontents}",
+}  # fmt: skip
+#: Where one names a file and TeX opens none: it prints the name, or links to it, or reads it as
+#: characters, or the two slashes are inside another name.
+LATEX_FILES_NOT_OPENED = {
+    "running text": "The data are in HERE, and a copy is kept.",
+    "after an interval": "In $[0, 1)$, HERE holds them.",
+    "group": r"Some {\small of these, HERE is one.}",
+    "code": r"\texttt{HERE}",
+    "address": r"\url{HERE}",
+    "link": r"\href{HERE}{the data}",
+    "address whose command says https": r"\httpsAddr{HERE}",
+    "note": r"\footnote{Of these, HERE is one.}",
+    "heading": r"\subsection{HERE}",
+    "verb": r"\verb|\input{HERE}|",
+    "verbatim": "\\begin{verbatim}\n\\input{HERE}\n\\end{verbatim}",
+    "comment": "% \\input{HERE}\n",
+    "comment block": "\\begin{comment}\n\\input{HERE}\n\\end{comment}",
+    "coloured code": r'\StringTok{"HERE"}',
+    "listing": "\\begin{lstlisting}[language=R]\nf <- function(x) { read.csv(\"HERE\") }\n"
+               "\\end{lstlisting}",
+    "inside a path": r"\includegraphics{figsHERE}",
+    "web page": r"\input{https:HERE}",
+}  # fmt: skip
+#: Names of files on another computer, as Windows takes them.
+FILES_ELSEWHERE = ("//computer.invalid/share/a", "//192.0.2.1/c$/a", "//nas/lab/data/a.b",
+                   "//?/UNC/nas/lab/a", "//./UNC/nas/a_b-c")  # fmt: skip
+
+
+@st.composite
+def latex_files_named(draw: st.DrawFn) -> tuple[str, list[tuple[int, str, bool]]]:
+    """A LaTeX text that names a file on another computer in every way of `LATEX_FILES_OPENED`
+    and of `LATEX_FILES_NOT_OPENED`, in an order drawn, among whole pieces: each name drawn, where
+    it stands, and whether TeX opens it there."""
+    forms = draw(st.permutations([(form, opened) for table, opened in (
+        (LATEX_FILES_OPENED, True), (LATEX_FILES_NOT_OPENED, False))
+        for form in table.values()]))  # fmt: skip
+    text, planted = "", []
+    for form, opened in forms:
+        name = draw(st.sampled_from(FILES_ELSEWHERE))
+        text += draw(st.sampled_from(_LATEX_WHOLE)) + "\n"
+        planted.append((len(text) + form.index("HERE"), name, opened))
+        text += form.replace("HERE", name) + "\n"
+    return text, planted
+
+
 #: Where a number stands in a reference list typed in `thebibliography`, each `{}` the
 #: number: the list's widest label, an entry's label, its year, its volume and pages, a
 #: `\\newblock`, a DOI and a note; and where one stands round the list, in the text before
@@ -32084,6 +32171,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         latex_texts(),
         latex_skipped_blocks().flatmap(lambda cases: st.sampled_from([c[0] for c in cases])),
     ),
+    "latex files named": st.one_of(latex_texts(), latex_files_named().map(lambda drawn: drawn[0])),
     "latex sections": latex_texts(),
     "latex documents": st.one_of(
         latex_trees().map(lambda drawn: drawn[0]),

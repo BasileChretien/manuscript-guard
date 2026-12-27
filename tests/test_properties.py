@@ -159,6 +159,7 @@ from generated import (
     latex_delimited_uses,
     latex_display_groups,
     latex_displays,
+    latex_files_named,
     latex_folders,
     latex_hooked_uses,
     latex_lengths,
@@ -334,6 +335,7 @@ from manuscript_guard.reworded import (
 )
 from manuscript_guard.text import placeholders, tokens
 from manuscript_guard.text.latex import cite as latex_cite
+from manuscript_guard.text.latex import elsewhere as latex_elsewhere
 from manuscript_guard.text.latex import encodings as latex_encodings
 from manuscript_guard.text.latex import mask as latex_mask
 from manuscript_guard.text.latex import printed as latex_print
@@ -948,6 +950,32 @@ def test_a_tex_length_is_layout_in_a_definition_s_body_and_a_number_in_the_text(
     for at, length, layout in planted:
         rules = {rule for start, end, rule in judged if start < at + len(length) and at < end}
         assert rules == ({"tex-length"} if layout else {UNCLASSIFIED}), (length, rules, text)
+
+
+@holds(60, latex_files_named())
+def test_a_file_a_latex_text_names_on_another_computer_is_found_where_tex_opens_it(
+    drawn: tuple[str, list[tuple[int, str, bool]]],
+) -> None:
+    """A name that begins as another computer's does, `//computer/share`, planted in each way a
+    LaTeX text has of naming a file and in each it has of printing one: every one TeX opens is
+    found once, where it stands, and none of the others (`text/latex/elsewhere.py`)."""
+    text, planted = drawn
+    found = [(at, name) for _command, at, name in latex_elsewhere.files_named(text)]
+    owed = [(at, name) for at, name, opened in planted if opened]
+    assert [at for at, _name in found] == [at for at, _name in owed], text
+    assert all(said.startswith(name) for (_at, said), (_at2, name)
+               in zip(found, owed, strict=True)), (found, owed)  # fmt: skip
+
+
+def _files_named_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`text/latex/elsewhere.py` with `name` something else."""
+    return lambda patch: patch.setattr(latex_elsewhere, name, broken)
+
+
+def _blanked_after(pattern: str) -> Callable[[str], str]:
+    """What `text/latex/elsewhere.py` blanks, of a text where `pattern` was blanked before it."""
+    real = latex_elsewhere._blanked
+    return lambda text: real(re.sub(pattern, lambda found: re.sub(r"[^\n]", " ", found[0]), text))
 
 
 @holds(60, latex_reference_lists())
@@ -39622,6 +39650,25 @@ BROKEN = {
            ("a LaTeX line that ends on a brace ends its paragraph", "_latex_pieces",
             lambda layout: lambda text, real=layout._latex_pieces: real(
                 re.sub(r"(?m)(?<=\})$", "\n", text))))},
+    **{case: (broken,
+              test_a_file_a_latex_text_names_on_another_computer_is_found_where_tex_opens_it)
+       for case, broken in (
+           ("a command that prints a file's name opens it",
+            _files_named_with("PRINTED", frozenset())),
+           ("a code block pandoc coloured opens a file", _files_named_with("_COLOURED", "\0")),
+           ("a file is named in braces alone", _files_named_with("_BARE", frozenset())),
+           ("a brace alone begins a file's name",
+            _files_named_with("_TOKEN", re.compile(
+                r"\\(?:(?P<word>[A-Za-z@]+)\*?|.)|[{}\[\]]", re.DOTALL))),
+           ("a number parts a command from the file it takes",
+            _files_named_with("_BETWEEN", re.compile(r"\s*"))),
+           ("a comment names a file", _files_named_with("_blanked", lambda text: text)),
+           ("a percent sign opens a comment wherever it is",
+            _files_named_with("_blanked", _blanked_after(r"%[^\n]*"))),
+           ("a comment opens an environment",
+            _files_named_with("_blanked", _blanked_after(
+                r"(?s)\\begin\{comment\}.*?\\end\{comment\}"))),
+       )},
     **{case: (broken, test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other)
        for case, broken in (
            ("words asked for near each other name nothing",

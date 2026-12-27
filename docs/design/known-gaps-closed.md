@@ -3,6 +3,16 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`check` said nothing of most files that a LaTeX paper has TeX open on another computer
+  (2026-12-27).** On Windows opening `//computer/share/a` signs in to that computer as the person,
+  and a paper can come from somebody else. A picture and a file the text would hold were refused; a
+  class, a package, a bibliography or its style, an `\includesvg`, a picture inside a definition and
+  an `\input{{...}}` in the preamble were not, and the build ran TeX on them. LaTeX typed in a
+  Markdown paper was handed to TeX the same way. Each fails now, whatever the command, in every file
+  of the manuscript that TeX could read and in `references.bib`, whose entries BibTeX copies into one
+  it reads, at every stage (`tex-file-on-another-computer`), and a build refuses before it starts
+  TeX, with `--skip-checks` too. A name in running text, in `\texttt` or in an address passes. What
+  TeX puts together itself stays in Known gaps.
 - **`respond --sent` wrote a copy that was not what the journal received, and said nothing
   (2026-12-27).** Under "What a claim that a file was revised is held to is the file's text and the
   copy of it". A folder with no `results/` was taken, and its copy, over a good one if there was

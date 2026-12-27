@@ -8,8 +8,9 @@ as much as opening is. A path the person typed on the command line is their own,
 about.
 
 The name says it on every system, so that a paper is read the same on each. A link and a drive
-letter are followed: they are of this computer. What still opens one is in Known gaps, "TeX opens a
-file a paper names on another computer".
+letter are followed: they are of this computer. What a LaTeX text names for TeX to open is found by
+`text/latex/elsewhere.py`. What still opens one is in Known gaps, "TeX opens a file on another
+computer whose name it puts together".
 """
 
 from __future__ import annotations

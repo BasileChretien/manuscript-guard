@@ -828,6 +828,7 @@
 "tables-read-as-prose": ["compare"],
 "term-avoided": ["G14"],
 "tex-does-nothing": ["BUILD"],
+"tex-file-on-another-computer": ["BUILD"],
 "tex-in-the-text": ["BUILD"],
 "tex-not-input": ["BUILD"],
 "tex-not-judged": ["BUILD"],

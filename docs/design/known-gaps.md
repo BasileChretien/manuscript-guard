@@ -17515,20 +17515,21 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A row holds what the export says in the places its source writes it. A PMID or a number in a
     place no source this knows writes it is left empty, and nothing says so. Pinned by
     `tests/test_search_exports.py::test_a_pmid_is_read_only_where_the_file_says_it_is_one`.
-- **TeX opens a file a paper names on another computer.** On Windows that signs in to it, and a
-  paper can come from somebody else. Whatever the paper names there, `//computer/share/...`, is
-  refused by its name and never looked for (`other_computers.py`), but TeX is not asked first.
-  `check` fails an `\includegraphics` there, a folder of `\graphicspath`, and the commands that
-  bring a file into the text (`\input`, `\include`, `\subfile`, `\lstinputlisting`,
-  `\verbatiminput`, `\includepdf`), so a build stops unless it is given `--skip-checks`. It says
-  nothing of a class, a package, a bibliography or its style, an `\includesvg`, an
-  `\includegraphics` inside a definition, or an `\input{{...}}` in the preamble, and the build
-  runs TeX on it. LaTeX typed in a Markdown paper is handed to TeX the same way, but for an
-  `\includegraphics` and a folder of `\graphicspath`. To fix. Pinned by
-  `tests/test_other_computers.py::test_what_else_tex_opens_elsewhere_is_not_said`.
-  - A picture's name that TeX puts together is not seen to be there: its two slashes written by a
-    command or as `^^2f`, a comment between them, or one from `\graphicspath` and one from the
-    name. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
+- **TeX opens a file on another computer whose name it puts together.** On Windows that signs in
+  to it, and a paper can come from somebody else. A name typed as `//computer/share/...` where TeX
+  could take it for a file fails `check` whatever the command, and no build starts TeX on it, with
+  `--skip-checks` too (`text/latex/elsewhere.py`). One that TeX puts together is not seen: its two
+  slashes written by a command or as `^^2f`, a comment between them, one from `\graphicspath` and
+  one from the name, or the computer's name in a command; nor is one given to a command that only
+  prints elsewhere, `\code`, and that the paper defines to open a file. Pinned by
+  `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
+  - A file that only a definition inputs is not looked into where it is in a folder set aside, whose
+    name starts with `_`, or where its suffix is none of LaTeX's and it is a picture by what it
+    holds, a NUL character or PostScript's first line. Pinned by
+    `tests/test_other_computers.py::test_a_file_a_definition_inputs_past_what_check_reads_is_not_read`.
+  - A name that the paper only prints fails too where a command of the paper's own takes it,
+    `\data{//computer/share}`, or where it follows a comma in a group right after a command. In
+    `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.

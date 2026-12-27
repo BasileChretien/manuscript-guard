@@ -112,8 +112,10 @@ def _here(project, named: str | None, what: str) -> str | None:
 
 def _refuse_typed(project, whole: str) -> None:
     """`BuildError` where LaTeX that pandoc handed on as it was typed, or that the journal's
-    template holds, names a picture or a folder of pictures on another computer."""
+    template holds, names a file on another computer: a picture or a folder of pictures, which
+    this build would look for, or any other, which TeX would open."""
     from manuscript_guard.gates.placed_figures import folders_named, pictures_named
+    from manuscript_guard.text.latex.elsewhere import files_named
 
     for _start, path in pictures_named(whole):
         if other_computer(path, project.root):
@@ -124,6 +126,12 @@ def _refuse_typed(project, whole: str) -> None:
                              "and TeX would look in it, which on Windows signs you in to that "
                              "computer: copy its pictures into the project, and name their "
                              "folder there")  # fmt: skip
+    for _command, _start, path in files_named(whole):
+        if other_computer(path, project.root):
+            raise BuildError(f"the text names a file on another computer ({path}), and TeX would "
+                             "open it there, which on Windows signs you in to that computer: copy "
+                             "the file into the project, and name it there; where the text only "
+                             "says where a file is, write its name as code")  # fmt: skip
 
 
 def _picture_elsewhere(path: str) -> BuildError:

@@ -257,6 +257,7 @@ def _may_replace(root: Path, source: Path) -> None:
 
 def _compile(project, copy: _Copy, entry: Path, programs: tuple[str, str], engine: str, *,
              supplementary: bool, headings: bool = True) -> Compiled:  # fmt: skip
+    _refuse_elsewhere(project, copy)
     latexmk, binary = programs
     command = [latexmk, "-norc", ENGINES[engine], "-interaction=nonstopmode", "-recorder",
                "-halt-on-error", "-file-line-error", "-no-shell-escape"]  # fmt: skip
@@ -280,6 +281,23 @@ def _compile(project, copy: _Copy, entry: Path, programs: tuple[str, str], engin
         _compare_headings(project, copy, entry, supplementary)
     return Compiled(entry.with_suffix(".pdf"), _undefined(log), _recorded(copy, entry),
                     tuple(dict.fromkeys(aux_citations(entry.with_suffix(".aux")))))
+
+
+def _refuse_elsewhere(project, copy: _Copy) -> None:
+    """`BuildError` where a file of the copy names one on another computer, which TeX would open
+    there: `check` fails it, and a build may be told to go on past that."""
+    from manuscript_guard.build.latex_check import files_elsewhere
+
+    for path, line, _command, named in files_elsewhere(copy.manuscript, project.root):
+        where = copy.original(path)
+        if path.resolve() in copy.made:
+            if path.name != "references.bib":
+                continue  # the values, which are text and no commands, and the figures
+            where = project.path("literature") / path.name
+        raise BuildError(f"{where}:{line} names a file on another computer "
+                         f"({named}), and TeX would open it there, which on Windows signs you in "
+                         "to that computer: copy the file into the project, and name it "
+                         "there")  # fmt: skip
 
 
 #: A key the `.aux` holds as cited: BibTeX's `\\citation{a,b}`, biblatex's

@@ -151,16 +151,17 @@ features:
       Reads a paper received from somebody else without contacting a computer the paper names.
       A folder, picture, journal, checklist, stored source, script or data file written
       `//computer/share/...` is refused by its name, since on Windows just looking for it signs the
-      reader in there.
+      reader in there. So is any file that a LaTeX text has TeX open, before TeX is started.
     status: partial
     commands: [check, build]
     gates: [G0, G1, G3, G4, G5, G7]
     tests:
       - tests/test_other_computers.py
       - tests/test_corruption.py::test_a_file_named_on_another_computer_fails_and_is_never_looked_for
+      - tests/test_corruption.py::test_a_file_tex_would_open_on_another_computer_fails
     docs: docs/gates.md
     limits: >-
-      TeX opens what a LaTeX paper names there, and is not asked first (Known gaps).
+      A name that TeX puts together from parts is not seen, and TeX opens it (Known gaps).
 
   - id: skills-edition
     stage: start

@@ -61,6 +61,8 @@ class Project:
     results: Path | None = None
     literature: Path | None = None
     settings: unsaved.Settings | None = None
+    #: How many times it is being read now (`reload`).
+    loading: int = 0
     #: The last report's findings, by the `key` of the file each goes on.
     findings: dict[str, list[dict]] = field(default_factory=dict)
     #: The files given diagnostics, by `key`, with the path and the URI each was given for.
@@ -153,6 +155,8 @@ class Editor:
         project = await self.project(root)
         if self.whole_check:
             self.publish(project, path)
+        elif (self.unread(project, self.opened[key(path)]) or ("",))[0] == FILE:
+            await self.reload(project)  # it may have been made since the project was read
         else:
             self.typed_later(self.opened[key(path)], at_once=True)
 
@@ -265,7 +269,14 @@ class Editor:
         """What the reading while typing takes from the project, read again now, and the
         watch set again where `paper.yaml` parses."""
         loop = asyncio.get_running_loop()
-        settings = await loop.run_in_executor(self.reader, unsaved.load, project.root)
+        project.loading += 1
+        try:
+            settings = await loop.run_in_executor(self.reader, unsaved.load, project.root)
+        except Exception as error:  # noqa: BLE001 - said of each open text, and in the log
+            settings = unsaved.Settings(None, None, f"{type(error).__name__}: {error}")
+            self.log(f"{project.root}: the project could not be read: {settings.said}")
+        finally:
+            project.loading -= 1
         project.settings = settings
         named = (settings.results, settings.literature)
         if settings.results is not None and named != (project.results, project.literature):
@@ -413,8 +424,8 @@ class Editor:
         document = self.server.workspace.get_text_document(opened.uri)
         version, text = document.version, document.source
         project = self.projects.get(key(opened.root))
-        if project is None or project.settings is None:
-            return  # not read yet: `reload` has each open text read once it is
+        if project is None or project.loading:
+            return  # `reload` has each open text read once the project is
         loaded, unread = self.loaded_for(project, opened), self.unread(project, opened)
         typed = None
         if loaded is not None and not (self.whole_check and text == opened.checked):

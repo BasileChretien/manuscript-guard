@@ -338,6 +338,69 @@ def test_what_is_typed_before_the_project_was_read_is_read_after_it(
     assert told and all(one["read"] for one in told)
 
 
+def test_a_file_made_since_the_project_was_read_is_read_as_one_of_the_paper_s(
+    counted, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It was said to be none of the paper's until a save (round 1 of #1304), and would be for
+    a moment where it is typed in while the project is read again for it."""
+    editor, main, _started = counted
+    editor._configure({"wholeCheck": False})
+    monkeypatch.setattr(server, "DEBOUNCE", 0)
+    monkeypatch.setattr(Text, "source", f"{TYPED}\n")
+    loads, typed = unsaved.load, threading.Event()
+    new = main.with_name("new.md")
+
+    def slowly(root: Path) -> unsaved.Settings:
+        assert typed.wait(30)
+        return loads(root)
+
+    async def session() -> None:
+        await editor.did_open(_params(main, text=Text.source))
+        await _still(editor)
+        monkeypatch.setattr(unsaved, "load", slowly)
+        new.write_text(Text.source, encoding="utf-8")
+        opening = asyncio.ensure_future(editor.did_open(_params(new, text=Text.source)))
+        await asyncio.sleep(0)
+        editor.did_change(_params(new))
+        await editor.opened[unsaved.key(new)].waiting
+        typed.set()
+        await opening
+        await _still(editor)
+        editor.did_change(_params(new))
+        await _still(editor)
+
+    asyncio.run(session())
+    sent = [one[1] for one in editor.server.sent if one[0] == server.READING
+            and one[1]["textDocument"]["uri"] == new.as_uri()]  # fmt: skip
+    assert sent and all(one["read"] for one in sent), sent
+    assert "'7.77'" in "\n".join(editor.server.messages["new.md"])
+
+
+def test_a_project_whose_reading_fails_is_said_to_and_is_read_again_at_a_save(
+    counted, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The text was given no list and no reason (round 1 of #1304)."""
+    editor, main, _started = counted
+    editor._configure({"wholeCheck": False})
+    loads = unsaved.load
+
+    def fails(_root: Path) -> unsaved.Settings:
+        raise RuntimeError("no such luck")
+
+    async def session() -> None:
+        monkeypatch.setattr(unsaved, "load", fails)
+        await editor.did_open(_params(main, text=Text.source))
+        await _still(editor)
+        monkeypatch.setattr(unsaved, "load", loads)
+        await editor.did_save(_params(main))
+        await _still(editor)
+
+    asyncio.run(session())
+    first, *_, last = _told(editor, main)
+    assert first == {"read": False, "reason": "project", "why": "RuntimeError: no such luck"}
+    assert last["read"]
+
+
 def test_an_editor_that_leaves_the_check_to_the_server_is_told_no_more_than_before(counted) -> None:
     editor, main, _started = counted
 
@@ -380,6 +443,13 @@ def test_a_front_end_hears_that_paper_yaml_keeps_the_text_from_being_read_until_
         client.changed_on_disk(paper)
         client.until(lambda: last(True), 60, "a text that is read again")
         assert _numbers(client.of(main))
+        # A file made since, which `check` reads: it is one of the paper's.
+        new = main.with_name("zz-new.md")
+        new.write_text(f"{TYPED}\n", encoding="utf-8")
+        client.open(new)
+        client.until(lambda: _numbers(client.of(new)), 60, "the reading of the new file")
+        assert [one["read"] for one in client.readings
+                if one["textDocument"]["uri"] == uri(new)] == [True]  # fmt: skip
     finally:
         client.close()
 

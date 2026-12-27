@@ -17650,6 +17650,10 @@ def test_a_script_no_parser_can_read_does_not_stop_the_check(project: Path) -> N
     (project / "figures" / "deep.ipynb").write_bytes(b"[" * 100000)
     (project / "analysis" / "deep.py").write_bytes(b"x = " + b"(" * 100000 + b")" * 100000)
     assert _software_said(project) == []
+    # A chain is not refused by the parser: before Python 3.12, on Windows, it ends the process.
+    for one in (b" - a", b".a", b"()", b"[a]"):
+        (project / "analysis" / "deep.py").write_bytes(b"import os\nx = a" + one * 40_000)
+        assert _software_said(project) == []
 
 
 def test_a_package_a_script_loads_and_the_plan_does_not_name_is_a_note(project: Path) -> None:

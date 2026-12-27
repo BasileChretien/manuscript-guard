@@ -19,6 +19,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from manuscript_guard.python_source import parsed
+
 #: What binds a name: the nearest of these round an assignment is the name's scope.
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
@@ -73,7 +75,7 @@ def parameter_read(script: Path, line: int, key: str, *, imported: bool = False)
     imports, is unread when nothing in it reads it.
     """
     try:
-        tree = ast.parse(script.read_text(encoding="utf-8"))
+        tree = parsed(script.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
         return None
     parents: dict[ast.AST, ast.AST] = {}
@@ -201,7 +203,7 @@ def step_code(script: Path, line: int, name: str) -> dict | None:
     the script cannot be read or holds no such `with` there.
     """
     try:
-        tree = ast.parse(script.read_text(encoding="utf-8"))
+        tree = parsed(script.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
         return None
     blocks = [
@@ -287,7 +289,7 @@ def definition_code(source: str, qualname: str) -> dict | None:
     through the functions they call, as `step_code` follows a step's; and a digest of it and
     them read as code. None when `source` is no Python or defines no such name."""
     try:
-        tree = ast.parse(source)
+        tree = parsed(source)
     except (SyntaxError, ValueError):
         return None
     node = _definition(tree, qualname)

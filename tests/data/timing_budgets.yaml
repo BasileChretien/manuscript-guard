@@ -52,6 +52,14 @@ reads:
       72-character token: exponential, far past any budget, not a slide from linear.
     headroom: 0.75 to 1.42 ms against 0.5 s, about 350x.
 
+  - where: tests/test_serve_text.py::test_a_long_file_of_two_endings_is_saved_in_a_moment
+    kind: budget
+    budget: 30
+    why: >-
+      A fixed file of 300,000 short lines, changed at both ends. The regression looked at each
+      place a line is said, for each line, minutes to hours by how many lines are the same.
+    headroom: 2.9 to 5.8 s against 30 s, beside another suite.
+
   - where: tests/test_script_files.py::test_a_line_as_long_as_a_table_of_data_is_read_in_a_moment
     kind: budget
     budget: 10
@@ -62,6 +70,15 @@ reads:
       afresh each time, a step of five times that no script read can reach. A pattern tried again
       from each place of the line takes 36 s or more.
     headroom: 0.05 to 1.7 s against 10 s, 6x or more; measured 2026-12-27 beside two other runs.
+
+  - where: tests/test_script_files.py::test_a_script_that_writes_every_file_of_the_text_is_read_in_a_moment
+    kind: budget
+    budget: 10
+    why: >-
+      A thousand files of the text and two scripts of a thousand lines, each of which writes them
+      all. The regression reads each script through once for each file, 19 s a script; it is
+      linear in the scripts and in the files, so no ratio of one size to another shows it.
+    headroom: 0.6 s against 10 s, 16x; measured 2026-12-27 beside two other runs.
 
   - where: tests/test_script_files.py::test_a_notebook_that_holds_its_pictures_is_searched_in_a_moment
     kind: budget

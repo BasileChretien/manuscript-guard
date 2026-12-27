@@ -252,6 +252,7 @@ features:
       - tests/test_differential.py::test_every_plan_sections_asked_input_holds_each_kind_of_section
       - tests/test_corruption.py::test_a_heading_names_its_section_exactly_whatever_its_words
       - tests/test_g12_software.py
+      - tests/test_python_source.py
     docs: docs/stages.md
 
   - id: data-sources
@@ -1048,7 +1049,9 @@ features:
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
       only audit, compare and build say steps; a serve that is killed leaves its jobs running; many
-      findings have no pattern yet (Known gaps).
+      findings have no pattern yet (Known gaps). A text or an analysis too large to look through
+      is refused, with what to do, and scripts left unread because all together are too much are
+      said.
 
   - id: agent-tools
     stage: check

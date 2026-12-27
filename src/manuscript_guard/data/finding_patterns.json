@@ -639,6 +639,7 @@
 "analysis of covariance",
 "analysis of variance",
 "analysis plan covers all {covered} expected sections",
+"analysis/ and figures/ hold more than {most} files and folders, which are too many to look through for the scripts; keep what the analysis makes in another folder",
 "analytic approach",
 "anchor it to the statement it restates, [](#brief:findings.1), which prints nothing; or say it without the claim",
 "and its lines told into entries by {way} give no list in alphabetical order",

@@ -1188,13 +1188,13 @@ def _parses(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     from manuscript_guard.contracts import _schema
 
     handed: list[str] = []
-    real = _schema.yaml.safe_load
+    real = _schema.yaml.load
 
-    def counted(text: str):
+    def counted(text: str, loader: type):
         handed.append(text)
-        return real(text)
+        return real(text, loader)
 
-    monkeypatch.setattr(_schema.yaml, "safe_load", counted)
+    monkeypatch.setattr(_schema.yaml, "load", counted)
     _schema.forget_parsed()
     return handed
 
@@ -1274,6 +1274,90 @@ def test_a_set_in_a_document_is_the_readers_own(tmp_path: Path) -> None:
     first = read_structured(path)
     first["tags"].add("c")
     assert read_structured(path) == {"tags": {"a", "b"}}
+
+
+#: Ten of the one before, `levels` times over: a list in a list, and settings merged into others.
+REPEATS = {
+    "lists": ("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n", "a{n}: &a{n} [{ten}]\n"),
+    "settings": ("a0: &a0 {x: 1}\n", "a{n}: &a{n} {{b: [{ten}]}}\n"),
+    "merged": ("a0: &a0 {x: 1}\n", "a{n}: &a{n} {{<<: [{ten}]}}\n"),
+}
+
+
+def _repeating(kind: str, levels: int) -> str:
+    first, more = REPEATS[kind]
+    return first + "".join(
+        more.format(n=n, ten=", ".join([f"*a{n - 1}"] * 10)) for n in range(1, levels)
+    )
+
+
+@pytest.mark.parametrize("kind", REPEATS)
+def test_aliases_that_repeat_a_file_without_end_are_refused(tmp_path: Path, kind: str) -> None:
+    """A few hundred characters stood for a hundred million values, each made anew: the file
+    was read for hours, and `serve` with it, which nothing could stop."""
+    paper = tmp_path / "paper.yaml"
+    paper.write_text(_repeating(kind, 30), encoding="utf-8")
+    for _ in range(2):
+        with pytest.raises(ContractError, match="aliases") as refusal:
+            read_structured(paper)
+        assert str(paper) in str(refusal.value)
+
+
+@pytest.mark.parametrize("kind", REPEATS)
+def test_aliases_that_repeat_what_a_person_would_are_read(tmp_path: Path, kind: str) -> None:
+    import yaml
+
+    paper = tmp_path / "paper.yaml"
+    paper.write_text(_repeating(kind, 4), encoding="utf-8")
+    assert read_structured(paper) == yaml.safe_load(paper.read_text(encoding="utf-8"))
+
+
+def test_a_long_file_with_no_alias_is_never_one_that_repeats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manuscript_guard.contracts import _schema
+
+    monkeypatch.setattr(_schema, "REPEATED", 0)
+    path = tmp_path / "data.yaml"
+    path.write_text("a: [1, 1, 1, {b: 1, c: 1}]\n" + "d: &d x\n", encoding="utf-8")
+    assert read_structured(path) == {"a": [1, 1, 1, {"b": 1, "c": 1}], "d": "x"}
+    path.write_text("a: &a [1]\nb: *a\n", encoding="utf-8")
+    with pytest.raises(ContractError, match="aliases"):
+        read_structured(path)
+
+
+def test_yaml_read_by_the_parser_itself_has_no_limit_on_its_aliases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two of the places that call the parser and not `read_structured` (Known gaps)."""
+    from manuscript_guard.contracts import _schema
+    from manuscript_guard.contracts.dictionary import DICTIONARY, load_dictionary
+    from manuscript_guard.hooks import _build_folder
+
+    monkeypatch.setattr(_schema, "REPEATED", 0)
+    (tmp_path / "paper.yaml").write_text(
+        "title: &named A\nrunning_title: *named\npaths: {build: out}\n", encoding="utf-8"
+    )
+    dictionary = tmp_path / DICTIONARY
+    dictionary.parent.mkdir()
+    dictionary.write_text(
+        "schema: manuscript-guard/data-dictionary/1\nvariables:\n"
+        "  - {name: id, label: &said Report, definition: *said, type: identifier}\n",
+        encoding="utf-8",
+    )
+    for path in (tmp_path / "paper.yaml", dictionary):
+        with pytest.raises(ContractError, match="aliases"):
+            read_structured(path)
+    assert _build_folder(tmp_path) == "out"
+    read, report = load_dictionary(tmp_path)
+    assert read is not None and not report.findings
+
+
+def test_a_list_that_holds_itself_is_still_refused(tmp_path: Path) -> None:
+    path = tmp_path / "data.yaml"
+    path.write_text("a: &a [1, *a]\n", encoding="utf-8")
+    with pytest.raises(ContractError, match="cannot parse"):
+        read_structured(path)
 
 
 def test_a_file_that_does_not_parse_is_refused_by_name_every_time(tmp_path: Path) -> None:

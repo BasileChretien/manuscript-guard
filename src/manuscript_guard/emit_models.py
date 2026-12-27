@@ -10,6 +10,8 @@ from __future__ import annotations
 import ast
 import hashlib
 
+from manuscript_guard.python_source import parsed
+
 
 def _level(level: object) -> str:
     """A level as the fragment writes it: the text a reader sees, whatever its type."""
@@ -23,7 +25,7 @@ def _level(level: object) -> str:
 def _variables_in(code: str, columns: set[str]) -> list[str]:
     """The data's columns a formula's factor reads: `C(age, Treatment('18-44'))` reads age."""
     try:
-        tree = ast.parse(code, mode="eval")
+        tree = parsed(code, mode="eval")
     except SyntaxError:
         return [code] if code in columns else []
     return sorted({node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} & columns)
@@ -52,7 +54,7 @@ def _is_comparison(code: str) -> bool:
     not one: what the call around it makes of it is not known from the syntax.
     """
     try:
-        return _compares(ast.parse(code.strip(), mode="eval").body)
+        return _compares(parsed(code.strip(), mode="eval").body)
     except SyntaxError:
         return False
 

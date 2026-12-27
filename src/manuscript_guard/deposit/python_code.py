@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 
+from manuscript_guard.python_source import parsed
 from manuscript_guard.said import say
 
 from .code_places import Load, Place, above, joined
@@ -311,7 +312,7 @@ def python_code(text: str, relative: str) -> PythonCode:
     """What the code of the script at `relative` loads: nothing, and `parsed` false, where
     the Python that reads it cannot parse it."""
     try:
-        tree = ast.parse(text)
+        tree = parsed(text)
         reader = _Reader(tree, relative)
         reader.visit(tree)
     except _UNPARSED:

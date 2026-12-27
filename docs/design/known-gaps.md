@@ -12550,6 +12550,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.
     Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
+  - The rule sees a picture written `![...](...)` with no bracket in its description. One
+    written by a reference (`![The flow][flow]`), or with a bracket there, is not refused by
+    it, and is in the box's Word file. Pinned by
+    `tests/test_offline_build.py::test_a_live_build_fetches_a_box_s_picture`.
   - A box set apart is in no document a co-author is sent: it is edited in the source, a
     comment of a review anchored in it has no paragraph to stand on, and a round of
     `respond` keeps no copy of its file. The text of a LaTeX manuscript a review panel is

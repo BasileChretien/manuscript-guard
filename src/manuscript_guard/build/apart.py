@@ -154,10 +154,12 @@ def box_path(document: Path, box_id: str) -> Path:
 
 
 def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pandoc: str,
-                language: str) -> list[Path]:  # fmt: skip
+                language: str, *, fetches: bool = False) -> list[Path]:  # fmt: skip
     """Each box as a document beside `output`, several sections of one box in one file, made
     by pandoc with the manuscript's reference document, one someone changed kept first
-    (`kept`). Raises `SetApartError` where pandoc fails."""
+    (`kept`). A picture on the web is fetched where the build `fetches`, and else refused, as
+    the paper's own (`offline.py`): `_refused` does not see each way of writing one. Raises
+    `SetApartError` where pandoc fails."""
     from manuscript_guard.build import kept
     from manuscript_guard.build.elsewhere import refuse_elsewhere
 
@@ -169,14 +171,17 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
         target = box_path(output, box_id)
         source = target.with_suffix(".md")
         made = f"---\nlang: {language}\n---\n\n" + "\n".join(texts)
-        refuse_elsewhere(made, project.root.resolve(), pandoc)
+        refuse_elsewhere(made, project.root.resolve(), pandoc, offline=not fetches)
         source.write_text(made, encoding="utf-8", newline="\n")
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),
                    f"--reference-doc={reference.resolve()}"]  # fmt: skip
         kept.make_way(project, target)
-        # A box that may be sent holds no picture (`_refused`), and nothing else is fetched.
         finished = pandoc_run.run(command, cwd=project.root.resolve(), timeout=300,
-                                  env=offline.environment())  # fmt: skip
+                                  env=None if fetches else offline.environment())  # fmt: skip
+        refusal = None if fetches else offline.stopped(finished.stderr)
+        if refusal is not None:
+            target.unlink(missing_ok=True)
+            raise refusal
         if finished.returncode != 0:
             raise SetApartError(f"pandoc failed on the box {box_id!r}:\n{finished.stderr.strip()}")
         kept.written(project, target)

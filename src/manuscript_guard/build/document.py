@@ -1142,6 +1142,9 @@ def build_document(
     # Whatever `verify_reading` compared, a text it did not may hold metadata of its own.
     refuse_elsewhere(header + body, root, pandoc(), settings=not verify_reading,
                      offline=not fetches)  # fmt: skip
+    # And each box's, before the paper is written: a box is made after it.
+    for box in apart if stamp and not sent else ():
+        refuse_elsewhere(box.text, root, pandoc(), offline=not fetches)
     command = [pandoc(), "--standalone", str(source.resolve()), "-o", str(output.resolve())]
     from manuscript_guard.build.code_links import holds_a_link
 
@@ -1233,7 +1236,7 @@ def build_document(
 
             try:
                 boxes = write_boxes(project, apart, output, reference, pandoc(),
-                                    document_language(project))  # fmt: skip
+                                    document_language(project), fetches=fetches)  # fmt: skip
             except SetApartError as exc:
                 raise BuildError(str(exc)) from exc
     if finished.returncode != 0:

@@ -171,6 +171,86 @@ def test_a_picture_kept_in_the_project_is_in_the_document(paper: Path) -> None:
         assert [one for one in archive.namelist() if one.startswith("word/media/")]
 
 
+# ------------------------------------------------------------- a box that is a file of its own
+
+#: The pictures a box's own rule does not see, which reads `![...](` alone: by a reference, and
+#: with a bracket in the description.
+IN_A_BOX = ["![The flow][flow]\n\n[flow]: {at}/flow.png", "![Flow [1]]({at}/flow.png)"]
+
+
+@pytest.fixture
+def boxed(tmp_path: Path, monkeypatch) -> Path:
+    """A small paper that cites nothing, for a journal that takes its highlights as a file of
+    their own. Its live build asks Zotero nothing, and is given a filter that does nothing."""
+    empty = tmp_path / "none.lua"
+    empty.write_text("return {}\n", encoding="utf-8")
+    monkeypatch.setattr(document, "ensure_zotero_lua", lambda _cache: empty)
+    monkeypatch.delenv("CI", raising=False)
+    root = tmp_path / "small"
+    assert main(["init", str(root), "--title", "A small paper"]) == 0
+    journals = root / "profiles" / "journals"
+    journals.mkdir(parents=True, exist_ok=True)
+    (journals / "one.yaml").write_text(
+        "schema: manuscript-guard/journal/1\nname: A journal\n"
+        "source_url: https://example.invalid/instructions\nretrieved_on: 2026-08-03\n"
+        "boxes:\n  - {id: highlights, heading: ^highlights$, file: separate}\n",
+        encoding="utf-8",
+    )
+    with (root / "paper.yaml").open("a", encoding="utf-8") as file:
+        file.write("\ntarget_journal: one\n")
+    adds(root, "# Highlights\n\n- One of them.")
+    return root
+
+
+def pictures(word: Path) -> list[str]:
+    with zipfile.ZipFile(word) as archive:
+        return [one for one in archive.namelist() if one.startswith("word/media/")]
+
+
+@needs_pandoc
+@pytest.mark.parametrize("placed", IN_A_BOX)
+def test_a_box_s_picture_of_the_web_stops_an_offline_build_and_leaves_the_last_files(
+    placed: str, web: ThreadingHTTPServer, boxed: Path, capsys
+) -> None:
+    assert built(boxed) == 0
+    before = {one: one.read_bytes() for one in (boxed / "build").glob("*.docx*")}
+    assert boxed / "build" / "highlights.docx" in before
+    adds(boxed, placed.format(at=web.at))
+    capsys.readouterr()
+    assert built(boxed) == 2
+    said = capsys.readouterr().err
+    assert f"{web.at}/flow.png" in said and "save the picture in the project" in said
+    assert web.asked == []
+    assert {one: one.read_bytes() for one in (boxed / "build").glob("*.docx*")} == before
+
+
+@needs_pandoc
+@pytest.mark.parametrize("placed", IN_A_BOX)
+def test_a_live_build_fetches_a_box_s_picture(
+    placed: str, web: ThreadingHTTPServer, boxed: Path
+) -> None:
+    """As it does the paper's own: a box written without it said nothing (round 1 of #1297)."""
+    adds(boxed, placed.format(at=web.at))
+    assert main(["build", str(boxed), "--skip-checks"]) == 0
+    assert web.asked == ["/flow.png"]
+    assert pictures(boxed / "build" / "highlights.docx")
+
+
+@needs_pandoc
+def test_a_box_s_picture_that_no_reading_finds_is_stopped_as_pandoc_asks_for_it(
+    web: ThreadingHTTPServer, boxed: Path, monkeypatch, capsys
+) -> None:
+    """None is known: the readings are taken away here, and pandoc is still kept from asking."""
+    from manuscript_guard.build import elsewhere
+
+    monkeypatch.setattr(elsewhere, "refuse_elsewhere", lambda *_, **__: None)
+    adds(boxed, IN_A_BOX[0].format(at=web.at))
+    assert built(boxed) == 2
+    assert f"{web.at}/flow.png" in capsys.readouterr().err
+    assert web.asked == []
+    assert not (boxed / "build" / "highlights.docx").exists()
+
+
 # ------------------------------------------------------------------------------- the style
 
 

@@ -194,8 +194,9 @@ front end had to say to the person (#1245).
   could still be sent on with a figure missing. One made in pandoc's default style would not be in
   the style the person asked for by name.
 - **They are refused before pandoc runs**, from pandoc's own reading of the text and from the
-  places it looks for a style, so that the last Word file is left as it was. A supplement refused
-  so is one that did not build, as for any other reason: `build` makes the paper and says it, and
+  places it looks for a style, so that the last Word file is left as it was. The text of a box that
+  goes to a file of its own is read so too, before the paper is written. A supplement refused so is
+  one that did not build, as for any other reason: `build` makes the paper and says it, and
   `submit` stops.
 - **What those two do not see, pandoc is kept from asking for.** A bibliography's entry can place a
   picture, and an annotated copy's text can name a style in its metadata. The run is given an
@@ -206,9 +207,13 @@ front end had to say to the person (#1245).
 - **It holds for each document built offline**: by `build --offline` and `submit --offline`, by
   either where a work is cited by its identifier, by `--latex`, by the preprint bundle of `deposit`
   and `sign`, by `references --comments` and `review --suggestions`, and for the paper in the
-  co-authors' pages (`checker build`, `set stage`). A live build still fetches a picture, and so
-  does `import`, which compares the document that came back with one built again: without its
-  picture a paragraph would read as changed.
+  co-authors' pages (`checker build`, `set stage`). A live build still fetches a picture, a box's
+  too, and so does `import`, which compares the document that came back with one built again:
+  without its picture a paragraph would read as changed.
+- **With `--latex` it is TeX that stops at a picture on the web.** pandoc opens no picture to write
+  LaTeX, so the build does not refuse one by name before it writes. TeX looks for a file of that
+  name, finds none, and the build stops with the address ("LaTeX found no file"), with `--offline`
+  or without.
 
 ## A Word file someone changed is kept
 

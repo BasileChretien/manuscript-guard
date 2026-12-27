@@ -17520,15 +17520,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   could take it for a file fails `check` whatever the command, and no build starts TeX on it, with
   `--skip-checks` too (`text/latex/elsewhere.py`). One that TeX puts together is not seen: its two
   slashes written by a command or as `^^2f`, a comment between them, one from `\graphicspath` and
-  one from the name, or the computer's name in a command; nor is one given to a command that only
-  prints elsewhere, `\code`, and that the paper defines to open a file. Pinned by
-  `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
+  one from the name, or the computer's name in a command, with its two slashes or without; nor is
+  one given to a command that only prints elsewhere, `\code`, and that the paper defines to open a
+  file; nor a font by its file's name, which fontspec takes in brackets,
+  `\setmainfont{[//computer/share/a.otf]}`; nor what follows a `%` of breakurl's `\burl{}` on its
+  line. Pinned by `tests/test_other_computers.py::test_a_name_tex_puts_together_is_not_read`.
   - A file that only a definition inputs is not looked into where it is in a folder set aside, whose
     name starts with `_`, or where its suffix is none of LaTeX's and it is a picture by what it
     holds, a NUL character or PostScript's first line. Pinned by
     `tests/test_other_computers.py::test_a_file_a_definition_inputs_past_what_check_reads_is_not_read`.
   - A name that the paper only prints fails too where a command of the paper's own takes it,
-    `\data{//computer/share}`, or where it follows a comma in a group right after a command. In
+    `\data{//computer/share/a}`, where it follows a comma in a group right after a command, or
+    where a listing shows LaTeX that takes one, since a listing may be told to run it. In
     `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. Accepted.

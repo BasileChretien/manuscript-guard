@@ -972,7 +972,7 @@ def _files_named_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], 
     return lambda patch: patch.setattr(latex_elsewhere, name, broken)
 
 
-def _blanked_after(pattern: str) -> Callable[[str], str]:
+def _blanked_after(pattern: str) -> Callable[[str], tuple[str, list[tuple[int, int]]]]:
     """What `text/latex/elsewhere.py` blanks, of a text where `pattern` was blanked before it."""
     real = latex_elsewhere._blanked
     return lambda text: real(re.sub(pattern, lambda found: re.sub(r"[^\n]", " ", found[0]), text))
@@ -39662,7 +39662,15 @@ BROKEN = {
                 r"\\(?:(?P<word>[A-Za-z@]+)\*?|.)|[{}\[\]]", re.DOTALL))),
            ("a number parts a command from the file it takes",
             _files_named_with("_BETWEEN", re.compile(r"\s*"))),
-           ("a comment names a file", _files_named_with("_blanked", lambda text: text)),
+           ("a comment names a file", _files_named_with("_blanked", lambda text: (text, []))),
+           ("a listing's braces are LaTeX's",
+            _files_named_with("_RAW", re.compile(latex_elsewhere._RAW.pattern.replace(
+                latex_elsewhere._CODE, "(?!)"), re.DOTALL))),
+           ("nothing in a listing is run",
+            _files_named_with("_blanked", _blanked_after(
+                r"(?s)\\begin\{(lstlisting|alltt)\}.*?\\end\{\1\}"))),
+           ("a name as typed is printed wherever it is",
+            _files_named_with("_AS_WRITTEN", frozenset())),
            ("a percent sign opens a comment wherever it is",
             _files_named_with("_blanked", _blanked_after(r"%[^\n]*"))),
            ("a comment opens an environment",

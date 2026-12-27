@@ -5332,6 +5332,16 @@ LATEX_FILES_OPENED = {
     "input between two comments": "% \\begin{comment}\n\\input{HERE}\n% \\end{comment}",
     "input in a file written out":
         "\\begin{filecontents}{a.sty}\n\\usepackage{HERE}\n\\end{filecontents}",
+    "input of a name as typed": r"\input{\detokenize{HERE}}",
+    "input with no braces of a name as typed": r"\input\detokenize{HERE}",
+    "listing's own file":
+        "\\begin{tcblisting}{listing only, listing file=HERE.tex}\nx\n\\end{tcblisting}",
+    "input in a listing's escape":
+        "\\begin{lstlisting}[escapeinside=||]\nx %in% y |\\input{HERE}|\n\\end{lstlisting}",
+    "input in code that runs commands":
+        "\\begin{alltt}\nif (a) { 5 % 2 \\input{HERE} }\n\\end{alltt}",
+    "input after code that leaves a brace open":
+        "\\begin{Verbatim}\nif (a) {\n\\end{Verbatim}\n\\input{HERE}",
 }  # fmt: skip
 #: Where one names a file and TeX opens none: it prints the name, or links to it, or reads it as
 #: characters, or the two slashes are inside another name.
@@ -5352,6 +5362,24 @@ LATEX_FILES_NOT_OPENED = {
     "coloured code": r'\StringTok{"HERE"}',
     "listing": "\\begin{lstlisting}[language=R]\nf <- function(x) { read.csv(\"HERE\") }\n"
                "\\end{lstlisting}",
+    "code that opens a brace": "\\begin{lstlisting}\nif (dirty) { HERE lock\n}\n\\end{lstlisting}",
+    "code that begins with a brace":
+        '\\begin{minted}{json}\n{\n  "src": "HERE"\n}\n\\end{minted}',
+    "code whose first line is a brace's": "\\begin{Verbatim}\n{\n  HERE\n}\n\\end{Verbatim}",
+    "code that runs commands": "\\begin{alltt}\nwhile (a) { HERE }\n\\end{alltt}",
+    "listing's title": "\\begin{lstlisting}[title=HERE]\nx\n\\end{lstlisting}",
+    "heading pandoc writes": r"\section{\texorpdfstring{\texttt{HERE}}{HERE}}",
+    "code as typed": r"\texttt{\detokenize{HERE}}",
+    "words as typed": r"\detokenize{HERE}",
+    "code that breaks anywhere": r"\texttt{\seqsplit{HERE}}",
+    "small print": r"\footnotesize{HERE}",
+    "colour": r"\color{gray}{HERE}",
+    "algorithm's step": r"\State{HERE}",
+    "table's cell": r"\multicolumn{2}{l}{HERE}",
+    "TeX's record of a heading":
+        r"\@writefile{toc}{\contentsline {section}{\numberline {1}The data, HERE}{1}{}}",
+    "TeX's record of a label": r"\newlabel{sec:data}{{1}{1}{The data, HERE}{section.1}{}}",
+    "hyperref's record of a heading": r"\BOOKMARK [1][-]{section.1}{The data, HERE}{}% 1",
     "inside a path": r"\includegraphics{figsHERE}",
     "web page": r"\input{https:HERE}",
 }  # fmt: skip

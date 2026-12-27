@@ -161,7 +161,8 @@ features:
       - tests/test_corruption.py::test_a_file_tex_would_open_on_another_computer_fails
     docs: docs/gates.md
     limits: >-
-      A name that TeX puts together from parts is not seen, and TeX opens it (Known gaps).
+      A name that TeX puts together from parts is not seen, nor is a font by its file's name, and
+      TeX opens it (Known gaps).
 
   - id: skills-edition
     stage: start

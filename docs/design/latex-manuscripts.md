@@ -612,8 +612,9 @@ folder, so that an author's own folder of packages is not searched. Both setting
 under TeX Live and MiKTeX in step 9.
 MiKTeX reads what it is told to, `//computer/share/a` too, which on Windows signs in to that
 computer. So before TeX is started each text file of the copy is read for such a name, and the
-build stops at the first (`latex._refuse_elsewhere`, 2026-12-27); `check` fails each
-(`tex-file-on-another-computer`). The list of references is read too, since BibTeX copies
+build stops at the first (`latex.refuse_elsewhere`, 2026-12-27); `check` fails each
+(`tex-file-on-another-computer`). It is read once, as the author's files stand: what TeX writes for
+the main text, and the document a box set apart is given, are not the author's. The list of references is read too, since BibTeX copies
 `note = {\input{//computer/a}}` into the `.bbl` that TeX reads; an entry's
 `file = {//computer/a.pdf}` is its owner's note, and passes. A name is known by its form and by
 where it stands, not by a list of the commands that open a file (`text/latex/elsewhere.py`): a
@@ -622,7 +623,11 @@ of #1293 and a probe after it each found commands that the list before them lack
 of what only prints, `\texttt` among it. In 744 LaTeX files of real papers, with their lists of
 references and their other text files, no name is found, nor in the 3,124 of MiKTeX's own packages;
 a publisher's `\httpsAddr{//site/page}`, an address without its scheme, was the one false alarm, and
-is on that list.
+is on that list. A listing is not passed over, since `escapeinside` or `commandchars`, set in any
+file, has TeX run what is in it: there a name counts where a command takes it, and the code's own
+braces, `if (dirty) { //read/write lock`, take nothing. A computer's name with nothing after it,
+an algorithm's `{//reset}`, is no file: Windows 11 answers `//localhost` with error 161, a path that
+is not valid, in about a tenth of a millisecond, and `//localhost/share` by asking for it.
 Under MiKTeX it turns the package installer off and names a missing package rather than
 fetching it mid-build. The log is read: an error is a `BuildError`, with its file and line
 mapped back to the source, and an undefined citation or reference fails at `submission`. The

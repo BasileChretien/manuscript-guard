@@ -1038,6 +1038,9 @@ PUT_TOGETHER = {
     "folder": f"\\graphicspath{{{{/}}}}\\includegraphics{{/{COMPUTER}/share/x.png}}",
     "computer": f"\\newcommand{{\\host}}{{{COMPUTER}}}\\usepackage{{//\\host/share/x}}",
     "printing command": f"\\newcommand{{\\code}}[1]{{\\input{{#1}}}}\\code{{//{COMPUTER}/share/x}}",
+    "slashes and computer": f"\\newcommand{{\\host}}{{//{COMPUTER}}}\\usepackage{{\\host/share/x}}",
+    "font by its file's name": f"\\setmainfont{{[//{COMPUTER}/share/x.otf]}}",
+    "after a sign in breakurl's address": f"\\burl{{a.b/1%2}}\\input{{//{COMPUTER}/share/x}}",
 }
 
 
@@ -1132,6 +1135,23 @@ def test_a_paper_that_only_says_where_a_file_is_passes(project: Path, form: str)
     _refuse_typed(load_project(project)[0], text)
 
 
+@pytest.mark.parametrize("text", [
+    "\\STATE{//Initialization}", "\\State{//reset}", "\\footnotesize{//reset}",
+    "\\color{gray}{//reset}", "\\step{//reset}", "\\textipa{//kAt//}",
+    "\\begin{lstlisting}\nif (dirty) { //read/write lock\n  save();\n}\n\\end{lstlisting}",
+    "\\begin{lstlisting}\n{\n  //TODO/FIXME\n}\n\\end{lstlisting}",
+    '\\begin{lstlisting}\n{\n  "src": "//cdn.example.com/x.js"\n}\n\\end{lstlisting}',
+])  # fmt: skip
+def test_two_slashes_before_a_word_that_name_no_file_pass(project: Path, text: str) -> None:
+    """A computer's name with nothing after it opens nothing, which Windows answers without a look
+    (error 161), so an algorithm's comment, `{//reset}`, is none; nor is what code holds."""
+    from manuscript_guard.build.latex_check import check_latex
+
+    _latex_paper(project, text)
+    assert [one for one in check_latex(load_project(project)[0]).findings
+            if one.code != "tex-refused"] == []  # fmt: skip
+
+
 @pytest.mark.parametrize("form", REFUSED_BY_THE_READER.values(), ids=REFUSED_BY_THE_READER)
 def test_a_file_the_reader_refuses_is_said_once(
     project: Path, contacts: list[str], form: str
@@ -1184,16 +1204,36 @@ def test_a_paper_on_a_shared_drive_may_name_the_files_of_that_drive(project: Pat
     assert list(files_elsewhere(folder, PureWindowsPath(f"//{COMPUTER}/share/paper"))) == []
 
 
+def _tex_stands_in(monkeypatch) -> list[str]:
+    """The name of each document given to TeX, whose run is one that ends well and that writes a
+    name on another computer where a command of the paper's takes it."""
+    from manuscript_guard.build import latex, latex_pack
+
+    started: list[str] = []
+
+    def run(command: list[str], folder: Path, _env: dict[str, str]) -> tuple[bool, str]:
+        entry = folder / command[-1]
+        started.append(entry.name)
+        for suffix, written in ((".pdf", ""), (".log", ""), (".toc", "\\own{HERE}\n"),
+                                (".aux", "\\@writefile{toc}{\\own{HERE}}\n")):  # fmt: skip
+            entry.with_suffix(suffix).write_text(written.replace("HERE", f"{SHARED[0]}/a"),
+                                                 encoding="utf-8")  # fmt: skip
+        return False, ""
+
+    # `latex_pack` has its own name for the first, taken when it is first loaded: here, not from
+    # a stand-in, which it would keep.
+    for module in (latex, latex_pack):
+        monkeypatch.setattr(module, "_programs", lambda engine: ("latexmk", engine))
+    monkeypatch.setattr(latex, "_miktex", lambda binary: False)
+    monkeypatch.setattr(latex, "_run", run)
+    return started
+
+
 @pytest.mark.parametrize("flags", [[], ["--submission"]], ids=["build", "submission"])
 def test_a_build_told_to_skip_the_checks_starts_no_tex_on_a_file_elsewhere(
     project: Path, contacts: list[str], monkeypatch, capsys, flags: list[str]
 ) -> None:
-    from manuscript_guard.build import latex
-
-    started: list[object] = []
-    monkeypatch.setattr(latex, "_programs", lambda engine: ("latexmk", engine))
-    monkeypatch.setattr(latex, "_miktex", lambda binary: False)
-    monkeypatch.setattr(latex, "_run", lambda *given: started.append(given) or (False, ""))
+    started = _tex_stands_in(monkeypatch)
     _latex_paper(project, f"\\bibliography{{{SHARED[0]}/refs}}")
     capsys.readouterr()
     assert main(["build", str(project), "--skip-checks", *flags]) != 0
@@ -1217,6 +1257,88 @@ def test_a_build_told_to_skip_the_checks_starts_no_tex_on_a_file_elsewhere(
     assert started != []
 
 
+@pytest.mark.parametrize("folder", ["build", "submission"])
+def test_what_tex_wrote_for_one_document_does_not_stop_the_next(
+    project: Path, monkeypatch, capsys, folder: str
+) -> None:
+    """The paper's files are asked of once, before the first run of TeX: its supplement is built
+    after a main text whose `.aux` says where the data are, in the build's copy and in that of
+    the submission folder."""
+    from manuscript_guard.build.latex_pack import pack_latex
+    from manuscript_guard.contracts import load_namespace
+
+    started = _tex_stands_in(monkeypatch)
+    _latex_paper(project, "More.")
+    supplement = project / "manuscript" / "supplementary" / "main.tex"
+    supplement.parent.mkdir()
+    supplement.write_text("\\documentclass{article}\n\\begin{document}\nMore.\n"
+                          "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    if folder == "build":
+        main(["build", str(project), "--skip-checks"])
+        assert "another computer" not in "".join(capsys.readouterr())
+        assert started == ["main.tex", "main.tex"]
+    else:
+        loaded = load_project(project)[0]
+        pack_latex(loaded, *load_namespace(loaded)[:2])
+        assert started == ["main.tex", "main.tex", "manuscript.tex", "supplementary.tex"]
+
+
+def test_the_submission_folder_is_asked_of_before_it_is_compiled(
+    project: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """It holds what the build did not copy from the manuscript: a journal's class, or what pandoc
+    wrote."""
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_pack import _alone
+
+    started = _tex_stands_in(monkeypatch)
+    (tmp_path / "sent").mkdir()
+    (tmp_path / "sent" / "own.cls").write_text(f"\\LoadClass{{{SHARED[0]}/a}}\n", encoding="utf-8")
+    with pytest.raises(BuildError, match=r"own\.cls:1 names a file on another computer"):
+        _alone(load_project(project)[0], tmp_path / "sent", ["manuscript"], "pdflatex")
+    assert started == []
+
+
+def test_a_file_named_beside_a_box_set_apart_is_said_in_the_author_s_own_file(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """The build cuts a box the journal takes as a file of its own into a document it writes, with
+    the preamble: the question comes before, so that it names the file the author has."""
+    started = _tex_stands_in(monkeypatch)
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    profile["boxes"] = [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]
+    path.write_text(yaml.safe_dump(profile, sort_keys=False), encoding="utf-8")
+    box = "\\section*{Highlights}\nOne.\n\\section{Introduction}\nMore."
+    package = f"\\documentclass{{article}}\n\\usepackage{{{SHARED[0]}/one}}"
+    _latex_paper(project, box, package)
+    capsys.readouterr()
+    assert main(["build", str(project), "--skip-checks"]) != 0
+    said = capsys.readouterr()
+    assert f"main.tex:2 names a file on another computer ({SHARED[0]}/one)" in said.out + said.err
+    assert "set-apart" not in said.out + said.err and started == []
+    _latex_paper(project, box)
+    main(["build", str(project), "--skip-checks"])
+    assert started == ["main.tex", "highlights-set-apart.tex"]
+
+
+def test_what_tex_left_beside_a_paper_is_read_for_what_it_would_open(project: Path) -> None:
+    """A `main.aux` and a `main.toc` kept in the manuscript say what the headings do, and TeX
+    reads them again: a heading there prints, and a command there runs."""
+    from manuscript_guard.build.latex_check import check_latex
+
+    _latex_paper(project, f"\\section{{The data, {SHARED[0]}/a}}")
+    heading = f"\\contentsline {{section}}{{\\numberline {{1}}The data, {SHARED[0]}/a}}{{1}}{{}}"
+    folder = project / "manuscript"
+    (folder / "main.toc").write_text(f"{heading}%\n", encoding="utf-8")
+    (folder / "main.aux").write_text(f"\\@writefile{{toc}}{{{heading}}}\n", encoding="utf-8")
+    assert _in_latex(project) == []
+    (folder / "main.aux").write_text(f"\\relax\n\\@writefile{{toc}}{{\\input{{{SHARED[0]}/a}}}}\n",
+                                     encoding="utf-8")  # fmt: skip
+    assert [(one.path.name, one.line) for one in check_latex(load_project(project)[0]).findings
+            ] == [("main.aux", 2)]  # fmt: skip
+
+
 @pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
 def test_a_markdown_paper_that_says_where_its_data_are_is_written_out_as_latex(
     project: Path,
@@ -1226,7 +1348,8 @@ def test_a_markdown_paper_that_says_where_its_data_are_is_written_out_as_latex(
     from manuscript_guard.build.latex_out import _pandoc, _refuse_typed
 
     there = f"{SHARED[0]}/reports.csv"
-    text = (f"# The data, {there}\n\nThey are in {there}, `{there}`, *{there}*, **{there}** and "
+    text = (f"# The data, {there}\n\n## `{there}`\n\n## {there}, `{there}`\n\n"
+            f"They are in {there}, `{there}`, *{there}*, **{there}** and "
             f"\"{there}\".[^1]\nSee [the folder]({there}), <file:{there}> or "
             f"[{there}]({there}).\n\n"
             f"[^1]: In {there}, {there}.\n\n| a | b |\n|---|---|\n| {there} | `{there}` |\n\n"
@@ -1243,5 +1366,6 @@ def test_a_long_text_is_read_for_files_elsewhere_in_linear_time(assert_linear) -
     name = f"{{{SHARED[0]}/a}}"
     for what, one in {"braces": "{", "commands": "\\a{", "quotes": '"', "verbatims":
                       "\\begin{verbatim}", "verbs": "\\verb|", "spaces": "\\a{= " + " " * 9,
-                      "slashes": "\\a{//"}.items():  # fmt: skip
+                      "slashes": "\\a{//", "listings": "\\begin{lstlisting}",
+                      "listings closed": "\\begin{lstlisting}{\\end{lstlisting}"}.items():
         assert_linear(lambda count, one=one: one * count + "\n" + name, files_named, 500, what)

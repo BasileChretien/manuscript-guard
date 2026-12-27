@@ -60,7 +60,8 @@ A file named on another computer, as `\usepackage{//computer/share/macros}` name
 `check` whatever the command (`tex-file-on-another-computer`), and no build starts TeX on it, with
 `--skip-checks` too: on Windows opening it signs you in to that computer. Copy the file beside the
 manuscript and name it there. To say in the text where a file is, write its name in `\texttt{}` or
-`\url{}`.
+`\url{}`. A name that TeX puts together from parts is not seen, nor is a font given by its file's
+name in brackets ([Known gaps](design/known-gaps.md)).
 
 ## Bindings
 

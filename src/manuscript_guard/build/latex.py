@@ -114,6 +114,7 @@ def build_latex(project, namespace, results, *, engine: str = "pdflatex") -> lis
 
     programs = _programs(engine)
     copy = _copy(project, namespace, results)
+    refuse_elsewhere(project, copy)
     boxes = _set_apart(project, copy)
     compiled = [_compile(project, copy, folder / ENTRY, programs, engine,
                          supplementary=folder != copy.manuscript)
@@ -257,7 +258,7 @@ def _may_replace(root: Path, source: Path) -> None:
 
 def _compile(project, copy: _Copy, entry: Path, programs: tuple[str, str], engine: str, *,
              supplementary: bool, headings: bool = True) -> Compiled:  # fmt: skip
-    _refuse_elsewhere(project, copy)
+    """One document of `copy` compiled, once `refuse_elsewhere` was asked of the copy."""
     latexmk, binary = programs
     command = [latexmk, "-norc", ENGINES[engine], "-interaction=nonstopmode", "-recorder",
                "-halt-on-error", "-file-line-error", "-no-shell-escape"]  # fmt: skip
@@ -283,9 +284,11 @@ def _compile(project, copy: _Copy, entry: Path, programs: tuple[str, str], engin
                     tuple(dict.fromkeys(aux_citations(entry.with_suffix(".aux")))))
 
 
-def _refuse_elsewhere(project, copy: _Copy) -> None:
+def refuse_elsewhere(project, copy: _Copy) -> None:
     """`BuildError` where a file of the copy names one on another computer, which TeX would open
-    there: `check` fails it, and a build may be told to go on past that."""
+    there: `check` fails it, and a build may be told to go on past that. Asked once of a copy, as
+    the author's files stand in it: before a box is cut out of them, and before TeX writes files
+    of its own beside them, which say again what it read."""
     from manuscript_guard.build.latex_check import files_elsewhere
 
     for path, line, _command, named in files_elsewhere(copy.manuscript, project.root):

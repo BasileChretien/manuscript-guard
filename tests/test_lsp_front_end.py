@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -127,11 +128,15 @@ class Speaks:
     def __init__(self) -> None:
         self.published: list = []
         self.messages: dict[str, list[str]] = {}
+        #: What it is told besides, and each list, in the order they are sent.
+        self.sent: list = []
+        self.protocol = SimpleNamespace(notify=lambda *said: self.sent.append(said))
         self.workspace = SimpleNamespace(position_encoding="utf-16",
                                          get_text_document=lambda _uri: Text)  # fmt: skip
 
     def text_document_publish_diagnostics(self, params) -> None:
         self.published.append((Path(params.uri).name, len(params.diagnostics)))
+        self.sent.append((params.uri, params.version, len(params.diagnostics)))
         self.messages[Path(params.uri).name] = [one.message for one in params.diagnostics]
 
     def window_log_message(self, params) -> None:
@@ -232,6 +237,151 @@ def test_the_check_is_handed_over_and_taken_back_while_the_editor_is_open(counte
         assert started.count("check") == 3 and dict(said) == {"main.md": 1, "other.md": 1}
 
     asyncio.run(session())
+
+
+def _told(editor: server.Editor, path: Path) -> list[dict]:
+    """What is said of the reading before each list of `path`: one for each, right before it."""
+    sent, uri_ = editor.server.sent, path.as_uri()
+    said = [at for at, one in enumerate(sent) if one[0] == server.READING]
+    assert said == [at - 1 for at, one in enumerate(sent) if one[0] == uri_]
+    for at in said:
+        assert sent[at][1]["textDocument"] == {"uri": uri_, "version": sent[at + 1][1]}
+        assert sent[at][1]["read"] or sent[at + 1][2] == 0, "nothing is found in a text not read"
+    return [{name: value for name, value in sent[at][1].items() if name != "textDocument"}
+            for at in said]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "paper", "settings", "reason", "why"), [
+    ("manuscript/main.md", "", {}, None, None),
+    ("manuscript/main.md", "stage: [\n", {}, "project", "paper.yaml"),
+    ("manuscript/main.md", "stage: soon\n", {}, "project", "soon"),
+    ("manuscript/main.tex", "", {}, "latex", "LaTeX"),
+    ("notes/a.md", "", {}, "file", "a.md"),
+    ("manuscript/main.md", "", {"checkWhileTyping": False}, "off", "checkWhileTyping"),
+], ids=["read", "paper.yaml with a mistake", "a stage it does not know", "LaTeX",
+        "a file that is not the paper's", "turned off"])  # fmt: skip
+def test_a_front_end_is_told_whether_the_text_was_read_before_each_list(
+    counted, name: str, paper: str, settings: dict, reason: str | None, why: str | None
+) -> None:
+    """An empty list was given of a text with nothing to find and of one that was not read."""
+    editor, main, _started = counted
+    root = main.parent.parent
+    path = root / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(Text.source, encoding="utf-8")
+    if paper:
+        (root / "paper.yaml").write_text(f"title: A paper\n{paper}", encoding="utf-8")
+    editor._configure({"wholeCheck": False, **settings})
+
+    async def session() -> None:
+        await editor.did_open(_params(path, text=Text.source))
+        await _still(editor)
+
+    asyncio.run(session())
+    told = _told(editor, path)
+    assert told and {(one["read"], one["reason"]) for one in told} == {(reason is None, reason)}
+    assert all(one["why"] is None if why is None else why in one["why"] for one in told)
+
+
+def test_a_reading_that_fails_is_said_to_and_the_next_one_is_read(
+    counted, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    editor, main, _started = counted
+    editor._configure({"wholeCheck": False})
+    reads = unsaved.read_unsaved
+
+    def fails(*_given) -> list[dict]:
+        raise RuntimeError("no such luck")
+
+    async def session() -> None:
+        for reading in (fails, reads):
+            monkeypatch.setattr(unsaved, "read_unsaved", reading)
+            if reading is fails:
+                await editor.did_open(_params(main, text=Text.source))
+            else:
+                editor.did_change(_params(main))
+            await _still(editor)
+
+    asyncio.run(session())
+    told = _told(editor, main)
+    assert [one["reason"] for one in told][-1] is None and told[0]["reason"] == "failed"
+    assert told[0]["why"] == "RuntimeError: no such luck"
+
+
+def test_what_is_typed_before_the_project_was_read_is_read_after_it(
+    counted, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """And is not said, for that moment, to be a text that is not read."""
+    editor, main, _started = counted
+    editor._configure({"wholeCheck": False})
+    monkeypatch.setattr(server, "DEBOUNCE", 0)
+    loads, typed = unsaved.load, threading.Event()
+
+    def slowly(root: Path) -> unsaved.Settings:
+        assert typed.wait(30)
+        return loads(root)
+
+    monkeypatch.setattr(unsaved, "load", slowly)
+
+    async def session() -> None:
+        opening = asyncio.ensure_future(editor.did_open(_params(main, text=Text.source)))
+        await asyncio.sleep(0)
+        editor.did_change(_params(main))
+        await editor.opened[unsaved.key(main)].waiting
+        assert editor.server.sent == []
+        typed.set()
+        await opening
+        await _still(editor)
+
+    asyncio.run(session())
+    told = _told(editor, main)
+    assert told and all(one["read"] for one in told)
+
+
+def test_an_editor_that_leaves_the_check_to_the_server_is_told_no_more_than_before(counted) -> None:
+    editor, main, _started = counted
+
+    async def session() -> None:
+        await editor.did_open(_params(main, text=Text.source))
+        await _still(editor)
+
+    asyncio.run(session())
+    assert editor.server.published and not [
+        one for one in editor.server.sent if one[0] == server.READING]  # fmt: skip
+
+
+def test_a_front_end_hears_that_paper_yaml_keeps_the_text_from_being_read_until_it_is_put_right(
+    project: Path,
+) -> None:
+    main, paper = project / "manuscript" / "main.md", project / "paper.yaml"
+    was = paper.read_text(encoding="utf-8")
+    text = main.read_text(encoding="utf-8") + f"\n{TYPED}\n"
+    main.write_text(text, encoding="utf-8", newline="\n")
+    client = Client(project, options={"wholeCheck": False})
+
+    def last(read: bool) -> dict | None:
+        """What was said last, once it says this and its list is there."""
+        said = client.readings[-1:]
+        here = [one for one in said if one["read"] is read
+                and len(client.published) > one["lists before"]]  # fmt: skip
+        return here[0] if here else None
+
+    try:
+        client.open(main)
+        said = client.until(lambda: last(True), 60, "a text that is read")
+        assert said["textDocument"] == {"uri": uri(main), "version": 1}
+        assert (said["reason"], said["why"]) == (None, None) and _numbers(client.of(main))
+        paper.write_text(was + "\nstage: [\n", encoding="utf-8", newline="\n")
+        client.changed_on_disk(paper)
+        said = client.until(lambda: last(False), 60, "a text that is not read")
+        assert said["reason"] == "project" and "paper.yaml" in said["why"]
+        assert client.of(main) == []
+        paper.write_text(was, encoding="utf-8", newline="\n")
+        client.changed_on_disk(paper)
+        client.until(lambda: last(True), 60, "a text that is read again")
+        assert _numbers(client.of(main))
+    finally:
+        client.close()
 
 
 CITED = "The class gave {{lit.class_ror}}, as Evans et al. (2001) found.\n"

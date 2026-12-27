@@ -42,6 +42,11 @@ DEBOUNCE = 0.3
 CHECK = "manuscript-guard.check"
 #: The request for what a document's text can use (`usable.py`): `{"textDocument": {"uri": ...}}`.
 USABLE = "manuscript-guard/usable"
+#: What a front end that runs the check itself is told before each list of an open file: whether
+#: the text was read. The protocol lets a client ignore any notification that begins with `$/`.
+READING = "$/manuscript-guard/reading"
+#: Why a text was not read, for a program to go by.
+OFF, PROJECT, LATEX, FILE, FAILED = "off", "project", "latex", "file", "failed"
 #: The settings' section: under it, `checkWhileTyping` turns the reading while typing off, and
 #: `wholeCheck` leaves the whole check to the front end.
 SECTION = "manuscriptGuard"
@@ -408,9 +413,9 @@ class Editor:
         document = self.server.workspace.get_text_document(opened.uri)
         version, text = document.version, document.source
         project = self.projects.get(key(opened.root))
-        if project is None:
-            return
-        loaded = self.loaded_for(project, opened)
+        if project is None or project.settings is None:
+            return  # not read yet: `reload` has each open text read once it is
+        loaded, unread = self.loaded_for(project, opened), self.unread(project, opened)
         typed = None
         if loaded is not None and not (self.whole_check and text == opened.checked):
             path = loaded.files[key(opened.path)]
@@ -425,21 +430,40 @@ class Editor:
                                                    path, text)  # fmt: skip
             except Exception as error:  # noqa: BLE001 - a reading that fails leaves the check's
                 # findings shown, and says why in the log; the next save's run reads the file.
-                self.log(f"{opened.path}: the reading while typing failed: "
-                         f"{type(error).__name__}: {error}")  # fmt: skip
+                unread = FAILED, f"{type(error).__name__}: {error}"
+                self.log(f"{opened.path}: the reading while typing failed: {unread[1]}")
         if self.server.workspace.get_text_document(opened.uri).version != version:
             return  # replaced while it was read: the next reading publishes
         opened.typed, opened.typed_version = typed, version
+        if not self.whole_check:  # an empty list would say the same of both
+            reason, why = unread or (None, None)
+            self.server.protocol.notify(READING, {
+                "textDocument": {"uri": opened.uri, "version": version},
+                "read": unread is None, "reason": reason, "why": why})  # fmt: skip
         self.publish(project, opened.path)
 
     def loaded_for(self, project: Project, opened: Opened) -> unsaved.Loaded | None:
         """What the reading while typing reads this document with, or None where it does not
-        read it: the setting is off, `paper.yaml` does not parse or names a stage the tool does
-        not know, or G2 does not read the file as Markdown (a LaTeX file is read on save only)."""
-        loaded = project.settings.loaded if project.settings is not None else None
-        if not self.while_typing or loaded is None or key(opened.path) not in loaded.files:
+        read it (`unread`)."""
+        if self.unread(project, opened) is not None:
             return None
-        return loaded
+        return project.settings.loaded
+
+    def unread(self, project: Project, opened: Opened) -> tuple[str, str] | None:
+        """Why the reading while typing does not read this document, for a program and in words,
+        or None where it does: the setting is off, `paper.yaml` does not parse or names a stage
+        the tool does not know, or G2 does not read the file as Markdown (a LaTeX file is read
+        on save only)."""
+        settings = project.settings
+        if not self.while_typing:
+            return OFF, "`checkWhileTyping` is off"
+        if settings is None or settings.loaded is None:
+            return PROJECT, settings.said if settings is not None else "it is not read yet"
+        if key(opened.path) in settings.loaded.files:
+            return None
+        if is_latex(opened.path):
+            return LATEX, "a LaTeX file is not read as it is typed"
+        return FILE, f"{opened.path.name} is not one of the paper's Markdown files"
 
     # ------------------------------------------------------- what the text can use
 
@@ -534,30 +558,15 @@ def disk_text(path: Path) -> str:
         return ""
 
 
-def starts_with_mark(path: Path) -> bool:
-    try:
-        with path.open("rb") as handle:
-            return handle.read(3) == BOM.encode("utf-8")
-    except OSError:
-        return False
-
-
 def by_file(report: dict, root: Path) -> dict[str, list[dict]]:
-    """A report's findings by the `key` of the file each goes on, columns as the editor counts
-    them, each with the path it goes on under `_on`."""
+    """A report's findings by the `key` of the file each goes on, each with the path it goes on
+    under `_on`."""
     out: dict[str, list[dict]] = {}
-    marked: dict[str, bool] = {}
     for finding in report.get("findings") or []:
         if not isinstance(finding, dict):
             continue
-        path, named = diagnostics.target(finding, root)
-        k = key(path)
-        if not named:
-            if k not in marked:
-                marked[k] = starts_with_mark(path)
-            if marked[k]:
-                finding = diagnostics.as_the_editor_counts(finding)
-        out.setdefault(k, []).append({**finding, "_on": str(path)})
+        path, _named = diagnostics.target(finding, root)
+        out.setdefault(key(path), []).append({**finding, "_on": str(path)})
     return out
 
 

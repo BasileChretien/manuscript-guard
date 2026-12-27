@@ -64,6 +64,7 @@ class Client:
         self.notes: queue.Queue = queue.Queue()
         self.diagnostics: dict[str, list[dict]] = {}
         self.published: list[tuple[str, int | None, list[dict]]] = []
+        self.readings: list[dict] = []
         self.progress: list[dict] = []
         self.shown: list[str] = []
         self.logged: list[str] = []
@@ -134,6 +135,8 @@ class Client:
                 self.diagnostics[same_file(params["uri"])] = params["diagnostics"]
                 self.published.append((same_file(params["uri"]), params.get("version"),
                                        params["diagnostics"]))  # fmt: skip
+            elif method == "$/manuscript-guard/reading":
+                self.readings.append({**message["params"], "lists before": len(self.published)})
             elif method == "$/progress":
                 self.progress.append(message["params"]["value"])
             elif method == "window/showMessage":

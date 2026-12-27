@@ -17209,8 +17209,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Accepted.
   - On the first line of a file saved with a byte-order mark, `check` reads the mark as a
     character, in front of a `---` or a `#` for instance, so its reading of that line may
-    differ from the pass as the author types, which never sees the mark. The columns of
-    that line's findings are moved back by one. Accepted.
+    differ from the pass as the author types, which never sees the mark. `check --json`
+    leaves the mark out of that line's columns, and the place `check` prints in the
+    terminal, `main.md:1:9`, counts it. Accepted.
   - There is no quick fix and no hover. Accepted.
   - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
     puts the project's root first on its module path, so a `.py` file there named like a

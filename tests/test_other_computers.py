@@ -19,12 +19,14 @@ from pathlib import Path, PureWindowsPath
 
 import pytest
 import yaml
+from generated import LATEX_FILES_NOT_OPENED, LATEX_FILES_OPENED
 
 from manuscript_guard import hooks
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import ContractError, load_paths, load_project
 from manuscript_guard.contracts.project import DEFAULT_PATHS
 from manuscript_guard.other_computers import other_computer, picture_elsewhere
+from manuscript_guard.text.latex.elsewhere import files_named
 
 COMPUTER = "computer.invalid"
 
@@ -887,8 +889,11 @@ TYPED = {"typed": f"\\includegraphics{{//{COMPUTER}/share/x.png}}",
          "quote in the name": f"\\includegraphics{{/\"/{COMPUTER}/share/x.png\"}}",
          "deep option": f"\\includegraphics[alt={{A \\emph{{b}} c}}]{{//{COMPUTER}/share/x.png}}",
          "brace in an option": f"\\includegraphics[alt={{A \\}} b}}]{{//{COMPUTER}/share/x.png}}",
-         "braced folder": f"\\graphicspath{{{{figs/}}{{{{//{COMPUTER}/share.a}}/}}}}"}  # fmt: skip
-#: Ways of naming a picture that end in `\\includegraphics`, which TeX opens.
+         "braced folder": f"\\graphicspath{{{{figs/}}{{{{//{COMPUTER}/share.a}}/}}}}",
+         "input": f"\\input{{//{COMPUTER}/share/a}}",
+         "package": f"\\RequirePackage{{b,//{COMPUTER}/share/a}}",
+         "definition": f"\\newcommand{{\\fig}}{{\\includesvg{{//{COMPUTER}/share/a}}}}\\fig"}
+#: Ways of naming a picture that end in `\\includegraphics`, which TeX opens, and other files.
 IN_LATEX = {"reference": UNREAD[0], "entity": UNREAD[1], **TYPED}
 
 
@@ -1024,91 +1029,360 @@ def test_a_latex_paper_s_text_is_written_out_with_no_look_elsewhere(
     assert f"\\bibliography{{{SHARED[0]}/references}}" in text  # left as typed
 
 
-@pytest.mark.parametrize("text", [
-    f"\\includegraphics{{\\string/\\string/{COMPUTER}/share/x.png}}",
-    f"\\includegraphics{{^^2f^^2f{COMPUTER}/share/x.png}}",
-    f"\\includegraphics{{/%\n/{COMPUTER}/share/x.png}}",
-    f"\\graphicspath{{{{/}}}}\\includegraphics{{/{COMPUTER}/share/x.png}}",
-], ids=["command", "code", "comment", "folder"])  # fmt: skip
-def test_a_name_tex_puts_together_is_not_read(project: Path, text: str) -> None:
-    """A gap, held as it stands: the same entry of Known gaps, its first point."""
-    from manuscript_guard.build.latex_out import _refuse_typed
+#: Two ways of naming a file that only what TeX puts together makes one, one the paper gives a
+#: command that prints, one in a folder set aside and one in a file with no suffix TeX's have.
+PUT_TOGETHER = {
+    "command": f"\\includegraphics{{\\string/\\string/{COMPUTER}/share/x.png}}",
+    "code": f"\\includegraphics{{^^2f^^2f{COMPUTER}/share/x.png}}",
+    "comment": f"\\includegraphics{{/%\n/{COMPUTER}/share/x.png}}",
+    "folder": f"\\graphicspath{{{{/}}}}\\includegraphics{{/{COMPUTER}/share/x.png}}",
+    "computer": f"\\newcommand{{\\host}}{{{COMPUTER}}}\\usepackage{{//\\host/share/x}}",
+    "printing command": f"\\newcommand{{\\code}}[1]{{\\input{{#1}}}}\\code{{//{COMPUTER}/share/x}}",
+    "slashes and computer": f"\\newcommand{{\\host}}{{//{COMPUTER}}}\\usepackage{{\\host/share/x}}",
+    "font by its file's name": f"\\setmainfont{{[//{COMPUTER}/share/x.otf]}}",
+    "after a sign in breakurl's address": f"\\burl{{a.b/1%2}}\\input{{//{COMPUTER}/share/x}}",
+    "listing with a sign of its own for commands":
+        "\\begin{Verbatim}[commandchars=+\\{\\}]\n"
+        f"+input{{//{COMPUTER}/share/x}}\n\\end{{Verbatim}}",
+    "later one of a loop's list":
+        f"\\foreach \\x in {{a,//{COMPUTER}/share/x}} {{\\includegraphics{{\\x}}}}",
+}
 
-    _refuse_typed(load_project(project)[0], text)
+
+def _latex_paper(project: Path, text: str, preamble: str = "\\documentclass{article}") -> None:
+    """The project's manuscript in LaTeX: its main text `text` alone, on the fourth line."""
     shutil.rmtree(project / "manuscript")
     (project / "manuscript").mkdir()
     (project / "manuscript" / "main.tex").write_text(
-        f"\\documentclass{{article}}\n\\begin{{document}}\nWords.\n{text}\n\\end{{document}}\n",
+        f"{preamble}\n\\begin{{document}}\nWords.\n{text}\n\\end{{document}}\n",
         encoding="utf-8")  # fmt: skip
-    assert _g3(project) == []
 
 
-#: What else TeX opens, by what `check` says of it: nothing, or that it is not read.
-#: `HERE` stands for the name, on another computer.
-NOT_SAID = {
-    "class": "@documentclass{HERE}",
-    "usepackage": "@usepackage{HERE}",
-    "RequirePackage": "@RequirePackage{HERE}",
-    "addbibresource": "@addbibresource{HERE}",
-    "input-two-pairs-in-the-preamble": "@input{{HERE}}",
-    "bibliographystyle": "BODY@bibliographystyle{HERE}",
-    "bibliography": "BODY@bibliography{HERE}",
-    "includesvg": "BODY@includesvg{HERE}",
-    "picture-in-a-definition": "BODY@newcommand{@fig}{@includegraphics{HERE}}@fig",
-}
-REFUSED = {
-    "input": "BODY@input{HERE}",
-    "input-no-braces": "BODY@input HERE",
-    "input-two-pairs": "BODY@input{{HERE}}",
-    "input-no-braces-in-the-preamble": "@input HERE",
-    "include": "BODY@include{HERE}",
-    "subfile": "BODY@subfile{HERE}",
-    "lstinputlisting": "BODY@lstinputlisting{HERE}",
-    "verbatiminput": "BODY@verbatiminput{HERE}",
-    "includepdf": "BODY@includepdf{HERE}",
-}
+def _in_latex(project: Path) -> list[tuple[str, str, str, int]]:
+    """What `check` says of a LaTeX paper's files on another computer, or refuses to read: each
+    finding's code, severity, file and line."""
+    from manuscript_guard.build.latex_check import check_latex
+
+    loaded = load_project(project)[0]
+    return [(one.code, one.severity, one.path.name, one.line)
+            for one in (*check_latex(loaded).findings, *_g3(project))
+            if COMPUTER in one.message or one.code == "tex-refused"]  # fmt: skip
 
 
-def _with_one_form(project: Path, form: str) -> int:
-    """A LaTeX paper that names one file elsewhere, by `form` alone, and the line it is on. The
-    reader stops at the first thing it refuses, so a second form would prove nothing."""
-    text = form.removeprefix("BODY").replace("@", "\\").replace("HERE", f"{SHARED[0]}/a")
-    lines = ["\\documentclass{article}", "\\begin{document}", "Words.", "\\end{document}", ""]
-    at = 3 if form.startswith("BODY") else 1
-    if text.startswith("\\documentclass"):
-        lines[0], at = text, 0
-    else:
-        lines.insert(at, text)
-    shutil.rmtree(project / "manuscript")
-    (project / "manuscript").mkdir()
-    (project / "manuscript" / "main.tex").write_text("\n".join(lines), encoding="utf-8")
-    return at + 1
+@pytest.mark.parametrize("text", PUT_TOGETHER.values(), ids=PUT_TOGETHER)
+def test_a_name_tex_puts_together_is_not_read(project: Path, text: str) -> None:
+    """A gap, held as it stands: Known gaps, "TeX opens a file on another computer whose name it
+    puts together"."""
+    from manuscript_guard.build.latex_out import _refuse_typed
+
+    _refuse_typed(load_project(project)[0], text)
+    _latex_paper(project, text)
+    assert _in_latex(project) == []
 
 
-@pytest.mark.parametrize("form", NOT_SAID.values(), ids=NOT_SAID)
-def test_what_else_tex_opens_elsewhere_is_not_said(
-    project: Path, contacts: list[str], capsys, form: str
+@pytest.mark.parametrize(("name", "begins"), [
+    ("_old/part.tex", ""), ("part.dat", "\0"), ("part.eps", "%!PS-Adobe-3.0\n")])  # fmt: skip
+def test_a_file_a_definition_inputs_past_what_check_reads_is_not_read(
+    project: Path, name: str, begins: str
 ) -> None:
-    """A gap, held as it stands: Known gaps, "TeX opens a file a paper names on another computer".
-    `check` itself looks for none of it."""
-    _with_one_form(project, form)
-    capsys.readouterr()
-    main(["check", str(project)])
-    out = capsys.readouterr().out
-    assert "main.tex" in out and COMPUTER not in out and "tex-refused" not in out
+    """The same gap, its point on the files read: one in a folder set aside, or that is a picture
+    by what it holds, is not looked into, though a definition may input it."""
+    _latex_paper(project, f"\\newcommand{{\\held}}{{\\input{{{name}}}}}\\held")
+    held = project / "manuscript" / name
+    held.parent.mkdir(exist_ok=True)
+    held.write_text(f"{begins}\\input{{{SHARED[0]}/a}}\n", encoding="utf-8")
+    assert _in_latex(project) == []
+
+
+#: The commands the LaTeX reader refuses where they stand, since each prints a file no gate
+#: reads or is one it cannot follow.
+REFUSED_BY_THE_READER = {
+    "input": "\\input{HERE}",
+    "input-no-braces": "\\input HERE",
+    "input-two-pairs": "\\input{{HERE}}",
+    "include": "\\include{HERE}",
+    "subfile": "\\subfile{HERE}",
+    "import": "\\import{HERE/}{a}",
+    "lstinputlisting": "\\lstinputlisting{HERE}",
+    "verbatiminput": "\\verbatiminput{HERE}",
+    "includepdf": "\\includepdf{HERE}",
+}
+
+
+@pytest.mark.parametrize("form", LATEX_FILES_OPENED.values(), ids=LATEX_FILES_OPENED)
+def test_a_file_a_latex_paper_names_elsewhere_fails_at_its_line_once(
+    project: Path, contacts: list[str], form: str
+) -> None:
+    """Whatever the command, in the body and in the preamble, and nothing looks there. One
+    failure for each name: G3's for a picture it reads, the reader's for a file the text would
+    hold, and BUILD's for any other."""
+    text = form.replace("HERE", f"{SHARED[0]}/a")
+    line = 4 + form[: form.index("HERE")].count("\n")
+    for paper in ((text,), ("Words.", f"\\documentclass{{article}}\n\\relax\n\\relax\n{text}")):
+        _latex_paper(project, *paper)
+        found = _in_latex(project)
+        at = {(severity, file) for _code, severity, file, _line in found}
+        assert len(found) == 1 and at == {("fail", "main.tex")}, (found, text)
+        [(code, _severity, _file, said)] = found
+        assert code in ("tex-file-on-another-computer", "figure-on-another-computer",
+                        "tex-refused"), code  # fmt: skip
+        assert said == line or code == "tex-refused", (found, text)
     assert contacts == []
 
 
-@pytest.mark.parametrize("form", REFUSED.values(), ids=REFUSED)
-def test_a_command_that_brings_a_file_from_elsewhere_into_the_text_is_refused(
-    project: Path, contacts: list[str], capsys, form: str
+@pytest.mark.parametrize("way", LATEX_FILES_OPENED)
+def test_a_file_named_inside_what_only_prints_is_found(way: str) -> None:
+    """A box, a size or a heading prints what it takes, and may hold a plot or an `\\input` all the
+    same: a command put on the list of those that print hides none. An address holds characters."""
+    from manuscript_guard.text.latex.elsewhere import PRINTED, files_named
+
+    form = LATEX_FILES_OPENED[way].replace("HERE", f"{SHARED[0]}/a")
+    boxes = {f"\\{command}{{{form}}}": command
+             for command in PRINTED - {"url", "nolinkurl", "path", "href", "verb"}}  # fmt: skip
+    assert [command for text, command in boxes.items() if len(files_named(text)) != 1] == []
+
+
+@pytest.mark.parametrize("form", LATEX_FILES_NOT_OPENED.values(), ids=LATEX_FILES_NOT_OPENED)
+def test_a_paper_that_only_says_where_a_file_is_passes(project: Path, form: str) -> None:
+    from manuscript_guard.build.latex_out import _refuse_typed
+
+    text = form.replace("HERE", f"{SHARED[0]}/a")
+    _latex_paper(project, text)
+    assert [found for found in _in_latex(project) if found[0] != "tex-refused"] == []
+    _refuse_typed(load_project(project)[0], text)
+
+
+@pytest.mark.parametrize("text", [
+    "\\STATE{//Initialization}", "\\State{//reset}", "\\footnotesize{//reset}",
+    "\\color{gray}{//reset}", "\\step{//reset}", "\\textipa{//kAt//}",
+    "\\begin{lstlisting}\nif (dirty) { //read/write lock\n  save();\n}\n\\end{lstlisting}",
+    "\\begin{lstlisting}\n{\n  //TODO/FIXME\n}\n\\end{lstlisting}",
+    '\\begin{lstlisting}\n{\n  "src": "//cdn.example.com/x.js"\n}\n\\end{lstlisting}',
+])  # fmt: skip
+def test_two_slashes_before_a_word_that_name_no_file_pass(project: Path, text: str) -> None:
+    """A computer's name with nothing after it opens nothing, which Windows answers without a look
+    (error 161), so an algorithm's comment, `{//reset}`, is none; nor is what code holds."""
+    from manuscript_guard.build.latex_check import check_latex
+
+    _latex_paper(project, text)
+    assert [one for one in check_latex(load_project(project)[0]).findings
+            if one.code != "tex-refused"] == []  # fmt: skip
+
+
+@pytest.mark.parametrize("form", REFUSED_BY_THE_READER.values(), ids=REFUSED_BY_THE_READER)
+def test_a_file_the_reader_refuses_is_said_once(
+    project: Path, contacts: list[str], form: str
 ) -> None:
-    """The other half of that entry: the reader refuses each of these, so `check` fails, and a
-    build stops there unless it is given `--skip-checks`."""
-    line = _with_one_form(project, form)
+    _latex_paper(project, form.replace("HERE", f"{SHARED[0]}/a"))
+    assert _in_latex(project) == [("tex-refused", "fail", "main.tex", 4)]
+    assert contacts == []
+
+
+def test_check_names_the_file_a_latex_paper_opens_elsewhere(
+    project: Path, contacts: list[str], capsys
+) -> None:
+    """The command as a person runs it, in the main text, the supplement, a class and a package
+    kept beside them, a file nothing inputs, one whose suffix is none of TeX's, one past the
+    place the reader stops at, and the list of references, whose entries BibTeX copies out."""
+    _latex_paper(project, f"\\lstinputlisting{{a.R}}\n\\bibliography{{{SHARED[0]}/refs}}",
+                 f"\\documentclass{{own}}\\usepackage{{{SHARED[0]}/one,macros}}")  # fmt: skip
+    kept = {"own.cls": "\\LoadClass", "macros.sty": "\\RequirePackage",
+            "loose.tex": "\\input", "main.bbl": "\\input", "part.txt": "\\input",
+            "supplementary/main.tex": "\\documentclass"}  # fmt: skip
+    for name, command in kept.items():
+        (project / "manuscript" / name).parent.mkdir(exist_ok=True)
+        (project / "manuscript" / name).write_text(
+            f"{command}{{{SHARED[0]}/{name[0]}}}\n", encoding="utf-8")  # fmt: skip
+    # What each says of a file that TeX is told nothing of: an owner's note, a script, a log.
+    (project / "literature" / "references.bib").write_text(
+        f"@article{{a,\n  file = {{{SHARED[0]}/a.pdf}},\n"
+        f"  title = {{In 5% \\input{{{SHARED[0]}/b}}}}\n}}\n", encoding="utf-8")  # fmt: skip
+    (project / "manuscript" / "a.R").write_text(
+        f'd <- c({{"{SHARED[0]}/a.csv"}}, "\\n")\n', encoding="utf-8")  # fmt: skip
+    (project / "manuscript" / "main.log").write_text(
+        f"l.5 \\bibliography{{{SHARED[0]}/refs}}\n", encoding="utf-8")  # fmt: skip
     capsys.readouterr()
     assert main(["check", str(project), "--json"]) == 1
     found = [one for one in json.loads(capsys.readouterr().out)["findings"]
-             if one["code"] == "tex-refused"]  # fmt: skip
-    assert [(one["severity"], one["line"]) for one in found] == [("fail", line)]
+             if one["code"] == "tex-file-on-another-computer"]  # fmt: skip
+    assert sorted((PureWindowsPath(one["path"]).name, one["line"]) for one in found) == sorted(
+        [("main.tex", 1), ("main.tex", 5), ("references.bib", 3),
+         *((name.rpartition("/")[2], 1) for name in kept)])  # fmt: skip
+    assert all(one["severity"] == "fail" and "\\texttt{}" in one["hint"] for one in found)
     assert contacts == []
+
+
+def test_a_paper_on_a_shared_drive_may_name_the_files_of_that_drive(project: Path) -> None:
+    from manuscript_guard.build.latex_check import files_elsewhere
+
+    _latex_paper(project, f"\\bibliography{{{SHARED[0]}/refs}}")
+    folder = project / "manuscript"
+    assert [one.named for one in files_elsewhere(folder, project)] == [f"{SHARED[0]}/refs"]
+    assert list(files_elsewhere(folder, PureWindowsPath(f"//{COMPUTER}/share/paper"))) == []
+
+
+def _tex_stands_in(monkeypatch) -> list[str]:
+    """The name of each document given to TeX, whose run is one that ends well and that writes a
+    name on another computer where a command of the paper's takes it."""
+    from manuscript_guard.build import latex, latex_pack
+
+    started: list[str] = []
+
+    def run(command: list[str], folder: Path, _env: dict[str, str]) -> tuple[bool, str]:
+        entry = folder / command[-1]
+        started.append(entry.name)
+        for suffix, written in ((".pdf", ""), (".log", ""), (".toc", "\\own{HERE}\n"),
+                                (".aux", "\\@writefile{toc}{\\own{HERE}}\n")):  # fmt: skip
+            entry.with_suffix(suffix).write_text(written.replace("HERE", f"{SHARED[0]}/a"),
+                                                 encoding="utf-8")  # fmt: skip
+        return False, ""
+
+    # `latex_pack` has its own name for the first, taken when it is first loaded: here, not from
+    # a stand-in, which it would keep.
+    for module in (latex, latex_pack):
+        monkeypatch.setattr(module, "_programs", lambda engine: ("latexmk", engine))
+    monkeypatch.setattr(latex, "_miktex", lambda binary: False)
+    monkeypatch.setattr(latex, "_run", run)
+    return started
+
+
+@pytest.mark.parametrize("flags", [[], ["--submission"]], ids=["build", "submission"])
+def test_a_build_told_to_skip_the_checks_starts_no_tex_on_a_file_elsewhere(
+    project: Path, contacts: list[str], monkeypatch, capsys, flags: list[str]
+) -> None:
+    started = _tex_stands_in(monkeypatch)
+    _latex_paper(project, f"\\bibliography{{{SHARED[0]}/refs}}")
+    capsys.readouterr()
+    assert main(["build", str(project), "--skip-checks", *flags]) != 0
+    said = capsys.readouterr()
+    assert f"main.tex:4 names a file on another computer ({SHARED[0]}/refs)" in said.out + said.err
+    assert started == [] and contacts == []
+    # The same paper with its own list of references is given to TeX, but not where one of those
+    # names a file there: BibTeX copies it into the list that TeX reads.
+    _latex_paper(project, "\\bibliography{references}")
+    references = project / "literature" / "references.bib"
+    kept = references.read_text(encoding="utf-8")
+    references.write_text(f"@misc{{a, note = {{\\input{{{SHARED[0]}/b}}}}}}\n{kept}",
+                          encoding="utf-8")  # fmt: skip
+    assert main(["build", str(project), "--skip-checks", *flags]) != 0
+    said = capsys.readouterr()
+    assert f"references.bib:1 names a file on another computer ({SHARED[0]}/b)" in (
+        said.out + said.err)
+    assert "literature" in said.out + said.err and started == []
+    references.write_text(kept, encoding="utf-8")
+    main(["build", str(project), "--skip-checks", *flags])
+    assert started != []
+
+
+@pytest.mark.parametrize("folder", ["build", "submission"])
+def test_what_tex_wrote_for_one_document_does_not_stop_the_next(
+    project: Path, monkeypatch, capsys, folder: str
+) -> None:
+    """The paper's files are asked of once, before the first run of TeX: its supplement is built
+    after a main text whose `.aux` says where the data are, in the build's copy and in that of
+    the submission folder."""
+    from manuscript_guard.build.latex_pack import pack_latex
+    from manuscript_guard.contracts import load_namespace
+
+    started = _tex_stands_in(monkeypatch)
+    _latex_paper(project, "More.")
+    supplement = project / "manuscript" / "supplementary" / "main.tex"
+    supplement.parent.mkdir()
+    supplement.write_text("\\documentclass{article}\n\\begin{document}\nMore.\n"
+                          "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    if folder == "build":
+        main(["build", str(project), "--skip-checks"])
+        assert "another computer" not in "".join(capsys.readouterr())
+        assert started == ["main.tex", "main.tex"]
+    else:
+        loaded = load_project(project)[0]
+        pack_latex(loaded, *load_namespace(loaded)[:2])
+        assert started == ["main.tex", "main.tex", "manuscript.tex", "supplementary.tex"]
+
+
+def test_the_submission_folder_is_asked_of_before_it_is_compiled(
+    project: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """It holds what the build did not copy from the manuscript: a journal's class, or what pandoc
+    wrote."""
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.build.latex_pack import _alone
+
+    started = _tex_stands_in(monkeypatch)
+    (tmp_path / "sent").mkdir()
+    (tmp_path / "sent" / "own.cls").write_text(f"\\LoadClass{{{SHARED[0]}/a}}\n", encoding="utf-8")
+    with pytest.raises(BuildError, match=r"own\.cls:1 names a file on another computer"):
+        _alone(load_project(project)[0], tmp_path / "sent", ["manuscript"], "pdflatex")
+    assert started == []
+
+
+def test_a_file_named_beside_a_box_set_apart_is_said_in_the_author_s_own_file(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """The build cuts a box the journal takes as a file of its own into a document it writes, with
+    the preamble: the question comes before, so that it names the file the author has."""
+    started = _tex_stands_in(monkeypatch)
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    profile["boxes"] = [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]
+    path.write_text(yaml.safe_dump(profile, sort_keys=False), encoding="utf-8")
+    box = "\\section*{Highlights}\nOne.\n\\section{Introduction}\nMore."
+    package = f"\\documentclass{{article}}\n\\usepackage{{{SHARED[0]}/one}}"
+    _latex_paper(project, box, package)
+    capsys.readouterr()
+    assert main(["build", str(project), "--skip-checks"]) != 0
+    said = capsys.readouterr()
+    assert f"main.tex:2 names a file on another computer ({SHARED[0]}/one)" in said.out + said.err
+    assert "set-apart" not in said.out + said.err and started == []
+    _latex_paper(project, box)
+    main(["build", str(project), "--skip-checks"])
+    assert started == ["main.tex", "highlights-set-apart.tex"]
+
+
+def test_what_tex_left_beside_a_paper_is_read_for_what_it_would_open(project: Path) -> None:
+    """A `main.aux` and a `main.toc` kept in the manuscript say what the headings do, and TeX
+    reads them again: a heading there prints, and a command there runs."""
+    from manuscript_guard.build.latex_check import check_latex
+
+    _latex_paper(project, f"\\section{{The data, {SHARED[0]}/a}}")
+    heading = f"\\contentsline {{section}}{{\\numberline {{1}}The data, {SHARED[0]}/a}}{{1}}{{}}"
+    folder = project / "manuscript"
+    (folder / "main.toc").write_text(f"{heading}%\n", encoding="utf-8")
+    (folder / "main.aux").write_text(f"\\@writefile{{toc}}{{{heading}}}\n", encoding="utf-8")
+    assert _in_latex(project) == []
+    (folder / "main.aux").write_text(f"\\relax\n\\@writefile{{toc}}{{\\input{{{SHARED[0]}/a}}}}\n",
+                                     encoding="utf-8")  # fmt: skip
+    assert [(one.path.name, one.line) for one in check_latex(load_project(project)[0]).findings
+            ] == [("main.aux", 2)]  # fmt: skip
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+def test_a_markdown_paper_that_says_where_its_data_are_is_written_out_as_latex(
+    project: Path,
+) -> None:
+    """What pandoc makes of a name in the text, as code, in a link, a note, a table and a listing
+    it colours, is no file TeX opens."""
+    from manuscript_guard.build.latex_out import _pandoc, _refuse_typed
+
+    there = f"{SHARED[0]}/reports.csv"
+    text = (f"# The data, {there}\n\n## `{there}`\n\n## {there}, `{there}`\n\n"
+            f"They are in {there}, `{there}`, *{there}*, **{there}** and "
+            f"\"{there}\".[^1]\nSee [the folder]({there}), <file:{there}> or "
+            f"[{there}]({there}).\n\n"
+            f"[^1]: In {there}, {there}.\n\n| a | b |\n|---|---|\n| {there} | `{there}` |\n\n"
+            f"```r\nd <- read.csv(\"{there}\") # {there}\n```\n\n```\n{there}\n```\n\n"
+            f"- {there}\n\n{there}\n:   {there}\n")  # fmt: skip
+    loaded = load_project(project)[0]
+    whole = _pandoc(loaded, text, ["--standalone"])
+    assert whole.count(COMPUTER) > 12
+    _refuse_typed(loaded, whole)
+
+
+def test_a_long_text_is_read_for_files_elsewhere_in_linear_time(assert_linear) -> None:
+    """Whatever opens and never closes, and whatever could begin a name and does not."""
+    name = f"{{{SHARED[0]}/a}}"
+    for what, one in {"braces": "{", "commands": "\\a{", "quotes": '"', "verbatims":
+                      "\\begin{verbatim}", "verbs": "\\verb|", "spaces": "\\a{= " + " " * 9,
+                      "slashes": "\\a{//", "listings": "\\begin{lstlisting}",
+                      "listings closed": "\\begin{lstlisting}{\\end{lstlisting}"}.items():
+        assert_linear(lambda count, one=one: one * count + "\n" + name, files_named, 500, what)

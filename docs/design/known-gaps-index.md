@@ -5,13 +5,6 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
-## Waiting for a fix
-
-Defects, each pinned as it behaves today and marked `To fix.` in the page: the
-fix changes the test that pins it and moves the item to the closed page.
-
-- TeX opens a file a paper names on another computer.
-
 ## From the start
 
 - An audit reads what a paper's statements say only as far as Basile chose to
@@ -958,5 +951,5 @@ fix changes the test that pins it and moves the item to the closed page.
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
-- TeX opens a file a paper names on another computer.
+- TeX opens a file on another computer whose name it puts together.
 - A command that writes the text can still miss a save made at the instant it writes.

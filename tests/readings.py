@@ -168,6 +168,13 @@ def _latex_skipped() -> Reading:
     return skipped
 
 
+@reading("latex files named")
+def _latex_files_named() -> Reading:
+    from manuscript_guard.text.latex.elsewhere import files_named
+
+    return lambda text: [list(one) for one in files_named(text)]
+
+
 @reading("latex sections")
 def _latex_sections() -> Reading:
     # `Heading` came with the headings, so that a base without them has no such reading.

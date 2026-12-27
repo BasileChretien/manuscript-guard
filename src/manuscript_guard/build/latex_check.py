@@ -25,13 +25,26 @@ another document, which is never read as part of that one (`tex-second-document`
 at every stage, as a file of the other format does, since no gate reads it and no build
 prints it. A file a class or a package inputs is neither: it is the class's. A Markdown
 manuscript has none of these.
+
+A file named on another computer, `//computer/share/a`, fails at every stage too
+(`tex-file-on-another-computer`), whatever the command that takes it, in each file of the
+manuscript TeX could read (`text/latex/elsewhere.py`), and in `references.bib`, whose entries
+BibTeX copies into one it does: on Windows opening it signs in there
+(`other_computers.py`). One that a refusal above names already, or that G3 says of a picture
+(`figure-on-another-computer`), is said once. The build asks the same before it starts TeX.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+from typing import NamedTuple
+
 from manuscript_guard import keys
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.other_computers import other_computer
 from manuscript_guard.said import ours, say
+from manuscript_guard.text.latex.elsewhere import files_named
 from manuscript_guard.text.latex.mask import Refusal
 from manuscript_guard.text.latex.structure import (
     SECOND_DOCUMENT,
@@ -57,6 +70,13 @@ _TREE_HINT = "write it so that it can be read, or take it out; the rest of the f
 #: A block the reader skipped to its end, and read on past (Basile, 2026-11-13).
 _SKIPPED_HINT = ("move it to the preamble, or take it out; nothing in it is read, and the rest "
                  "of the file is")  # fmt: skip
+#: The files of a manuscript that are LaTeX, by their suffix. In one of another kind that TeX may
+#: be told to read, a script or a list of references, a name counts only where a command takes it:
+#: an entry's `file = {//computer/a.pdf}` is a note of its owner's, which nothing opens.
+_TEX_FILES = frozenset({".tex", ".ltx", ".sty", ".cls", ".clo", ".def", ".cfg", ".fd", ".ldf",
+                        ".bbx", ".cbx", ".lbx", ".tikz", ".pgf", ".bbl"})  # fmt: skip
+#: What TeX and BibTeX say of a run, which quotes the paper as it was and which neither reads.
+_SAID_OF_A_RUN = frozenset({".log", ".blg"})
 
 
 def _hint(refusal, *, stopped: bool) -> str | None:
@@ -78,6 +98,7 @@ def check_latex(project) -> Report:
     if manuscript_format(folder) != LATEX:
         return Report()
     findings: list[Finding] = []
+    refused: set[tuple[Path, int]] = set()
     has_supplement = any((folder / "supplementary").rglob("*.tex"))
     for supplementary in (False, True) if has_supplement else (False,):
         document = read_document(folder, supplementary=supplementary)
@@ -86,6 +107,7 @@ def check_latex(project) -> Report:
                  for refusal in source.reading.refusals}  # fmt: skip
         entry = SUPPLEMENT_ENTRY if supplementary else "main.tex"
         named = _named(document, entry)
+        refused |= {(folder / path, refusal.offset) for path, refusal in document.refusals}
         for path, refusal in document.refusals:
             # A document of its own is no source of this one, and is read here for its line.
             text = texts.get(path) or (folder / path).read_text(encoding="utf-8",
@@ -119,7 +141,83 @@ def check_latex(project) -> Report:
                              "starts with '_'", entry=entry),
                 )
             )
+    findings += _elsewhere(project, folder, refused)
     return Report(tuple(findings))
+
+
+class Elsewhere(NamedTuple):
+    """A file named on another computer: the file that names it, the line, where the command that
+    takes it stands, and the name as written."""
+
+    path: Path
+    line: int
+    command: int
+    named: str
+
+
+def files_elsewhere(folder: Path, root: Path, *more: Path) -> Iterator[Elsewhere]:
+    """Each file that the files under `folder`, and `more`, name on another computer than the
+    paper at `root`, for TeX to open; a folder set aside, whose name starts with `_`, passed over
+    as `check` passes it over."""
+    from manuscript_guard.gates.numbers import source_files
+
+    for path in (*source_files(folder, glob="*"), *more):
+        kind = path.suffix.lower()
+        if kind in _SAID_OF_A_RUN or not path.is_file():
+            continue
+        text = _read(path, latex=kind in _TEX_FILES)
+        # A `%` opens no comment for BibTeX, which copies it: a percentage is one, in a title.
+        for command, at, named in files_named(text.replace("%", " ") if kind == ".bib" else text):
+            if (kind in _TEX_FILES or text[command] == "\\") and other_computer(named, root):
+                yield Elsewhere(path, text.count("\n", 0, at) + 1, command, named)
+
+
+def _read(path: Path, *, latex: bool) -> str:
+    """A file's text, at the offsets the reader gives (`read_text`). One that is not UTF-8, which
+    the check that reads it says, is read all the same: its slashes are the same in any encoding.
+    Of a file that is not `latex`, none where it holds no command, or is a picture: one holds a
+    NUL, or begins as PostScript does, whose drawing can be millions of characters."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return ""  # one that cannot be opened, TeX cannot open either
+    if not latex and (b"\\" not in data or b"\0" in data or data.startswith(b"%!PS")):
+        return ""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _elsewhere(project, folder: Path, refused: set[tuple[Path, int]]) -> Iterator[Finding]:
+    """A failure for each file named on another computer, but for one the command at a place in
+    `refused` names, which fails there, and a picture that G3 says is there."""
+    from manuscript_guard.gates.placed_figures import pictures_elsewhere
+
+    pictures = pictures_elsewhere(project)
+    references = project.path("literature") / "references.bib"
+    for path, line, command, named in files_elsewhere(folder, project.root, references):
+        if (path, command) in refused or any(
+                (path, line) == (at, on) and _bare(named) in _bare(picture)
+                for at, on, picture in pictures):  # fmt: skip
+            continue
+        yield Finding(
+            gate=GATE,
+            code="tex-file-on-another-computer",
+            message=say("a file is named on another computer ({named}), where TeX would open it",
+                        named=named),
+            path=path,
+            line=line,
+            hint="on Windows opening it signs you in to that computer; copy the file into the "
+            "project, beside the manuscript, and name it there. Where the text only says where a "
+            "file is, write its name in \\texttt{}",
+        )  # fmt: skip
+
+
+def _bare(named: str) -> str:
+    """A file's name with no quote and no brace, which each reader keeps in its own way."""
+    return named.translate(str.maketrans("", "", '"{}'))
 
 
 def _keyed(path: str, text: str, refusal: Refusal, supplementary: bool) -> dict:

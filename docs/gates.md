@@ -97,6 +97,10 @@ paper's reader does not look, such as its alternative text or its properties
 writes and `submit` each one it packs; words to a model that the paper prints are a
 warning, since a paper about them may quote them.
 
+Another is a file that a LaTeX paper has TeX open on another computer, `//computer/share/a`
+(`tex-file-on-another-computer`), since on Windows opening it signs the reader in there. The build
+stops at one before it starts TeX, with `--skip-checks` too.
+
 ## What `check` ends with
 
 `check` ends by grouping what it did by what it is about: computational reproducibility,

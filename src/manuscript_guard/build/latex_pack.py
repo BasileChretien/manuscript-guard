@@ -38,6 +38,7 @@ from manuscript_guard.build.latex import (
     _programs,
     build_latex,
     recorded,
+    refuse_elsewhere,
 )
 from manuscript_guard.findings import Report
 from manuscript_guard.other_computers import other_computer
@@ -181,6 +182,7 @@ def _alone(project, folder: Path, names: list[str], engine: str, *,
         (root / ".texmfhome").mkdir()
         shutil.copytree(folder, root / STAGED)
         copy = _Copy(root, folder, (root / STAGED,), inner=STAGED)
+        refuse_elsewhere(project, copy)
         for name in names:
             entry = root / STAGED / f"{name}.tex"
             try:

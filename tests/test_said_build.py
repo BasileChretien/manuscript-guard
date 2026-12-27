@@ -28,6 +28,10 @@ from manuscript_guard.deposit import (
 )
 from manuscript_guard.deposit.code_loads import Found, Reading
 from manuscript_guard.deposit.code_places import Tree
+
+# `crate` takes `people` and `settings` from their modules when it is first loaded. Loaded
+# inside a test that has put stand-ins there, it would keep them for every test after it.
+from manuscript_guard.deposit.crate import CRATE  # noqa: F401
 from manuscript_guard.deposit.write import manifest_text
 from manuscript_guard.said import Said, made_of, say
 from manuscript_guard.sent.keys import WITHHELD

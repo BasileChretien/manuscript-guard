@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard import python_source
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.emit import Emitter
 from manuscript_guard.gates.methods import code_now
@@ -134,6 +135,16 @@ def test_code_of_a_thousand_levels_is_recorded_and_checked(tmp_path: Path) -> No
     _namespace, results, _literature, loaded = load_namespace(project)
     assert loaded.ok, loaded.render(root)
     assert code_now(root, results.steps["model.stacked"])["digest"] == step["digest"]
+
+
+@needs_git
+@pytest.mark.parametrize("line", [f"n = 1{' + 1' * 200}", "n = = 1"], ids=["deep", "mistake"])
+def test_a_file_the_parser_refuses_is_said_to_be_one(tmp_path: Path, monkeypatch, line) -> None:
+    """And not to define no such function, which stands in it."""
+    monkeypatch.setattr(python_source, "DEEPEST", 100)
+    root = study(tmp_path, f"{CODE}\n\n{line}\n")
+    with pytest.raises(ValueError, match=r"analysis\.py cannot be read as Python: (nested|inv)"):
+        run(root)
 
 
 @needs_git

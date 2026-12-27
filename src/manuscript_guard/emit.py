@@ -65,6 +65,7 @@ from manuscript_guard.emit_code import (
     definition_code,
     parameter_read,
     step_code,
+    unread,
 )
 from manuscript_guard.emit_models import _level, read_statsmodels
 from manuscript_guard.input_paths import clash, read_at, recorded_path
@@ -1073,6 +1074,8 @@ class Emitter:
                 f"step {name!r}: it was called from {script}, which is no file the block can "
                 f"be read from; mark a step in a script, not in a notebook cell or `python -c`"
             )
+        if record is None and (why := unread(script)):
+            raise ValueError(f"step {name!r}: {why}")
         if record is None:
             raise ValueError(
                 f"step {name!r}: no `with ....step({name!r}):` block was found in {script} "
@@ -1139,6 +1142,8 @@ class Emitter:
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"code step {name!r}: {shown} cannot be read: {exc}") from None
         record = definition_code(source, function)
+        if record is None and (why := unread(file)):
+            raise ValueError(f"code step {name!r}: {why}")
         if record is None:
             raise ValueError(
                 f"code step {name!r}: {shown} defines no {function}; name a function or a "

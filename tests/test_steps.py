@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from manuscript_guard import emit_code
+from manuscript_guard import emit_code, python_source
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.emit import Emitter
@@ -227,6 +227,15 @@ def test_a_step_of_a_thousand_levels_is_recorded(tmp_path: Path, kind: str) -> N
     last = script.rindex("'b'" if kind == "calls" else "+ 1\n")
     edited = script[:last] + ("'c'" if kind == "calls" else "+ 2") + script[last + 3 :]
     assert run(tmp_path, edited)["ror"]["digest"] != before["digest"]
+
+
+def test_a_step_of_a_script_the_parser_refuses_says_so(tmp_path: Path, monkeypatch) -> None:
+    """Python 3.14 runs a chain of 6,000 calls, which is past the levels a script is read to. The
+    step is not recorded, and what is said is that, and not that the block is missing."""
+    monkeypatch.setattr(python_source, "DEEPEST", 100)
+    deep = f"    ror = a / b\n    x = 1{' + 1' * 200}\n"
+    with pytest.raises(ValueError, match=r"step 'ror': a\.py cannot be read as Python: nested"):
+        make(tmp_path, SCRIPT.replace("    ror = a / b\n", deep))
 
 
 def test_a_function_of_the_script_a_step_calls_is_part_of_its_digest(tmp_path: Path) -> None:

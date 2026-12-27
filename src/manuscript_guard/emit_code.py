@@ -327,6 +327,18 @@ def definition_code(source: str, qualname: str) -> dict | None:
     return record
 
 
+def unread(script: Path) -> str | None:
+    """Why `script` is not read as Python, or None where it is: `step_code` and
+    `definition_code` give None for that as for code that is not there, and an author told that
+    a block is missing looks for one that stands in front of them."""
+    try:
+        parsed(script.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError) as exc:
+        return (f"{script.name} cannot be read as Python: {exc}. Where an expression is nested "
+                "too deep, write it in several statements")  # fmt: skip
+    return None
+
+
 def _git_here(folder: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     """git run in `folder`, with what it printed and how it exited.
 

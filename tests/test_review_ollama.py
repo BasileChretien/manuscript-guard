@@ -18,7 +18,6 @@ import re
 import shutil
 import sys
 import threading
-import time
 from collections.abc import Iterator
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -401,26 +400,32 @@ def test_the_question_has_a_limit_of_time_whatever_answers(
     paper: Path, standing_in: Ollama, monkeypatch, capsys
 ) -> None:
     """A program that sends its answer a byte at a time keeps each read within the limit, and
-    the question ends with it all the same."""
+    the question ends all the same. It reads no clock: the command comes back while the answer
+    is still being sent, however slow the machine. The answer ends by itself after a minute, so
+    that a question with no limit fails here and does not hang."""
     monkeypatch.setattr(ollama, "PATIENCE", 0.5)
-    let_go = threading.Event()
+    pieces = 600
+    let_go, sent_whole = threading.Event(), threading.Event()
 
     def drip(self) -> None:
         self.send_response(200)
-        self.send_header("Content-Length", "100")
+        self.send_header("Content-Length", str(pieces))
         self.end_headers()
-        for _ in range(100):
+        for _ in range(pieces - 1):
             if let_go.wait(0.1):
                 return
             self.wfile.write(b" ")
+        sent_whole.set()
+        self.wfile.write(b" ")
 
     monkeypatch.setattr(_StandIn, "do_GET", drip)
     configure(paper, HERE)
-    began = time.monotonic()
-    out, _err = printed(capsys, str(paper), "--providers")
-    took = time.monotonic() - began
-    let_go.set()
-    assert "Ollama did not answer" in out and took < 5, took
+    try:
+        out, _err = printed(capsys, str(paper), "--providers")
+        assert not sent_whole.is_set(), "the question waited for the whole answer"
+    finally:
+        let_go.set()
+    assert "Ollama did not answer" in out
 
 
 # --------------------------------------------------------------------- what is asked, and whom

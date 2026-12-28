@@ -74,6 +74,8 @@ os.environ["MANUSCRIPT_GUARD_USER_SKILLS"] = str(_FOR_THIS_RUN / "no-user-skills
 #: tests of the record turn it on, in a folder of their own.
 os.environ["MANUSCRIPT_GUARD_NO_REPORTS"] = "1"
 os.environ["MANUSCRIPT_GUARD_REPORTS"] = str(_FOR_THIS_RUN / "reports")
+#: And so are the locks that hold a paper while a command runs in it (`hold`).
+os.environ["MANUSCRIPT_GUARD_HOLDS"] = str(_FOR_THIS_RUN / "holds")
 #: And an error the tool did not expect is let through as a traceback, as before `main` said
 #: it in one sentence (#477): a test that knows a fault by its exception or its traceback
 #: would otherwise pass on the sentence. Off a CI runner it passed so: the property of

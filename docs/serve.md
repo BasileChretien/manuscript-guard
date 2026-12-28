@@ -201,7 +201,7 @@ Neither `serve` nor a command it runs starts the [daily update](install.md), whi
 updates programs with no yes: a front end asks first. One that also starts `lsp` sets
 `MANUSCRIPT_GUARD_NO_UPDATES=1` for it.
 
-While it runs, `serve` sends two notifications, each with the request's `id`:
+While it runs, `serve` sends these notifications, each with the request's `id`:
 
 - `job/output`, `{"id", "stream", "text"}`: what the command printed, `stream` being `stdout`
   or `stderr`, a line at a time with its line break, as it comes. A line longer than 65,536
@@ -213,6 +213,12 @@ While it runs, `serve` sends two notifications, each with the request's `id`:
   steps of the audit each runs. `build` says `check`, `write`, `supplement` where there is one,
   and `look-over`, which reads what was made; the build of a PDF and that of the annotated copy
   say the first two. No other command says any yet.
+- `job/waiting`, `{"id", "command"}`: the job has not started, because a tool that
+  [`mcp`](mcp.md) gives an agent is running `command` in this paper. The job goes next, before any
+  other tool. A front end says so, with its way to stop the job: a cancel ends the wait. The
+  job's `limit` counts from its start.
+- `job/begun`, `{"id"}`: a job that waited has started, so a front end stops saying that it waits.
+  A job that did not wait sends none.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -232,14 +238,25 @@ The errors:
 | Code | When |
 |---|---|
 | -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one or cannot be reached, a limit out of range, keys it does not use. The message says which |
-| -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
+| -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}`. `id` is null where another `serve` runs it, for a second window |
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32003 | `text/save` and `text/reworded`: the file is no longer the one that was read, and nothing was saved or compared. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
 | -32004 | `text/save` and `text/reworded`: the system does not let the file be read, or written, and nothing was saved or compared. `data` is `{"file"}` |
 | -32800 | the job was cancelled, or the wait of a save |
 
-Only one job runs in a folder at a time: the engine has no file locks, and two commands in one
-project can write the same files. Jobs in different folders run side by side.
+Only one job runs in a paper at a time, whether this `serve`, another one or `mcp` started it: two
+commands in one project can write the same files. A job is refused where a person's job runs, and
+waits for an agent's tool. A command typed at a terminal is not seen. Jobs in different papers run
+side by side.
+
+What says that a paper is taken is a lock of the operating system's on a file of the person's own
+folder, never of the paper's: `.manuscript-guard\holds` there on Windows, `Library/Application
+Support/manuscript-guard/holds` on a Mac and `~/.local/state/manuscript-guard/holds` elsewhere, or
+the folder that `MANUSCRIPT_GUARD_HOLDS` names, by its whole path. The lock ends with the program that has it, however
+that ends. There are two small files a paper, named from the folder's path as a code, and nothing
+takes them away. They hold the name of the command that runs, and nothing once it has ended. The name
+of one that was killed stays there until the next command, and the paper is free all the same. Where
+the system gives no lock, or names no home folder, jobs run as if there were none.
 
 `$/cancelRequest` with the request's `id` stops the command and every program it started, at
 once; the answer -32800 comes when they have ended, but for the cases under Limits. A file the
@@ -456,6 +473,12 @@ shows, and there is none before an author has declared:
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
+   A record of a conversation with the writing assistant says in `assistant` how many of its changes
+   were accepted, how, and for what, and in `answered` which models answered, the names the statement
+   gives; it is null for the other kinds. `damaged` names each such record that cannot be gone by:
+   what the assistant did is then not known whole, and there is no statement, so do not say that
+   nothing was used. Where `later` is true the record is whole and a later version's: do not call it
+   damaged, ask for the engine to be updated.
    `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
    sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
 2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`
@@ -741,7 +764,7 @@ item in either list.
 
 - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
   running.
-- The rule of one job a folder knows the folder a job runs in, not the paths its values name. A
+- The rule of one job a paper knows the folder a job runs in, not the paths its values name. A
   save knows a job by that folder too. A command that writes the text from elsewhere, a terminal
   for one, is not waited for: it writes nothing where a save changed the text meanwhile, and a
   save after it is refused.

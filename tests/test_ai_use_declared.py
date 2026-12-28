@@ -82,14 +82,15 @@ def test_every_kind_of_record_is_listed_those_with_none_too(paper: Path, capsys)
     """A page that lists the kinds takes them from here, so that a kind added is on it."""
     said = told(paper, capsys)
     assert [one["kind"] for one in said["kinds"]] == [kind.name for kind in KINDS]
-    assert len(said["kinds"]) == 7
+    assert len(said["kinds"]) == 8
     assert all(one["title"] and one["did"] and one["records"] == [] for one in said["kinds"])
 
 
 def test_the_kinds_are_those_the_records_can_have() -> None:
     from manuscript_guard.gates import ai_use
 
-    can = [did for did, *_rest in ai_use._KINDS.values()] + [ai_use.APPRAISED]
+    can = [did for did, *_rest in ai_use._KINDS.values()]
+    can += [ai_use.APPRAISED, ai_use.ASSISTED]
     assert [kind.did for kind in KINDS] == can
 
 
@@ -101,6 +102,7 @@ def test_a_record_says_its_model_its_file_and_its_day(paper: Path, capsys) -> No
     assert record == {
         "provider": "openai", "model": "gpt-5.1", "reported": "gpt-5.1-2026",
         "record": "review/round-1/gpt.yaml", "number": 1, "on": "2026-11-20", "taken": 1,
+        "assistant": None,
     }  # fmt: skip
 
 

@@ -1941,6 +1941,12 @@ def cmd_sign(args: argparse.Namespace) -> int:
     # An identifier key's, only where one is asked for: its work is read from its record.
     if args.finding.startswith("G7/identifier/"):
         standing += identifier_signables(project)
+    # What the app's assistant may send, only where it is asked for: its provider is chosen in the
+    # app, so `review.models` need not name it.
+    if args.finding.startswith("G11/custodian/"):
+        from manuscript_guard.panel.assistant.custodian import assistant_signables
+
+        standing += assistant_signables(project, args.finding)
     # The package's, only where a sign-off of one is asked for: they are worked out from
     # every file the package would hold.
     if args.finding.startswith("PACKAGE/"):

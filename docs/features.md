@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 104 entries, 90 work, 12 work in part, and 2 are planned.
+Of the 105 entries, 90 work, 12 work in part, and 3 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 12 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 12 work in part and 3 are planned.">
 </picture>
 
 ## Start
@@ -88,6 +88,7 @@ Write the paper with every number tied to its source.
 | **Prose that reads as written** | Flags text a model left behind, unfilled placeholders, a template's instructions, stock AI phrasing and appeals to authority with no citation. | works | [G6](gates.md), skill [`manuscript-writing`](agent-tools.md) | [`test_writing.py`](../tests/test_writing.py)<br>[`test_properties.py::test_every_placeholder_is_found_and_nothing_that_looks_like_one`](../tests/test_properties.py) |
 | **One English, one notation** | Abbreviations defined once before use, one spelling, the terms the author chose, P values and intervals written one way, and no names from the code in a sentence. | works | [G14](gates.md), skill [`manuscript-writing`](agent-tools.md) | [`test_language.py`](../tests/test_language.py)<br>[`test_tables_stand_alone.py`](../tests/test_tables_stand_alone.py)<br>[`test_spelling.py`](../tests/test_spelling.py)<br>[`test_vocabulary.py`](../tests/test_vocabulary.py)<br>[`test_notation.py`](../tests/test_notation.py)<br>[`test_code_names.py`](../tests/test_code_names.py) |
 | **Methods that match the code** | The Methods are read against the analysis code step by step, and have to be read again when the code changes. | works | [`methods`](commands.md#checking--audit), [G9](gates.md), skill [`methods-writer`](agent-tools.md) | [`test_methods.py`](../tests/test_methods.py)<br>[`test_steps.py`](../tests/test_steps.py) |
+| **[An assistant in the app](design/what-the-assistant-may-send-is-agreed-to-once.md)** | Answers questions about the paper in the desktop app, with the model the person chooses, once they have said yes to what may be sent, to whom and on what terms. *What the person says yes to is built, with the data custodian's rule for it, and so is a turn with a provider; no conversation is offered yet.* | planned | &mdash; | &mdash; |
 
 ## Cite
 

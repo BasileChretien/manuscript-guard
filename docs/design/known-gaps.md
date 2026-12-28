@@ -1381,9 +1381,11 @@ a fix".
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
-  and the commands above, none of which is given one as a rule: no stored source of G7 is a
-  workbook (Drug_Japan D47). A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. A text that is in no file, such as one comment of a
+  letter, can be asked about by whoever is to give it to a model (`hidden.screen.screen_text`), and
+  no command asks yet: the tools of `mcp` hand on what a cited work says as it stands. An Excel
+  workbook is read only by `screen` and the commands above, none of which is given one as a rule:
+  no stored source of G7 is a workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.

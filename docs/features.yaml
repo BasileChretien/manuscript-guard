@@ -655,8 +655,8 @@ features:
     status: planned
     docs: docs/design/what-the-assistant-may-send-is-agreed-to-once.md
     limits: >-
-      What the person says yes to is built, with the data custodian's rule for it, and so is a
-      turn with a provider; no conversation is offered yet.
+      What the person says yes to is built, with the data custodian's rule for it, and so are a
+      turn with a provider and the changes it may propose; no conversation is offered yet.
 
   # ------------------------------------------------------------------------------- cite
   - id: citations

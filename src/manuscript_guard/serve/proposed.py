@@ -47,7 +47,7 @@ ANSWERS = ("response", "changed", "rebutted")
 _TELLS_AN_AGENT = re.compile(
     r"(agents|claude|gemini|qwen|crush|warp|skill|copilot-instructions)(\.\w+)?\.md", re.IGNORECASE
 )
-_ONLY = (
+ONLY = (
     "A proposal may change the paper's text and the answers of the open round, and nothing else."
 )
 
@@ -69,7 +69,7 @@ def _asked(folder: Path, file: str, text: str) -> Answer:
     if why is None and not texts._inside(path, root):
         why = "this file is outside the paper's folder"
     if why is not None:
-        return Answer(REFUSED, f"{why}. {_ONLY}")
+        return Answer(REFUSED, f"{why}. {ONLY}")
     return guard.asked(guard.writing(path, text), strict=True)
 
 

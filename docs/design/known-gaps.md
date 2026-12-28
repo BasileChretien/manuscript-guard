@@ -4381,6 +4381,22 @@ Open, recorded as each change landed:
   instance, is taken for a part of the answer, which a proposal may take out.
   Pinned by `tests/test_proposed.py::test_a_point_between_braces_is_given_no_new_answer`
   and `tests/test_proposed.py::test_a_comment_in_the_middle_of_an_answer_goes_with_it`.
+- **A number written as a word is not seen in what the assistant proposes.** No gate reads "twelve men"
+  for a number, in any language, so a new sentence that says it is neither refused nor named above the
+  change. The person reads the sentence.
+  Pinned by `tests/test_changes.py::test_a_number_written_as_a_word_is_not_seen`.
+- **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
+  a number there cannot be told, and it is refused.
+  Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.
+- **A passage that stands twice in a file needs more of what is around it.** A line said twice, with the
+  same lines before and after it, cannot be named, and the person edits it themself.
+  Pinned by `tests/test_changes.py::test_a_passage_that_is_not_there_once_is_refused`.
+- **A change that was being written when the engine stopped is proposed again once.** It is taken out of
+  the record as it is offered, so a window closed without an answer loses it, as it does any proposal.
+  Pinned by `tests/test_proposals.py::test_killed_before_the_text_was_written_the_change_is_offered_again`.
+- **A mark left by a computer that never opens the paper again stays.** Another computer cannot tell it
+  from one whose text is on its way. `check` counts the change as accepted, as it does any with a mark.
+  Pinned by `tests/test_proposals.py::test_a_mark_of_another_computer_is_left_to_it`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that

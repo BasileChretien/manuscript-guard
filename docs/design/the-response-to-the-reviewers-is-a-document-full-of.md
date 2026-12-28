@@ -114,3 +114,33 @@ name; a gate with one of its finding codes; a place in the source files, `main.m
 which the journal never sees; the marker `[AUTHOR: ...]` that the `reviewer-response` skill
 writes where the author still has to supply something; and the template's own text in a
 `comment`. Each warns during the revision and fails at submission, as the rest of G13.
+
+**A letter is divided for a person to correct, and says where it guessed (2026-12-28).** A
+journal's letter reached a round by hand: one comment copied at a time, an id typed for each.
+`respond --letter` divides it, and `letter/divide` a text pasted into a front end (`letters/`).
+Journals write letters in too many shapes for a division that is always right, and a remark that
+was dropped is one the authors never answer. So two things are held, over generated letters too.
+No line is lost: the letter becomes pieces in its own order, each a point or something left out
+with its reason, and the pieces joined are the letter. And nothing is guessed in silence: where
+a cut could have gone another way, the piece says so by a code and a sentence. A point carries no
+doubt only where its reviewer numbered it and the numbers follow one another.
+
+No model reads the letter, which is confidential and written by others. It is screened first, for
+what it hides and for words to a model, and what is found comes before the points. Nothing is
+written either: a round begins once a person has seen the points, joined, split and renamed them.
+
+What marks a point is what a letter's reader goes by: a line that names a reviewer or an editor, a
+line that names a part of the remarks ("Minor comments"), and a number that follows the one before
+it. A number is read among the others and not alone, since a line may wrap at "12." or hold a list
+of its own. So is a name, a heading or a closing: "R4.2.1 and later" under "fitted using" is a
+version's, "best." under "the model that fits" ends a sentence and no letter, and "3. Typos" is
+the third point where it stands after the second. Where "1. Major comments" stands above, "2. Minor
+comments" is the next part and no point; a "2." that could be either says so. An editor the remarks
+are written to, "Comments to the editor", has not written them. A Word list's numbers are not in its
+text, so they are counted as Word counts them. A PDF is read as its page is laid out: in reading
+order, one of the two pdftotext programs makes a line of a whole paragraph, and the numbers that
+begin a line are then inside one. The names are known in ten languages (`letters/words.py`); in
+another, the letter's points are given to one reviewer, with the doubt that says so.
+
+An id is one a person finds again in the letter: `2.3`, or the number as the journal wrote it where
+it names the reviewer (`R2.3`), and `2.minor.1` where two lists of one reviewer have a 1.

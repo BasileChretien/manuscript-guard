@@ -394,12 +394,14 @@ def _item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> t
     """Whether a part's name that has a number, "3. Typos", is a point and no heading, and the
     doubt there is of it. It is a point where nothing of its own stands below it, or where it
     stands in a count, "2." above it or "4." below; and a heading where the points below start at
-    1 again, or its number follows the last part's, "1. Major comments"."""
+    1 again, or its number follows the last part's, "1. Major comments". A line drawn under it ends
+    a count that it goes on with, and the points below that line are others."""
     own = labels_of(text) if heading.kind == PART and not heading.inline else ()
     if not own:
         return False, ""
     either = "part-or-point" if parts.next_part(own) else ""
-    below = _below(waiting)
+    below, ruled = _below(waiting)
+    counted = _next_to(parts.count, own)
     if below is None or is_rule(below) or is_closing(below):
         return True, either
     under, numbers = heading_of(below), labels_of(below)
@@ -407,18 +409,19 @@ def _item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> t
         return True, either
     if any(set(label.value) == {1} or label.value == (*one.value, 1)
            for label in numbers for one in own):  # fmt: skip
-        return False, ""
-    counted = _next_to(parts.count, own)
+        return ruled and counted and not either, ""
     if either:
         return False, either if counted else ""
     return counted or (under is None and _next_to(own, numbers)), ""
 
 
-def _below(waiting: list[_Line]) -> str | None:
-    """The next line of words, or the one after the rule drawn right under this line."""
+def _below(waiting: list[_Line]) -> tuple[str | None, bool]:
+    """The next line of words, or the one after the rule drawn right under this line, and whether
+    there is such a rule."""
     lines = (line.text for line in reversed(waiting) if not blank(line.text))
     first = next(lines, None)
-    return next(lines, None) if waiting and first == waiting[-1].text and is_rule(first) else first
+    ruled = bool(waiting) and first == waiting[-1].text and is_rule(first)
+    return (next(lines, None) if ruled else first), ruled
 
 
 def _next_to(labels: Sequence[Label], others: Sequence[Label]) -> bool:

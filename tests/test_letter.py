@@ -452,6 +452,7 @@ def test_the_editors_remarks_under_a_reviewer_s_are_their_own(heading: str) -> N
     "Comments to the Associate Editor:", "Comments to the Editor-in-Chief",
     "Commentaires aux auteurs et \u00e0 l'\u00e9diteur :", "Comentarios al editor:",
     "Kommentare an den Herausgeber:", "Commenti per gli autori e per l'editore:",
+    "An die Herausgeber:", "To the editor:", "Kommentare an die Autoren und die Herausgeber:",
 ])  # fmt: skip
 def test_remarks_written_to_an_editor_are_the_reviewer_s(heading: str) -> None:
     text = f"Reviewer 1\n{heading}\n1. State the dose.\n2. State the unit.\n"
@@ -465,10 +466,20 @@ def test_remarks_written_to_an_editor_are_the_reviewer_s(heading: str) -> None:
     "Comments to the authors from the editor:", "Comments from an editor:",
     "Editor's comments to the authors", "Commentaires de l'\u00e9diteur aux auteurs :",
     "Comentarios del editor a los autores:",
+    # A word that is "to" in one language and "an" or "all" in another, or whose is the author.
+    "An editor's comments:", "All editor comments:", "Kommentare an die Autoren der Herausgeber:",
 ])  # fmt: skip
 def test_remarks_an_editor_writes_to_the_authors_are_the_editor_s(heading: str) -> None:
     text = f"Reviewer 1\n1. State the aim.\n\n{heading}\n1. State the dose.\n"
     assert points(text) == [("reviewer-1/1.1", "State the aim."), ("editor/E1", "State the dose.")]
+
+
+@pytest.mark.parametrize("heading", [
+    "An Associate Editor's report:", "Comments to the Author Associate Editor:",
+])  # fmt: skip
+def test_remarks_an_associate_editor_writes_are_theirs(heading: str) -> None:
+    text = f"Reviewer 1\n1. State the aim.\n\n{heading}\n1. State the dose.\n"
+    assert points(text)[1:] == [("associate-editor/AE1", "State the dose.")]
 
 
 @pytest.mark.parametrize("text", [
@@ -511,6 +522,17 @@ def test_a_number_that_is_a_part_s_and_a_point_s_says_so() -> None:
 def test_a_line_drawn_under_a_part_s_name_is_the_heading_s() -> None:
     text = "Reviewer 1\n1. Major comments\n--------------\n1. State the dose.\n"
     assert points(text) == [("reviewer-1/1.1", "State the dose.")]
+
+
+@pytest.mark.parametrize("gap", ["", "\n"])
+def test_a_last_point_that_names_a_part_is_kept_over_a_line_drawn_under_it(gap: str) -> None:
+    """The points above count up to it. A line drawn there ends them, and what is below is
+    another list, which says that it stands after the line."""
+    text = ("Reviewer 2\n1. State the dose.\n2. Typos\n" + gap
+            + "----------\n1. Submit the highlights.\n")  # fmt: skip
+    assert points(text)[:2] == [("reviewer-2/2.1", "State the dose."), ("reviewer-2/2.2", "Typos")]
+    (last,) = [one for one in divide(text).pieces if "highlights" in one.text]
+    assert "after-rule" in [doubt.code for doubt in last.doubts]
 
 
 def test_remarks_of_editors_and_reviewers_together_are_nobody_s_in_particular() -> None:

@@ -424,22 +424,22 @@ def test_an_ollama_that_passes_a_call_on_is_said_with_its_host() -> None:
     (model,) = configured_models({"review": {"models": ["ollama/some-model"]}})
     host = model.provider.host
     cloud = replace(model, place=Place(passed_to="ollama.com"))
-    _says(custodian._where(model.provider, [cloud]), f"{host} and on to Ollama's servers",
+    _says(custodian.where_sent(model.provider, [cloud]), f"{host} and on to Ollama's servers",
           "{host} and on to Ollama's servers", host=host)  # fmt: skip
     lab = replace(model, place=Place(passed_to="gpu.lab.example"))
-    _says(custodian._where(model.provider, [lab]), f"{host} and on to gpu.lab.example",
+    _says(custodian.where_sent(model.provider, [lab]), f"{host} and on to gpu.lab.example",
           "{host} and on to {others}", host=host, others="gpu.lab.example")  # fmt: skip
     # Beside it, one that Ollama has said nothing of is signed for as Ollama's own.
-    _says(custodian._where(model.provider, [lab, model]),
+    _says(custodian.where_sent(model.provider, [lab, model]),
           f"{host} and on to gpu.lab.example, Ollama's servers",
           "{host} and on to {others}", host=host,
           others="gpu.lab.example, Ollama's servers")  # fmt: skip
     # Of a model that Ollama has said nothing of, no more is said than is known.
-    _says(custodian._where(model.provider, [model]),
+    _says(custodian.where_sent(model.provider, [model]),
           f"{host}, which may pass it on to Ollama's servers",
           "{host}, which may pass it on to Ollama's servers", host=host)  # fmt: skip
     (other,) = configured_models({"review": {"models": ["mistral/some-model"]}})
-    assert custodian._where(other.provider, [other]) == other.provider.host
+    assert custodian.where_sent(other.provider, [other]) == other.provider.host
 
 
 # --- the command

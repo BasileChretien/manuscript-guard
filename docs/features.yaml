@@ -646,6 +646,18 @@ features:
     skills: [methods-writer]
     tests: [tests/test_methods.py, tests/test_steps.py]
 
+  - id: assistant
+    stage: write
+    title: An assistant in the app
+    says: >-
+      Answers questions about the paper in the desktop app, with the model the person chooses,
+      once they have said yes to what may be sent, to whom and on what terms.
+    status: planned
+    docs: docs/design/what-the-assistant-may-send-is-agreed-to-once.md
+    limits: >-
+      What the person says yes to is built, with the data custodian's rule for it; no
+      conversation is offered yet.
+
   # ------------------------------------------------------------------------------- cite
   - id: citations
     stage: cite

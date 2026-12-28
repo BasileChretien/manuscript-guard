@@ -32,10 +32,10 @@ import pytest
 pytest.importorskip("pygls")
 
 from manuscript_guard import hooks  # noqa: E402
+from manuscript_guard.agent_tools.tools import TOOLS  # noqa: E402
 from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser, main  # noqa: E402
 from manuscript_guard.contracts import load_project  # noqa: E402
 from manuscript_guard.currency import command as currency  # noqa: E402
-from manuscript_guard.mcp_server.tools import TOOLS  # noqa: E402
 from manuscript_guard.serve import capabilities, declared  # noqa: E402
 from manuscript_guard.serve.arguments import HERE, schema_of  # noqa: E402
 
@@ -155,7 +155,7 @@ SAID: dict[str, str] = {
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act",
-    "sign --as Ada --finding x": "act",
+    "sign --as Ada --finding x": "act", "declare ai-use --as Ada --none": "act",
     "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act",
     "build": "sends sends", "build --offline": "", "build --latex": "",
     "submit": "sends sends", "submit --offline": "", "submit --latex": "",
@@ -481,6 +481,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["checklist"], ["transcribe"], ["harvest"], ["values"], ["trace"], ["models"],
         ["dictionary"], ["palettes"], ["checker", "status"], ["respond"], ["vault", "check"],
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
+        ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
         ["package", "--dry-run"],
     ],
 }  # fmt: skip

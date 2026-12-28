@@ -61,9 +61,9 @@ def add_serve(sub: argparse._SubParsersAction) -> None:
         "frames the Language Server Protocol uses. It answers `capabilities`, the description "
         "of every command, gate, feature and finding code; `parity`, which holds a front "
         "end's map to it; `run`, which runs a command as the terminal would, passing on "
-        "what it prints as it comes; and `text/files`, `text/read` and `text/save`, which list, "
-        "read and save the paper's text. docs/serve.md says what each holds. It needs the editor "
-        "extra: pip install \"manuscript-guard[editor]\".",
+        "what it prints as it comes; and `text/files`, `text/read`, `text/reworded` and "
+        "`text/save`, which list, read, compare and save the paper's text. docs/serve.md says "
+        "what each holds. It needs the editor extra: pip install \"manuscript-guard[editor]\".",
     )
     serve.set_defaults(func=cli.cmd_serve)
 
@@ -170,7 +170,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     if not args.path.is_dir():
         print(f"manuscript-guard: {args.path} is not a folder", file=sys.stderr)
         return 2
-    from manuscript_guard.mcp_server.tools import Folder, Outside
+    from manuscript_guard.agent_tools.folder import Folder, Outside
 
     try:
         Folder(args.path).holds_its_paper()

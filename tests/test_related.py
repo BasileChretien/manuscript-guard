@@ -1259,6 +1259,8 @@ def test_a_copy_asks_git_without_the_file_system_monitor(project: Path, earlier:
     manifest = yaml.safe_load(_take(project).read_text(encoding="utf-8"))
     assert manifest["uncommitted"] is True
     assert not (earlier / ".git" / "monitor-ran").exists()
+    _git(earlier, "status", "--porcelain")
+    assert (earlier / ".git" / "monitor-ran").exists(), "git runs it where it is not turned off"
 
 
 def _committed_without(earlier: Path, *lost: str) -> None:

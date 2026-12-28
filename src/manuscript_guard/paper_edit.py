@@ -275,15 +275,15 @@ def _appended(text: str, key: str, new: Any) -> str:
 
 
 @cache
-def _validator() -> Draft202012Validator:
-    """The paper's schema, made into a validator at the first edit and not at import."""
-    return Draft202012Validator(load_schema("paper"))
+def _validator(schema: str) -> Draft202012Validator:
+    """The file's schema, made into a validator at the first edit and not at import."""
+    return Draft202012Validator(load_schema(schema))
 
 
-def _errors(document: dict) -> set[tuple[str, str]]:
+def _errors(document: dict, schema: str = "paper") -> set[tuple[str, str]]:
     return {
         ("/".join(str(part) for part in error.absolute_path), error.message)
-        for error in _validator().iter_errors(document)
+        for error in _validator(schema).iter_errors(document)
     }
 
 
@@ -618,7 +618,8 @@ def _checked_text(text: str) -> tuple[yaml.Node | None, dict]:
     return root, _loaded(text)
 
 
-def _read_back(candidate: str, before: dict, expected: dict, what: str) -> None:
+def _read_back(candidate: str, before: dict, expected: dict, what: str,
+               schema: str = "paper") -> None:  # fmt: skip
     try:
         after = _loaded(candidate)
         _structure(candidate)
@@ -627,7 +628,7 @@ def _read_back(candidate: str, before: dict, expected: dict, what: str) -> None:
     if after != expected:
         raise Refused(f"the file, written, would not read back as its settings with only "
                       f"`{what}` changed; edit it by hand")  # fmt: skip
-    added = _errors(after) - _errors(before)
+    added = _errors(after, schema) - _errors(before, schema)
     if added:
         where, said = sorted(added)[0]
         raise Refused(f"the schema would refuse the file: {where or '(root)'}: {said}")

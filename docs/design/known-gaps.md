@@ -1381,9 +1381,11 @@ a fix".
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
   import` screen each file first and then go on. A letter, a comment file or a page saved by
   hand is read only where `screen` is run on it, as the skills tell an agent to; and a
-  LaTeX manuscript's PDFs are not read at all. An Excel workbook is read only by `screen`
-  and the commands above, none of which is given one as a rule: no stored source of G7 is a
-  workbook (Drug_Japan D47). A Word document is read as Word draws text
+  LaTeX manuscript's PDFs are not read at all. A text that is in no file, such as one comment of a
+  letter, can be asked about by whoever is to give it to a model (`hidden.screen.screen_text`), and
+  no command asks yet: the tools of `mcp` hand on what a cited work says as it stands. An Excel
+  workbook is read only by `screen` and the commands above, none of which is given one as a rule:
+  no stored source of G7 is a workbook (Drug_Japan D47). A Word document is read as Word draws text
   (`hidden.read_hidden`), with these limits: Accepted.
   - A table style's properties, and the formats of its first row or banded columns, are
     not read: text a table style hides, colours or shrinks is not found.
@@ -15087,9 +15089,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_ai_use.py::test_a_wording_taken_by_hand_is_not_counted_as_taken_and_the_reading_still_counts`.
   - A refused reply never filed is not counted, though the model was sent the manuscript.
     Pinned by `tests/test_ai_use.py::test_every_kind_of_record_a_model_s_work_is_filed_in_is_read`.
-  - `ai_use` is the authors' word and is not signed, and `declared_by` is not held to the
-    people of `authors.yaml`. Nothing stops an agent writing it, and nothing records what an
-    agent did in a session that left no record. Accepted.
+  - `ai_use` is the authors' word and is not signed. `declare ai-use` takes only an author of
+    `authors.yaml`, and `check` does not hold a `declared_by` typed by hand to them. The hooks
+    put to the person an agent's `declare` and an agent's edit of the block, and see neither a
+    shell command that writes `authors.yaml` (`cat >> authors.yaml`) nor an agent tool with no
+    hooks. Nothing records what an agent did in a session that left no record. Accepted.
+  - An agent's patch of `authors.yaml`, or an edit whose text is not in the file, says only the
+    lines it changes, so where the file declares `ai_use` every one is put to the person, one of
+    an affiliation too. Accepted.
+  - `declare ai-use` refuses an `authors.yaml` with an anchor, one written between braces, and one
+    that ends inside a text of several lines (`|`) with no line end after it, and says to edit it by
+    hand: nothing it could add leaves the rest as it was.
+    Pinned by `tests/test_ai_use_declared.py::test_a_file_whose_lines_cannot_be_trusted_is_refused`
+    and `tests/test_ai_use_declared.py::test_a_file_that_ends_inside_a_text_of_several_lines_is_refused`.
   - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.
@@ -17654,7 +17666,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. So is a link in the text's folder where `serve` lists the text
-    (`text/files`, `text/read`, `text/save`), before it is said to lead out of the folder. Accepted.
+    (`text/files`, `text/read`, `text/reworded`, `text/save`), before it is said to lead out of the
+    folder. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
     `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
     the file, and to run the analysis again; the emitters say nothing when they write. Accepted.

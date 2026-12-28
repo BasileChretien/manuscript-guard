@@ -22,6 +22,8 @@ cancel does, before the process ends.
 `text/files`, `text/read` and `text/save` give a front end the paper's text (`texts`). A save
 waits for the job running in its folder where that job writes the text, and one save is done at
 a time in a folder: two against one digest are never both written.
+
+`assistant/...` is a conversation with a model about a paper (`assistant`).
 """
 
 from __future__ import annotations
@@ -102,7 +104,7 @@ class Server(JsonRPCServer):
 def build() -> Server:
     """The server, with a handler for each request it answers."""
     from manuscript_guard import hold
-    from manuscript_guard.serve import capabilities, jobs, parity, texts
+    from manuscript_guard.serve import assistant, capabilities, jobs, parity, texts
 
     server = Server()
 
@@ -181,6 +183,8 @@ def build() -> Server:
             while ls.writing[key]:
                 await next(iter(ls.writing[key])).wait()
             return await texts.away(texts.save, asked)
+
+    assistant.answer(server)
 
     @server.feature(SHUTDOWN)
     def _shutdown(ls: Server, _params: Any) -> None:

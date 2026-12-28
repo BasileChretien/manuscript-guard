@@ -19,7 +19,8 @@ script is not given:
   (`docs/design/known-gaps.md`).
 - **The data's custodian.** Where `paper.yaml` says that they restrict what is sent, no code is
   given: nothing here says which provider the agent sends it to, so whether they signed for that
-  one cannot be asked.
+  one cannot be asked. The app's assistant knows, and names the model (`to`): the code is then given
+  where they signed for its provider (`panel.assistant.custodian`).
 """
 
 from __future__ import annotations
@@ -84,23 +85,37 @@ def restricted(project: Project) -> bool:
     return custodian.get("restricts_sending") not in (None, False)
 
 
-def _held(project: Project) -> None:
-    if restricted(project):
+def _held(project: Project, to: str | None) -> None:
+    if not restricted(project):
+        return
+    from manuscript_guard.panel.assistant.agreement import chosen
+    from manuscript_guard.panel.assistant.custodian import code_withheld
+    from manuscript_guard.panel.custodian import restricts_sending
+    from manuscript_guard.panel.providers import ConfigError
+
+    if to is None or not restricts_sending(project):
         raise NotGiven(
             "the data custodian restricts what may be sent to a model's provider "
             "(`custodian: restricts_sending` in paper.yaml), and nothing says here to which one an "
             "agent sends the analysis code"
         )
+    try:
+        why = code_withheld(project, chosen(project, to))
+    except ConfigError as unread:
+        raise NotGiven(str(unread)) from None
+    if why:
+        raise NotGiven(why)
 
 
-def scripts(project: Project) -> list[Script]:
+def scripts(project: Project, to: str | None = None) -> list[Script]:
     """Each script of the analysis, by name, and those left out, each with why. A folder that is
     hidden or holds installed packages is not entered. `NotGiven` where the custodian restricts
-    sending, and `ContractError` where the folder holds too much to look through."""
+    sending and has not signed for the model `to` they go to, and `ContractError` where the folder
+    holds too much to look through."""
     from manuscript_guard.gates.software import LIBRARIES
     from manuscript_guard.usable import named
 
-    _held(project)
+    _held(project, to)
     base = project.path("analysis")
     root, real = _real(project.root), _real(base)
     if not real.is_relative_to(root):
@@ -149,23 +164,23 @@ def _left_out(path: Path, analysis: Path) -> str | None:
     return LARGE if size > most else None
 
 
-def listing(project: Project) -> dict[str, Any]:
+def listing(project: Project, to: str | None = None) -> dict[str, Any]:
     """The scripts an agent may ask for, by name, and those it may not."""
-    found = scripts(project)
+    found = scripts(project, to)
     return {
         "scripts": [one.name for one in found if one.why is None],
         "left_out": [{"file": one.name, "why": one.why} for one in found if one.why],
     }
 
 
-def given(project: Project, name: str) -> dict[str, Any]:
+def given(project: Project, name: str, to: str | None = None) -> dict[str, Any]:
     """The script called `name` as an agent is given it, how many keys were taken out of it, and
     how many of its letters could not be read. `NotGiven` where it is none of the analysis, or is
     left out."""
     from manuscript_guard.agent_tools.passwords import without_passwords
     from manuscript_guard.sent.keys import WITHHELD, is_code, withheld
 
-    one = next((one for one in scripts(project) if one.name == name), None)
+    one = next((one for one in scripts(project, to) if one.name == name), None)
     if one is None:
         raise NotGiven(f"{name} is no script of the paper's analysis; `read code` lists them")
     if one.why:

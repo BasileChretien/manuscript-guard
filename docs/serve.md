@@ -12,6 +12,8 @@ The design is in DESIGN.md,
 It also runs a command as a job, the command line the terminal would run, and passes on what
 the command prints as it comes ([A command run through `serve` is the command line the terminal
 runs](design/a-command-run-through-serve-is-the-command-line-the-terminal.md)).
+And it holds a conversation about the paper with a model the person chooses
+([below](#the-assistant-assistantask-assistantturn-and-the-rest)).
 
 ## Starting it
 
@@ -40,6 +42,12 @@ it is.
 | `text/files` | `{"folder"}` | `{"files", "left_out", "unread"}`, the files of the paper's text, [below](#the-papers-text-textfiles-textread-textsave) |
 | `text/read` | `{"folder", "file"}` | `{"file", "text", "digest"}`, what one says, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
+| `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
+| `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
+| `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
+| `assistant/turn` | `{"conversation", "model", "said", "agreed", "leave_out", "letters", "keys"}` | how the turn ended, once it has |
+| `assistant/stop` | `{"conversation"}` | `null`; the turn under way is then answered |
+| `assistant/end` | `{"conversation"}` | `null` once its turn has ended and it is forgotten |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
 | `exit` (a notification) | none | the process ends: with 0 after `shutdown`, with 1 without |
 
@@ -445,6 +453,69 @@ The yes is the person's, so a front end's assistant is never to give `yes`.
 The terms are what the providers' own pages said on the day given, for an account with no
 agreement of its own. Show the day and the pages with them.
 
+## The assistant: `assistant/ask`, `assistant/turn` and the rest
+
+A conversation about one paper with one model, which reads the paper through tools and changes
+nothing in it. The capabilities document has it under `assistant`: its requests, its tools with
+their titles and what each can give, and the names of its four schemas, which are under
+`output_schemas`.
+
+**First, the question.** `assistant/ask` answers a document of `assistant-sending.schema.json`: the
+provider, where what is sent goes, its terms, the kinds of things that may go, those left out and
+why, and those the person can leave out. Show it, and ask. Its `fingerprint` is what a yes is given
+as, for that model and with that `leave_out`. It is null where `stops` says that nothing may be sent.
+Nothing is sent by asking, but an Ollama on this computer is asked which models it has.
+
+**Then the conversation.** `assistant/begin` gives it a name. It is refused with -32602 where
+`stops` is not empty, and the message is what stops it.
+
+```json
+{"jsonrpc": "2.0", "id": 7, "method": "assistant/turn", "params": {
+  "conversation": "5f0c...", "model": "anthropic/<model>", "said": "Are the Methods complete?",
+  "agreed": "<the fingerprint>", "leave_out": [], "letters": [],
+  "keys": [{"variable": "ANTHROPIC_API_KEY", "address": "https://api.anthropic.com/v1", "key": "..."}]}}
+```
+
+- `said` is what the person says. Null goes on where the last turn ended, where its answer said
+  `waits`.
+- `agreed` is the fingerprint the person said yes to, given with every turn. The engine works out
+  again what the turn would send and holds the yes to it: where the provider, its address or its
+  terms, the model or the kinds changed since, nothing is sent, and the turn ends `refused` with the
+  kind `not-agreed`. Ask again then.
+- `letters` holds `{"round", "agreed"}` for each round whose letter the person agreed to send, with
+  the fingerprint of `assistant/ask-letter`. Give them with every turn too, since what was read is
+  sent again. `check` and `next` quote the letter, so in a paper with a round they run only where
+  each round is agreed to.
+- `keys` is as [for `run`](#a-key-for-one-job-keys): the variable and the address are `to.key.variable`
+  and `to.base_url` of the question. It is used for this turn and let go. The environment's own is
+  not used.
+
+The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` in words, the
+`steps` taken, the tokens `sent` and `received` as the provider counts them, and whether something
+`waits` for an answer. A turn the provider refused, or that the person stopped, is an answer too.
+Its error is -32602 for a request or a paper that cannot be read, and -32001 while another turn of
+the same conversation is under way, with that one's `id` in `data`.
+
+**Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
+an `event`, described in `assistant-event.schema.json`:
+
+| `event` | what it says |
+|---|---|
+| `words` | `text`, a piece of the answer, to add to the last one |
+| `tool-asked` | the model asks for a `tool`, with what it is `given`; `call` names this call in the events below |
+| `tool-waits` | the tool waits for the `command` that runs in the paper |
+| `tool-begins` | it waits no more |
+| `tool-answered` | `line`, what was read in a few words; `text`, all that the model is given of it; `failed`; and `found`, what `screen` found in words somebody else wrote |
+| `counted` | the tokens of one request |
+
+Show the words as plain text: a picture or a link in them could carry what the model read to another
+address. Show `text` where the person opens a tool's line, since it is what left the computer.
+
+`assistant/stop` ends the turn: no more is read of the answer, a tool that runs is stopped, and the
+turn is answered `stopped`. `$/cancelRequest` of the turn does the same, with the error -32800 as its
+answer. The conversation can go on after either. `assistant/end` stops a turn too, and forgets the
+conversation. A conversation is held in memory alone, and ends with the process.
+
 ## What `check`, `audit` and `compare` print
 
 Each has a schema, which the capabilities document gives with the command:
@@ -665,3 +736,5 @@ item in either list.
   person's act though only moving the paper back is.
 - A few arguments that are plain text can hold the name of a file, such as `harvest`'s; they
   have no `x-path`.
+- A conversation with the assistant is held until `assistant/end`, however long ago its last turn
+  was. A front end that closes one without it leaves it in memory until `serve` ends.

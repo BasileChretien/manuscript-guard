@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-event/1",
+  "title": "What a turn with the assistant does, as it comes",
+  "description": "The `params` of each notification `assistant/event` that `manuscript-guard serve` sends while a turn runs, all of them before the turn's answer. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "id",
+    "conversation",
+    "event"
+  ],
+  "properties": {
+    "id": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "description": "The id of the turn's request."
+    },
+    "conversation": {
+      "type": "string"
+    },
+    "event": {
+      "enum": [
+        "words",
+        "tool-asked",
+        "tool-waits",
+        "tool-begins",
+        "tool-answered",
+        "counted"
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "description": "Words of the model's answer: a piece, to add to the last one.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "words"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "The model asks for a tool.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "call",
+        "tool",
+        "given"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "tool-asked"
+        },
+        "call": {
+          "type": "string",
+          "description": "Which call of the model's it is about: the same in every event of one call."
+        },
+        "tool": {
+          "type": "string"
+        },
+        "given": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "What it gives the tool; null where that cannot be read."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "The tool waits for a command that runs in the paper.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "call",
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "tool-waits"
+        },
+        "call": {
+          "type": "string",
+          "description": "Which call of the model's it is about: the same in every event of one call."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command it waits for."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "The command it waited for has ended, and the tool begins.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "call"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "tool-begins"
+        },
+        "call": {
+          "type": "string",
+          "description": "Which call of the model's it is about: the same in every event of one call."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "What the tool answered.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "call",
+        "tool",
+        "failed",
+        "line",
+        "text",
+        "found"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "tool-answered"
+        },
+        "call": {
+          "type": "string",
+          "description": "Which call of the model's it is about: the same in every event of one call."
+        },
+        "tool": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean",
+          "description": "Whether it is that the tool did not run, or could not do it."
+        },
+        "line": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "text",
+            "said"
+          ],
+          "additionalProperties": false,
+          "description": "In a few words, what was read; null where nothing was.",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "said": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "required": [
+                "pattern",
+                "values"
+              ],
+              "description": "The words with their values, for a front end in another language, as `check` gives them; null where the text is a name of the paper's own or has no value in it.",
+              "properties": {
+                "pattern": {
+                  "type": "string"
+                },
+                "sense": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "text": {
+          "type": "string",
+          "description": "All that the model is given of it, and so all that goes to its provider."
+        },
+        "found": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What `screen` found in words somebody else wrote: a text hidden from its reader, or one that speaks to a model. A sentence each."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "The tokens of one request and of its answer, as the provider counts them, or null.",
+      "required": [
+        "id",
+        "conversation",
+        "event",
+        "sent",
+        "received"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": true,
+        "conversation": true,
+        "event": {
+          "const": "counted"
+        },
+        "sent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "received": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  ]
+}

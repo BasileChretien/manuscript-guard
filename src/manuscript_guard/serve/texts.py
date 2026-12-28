@@ -22,13 +22,10 @@ it; it waits for no other job (`server`).
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import hashlib
 import os
 import re
 import stat
-import threading
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -41,6 +38,7 @@ from pygls.exceptions import JsonRpcInvalidParams
 
 from manuscript_guard.contracts._schema import ContractError, decoded
 from manuscript_guard.serve import jobs
+from manuscript_guard.serve.threads import in_thread
 from manuscript_guard.text.reader import ENTRY, GLOBS, LATEX, MARKDOWN, Reader, latex_entry
 from manuscript_guard.text_files import (
     TextChangedError,
@@ -454,35 +452,8 @@ async def away(work: Callable[[Asked], dict[str, Any]], asked: Asked) -> dict[st
     its end, and answered so: this waits for it through a cancel, and so does `serve`, which
     cancels each request and waits for it before it ends."""
     if work is not save:
-        return await _in_thread(partial(work, asked))
-    where = await _in_thread(partial(_own, asked, saved=True))
-    return await _in_thread(partial(_saved, asked, *where), to_its_end=True)
+        return await in_thread(partial(work, asked))
+    where = await in_thread(partial(_own, asked, saved=True))
+    return await in_thread(partial(_saved, asked, *where), to_its_end=True)
 
 
-async def _in_thread(work: Callable[[], Any], *, to_its_end: bool = False) -> Any:
-    loop = asyncio.get_running_loop()
-    done: asyncio.Future[Any] = loop.create_future()
-
-    def end(result: Any) -> None:
-        if not done.done():
-            done.set_result(result)
-
-    def run() -> None:
-        try:
-            result: Any = work()
-        except Exception as error:  # said to the request, which would otherwise wait for ever
-            result = error
-        with contextlib.suppress(RuntimeError):  # `serve` has ended meanwhile
-            loop.call_soon_threadsafe(end, result)
-
-    threading.Thread(target=run, daemon=True).start()
-    while True:
-        try:
-            result = await asyncio.shield(done)
-            break
-        except asyncio.CancelledError:
-            if not to_its_end:
-                raise
-    if isinstance(result, Exception):
-        raise result
-    return result

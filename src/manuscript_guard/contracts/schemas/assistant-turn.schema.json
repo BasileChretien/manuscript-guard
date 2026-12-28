@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-turn/1",
+  "title": "How a turn with the assistant ended",
+  "description": "What `manuscript-guard serve` answers to `assistant/turn` once the turn has ended. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "how",
+    "why",
+    "kind",
+    "steps",
+    "sent",
+    "received",
+    "waits"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "how": {
+      "enum": [
+        "answered",
+        "stopped",
+        "steps",
+        "cut-short",
+        "declined",
+        "no-tools",
+        "refused",
+        "failed"
+      ],
+      "description": "`answered`: the model answered. `stopped`: the person stopped it. `steps`: the model asked for tools as often as one turn allows, and the person says whether it goes on. `cut-short`: the answer reached the provider's limit. `declined`: the model declined. `no-tools`: the model cannot use tools. `refused`: nothing was sent. `failed`: the provider refused, could not be reached or broke off."
+    },
+    "why": {
+      "type": "string",
+      "description": "The same in words, empty where there is nothing to add."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Which failure or refusal it was, `not-agreed` or `auth` for instance, or empty. Another may be added: one that is not known is shown by `why`."
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The requests that were sent, each with the tools its answer asked for."
+    },
+    "sent": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "The tokens of all the requests, as far as the provider counted them; null where it counted none."
+    },
+    "received": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "The tokens of all the answers, as far as the provider counted them; null where it counted none."
+    },
+    "waits": {
+      "type": "boolean",
+      "description": "Whether something was said that has no answer yet: a turn with `said` null then goes on from there."
+    }
+  }
+}

@@ -216,7 +216,8 @@ _READING = (
         One script of the paper's analysis, to check the Methods against; without `file`, the
         names of the scripts there are. It gives no data file, output or log. Of a notebook it
         gives the code and the notes, and not what was printed. Keys and passwords it recognises
-        read [key withheld]. It gives nothing where the data custodian restricts sending.""",
+        read [key withheld]. Where the data custodian restricts sending, it can give nothing,
+        and says so.""",
          "read", {"what": "code", "json": True}, (
              Argument("file", "A script, by the name the list gives it."),),
          gives=frozenset({kinds.CODE})),

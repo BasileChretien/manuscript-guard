@@ -32,10 +32,10 @@ import pytest
 pytest.importorskip("pygls")
 
 from manuscript_guard import hooks  # noqa: E402
+from manuscript_guard.agent_tools.tools import TOOLS  # noqa: E402
 from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser, main  # noqa: E402
 from manuscript_guard.contracts import load_project  # noqa: E402
 from manuscript_guard.currency import command as currency  # noqa: E402
-from manuscript_guard.mcp_server.tools import TOOLS  # noqa: E402
 from manuscript_guard.serve import capabilities, declared  # noqa: E402
 from manuscript_guard.serve.arguments import HERE, schema_of  # noqa: E402
 

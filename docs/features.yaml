@@ -1349,7 +1349,8 @@ features:
     title: Answer the reviewers
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
-      it claims against a copy, held fast, of the paper as it was sent.
+      it claims against a copy, held fast, of the paper as it was sent. A program that shows
+      the round is given each point with what is found of it.
     status: works
     commands: [respond]
     gates: [G13]
@@ -1358,6 +1359,7 @@ features:
     tests:
       - tests/test_revision.py
       - tests/test_seed_revision.py
+      - tests/test_respond_json.py
       - tests/test_sent_copy.py
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_hooks.py::test_what_a_round_records_of_the_version_sent_is_not_an_agent_s_to_write

@@ -20,8 +20,18 @@ for those who use it.
 
 ## What the build chose
 
-**A tool is a command line.** `mcp_server/tools.py` lists the tools, each with its command, its
-fixed options and the options a call may set. A call becomes the command line `serve` would
+**One list, for whoever gives the tools.** `agent_tools/tools.py` holds each tool's words, what a
+call may set and the command it is. `mcp` builds what its kit wants from that list, and the
+capabilities document of `serve` carries it, for the assistant the desktop app is to have: its
+design wants one list and not two, so that what an agent may do is held in one place. A model is
+given a tool's `schema`, and a call is held to that same schema whoever makes it, since a model the
+engine calls itself has no kit in front of it to look at the types. The list imports nothing of
+either server. **Rejected: writing the tools as the kit's functions**, as they were, whose words
+and arguments only the kit could read. `tests/data/mcp_tools.json` keeps each tool as a client was
+given it, since an agent's application is set up on its name and its arguments.
+
+**A tool is a command line.** The list gives each tool its command, its fixed options and the
+options a call may set. A call becomes the command line `serve` would
 write and runs as a job of `serve`'s does (`serve.jobs`): in a process of its own, with nobody
 at its prompt, stopped whole when the call is cancelled or the client leaves. So the tools add
 no second way of doing anything, and the answer names the command that ran.
@@ -86,7 +96,8 @@ of the two it is (rounds 1 to 7 of #1206).
 
 ## What verifies it
 
-`tests/test_mcp_server.py` starts the server as Claude Desktop does and speaks to it with the
+`tests/test_mcp_server.py` holds each tool to what a client was given before, and starts the
+server as Claude Desktop does and speaks to it with the
 SDK's own client, as an old client and as a new one. The reading tools leave every file of the
 example as it was; a file outside the folder, a link out of it, a link out of a place a tool
 writes in, an option a tool does not take and a text opening with `-` are refused; a cancelled call stops its command; and three calls at

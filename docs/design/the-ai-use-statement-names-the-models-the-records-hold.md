@@ -28,6 +28,7 @@ put to Basile named the first four; round 1 of #579 found the other three, which
 | a reading of a rendered figure | `figures/<name>.review.yaml` | `reviewed_by` |
 | the terms of a recorded literature search | `literature/currency/searches/` | `terms_by` |
 | an appraisal of a similar study's method against a published standard | `design/methods_review.yaml` | each appraisal's `proposed_by` |
+| a conversation with the app's writing assistant (2026-12-28) | `ai-use/<day>-<name>.yaml` | `provider` and `model` |
 
 Each is use of a model in making the paper, and a journal that asks asks about all of it. A
 record says a model made it in one of two ways. It has a `provenance` with a `model`, and a
@@ -175,6 +176,7 @@ the tool ("AI", "artificial intelligence", "generative", "language model", "LLM"
 | `ai-use-model-unnamed` | a statement is found, by the profile's `ai_use` entry or under a heading of the default kind, and a model the records hold or a tool the authors declare is not named in it | warning; a failure at submission where the statement was found by the profile's `ai_use` entry |
 | `ai-use-not-stated` | the profile has no `ai_use` entry, there is no heading of the default kind in the main text or the supplement, and a model the records hold or a tool the authors declare is named nowhere in the manuscript, the supplement included | note (D6.3) |
 | `ai-use-undeclared` | the profile has an `ai_use` entry and `authors.yaml` has no `ai_use` | note |
+| `ai-use-record-damaged` | a record of a conversation with the writing assistant was cut short or changed since it was written, cannot be read, or is a later version's | a failure at submission |
 | `missing-required-statement` | as today, for an `ai_use` entry too, its hint naming the models the records hold | a failure from internal review |
 
 `ai-use-model-unnamed` is one finding for the statement as a whole, every place of it read
@@ -325,6 +327,64 @@ writes from Markdown has it too; a live build cannot, and names the command; `sy
 own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
 tools/r_version.py raise` writes, in UTC, and none is given otherwise.
 CITATION.cff keeps no version.
+
+## What the writing assistant did is recorded as it happens
+
+The desktop app is to have an assistant that proposes changes to the text (`docs/design-0.2.md` of
+its repository, rows E7, E11 and E15). Every other record of a model's work is a file somebody asked
+for. A paragraph an assistant drafts goes into the text and leaves none, and what was said of it months
+later was what the author remembered. So the engine keeps a record of each conversation, the eighth kind
+(`ai_use_record.py`, `contracts/schemas/assistant-record.schema.json`), begun when the first message
+goes out and added to when a person accepts or refuses a change. Neither the model nor the window
+writes it.
+
+**The changes, not the talk** (Basile, 2026-12-26). It holds the day, the provider, the model asked for
+and each that answered; of each change accepted, the day, what it was for (drafting, editing or
+translation, in the words a declaration has), its file and section, the text as the model proposed it,
+and whether it was taken as proposed, in part or changed; and how many changes were refused. The
+messages are nowhere in it, since co-authors open the paper's folder, and neither is a refused
+change's text. A file outside the project is given by its name alone, and the computer that writes a
+change by a digest.
+
+**It is written before the text.** The accepted change is recorded with a mark, `unfinished`, that
+holds the digests of the file before and after it; the text is written; the mark is taken off. Whenever
+the engine stops, no accepted change is without its record. What a mark still there means is settled
+when the project is next opened, by the part that writes the text. A change whose text was not written
+is taken out while it has its mark, and no other ever is.
+
+**A file is replaced whole, under a lock**, so that two writers lose nothing of each other's and a crash
+leaves the record as it was. Each conversation has a file of its own, whose name holds no number: two
+computers that share the folder would both take the next one.
+
+**Half a record is not a record of less.** A YAML file cut at the end of a line still reads, with fewer
+changes in it, and a statement made from that would leave the rest out. The digest at its end tells:
+nothing is added to such a file and nothing is written over it, G4 fails on it at submission
+(`ai-use-record-damaged`), the listing and the data name it, and no statement is made while it is there.
+The model it still names is held to all the same. Where no copy of it is left, an author deletes it and
+declares what the assistant did. One that is sealed and holds what this version does not know is a later
+version's, and is said to be: co-authors do not all update on one day.
+
+**What the statement says of it.** One clause for all the conversations with a model: "was used as a
+writing assistant, for drafting the text and translation", or "with none of its text accepted". The
+purposes are those of the changes that were accepted. A conversation with nothing accepted is said,
+because a model answered it. One that nobody answered, the provider refusing the key or out of reach,
+is a record and no use, as a refused reading that was never filed is none. How the changes were taken
+is in the listing and the data, not in the statement.
+
+**The model named is the one that answered** (2026-12-29, the review of #1321). For a reading the
+name asked for is printed, and either name in the text is enough. A conversation can be asked for
+`openrouter/auto`, which is no model, and be answered by two: the paper then named neither, and G4
+was content with one of them. So each model that answered is a model on record of its own, with its
+own sentence and the purposes of the changes it proposed, and the text is held to each. The name
+asked for is printed where an answer gave none, and where the two are certainly one model's
+(`model_names.one_model`): the same name, the provider left out, with a date or `latest` in one of them
+at most, so that `claude-opus-5-6-20261101` and a reading by `claude-opus-5-6` stay one sentence.
+
+Two copies of one conversation's record, which a synced folder makes where two computers wrote to it,
+are one conversation: the listing and the data count each change once, by its name in the record.
+
+The hooks refuse an agent's write to one, as to the other records: to a file with a record's name, and
+to any other of the folder that says it is one, or would. What else an author keeps there is theirs.
 
 ## An author declares the rest
 

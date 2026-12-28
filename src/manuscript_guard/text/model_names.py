@@ -150,4 +150,18 @@ def named(text: str, spellings: Iterable[str | None]) -> bool:
     return any(_found(said, parts(name)) for name in names_of(*spellings))
 
 
-__all__ = ["Part", "named", "names", "names_of", "parts"]
+def one_model(one: str, other: str) -> bool:
+    """Whether two names are certainly one model's: the same, however its version is written, the
+    provider left out, and with a date stamp or a final `latest` in one of them at most. Two dates
+    are two versions, and a tag tells one size of a local model from another."""
+
+    def read(name: str) -> tuple[str, ...]:
+        return tuple(part.text for part in parts(name))
+
+    whole = [name.strip().rsplit("/", 1)[-1] for name in (one, other)]
+    a, b = (read(name) for name in whole)
+    a_cut, b_cut = (read(_LATEST.sub("", _DATE.sub("", name))) for name in whole)
+    return bool(a and b) and (a in (b, b_cut) or a_cut == b)
+
+
+__all__ = ["Part", "named", "names", "names_of", "one_model", "parts"]

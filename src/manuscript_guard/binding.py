@@ -318,7 +318,8 @@ def select(items: list[Unbound], wanted: list[str], root: Path) -> list[Unbound]
         by_label.setdefault(label(item, root), []).append(item)
 
     chosen: list[Unbound] = []
-    for selector in wanted:
+    # Each once: replaced twice at the same place, a number leaves a binding cut in two.
+    for selector in dict.fromkeys(wanted):
         found = by_label.get(selector)
         if not found:
             near = ", ".join(sorted(by_label)[:6]) or "none"
@@ -356,14 +357,22 @@ def apply(
     published value while meaning twelve months of follow-up — something an author could only
     avoid by declining the other nine.
     """
+    texts, applied = rewritten(items)
+    found.write({path: text.encode("utf-8") for path, text in texts.items()})
+    accepted = {(item.path, item.start) for item, _binding in applied}
+    return applied, [item for item in items if (item.path, item.start) not in accepted]
+
+
+def rewritten(items: list[Unbound]) -> tuple[dict[Path, str], list[tuple[Unbound, str]]]:
+    """What `apply` writes: each file it changes, as it reads with the bindings in it, and each
+    number replaced with the binding that takes its place, in the order they stand."""
     applied: list[tuple[Unbound, str]] = []
-    accepted = {(item.path, item.start) for item in items if item.certain}
     by_file: dict[Path, list[Unbound]] = {}
     for item in items:
         if item.certain:
             by_file.setdefault(item.path, []).append(item)
 
-    texts: dict[Path, bytes] = {}
+    texts: dict[Path, str] = {}
     for path, entries in by_file.items():
         text = read = read_text(path)
         for item in sorted(entries, key=lambda i: i.start, reverse=True):
@@ -371,14 +380,12 @@ def apply(
             # A LaTeX binding the reader would refuse is not written, each read with those
             # written after it in the file (round 1 of step 12).
             if item.latex and not _reads(item, text):
-                accepted.discard((item.path, item.start))
                 continue
             text = f"{text[: item.start]}{binding}{text[item.end :]}"
             applied.append((item, binding))
         if text != read:
-            texts[path] = text.encode("utf-8")
-    found.write(texts)
+            texts[path] = text
 
     applied.sort(key=lambda pair: (pair[0].path.name, pair[0].start))
-    return applied, [item for item in items if (item.path, item.start) not in accepted]
+    return texts, applied
 

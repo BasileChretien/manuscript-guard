@@ -476,13 +476,15 @@ features:
     says: >-
       Every number in the text and the title is tied to a result, to a quoted source or to a
       convention of writing; a number tied to nothing fails. The tool ties one for you on
-      request, and writes nothing over what you save meanwhile.
+      request, shows a program the text as it would read, and writes nothing over what you save
+      meanwhile.
     status: works
     commands: [bind, explain]
     gates: [G2]
     skills: [results-binding]
     tests:
       - tests/test_binding.py
+      - tests/test_bind_json.py
       - tests/test_text_files.py
       - tests/test_rules.py
       - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
@@ -1271,13 +1273,15 @@ features:
     title: Co-authors in Word
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
-      anything you save meanwhile, and files each Word comment as a point to answer.
+      anything you save meanwhile, and files each Word comment as a point to answer. Shows a
+      program, as the desktop app, the text as it would read, and all that is left and why.
     status: works
     commands: [import]
     gates: [G11]
     skills: [word-roundtrip]
     tests:
       - tests/test_roundtrip.py
+      - tests/test_import_json.py
       - tests/test_filed_comments.py
       - tests/test_import_damaged_word.py
       - tests/test_text_files.py

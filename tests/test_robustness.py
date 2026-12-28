@@ -489,6 +489,32 @@ def test_quotation_marks_on_many_lines_are_read_in_linear_time(assert_linear) ->
     assert_linear(quoted, link_text_spans, 500, "quote marks on forty lines")
 
 
+@pytest.mark.parametrize("piece", [
+    ". ", "\u3002", "Results: ", "^[a [b] ", ". **a b", "A. ", ". <b>x", ". [a", ". a --- ",
+    ". \u3010", "| a: B ", " \n", ". " + "a" * 39 + " " + "b" * 39 + " ",
+])  # fmt: skip
+def test_where_a_sentence_may_end_is_found_in_the_time_of_one_reading(
+    piece: str, assert_linear
+) -> None:
+    """A label is looked for wherever a sentence may start, and a text can be made of those."""
+    from manuscript_guard.gates.whole import _cuts
+
+    assert_linear(lambda count: piece * count, lambda text: list(_cuts(text, text)), 500, piece)
+
+
+@pytest.mark.parametrize("piece", [
+    "\n", "\n \n", ". \\textbf{", ". \\textbf{a\\emph{b}", "\\item [a ", ".\\footnote{", "} ",
+    ". {\\bf ~",
+])  # fmt: skip
+def test_a_label_in_latex_is_found_in_the_time_of_one_reading(piece: str, assert_linear) -> None:
+    from manuscript_guard.text.latex.printed import _FOOTED, _LABELLED
+
+    def found(text: str) -> int:
+        return sum(1 for pattern in (_LABELLED, _FOOTED) for _ in pattern.finditer(text))
+
+    assert_linear(lambda count: piece * count, found, 2000, piece)
+
+
 def test_brackets_after_quotation_marks_are_read_in_linear_time(assert_linear) -> None:
     """Each `[a]:` read the line's quotation marks again, from the line's start: 8,000 marks
     and 8,000 brackets on one line took 17 seconds in `build --annotated`."""

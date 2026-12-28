@@ -76,6 +76,15 @@ response document prints it in the author's own words rather than inventing agre
 Severity follows the internal panel: an author part-way through a revision must still be
 able to build something to read, so ordinary work warns and a resubmission fails.
 
+**A page that shows a round needs to know which point a finding is about** (2026-12-28). A
+finding says it in a sentence, which a program should not have to read. `respond --json` gives
+the round, its points and their claims with what is found beside each. It decides nothing: it
+is G13's own reading and G2's of the replies, the same findings `check` gives, each once. A
+point's state is worked out as at submission whether or not the round is held to it, so that a
+page does not turn a point red on the day of the resubmission for something that was wrong all
+along. A claim that cannot be checked, in a round with no copy, leaves its point answered, as
+it leaves the resubmission free.
+
 **The letter is checked like the manuscript.** It goes to the journal with the paper, and
 `response` and `rebutted` were printed in it word for word: "the adjusted OR is now 2.31
 (95% CI 1.40 to 3.80)" typed into a reply went out unchecked, the core rule with a hole in a

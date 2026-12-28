@@ -232,13 +232,23 @@ def quoted_from(project: Project, number: int, document: dict[str, Any]) -> str 
     in it, or None where the round has no copy. A copy that is not UTF-8 is refused in a
     sentence that names it (`read_text`), where G13 "could not run" under the name of the
     error."""
+    held = _texts(project, number, document)
+    return "\n\n".join(read_text(path) for path in held) if held else None
+
+
+def keeps_text(project: Project, number: int, document: dict[str, Any]) -> bool:
+    """Whether round `number` has a copy of the text for a quote to be looked for in, read or
+    not: one that can no longer be read is a finding of G13's."""
+    return bool(_texts(project, number, document))
+
+
+def _texts(project: Project, number: int, document: dict[str, Any]) -> list[Path]:
     folder = folder_of(project, number)
     if is_sealed(document):
         named = [folder / name for name in document.get(COPY) or {} if name.endswith(".md")]
     else:
         named = sorted(folder.rglob("*.md"))
-    held = [path for path in named if path.is_file()]
-    return "\n\n".join(read_text(path) for path in held) if held else None
+    return [path for path in named if path.is_file()]
 
 
 def file_as_sent(project: Project, number: int, document: dict[str, Any], name: str) -> str | None:

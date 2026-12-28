@@ -90,6 +90,11 @@ the engine beside its code, and its tests hold them to what the commands do.
   sent in confidence and is for no agent to work on.
 - `code_prefixes`: the starts of the codes made as the engine runs, such as `design-`, with
   their route.
+- `tools`: the tools an AI agent may be given on a paper, those [`mcp`](mcp.md) gives. Each has its
+  `title`, the `description` the model is given, the `command` it runs, the JSON Schema of the
+  `arguments` a call may give, and whether it writes files the person asked for (`writes`) or may
+  ask something outside this computer (`asks_the_web`). A front end reads them here to say what an
+  assistant may do and what it did: `serve` runs a command with `run`, and no tool.
 - `output_schemas`: the schemas the commands' `output` names, by file name.
 
 ### Arguments
@@ -505,6 +510,49 @@ both, and what shows a finding of `check` shows one of `build`.
   sentences print them only where they stop the build.
 
 A command line `build` cannot read prints no object, nor does a build that is cancelled.
+
+## What `respond` prints
+
+`respond --json` prints where each revision round stands, with each finding beside the point
+and the claim it is about: a finding of `check` says that in its sentence alone. Its schema is
+[`respond.schema.json`](../src/manuscript_guard/contracts/schemas/respond.schema.json), which takes
+a finding from `check`'s by reference. Given alone it writes nothing. With `open` or `sent` it
+says how the rounds stand once the command has ended, and the sentences go to standard error.
+
+```json
+{"schema": "manuscript-guard/respond/1", "ok": true, "submission": false, "complete": false,
+ "counts": {"rounds": 1, "points": 2, "unanswered": 1, "answered": 1, "refused": 0},
+ "rounds": [{"round": 1, "file": "revision/round-1.yaml", "digest": "0c5e...", "readable": true,
+             "sent": {"folder": "revision/round-1/submitted", "kept": true, "document": null},
+             "reviewers": [{"id": "reviewer-1", "points": [
+                {"id": "1.1", "state": "answered", "comment": "...", "response": "...",
+                 "claims": [{"kind": "text", "quote": "...", "findings": []}], "findings": []}]}],
+             "findings": []}]}
+```
+
+- `state` of a point: `unanswered` where its response is empty, `refused` where something found
+  of it stops a resubmission, `answered` otherwise. It is the same with and without
+  `submission`.
+- `submission`: whether the rounds are held to a submission, since `submission` was asked for or
+  it is the paper's stage in `paper.yaml`. Otherwise a finding says what `check` says of it at the
+  paper's stage: what stops only a resubmission is a warning, or `info` where it is not due yet.
+  A note that is no round fails at any stage.
+- `findings` of a round: what is about the round and none of its points, such as a copy that was
+  changed. A point's are about its answer and its words, and a claim's about that claim. One
+  finding is in one place.
+- `readable`: false where the note is not of the shape a round has. It then has no points, and
+  `findings` says why.
+- `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim
+  about the text can be checked. `sent.document` is the Word file the journal received, or null.
+- `digest`: of the note's bytes, taken before it was read, or null where they could not be.
+- `complete`: whether there is a point, every point is answered, and nothing found stops a
+  resubmission.
+- `ok`: whether the command ended with exit status 0. Given alone, it does not where there is no
+  round or a finding here fails.
+
+Its findings are those of G13 and of G2 on the replies: a paper has others, and `check` gives
+them. Its `counts` are of the states above, where `check` counts a point as answered though G2
+or a placeholder refuses its words.
 
 ## A finding in another language
 

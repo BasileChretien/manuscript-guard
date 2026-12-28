@@ -50,6 +50,68 @@ def cmd_passages(args: argparse.Namespace) -> int:
     return 0
 
 
+#: What `read` gives, and the options each takes.
+_READ = {"text": ("file", "section"), "results": (), "references": (), "code": ("file",)}
+
+
+def cmd_read(args: argparse.Namespace) -> int:
+    """Give a part of the paper as an agent is given it. Writes nothing. Exit 2 where what is
+    asked for is not there, or is not given."""
+    import json
+
+    from manuscript_guard.agent_tools import code, text
+
+    allowed = _READ[args.what]
+    for name in ("file", "section"):
+        if getattr(args, name) is not None and name not in allowed:
+            print(f"manuscript-guard read: {args.what} takes no --{name}", file=sys.stderr)
+            return 2
+    project, _ = load_project(args.path)
+    try:
+        if args.what == "code":
+            said = code.listing(project) if args.file is None else code.given(project, args.file)
+        elif args.what == "text":
+            whole = args.file is None and args.section is None
+            said = text.outline(project) if whole else \
+                text.passages(project, args.file, args.section)  # fmt: skip
+        else:
+            said = _usable(project, args.what)
+    except (code.NotGiven, text.NotThere) as why:
+        print(f"manuscript-guard read: {why}", file=sys.stderr)
+        return 2
+    print(json.dumps(said, indent=2, ensure_ascii=False) if args.json else _as_words(said))
+    return 0
+
+
+def _usable(project, what: str) -> dict:
+    """The results the text can use, or the works it can cite."""
+    from manuscript_guard.text.reader import LATEX, reader_for
+    from manuscript_guard.usable import refused, usable, works
+
+    latex = reader_for(project).format == LATEX
+    if what == "references":
+        return {what: works(project, latex)}
+    return {what: usable(project, latex=latex)["results"], "left_out": refused(project)}
+
+
+def _as_words(said: dict) -> str:
+    """What `read` gives, for a person at a terminal."""
+    if "text" in said:
+        return said["text"]
+    if "passages" in said:
+        return "\n\n".join(one["text"].strip("\n") for one in said["passages"])
+    lines = [f"{one['name']}\t{one['shown'] or ''}"
+             for one in (*said.get("results", ()), *said.get("references", ()))]  # fmt: skip
+    for file in said.get("files", ()):
+        lines += [file["file"], *(f"  {'  ' * one['level']}{one['title'] or '(before a heading)'}"
+                                  for one in file["sections"])]  # fmt: skip
+    lines += said.get("scripts", ())
+    left = [one if isinstance(one, str) else f"{one['file']}, {one['why']}"
+            for one in said.get("left_out", ())]  # fmt: skip
+    lines += [f"left out: {one}" for one in left]
+    return "\n".join(lines) or "nothing"
+
+
 #: What each kind of entry is made of: those it must be given, then those it may be.
 _RECORDED = {
     "value": (("key", "value", "quote", "citekey", "locator"),
@@ -754,6 +816,29 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
     )
     passages.add_argument("--json", action="store_true", help="the listing as JSON")
     passages.set_defaults(func=_cli().cmd_passages)
+
+    read = sub.add_parser(
+        "read",
+        help="give a part of the paper as an agent is given it: the text by section, the "
+        "results, the references, or a script of the analysis without its keys",
+        description="Gives one part of the paper, as the tools of `mcp` give it to an agent. "
+        "`text` lists the files of the text and their sections, or gives the section or the "
+        "file it is asked for, as saved. `results` lists what the text can bind, and "
+        "`references` the works it can cite. `code` lists the scripts of the analysis folder "
+        "paper.yaml names, or gives the one it is asked for: never a data file, an output or a "
+        "log; of a notebook, its code and its notes and nothing it printed; and with each key "
+        "and password the tool recognises taken out. It gives no code where paper.yaml says "
+        "that the data custodian restricts sending. Writes nothing.",
+    )
+    read.add_argument("what", choices=list(_READ), help="what to give")
+    read.add_argument("path", nargs="?", type=Path, default=Path.cwd())
+    read.add_argument(
+        "--file", metavar="NAME",
+        help="text, code: one file, by the name the list gives it",
+    )  # fmt: skip
+    read.add_argument("--section", metavar="TITLE", help="text: the section of that title, whole")
+    read.add_argument("--json", action="store_true", help="the same as JSON")
+    read.set_defaults(func=_cli().cmd_read)
 
     record = sub.add_parser(
         "record",

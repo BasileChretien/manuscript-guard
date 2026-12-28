@@ -258,9 +258,12 @@ def read_structured(path: Path) -> Any:
 
     The file is read from the disk at every call, and its text parsed once: see `_PARSED`.
     """
-    if not path.exists():
-        return None
-    text = read_text(path)
+    return structured(path, read_text(path)) if path.exists() else None
+
+
+def structured(path: Path, text: str) -> Any:
+    """What `text` says, read as `read_structured` reads the file at `path`: the text that file
+    holds, or one that is to be written there."""
     as_json = path.suffix.lower() == ".json"
     kept = _kept(as_json, text)
     if kept is not _NOT_KEPT:

@@ -164,11 +164,11 @@ def part_wanted(text: str) -> tuple[int, int]:
 def part_of(nodeid: str, parts: int) -> int:
     """Which of `parts` parts a test stands in, from 1.
 
-    CI's first job is the whole suite on Ubuntu, and every other test job waits for it. Run
-    as four jobs side by side it answers in a quarter of the time, each job with
-    `--part K/4`. A test's part comes from its name alone, so that every runner and every
-    parallel worker draws the same line, a test stands in exactly one part, and adding a
-    test moves no other. CRC-32 and not `hash`, which Python seeds anew in each process.
+    CI runs the suite on each system as several jobs side by side, each with `--part K/N`,
+    and answers in that fraction of the time (.github/workflows/ci.yml). A test's part comes
+    from its name alone, so that every runner and every parallel worker draws the same line,
+    a test stands in exactly one part, and adding a test moves no other. CRC-32 and not
+    `hash`, which Python seeds anew in each process.
 
     The parts are even because the tests are many: main's 31,000, cut in four on 7 December
     2026, came to parts within a tenth of each other in the time they took.

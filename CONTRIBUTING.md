@@ -354,6 +354,8 @@ pytest -q -n auto -m "not timing"
 pytest -q -m timing
 ```
 
-CI's first job is the suite on Ubuntu in four parts, side by side. `--part 2/4`, after
-either command, runs the second of four: a test's part comes from its name, and the four
-together are every test once (`tests/test_parts.py`).
+CI runs the suite on each system in parts, side by side: four on Ubuntu and Windows, two on
+macOS, of which the account may run five jobs at once. `--part 2/4`, after either command,
+runs the second of four: a test's part comes from its name, and the four together are every
+test once (`tests/test_parts.py`). So a test may not read what another test left behind: the
+two may stand in different parts.

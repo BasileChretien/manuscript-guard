@@ -17,7 +17,8 @@ script is not given:
   the address of a database is not recognised, and nor are a server's name, a patient's initials
   or rows of data typed into a script: they are given with it (`docs/design/known-gaps.md`).
 - **The data's custodian.** Where `paper.yaml` says that they restrict what is sent, no code is
-  given. Their signature covers the paper and its results alone.
+  given: nothing here says which provider the agent sends it to, so whether they signed for that
+  one cannot be asked.
 """
 
 from __future__ import annotations
@@ -79,7 +80,8 @@ def _held(project: Project) -> None:
     if restricted(project):
         raise NotGiven(
             "the data custodian restricts what may be sent to a model's provider "
-            "(`custodian: restricts_sending` in paper.yaml), and has signed for no analysis code"
+            "(`custodian: restricts_sending` in paper.yaml), and nothing says here to which one an "
+            "agent sends the analysis code"
         )
 
 

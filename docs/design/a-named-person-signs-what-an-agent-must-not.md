@@ -63,3 +63,11 @@ under any other name were once let through, by their names alone (2026-12-27). A
 the author adds under `review.providers` is authorised whatever its address, because one at
 localhost may be a router or a tunnel that sends what it receives elsewhere, and was sent to
 unasked (round 1 of #323). The design round sends the plan, and is held the same way.
+
+The desktop app's assistant is held to the same rule, for a provider that `review.models` need not
+name, and it can read the analysis code, which the panel never sends. The code has a signature of its
+own, `G11/custodian/send-code-to/<provider>` (Basile, 2026-12-28). The first keeps its meaning, the
+paper and its results, for the panel and the assistant alike, so that nobody signs again; without the
+second the assistant works and never sees the code. Rejected: one signature for the assistant that
+covers all of it, since a custodian who refuses the code would refuse the assistant; and the code never
+sent where sending is restricted, since the Methods of those papers could not be checked against it.

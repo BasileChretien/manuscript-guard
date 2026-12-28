@@ -12,7 +12,7 @@ import pytest
 import yaml
 from said_again import again, sentence, told
 
-from manuscript_guard import r_package
+from manuscript_guard import ai_use_record, r_package
 from manuscript_guard.contracts.dictionary import DICTIONARY, load_dictionary
 from manuscript_guard.contracts.results import Fragment, Results
 from manuscript_guard.contracts.values import Value
@@ -149,10 +149,21 @@ def test_an_older_r_package_says_the_two_versions_and_the_folder(monkeypatch) ->
     assert values["folder"] == "~/R/library", "the person's folder is not said"
 
 
-def test_a_binding_to_a_statement_not_made_says_why_as_a_sentence_to_translate() -> None:
+def test_a_binding_to_a_statement_not_made_says_why_as_a_sentence_to_translate(
+    tmp_path: Path,
+) -> None:
     for authors in ({}, {"ai_use": {"uses": [{}]}}):
-        said = _statement_hint(SimpleNamespace(authors=authors), "ai_use")
+        said = _statement_hint(SimpleNamespace(root=tmp_path, authors=authors), "ai_use")
         assert said and said.pattern == said
+    # A record of the writing assistant's work that was cut short: its file is a value, and why it
+    # cannot be gone by and what to do are sentences of their own.
+    record = ai_use_record.begin(tmp_path, provider="anthropic", model="claude-opus-5-6")
+    record.write_bytes(record.read_bytes()[:-80])
+    said = _statement_hint(SimpleNamespace(root=tmp_path, authors={}), "ai_use")
+    values = told(said)["values"]
+    assert values["damage"]["values"]["record"] == f"ai-use/{record.name}"
+    assert values["damage"]["values"]["why"]["pattern"].startswith("it was cut short")
+    assert values["mend"]["pattern"].startswith("put back the copy")
 
 
 DOCUMENT = {

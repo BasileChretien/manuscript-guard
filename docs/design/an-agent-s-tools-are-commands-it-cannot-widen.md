@@ -81,14 +81,15 @@ failure of `check` as well, where a false alarm costs an author's time, and here
 a script. So after a name that is a password's and nothing else no value is weighed: what stands
 there goes, to the end of the line, but for what is plainly none, a variable called as one or a call
 that asks for it. **Rejected: a list of the forms a password is written in**, which was the first
-rule: three rounds of #1315 each found more, in SAS, Stata, R and Python. Whether a word there is a
-variable is told by its place: in a text, after SAS's `%let`, `libname` and `connect to` and in
-Stata's option and macro stands what was typed, and a variable only as `&dbpw`, `$pw` or, in a text
-that is filled, `{pw}`. `LabPass1` ends as the name of a password does; so in code too a word with a
+rule: four rounds of #1315 each found more, in SAS, Stata, R and Python. Whether a word there is a
+variable is told by its place: in a text, after SAS's `%let`, `libname` and `connect to`, in
+Stata's option and macro and after a shell's `--password` stands what was typed, and a variable only
+as `&dbpw`, `$pw` or, in a text that is filled, `{pw}`. What fills `pwd=%s` goes, and so do the texts
+given to several names of which one is a password's. `LabPass1` ends as the name of a password does; so in code too a word with a
 digit in it goes. A default goes, beside a call that asks for the password or on one of its next
 lines. `pw`, `pass` and `token` are a survey's weight, an exam and a word of a text as often, and
 there a value goes where it is typed, where it mixes letters and digits, and where it is in quotes,
-but for a word after `token` or in a list, `assign("pw", "...")`. The rule changes 572 of 3.9
+but for a word after `token` or in a list, `assign("pw", "...")`. The rule changes 577 of 3.9
 million lines of public Python and R. Where the data's custodian restricts sending, no code is
 given: they sign for the paper and its results, and have said nothing of the code. **Rejected: a
 path held to the folder**, as the other tools take one, since a data file is in the folder too; and

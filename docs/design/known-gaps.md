@@ -17549,8 +17549,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **The analysis code an agent is given holds what its author typed in it.** `read code`, and
   `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
   `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
-  password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")`, goes with the
-  script; so do a server's name, a folder that names a patient, and rows of data typed into the
+  password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
+  `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the
   script, after SAS's `datalines` for one. A script that is one by its name alone is given as text
   where it is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
@@ -17560,7 +17560,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Some forms of a password with its name beside it are given as typed: for instance on the line
     after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
     a text, and one that ends as a password's name does and holds no digit, alone on a line of a text
-    over several lines. Pinned by
+    over several lines. So is one that a call or a block chooses, `pw <- ifelse(is.na(pw), "...", pw)`,
+    `pw: str = Field(default="...")` or the lines of an `else {`, and one given to several names by
+    `%<-%`. So is one in a comment's words, `# the password was "..."`, and in SAS's
+    `* password ... ;`. And so is, outside a text, a word with no digit: after `pw` where no quotes
+    stand right after it, `data a(pw=...);` or `# pw: ...`, and in quotes in Stata's `local pw "..."`;
+    after `password` where the word ends as a name does, `export DB_PASSWORD=mypass`. Pinned by
     `tests/test_read.py::test_a_password_in_a_form_the_rule_does_not_read_is_left`.
   - A file of the paper that cannot be read, `literature/ledger.yaml` for one, is said with the line
     it stops at, by `list_results`, `trace_numbers` and `explain_file` too, which name no passages of

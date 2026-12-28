@@ -9,6 +9,7 @@
     "tool_version",
     "project",
     "kinds",
+    "damaged",
     "declaration",
     "unread",
     "authors",
@@ -64,7 +65,8 @@
                 "record",
                 "number",
                 "on",
-                "taken"
+                "taken",
+                "assistant"
               ],
               "additionalProperties": false,
               "properties": {
@@ -106,10 +108,95 @@
                 "taken": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "The findings of the reading whose suggested wording `import` took."
+                  "description": "The findings of the reading whose suggested wording `import` took, or the changes of the writing assistant's that were accepted."
+                },
+                "assistant": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "What came of a conversation with the writing assistant, and null for a record of another kind. The text of a change is in the record alone.",
+                  "required": [
+                    "answered",
+                    "purposes",
+                    "as_proposed",
+                    "in_part",
+                    "changed",
+                    "refused",
+                    "unfinished"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "answered": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Each model that answered, as its provider named it. The first is `reported`."
+                    },
+                    "purposes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the accepted changes were for, as `purposes` lists them."
+                    },
+                    "as_proposed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Accepted as the model proposed them."
+                    },
+                    "in_part": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Accepted in part."
+                    },
+                    "changed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Accepted with words of the person's."
+                    },
+                    "refused": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Refused: there is no more of them anywhere."
+                    },
+                    "unfinished": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Of those accepted, the ones whose text may not be written yet."
+                    }
+                  }
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "damaged": {
+      "type": "array",
+      "description": "Records of the writing assistant's work that cannot be gone by: cut short or changed by hand, or whole and a later version's (`later`). What it did is not known whole while there is one, so there is no statement either: say so, and never that nothing was used.",
+      "items": {
+        "type": "object",
+        "required": [
+          "record",
+          "why",
+          "later"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "record": {
+            "type": "string",
+            "description": "Its file, as in `kinds`."
+          },
+          "why": {
+            "type": "string",
+            "description": "What is wrong with it, in English."
+          },
+          "later": {
+            "type": "boolean",
+            "description": "It is whole, and a later version of manuscript-guard wrote it: this one is to be updated, and the record is not to be called damaged."
           }
         }
       }

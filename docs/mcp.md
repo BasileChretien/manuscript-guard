@@ -88,7 +88,10 @@ and is not read.
 
 ## Limits
 
-- One command runs at a time. A tool stops after 30 minutes.
+- One command runs at a time. Tools called together run one after the other. While the desktop app
+  runs a command in the same paper, the tool whose turn it is waits for it, for 30 minutes at most,
+  and what you start in the app goes before any tool that waits. A command you type at a terminal is
+  not seen, and can run beside a tool. A tool stops after 30 minutes.
 - Text in a source or in a paper may be written to mislead an agent. Screen a file that came
   from someone else with `manuscript-guard screen` before an agent reads it.
 - The agent does not see the plugin's hooks. Another tool it has, one that edits files, can

@@ -1045,7 +1045,8 @@ features:
       that list, so that one which has not caught up fails its test; gives the line a person
       would type for a command, before it is run; runs a command as the terminal would, passing
       on what it prints and the steps it says as they come, and stopping it whole when it is
-      cancelled, the R or the installer it started with it; answers what else it is asked while
+      cancelled, the R or the installer it started with it; runs one command at a time in a paper,
+      waiting for a tool an agent runs there; answers what else it is asked while
       a command runs, or its folder is looked for on a computer that is off; gives a key of the person's to
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
@@ -1059,7 +1060,7 @@ features:
       tests/test_serve_text.py, tests/test_script_files.py,
       tests/test_declared.py, tests/test_number_limits.py, tests/test_process_tree.py,
       tests/test_output_schemas.py, tests/test_said.py, tests/test_finding_patterns.py,
-      tests/test_our_words.py]
+      tests/test_our_words.py, tests/test_hold.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
@@ -1117,6 +1118,7 @@ features:
       - tests/test_disclosures.py
       - tests/test_ai_use.py
       - tests/test_ai_use_declared.py
+      - tests/test_ai_use_record.py
       - tests/test_statements.py
       - tests/test_statement.py
 

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-record/1",
+  "title": "manuscript-guard record of a conversation with the writing assistant",
+  "description": "ai-use/<day>-<name>.yaml: what the app's writing assistant did for the paper in one conversation. It is begun when the conversation's first message goes out, and added to when a change it proposed is accepted or refused (`ai_use_record.py`). It holds the text of a change that was accepted and only the number of those refused; no message of the conversation is in it. Sealed by `record_sha256`, so that a record cut short or changed by hand is known.",
+  "type": "object",
+  "required": ["schema", "begun_on", "provider", "model", "answered", "changes", "refused", "record_sha256"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/assistant-record/1" },
+    "begun_on": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "provider": { "type": "string", "pattern": "\\S", "description": "Who was sent the messages." },
+    "model": { "type": "string", "pattern": "\\S", "description": "The model as it was asked for." },
+    "answered": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" },
+      "description": "Each model that answered, as the provider named it in an answer, in the order they did; the one asked for, where the provider named none. Empty where none has answered."
+    },
+    "changes": {
+      "type": "array",
+      "description": "Each change a person accepted, in the order they did. Empty where nothing was accepted.",
+      "items": {
+        "type": "object",
+        "required": ["id", "accepted_on", "purpose", "file", "section", "proposed", "taken"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+          "accepted_on": { "type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "answered": { "type": "string", "pattern": "\\S", "description": "The model that proposed it, as the provider named it." },
+          "purpose": { "enum": ["drafting", "editing", "translation"] },
+          "file": {
+            "type": "string",
+            "pattern": "^(?![/\\\\]|[A-Za-z]:)[\\s\\S]*\\S",
+            "description": "The file of the text, from the project's folder, with forward slashes."
+          },
+          "section": { "type": ["string", "null"], "description": "The heading it stands under, and null before the first one." },
+          "proposed": { "type": "string", "description": "The text as the model proposed it, whatever the person made of it." },
+          "taken": {
+            "enum": ["as proposed", "in part", "changed"],
+            "description": "How it was accepted: as the model proposed it, a part of it, or with words of the person's in place of some."
+          },
+          "unfinished": {
+            "type": "object",
+            "required": ["before", "after", "computer"],
+            "additionalProperties": false,
+            "description": "There from before the text is written until it has been. One that is still there says that the engine stopped between the two: the file's text tells which.",
+            "properties": {
+              "before": { "$ref": "#/$defs/digest", "description": "The SHA-256 of the file as it was." },
+              "after": { "$ref": "#/$defs/digest", "description": "The SHA-256 of the file with the change." },
+              "computer": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16,64}$",
+                "description": "The computer that was writing it, by a digest and never by its name: a synced folder brings the record to the others, and the text perhaps later."
+              }
+            }
+          }
+        }
+      }
+    },
+    "refused": { "type": "integer", "minimum": 0, "description": "How many of its proposals the person refused. Their text is nowhere." },
+    "record_sha256": { "$ref": "#/$defs/digest", "description": "The seal: the SHA-256 of everything else here." }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

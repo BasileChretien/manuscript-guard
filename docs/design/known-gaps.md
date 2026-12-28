@@ -15110,6 +15110,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     hand: nothing it could add leaves the rest as it was.
     Pinned by `tests/test_ai_use_declared.py::test_a_file_whose_lines_cannot_be_trusted_is_refused`
     and `tests/test_ai_use_declared.py::test_a_file_that_ends_inside_a_text_of_several_lines_is_refused`.
+  - The digest at the end of a writing assistant's record tells a file cut short or changed by
+    hand, not one whose digest was made again on purpose; and a record deleted leaves no trace of
+    its own. Version control keeps both. Accepted.
+  - A change the writing assistant proposed counts as accepted from the moment the person accepts
+    it: one whose text may not be written yet does (`unfinished`), and so does one taken back
+    later. The first is pinned by
+    `tests/test_ai_use_record.py::test_the_records_are_a_kind_of_their_own`; the second is for the
+    part that writes the text to keep to. Accepted.
+  - What the answers of a conversation with the writing assistant do not say cannot be told. An
+    answer under no name counts for the name asked for, so a statement can print `openrouter/auto`,
+    beside a model another answer named; and where several models answered, an accepted change that
+    names none counts for each of them.
+    Pinned by `tests/test_ai_use_record.py::test_the_name_that_is_printed` and
+    `tests/test_ai_use_record.py::test_a_change_counts_for_the_model_that_proposed_it`.
+  - Two copies of one conversation's record, which a synced folder makes, are read as one, each
+    accepted change once. A refused change has no name to be known by, so of two copies the higher
+    number is given, and what was refused in the other after they parted is not in it.
+    Pinned by `tests/test_ai_use_record.py::test_two_copies_of_one_conversation_are_one`.
   - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.
@@ -17322,7 +17340,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     names the start, not each code. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
-  - The rule of one job a folder knows the folder a job runs in, not the paths its values name:
+  - The rule of one job a paper knows the folder a job runs in, not the paths its values name:
     a command given another project's folder runs beside a job in that project. Accepted.
   - On Windows, a program the command starts before it is put in its job object is not stopped
     with it. The command is put there as soon as it has started, before it has imported the
@@ -17480,6 +17498,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Elsewhere, a `verify` that is killed leaves the script it was running, as before: a cancel
     through `serve` stops both. Accepted.
 
+- **A paper is held for one command at a time only where `serve` or `mcp` starts it.** A command
+  typed at a terminal, or run there by an agent such as Claude Code, takes no hold and asks for none,
+  and nor does the check `lsp` runs as the author types. Another account of the computer, and another
+  computer that shares the folder, hold it by files of their own. The job a killed `serve` leaves
+  running holds nothing. Where the system gives no lock, the home folder being read-only for one,
+  commands run as they did before there was a hold. Accepted.
+  - On a Mac, one folder named in two spellings, `paper` and `Paper` for one, or an accent in its
+    two forms, is held as two. Accepted.
+  - A command that could not write its name beside its lock, on a full disk, is waited for with
+    nothing said, where a person's second command would else be refused at once. Accepted.
+  - With the home folder on a network drive that stops answering, `serve` answers nothing until it
+    does, a cancel included, since it looks at the lock itself. Accepted.
+  - An application that runs in a sandbox with a home folder of its own, as a snap's can, holds a
+    paper apart from those outside it. Accepted.
 - **An agent given manuscript-guard's tools over MCP is held by the tools alone.**
   `manuscript-guard mcp` gives an agent such as Claude Desktop a closed list of commands in one
   folder, and the plugin's hooks do not run there. Accepted.

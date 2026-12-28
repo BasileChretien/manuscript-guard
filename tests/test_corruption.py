@@ -53190,6 +53190,24 @@ def test_a_statement_in_the_supplement_that_names_no_model_is_caught(project: Pa
     assert _ai_use_findings(project, "submission") == [("ai-use-model-unnamed", "warn")]
 
 
+def test_a_record_of_the_writing_assistant_s_work_cut_short_is_caught(project: Path) -> None:
+    """Cut at the end of a line, it still reads: a record of one change where there were two, and
+    of no refusal. A statement made from it would leave out the translation."""
+    from manuscript_guard import ai_use_record
+
+    record = ai_use_record.begin(project, provider="anthropic", model="claude-opus-5-6")
+    for purpose in ("drafting", "translation"):
+        ai_use_record.accepted(record, ai_use_record.Change(
+            purpose, "manuscript/main.md", "Discussion", "A sentence.", ai_use_record.WHOLE))
+    _ai_use_declared(project, [])
+    _ai_use_stated(project, "## Use of AI\n\nClaude Opus 5.6 (Anthropic) helped with the text.")
+    assert _ai_use_findings(project, "submission") == []
+    lines = record.read_bytes().splitlines(keepends=True)
+    second = [at for at, line in enumerate(lines) if line.startswith(b"- id: ")][1]
+    record.write_bytes(b"".join(lines[:second]))
+    assert _ai_use_findings(project, "submission") == [("ai-use-record-damaged", "fail")]
+
+
 def test_a_journal_s_statement_with_nothing_declared_by_the_authors_is_noted(
     project: Path,
 ) -> None:

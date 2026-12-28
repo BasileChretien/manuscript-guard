@@ -481,9 +481,9 @@ def test_what_a_command_left_running_is_not_waited_for(
 def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(
     served: Serve, project: Path, tmp_path: Path
 ) -> None:
-    """The engine has no file locks, so a second job in a folder where one runs is refused,
-    naming it (Basile, 2026-12-19), whichever way the folder is written; a job in another folder
-    runs beside it."""
+    """A second job in a paper where one runs is refused, naming it (Basile, 2026-12-19), whichever
+    way the folder is written, and whichever folder of the paper it is given; a job in another
+    folder runs beside it."""
     beat = endless(project, tmp_path)
     first = served.start("run", command="verify", folder=str(project))
     served.until(lambda: beating(beat), "the analysis's program starting")
@@ -491,6 +491,8 @@ def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(
     assert again["error"]["code"] == jobs.BUSY
     running = {"id": first, "command": "verify", "folder": str(project.resolve())}
     assert again["error"]["data"] == running
+    below = served.ask("run", command="next", folder=str(project / "analysis"))
+    assert (below["error"]["code"], below["error"]["data"]) == (jobs.BUSY, running)
     # `line` starts nothing, so it answers all the same.
     shown = served.ask("line", command="next", folder=str(project))
     assert shown["result"]["line"][:1] == ["next"], shown

@@ -20,7 +20,7 @@ from manuscript_guard.gates.ai_use import (
     model_work,
     places,
 )
-from manuscript_guard.text.model_names import named, names, names_of
+from manuscript_guard.text.model_names import named, names, names_of, one_model
 
 # ------------------------------------------------------------------------- the name rule
 
@@ -73,6 +73,27 @@ def test_a_statement_names_a_model_as_the_section_says(text: str, name: str,
 def test_a_model_is_named_by_any_of_its_names(spellings: tuple, text: str,
                                               expected: bool) -> None:  # fmt: skip
     assert named(text, spellings) is expected
+
+
+@pytest.mark.parametrize(("asked", "answered", "expected"), [
+    ("claude-opus-5-6", "claude-opus-5-6", True),
+    ("claude-opus-5-6", "claude-opus-5-6-20261101", True),
+    ("claude-opus-5-6-20261101", "claude-opus-5-6", True),
+    ("anthropic/claude-opus-5.6", "Claude-Opus-5-6-20261101", True),
+    ("llama3.1", "llama3.1:latest", True),
+    # Another model, a longer name, another version, another day of one, and another size.
+    ("claude-opus-5-6", "claude-haiku-5-5", False),
+    ("gpt-4o", "gpt-4o-mini", False),
+    ("claude-opus-5", "claude-opus-5-6", False),
+    ("gpt-4o-2024-05-13", "gpt-4o-2024-08-06", False),
+    ("llama3.1", "llama3.1:70b", False),
+    ("claude-sonnet-latest", "claude-sonnet-5-6", False),
+    ("openrouter/auto", "gpt-5.1", False),
+    # A name of no letter and no digit is nobody's.
+    ("*", "/", False),
+])  # fmt: skip
+def test_two_names_of_one_model(asked: str, answered: str, expected: bool) -> None:
+    assert one_model(asked, answered) is expected and one_model(answered, asked) is expected
 
 
 def test_the_ways_of_shortening_a_name_combine() -> None:

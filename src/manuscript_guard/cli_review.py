@@ -1639,6 +1639,10 @@ def cmd_respond(args: argparse.Namespace) -> int:
     """`respond`, or with `--json` where the rounds stand once it has ended, as one object. The
     sentences then go to standard error, so that standard output holds the object alone; and
     with nothing else asked, the rounds are read and the letter is not written."""
+    if args.letter is not None:
+        from manuscript_guard.letters.commands import cmd_letter
+
+        return cmd_letter(args)
     if not args.json:
         return _respond(args)
     from manuscript_guard.answering import told
@@ -2456,9 +2460,15 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "--force", action="store_true", help="seed even from an out-of-date document"
     )
     respond.add_argument(
+        "--letter", type=Path, metavar="FILE",
+        help="divide the journal's letter, a Word document, a PDF or a text file, into its "
+        "reviewers' points, and say what is no point and what is not sure; it needs no project "
+        "and writes nothing",
+    )  # fmt: skip
+    respond.add_argument(
         "--json", action="store_true",
         help="print where each round stands: its points, and what is found of each; alone, it "
-        "writes no letter",
+        "writes no letter; with --letter, print the division",
     )  # fmt: skip
     respond.set_defaults(func=_cli().cmd_respond)
 

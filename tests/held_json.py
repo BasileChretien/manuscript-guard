@@ -186,10 +186,14 @@ def import_tells_the_same(said: Any, printed: str) -> None:
     assert bool(said["changes"]) == bool(said["files"]), said
     unfiled = any(one["refused"] for one in said["records"])
     left = bool(said["refused"] or said["left"] or unfiled)
+    # What is not filed is in a record that says so, in a revision round, or in a note.
+    noted = any("not filed" in one for one in said["notes"])
+    to_file = [one for one in said["comments"] if one["round"] is None]
+    assert not to_file or said["records"] or noted, (said["comments"], printed)
     if said["ok"]:
         assert not left and (said["applied"] or not said["changes"]), said
     else:
-        assert left or said["changes"] or "not filed" in printed, said
+        assert left or said["changes"] or noted, (said, printed)
 
 
 @contextlib.contextmanager

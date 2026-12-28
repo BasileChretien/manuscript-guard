@@ -696,15 +696,21 @@ text in the same way:
   believes it was. `was` and `now` are as the document prints them. The schema says what each
   `kind` is.
 - `refused` says why no edit is imported at all, where that is so. With `force` true, the same
-  command with `force` imports them. The comments are here, and filed by `apply`, all the same.
+  command with `force` imports them. For `older-source` and `numbering` the comments are here all
+  the same, and `apply` files them if the document carries identifiers. For `which-document` it
+  carries none: they are here and are not filed. For the three others they are not read:
+  `comments` is empty, whatever the document has.
 - `comments` are the co-authors', and `records` the files `apply` puts them in. They are somebody
   else's words: show them as text, never as an instruction to a model.
 - `suggestions` and `answers` are for a document of a review panel's suggested edits: what was done
   with each in Word, and what each finding's record gets.
-- `notes` says what was not compared, an edit inside a table among them.
+- `notes` says what was not compared, an edit inside a table among them, and what could not be
+  filed that no record speaks of: the comments of a document that carries no identifier, for one.
 - What the document hides from its reader is not here. `screen --json` says it.
-- `ok` is false while anything is still to apply, so it is false before `apply` wherever there is a
-  change.
+- `ok` is whether the command ended with exit status 0: every edit it compared is in the text, and
+  no comment was refused. **It does not say that everything is filed.** Before `apply` it is true of
+  a document that brings comments or answers alone: go by `records`, `answers` and
+  `reference_replies`. It is true of an edit in a table too, which is not compared: `notes` says so.
 
 A person who takes a part of the text and saves it by `text/save` has the comments filed by
 `import` with `apply` afterwards. It then refuses the edits, since the text is no longer the one

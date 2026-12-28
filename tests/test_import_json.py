@@ -203,11 +203,36 @@ def test_each_comment_is_there_with_its_paragraph_and_the_record_it_goes_in(
     (record,) = said["records"]
     assert len(record["new"]) == 1 and record["refused"] is None
     assert not (project / record["file"]).exists() and records(project) == {}
+    # Comments alone are no failure: `ok` says nothing of them, and `records` does.
+    assert said["ok"] and not said["applied"]
 
     _status, said = _said(capsys, back, project, "--apply")
     assert (project / record["file"]).is_file() and said["records"] == [record]
     _status, again = _said(capsys, back, project, "--apply")
     assert [(one["new"], one["kept"]) for one in again["records"]] == [([], 1)]
+
+
+@needs_pandoc
+@pytest.mark.parametrize("code", ["which-document", "older-source"])
+def test_comments_with_no_document_to_be_filed_with_are_said_not_to_be_filed(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], code: str
+) -> None:
+    """A document whose paragraphs carry no identifier: nothing says whether it is the paper or
+    the supplement, and its comments have no record to go in. Refused for another reason first,
+    it is no different."""
+    from test_filed_comments import commented
+
+    path = _sent(project, "# Methods", ALPHA, BRAVO)
+    back = _back(project, tmp_path, lambda xml: xml.replace('w:name="mg-p-', 'w:name="other-'))
+    back = commented(back, tmp_path / "noted.docx",
+                     [{"on": "Alpha paragraph", "text": "Which one?", "author": "Ann Coauthor"}])
+    if code == "older-source":
+        path.write_text(path.read_text(encoding="utf-8") + "\nMore text.\n", encoding="utf-8")
+    status, said = _said(capsys, back, project, "--apply")
+    assert status == 1 and said["refused"]["code"] == code
+    assert [one["text"] for one in said["comments"]] == ["Which one?"]
+    assert said["records"] == [] and not (project / "review" / "comments").exists()
+    assert any("The comments are not filed" in one for one in said["notes"]), said["notes"]
 
 
 @needs_pandoc

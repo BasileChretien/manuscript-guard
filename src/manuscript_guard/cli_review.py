@@ -840,10 +840,11 @@ def _import(args: argparse.Namespace) -> int:
         threads = _threads(project, edited, {}, ours) or []
         _report_comments(threads)
         if threads:
-            print(f"\nThe comments are not filed: each is filed with the document it was made "
-                  f"in, and there is no telling which one {edited.name} is. Import the "
-                  f"document the co-author was sent, edited in place, and they are filed "
-                  f"with it.")  # fmt: skip
+            print("\n" + import_told.note(
+                f"The comments are not filed: each is filed with the document it was made "
+                f"in, and there is no telling which one {edited.name} is. Import the "
+                f"document the co-author was sent, edited in place, and they are filed "
+                f"with it."))  # fmt: skip
         return 1
     import_told.of_part(supplementary)
     try:
@@ -1341,8 +1342,9 @@ def _comments_all_the_same(
     )
     if supplementary is None:
         _report_comments(threads)
-        print(f"\nThe comments are not filed: each is filed with the document it was made in, "
-              f"and there is no telling which one {edited.name} is.")  # fmt: skip
+        print("\n" + import_told.note(
+            f"The comments are not filed: each is filed with the document it was made in, "
+            f"and there is no telling which one {edited.name} is."))  # fmt: skip
         return
     if _file_comments(project, edited, threads, stamp=stamp, supplementary=supplementary,
                       applying=applying) and applying:  # fmt: skip

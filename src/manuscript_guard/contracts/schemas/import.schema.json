@@ -109,7 +109,7 @@
       "const": "manuscript-guard/import/1"
     },
     "ok": {
-      "description": "Whether the command ended with exit status 0: everything that came back is in the text, and every comment is filed. Without --apply, it does not where there is anything to apply.",
+      "description": "Whether the command ended with exit status 0: every edit that was compared is in the text, and no comment was refused. Comments and answers still to file, without --apply, do not make it false, nor does what `notes` says was not compared, an edit in a table for one.",
       "type": "boolean"
     },
     "applied": {
@@ -533,7 +533,7 @@
       }
     },
     "notes": {
-      "description": "What else the person should know: what could not be compared, and what the import had to do without.",
+      "description": "What else the person should know: what could not be compared, what could not be filed that no record speaks of, and what the import had to do without.",
       "type": "array",
       "items": {
         "type": "string"

@@ -318,7 +318,8 @@ def select(items: list[Unbound], wanted: list[str], root: Path) -> list[Unbound]
         by_label.setdefault(label(item, root), []).append(item)
 
     chosen: list[Unbound] = []
-    for selector in wanted:
+    # Each once: replaced twice at the same place, a number leaves a binding cut in two.
+    for selector in dict.fromkeys(wanted):
         found = by_label.get(selector)
         if not found:
             near = ", ".join(sorted(by_label)[:6]) or "none"

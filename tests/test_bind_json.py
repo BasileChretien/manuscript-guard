@@ -85,6 +85,29 @@ def test_only_chooses_what_the_text_holds(
     assert "3.84 (95% CI" in file["text"]
 
 
+def test_a_line_chosen_once_for_each_of_its_numbers_is_written_once(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`typed` has an entry for each number, so a program that sends the line of each one a
+    person ticks sends that of two numbers twice. Each was then replaced twice at one place, and
+    left a binding cut in two."""
+    path = _typed(project)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + "\nWe saw 3.84 and then 3.84.\n", encoding="utf-8", newline="\n")
+    _status, said = _said(capsys, project)
+    last = max(one["line"] for one in said["typed"])
+    ticked = [f"--only={one['file']}:{one['line']}" for one in said["typed"]
+              if one["line"] == last]  # fmt: skip
+    assert len(ticked) == 2 and len(set(ticked)) == 1
+    _status, said = _said(capsys, project, *ticked)
+    (file,) = said["files"]
+    written = "\nWe saw {{results.ror.point}} and then {{results.ror.point}}.\n"
+    assert file["text"].endswith(written), file["text"][-120:]
+    assert [one["taken"] for one in said["typed"] if one["line"] == last] == [True, True]
+    _said(capsys, project, "--apply", *ticked)
+    assert path.read_text(encoding="utf-8").endswith(written)
+
+
 def test_a_place_with_no_number_prints_no_object(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

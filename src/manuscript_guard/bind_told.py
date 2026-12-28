@@ -15,10 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from manuscript_guard.binding import Unbound, rewritten
-from manuscript_guard.columns import Lines, columns
+from manuscript_guard.columns import Lines, Place, columns
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Finding
 from manuscript_guard.text_files import TextFiles
 
 SCHEMA = "manuscript-guard/bind/1"
@@ -60,9 +59,7 @@ def _typed(project: Project, items: Iterable[Unbound],
         if item.path not in lines:
             lines[item.path] = Lines(read_text(item.path))
         # Counted as a finding's are, so that the two never point at two places.
-        first, last = columns(
-            Finding("", "", "", path=item.path, line=item.line, span=(item.start, item.end)),
-            lines[item.path])  # fmt: skip
+        first, last = columns(Place(item.line, (item.start, item.end)), lines[item.path])
         inside = item.path.is_relative_to(project.root)
         said.append({
             "file": (item.path.relative_to(project.root) if inside else item.path).as_posix(),

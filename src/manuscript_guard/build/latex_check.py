@@ -47,8 +47,10 @@ from manuscript_guard.said import ours, say
 from manuscript_guard.text.latex.elsewhere import files_named
 from manuscript_guard.text.latex.mask import Refusal
 from manuscript_guard.text.latex.structure import (
+    ENTRY,
     SECOND_DOCUMENT,
     SUPPLEMENT_ENTRY,
+    Document,
     inside_blocks,
     past_stops,
     read_document,
@@ -102,28 +104,10 @@ def check_latex(project) -> Report:
     has_supplement = any((folder / "supplementary").rglob("*.tex"))
     for supplementary in (False, True) if has_supplement else (False,):
         document = read_document(folder, supplementary=supplementary)
-        texts = {source.path: source.text for source in document.sources}
-        stops = {(source.path, refusal) for source in document.sources
-                 for refusal in source.reading.refusals}  # fmt: skip
-        entry = SUPPLEMENT_ENTRY if supplementary else "main.tex"
+        entry = SUPPLEMENT_ENTRY if supplementary else ENTRY
         named = _named(document, entry)
         refused |= {(folder / path, refusal.offset) for path, refusal in document.refusals}
-        for path, refusal in document.refusals:
-            # A document of its own is no source of this one, and is read here for its line.
-            text = texts.get(path) or (folder / path).read_text(encoding="utf-8",
-                                                                 errors="replace")  # fmt: skip
-            findings.append(
-                Finding(
-                    gate=GATE,
-                    code=refusal.code,
-                    message=_said(path, refusal, named.get((path, refusal), [])),
-                    path=folder / path,
-                    line=text.count("\n", 0, refusal.offset) + 1,
-                    **_keyed(path, text, refusal, supplementary),
-                    # One the tree makes, an input it cannot follow, leaves the file read.
-                    hint=_hint(refusal, stopped=(path, refusal) in stops),
-                )
-            )
+        findings += refusals_said(document, folder, supplementary=supplementary, named=named)
         folded = {target for targets in named.values() for target in targets}
         for path in document.loose:
             if path in folded:
@@ -143,6 +127,38 @@ def check_latex(project) -> Report:
             )
     findings += _elsewhere(project, folder, refused)
     return Report(tuple(findings))
+
+
+def refusals_said(
+    document: Document, folder: Path, *, supplementary: bool,
+    named: dict[tuple[str, Refusal], list[str]] | None = None,
+) -> list[Finding]:  # fmt: skip
+    """A finding for each refusal in the document read from the manuscript folder `folder`,
+    the main text's or the supplement's. The language server says those of the file that is
+    typed in, whose text is not on the disk yet: so each is placed in the text the document was
+    read from."""
+    if named is None:
+        named = _named(document, SUPPLEMENT_ENTRY if supplementary else ENTRY)
+    texts = {source.path: source.text for source in document.sources}
+    stops = {(source.path, refusal) for source in document.sources
+             for refusal in source.reading.refusals}  # fmt: skip
+    found = []
+    for path, refusal in document.refusals:
+        # A document of its own is no source of this one, but is a file it was read from.
+        text = texts[path] if path in texts else document.files[path]
+        found.append(
+            Finding(
+                gate=GATE,
+                code=refusal.code,
+                message=_said(path, refusal, named.get((path, refusal), [])),
+                path=folder / path,
+                line=text.count("\n", 0, refusal.offset) + 1,
+                **_keyed(path, text, refusal, supplementary),
+                # One the tree makes, an input it cannot follow, leaves the file read.
+                hint=_hint(refusal, stopped=(path, refusal) in stops),
+            )
+        )
+    return found
 
 
 class Elsewhere(NamedTuple):

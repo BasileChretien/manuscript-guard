@@ -320,7 +320,7 @@ LATEX = {
     "explain": ("reads", ("explain", "{tex}")),
     "fetch": ("no manuscript", ("fetch", "STROBE")),
     "hook": ("reads", ("hook", "session-start")),
-    # Each save runs `check`, which reads it; the reading while typing reads Markdown only.
+    # Each save runs `check`, which reads it, and what is typed is read in its document.
     "lsp": ("reads", ("lsp",)),
     # Each of its tools runs a command of this table.
     "mcp": ("reads", ("mcp", "{project}")),

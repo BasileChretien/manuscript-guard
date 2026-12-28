@@ -3,12 +3,12 @@
 A document belongs to the project of the nearest `paper.yaml` above it. The whole check runs
 when the server first sees a document of a project, after each save of a file in it, and when
 a watched file changes: `paper.yaml`, or a file in the results folder its `paths:` names. As
-the author types in a Markdown file G2 reads, G2's pass reads the unsaved text 300 ms after the
-last change, and a reading for a version already replaced is not published.
+the author types in a file G2 reads, G2's pass reads the unsaved text 300 ms after the last
+change, and a reading for a version already replaced is not published.
 
 A front end that runs the check itself after a save turns the whole check off here
 (`wholeCheck`), so that one save has one check. The server then starts no process, and gives of
-each Markdown file open what G2's pass says of its text as it is, from the open on. What that
+each file of the text open what G2's pass says of it as it is, from the open on. What that
 pass takes from the project is read again after a run, and here there is none: so it is read
 again at each save, and when a file of the literature folder or `authors.yaml` changes.
 """
@@ -46,7 +46,7 @@ USABLE = "manuscript-guard/usable"
 #: the text was read. The protocol lets a client ignore any notification that begins with `$/`.
 READING = "$/manuscript-guard/reading"
 #: Why a text was not read, for a program to go by.
-OFF, PROJECT, LATEX, FILE, FAILED = "off", "project", "latex", "file", "failed"
+OFF, PROJECT, FILE, FAILED = "off", "project", "file", "failed"
 #: The settings' section: under it, `checkWhileTyping` turns the reading while typing off, and
 #: `wholeCheck` leaves the whole check to the front end.
 SECTION = "manuscriptGuard"
@@ -439,6 +439,7 @@ class Editor:
                     opened.passed_of = checked
                 typed = await loop.run_in_executor(self.reader, unsaved.read_unsaved, loaded,
                                                    path, text)  # fmt: skip
+                unread = unread if typed is not None else _not_the_paper_s(opened.path)
             except Exception as error:  # noqa: BLE001 - a reading that fails leaves the check's
                 # findings shown, and says why in the log; the next save's run reads the file.
                 unread = FAILED, f"{type(error).__name__}: {error}"
@@ -463,8 +464,7 @@ class Editor:
     def unread(self, project: Project, opened: Opened) -> tuple[str, str] | None:
         """Why the reading while typing does not read this document, for a program and in words,
         or None where it does: the setting is off, `paper.yaml` does not parse or names a stage
-        the tool does not know, or G2 does not read the file as Markdown (a LaTeX file is read
-        on save only)."""
+        the tool does not know, or the file is none of the paper's text."""
         settings = project.settings
         if not self.while_typing:
             return OFF, "`checkWhileTyping` is off"
@@ -472,9 +472,7 @@ class Editor:
             return PROJECT, settings.said if settings is not None else "it is not read yet"
         if key(opened.path) in settings.loaded.files:
             return None
-        if is_latex(opened.path):
-            return LATEX, "a LaTeX file is not read as it is typed"
-        return FILE, f"{opened.path.name} is not one of the paper's Markdown files"
+        return _not_the_paper_s(opened.path)
 
     # ------------------------------------------------------- what the text can use
 
@@ -579,6 +577,11 @@ def by_file(report: dict, root: Path) -> dict[str, list[dict]]:
         path, _named = diagnostics.target(finding, root)
         out.setdefault(key(path), []).append({**finding, "_on": str(path)})
     return out
+
+
+def _not_the_paper_s(path: Path) -> tuple[str, str]:
+    """Why a text is not read that is none of the paper's, for a program and in words."""
+    return FILE, f"{path.name} is not one of the files the paper's text is read from"
 
 
 def is_latex(path: Path) -> bool:

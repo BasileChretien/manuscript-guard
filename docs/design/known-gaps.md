@@ -17196,7 +17196,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     not in it until `sync-bib` or `lookup` writes it there. Accepted.
   - The lists are read from the files as they are saved: a table placed since has no number
     in them. They open wherever `{{` or `@` is typed, in a comment too. Accepted.
-  - A LaTeX file is read on save only. Accepted.
+  - While the author types in one LaTeX file, the others of its document are read as they are
+    saved: a heading or a command typed in one counts in another once that one is saved. Pinned by
+    `tests/test_lsp_latex.py::test_a_file_is_read_under_the_headings_and_with_the_commands_of_its_document`.
+  - Where what is typed stops the LaTeX reader, an environment or a group not closed yet for one,
+    nothing below it is read, and what was found there goes from the list until it is closed. The
+    finding at that place, `tex-unbalanced` or `tex-refused`, says so. Pinned by
+    `tests/test_lsp_latex.py::test_each_kind_of_file_is_read_as_it_is_once_saved`.
   - The pass as the author types reads the namespace, the reference list and the stage as
     they were when the last check run ended, or when `paper.yaml` or a results file last
     changed on disk. Accepted.

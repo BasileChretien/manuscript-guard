@@ -120,11 +120,16 @@ runs that one check and a new spare takes its place, so each run is still a proc
 that keeps nothing from the last. A run that comes while the spare is still importing starts
 its own process instead, and so does the first run after the daily update.
 
-As you type in a Markdown file, the server also reads its unsaved text with G2's pass over that
-file, 300 ms after the last change: a number typed that no result holds, a binding misspelt or
-malformed, a table written by hand. Those findings replace the ones the last run gave for that
-file. The run's other findings stay, moved by the lines added or removed above them, until the
-next save.
+As you type, the server also reads the file's unsaved text with G2's pass over that file, 300 ms
+after the last change: a number typed that no result holds, a binding misspelt or malformed, a
+table written by hand. Those findings replace the ones the last run gave for that file. The
+run's other findings stay, moved by the lines added or removed above them, until the next save.
+
+A LaTeX file is read in its document, since its headings and its commands may be in another file:
+what you type takes the place of the file's text, and the other files are read as they are saved.
+Where the reader stops, at an environment you have not closed yet for one, nothing after that
+place is read and its findings go. An error at that place says so (`tex-unbalanced`,
+`tex-refused`), as `check` says it, until you close it.
 
 Type `{{` in a Markdown file and the editor offers the results the text can use: each value by its
 name with what it prints now, the tables and figures with their numbers, and the steps the Methods
@@ -171,11 +176,11 @@ the document it is given, or of every project open.
 What follows is for a program that starts the server and does more with it than an editor does, as
 the desktop app does.
 
-**One check for a save.** With `wholeCheck` off, the server gives, for each Markdown file open, what
-G2's pass says of its text as it is, from the moment it is opened. `version` in
-`textDocument/publishDiagnostics` says which version of the text that is. It gives nothing of a file
-that is not open, and an empty list for a LaTeX one. The command `manuscript-guard.check` runs
-nothing and says so in the log. The rest comes from the front end's own `check --json`, which holds
+**One check for a save.** With `wholeCheck` off, the server gives, for each file of the text open,
+what G2's pass says of its text as it is, from the moment it is opened, and of a LaTeX file what
+stops its reader. `version` in `textDocument/publishDiagnostics` says which version of the text that
+is. It gives nothing of a file that is not open. The command `manuscript-guard.check` runs nothing
+and says so in the log. The rest comes from the front end's own `check --json`, which holds
 what the reading gave of the same text too. A finding of the check is one of the reading's where the
 code, the place and the message are the same: show the reading's, which follows what is typed. The
 setting can change while the server runs: turned off, what the last check said is taken away, and
@@ -193,9 +198,13 @@ each list of an open file:
 - `read` says whether the list that follows is what was found in that version of the text. Where it is
   false, the list is empty, and no finding of the text is known.
 - `reason` is for your program, and null where the text was read: `project` (`paper.yaml` does not
-  parse, or the project does not read), `latex` (a LaTeX file is not read as it is typed), `file` (it
-  is not one of the paper's Markdown files), `off` (`checkWhileTyping` is off) or `failed` (the
-  reading itself failed, and the log says so). `why` says it in words.
+  parse, or the project does not read), `file` (it is not one of the files the paper's text is read
+  from: a `.tex` beside a Markdown paper, or one that only a journal's class inputs), `off`
+  (`checkWhileTyping` is off) or `failed` (the reading itself failed, and the log says so). `why`
+  says it in words. A version of the toolkit up to 0.2.580 reads no LaTeX as it is typed, and says
+  `latex` of it.
+- A LaTeX file whose reader stops part of the way is read: the first finding of its list says where
+  it stops, and nothing after that place is known.
 - A program that does not know the notification can ignore it, as the protocol has it for each whose
   name begins with `$/`. A version of the toolkit before it sends none.
 
@@ -248,9 +257,10 @@ The diagnostic's range is the same place, counted as the protocol counts.
 - A table or a figure placed since the last save has no number in the lists yet.
 - The works offered are those of `references.bib`. One that is only in Zotero is offered once
   `manuscript-guard sync-bib` or `lookup` has written it there.
-- A LaTeX file is read on save only.
-- As you type, only G2's pass over the file runs. Other findings for that file move with their
-  lines and wait for the save.
+- As you type, only G2's pass over the file runs, and the LaTeX reader. Other findings for that
+  file move with their lines and wait for the save.
+- While you type in one LaTeX file, the others are read as they are saved: a heading renamed in
+  `main.tex` counts in a file it inputs once `main.tex` is saved.
 - The reading as you type reads the results as they were when the last run ended or a watched file
   last changed.
 - An input changed outside the editor, and outside `paper.yaml` and the results folder, is read at

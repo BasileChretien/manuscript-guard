@@ -35,9 +35,11 @@ that read; and `propose_edit`, `propose_reply` and `offer_tool`, in a group of t
 from __future__ import annotations
 
 import inspect
+import os
 from dataclasses import dataclass
 from typing import Any
 
+from manuscript_guard.agent_tools import kinds
 from manuscript_guard.agent_tools.folder import (
     CACHE,
     DOCUMENT,
@@ -45,8 +47,10 @@ from manuscript_guard.agent_tools.folder import (
     SOURCES,
     VALUES,
     Folder,
+    Outside,
     Place,
 )
+from manuscript_guard.contracts import ContractError, load_project
 from manuscript_guard.policy import STAGES
 
 #: Seconds a tool's command may run. An agent's call is not a night's work: past it, the
@@ -69,6 +73,8 @@ class Argument:
     filled: bool = False
     #: Whether it names files, which are held to the paper's folder.
     file: bool = False
+    #: Whether the answer quotes what stands in that file, whatever the file is.
+    quoted: bool = False
     #: Whether it holds words or a number of a paper, which may open with `-`.
     copied: bool = False
     #: The command's option it sets, where that has another name.
@@ -107,6 +113,12 @@ class Tool:
     writes: bool = False
     #: Every place it writes in, the cache `check` keeps included.
     written: tuple[Place, ...] = ()
+    #: Each of `kinds.KINDS` its answer can hold where the call is held to the paper's text
+    #: (`values`), and all of them where a tool says nothing. The gates quote what they judge, a
+    #: line of a figure's script and a reviewer's comment too, so that is so of `check`, of
+    #: `next_step`, which passes on what a finding says, and of `build_document`, which says why
+    #: it built nothing.
+    gives: frozenset[str] = kinds.KINDS
     #: Whether it may ask something outside this computer: the first build that asks Zotero for
     #: the citations downloads Better BibTeX's filter.
     asks_the_web: bool = False
@@ -152,30 +164,33 @@ _READING = (
         write in its place, such as {{results.cohort.n}}, where a value the analysis or the
         literature publishes equals it, and what else could be done with it. It changes nothing:
         two values can print alike, so the sentence decides which is meant.""",
-         "bind", {}),
+         "bind", {}, gives=frozenset({kinds.PAPER, kinds.RESULTS, kinds.REFERENCES})),
     Tool("trace_numbers", "Where each printed number comes from", """\
         Every number the paper prints, with the file and line of its binding, its key, what
         it prints, the script that made it and the data it was read from.""",
-         "trace", {"json": True}),
+         "trace", {"json": True}, gives=frozenset({kinds.PAPER, kinds.RESULTS, kinds.REFERENCES})),
     Tool("explain_file", "How each number of a file is read", """\
         How each number of one manuscript file is read: bound, a convention, or loose, and by
         which rule.""",
          "explain", {}, (
              Argument("file", "A manuscript file, such as manuscript/main.md.", needed=True,
-                      file=True),)),
+                      file=True, quoted=True),),
+         gives=frozenset({kinds.PAPER})),
     Tool("impact", "What a changed file touches", """\
         What a changed file touches: the scripts, values, tables, figures and sentences that
         follow from it.""",
          "impact", {"json": True}, (
              Argument("files", "Files of the paper; with none, those changed since `since`.",
                       list, file=True),
-             Argument("since", "The commit to compare with, HEAD otherwise."))),
+             Argument("since", "The commit to compare with, HEAD otherwise.")),
+         gives=frozenset({kinds.PAPER, kinds.RESULTS})),
     Tool("list_passages", "The passages recorded for cited works", """\
         Each sentence that cites a work, with the stored copy of that work and the passage
         recorded as supporting it: found in the copy, not in it, or not checked.""",
          "passages", {"json": True}, (
              Argument("missing", "Only the sentences with no passage of any work they cite.",
-                      bool),)),
+                      bool),),
+         gives=frozenset({kinds.PAPER, kinds.REFERENCES, kinds.PASSAGES})),
     Tool("read_text", "Read the paper's text", """\
         The manuscript as it is saved, in Markdown or LaTeX, with its bindings and citations as
         they are written. With neither argument, the files of the text and the title of each
@@ -183,22 +198,25 @@ _READING = (
          "read", {"what": "text", "json": True}, (
              Argument("section", "The title of a section: it is given whole, with the sections "
                       "under it.", copied=True),
-             Argument("file", "A file of the text, by the name the list gives it."))),
+             Argument("file", "A file of the text, by the name the list gives it.")),
+         gives=frozenset({kinds.PAPER})),
     Tool("list_results", "The results the paper can use", """\
         Each value, table and figure the text can bind: its name, how it is written in the text,
         what prints there now, and its unit, bounds and source.""",
-         "read", {"what": "results", "json": True}),
+         "read", {"what": "results", "json": True},
+         gives=frozenset({kinds.RESULTS, kinds.REFERENCES})),
     Tool("list_references", "The works the paper can cite", """\
         Each work of references.bib: its citation key, how it is cited in the text, its authors
         and year, and its title.""",
-         "read", {"what": "references", "json": True}),
+         "read", {"what": "references", "json": True}, gives=frozenset({kinds.REFERENCES})),
     Tool("read_code", "Read a script of the analysis", """\
         One script of the paper's analysis, to check the Methods against; without `file`, the
         names of the scripts there are. It gives no data file, output or log. Of a notebook it
         gives the code and the notes, and not what was printed. Keys and passwords it recognises
         read [key withheld]. It gives nothing where the data custodian restricts sending.""",
          "read", {"what": "code", "json": True}, (
-             Argument("file", "A script, by the name the list gives it."),)),
+             Argument("file", "A script, by the name the list gives it."),),
+         gives=frozenset({kinds.CODE})),
 )  # fmt: skip
 
 _OF_OTHER_PAPERS = (
@@ -209,10 +227,10 @@ _OF_OTHER_PAPERS = (
         number.""",
          "audit", {"json": True}, (
              Argument("paper", "The paper: .docx, .md, .tex or .pdf files.", list, needed=True,
-                      filled=True, file=True),
+                      filled=True, file=True, quoted=True),
              Argument("against", "The analysis outputs to look its numbers up in: .json, .csv, "
                       ".txt or folders. Without them no number is compared with the analysis.",
-                      list, filled=True, file=True),
+                      list, filled=True, file=True, quoted=True),
              Argument("english", "The paper's English; what its spellings show, otherwise.",
                       among=("american", "british")),
              Argument("known", "Words the paper's readers know, not to be reported as "
@@ -221,10 +239,11 @@ _OF_OTHER_PAPERS = (
         Compare two versions of a paper: the sections, tables, numbers and citations that
         changed, and the sentences that now claim more, less or the opposite.""",
          "compare", {"json": True}, (
-             Argument("old", "The version before.", needed=True, file=True),
-             Argument("new", "The revised version.", needed=True, file=True),
+             Argument("old", "The version before.", needed=True, file=True, quoted=True),
+             Argument("new", "The revised version.", needed=True, file=True, quoted=True),
              Argument("response", "The authors' response letter: each passage it quotes is "
-                      "looked for in both versions.", file=True))),
+                      "looked for in both versions.", file=True, quoted=True)),
+         gives=frozenset({kinds.PAPER})),
 )  # fmt: skip
 
 _WRITING = (
@@ -249,7 +268,7 @@ _WRITING = (
                       "and asks the web address its entry gives, or the Wayback Machine for it. "
                       "Ask the person first.", bool, option="no_fetch", turned=True),
              Argument("dry_run", "Say what would be copied, and copy nothing.", bool)),
-         writes=True, written=SOURCES, asks_the_web=True),
+         writes=True, written=SOURCES, gives=frozenset({kinds.REFERENCES}), asks_the_web=True),
 )  # fmt: skip
 
 _RECORDING = (
@@ -277,7 +296,7 @@ _RECORDING = (
              Argument("column", "And the heading of the value's column.", copied=True),
              Argument("abstract_only", "The stored copy is the work's abstract alone. Look: the "
                       "answer says which of the two was recorded.", bool)),
-         writes=True, written=VALUES),
+         writes=True, written=VALUES, gives=frozenset({kinds.REFERENCES, kinds.PASSAGES})),
     Tool("record_passage", "Record the passage that supports a sentence", """\
         Record the passage of a cited work that supports a sentence citing it, in
         literature/passages.yaml. Nothing is written, and the answer says why, where the passage
@@ -291,7 +310,8 @@ _RECORDING = (
              Argument("passage", "The words of the stored copy that support the sentence, "
                       "copied; [...] marks words left out.", needed=True, copied=True),
              LOCATOR),
-         writes=True, written=PASSAGES),
+         writes=True, written=PASSAGES,
+         gives=frozenset({kinds.PAPER, kinds.REFERENCES, kinds.PASSAGES})),
 )  # fmt: skip
 
 TOOLS: dict[str, Tool] = {
@@ -299,9 +319,15 @@ TOOLS: dict[str, Tool] = {
 }
 
 
-def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
+def values(
+    tool: Tool, folder: Folder, given: dict[str, Any], *, of_the_text: bool = False
+) -> dict[str, Any]:
     """The command's values for a call: the fixed ones, and those `given` as the tool's
-    arguments say, each path held to the folder. What is None was not given."""
+    arguments say, each path held to the folder. What is None was not given.
+
+    `explain` and `compare` quote whatever file they are handed, a table of patients too. A caller
+    that sends the answer to a model's provider asks for `of_the_text`: a file that is quoted is
+    then one of the paper's text, or of the copy a round records the journal received."""
     from jsonschema import Draft202012Validator
 
     folder.holds_its_paper()
@@ -319,6 +345,8 @@ def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
             said[one.sets] = not given.get(one.name, False)
         elif one.name in given:
             said[one.sets] = _as_taken(one, given[one.name], folder)
+            if of_the_text and one.quoted:
+                _is_text(one, said[one.sets], folder)
     return {**said, **tool.fixed}
 
 
@@ -332,3 +360,17 @@ def _as_taken(one: Argument, value: Any, folder: Folder) -> Any:
     if not one.copied and any(text.startswith("-") for text in texts):
         raise ValueError(f"{one.name} may not open with `-`")
     return texts[0] if one.kind is str else texts
+
+
+def _is_text(one: Argument, value: Any, folder: Folder) -> None:
+    """`Outside` where a file is none the paper's text is made of, or was when it was sent."""
+    from manuscript_guard.agent_tools.text import quotable
+
+    try:
+        may = quotable(load_project(folder.root)[0])
+    except ContractError:
+        may = frozenset()  # No paper, or one that cannot be read: nothing is known to be its text.
+    for name in [value] if one.kind is str else value:
+        if os.path.realpath(folder.root / name) not in may:
+            raise Outside(f"{name} is no file of the paper's text, nor of the copy a round of "
+                          "review keeps of what was sent")  # fmt: skip

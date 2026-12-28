@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from manuscript_guard.contracts.project import Project
 
 MAIN, SUPPLEMENT = "main", "supplement"
@@ -71,6 +73,25 @@ def _files(project: Project) -> tuple[list[_File], list[str]]:
                              (source.reading.headings if source else find_headings(text)))
             found.append(_File(name, SUPPLEMENT if supplementary else MAIN, text, headings))
     return found, outside
+
+
+def quotable(project: Project) -> frozenset[str]:
+    """The files of the paper's text, and those a round of review records as what the journal
+    received, each by where it really stands."""
+    from manuscript_guard.gates.revision import rounds
+    from manuscript_guard.sent_copy import COPY, folder_of
+
+    found = {os.path.realpath(project.root / one.name) for one in _files(project)[0]}
+    for number, note in rounds(project):
+        kept = Path(os.path.realpath(folder_of(project, number)))
+        try:
+            recorded = yaml.safe_load(note.read_text(encoding="utf-8"))[COPY]
+            sent = [Path(os.path.realpath(kept / name)) for name in recorded]
+        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError):
+            continue  # A note with no copy, or one `check` refuses: nothing is known to be sent.
+        # A name, or a link, that leads out of the copy is none of it.
+        found.update(str(one) for one in sent if one.is_relative_to(kept))
+    return frozenset(found)
 
 
 def _sections(file: _File) -> list[_Section]:

@@ -80,6 +80,21 @@ what is data misses the format nobody thought of. The text is given by section f
 so that a question about the Methods sends the Methods. Both are commands, as every tool is, so that
 the person can see at the terminal what an agent was given.
 
+**Each tool says what its answer can hold.** A person is asked about each kind of thing before a
+model's provider is sent it: the paper, its results, its references, passages of the cited works,
+the analysis code, the journal's letter. `Tool.gives` names the kinds, so that a call can be held to
+that yes before its command runs. The gates quote what they judge: `check` shows a line of a
+figure's script and 140 characters of a reviewer's comment, and a passage. So `check`, `next_step`
+and `build_document` name every kind, and so does a tool that says nothing. The data are no kind,
+since no yes covers them. `explain` and `compare` quote whatever file they are handed, and
+`explain data/reports.csv` prints its rows; so an argument whose file is quoted is marked, and a
+caller that sends the answer on asks `values` for `of_the_text`: the file is then one of the paper's
+text, or of the copy a round records the journal received, and no other. **Rejected: holding `mcp` to
+it too**, unasked: its tools are used today as they are, `audit_paper` has to read the outputs it is
+handed, and the agent that calls them has the folder open by its own means as a rule. Known gaps has
+the limit. **Rejected: calling the kinds of an answer after it is made**, from what stands in it,
+since it would then be known only once the command had read the letter.
+
 **A failing check is an answer.** The tool's result holds the exit status and the report. A
 command that gives no report is the protocol's error, with what it said.
 
@@ -119,4 +134,6 @@ example as it was; a file outside the folder, a link out of it, a link out of a 
 writes in, an option a tool does not take and a text opening with `-` are refused; a cancelled call stops its command; and three calls at
 once run one after the other. `tests/test_read.py` puts a patient's row in a data file by name, by a
 link and outside the folder, in what a notebook printed and in a script's own folder, and a key in a
-script, and looks for them in all that `read` prints.
+script, and looks for them in all that `read` prints. `tests/test_tools_give.py` puts a word of its
+own in each kind of file of the example, runs each reading tool, and holds what the answer shows to
+the kinds the tool names; and asks each tool that quotes a file for a table of patients.

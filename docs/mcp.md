@@ -79,10 +79,14 @@ filter it does so with.
   does. The tools that change nothing still run. Outside your paper's folder there are only
   temporary files, and the record manuscript-guard keeps of an error of its own
   ([failures.md](failures.md)).
-- **It gives no data file.** `read_code` takes a name from a list of scripts, those of the analysis
+- **The code it gives is never a data file.** `read_code` takes a name from a list of scripts, those of the analysis
   folder your `paper.yaml` names. A data file, an output, a log or a file elsewhere is not on it,
   even through a link. Of a notebook the agent gets the code and the notes, and nothing it
   printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
+  Three other tools quote the file they are handed, and an agent may hand them any file of the
+  folder: `explain_file`, `compare_versions` and `audit_paper`. Asked to explain a table of
+  patients, `explain_file` shows its rows. Keep such a table out of the paper's folder, or say no
+  when your application asks.
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
@@ -91,7 +95,8 @@ filter it does so with.
 Your application may ask you before each tool runs. The four that write are marked as writing.
 
 What a tool returns goes to the model your application uses, as everything in the conversation
-does: the findings quote your manuscript, and `read_code` gives your code. Each key and password
+does: the findings quote your manuscript, a cited work, a line of a figure's script and a reviewer's
+comment, and `read_code` gives your code. Each key and password
 manuscript-guard recognises is taken out of the text and the code first. It cannot recognise the
 password in a database's address, a server's name, a patient's initials or data typed into a
 script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not

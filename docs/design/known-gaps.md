@@ -17475,6 +17475,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   after SAS's `datalines` for one. A script that is one by its name alone is given as text where it
   is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_the_password_in_a_database_s_address_is_not_known_for_one`.
+- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
+  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
+  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
+  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
+  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
+  answers they had. Pinned by
+  `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

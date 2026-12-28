@@ -87,32 +87,58 @@ def test_each_point_is_given_with_its_state_and_what_is_found_of_it(project: Pat
     assert points["1.2"]["comment"] == "The words of 1.2."
 
 
+def _parts(said: dict) -> list[tuple[str, dict]]:
+    """Each round, point and claim, with the words by which a finding of it names it."""
+    parts = []
+    for one in said["rounds"]:
+        parts.append((f"round {one['round']}", one))
+        for by in one["reviewers"]:
+            for point in by["points"]:
+                name = f"round {one['round']}, {by['id']} point {point['id']}"
+                parts += [(name, part) for part in (point, *point["claims"])]
+    return parts
+
+
+@pytest.mark.parametrize("stage", ["drafting", "submission"])
 def test_every_finding_of_check_on_a_round_is_there_once_and_no_other(
-    project: Path, capsys
+    project: Path, capsys, stage: str
 ) -> None:
-    """With the key and the words `check --json` gives it, at the stage both are held to."""
-    _opened(
-        project,
+    """With the key, the words and the severity `check --json` gives it, at the stage both are
+    held to, and in the round and the point it names: two rounds of two reviewers, each with a
+    point of the same number."""
+    points = [
         _point("1.1"),
         _point("1.2", "TODO: the ratio is 7.31.",
                changed=[{"kind": "text", "quote": "Never written.", "note": "It is 8.42."}]),
-        _point("1.3", "TODO: the ratio is 7.31.", changed=[{"kind": "analysis", "name": "no.py"}]),
-    )  # fmt: skip
+        _point("1.3", "TODO: {{results.no.such}}.",
+               changed=[{"kind": "analysis", "name": "no.py"}]),
+    ]  # fmt: skip
+    for number in (1, 2):
+        assert main(["respond", str(project), "--open"]) == 0
+        note = project / "revision" / f"round-{number}.yaml"
+        document = yaml.safe_load(note.read_text(encoding="utf-8"))
+        document["reviewers"] = [{"id": "reviewer-1", "points": points},
+                                 {"id": "reviewer-2", "points": points[number:]}]  # fmt: skip
+        note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     (project / "revision" / "round-1" / "submitted" / "main.md").write_text("Other.\n")
-    _status, said = _said(project, capsys, "--submission")
-    one = said["rounds"][0]
-    points = list(_points(said).values())
-    found = [finding for part in (one, *points, *(c for p in points for c in p["claims"]))
-             for finding in part["findings"]]  # fmt: skip
-    main(["check", str(project), "--json", "--stage", "submission"])
-    note = str(_note(project))
+    status, said = _said(project, capsys, *(["--submission"] if stage == "submission" else []))
+    assert status == 1 and not said["ok"]
+    parts = _parts(said)
+    for name, part in parts:
+        for finding in part["findings"]:
+            named = tuple(name + after for after in " :,")
+            assert finding["gate"] != "G13" or finding["message"].startswith(named), finding
+    found = [finding for _name, part in parts for finding in part["findings"]]
+    main(["check", str(project), "--json", "--stage", stage])
+    notes = [str(project / "revision" / f"round-{number}.yaml") for number in (1, 2)]
     of_check = [finding for finding in json.loads(capsys.readouterr().out)["findings"]
-                if finding["gate"] == "G13" or finding["path"] == note]  # fmt: skip
+                if finding["gate"] == "G13" or finding["path"] in notes]  # fmt: skip
     as_text = [sorted(json.dumps(one, sort_keys=True) for one in listed)
                for listed in (found, of_check)]  # fmt: skip
     assert as_text[0] == as_text[1]
-    assert {"submitted-copy-altered"} == set(_codes(one))
-    assert len(found) >= 8
+    assert {"submitted-copy-altered"} == set(_codes(said["rounds"][0]))
+    assert "fail" in {finding["severity"] for finding in found}
+    assert len(found) >= 20
 
 
 def test_submission_moves_the_severity_and_no_state(project: Path, capsys) -> None:
@@ -127,6 +153,19 @@ def test_submission_moves_the_severity_and_no_state(project: Path, capsys) -> No
     severities = [{finding["severity"] for point in _points(one).values()
                    for finding in point["findings"]} for one in (plain, strict)]  # fmt: skip
     assert severities == [{"warn"}, {"fail"}]
+
+
+def test_a_paper_whose_stage_is_submission_is_held_to_one(project: Path, capsys) -> None:
+    """As `check` holds it, with no option given."""
+    _opened(project, _point("1.1"))
+    paper = project / "paper.yaml"
+    text = "".join(line for line in paper.read_text(encoding="utf-8").splitlines(keepends=True)
+                   if not line.startswith("stage:"))  # fmt: skip
+    paper.write_text(text + "stage: submission\n", encoding="utf-8", newline="\n")
+    status, said = _said(project, capsys)
+    (point,) = _points(said).values()
+    assert [finding["severity"] for finding in point["findings"]] == ["fail"]
+    assert status == 1 and said["submission"] and not said["ok"]
 
 
 def test_a_round_is_complete_once_every_point_is_answered_and_none_refused(
@@ -168,6 +207,29 @@ def test_a_note_changed_while_it_is_read_is_not_given_the_digest_it_then_has(
     assert _said(project, capsys)[1]["rounds"][0]["digest"] == before
 
 
+def test_a_note_that_cannot_be_read_is_named_in_a_sentence(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """Held by another program, or with no right to it: what `check` says of any such file,
+    and not the sentence for an error nobody foresaw."""
+    from manuscript_guard import text_files
+
+    _opened(project, _point("1.1"))
+    read = Path.read_bytes
+
+    def held(path: Path) -> bytes:
+        if path.name == "round-1.yaml":
+            raise PermissionError(13, "Permission denied")
+        return read(path)
+
+    monkeypatch.setattr(text_files, "_PAUSE", 0)
+    monkeypatch.setattr(Path, "read_bytes", held)
+    capsys.readouterr()
+    assert main(["respond", str(project), "--json"]) == 2
+    printed = capsys.readouterr()
+    assert not printed.out and "round-1.yaml: cannot read: Permission denied" in printed.err
+
+
 def test_with_no_round_it_says_there_is_none(project: Path, capsys) -> None:
     status, said = _said(project, capsys)
     assert status == 1 and not said["ok"] and not said["complete"] and said["rounds"] == []
@@ -204,10 +266,33 @@ def test_a_round_of_another_shape_is_said_not_readable(project: Path, capsys) ->
     _opened(project, _point("1.1"))
     text = _note(project).read_text(encoding="utf-8").replace("id: '1.1'", "id: 1.1")
     _note(project).write_text(text, encoding="utf-8", newline="\n")
-    _status, said = _said(project, capsys)
+    status, said = _said(project, capsys)
     (one,) = said["rounds"]
-    assert not one["readable"] and one["reviewers"] == [] and one["findings"]
-    assert not said["complete"]
+    assert not one["readable"] and one["reviewers"] == []
+    assert [found["severity"] for found in one["findings"]] == ["fail"]
+    assert status == 1 and not said["ok"] and not said["complete"]
+
+
+def test_a_value_that_does_not_exist_fails_while_drafting(project: Path, capsys) -> None:
+    """As it does in `check`: G2 holds nothing of a reply back until the submission."""
+    _opened(project, _point("1.1", "It is {{results.no.such}}.", rebutted="It was planned."))
+    status, said = _said(project, capsys)
+    (point,) = _points(said).values()
+    assert [(one["code"], one["severity"]) for one in point["findings"]] == [
+        ("unresolved-binding", "fail")]  # fmt: skip
+    assert status == 1 and not said["ok"] and point["state"] == "refused"
+
+
+def test_a_copy_that_cannot_be_read_is_a_finding_and_the_rounds_are_told(
+    project: Path, capsys
+) -> None:
+    """Saved again as Latin-1. No claim is about the text, and nothing has to read it."""
+    _opened(project, _point("1.1", "No.", rebutted="It was planned."))
+    (project / "revision" / "round-1" / "submitted" / "main.md").write_bytes(b"caf\xe9")
+    status, said = _said(project, capsys)
+    (one,) = said["rounds"]
+    assert status == 0 and one["sent"]["kept"]
+    assert _codes(one) == ["submitted-copy-altered"]
 
 
 def test_a_round_that_keeps_no_copy_says_so(project: Path, capsys) -> None:

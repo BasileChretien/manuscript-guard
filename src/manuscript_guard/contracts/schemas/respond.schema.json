@@ -60,8 +60,8 @@
         "round": { "type": "integer", "minimum": 0 },
         "file": { "description": "The round's note, from the project's folder.", "type": "string" },
         "digest": {
-          "description": "The SHA-256 of the note's bytes, by which a program knows that it has not changed since.",
-          "type": "string",
+          "description": "The SHA-256 of the note's bytes, by which a program knows that it has not changed since; null where the note could not be read.",
+          "type": ["string", "null"],
           "pattern": "^[0-9a-f]{64}$"
         },
         "readable": {
@@ -114,11 +114,11 @@
   "properties": {
     "schema": { "const": "manuscript-guard/respond/1" },
     "ok": {
-      "description": "Whether the command ended with exit status 0. It ends with 1 where there is no round.",
+      "description": "Whether the command ended with exit status 0. Given alone, it ends with 1 where there is no round, or where a finding here fails.",
       "type": "boolean"
     },
     "submission": {
-      "description": "Whether --submission was given: what is found of an answer is then a failure, and a warning without it.",
+      "description": "Whether the rounds are held to a submission: --submission was given, or it is the paper's stage. Otherwise each finding is as `check` gives it at the paper's stage.",
       "type": "boolean"
     },
     "complete": {

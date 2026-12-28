@@ -184,8 +184,8 @@ def response_letter(project: Project) -> str | None:
 
 def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[str]]:
     """The response letter as a Word document in `directory`, with what it lacks, or why there is
-    none: one that is not ready says so in itself, and is not for a journal. Neither, where no
-    round is open."""
+    none: one that is not ready says so in itself, and is not for a journal, nor is one that fails
+    what a built paper is held to. Neither, where no round is open."""
     from manuscript_guard.answering import told
     from manuscript_guard.build import response
     from manuscript_guard.build.document import BuildError
@@ -200,9 +200,11 @@ def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[st
         except BuildError as exc:
             why = str(exc)
         else:
-            lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
-            return ([Path(shutil.copy2(made.path, directory))],
-                    [f"{response.DOCUMENT}: {one}" for one in lacks if one])  # fmt: skip
+            why = "; ".join(str(finding.message) for finding in made.report.failures)
+            if not why:
+                lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
+                return ([Path(shutil.copy2(made.path, directory))],
+                        [f"{response.DOCUMENT}: {one}" for one in lacks if one])  # fmt: skip
     return [], [f"{response.DOCUMENT} is not packed, and {response.NAME}.md is: {why}"]
 
 

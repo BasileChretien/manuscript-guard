@@ -152,7 +152,9 @@ by people who never saw what the command printed. So one with a point unanswered
 check refuses, opens with "Draft, not to be sent" and the count, and has a mark at each such point,
 in red. With `--submission` it is not written, and one written earlier is taken away. `submit` puts
 one in its pack beside the Markdown, written as the pack is made; one that is not ready, in a pack
-made with `--skip-checks`, is left out and the command says why.
+made with `--skip-checks`, is left out and the command says why. It goes to the reviewers, so it is
+held to what a built paper is: where the review is blind it names none of the authors, and it holds
+nothing its reader does not see. What a comment pasted from a browser holds of that is taken out.
 
 The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
 formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A

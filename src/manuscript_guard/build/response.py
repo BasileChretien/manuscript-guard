@@ -9,6 +9,9 @@ manuscript is. What pandoc takes for its own there and leaves out of a Word file
 A letter that is not ready says so in itself, at its head and beside each point, since the file may
 be sent on by someone who never saw what the command printed.
 
+It is held to what a built paper is: under blind review it names none of the authors, and it holds
+nothing its reader does not see.
+
 A citation prints its authors and its year, whatever the journal's style, and the letter ends with
 the works it cites. A number would be the letter's own count, and the paper gives the same work
 another.
@@ -181,8 +184,9 @@ _READ_AS = "markdown-yaml_metadata_block-pandoc_title_block"
 
 @dataclass(frozen=True)
 class Made:
-    """The Word file, what pandoc warned of as it wrote it, and the works its answers cite that
-    the library has no entry for, whose citations are printed as they were typed."""
+    """The Word file, what is found of it, which where it fails keeps it from being sent, and the
+    works its answers cite that the library has no entry for, whose citations are printed as they
+    were typed."""
 
     path: Path
     report: Report
@@ -202,6 +206,8 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     `BuildError` where pandoc is not here or refuses, where an answer places a picture that would
     be fetched, and where Word holds the file open."""
     from manuscript_guard.build import document, kept, offline, pandoc_run
+    from manuscript_guard.build.blinding import check_blinded
+    from manuscript_guard.build.hidden_text import check_hidden_text
     from manuscript_guard.gates.citations import bib_keys
 
     program = document.pandoc()
@@ -242,8 +248,9 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     if done.returncode != 0:
         raise document._pandoc_failed(done.stderr, output)
     kept.written(project, output)
-    warned = document.pandoc_warned(done.stderr, output)
-    return Made(output, warned, tuple(sorted(answers.unknown)))
+    found = (document.pandoc_warned(done.stderr, output).merge(check_blinded(project, output))
+             .merge(check_hidden_text(output)))  # fmt: skip
+    return Made(output, found, tuple(sorted(answers.unknown)))
 
 
 def _reference(program: str, folder: Path) -> Path:
@@ -359,7 +366,7 @@ def set_as_typed(comment: str) -> list[list[dict]]:
     """A comment's paragraphs, their words read as nothing but words. A line that was wrapped goes
     on, and an item of a list keeps its own."""
     paragraphs = []
-    for text in re.split(r"\n[ \t\r]*\n", comment):
+    for text in re.split(r"\n[ \t\r]*\n", _seen(comment)):
         words: list[dict] = []
         for line in filter(str.strip, text.split("\n")):
             if words:
@@ -368,6 +375,20 @@ def set_as_typed(comment: str) -> list[list[dict]]:
         if words:
             paragraphs.append(words)
     return paragraphs or [[]]
+
+
+def _seen(comment: str) -> str:
+    """A comment without the characters nobody sees that text pasted from a browser may have in its
+    words. A document that is sent holds none, and these are not the authors' to take out."""
+    from manuscript_guard.hidden.words import ZERO_WIDTH, zero_width_in
+
+    pieces, at = [], 0
+    for spot in zero_width_in(comment):
+        pieces.append(comment[at:spot.start])
+        pieces += [one for one in comment[spot.start:spot.end]
+                   if one not in ZERO_WIDTH and not 0xE0000 <= ord(one) < 0xE0080]  # fmt: skip
+        at = spot.end
+    return "".join(pieces) + comment[at:]
 
 
 def _comment(part: Part) -> dict:

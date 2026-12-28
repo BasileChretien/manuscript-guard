@@ -292,6 +292,74 @@ def test_a_picture_that_is_not_there_is_said(project: Path, capsys) -> None:
     assert "revision/none.png" in capsys.readouterr().out
 
 
+# ------------------------------------------------- what no document that is sent may hold
+
+INVISIBLE = chr(0x200B)
+
+
+def _reviewed_blind(root: Path) -> None:
+    from manuscript_guard.gates.journal import profile_path
+
+    paper = load_project(root)[0]
+    profile = profile_path(paper, paper.target_journal)
+    held = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    profile.write_text(yaml.safe_dump({**held, "blinding": "double"}), encoding="utf-8")
+
+
+@needs_pandoc
+@pytest.mark.parametrize(("answer", "says"), [
+    ("Ada Example read each report again.", "Ada Example"),
+    (f"The dose is sta{INVISIBLE}ted.", "U+200B inside the word"),
+])  # fmt: skip
+def test_a_letter_is_held_to_what_a_built_paper_is(
+    project: Path, capsys, answer: str, says: str
+) -> None:
+    """It goes to the reviewers too, who are not to know the authors where the review is blind."""
+    from manuscript_guard.build import assemble_pack
+
+    _reviewed_blind(project)
+    _round(project, _held("1.1", answer))
+    capsys.readouterr()
+    assert _word(project) == 1
+    out = capsys.readouterr().out
+    assert says in out and "wrote build/response-to-reviewers.docx" in out
+    assert _letter(project).is_file()
+    assert _word(project, "--submission") == 1
+    out = capsys.readouterr().out
+    assert says in out and "wrote build/response-to-reviewers.docx" not in out
+    assert not _letter(project).exists()
+
+    paper = project / "build" / "manuscript.docx"
+    paper.write_bytes(b"PK\x03\x04 placeholder")
+    pack = assemble_pack(load_project(project)[0], paper)
+    assert response.DOCUMENT not in {path.name for path in pack.files}
+    (said,) = [one for one in pack.notes if response.DOCUMENT in one]
+    assert says in said and "is not packed" in said
+
+
+@needs_pandoc
+def test_a_work_of_the_authors_own_is_cited_in_a_blind_letter(project: Path, capsys) -> None:
+    """The works at the end are a reference list, which the check of the paper passes over too."""
+    _reviewed_blind(project)
+    library = project / "literature" / "references.bib"
+    library.write_text(library.read_text(encoding="utf-8") + (
+        "\n@article{own2020, author={Example, Ada}, year={2020}, title={An earlier paper}}\n"),
+        encoding="utf-8")  # fmt: skip
+    _round(project, _held("1.1", "As shown before [@own2020]."))
+    assert _word(project, "--submission") == 0, capsys.readouterr()
+    assert "Example, Ada. 2020." in _text(_letter(project))
+
+
+@needs_pandoc
+def test_a_character_no_one_sees_in_a_comment_is_left_out(project: Path, capsys) -> None:
+    """A page's text pasted from a browser holds some. The comment prints as it did, and the
+    author is not asked to clean the reviewer's words."""
+    family = "\N{WOMAN}\N{ZERO WIDTH JOINER}\N{GIRL}"
+    _round(project, _held("1.1", "Done.", f"Sta{INVISIBLE}te the do{INVISIBLE}se {family}."))
+    assert _word(project, "--submission") == 0, capsys.readouterr()
+    assert f"State the dose {family}." in _text(_letter(project))
+
+
 # --------------------------------------------------------------- a letter not yet ready
 
 

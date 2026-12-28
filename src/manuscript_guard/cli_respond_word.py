@@ -37,7 +37,8 @@ def cmd_word(args: argparse.Namespace, respond: Callable[[argparse.Namespace], i
 
 def _letter(args: argparse.Namespace, said: dict[str, Any]) -> int:
     """Write the letter, and say so; or say why there is none, and 1. At a submission one that is
-    not ready is not written, and an earlier one is not left there to be sent."""
+    not ready is not written, and an earlier one is not left there to be sent; nor is one that
+    fails what a built paper is held to."""
     from manuscript_guard.build import kept, response
 
     project, _ = load_project(args.path)
@@ -52,11 +53,15 @@ def _letter(args: argparse.Namespace, said: dict[str, Any]) -> int:
         print(f"{name} was not written: {why}")
         return 1
     made = response.word(project, said)
-    print(f"wrote {name}")
+    if args.submission and not made.report.ok:
+        kept.take_away(project, output)
+        print(f"{name} was not written: a document that is sent may not hold what is found below")
+    else:
+        print(f"wrote {name}")
     if why:
         print(f"  {response.draft(why)}")
     if made.not_held:
         print(f"  {made.not_held}")
     if made.report.findings:
         print(made.report.render(project.root))
-    return 0
+    return int(not made.report.ok)

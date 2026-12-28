@@ -432,6 +432,28 @@ def test_the_custodian_signs_a_text_that_says_where_it_goes(
     assert len(kept) == 2 and all(says in one for one in kept), kept
 
 
+def test_nobody_signs_for_ollama_s_servers_where_the_paper_names_models_that_stay(
+    project: Path, monkeypatch
+) -> None:
+    """The custodian knows a paper read by a model of this computer. `sign` says that there is
+    nothing to sign, as it does for the panel, until the paper names the one that leaves."""
+    said_by_ollama(monkeypatch)
+    restrict(project)
+    settings(project, review={"models": [HERE]})
+
+    def runs(what: str) -> int:
+        return main(["sign", str(project), "--as", "Cora Keeper",
+                     "--finding", f"G11/custodian/{what}/ollama"])  # fmt: skip
+
+    assert asked(project, HERE).kinds == EVERYTHING
+    assert runs("send-to") == runs("send-code-to") == 2
+    [why] = asked(project, CLOUD).stops
+    assert f"list {CLOUD} in review.models" in why and "sign --as" not in why
+    settings(project, review={"models": [HERE, CLOUD]})
+    assert runs("send-to") == runs("send-code-to") == 0
+    assert asked(project, CLOUD).kinds == EVERYTHING
+
+
 def test_all_that_ollama_says_of_a_model_it_passes_on_is_what_was_agreed_to(
     project: Path, monkeypatch
 ) -> None:

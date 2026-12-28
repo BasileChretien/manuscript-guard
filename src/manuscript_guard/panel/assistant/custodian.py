@@ -58,21 +58,23 @@ def _message(what: str, host: str) -> Said:
                "and the assistant would send them to {host}", host=host)  # fmt: skip
 
 
-def _leaving(project: Project, provider: Provider) -> list[Model]:
-    """The models of `review.models` that are this provider's and leave, each with where it
-    runs."""
+def _listed(project: Project, provider: Provider) -> tuple[Model, ...]:
+    """The models of `review.models` that are this provider's, each with where it runs."""
     try:
-        listed = [model for model in configured_models(project.paper) if model.provider == provider]
+        models = configured_models(project.paper)
     except ConfigError:
-        return []
-    return [model for model in located(listed) if leaves(model)]
+        return ()
+    return located([model for model in models if model.provider == provider])
 
 
-def _signed_for(provider: Provider, leaving: list[Model]) -> bool | list[str]:
+def _signed_for(provider: Provider, listed: tuple[Model, ...]) -> bool | list[str]:
     """Whom a server here passes on to what it is sent, as `sign` offers it for `provider`: the
-    models it is known to pass on say it. Where there is none, the app's choice of a model is not
-    known here, and what leaves through the built-in Ollama goes to Ollama's own servers."""
-    return passes_to(leaving) if leaving else provider.builtin and provider.local
+    models that `review.models` lists say it, and where they all run here it is nobody. Where it
+    lists none, the app's choice of a model is not known here, and what leaves through the
+    built-in Ollama goes to Ollama's own servers."""
+    if listed:
+        return passes_to([model for model in listed if leaves(model)])
+    return provider.builtin and provider.local
 
 
 def _hosts(passed: bool | list[str]) -> set[str]:
@@ -85,7 +87,8 @@ def _hosts(passed: bool | list[str]) -> set[str]:
 def assistant_signables(project: Project, finding: str) -> list[Signable]:
     """What the custodian can sign as `finding` that `send_signables` does not offer: a provider
     `review.models` does not send to, or the analysis code for any. None where they restrict
-    nothing, or where there is no such provider."""
+    nothing, where there is no such provider, or where the paper lists its models and each runs
+    here: a custodian who signed would let go what they believe to stay."""
     what, slash, name = finding.removeprefix(_BEFORE).partition("/")
     if not finding.startswith(_BEFORE) or not slash or what not in (PAPER, ANALYSIS_CODE):
         return []
@@ -99,8 +102,11 @@ def assistant_signables(project: Project, finding: str) -> list[Signable]:
         return []
     # The record keeps these words, so they name whom it is passed on to, and not the address of
     # this computer alone (round 1 of #1314).
-    leaving = _leaving(project, provider)
-    return [_signable(project, provider, what, _signed_for(provider, leaving),
+    listed = _listed(project, provider)
+    leaving = [model for model in listed if leaves(model)]
+    if listed and not leaving:
+        return []
+    return [_signable(project, provider, what, _signed_for(provider, listed),
                       where_sent(provider, leaving))]  # fmt: skip
 
 
@@ -108,10 +114,11 @@ def _why(project: Project, model: Model, what: str) -> str | None:
     """Why `what` may not go to `model`, with who can say that it may, or None where it may."""
     if not restricts_sending(project) or not leaves(model):
         return None
-    signed = _signed_for(model.provider, _leaving(project, model.provider))
+    signed = _signed_for(model.provider, _listed(project, model.provider))
     host = where_sent(model.provider, [model])
     if not _hosts(passes_to([model])) <= _hosts(signed):
-        # What `sign` offers is worked out from `review.models`, and would not name this host.
+        # What `sign` offers is worked out from `review.models`, and would not name this host, or
+        # there is nothing to sign, since each model that it lists runs here.
         return (f"{_message(what, host)}; list {model.reader} in review.models in paper.yaml, so "
                 "that the custodian can sign for where it goes.")  # fmt: skip
     settled = settle(project, _signable(project, model.provider, what, signed, host))

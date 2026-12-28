@@ -200,7 +200,7 @@ Neither `serve` nor a command it runs starts the [daily update](install.md), whi
 updates programs with no yes: a front end asks first. One that also starts `lsp` sets
 `MANUSCRIPT_GUARD_NO_UPDATES=1` for it.
 
-While it runs, `serve` sends two notifications, each with the request's `id`:
+While it runs, `serve` sends these notifications, each with the request's `id`:
 
 - `job/output`, `{"id", "stream", "text"}`: what the command printed, `stream` being `stdout`
   or `stderr`, a line at a time with its line break, as it comes. A line longer than 65,536
@@ -212,6 +212,10 @@ While it runs, `serve` sends two notifications, each with the request's `id`:
   steps of the audit each runs. `build` says `check`, `write`, `supplement` where there is one,
   and `look-over`, which reads what was made; the build of a PDF and that of the annotated copy
   say the first two. No other command says any yet.
+- `job/waiting`, `{"id", "command"}`: the job has not started, because a tool that
+  [`mcp`](mcp.md) gives an agent is running `command` in this paper. The job goes next, before any
+  other tool. A front end says so, with its way to stop the job: a cancel ends the wait. The
+  job's `limit` counts from its start.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -231,14 +235,24 @@ The errors:
 | Code | When |
 |---|---|
 | -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one or cannot be reached, a limit out of range, keys it does not use. The message says which |
-| -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
+| -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}`. `id` is null where another `serve` runs it, for a second window |
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32003 | `text/save`: the file is no longer the one that was read, and nothing was saved. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textsave) |
 | -32004 | `text/save`: the system does not let the file be written, and nothing was saved. `data` is `{"file"}` |
 | -32800 | the job was cancelled, or the wait of a save |
 
-Only one job runs in a folder at a time: the engine has no file locks, and two commands in one
-project can write the same files. Jobs in different folders run side by side.
+Only one job runs in a paper at a time, whether this `serve`, another one or `mcp` started it: two
+commands in one project can write the same files. A job is refused where a person's job runs, and
+waits for an agent's tool. A command typed at a terminal is not seen. Jobs in different papers run
+side by side.
+
+What says that a paper is taken is a lock of the operating system's on a file of the person's own
+folder, never of the paper's: `.manuscript-guard\holds` there on Windows, `Library/Application
+Support/manuscript-guard/holds` on a Mac and `~/.local/state/manuscript-guard/holds` elsewhere, or
+the folder that `MANUSCRIPT_GUARD_HOLDS` names. The lock ends with the program that has it, however
+that ends. The files are named from the folder's path as a code, and hold the name of the command
+that runs, and nothing once it has ended. Where the system gives no lock, jobs run as if there were
+none.
 
 `$/cancelRequest` with the request's `id` stops the command and every program it started, at
 once; the answer -32800 comes when they have ended, but for the cases under Limits. A file the
@@ -577,7 +591,7 @@ item in either list.
 
 - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
   running.
-- The rule of one job a folder knows the folder a job runs in, not the paths its values name. A
+- The rule of one job a paper knows the folder a job runs in, not the paths its values name. A
   save knows a job by that folder too. A command that writes the text from elsewhere, a terminal
   for one, is not waited for: it writes nothing where a save changed the text meanwhile, and a
   save after it is refused.

@@ -138,13 +138,25 @@ def test_code_of_a_thousand_levels_is_recorded_and_checked(tmp_path: Path) -> No
 
 
 @needs_git
-@pytest.mark.parametrize("line", [f"n = 1{' + 1' * 200}", "n = = 1"], ids=["deep", "mistake"])
-def test_a_file_the_parser_refuses_is_said_to_be_one(tmp_path: Path, monkeypatch, line) -> None:
-    """And not to define no such function, which stands in it."""
+@pytest.mark.parametrize(("line", "said"), [
+    (f"n = 1{' + 1' * 200}", "is nested deeper than Python's parser goes"),
+    ("n = = 1", "is not read as Python: invalid syntax"),
+], ids=["deep", "mistake"])  # fmt: skip
+def test_a_file_the_parser_refuses_is_said_to_be_one(
+    tmp_path: Path, monkeypatch, line: str, said: str
+) -> None:
+    """And not to define no such function, which stands in it. So too at the commit, where the
+    file has been put right since; the advice on nesting is given of a nested file alone."""
     monkeypatch.setattr(python_source, "DEEPEST", 100)
     root = study(tmp_path, f"{CODE}\n\n{line}\n")
-    with pytest.raises(ValueError, match=r"analysis\.py cannot be read as Python: (nested|inv)"):
+    with pytest.raises(ValueError, match=rf"code/analysis\.py {said}") as now:
         run(root)
+    assert ("several statements" in str(now.value)) is ("nested" in said)
+    edit(root, line, "n = 1")
+    at = r"analysis\.py at results-v1 \(commit \w+\)"
+    with pytest.raises(ValueError, match=f"{at} {said}") as then:
+        run(root)
+    assert "several statements" not in str(then.value)
 
 
 @needs_git

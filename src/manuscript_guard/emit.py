@@ -1074,9 +1074,10 @@ class Emitter:
                 f"step {name!r}: it was called from {script}, which is no file the block can "
                 f"be read from; mark a step in a script, not in a notebook cell or `python -c`"
             )
-        if record is None and (why := unread(script)):
-            raise ValueError(f"step {name!r}: {why}")
         if record is None:
+            why = unread(script.read_text(encoding="utf-8", errors="surrogateescape"))
+            if why is not None:
+                raise ValueError(f"step {name!r}: {script} {''.join(why)}")
             raise ValueError(
                 f"step {name!r}: no `with ....step({name!r}):` block was found in {script} "
                 f"where it was called; write the name out in the `with` statement"
@@ -1142,8 +1143,8 @@ class Emitter:
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"code step {name!r}: {shown} cannot be read: {exc}") from None
         record = definition_code(source, function)
-        if record is None and (why := unread(file)):
-            raise ValueError(f"code step {name!r}: {why}")
+        if record is None and (why := unread(source)):
+            raise ValueError(f"code step {name!r}: {shown} {''.join(why)}")
         if record is None:
             raise ValueError(
                 f"code step {name!r}: {shown} defines no {function}; name a function or a "

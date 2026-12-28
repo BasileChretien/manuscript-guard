@@ -161,17 +161,47 @@ def refuse_held_open(output: Path) -> None:
         raise DocumentHeldOpen(held_open(output)) from exc
 
 
+#: A picture that was not had, as pandoc says it: its address, then the whole request and all
+#: that came of it. The hour of an answer or the number of a socket is another at each run, and
+#: a system has words of its own, where the finding's key is made of its message.
+_REQUEST = re.compile(
+    r"(Could not fetch resource \S+): (HttpExceptionRequest .*?)(?=\n\s*Replacing image|\n\[|\Z)",
+    re.DOTALL,
+)
+#: What came of it, after the request's closing brace: its name, and the name of what it holds.
+_CAME = re.compile(r"\n\s*\}\n\s*\(?(\w+)(?: \((\w+))?")
+_STATUS = re.compile(r'statusCode = (\d+), statusMessage = "([^"]*)"')
+#: How much of what pandoc printed is said: some fifteen pictures it could not reach.
+_WARNED = 2_000
+
+
+def _why(failed: re.Match[str]) -> str:
+    """The address of a picture that was not had, and one word of why: "404 Not Found",
+    "ConnectionFailure". As pandoc said it, where it says it some other way."""
+    address, request = failed.groups()
+    came = _CAME.search(request)
+    if came is None:
+        return failed[0]
+    name, held = came.groups()
+    if name == "InternalException" and held:  # an `https://` address: its name is in there
+        name = held
+    status = _STATUS.search(request) if name == "StatusCodeException" else None
+    return f"{address}: {' '.join(status.groups()).strip() if status else name}"
+
+
 def pandoc_warned(printed: str, output: Path) -> Report:
     """What pandoc `printed` as it made `output`, as a warning at it; none where it printed
     nothing."""
-    if not printed.strip():
+    said = _REQUEST.sub(_why, printed.strip())
+    if not said:
         return Report()
     return Report().with_findings(
         Finding(
             gate=GATE,
             code="pandoc-warning",
             severity=WARN,
-            message=cut(printed.strip(), 400),
+            message=cut(said, _WARNED),
+            hint="pandoc printed more than is said here" if len(said) > _WARNED else None,
             path=output,
         )
     )

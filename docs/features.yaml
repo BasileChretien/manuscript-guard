@@ -1075,15 +1075,19 @@ features:
     title: Tools for Claude Desktop
     says: >-
       Gives an agent that speaks the Model Context Protocol, such as Claude Desktop, tools to
-      check a paper, say what to do next, trace its numbers, audit or compare papers, build its
-      document, gather its sources and record a value or a passage of one, in the one folder
-      the person names.
+      check a paper, say what to do next, trace its numbers, read its text, its results, its
+      references and its analysis scripts, audit or compare papers, build its document, gather
+      its sources and record a value or a passage of one, in the one folder the person names. The
+      scripts it gives are the analysis's alone, never a data file, with the keys it recognises
+      taken out.
     status: partial
-    commands: [mcp]
-    tests: [tests/test_mcp_server.py]
+    commands: [mcp, read]
+    tests: [tests/test_mcp_server.py, tests/test_read.py, tests/test_tools_give.py]
     docs: docs/mcp.md
     limits: >-
-      It needs Python 3.11; an agent's other tools are not held by it (Known gaps).
+      It needs Python 3.11; an agent's other tools are not held by it; explaining, comparing or
+      auditing a file quotes it, a data file too, when an agent asks for one; a password with no
+      name beside it, or data typed into a script, goes with the script (Known gaps).
 
   - id: journal-rules
     stage: check

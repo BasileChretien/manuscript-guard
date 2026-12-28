@@ -14,6 +14,7 @@ its style's to say, and here a work is shown by its authors and its year in ever
 
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,18 @@ def usable(project: Project, *, latex: bool = False) -> dict[str, list[dict[str,
     its kind."""
     namespace, results, _literature, _report = load_namespace(project)
     return {"results": _results(project, namespace, results, latex), "works": works(project, latex)}
+
+
+def refused(project: Project) -> list[dict[str, str]]:
+    """The files the results are read from that are refused, or hold a result that is, each with
+    why: what they hold is not in `usable`'s list, and nothing of the list says so."""
+    from manuscript_guard.findings import FAIL
+
+    why: dict[str, list[str]] = {}
+    for one in load_namespace(project)[3].findings:
+        if one.path is not None and one.severity == FAIL:
+            why.setdefault(named(project, one.path), []).append(one.message)
+    return [{"file": file, "why": "; ".join(said)} for file, said in why.items()]
 
 
 def _results(
@@ -145,6 +158,21 @@ def plain(written: str) -> str:
     return " ".join(read.replace("~", " ").split())
 
 
+def named(project: Project, path: Path) -> str:
+    """A file by its path from the project's folder, which `paper.yaml` may name by another way
+    to it: `/tmp` on a Mac is a link to `/private/tmp`. Whole where it is outside it."""
+    try:
+        return path.relative_to(project.root).as_posix()
+    except ValueError:
+        pass
+    # The folder alone is followed, so that a link in it keeps its own name.
+    for here in path.parents:
+        with contextlib.suppress(OSError):
+            if here.samefile(project.root):
+                return path.relative_to(here).as_posix()
+    return path.as_posix()
+
+
 def _named(project: Project, path: Path | None) -> str | None:
     """A file by its path from the project's folder, or whole where it is outside it."""
     if path is None:
@@ -155,4 +183,4 @@ def _named(project: Project, path: Path | None) -> str | None:
         return path.as_posix()
 
 
-__all__ = ["BIB_FILE", "by_author_and_year", "plain", "usable", "works"]
+__all__ = ["BIB_FILE", "by_author_and_year", "named", "plain", "refused", "usable", "works"]

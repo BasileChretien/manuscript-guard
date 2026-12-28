@@ -348,6 +348,14 @@ block moves above the new one, and the file is read back and refused where anyth
 changed. A page asks with the fingerprint of what it showed: `--agreed` refuses where the records
 or the declaration have changed since.
 
+**What is typed in another form is somebody's word too.** Whoever writes the block by hand is the
+likeliest to miss its form: `ai_use: We used ChatGPT for editing.`, a list of uses with no `uses`, a
+`version` beside the tool. Only `uses` and `reviewed` were compared, so `declare --none` deleted
+each of these with nothing said, and the paper then said that no AI tool was used (the review of
+#1317). What is not read as a declaration is now given in the words it was typed in
+(`gates/ai_use.unread`): `declare` refuses, and with `--replace` says what it took out; the listing
+and the data show it (`unread`); and the statement's reason no longer says that nothing is declared.
+
 **It is the author's act.** The effect is `act`, as `approve`'s and `sign`'s are, so a front end
 starts it for nobody. The hooks put to the person an agent's `declare` and an agent's edit of
 `authors.yaml` that adds, changes or takes away `ai_use`, and refuse both where nobody can answer.

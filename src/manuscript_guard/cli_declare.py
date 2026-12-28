@@ -52,6 +52,8 @@ def _said(done) -> list[str]:
         lines.append("  that no AI tool did anything the records do not show")
     if done.block.get("reviewed"):
         lines.append("  that the authors reviewed what the tools produced and answer for the paper")
+    if done.taken:
+        lines.append(f"Taken out: {'; '.join(done.taken)}")
     if done.moved:
         lines.append(f"{done.moved} comment(s) of yours that stood in the declaration now stand "
                      "above it.")  # fmt: skip
@@ -109,7 +111,8 @@ def add_declare(sub: argparse._SubParsersAction) -> None:
     )  # fmt: skip
     declare.add_argument(
         "--replace", action="store_true",
-        help="take out what was declared before and is not given now",
+        help="take out what stands there and is not given now: a use declared before, or words "
+        "that are not in the form of a declaration",
     )  # fmt: skip
     declare.add_argument(
         "--agreed", metavar="FINGERPRINT",

@@ -4,10 +4,12 @@ as data, for a front end that shows them and asks the authors for the rest.
 It says what `gates/ai_use.describe` prints, and what a person needs beside it to declare: every
 kind of record there is, those that hold nothing too, so that a list of them is whole and one added
 to the engine is on the page; who may declare; the statement as the paper prints it, or why there is
-none; and where it stands in the text. Its schema is `contracts/schemas/ai-use.schema.json`.
+none; and where it stands in the text. What an author typed under `ai_use` in another form than a
+declaration's is there in their words (`unread`), and is never "nothing declared". Its schema is
+`contracts/schemas/ai-use.schema.json`.
 
 An author who declares says that the records and what they add are the whole of it. `fingerprint`
-stands for the records and the declaration they were shown: given to `declare ai-use --agreed`, it
+stands for the records and what they were shown of `ai_use`: given to `declare ai-use --agreed`, it
 writes nothing where either has changed since.
 """
 
@@ -20,7 +22,7 @@ from typing import Any
 
 from manuscript_guard import __version__, statement
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.gates.ai_use import KINDS, Work, declaration, model_work
+from manuscript_guard.gates.ai_use import KINDS, Work, declaration, model_work, unread
 
 SCHEMA = "manuscript-guard/ai-use/1"
 #: What the use of a tool can be for, as a list to choose from says it.
@@ -32,17 +34,19 @@ def told(project: Project) -> dict[str, Any]:
     from manuscript_guard.approvals import authors_of, name_of
 
     kinds, declares = _kinds(model_work(project)), _declares(declaration(project))
+    left = unread(project)
     return {
         "schema": SCHEMA,
         "tool_version": __version__,
         "project": str(project.root),
         "kinds": kinds,
         "declaration": declares,
+        "unread": left,
         "authors": [name for author in authors_of(project) if (name := name_of(author))],
         "purposes": [{"purpose": one, "says": statement._FOR.get(one, OTHER)}
                      for one in statement.PURPOSES],
         "statement": _statement(project),
-        "fingerprint": _fingerprint(kinds, declares),
+        "fingerprint": _fingerprint(kinds, declares, left),
     }  # fmt: skip
 
 
@@ -51,12 +55,14 @@ def as_json(project: Project) -> str:
 
 
 def fingerprint(project: Project) -> str:
-    """What stands for the records and the declaration as they are now."""
-    return _fingerprint(_kinds(model_work(project)), _declares(declaration(project)))
+    """What stands for the records and what is under `ai_use` as they are now."""
+    return _fingerprint(_kinds(model_work(project)), _declares(declaration(project)),
+                        unread(project))  # fmt: skip
 
 
-def _fingerprint(kinds: list[dict[str, Any]], declares: dict[str, Any] | None) -> str:
-    held = json.dumps([kinds, declares], sort_keys=True, ensure_ascii=True)
+def _fingerprint(kinds: list[dict[str, Any]], declares: dict[str, Any] | None,
+                 left: list[str]) -> str:  # fmt: skip
+    held = json.dumps([kinds, declares, left], sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(held.encode("ascii")).hexdigest()
 
 
@@ -77,9 +83,11 @@ def _text(value: object) -> str | None:
 
 
 def _declares(block: dict | None) -> dict[str, Any] | None:
-    if block is None:
+    """The declaration, and None for what has no list of uses: that is no declaration, and an empty
+    list would say that there was none."""
+    uses = block.get("uses") if block is not None else None
+    if block is None or not isinstance(uses, list):
         return None
-    uses = block.get("uses") if isinstance(block.get("uses"), list) else []
     return {
         "declared_by": _text(block.get("declared_by")),
         "declared_on": _text(block.get("declared_on")),

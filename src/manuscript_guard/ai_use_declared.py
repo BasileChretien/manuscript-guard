@@ -10,6 +10,8 @@ and an agent that edits the block (`hooks_write`).
 **The whole list each time.** What an author declares is that these are all. So the block is written
 anew, and a use it held that is not given again is refused, and lost only with `--replace`: run a
 second time for a second tool, the command would otherwise have taken the first out of the paper.
+What was typed there in another form than a declaration's is refused in the same way, in its own
+words (`gates/ai_use.unread`), and what `--replace` takes out is said.
 
 **The file is the authors'.** The lines of the block are replaced, or it is added at the end. A
 comment of theirs inside it is kept above it. The result is read back and has to be the file as it
@@ -89,30 +91,34 @@ def _line(text: str) -> str:
     return line
 
 
-def _said(use: object) -> tuple[str, ...] | str:
+def _said(use: dict[str, Any]) -> tuple[str, ...]:
     """A use as it is compared with another."""
-    if not isinstance(use, dict):
-        return str(use)
     return tuple(_line(str(use.get(key) or "")) for key in ("tool", "provider", "purpose", "what"))
 
 
 def lost(before: dict | None, block: dict[str, Any]) -> list[str]:
-    """What the block on file says that `block` no longer does, as a person is told it."""
-    if before is None:
+    """What the declaration on file says that `block` no longer does, as a person is told it. What
+    is there and is not read as a declaration is `unread`'s to say."""
+    if before is None or not isinstance(before.get("uses"), list):
         return []
-    held = before.get("uses")
-    held = held if isinstance(held, list) else [held] if held else []
     kept = [_said(use) for use in block["uses"]]
-    gone = [_shown(use) for use in held if _said(use) not in kept]
+    gone = [_shown(use) for use in before["uses"]
+            if isinstance(use, dict) and _said(use) not in kept]  # fmt: skip
     if before.get("reviewed") is True and not block.get("reviewed"):
         gone.append("that the authors reviewed what the tools produced (--reviewed)")
     return gone
 
 
-def _shown(use: object) -> str:
-    if not isinstance(use, dict):
-        return str(use)
-    return f"{use.get('tool')}, {use.get('purpose')}: {_line(str(use.get('what') or ''))}"
+def _shown(use: dict[str, Any]) -> str:
+    """A use in a line, without what it does not say."""
+    tool, _provider, purpose, what = _said(use)
+    named = ", ".join(one for one in (tool or "a use that names no tool", purpose) if one)
+    return f"{named}: {what}" if what else named
+
+
+def _together(said: Sequence[str]) -> str:
+    """Several of them, in a sentence that goes on after them."""
+    return "; ".join(said).rstrip(".")
 
 
 def block_for(name: str, uses: list[dict[str, str]], *, reviewed: bool, on: date) -> dict[str, Any]:
@@ -232,13 +238,14 @@ def _template_comments() -> frozenset[str]:
 
 @dataclass(frozen=True)
 class Declared:
-    """What was written, for the command to say."""
+    """What was written, and what `--replace` took out, for the command to say."""
 
     path: Path
     block: dict[str, Any]
     project: Project
     moved: int
     unchanged: bool = False
+    taken: tuple[str, ...] = ()
 
 
 def declare(root: Path, said: str, uses: list[dict[str, str]], *, reviewed: bool = False,
@@ -247,7 +254,7 @@ def declare(root: Path, said: str, uses: list[dict[str, str]], *, reviewed: bool
     as it was, where it cannot be."""
     from manuscript_guard.ai_use_told import fingerprint
     from manuscript_guard.contracts import load_project
-    from manuscript_guard.gates.ai_use import declaration
+    from manuscript_guard.gates.ai_use import declaration, unread
     from manuscript_guard.text_files import TextFiles
 
     path = root / AUTHORS_FILE
@@ -257,16 +264,20 @@ def declare(root: Path, said: str, uses: list[dict[str, str]], *, reviewed: bool
     if agreed is not None and agreed != fingerprint(project):
         raise Refused("what the records show, or what authors.yaml declares, has changed since it "
                       "was shown; look at it again before you declare")  # fmt: skip
-    gone = lost(declaration(project), block)
+    left, gone = unread(project), lost(declaration(project), block)
+    if left and not replace:
+        raise Refused("what stands under `ai_use` is not all read as a declaration, and would be "
+                      f"lost: {_together(left)}. Give each use it says, with --tool, --purpose and "
+                      "--what, and --replace to take out what was typed there")  # fmt: skip
     if gone and not replace:
-        raise Refused(f"what it declares already would be lost: {'; '.join(gone)}. Give every use, "
+        raise Refused(f"what it declares already would be lost: {_together(gone)}. Give every use, "
                       "those declared before too, or --replace to take these out")  # fmt: skip
     mark, text = paper_edit.read(path)
     made = edited(text, block)
     if made.text == text:
         return Declared(path, block, project, 0, unchanged=True)
     files.write({path: (mark + made.text).encode("utf-8")})
-    return Declared(path, block, load_project(root)[0], made.moved)
+    return Declared(path, block, load_project(root)[0], made.moved, taken=(*left, *gone))
 
 
 def _person(project: Project, said: str) -> str:

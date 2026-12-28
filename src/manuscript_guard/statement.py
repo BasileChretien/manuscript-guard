@@ -132,10 +132,17 @@ def _recorded(works: list) -> list[str]:
 
 def ai_use_statement(project: Project) -> Statement:
     """The statement the project's records and the authors' declaration make."""
-    from manuscript_guard.gates.ai_use import declaration, model_work
+    from manuscript_guard.gates.ai_use import declaration, model_work, unread
 
     block = declaration(project)
     if block is None or not isinstance(block.get("uses"), list):
+        if unread(project):
+            return Statement(why=say(
+                "what authors.yaml has under `ai_use` is not in the form of a declaration, so "
+                "nothing is stated for the authors: one of them declares it, with "
+                "`manuscript-guard declare ai-use`, each use with its tool, its purpose and what "
+                "it did, or, with `--none`, that the records are the whole of it (`uses: []`)"
+            ))  # fmt: skip
         return Statement(why=say(
             "authors.yaml declares nothing under `ai_use`: an author declares, with "
             "`manuscript-guard declare ai-use`, what an AI tool did that no record shows, or, "

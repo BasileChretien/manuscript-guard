@@ -234,6 +234,138 @@ def test_a_use_declared_already_is_not_lost_without_a_word(paper: Path, capsys) 
     assert held(paper)["uses"] == []
 
 
+#: What somebody typed under `ai_use` by hand that is no declaration, or has more in it than one is
+#: read for, and the words of theirs that are to be said.
+TYPED = {
+    "a sentence": ("ai_use: We used ChatGPT for editing.", ["We used ChatGPT for editing."]),
+    "a sentence on two lines": ("ai_use: |\n  We used ChatGPT\n  for editing.",
+                                ["We used ChatGPT for editing."]),
+    "one use, with no `uses`": (
+        "ai_use: {tool: ChatGPT, purpose: editing, what: Polished the Discussion}",
+        ["{tool: ChatGPT, purpose: editing, what: Polished the Discussion}"]),
+    "a list": ("ai_use:\n  - tool: ChatGPT\n    purpose: editing\n    what: Polished",
+               ["[{tool: ChatGPT, purpose: editing, what: Polished}]"]),
+    "`uses` with one use and no list": (
+        "ai_use:\n  declared_by: Ada Example\n  uses: {tool: ChatGPT, what: Polished}",
+        ["{declared_by: Ada Example, uses: {tool: ChatGPT, what: Polished}}"]),
+    "a name and a day, and no `uses`": (
+        "ai_use: {declared_by: Ada Example, declared_on: 2026-11-20}", ["Ada Example"]),
+    "a word": ("ai_use: false", ["false"]),
+    "a use that is a sentence": (
+        "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n"
+        "  uses: [ChatGPT polished the Discussion]", ["ChatGPT polished the Discussion"]),
+    "a key of a use that is not known": (
+        "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n  uses:\n"
+        "    - {tool: ChatGPT, version: '5.1', purpose: editing, what: Polished}",
+        ["version: 5.1, of ChatGPT"]),
+    "a list where a text goes": (
+        "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n  uses:\n"
+        "    - {tool: ChatGPT, purpose: editing, what: [Polished, Shortened]}",
+        ["what: [Polished, Shortened], of ChatGPT"]),
+    "a key of the block that is not known": (
+        "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n"
+        "  notes: Bo has the chats\n  uses: []", ["notes: Bo has the chats"]),
+    "two who declare": (
+        "ai_use:\n  declared_by: [Ada Example, Blaise Sample]\n  declared_on: 2026-11-20\n"
+        "  uses: []", ["declared_by: [Ada Example, Blaise Sample]"]),
+    "`reviewed` in words": (
+        "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n"
+        "  reviewed: by all of us\n  uses: []", ["reviewed: by all of us"]),
+}  # fmt: skip
+
+
+def _type(root: Path, block: str) -> str:
+    path = root / "authors.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + f"\n{block}\n", encoding="utf-8")
+    return path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", TYPED)
+def test_what_was_typed_in_another_form_is_said_and_never_lost_without_a_word(
+    paper: Path, capsys, kind: str
+) -> None:
+    """Each was deleted by `--none`, which ended with 0, and the paper then said that no AI tool was
+    used (the review of #1317)."""
+    block, words = TYPED[kind]
+    before = _type(paper, block)
+    said = told(paper, capsys)
+    assert all(any(word in one for one in said["unread"]) for word in words), said["unread"]
+
+    for given in (["--none"], DRAFTED, ["--none", "--agreed", said["fingerprint"]]):
+        refused = _refused(paper, capsys, *given)
+        assert all(word in refused for word in words) and "--replace" in refused
+        assert (paper / "authors.yaml").read_text(encoding="utf-8") == before
+
+    assert main(["review", str(paper), "--ai-use"]) == 0
+    listed = capsys.readouterr().out
+    assert all(word in listed for word in words), listed
+
+    assert declare(paper, "--none", "--replace") == 0
+    out = capsys.readouterr().out
+    assert "Taken out" in out and all(word in out for word in words)
+    assert told(paper, capsys)["unread"] == [] and held(paper)["uses"] == []
+
+
+@pytest.mark.parametrize("kind", ["a sentence", "one use, with no `uses`", "a list",
+                                  "`uses` with one use and no list",
+                                  "a name and a day, and no `uses`", "a word"])  # fmt: skip
+def test_what_is_no_declaration_is_neither_none_nor_a_declaration_of_none(
+    paper: Path, capsys, kind: str
+) -> None:
+    _type(paper, TYPED[kind][0])
+    said = told(paper, capsys)
+    assert said["declaration"] is None and said["unread"]
+    assert said["statement"]["text"] is None
+    assert "not in the form of a declaration" in said["statement"]["why"]
+    assert "declares nothing" not in said["statement"]["why"]
+    assert main(["review", str(paper), "--ai-use"]) == 0
+    listed = capsys.readouterr().out
+    assert "no AI use" not in listed and "nobody named" not in listed
+
+
+def test_a_use_that_does_not_say_all_is_named_by_what_it_says(paper: Path, capsys) -> None:
+    _type(paper, "ai_use:\n  uses:\n    - {tool: ChatGPT}\n    - {purpose: editing, what: Cut.}")
+    said = _refused(paper, capsys, "--none")
+    assert "lost: ChatGPT; a use that names no tool, editing: Cut. Give every use" in said
+
+
+def test_a_key_written_twice_is_refused_though_told_to_replace(paper: Path, capsys) -> None:
+    """YAML keeps the second, so the first is a word of theirs that nothing here reads."""
+    for block in ("ai_use: We used ChatGPT.\nai_use: We used DeepL.",
+                  "ai_use:\n  uses:\n    - tool: ChatGPT\n      what: Cut\n      what: Edited"):
+        path = paper / "authors.yaml"
+        kept = path.read_text(encoding="utf-8")
+        _type(paper, block)
+        assert "written twice" in _refused(paper, capsys, "--none", "--replace")
+        path.write_text(kept, encoding="utf-8")
+
+
+@pytest.mark.parametrize("block", ["ai_use:", "ai_use: {}", "ai_use: []", "ai_use: ''"])
+def test_a_key_with_nothing_under_it_holds_no_word_of_anybody_s(
+    paper: Path, capsys, block: str
+) -> None:
+    _type(paper, block)
+    said = told(paper, capsys)
+    assert said["declaration"] is None and said["unread"] == []
+    assert declare(paper, "--none") == 0
+
+
+def test_a_declaration_read_whole_leaves_nothing_unread(paper: Path, capsys) -> None:
+    assert told(paper, capsys)["unread"] == []
+    assert declare(paper, *DRAFTED, "--reviewed") == 0
+    assert told(paper, capsys)["unread"] == []
+
+
+def test_the_fingerprint_stands_for_what_could_not_be_read_too(paper: Path, capsys) -> None:
+    _type(paper, "ai_use: We used ChatGPT for editing.")
+    shown = told(paper, capsys)["fingerprint"]
+    path = paper / "authors.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("for editing", "for the Discussion"),
+                    encoding="utf-8")  # fmt: skip
+    assert told(paper, capsys)["fingerprint"] != shown
+    assert "has changed" in _refused(paper, capsys, "--none", "--replace", "--agreed", shown)
+
+
 def test_what_the_author_was_shown_has_to_stand_still(paper: Path, capsys) -> None:
     """A reading filed, or a use declared by a co-author, after the page was drawn: the author
     said that what they saw was the whole of it, and it no longer is."""

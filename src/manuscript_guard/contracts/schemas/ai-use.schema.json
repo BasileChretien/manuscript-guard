@@ -10,6 +10,7 @@
     "project",
     "kinds",
     "declaration",
+    "unread",
     "authors",
     "purposes",
     "statement",
@@ -114,7 +115,7 @@
       }
     },
     "declaration": {
-      "description": "What an author declares under `ai_use` in authors.yaml; null where nobody has, which says nothing of whether a tool was used.",
+      "description": "What an author declares under `ai_use` in authors.yaml; null where nobody has, which says nothing of whether a tool was used, and null too where what stands there is no declaration, which `unread` then has.",
       "type": [
         "object",
         "null"
@@ -145,7 +146,7 @@
         },
         "uses": {
           "type": "array",
-          "description": "Empty: the records are the whole of it.",
+          "description": "Empty, and `unread` too: the records are the whole of it.",
           "items": {
             "type": "object",
             "required": [
@@ -185,6 +186,13 @@
           }
         }
       }
+    },
+    "unread": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What stands under `ai_use` in authors.yaml and is not read as a declaration, each part in the words it was typed in: a sentence, a use outside `uses`, a key that is not known. Where there is any, show it, and do not say that nothing is declared: `declare` refuses, and takes it out only with `--replace`."
     },
     "authors": {
       "type": "array",
@@ -253,7 +261,7 @@
     "fingerprint": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
-      "description": "Stands for the records and the declaration above: `declare ai-use --agreed` with it writes nothing where either has changed since."
+      "description": "Stands for the records, the declaration and `unread` above: `declare ai-use --agreed` with it writes nothing where one of them has changed since."
     }
   }
 }

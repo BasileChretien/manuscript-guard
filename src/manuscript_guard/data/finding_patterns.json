@@ -2800,6 +2800,7 @@
 "what a registry said is not the author's to edit; delete it and run `lookup --registrations` again",
 "what a registry said is not the author's to edit; run `manuscript-guard lookup --again` to write the record again",
 "what arXiv's form asks, and what the project records",
+"what authors.yaml has under `ai_use` is not in the form of a declaration, so nothing is stated for the authors: one of them declares it, with `manuscript-guard declare ai-use`, each use with its tool, its purpose and what it did, or, with `--none`, that the records are the whole of it (`uses: []`)",
 "what changed after the plan was agreed, or that nothing did",
 "what is being asked",
 "what is being compared",

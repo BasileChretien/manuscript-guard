@@ -26,6 +26,8 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from manuscript_guard.contracts._schema import ContractError, read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
@@ -266,10 +268,52 @@ def models(works: Iterable[Work]) -> list[Named]:
     return out
 
 
+def _block(project: Project) -> object:
+    """What stands under `ai_use` in `authors.yaml`, whatever its form."""
+    return project.authors.get("ai_use") if isinstance(project.authors, dict) else None
+
+
 def declaration(project: Project) -> dict | None:
     """The authors' `ai_use`, where `authors.yaml` has one."""
-    block = (project.authors or {}).get("ai_use") if isinstance(project.authors, dict) else None
+    block = _block(project)
     return block if isinstance(block, dict) else None
+
+
+#: What is read of a declaration, and of a use in it (`contracts/schemas/authors.schema.json`).
+_READ = ("declared_by", "declared_on", "reviewed", "uses")
+_READ_OF_A_USE = ("tool", "provider", "purpose", "what")
+
+
+def unread(project: Project) -> list[str]:
+    """What stands under `ai_use` and is not read as a declaration, each part in the words it was
+    typed in. With no list of uses that is all of it. Whoever types the block by hand is the
+    likeliest to miss its form, and what they typed is their word all the same: it is said, and
+    never taken for nothing declared (the review of #1317)."""
+    block = _block(project)
+    if block is None or block in ("", [], {}):
+        return []
+    if not isinstance(block, dict) or not isinstance(block.get("uses"), list):
+        return [_typed(block)]
+    out = [f"{key}: {_typed(value)}" for key, value in block.items()
+           if key not in _READ or (key != "uses" and isinstance(value, (dict, list)))
+           or (key == "reviewed" and not isinstance(value, (bool, type(None))))]  # fmt: skip
+    for use in block["uses"]:
+        if isinstance(use, dict):
+            out += [f"{key}: {_typed(value)}, of {_typed(use.get('tool') or 'a use')}"
+                    for key, value in use.items()
+                    if key not in _READ_OF_A_USE or isinstance(value, (dict, list))]  # fmt: skip
+        elif use is not None:
+            out.append(_typed(use))
+    return out
+
+
+def _typed(value: object) -> str:
+    """A part of the block on one line, as somebody types it."""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    said = yaml.safe_dump(value, default_flow_style=True, allow_unicode=True, sort_keys=False,
+                          width=float("inf"))  # fmt: skip
+    return " ".join(said.removesuffix("...\n").split())
 
 
 def declared(project: Project) -> list[Named]:
@@ -557,11 +601,13 @@ def describe(project: Project) -> list[str]:
         taken = sum(work.taken for work in mine)
         if taken:
             lines.append(f"  its suggested wording taken in {taken} finding(s)")
-    block = declaration(project)
-    if block is None:
-        lines.append("authors.yaml declares no AI use outside the records (no `ai_use`).")
-        return lines
-    uses = block.get("uses") if isinstance(block.get("uses"), list) else []
+    block, left = declaration(project), unread(project)
+    not_read = [f"authors.yaml, under `ai_use`, not read as a declaration: {one}" for one in left]
+    uses = block.get("uses") if block is not None else None
+    if block is None or not isinstance(uses, list):
+        if not left:
+            lines.append("authors.yaml declares no AI use outside the records (no `ai_use`).")
+        return [*lines, *not_read]
     who = f"{block.get('declared_by', 'nobody named')}, {block.get('declared_on', 'undated')}"
     if not uses:
         lines.append(f"authors.yaml: no AI use outside the records ({who}).")
@@ -572,11 +618,12 @@ def describe(project: Project) -> list[str]:
     if block.get("reviewed") is True:
         lines.append(f"declared ({who}): the authors reviewed what the tools produced and answer "
                      "for the paper")  # fmt: skip
-    return lines
+    return [*lines, *not_read]
 
 
 __all__ = [
     "GATE", "KIND", "KINDS", "NOT_STATED", "TAKEN", "UNDECLARED", "UNNAMED", "Named", "Work",
     "ai_use_entries", "check_ai_use", "declaration", "declared", "default_places", "describe",
-    "made_by", "model_work", "models", "places", "statement_hint", "supplement_text", "wanted",
+    "made_by", "model_work", "models", "places", "statement_hint", "supplement_text", "unread",
+    "wanted",
 ]  # fmt: skip

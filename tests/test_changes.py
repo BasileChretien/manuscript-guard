@@ -242,6 +242,128 @@ def test_a_claim_made_stronger_is_shown_and_not_refused(kept: Path) -> None:
         assert got.report.warnings and got.report.ok, purpose
 
 
+# ------------------------------------------------------------------- held to the letter
+
+LETTERS = """\
+# A paper
+
+Reports were coded I21 and I22, and fitted with `coxph` as before.
+
+The code is in [the archive](https://doi.org/10.5281/zenodo.123), and a note[^a] says how.
+
+![A plot](figures/a.png){#fig-a}
+
+~~~r
+fit <- coxph(y ~ x)
+~~~
+
+CYP2D6 inhibitors and CYP2D6 substrates were read with rs1801133,
+<!-- by hand, I99 --> and CO2 per m2.
+
+Those with I25s or 5HT2A were left out. HbA1C and IL6 were high,
+see <https://example.org/a>
+
+[^a]: Each by hand.
+"""
+#: What stands there to the letter and an edit may not change, and what is said of it.
+ALTERED = {
+    "inline code": ("`coxph`", "`glm`", "coxph"),
+    "a disease code": ("coded I21 and", "coded J21 and", "I21"),
+    "one code in another's place": ("I21 and I22", "I22 and I22", "I21"),
+    "a code that stands elsewhere": ("I21 and I22", "I25 and I22", "I25"),
+    "a code gone": ("coded I21 and I22", "coded", "I22"),
+    "a code of small letters": ("rs1801133", "rs1801131", "rs1801131"),
+    "a figure of a code": ("801133", "801131", "rs1801131"),
+    "the last letter of a code": ("5HT2A", "5HT2B", "HT2B"),
+    "an address": ("zenodo.123", "zenodo.999", "zenodo.999"),
+    "a picture": ("figures/a.png", "figures/b.png", "figures/b.png"),
+    "a note's mark": ("a note[^a] says", "a note says", "[^a]"),
+    "a label": ("{#fig-a}", "{#fig-b}", "{#fig-b}"),
+    "a line of a listing": ("fit <- coxph(y ~ x)", "fit <- glm(y ~ x)", "glm(y ~ x)"),
+    "one hidden further down": ("`coxph` as before.", "`coxph` <!-- as before.", "figures/a.png"),
+}
+#: One code written two ways, and what stands beside a thing and is none of it.
+SAID_OTHERWISE = {
+    "a figure set low": ("CO2 per m2", "CO~2~ per m^2^"),
+    "capitals": ("HbA1C", "HbA1c"),
+    "a hyphen": ("IL6", "IL-6"),
+    "a plural": ("I25s or", "I25 or"),
+    "an address with its stop": (", and a note[^a] says how.", ". A note[^a] says how."),
+    "an address before a stop": ("zenodo.123), and", "zenodo.123). And"),
+    "a bare address": ("<https://example.org/a>", "https://example.org/a."),
+    "a comment": ("<!-- by hand, I99 --> ", ""),
+    "Japanese": ("Reports were coded I21 and I22, and fitted with `coxph` as before.",
+                 "\u5831\u544a\u306f\u30b3\u30fc\u30c9I21\u3068I22\u3067\u3001`coxph`\u3067\u5f53\u3066\u306f\u3081\u305f\u3002"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("purpose", [EDITING, TRANSLATION])
+@pytest.mark.parametrize(("passage", "words", "named"), ALTERED.values(), ids=ALTERED)
+def test_code_an_address_a_mark_and_a_code_are_left_to_the_letter(
+    kept: Path, passage: str, words: str, named: str, purpose: str
+) -> None:
+    no = refused(kept, passage, words, purpose, text=LETTERS)
+    assert no.code == changes.FACTS and named in str(no)
+    assert no.report is not None and no.report.failures, "the person is shown which"
+
+
+@pytest.mark.parametrize(("passage", "words", "named"), ALTERED.values(), ids=ALTERED)
+def test_a_new_sentence_that_changes_one_has_it_named_above_it(
+    kept: Path, passage: str, words: str, named: str
+) -> None:
+    try:
+        said = [one.message for one in after(kept, passage, words, DRAFTING, text=LETTERS)
+                .report.warnings]  # fmt: skip
+    except NotMade as no:
+        assert no.code == changes.MADE_UP, "G2 holds some of them to a source"
+        said = [str(no)]
+    assert any(named in one for one in said)
+
+
+@pytest.mark.parametrize(("passage", "words"), SAID_OTHERWISE.values(), ids=SAID_OTHERWISE)
+def test_the_same_code_written_otherwise_is_no_change_to_it(
+    kept: Path, passage: str, words: str
+) -> None:
+    for purpose in (EDITING, TRANSLATION):
+        assert after(kept, passage, words, purpose, text=LETTERS).report.findings == (), purpose
+
+
+@pytest.mark.parametrize(("was", "now"), [("mg", "g"), ("warfarin", "heparin"), ("HER2+", "HER2-")])
+def test_a_name_with_no_figure_and_a_sign_after_one_are_words(
+    kept: Path, was: str, now: str
+) -> None:
+    """Known gaps: only the person sees these."""
+    text = TEXT.replace("was wide.", f"was wide, and {was} was read.")
+    assert after(kept, f"and {was} was", f"and {now} was", text=text).report.findings == ()
+
+
+def test_a_code_in_an_address_is_named_once_with_it(kept: Path) -> None:
+    text = LETTERS.replace("a.png", "a1.png")
+    no = refused(kept, "a1.png", "a2.png", text=text)
+    assert no.report is not None and len(no.report.failures) == 2, "what went, and what came"
+
+
+def test_a_listing_is_said_by_its_start(kept: Path) -> None:
+    lines = "\n".join(f"x{at} <- read(y)" for at in range(400))
+    text = LETTERS.replace("fit <- coxph(y ~ x)", lines)
+    no = refused(kept, "x399 <- read(y)", "x399 <- read(z)", text=text)
+    assert len(str(no)) < 1_000 and "x0 <- read(y)" in str(no)
+
+
+@pytest.mark.parametrize("purpose", [EDITING, TRANSLATION, DRAFTING])
+@pytest.mark.parametrize("words", ["It was wide {{result.low}}.", "It was wide {{results.low."])
+def test_a_binding_that_is_none_is_refused_whatever_the_change_is_for(
+    kept: Path, words: str, purpose: str
+) -> None:
+    no = refused(kept, "The interval was wide.", words, purpose)
+    assert no.code == changes.MADE_UP and "is no binding" in str(no)
+
+
+def test_a_binding_that_was_none_before_is_the_author_s_own(kept: Path) -> None:
+    text = TEXT.replace("The interval was wide.", "The interval was wide {{result.low}}.")
+    assert after(kept, "The interval was", "It was", text=text).report.ok
+
+
 # -------------------------------------------------------------------------- new sentences
 
 
@@ -289,6 +411,24 @@ def test_what_a_new_sentence_takes_out_or_types_is_named_above_it(kept: Path) ->
     assert all(one.severity == WARN for one in got.report.findings)
     for named in ("results.risk", "results.n", "lee2019", "95"):
         assert named in said
+
+
+@pytest.mark.parametrize("given", [
+    "doi:10.1000/made.up", "https://doi.org/10.1000/made.up", "<https://example.org/made>",
+    "[here](https://doi.org/10.1000/made.up)",
+])  # fmt: skip
+def test_a_work_given_by_its_address_is_named_and_not_refused(kept: Path, given: str) -> None:
+    """Known gaps: a link to the paper's own data is written the same way."""
+    got = after(kept, RISK, f"{RISK} This agrees with Park et al. ({given}).", DRAFTING)
+    assert any("made" in one.message for one in got.report.warnings) and got.report.ok
+    no = refused(kept, RISK, f"{RISK} This agrees with Park et al. ({given}).")
+    assert no.code == changes.FACTS and "made" in str(no)
+
+
+def test_a_work_given_by_its_authors_alone_is_not_seen(kept: Path) -> None:
+    """Known gaps: only a citation or an address says that a name is a work's."""
+    got = after(kept, RISK, f"{RISK} This agrees with Park and colleagues.", DRAFTING)
+    assert got.report.findings == ()
 
 
 def test_a_number_typed_before_is_no_reason_to_refuse(kept: Path) -> None:

@@ -9,11 +9,14 @@ three can lose a number that the three together kept.
 to the letter. A passage that is there twice says nothing of which is meant.
 
 **What it may do to the numbers.** Other words for a passage, or a translation of it, leave each
-number, code and citation as it is (`reworded`). A new sentence may use a result and a work there
-is, and may leave one out: each of those is named above the change. It may use none that is nowhere:
-not a result, a table or a work that the paper has not, and not a number typed by hand that G2 would
-hold it to. G2 lets some through, the 95 of an interval or the 19 of COVID-19, and these are named
-too, since nothing but the person's eye stands between a dose the model made up and the paper.
+number and citation as it is (`reworded`), and to the letter what is no word: code, an address, a
+label, a note's mark, and a name with a figure in it, the I21 of a diagnosis. A new sentence may use
+a result and a work there is, and may leave one out: each of those is named above the change. It may
+use none that is nowhere: not a result, a table or a citation that the paper has not, and not a
+number typed by hand that G2 would hold it to. G2 lets some through, the 95 of an interval or the 19
+of COVID-19, and these are named too, since nothing but the person's eye stands between a dose the
+model made up and the paper. So is an address, which may be that of a work or of the paper's own
+data. No change writes a binding that is none.
 
 **What nobody would see** is refused, whatever it is for: the person is shown the words, and their
 yes is to what they see. So is a word to a model that reads the paper later (`hidden.words`).
@@ -36,8 +39,9 @@ from pygls.exceptions import JsonRpcInvalidParams
 
 from manuscript_guard import guard
 from manuscript_guard.ai_use_record import CHANGED, IN_PART, PURPOSES, WHOLE
-from manuscript_guard.findings import FAIL, WARN, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.guard import ALLOWED, REFUSED, Answer
+from manuscript_guard.said import say
 from manuscript_guard.serve import proposed
 
 DRAFTING, EDITING, TRANSLATION = PURPOSES
@@ -187,6 +191,10 @@ def _compared(folder: Path, path: Path, edit: Edit, before: str, after: str) -> 
         report = of_a_text(path, before, after)
     except NotRead as error:
         raise NotMade(NOT_READ, str(error)) from None
+    loose = _no_bindings(after) - _no_bindings(before)
+    if loose:
+        raise NotMade(MADE_UP, "; ".join(f"{raw} is no binding" for raw in loose))
+    report = report.with_findings(*_to_the_letter(path, before, after))
     if edit.purpose == DRAFTING:
         new = _from_nowhere(folder, path, before, after)
         if new:
@@ -202,11 +210,72 @@ def _compared(folder: Path, path: Path, edit: Edit, before: str, after: str) -> 
     return report
 
 
+def _no_bindings(text: str) -> Counter[str]:
+    from manuscript_guard.text.placeholders import parse
+
+    return Counter(raw for raw, *_place in parse(text)[1])
+
+
+#: What is no word and is held to the letter, by the name `masked_spans` finds it under. A comment
+#: is not among them: it is not printed.
+_NO_WORDS = {
+    "fenced-code": "the listing", "link-address": "the address", "autolink": "the address",
+    "url": "the address", "link-target": "the address", "footnote": "the note's mark",
+    "pandoc-attr": "the label",
+}  # fmt: skip
+#: A name with a figure in it: I21, J21.9, CYP2D6, COVID-19, rs1801133, CO~2~, the HT2A of 5HT2A.
+#: In Japanese it may stand against the letter before it.
+_NAMED = re.compile(
+    r"(?<![A-Za-z\u0370-\u03ff])[A-Za-z\u0370-\u03ff]+[-~^]?[0-9][A-Za-z0-9~^]*(?:\.[0-9]+)*"
+)
+#: How many characters of a thing are said.
+_SAID = 80
+
+
+def _held(text: str) -> list[tuple[tuple[str, str], str]]:
+    """What stands in a text to the letter, each by what it is called and what it is known by, and
+    as it is typed. A code is the same with other capitals, without its hyphen, with a figure set
+    low or high, and with an s that makes it more than one."""
+    from manuscript_guard.text.masking import _code_spans, blank, blank_comments, masked_spans
+
+    printed = blank_comments(text)
+    spans = [(called, start, end) for name, called in _NO_WORDS.items()
+             for start, end in masked_spans(printed).get(name, ())]  # fmt: skip
+    spans += [("the code", start, end) for start, end in _code_spans(printed)]
+    held = []
+    for called, start, end in spans:
+        said = printed[start:end]
+        said = said.strip(" ()<>.,;:]") if called == "the address" else said
+        held.append(((called, said), said))
+    for found in _NAMED.findall(blank(printed, [(start, end) for _called, start, end in spans])):
+        plain = re.sub(r"[-~^]", "", found).casefold()
+        held.append((("the code", re.sub(r"(?<=[0-9])s$", "", plain)), found.rstrip("~^")))
+    return held
+
+
+def _to_the_letter(path: Path, before: str, after: str) -> list[Finding]:
+    """What is no word and stands more or fewer times than it did."""
+    from manuscript_guard.reworded import _times
+
+    was, now = _held(before), _held(after)
+    stood, stands = (Counter(name for name, _typed in held) for held in (was, now))
+    typed = {**dict(now), **dict(was)}
+    return [
+        Finding("REWORDED", code, say(
+            "{called} '{what}' stood {before} before the edit, and stands {now} now",
+            called=name[0], what=cut(typed[name], _SAID),
+            before=_times(stood[name]) if stood[name] else "nowhere",
+            now=_times(stands[name]) if stands[name] else "nowhere",
+        ), FAIL, path)
+        for code, more in (("letter-lost", stood - stands), ("letter-new", stands - stood))
+        for name in more
+    ]  # fmt: skip
+
+
 def _from_nowhere(folder: Path, path: Path, before: str, after: str) -> list[str]:
     """What `after` uses that `before` did not and the paper has not, each said."""
     from manuscript_guard.contracts import load_project
     from manuscript_guard.reworded import BINDING, CITATION, facts
-    from manuscript_guard.text.placeholders import parse
     from manuscript_guard.usable import usable
 
     project, _report = load_project(folder)
@@ -221,8 +290,6 @@ def _from_nowhere(folder: Path, path: Path, before: str, after: str) -> list[str
                  if name not in has["results"]]  # fmt: skip
         said += [f"references.bib has no {key}" for key in added[CITATION]
                  if key not in has["works"]]  # fmt: skip
-    loose = Counter(raw for raw, *_place in parse(after)[1])
-    said += [f"{raw} is no binding" for raw in loose - Counter(raw for raw, *_ in parse(before)[1])]
     typed = _typed(project, path, after) - _typed(project, path, before)
     return said + [f"{number} is typed by hand and bound to no source" for number in typed]
 

@@ -13,9 +13,9 @@ imported by no gate. Nothing is wired into `serve` yet, and no person is offered
 ## What the yes is to
 
 - the paper, by its folder;
-- the provider and its whole address, with the host a server on this machine passes the model's
-  calls on to;
-- the model;
+- the provider, the API it is asked through and its whole address, with the address that the Ollama
+  here passes the model's calls on to;
+- the model, with its name there where it is passed on;
 - what the provider's own pages say it does with what it is sent (`data/provider_terms.yaml`);
 - the kinds of things that may go: the person's messages, the paper, its results, its references,
   the passages kept from cited works, and the analysis code.
@@ -39,8 +39,9 @@ yes to the rest. It is in unless they do (Basile, 2026-12-28). Rejected: one yes
 which costs whoever will not send their code the whole assistant; and the code only where it is
 asked for, since most people would not ask and the Methods would then go unchecked against it.
 
-**The journal's letter has a yes of its own**, for one round and one provider at its address, whatever
-the model. Many journals treat the letter and the reviewers' comments as confidential, which the
+**The journal's letter has a yes of its own**, for one round and one provider at its address.
+Another model of the provider's asks nobody again, but one that the Ollama here passes on to
+somebody else. Many journals treat the letter and the reviewers' comments as confidential, which the
 paper's authors cannot decide for them. The yes for the conversation is no yes for the letter, and
 the question says to look at the journal's rules first.
 

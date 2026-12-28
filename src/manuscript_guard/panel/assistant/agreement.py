@@ -66,13 +66,19 @@ class LeftOut:
     why: str
 
 
+def _there(model: Model) -> tuple[str | None, str | None]:
+    """The address that the Ollama here passes `model` on to, and its name there."""
+    return model.place.remote or (None, None)
+
+
 def _fingerprint(what: str, root: Path, model: Model, terms: Mapping[str, Any] | None,
                  *more: object) -> str:  # fmt: skip
     """What stands for a yes. The day the terms were read is no part of it: the same terms, read
     again, are what was agreed to."""
     provider = model.provider
     said = None if terms is None else {k: v for k, v in terms.items() if k != "read"}
-    parts = [what, str(root), provider.name, provider.base_url, passed_to(model), said, *more]
+    parts = [what, str(root), provider.name, provider.api, provider.base_url, passed_to(model),
+             _there(model)[0], said, *more]  # fmt: skip
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -93,13 +99,14 @@ class Agreement:
         if self.stops:
             return None
         return _fingerprint("assistant", self.root, self.model, self.terms, self.model.name,
-                            list(self.kinds))  # fmt: skip
+                            _there(self.model)[1], list(self.kinds))  # fmt: skip
 
 
 @dataclass(frozen=True)
 class LetterAgreement:
     """What a conversation may send of the journal's letter of one round, to one provider. The
-    model is not part of the yes: another one of the provider's reads it on the same terms."""
+    model is not part of the yes: another one of the provider's reads it on the same terms, but
+    where the Ollama here passes it on to somebody else."""
 
     root: Path
     model: Model

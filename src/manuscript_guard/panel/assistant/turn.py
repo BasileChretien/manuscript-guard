@@ -9,9 +9,10 @@ person stops it, or it has taken `steps` steps: whether to go on is then theirs 
 **The key** is an argument of the turn. It goes into one header of each request and is kept nowhere:
 not in the conversation, nor in what is told of it (`without_key`).
 
-**What the person did not agree to is not read.** A tool says what kinds of things it can give. One
-that gives a kind outside the yes is not run, and the model is told so. It is described all the
-same, since a provider that signs its model's reasoning refuses a conversation whose tools changed.
+**What the person did not agree to is not read.** A tool says what kinds of things it can give, and
+which of them it can leave out. It is told what was agreed to. One that gives another kind and
+cannot leave it out is not run, and the model is told so. It is described all the same, since a
+provider that signs its model's reasoning refuses a conversation whose tools changed.
 Each request holds the whole conversation, so one that has read the code, or a journal's letter,
 goes on only under a yes to it.
 
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import InitVar, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,7 @@ from manuscript_guard.panel.assistant.shape import (
 )
 from manuscript_guard.panel.assistant.streaming import Stopped, StreamTransport, default_stream
 from manuscript_guard.panel.assistant.without_key import WithoutKey
-from manuscript_guard.panel.providers import ANTHROPIC, Model, Provider, usable_key
+from manuscript_guard.panel.providers import ANTHROPIC, Model, Provider, passed_to, usable_key
 
 #: How many times the model may ask for tools before the person is asked whether it goes on. Each
 #: step sends the conversation again, with all that was read.
@@ -106,9 +107,10 @@ class Counted:
 
 Event = Words | ToolAsked | ToolAnswered | Counted
 Tell = Callable[[Event], None]
-#: Runs the tool of this name with what it is given. The event is set where the person stops the
-#: turn: a tool that waits for its place should then stop waiting.
-Run = Callable[[str, dict[str, Any], threading.Event], Answer]
+#: Runs the tool of this name with what it is given. It is told what may go: the kinds agreed to,
+#: and the number of each round whose letter is. The event is set where the person stops the turn: a
+#: tool that waits for its place should then stop waiting.
+Run = Callable[[str, dict[str, Any], frozenset[str | int], threading.Event], Answer]
 #: The question about a round's letter, and the yes given to it.
 Letters = Sequence[tuple[LetterAgreement, str | None]]
 
@@ -137,18 +139,26 @@ def shape_of(provider: Provider) -> Shape:
     return Responses() if provider.builtin and provider.name == "openai" else Chat()
 
 
+def _with(model: Model) -> tuple[Provider, str | None]:
+    """Who is sent what `model` is: its provider, and whom the Ollama here passes it on to."""
+    return model.provider, passed_to(model)
+
+
 @dataclass
 class Conversation:
     """What was said so far, as its provider takes it: held in memory, and nowhere else.
 
-    It is about one paper, with one provider at one address. Another is another conversation, since
-    all that is kept here was said to this one. The instructions and the tools stay as they are
-    while it lasts."""
+    It is about one paper, with one provider at one address, and with whom the Ollama here passes
+    `model` on to. Another is another conversation, since all that is kept here was said to this
+    one. Another model of theirs is not. The instructions and the tools stay as they are while it
+    lasts."""
 
     root: Path
-    provider: Provider
+    model: InitVar[Model]
     system: str
     tools: Sequence[Tool]
+    provider: Provider = field(init=False)
+    passed_to: str | None = field(init=False)
     history: list[dict[str, Any]] = field(default_factory=list, repr=False)
     #: What the person saw of an answer that broke off.
     seen: str = field(default="", repr=False)
@@ -160,7 +170,8 @@ class Conversation:
     read: frozenset[str | int] = frozenset()
     _one_at_a_time: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, model: Model) -> None:
+        self.provider, self.passed_to = _with(model)
         self.tools = tuple(self.tools)
         self.shape = shape_of(self.provider)
         if len({tool.name for tool in self.tools}) < len(self.tools):
@@ -190,11 +201,11 @@ class Conversation:
 
 
 def rounds_agreed(letters: Letters, now: Agreement) -> frozenset[int]:
-    """The rounds of this paper whose letter this provider may be given. The tools that read one
-    hold what they are asked for to it: which round that is, only they know."""
+    """The rounds of this paper whose letter this provider may be given. A tool that reads one is
+    told of them, and holds what it is asked for to it: which round that is, only it knows."""
     return frozenset(
         one.round for one, agreed in letters
-        if (one.root, one.model.provider) == (now.root, now.model.provider)
+        if (one.root, _with(one.model)) == (now.root, _with(now.model))
         and refusal(one, agreed) is None
     )  # fmt: skip
 
@@ -217,6 +228,11 @@ def _named(kinds: Iterable[str | int]) -> str:
     return " or ".join([*found, *(["the journal's letter"] if LETTER in kinds else letters)])
 
 
+def _place(whom: tuple[Provider, str | None]) -> str:
+    provider, on_to = whom
+    return f"{provider.name} ({provider.base_url}{f', passed on to {on_to}' if on_to else ''})"
+
+
 def _refused(conversation: Conversation, now: Agreement, agreed: str | None,
              may: frozenset[str | int], key: str | None) -> Ended | None:  # fmt: skip
     """Why nothing may be sent, before anything is."""
@@ -225,10 +241,11 @@ def _refused(conversation: Conversation, now: Agreement, agreed: str | None,
     if now.root != conversation.root:
         return Ended(REFUSED, "nothing was sent: this conversation is about another paper "
                      f"({conversation.root}), and this one starts its own", "another-paper")
-    if now.model.provider != conversation.provider:
-        with_whom = f"{conversation.provider.name} ({conversation.provider.base_url})"
-        return Ended(REFUSED, f"nothing was sent: this conversation is with {with_whom}, and "
-                     "another provider or address starts a new one", "another-provider")
+    if _with(now.model) != (conversation.provider, conversation.passed_to):
+        held = _place((conversation.provider, conversation.passed_to))
+        return Ended(REFUSED, f"nothing was sent: this conversation is with {held}, and another "
+                     f"provider or address, such as {_place(_with(now.model))}, starts a new one",
+                     "another-provider")  # fmt: skip
     if before := conversation.read - may:
         return Ended(REFUSED, f"nothing was sent: this conversation has read {_named(before)}, "
                      "which the person has not agreed to send now, and all of it is sent again "
@@ -240,7 +257,7 @@ def _refused(conversation: Conversation, now: Agreement, agreed: str | None,
 
 @dataclass(frozen=True)
 class _Tools:
-    """The tools of a turn, each run only where the person agreed to all that it can give."""
+    """The tools of a turn, each run only where the person agreed to all that it has to give."""
 
     conversation: Conversation
     #: The kinds agreed to, and the rounds whose letter is.
@@ -263,12 +280,12 @@ class _Tools:
         letter = LETTER in tool.gives
         rounds = {one for one in self.may if letter and isinstance(one, int)}
         outside = set(tool.gives) - self.may - ({LETTER} if rounds else set())
-        if outside:
+        if outside := outside - set(tool.can_leave_out):
             return Answer(f"Not run: the person has not agreed to send you {_named(outside)}.",
                           failed=True)  # fmt: skip
-        self.conversation.read |= (set(tool.gives) - {LETTER}) | rounds
+        self.conversation.read |= (set(tool.gives) & self.may) | rounds
         try:
-            return self.run(tool.name, call.given, self.stop)
+            return self.run(tool.name, call.given, self.may, self.stop)
         except Exception as exc:  # noqa: BLE001 - the call needs its answer, or nothing goes on
             return Answer(f"{tool.name} failed inside manuscript-guard ({type(exc).__name__}).",
                           failed=True)  # fmt: skip

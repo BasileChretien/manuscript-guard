@@ -103,12 +103,12 @@ def until_the_client_leaves(handler: BaseHTTPRequestHandler) -> None:
 def talks(provider: Provider, **more: Any) -> tuple[turn.Conversation, Callable[..., turn.Ended]]:
     paper = {"review": {"providers": {"lab": {"base_url": provider.address, "key_env": "LAB_KEY"}}}}
     now = may_send("lab", paper=paper)
-    conversation = turn.Conversation(now.root, now.model.provider, SYSTEM, TOOLS)
+    conversation = turn.Conversation(now.root, now.model, SYSTEM, TOOLS)
 
     def say(said: str | None = "What is wrong?", **given: Any) -> turn.Ended:
         return turn.take_turn(conversation, said, **{
             "now": now, "agreed": now.fingerprint, "key": KEY, "timeout": SOON,
-            "run": lambda name, _given, _stop: Answer(f"{name} read"), **more, **given})
+            "run": lambda name, _given, _may, _stop: Answer(f"{name} read"), **more, **given})
 
     return conversation, say
 

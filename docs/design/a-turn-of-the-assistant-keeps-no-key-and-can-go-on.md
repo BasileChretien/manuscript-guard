@@ -16,10 +16,16 @@ not agreed. It is described to the model all the same: Anthropic's current model
 conversation whose tools or instructions changed, so what may be read is decided when a tool is
 asked for and not when it is described.
 
+A tool can also say which of these kinds it is able to leave out. `check` can quote a line of a
+script or a reviewer's comment, and refused for that it could check no paper whose code was left
+out. So each tool is told what was agreed to, and one that can leave a kind out is run without it.
+
 Each request holds the whole conversation, what was read in it too. So a conversation that has read
 the code, or a round's letter, goes on only under a yes to it: where the person leaves the code out
 later, or the data custodian takes back their signature for it, the next message starts a new one.
-It is about one paper, with one provider at one address, for the same reason.
+It is about one paper, with one provider at one address, for the same reason. A model that runs on
+this computer and one that its Ollama passes on have one address, and are two to talk with: what was
+said to the first is not sent on to the second.
 
 ## Three shapes, and what a provider signed goes back as it came
 

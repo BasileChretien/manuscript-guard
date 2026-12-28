@@ -26,6 +26,7 @@ from test_review_data import held  # noqa: E402
 from test_review_ollama import restrict  # noqa: E402
 from test_review_run import KEY_A  # noqa: E402
 
+from manuscript_guard.cli import main  # noqa: E402
 from manuscript_guard.contracts import load_project  # noqa: E402
 from manuscript_guard.panel import client, ollama, terms  # noqa: E402
 from manuscript_guard.panel.assistant import agreement as agreeing  # noqa: E402
@@ -161,6 +162,13 @@ def _another_address(root: Path, _patch: pytest.MonkeyPatch) -> str:
     return LAB
 
 
+def _another_api(root: Path, _patch: pytest.MonkeyPatch) -> str:
+    settings(root, review={"providers": {"lab": {
+        "base_url": "https://llm.lab.invalid/v1", "key_env": "LAB_API_KEY",
+        "api": "anthropic"}}})  # fmt: skip
+    return LAB
+
+
 def _another_model(_root: Path, _patch: pytest.MonkeyPatch) -> str:
     return "lab/another-model"
 
@@ -169,7 +177,8 @@ def _another_provider(root: Path, _patch: pytest.MonkeyPatch) -> str:
     return OPENAI
 
 
-@pytest.mark.parametrize("change", [_another_address, _another_model, _another_provider])
+@pytest.mark.parametrize("change", [_another_address, _another_api, _another_model,
+                                    _another_provider])  # fmt: skip
 def test_a_yes_is_to_one_provider_address_and_model(project: Path, monkeypatch, change) -> None:
     lab(project)
     agreed = asked(project, LAB).fingerprint
@@ -291,6 +300,39 @@ def test_a_signature_withdrawn_stops_a_conversation_under_way(project: Path) -> 
     assert refused.startswith("nothing was sent") and "Cora Keeper" in refused
 
 
+@pytest.mark.parametrize("listed", [[], [OPENAI]], ids=["not-listed", "listed"])
+def test_the_custodian_signs_for_the_code_by_the_command_they_are_told(
+    project: Path, capsys, listed: list[str]
+) -> None:
+    """`sign` takes the ids that the assistant's own words name, whether or not the panel has
+    the provider in `review.models`. Nobody else can give either."""
+
+    def runs(finding: str, name: str) -> int:
+        return main(["sign", str(project), "--as", name, "--finding", finding])
+
+    paper, code = "G11/custodian/send-to/openai", "G11/custodian/send-code-to/openai"
+    assert runs(code, "Cora Keeper") == 2, "nothing is restricted, so there is nothing to sign"
+    restrict(project)
+    settings(project, review={"models": listed})
+    assert f"{paper}`" in asked(project).stops[0]
+    assert runs(paper, "Ada Example") == 2 and asked(project).stops
+    assert runs(paper, "Cora Keeper") == 0 and asked(project).kinds == NO_CODE
+    assert f"{code}`" in asked(project).left_out[0].why
+    assert runs(code, "Ada Example") == 2 and asked(project).kinds == NO_CODE
+    capsys.readouterr()
+    assert runs(code, "Cora Keeper") == 0 and asked(project).kinds == EVERYTHING
+    assert f"signed off {code}" in capsys.readouterr().out
+
+
+def test_a_sign_off_that_cannot_be_read_is_said_to_be_so_and_no_more(project: Path) -> None:
+    restrict(project)
+    assert signs(project, "G11/custodian/send-to/openai")
+    [path] = (project / "approvals" / "sign-offs").glob("*send-to*")
+    path.write_text("signed: [", encoding="utf-8")
+    [why] = asked(project).stops
+    assert "None" not in why and why.endswith(".")
+
+
 def test_what_can_be_signed_is_what_there_is(project: Path) -> None:
     loaded, _ = load_project(project)
     assert custodian.assistant_signables(loaded, "G11/custodian/send-to/openai") == []
@@ -325,6 +367,15 @@ def test_a_model_that_runs_here_needs_no_custodian_and_sends_nothing_out(
     assert document["tools"] == "yes"
 
 
+def test_a_server_the_author_adds_here_may_pass_the_code_on(project: Path) -> None:
+    """A router or a tunnel stands at such an address, and nobody asked it."""
+    lab(project, "http://localhost:4000/v1")
+    document = held(json.loads(as_data.sending(asked(project, LAB))), "assistant-sending")
+    assert "code" in [one["kind"] for one in document["sends"]] and document["mind"]
+    without = asked(project, LAB, leave_out=["code"])
+    assert json.loads(as_data.sending(without))["mind"] is None
+
+
 def test_an_ollama_model_that_is_passed_on_is_held_as_one_that_leaves(
     project: Path, monkeypatch
 ) -> None:
@@ -353,6 +404,74 @@ def test_a_model_that_moves_from_here_to_elsewhere_is_another_question(
     agreed = asked(project, HERE).fingerprint
     said_by_ollama(monkeypatch, remote_host="https://two.example", remote_model="big")
     assert "not what was agreed to" in str(agreeing.refusal(asked(project, HERE), agreed))
+
+
+def kept_words(root: Path) -> list[str]:
+    """What each sign-off in the paper's folder says was signed."""
+    return [str(yaml.safe_load(path.read_text(encoding="utf-8"))["said"])
+            for path in sorted((root / "approvals" / "sign-offs").glob("*.yaml"))]  # fmt: skip
+
+
+@pytest.mark.parametrize("listed, host, says", [
+    ([], "https://ollama.com:443", "may pass it on to Ollama's servers"),
+    ([HERE], "https://ollama.com:443", "and on to Ollama's servers"),
+    ([HERE], "https://models.example", "and on to models.example")])  # fmt: skip
+def test_the_custodian_signs_a_text_that_says_where_it_goes(
+    project: Path, monkeypatch, listed: list[str], host: str, says: str
+) -> None:
+    """The record is what somebody reads later. It named this computer's own address alone, for
+    a paper that went on to Ollama's servers (round 1 of #1314)."""
+    said_by_ollama(monkeypatch, remote_host=host, remote_model="big")
+    restrict(project)
+    settings(project, review={"models": listed})
+    for what in ("send-to", "send-code-to"):
+        assert main(["sign", str(project), "--as", "Cora Keeper",
+                     "--finding", f"G11/custodian/{what}/ollama"]) == 0  # fmt: skip
+    assert asked(project, HERE).kinds == EVERYTHING
+    kept = kept_words(project)
+    assert len(kept) == 2 and all(says in one for one in kept), kept
+
+
+def test_nobody_signs_for_ollama_s_servers_where_the_paper_names_models_that_stay(
+    project: Path, monkeypatch
+) -> None:
+    """The custodian knows a paper read by a model of this computer. `sign` says that there is
+    nothing to sign, as it does for the panel, until the paper names the one that leaves."""
+    said_by_ollama(monkeypatch)
+    restrict(project)
+    settings(project, review={"models": [HERE]})
+
+    def runs(what: str) -> int:
+        return main(["sign", str(project), "--as", "Cora Keeper",
+                     "--finding", f"G11/custodian/{what}/ollama"])  # fmt: skip
+
+    assert asked(project, HERE).kinds == EVERYTHING
+    assert runs("send-to") == runs("send-code-to") == 2
+    [why] = asked(project, CLOUD).stops
+    assert f"list {CLOUD} in review.models" in why and "sign --as" not in why
+    settings(project, review={"models": [HERE, CLOUD]})
+    assert runs("send-to") == runs("send-code-to") == 0
+    assert asked(project, CLOUD).kinds == EVERYTHING
+
+
+def test_all_that_ollama_says_of_a_model_it_passes_on_is_what_was_agreed_to(
+    project: Path, monkeypatch
+) -> None:
+    """The yes is to exactly this model: another one behind the same name is another question."""
+    a_round(project)
+
+    def passed(host: str, name: str) -> tuple[Any, Any]:
+        said_by_ollama(monkeypatch, remote_host=host, remote_model=name)
+        return asked(project, HERE).fingerprint, letter(project, HERE).fingerprint
+
+    first, of_letter = passed("https://ollama.com:443", "big")
+    assert passed("https://ollama.com:443", "big") == (first, of_letter)
+    # The letter's yes is to who is given it, and that is the same.
+    assert passed("https://ollama.com:443", "other")[0] != first
+    assert passed("https://ollama.com:443", "other")[1] == of_letter
+    for host in ("http://ollama.com:443", "https://ollama.com:8443"):
+        found, letter_s = passed(host, "big")
+        assert found != first and letter_s != of_letter, host
 
 
 def test_a_host_the_signature_cannot_name_is_said_with_a_way_through(

@@ -31,13 +31,15 @@ ANSWERED, TOOLS, CUT_SHORT, DECLINED = "answered", "tools", "cut-short", "declin
 class Tool:
     """A tool as the model is told of it. `gives` are the kinds of things its answer can hold, by
     their names in `agreement.KINDS`, and the journal's letter: it is run only where the person
-    said yes to each."""
+    said yes to each, but for those it `can_leave_out`. It is told what they said yes to, and
+    leaves the rest of these out of its answer."""
 
     name: str
     description: str
     #: A JSON Schema of what it is given: an object.
     schema: Mapping[str, Any]
     gives: Collection[str] = frozenset()
+    can_leave_out: Collection[str] = frozenset()
 
     def __post_init__(self) -> None:
         if not NAME.fullmatch(self.name):
@@ -47,6 +49,8 @@ class Tool:
         unknown = set(self.gives) - {*KINDS, LETTER}
         if unknown:
             raise ValueError(f"{self.name} gives what nobody is asked about: {sorted(unknown)}")
+        if set(self.can_leave_out) - set(self.gives):
+            raise ValueError(f"{self.name} leaves out what it does not give")
 
 
 @dataclass(frozen=True)

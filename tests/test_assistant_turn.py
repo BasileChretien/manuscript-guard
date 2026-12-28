@@ -32,7 +32,7 @@ from manuscript_guard.panel.assistant.agreement import (  # noqa: E402
 )
 from manuscript_guard.panel.assistant.shape import Answer, Tool  # noqa: E402
 from manuscript_guard.panel.client import TransportError  # noqa: E402
-from manuscript_guard.panel.providers import known_providers, named_model  # noqa: E402
+from manuscript_guard.panel.providers import Place, known_providers, named_model  # noqa: E402
 from manuscript_guard.panel.terms import terms_for  # noqa: E402
 
 NOTHING = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -41,6 +41,8 @@ READ = Tool("read_section", "Reads one section of the paper.", SECTION, {"paper"
 CODE = Tool("read_script", "Reads one analysis script.", NOTHING, {"code"})
 ROUND = Tool("read_round", "Reads the journal's comments.", NOTHING, {"letter"})
 TOOLS = (READ, CODE, ROUND)
+CHECK = Tool("check", "Says what is wrong with the paper.", NOTHING,
+             {"paper", "code", "letter"}, {"code", "letter"})  # fmt: skip
 SYSTEM = "You help with one paper."
 METHODS = ("read_section", {"section": "Methods"})
 
@@ -72,15 +74,18 @@ class Talk:
     def __init__(self, speaks: str, *replies: Any, provider: str = "", tools=TOOLS, **kinds: Any):
         self.now = may_send(provider or SHAPES[speaks], **kinds)
         self.model = StandIn(speaks, list(replies))
-        self.conversation = turn.Conversation(
-            self.now.root, self.now.model.provider, SYSTEM, tools)  # fmt: skip
+        self.conversation = turn.Conversation(self.now.root, self.now.model, SYSTEM, tools)
         self.told: list[Any] = []
         self.ran: list[tuple[str, dict[str, Any]]] = []
         self.answers: dict[str, Any] = {}
+        #: What each tool that ran was told the person agreed to.
+        self.may: list[frozenset[str | int]] = []
         self.stop = threading.Event()
 
-    def run(self, name: str, given: dict[str, Any], stop: threading.Event) -> Answer:
+    def run(self, name: str, given: dict[str, Any], may: frozenset[str | int],
+            stop: threading.Event) -> Answer:  # fmt: skip
         assert stop is self.stop
+        self.may.append(may)
         self.ran.append((name, given))
         answer = self.answers.get(name, Answer(f"{name} read", shown=f"Read: {name}"))
         if isinstance(answer, BaseException):
@@ -147,6 +152,29 @@ def test_another_provider_or_address_is_another_conversation(other: str) -> None
     assert (refused.how, refused.kind) == ("refused", "another-provider")
     assert "starts a new one" in refused.why and len(talk.model.asked) == 1
     assert talk.say("And now?").how == "answered"
+
+
+def test_what_was_said_to_a_model_here_does_not_follow_to_one_that_is_passed_on() -> None:
+    """The Ollama of this computer serves both at one address. A person who began with the model
+    that runs here has told its next reader nothing."""
+    talk = Talk("chat", Says(["Hello."]), Says(["Again."]), Says(["And again."]), provider="ollama")
+
+    def on(place: Place) -> Agreement:
+        return replace(talk.now, model=replace(talk.now.model, place=place))
+
+    here, letter = on(Place()), LetterAgreement(Path("paper"), on(Place()).model, None, 1)
+    talk.conversation = turn.Conversation(here.root, here.model, SYSTEM, TOOLS)
+    assert talk.say(now=here, agreed=here.fingerprint, key=None).how == "answered"
+    for host in ("ollama.com", "models.example"):
+        now = on(Place(passed_to=host))
+        refused = talk.say("And now?", now=now, agreed=now.fingerprint, key=None)
+        assert (refused.how, refused.kind) == ("refused", "another-provider"), host
+        assert host in refused.why and "starts a new one" in refused.why
+        # Nor is a yes for the letter, given where the model ran here, one for there.
+        assert turn.rounds_agreed([(letter, letter.fingerprint)], now) == frozenset()
+    assert turn.rounds_agreed([(letter, letter.fingerprint)], here) == {1}
+    assert talk.say("And now?", now=here, agreed=here.fingerprint, key=None).how == "answered"
+    assert len(talk.model.asked) == 2
 
 
 def test_another_paper_is_another_conversation(shape: str) -> None:
@@ -337,6 +365,33 @@ def test_a_tool_that_gives_what_was_not_agreed_to_is_not_run(shape: str) -> None
     assert "read_script" in json.dumps(talk.model.bodies[0]["tools"])
 
 
+def test_a_tool_that_can_leave_a_kind_out_is_run_and_told_what_was_agreed_to(shape: str) -> None:
+    """The check of a paper can quote its scripts and the letter. Without a yes to them it is run
+    all the same, and leaves those findings out."""
+    asks = [Says([], [("check", {})]), Says(["One thing."])]
+    talk = Talk(shape, *asks, *asks, Says(["Yes."]), without=("code",), tools=(CHECK,))
+    letter = LetterAgreement(Path("paper"), talk.now.model, talk.now.terms, 2)
+    yes = [(letter, letter.fingerprint)]
+    assert talk.say().how == "answered" and talk.ran == [("check", {})]
+    assert talk.may == [frozenset(talk.now.kinds)] and "code" not in talk.may[0]
+    # What was left out was not read, so nothing hangs on a yes to it.
+    assert talk.conversation.read == {"paper"}
+    # With a yes to each it leaves out nothing, and all it may have given counts as read.
+    whole = replace(talk.now, kinds=tuple(KINDS))
+    assert talk.say(now=whole, agreed=whole.fingerprint, letters=yes).how == "answered"
+    assert talk.may[1] == {*KINDS, 2} and talk.conversation.read == {"paper", "code", 2}
+    assert talk.say("Sure?", letters=yes).kind == "read-before"
+    assert talk.say("Sure?", now=whole, agreed=whole.fingerprint).kind == "read-before"
+
+
+def test_a_tool_is_refused_for_the_kind_it_cannot_leave_out_alone(shape: str) -> None:
+    talk = Talk(shape, Says([], [("check", {})]), Says(["Without it, then."]), without=("code",),
+                tools=(replace(CHECK, can_leave_out={"letter"}),))  # fmt: skip
+    assert talk.say().how == "answered" and talk.ran == [] and not talk.conversation.read
+    refused = talk.of(turn.ToolAnswered)[0].answer.text
+    assert "the analysis code" in refused and "letter" not in refused
+
+
 def test_a_custodian_who_signed_for_the_paper_alone_keeps_the_code_here(
     project: Path,  # noqa: F811
 ) -> None:
@@ -404,10 +459,12 @@ def test_a_tool_has_a_name_every_provider_takes_and_gives_what_is_asked_about() 
             Tool(name, "", NOTHING)
     with pytest.raises(ValueError, match="nobody is asked about"):
         Tool("read_data", "", NOTHING, {"data"})
+    with pytest.raises(ValueError, match="does not give"):
+        Tool("read_section", "", NOTHING, {"paper"}, {"code"})
     with pytest.raises(ValueError, match="not an object"):
         Tool("read_data", "", {"type": "string"})
     with pytest.raises(ValueError, match="one name"):
-        turn.Conversation(Path("paper"), may_send("openai").model.provider, SYSTEM, (READ, READ))
+        turn.Conversation(Path("paper"), may_send("openai").model, SYSTEM, (READ, READ))
 
 
 # ------------------------------------------------------------------------------ the steps

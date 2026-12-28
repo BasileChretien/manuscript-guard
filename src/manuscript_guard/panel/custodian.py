@@ -57,12 +57,12 @@ def leaves(model: Model) -> bool:
     return not (provider.builtin and provider.local) or passed_on(model) or bool(untold(model))
 
 
-def _where(provider: Provider, models: list[Model]) -> str:
+def where_sent(provider: Provider, models: list[Model]) -> str:
     """Where `provider` takes what these models of its are sent, with whom it passes it on to:
-    each host that is signed for (`_passes_to`), so that nobody signs for one they did not read."""
+    each host that is signed for (`passes_to`), so that nobody signs for one they did not read."""
     if not (provider.builtin and provider.local):
         return provider.host
-    others = _passes_to(models)
+    others = passes_to(models)
     if isinstance(others, list):
         named = dict.fromkeys(map(whose, others))
         return say("{host} and on to {others}", host=provider.host, others=", ".join(named))
@@ -71,7 +71,7 @@ def _where(provider: Provider, models: list[Model]) -> str:
     return say("{host}, which may pass it on to Ollama's servers", host=provider.host)
 
 
-def _passes_to(models: list[Model]) -> bool | list[str]:
+def passes_to(models: list[Model]) -> bool | list[str]:
     """Whom a server here passes on to what these models are sent, as it is signed: False for
     nobody, True for Ollama's servers alone, which is also the most that a model of which
     nothing is known may come to, and otherwise each host."""
@@ -103,10 +103,10 @@ def send_signables(project: Project, known: Sequence[Model] = ()) -> list[Signab
             GATE,
             CODE,
             say("the data custodian restricts where the manuscript and its results may be sent, "
-                "and review.models sends them to {host}", host=_where(provider, models)),
+                "and review.models sends them to {host}", host=where_sent(provider, models)),
             path=project.root / "paper.yaml",
         )
-        digest = digest_of("send-to", provider.name, provider.base_url, _passes_to(models))
+        digest = digest_of("send-to", provider.name, provider.base_url, passes_to(models))
         out.append(Signable(ROLE, signable_id(provider), digest, (finding,)))
     return out
 
@@ -138,8 +138,10 @@ __all__ = [
     "CODE",
     "ROLE",
     "leaves",
+    "passes_to",
     "restricts_sending",
     "send_signables",
     "signable_id",
     "unauthorised",
+    "where_sent",
 ]

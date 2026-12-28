@@ -5,7 +5,8 @@ sent on to its own servers. It names them `-cloud`, but a copy (`ollama cp gpt-o
 mine`), or a model made from one with a Modelfile, takes any name and is passed on all the same.
 Ollama keeps where each one runs, and says it in its list of models (`GET /api/tags`): a row with
 `remote_host` and `remote_model` is of a model that runs there. A model named as Ollama names its
-cloud's is passed on whatever the list says, so its name is enough (`providers.passed_to`).
+cloud's is passed on whatever the list says, so its name is enough (`providers.passed_to`). The
+same row says what a model can do, tools among it, which the assistant needs (`panel.assistant`).
 
 **The question sends nothing of the paper**, not even the name of a model, and it goes to the
 built-in Ollama's address on this machine and no other: a provider the author adds is never
@@ -118,12 +119,21 @@ def _said(row: dict) -> Place:
     address, and the host is printed, so it is taken only as an address writes one."""
     host, model = row.get("remote_host"), row.get("remote_model")
     if host in (None, "") and model in (None, ""):
-        return Place()
+        return Place(tools=_tools(row))
     try:
         found = urlsplit(host).hostname if isinstance(host, str) and host.isprintable() else None
     except ValueError:
         found = None
-    return Place(passed_to=found) if found and plain_host(found) else Place(unknown=UNREADABLE)
+    if found and plain_host(found):
+        return Place(passed_to=found, tools=_tools(row))
+    return Place(unknown=UNREADABLE)
+
+
+def _tools(row: dict) -> bool | None:
+    """Whether a row says that its model can use tools. An Ollama from before it said what a
+    model can do lists nothing, which is no answer."""
+    can = row.get("capabilities")
+    return "tools" in can if isinstance(can, list) and can else None
 
 
 def _answer() -> bytes | None:

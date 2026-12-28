@@ -4335,6 +4335,24 @@ Open, recorded as each change landed:
   what it receives; where the custodian restricts sending, it needs their word whatever its
   address. A model of Ollama's whose own name ends in `-cloud` is said to leave, though it may
   run here. Accepted.
+- **The yes for the assistant is to kinds of things, not to the parts that go.** What the model will
+  ask for is not known when the person says yes, so the question names the paper, its results and so
+  on, and what was read is said after each answer. A provider can also give the same name to another
+  model, which no fingerprint sees. Accepted.
+- **Another key of the same provider is not another question.** The yes is to the provider, its
+  address, the model and the terms on the provider's pages. An account with an agreement of its own,
+  one where nothing is kept for instance, is not told from another.
+  Pinned by `tests/test_assistant_agreement.py::test_no_key_is_in_what_the_person_is_asked`.
+- **Whether a model can use tools is said beforehand for Ollama's alone.** The assistant needs them.
+  Of any other provider's model it is not known until the first turn, and of an Ollama too old to say
+  what a model can do, nor of its cloud's models by their own names, which it is not asked about.
+  Pinned by `tests/test_assistant_agreement.py::test_of_any_other_provider_it_is_not_known_before_the_first_turn`
+  and `tests/test_assistant_agreement.py::test_ollama_says_whether_a_model_can_use_tools`.
+- **A model that Ollama passes on to a host of somebody else's has to be listed to be signed for.**
+  What the data custodian signs for the assistant is worked out without knowing which model the
+  person chose in the app, and covers Ollama's own servers. Of another host the refusal says to list
+  the model in `review.models`, where the signature then names it.
+  Pinned by `tests/test_assistant_agreement.py::test_a_host_the_signature_cannot_name_is_said_with_a_way_through`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that

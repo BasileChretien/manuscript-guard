@@ -8,9 +8,10 @@ that calls these (`check_numbers`).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts._schema import ContractError, read_structured
@@ -23,6 +24,9 @@ from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.tokens import find_atoms
+
+if TYPE_CHECKING:
+    from manuscript_guard.gates.revision import PointRead, RoundRead
 
 
 def _replies(
@@ -48,12 +52,44 @@ def _replies(
             document = read_structured(path)
         except ContractError:
             continue  # G13 reports a round it cannot read, in a sentence of its own
-        for where, text in replies(document, number):
-            report = report.merge(
-                reply_numbers(text, path, where, classifier, namespace, refused)
-            )
-            report = report.merge(_reply_refs(project, text, path, where))
+        report = report.merge(
+            _round_replies(project, document, number, path, classifier, namespace, refused)
+        )
     return report
+
+
+def _round_replies(
+    project: Project,
+    document: object,
+    number: int,
+    path: Path,
+    classifier: Classifier,
+    namespace: dict[str, Value],
+    refused: Mapping[str, str],
+) -> Report:
+    """The numbers typed into the replies of one round."""
+    report = Report()
+    for where, text in replies(document, number):
+        report = report.merge(reply_numbers(text, path, where, classifier, namespace, refused))
+        report = report.merge(_reply_refs(project, text, path, where))
+    return report
+
+
+def reply_reader(project: Project) -> Callable[[RoundRead, PointRead], Report]:
+    """`_replies` for one point at a time, as `respond` reads a round: what `check` finds of
+    the numbers in that point's words."""
+    from manuscript_guard.contracts import load_namespace
+
+    namespace, _results, literature, _report = load_namespace(project)
+    classifier = Classifier.load(project.extra_conventions, project.extra_terms)
+
+    def read(one: RoundRead, point: PointRead) -> Report:
+        alone = {"reviewers": [{"id": point.reviewer, "points": [point.point]}]}
+        return _round_replies(
+            project, alone, one.number, one.path, classifier, namespace, literature.refused
+        )
+
+    return read
 
 
 def _reply_refs(project: Project, text: str, path: Path, where: str) -> Report:

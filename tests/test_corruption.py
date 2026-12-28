@@ -11478,6 +11478,71 @@ def test_a_quoted_revision_the_journal_already_read_fails(project: Path) -> None
     assert _said(_g13(project), "quoted-text-not-new") == [("quoted-text-not-new", "fail")]
 
 
+@pytest.mark.parametrize(("quote", "whole"), [
+    ("was not adjusted for age", False), ("The ratio was not adjusted for", False),
+    ("The ratio was not adjusted for age", True), ("It rose twofold.", True),
+    ("Deaths", False), ("Deaths by region", True), ("Excess seen", True), ("Excess", False),
+    ("What is new in the methods", True), ("What is new", False),
+])  # fmt: skip
+def test_a_quoted_revision_that_is_part_of_a_sentence_fails(
+    project: Path, quote: str, whole: bool
+) -> None:
+    """Three words of a new sentence are new too, and "adjusted for age" is in "was not
+    adjusted for age": a quote that leaves out some of its sentence, its heading or its cell
+    says less than the paper does (E21 of the app's design)."""
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": quote, "section": "Discussion"}],
+    )])  # fmt: skip
+    _in_the_discussion(project, "## What is new in the methods\n\nThe ratio was not adjusted for "
+                       "age [@smith2019]. It rose twofold.\n\n"
+                       "| Deaths by region | Excess seen |\n|---|---|\n"
+                       "| North | 12 |")  # fmt: skip
+    said = [("quoted-text-in-part", "fail")]
+    codes = (*_QUOTE_CODES, "quoted-text-in-part")
+    assert _said(_g13(project), *codes) == ([] if whole else said)
+    found = [f for f in _g13(project, submission=False).findings if f.code == "quoted-text-in-part"]
+    assert [f.severity for f in found] == ([] if whole else ["warn"])
+    if quote == "was not adjusted for age":
+        assert "The ratio was not adjusted for age" in found[0].hint, found
+
+
+@pytest.mark.parametrize(("text", "quote", "whole"), [
+    ("| Cases (%) | Deaths |\n|---|---|\n| 12 (4.5) | 3 |", "Cases", None),
+    ("---\nabstract: |\n  The rate rose\n  in both groups.\n---\n", "The rate rose", None),
+    ("See Fig. S2 for the rest.", "See Fig.", None),
+    ("See Fig. 2 for the rest.", "See Fig.", "See Fig. 2 for the rest."),
+])  # fmt: skip
+def test_where_a_quoted_sentence_ends_is_told_by_rule(
+    text: str, quote: str, whole: str | None
+) -> None:
+    """Known gaps, "A reply is checked for what it holds, not for what it claims in prose."."""
+    from manuscript_guard.gates.revision import part_of
+
+    assert part_of(quote, [text]) == whole
+
+
+def test_a_quote_whole_in_one_place_and_a_part_in_another_passes(project: Path) -> None:
+    """A sentence may open a longer one too: whole once in the section named is whole."""
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": "The rate rose", "section": "Discussion"}],
+    )])  # fmt: skip
+    _in_the_discussion(project, "The rate rose in both groups. The rate rose.")
+    assert _said(_g13(project), *_QUOTE_CODES, "quoted-text-in-part") == []
+
+
+def test_a_part_the_journal_already_read_is_said_not_to_be_new(project: Path) -> None:
+    """Both are so, and that nothing changed is the graver."""
+    _in_the_discussion(project, "A sentence the journal has read.")
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": "the journal has read"}],
+    )])  # fmt: skip
+    assert _said(_g13(project), *_QUOTE_CODES, "quoted-text-in-part") == [
+        ("quoted-text-not-new", "fail")]  # fmt: skip
+
+
 def test_a_quote_of_the_printed_sentence_against_its_markup_is_pinned() -> None:
     """Known gaps (round 1 of #266): a quote is compared with the Markdown less its `*`,
     backticks and comments, so emphasis written with underscores, or a citation, keeps a

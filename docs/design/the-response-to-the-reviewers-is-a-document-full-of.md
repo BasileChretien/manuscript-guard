@@ -99,6 +99,16 @@ deep, and a round may be opened from a tree with changes not yet committed. A qu
 compared as a sentence, not as Markdown: comments, the marks of emphasis and code, and the
 wrapping of lines are left out on both sides, and a binding in the quote is filled in.
 
+It is held to the whole of a sentence, a title, a heading or a table cell (2026-12-28,
+`quoted-text-in-part`). Three words of a new sentence are in the paper and not in what the
+journal received, as the sentence is, and passed; and "adjusted for age" was taken as what
+the paper reads where it reads "not adjusted for age". The stop, a citation at either end and
+a note's mark may be left out: they are no words of the sentence. The finding's hint gives the
+whole to quote. A sentence ends where `claims.sentences` cuts it, and in four places more that
+a reader of claims can do without: after a citation typed behind the stop, after an address,
+before a name in lower case such as p53, and never at "Fig. 2" (`gates/whole.py`). Where a round
+has no copy of what was sent, a quote is not held to this either: nothing about it blocks.
+
 What else must not reach a journal in a reply: G6's artefacts (all but the assistant's
 register, since "Certainly, we have revised the Methods" opens many a reply); the tool's
 name; a gate with one of its finding codes; a place in the source files, `main.md:120`,

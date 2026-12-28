@@ -24,7 +24,9 @@ A response that says the text "now reads" something names it in `changed`, as a 
 with the `quote`, and the section where it stands if the response names one. The quote is
 looked for in the manuscript as it renders now, and in the copy of the manuscript as the
 journal received it, which `respond --open` writes beside the round: in the first, or the
-response quotes text the paper does not hold; not in the second, or nothing changed.
+response quotes text the paper does not hold; not in the second, or nothing changed. And it is
+the whole of a sentence, a title, a heading or a table cell: three words of a new sentence are
+new too, and say nothing of what the sentence says (`gates/whole.py`).
 
 And the letter is a document that goes to the journal, so what the authors wrote in it is
 read as such: G6's artefacts, the tool's own words and codes, a binding left unfilled, a
@@ -35,12 +37,14 @@ still has to write, and the template's own text.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
 from manuscript_guard.gates.review import file_digests
+from manuscript_guard.gates.whole import laid, left_out
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.roundtrip import _INLINE_HTML
 from manuscript_guard.said import Said, say
@@ -443,16 +447,10 @@ def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None
     return "\n\n".join(substitute(text, rendered) for text in texts)
 
 
-#: What a quote is compared without: comments, the marks of emphasis and code, and how the
-#: lines are wrapped. A response quotes the sentence, not its Markdown.
-_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-
-
 def as_quoted(text: str) -> str:
     """Text as a quote of it is compared: no comments, no `*` or backtick, and every run of
-    space, line ends included, one space."""
-    text = _COMMENT.sub(" ", text).replace("*", "").replace("`", "")
-    return " ".join(text.split())
+    space, line ends included, one space. A response quotes the sentence, not its Markdown."""
+    return laid(text).text
 
 
 #: What a cross-reference may print, which a quote copied from the PDF holds where the
@@ -471,21 +469,30 @@ _REF_SHAPED = re.compile(
 
 
 def quoted_in(quote: str, text: str) -> bool:
-    """Whether `text` holds `quote`, both as `as_quoted` gives them. Where the text holds a
-    cross-reference (`printed.POINTER`), a number in the quote, with the word before it,
-    may stand for it, as the compiled paper printed it (round 1 of G13 in step 8)."""
+    """Whether `text` holds `quote`, both as `as_quoted` gives them."""
+    return next(_places(quote, text), None) is not None
+
+
+def _places(quote: str, text: str) -> Iterator[tuple[int, int]]:
+    """Each place `text` holds `quote`, its start and its end, both as `as_quoted` gives them.
+    Where the text holds a cross-reference (`printed.POINTER`), a number in the quote, with
+    the word before it, may stand for it, as the compiled paper printed it (round 1 of G13 in
+    step 8)."""
     from manuscript_guard.text.latex.printed import POINTER
 
-    if quote in text:
-        return True
+    at = text.find(quote)
+    while at >= 0:
+        yield at, at + len(quote)
+        at = text.find(quote, at + 1) if quote else -1
     if POINTER not in text:
-        return False
+        return
     parts, at = [], 0
     for found in _REF_SHAPED.finditer(quote):
         parts += [re.escape(quote[at : found.start()]), _printed_as(found, POINTER)]
         at = found.end()
     parts.append(re.escape(quote[at:]))
-    return re.search("".join(parts), text) is not None
+    for found in re.finditer("".join(parts), text):
+        yield found.span()
 
 
 def _printed_as(found: re.Match[str], pointer: str) -> str:
@@ -503,17 +510,33 @@ def _printed_as(found: re.Match[str], pointer: str) -> str:
     return "(?:" + "|".join(options) + ")"
 
 
-def _in_section(text: str, quote: str, section: str) -> bool:
-    """Whether `quote` stands in a section whose title holds the words of `section`."""
+def _sections(text: str, section: str) -> Iterator[str]:
+    """Each section of `text` whose title holds the words of `section`."""
     from manuscript_guard.text.sections import split_sections
 
     wanted = re.findall(r"\w+", section.casefold())
     for found in split_sections(text):
         words = re.findall(r"\w+", found.title.casefold())
         held = any(words[at : at + len(wanted)] == wanted for at in range(len(words)))
-        if held and quoted_in(quote, as_quoted(found.enclosed)):
-            return True
-    return False
+        if held:
+            yield found.enclosed
+
+
+def part_of(quote: str, texts: Iterable[str]) -> str | None:
+    """The whole sentence, heading or cell that `quote`, as `as_quoted` gives it, is only a
+    part of in `texts`; None where it stands whole in one of them (`gates/whole.py`)."""
+    from manuscript_guard.text.latex.printed import POINTER
+
+    wholes = []
+    for text in texts:
+        places = list(_places(quote, as_quoted(text)))
+        if places:
+            whole = left_out(text, places)
+            if whole is None:
+                return None
+            # A cross-reference's number, which only the compiled paper has.
+            wholes.append(whole.replace(POINTER, "\N{HORIZONTAL ELLIPSIS}"))
+    return wholes[0] if wholes else None
 
 
 def _quoted(
@@ -526,8 +549,8 @@ def _quoted(
     seen: dict,
     document: dict,
 ) -> tuple[Report, bool]:
-    """A claim that the text now reads a quote: in the manuscript now, not in what the
-    journal received, and in the section the response names."""
+    """A claim that the text now reads a quote: in the manuscript now, in the section the
+    response names, not in what the journal received, and a whole sentence of it."""
     from manuscript_guard.text.placeholders import substitute
 
     if "rendered" not in seen:
@@ -535,6 +558,8 @@ def _quoted(
     # A quote may hold a binding, as the sentence it quotes does: it is read filled in.
     quote = as_quoted(substitute(str(entry.get("quote", "")), _displays(project, seen)))
     now = seen["rendered"]
+    # Where the response says the sentence stands: in each section of that name, or anywhere.
+    named = list(_sections(now, str(entry["section"]))) if entry.get("section") else [now]
     code = None
     if not quoted_in(quote, as_quoted(now)):
         code = "quoted-text-absent"
@@ -543,7 +568,7 @@ def _quoted(
             "read it",
             point=where,
         )
-    elif entry.get("section") and not _in_section(now, quote, str(entry["section"])):
+    elif not any(quoted_in(quote, as_quoted(text)) for text in named):
         code = "quoted-text-elsewhere"
         message = say(
             "{point}: the response says the text now reads this, and it is not in the {section}",
@@ -603,6 +628,25 @@ def _quoted(
                         "copy is of the revised text: {how}",
                         how=_GIVE_IT,
                     ),
+                )
+            ),
+            False,
+        )
+    whole = part_of(quote, named)
+    if whole is not None:
+        return (
+            report.with_findings(
+                Finding(
+                    gate=GATE,
+                    code="quoted-text-in-part",
+                    severity=severity,
+                    message=say(
+                        "{point}: the response quotes a part of what the text now reads, and "
+                        "not the whole sentence, heading or table cell",
+                        point=where,
+                    ),
+                    context=cut(quote, 140),
+                    hint=say("quote the whole of it: {whole}", whole=repr(whole)),
                 )
             ),
             False,

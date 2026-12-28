@@ -6820,6 +6820,65 @@ def quoted_references(draw: st.DrawFn) -> tuple[str, str, str]:
     return " ".join(view) + ".", " ".join(quote) + ".", " ".join(changed) + "."
 
 
+#: Where a page of Markdown holds a sentence, a title, a heading or a cell, `{}`, with what
+#: is typed round it that is none of its words: a stop, a citation, a note's mark, an
+#: attribute, a list's marker, a table's bars.
+QUOTABLE = {
+    "paragraph": "{}. The next one stands here.",
+    "last of a paragraph": "The first one stands here. {}.",
+    "no stop": "The first one stands here. {}",
+    "heading": "## {} {{#sec:one}}",
+    "underlined heading": "{}\n=====",
+    "list item": "- One item.\n- {}",
+    "numbered item": "1. One item.\n2. {}",
+    "cell": "| Group | Cases |\n|---|---|\n| {} | 12 (4.5) |",
+    "last cell": "| Group | Cases |\n|---|---|\n| Second group | {} |",
+    "table's caption": ": {}. {{#tbl:one}}",
+    "figure's caption": "![{}. A second sentence.](figures/one.png){{#fig:one width=50%}}",
+    "note": "A sentence with a note.[^n]\n\n[^n]: {}.",
+    "bold lead": "**{}.** The next one stands here.",
+    "cited": "{} [@key2020]. The next one stands here.",
+    "cited with a page": "{} [see @key2020, p. 3]. The next one stands here.",
+    "after a raised number": "The first one stands here.^1,2^ {}.",
+    "after a citation": "The first one stands here.[@key2020, p. 3] {}.",
+    "after a note's mark": "The first one stands here.[^m] {}.",
+    "after an address": "The data are at https://example.org/one. {}.",
+    "after a comment": "The first one stands here. <!-- Why. --> {}.",
+    "in a tag": "<div class=\"box\">{}.</div>",
+}
+#: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
+#: or after an abbreviation's stop.
+_INSIDE = (("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."))
+
+
+@st.composite
+def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
+    """A page with each place of `QUOTABLE` once, in an order drawn, with its title and its
+    abstract in the front matter; and for each what stands there whole, as a response quotes
+    it, with the parts of it a response may quote instead: less its first word, less its
+    last, and up to an abbreviation in it."""
+    pages, quotes = {}, {}
+    names = ["title", "abstract", *QUOTABLE]
+    for at, name in enumerate(names):
+        words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
+        inside, ends = draw(st.sampled_from(_INSIDE))
+        # A word of its own, so that no part of it stands anywhere else.
+        words[2:2] = [f"told{at}", *inside.split()]
+        words[0] = words[0].capitalize()
+        said = " ".join(words)
+        parts = [" ".join(words[1:]), " ".join(words[:-1])]
+        if ends:
+            parts.append(" ".join(words[: words.index(next(w for w in words if ends in w)) + 1]))
+        quotes[name] = (said, parts)
+        # Wrapped as an editor wraps a line, where the place holds more than one line.
+        wraps = name in ("paragraph", "last of a paragraph", "note") and draw(st.booleans())
+        pages[name] = f"{' '.join(words[:3])}\n{' '.join(words[3:])}" if wraps else said
+    order = draw(st.permutations(list(QUOTABLE)))
+    header = (f'---\ntitle: "{pages["title"]}"\nabstract: |\n  The first one stands here. '
+              f"{pages['abstract']}.\n---\n\n")  # fmt: skip
+    return header + "\n\n".join(QUOTABLE[name].format(pages[name]) for name in order) + "\n", quotes
+
+
 #: What a LaTeX document's Methods hold, as G9 reads them (`gates/methods.py`, step 8): each
 #: `{}` holds a word, its kind says what G9 makes of the paragraph it is in, and a claim's
 #: words are what G9 reads it as saying. A paragraph that points at no step is open where its
@@ -32529,6 +32588,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),
+    "quoted in part": quotable().map(lambda drawn: {
+        "text": drawn[0],
+        "quotes": [quote for whole, parts in drawn[1].values() for quote in (whole, *parts)]}),
     "layout": st.booleans().flatmap(lambda latex: relaid(latex).flatmap(
         lambda drawn: st.sampled_from([*drawn[1].values(), *drawn[2].values()]).map(
             lambda other: {"one": drawn[0], "other": other, "latex": latex}))),

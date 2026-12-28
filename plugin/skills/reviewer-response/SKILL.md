@@ -1,6 +1,6 @@
 ---
 name: reviewer-response
-description: Answer a journal's reviewers point by point, with every claimed revision checked against the manuscript as it was sent. Use when a decision letter with reviewer comments arrives, before revising anything, when check reports point-unanswered, response-claims-nothing, claimed-change-did-not-happen, claimed-change-missed-the-point, anchor-unrecorded, quoted-text-absent, quoted-text-not-new, quoted-text-elsewhere, response-placeholder, response-artefact, response-leak or reply-unbound-number, or before resubmitting. Not for a panel before submission (use review-panel), nor for a co-author's check of the sources (use co-author-checking).
+description: Answer a journal's reviewers point by point, with every claimed revision checked against the manuscript as it was sent. Use when a decision letter with reviewer comments arrives, before revising anything, when check reports point-unanswered, response-claims-nothing, claimed-change-did-not-happen, claimed-change-missed-the-point, anchor-unrecorded, quoted-text-absent, quoted-text-not-new, quoted-text-elsewhere, quoted-text-in-part, response-placeholder, response-artefact, response-leak or reply-unbound-number, or before resubmitting. Not for a panel before submission (use review-panel), nor for a co-author's check of the sources (use co-author-checking).
 ---
 
 # Answering the reviewers
@@ -179,7 +179,7 @@ What each kind of `changed` entry actually proves:
 | `results` | `case.n_cases`, `two_by_two` | the key is emitted, not that its value changed |
 | `figure` | `forest.svg` | the file exists in `figures/`, not that it changed |
 | `analysis` | `01_model.py` | the file exists in `analysis/`, not that it changed |
-| `text` | none; `quote`, and `section` | the quote is in the manuscript as it renders now, not in the copy `respond --open` kept of what the journal received, and in the section named |
+| `text` | none; `quote`, and `section` | the quote is a whole sentence, title, heading or table cell of the manuscript as it renders now, not in the copy `respond --open` kept of what the journal received, and in the section named |
 
 So for three of the five kinds the check is weaker than the letter sounds. Make sure the
 change really happened, and say what it was in `note`, which is the one field written for
@@ -211,6 +211,7 @@ manuscript-guard respond --submission    # the same findings, as failures
 | `quoted-text-absent` | a `text` entry quotes what the manuscript does not now read |
 | `quoted-text-not-new` | the manuscript the journal received already read the quote, so nothing changed |
 | `quoted-text-elsewhere` | the quote is in the manuscript, and not in the section named |
+| `quoted-text-in-part` | the quote is less than a whole sentence, heading or table cell: the hint gives the whole |
 | `response-placeholder` | an `[AUTHOR: ...]` marker, or the template's text in a `comment` |
 | `response-artefact` | a model's markup or a placeholder (`TODO`, `[insert ...]`) in a reply |
 | `response-leak` | the tool's name, a gate with its finding code, or a place in the source files (`main.md:120`), none of which the journal should read |

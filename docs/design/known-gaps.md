@@ -6600,6 +6600,12 @@ Open, recorded as each change landed:
     and 125" do, so the 41 of "Reviewer 2 and 41 cases were excluded" passes G2 unbound. A
     number after another word, the 12 of "…, 12 of them late", is read.
     Pinned by `tests/test_corruption.py::test_a_count_joined_by_and_to_a_place_is_read_as_a_place_in_a_reply`.
+  - *A quote is held to the whole of its sentence by rule.* What it leaves out counts where it
+    holds a letter or a figure, so "Cases" passes for a cell that reads "Cases (%)". Each line
+    of a text typed in the front matter ends a sentence there, so half of an abstract's first
+    sentence passes where the line is wrapped after it. "See Fig." passes for "See Fig. S2 for
+    the rest", since a sentence may begin with a capital after an abbreviation.
+    Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding

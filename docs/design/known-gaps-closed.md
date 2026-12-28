@@ -3,6 +3,11 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The language server read a LaTeX file on save only (2026-12-28).** Under "The language server
+  shows `check`'s findings, and reads only G2's pass as the author types". A number typed in a LaTeX
+  paper was said nothing of until the file was saved and the whole check had run. It is read as it
+  is typed now, in its document, by the reader `check` uses, and what stops that reader is said
+  where it stands.
 - **`check` said nothing of most files that a LaTeX paper has TeX open on another computer
   (2026-12-27).** On Windows opening `//computer/share/a` signs in to that computer as the person,
   and a paper can come from somebody else. A picture and a file the text would hold were refused; a

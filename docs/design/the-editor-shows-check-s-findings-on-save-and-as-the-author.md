@@ -115,8 +115,25 @@ While `paper.yaml` does not read, or names a stage the tool does not know, the r
 typing stops for that project, as if `checkWhileTyping` were off, and the check run says what is
 wrong.
 
-A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
-save only.
+A setting, `checkWhileTyping`, on by default, turns this reading off.
+
+**A LaTeX file is read in its document (E5 of the desktop app's design for 0.2, 2026-12-28).** It
+was read on save only at first. It cannot be read by itself: `p < 0.05` in a file input under
+`\section{Methods}` is under Methods, and a command one file defines is used in another. So the
+document is read whole again at each pause, by the reader `check` uses (`read_document`), with
+the text typed in the place of the file's and every other file as it is saved. Of 59 papers from
+arXiv, on a loaded computer, the reading took 0.8 seconds in the middle and 4.8 for the longest,
+of 188,000 characters. Most of that is G2's pass, which the same text in Markdown takes too: 2.2
+seconds against 2.9, for one with 2,400 numbers. What is read is then what `check` would say of the file if it were saved now, and
+`tests/test_lsp_latex.py` holds the two equal for each kind of file.
+
+The reader stops where an environment, a group or maths is left open, and that is how most
+LaTeX looks while it is typed. G2 then says nothing of what follows, and an empty list there
+reads as a text with nothing to find. So the reading says what stops the reader too, in the
+words and at the place `check` says it (`BUILD`). **Rejected: G2's pass alone**, as in Markdown,
+under which the findings below an open environment go with nothing to say why. **Rejected:
+keeping what the last whole reading said of the lines below**, which would show, as what was
+found in this text, findings of another.
 
 **Where a finding is shown.** Each finding of `check --json` becomes one diagnostic:
 
@@ -272,7 +289,7 @@ tools/feature_map.py`), `tests/test_cli.py` and `tests/test_docs.py`. In
 - a `COMMANDS` row saying that `lsp` reads the editor's messages and that a file in no project
   gets nothing, which the log says. The row has no `exits`, since that test would run the
   command, and a server waits on its input;
-- a `LATEX` row saying it `reads` a LaTeX manuscript, on save.
+- a `LATEX` row saying it `reads` a LaTeX manuscript.
 
 **Tests of the extension.** One CI job runs `npm ci`, compiles the TypeScript and packages the
 `.vsix`, and no editor is downloaded (Basile, 2026-12-16). A Python test reads
@@ -296,7 +313,7 @@ A workflow that publishes a release could come later, with his tokens as secrets
 
 - A finding has no end column, so the underline covers the word at its column and not all the
   finding is about.
-- A LaTeX file is read on save only.
+- While the author types in one LaTeX file, the others are read as they are saved.
 - While the author types, only G2's pass over the file runs. Other findings for that file move by
   lines and wait for the save.
 - The pass while typing reads the namespace loaded when the last check ended, or when a watched

@@ -139,10 +139,12 @@ class Tables:
 def files(manuscript_dir: Path) -> list[File]:
     """Every file of the main text's document and then of the supplement's, each in the order
     its build prints it, the author's packages with them, and the files nothing inputs after."""
-    found = []
-    for supplementary in (False, True):
-        for source in read_document(manuscript_dir, supplementary=supplementary).sources:
-            good, malformed = bindings(source)
-            found.append(File(manuscript_dir / source.path, source, tuple(good),
-                              tuple(malformed), markdown_view(source, good)))  # fmt: skip
-    return found
+    return [file(manuscript_dir, source) for supplementary in (False, True)
+            for source in read_document(manuscript_dir, supplementary=supplementary).sources]
+
+
+def file(manuscript_dir: Path, source: Source) -> File:
+    """One file of a document read from the manuscript folder."""
+    good, malformed = bindings(source)
+    return File(manuscript_dir / source.path, source, tuple(good), tuple(malformed),
+                markdown_view(source, good))  # fmt: skip

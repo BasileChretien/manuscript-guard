@@ -17,11 +17,11 @@ proposed from a registry, and chosen by the author").
 
 from __future__ import annotations
 
-import html
 import re
 from dataclasses import dataclass
 from typing import Any
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.lookup import sources
 from manuscript_guard.lookup.http import Request
 from manuscript_guard.lookup.run import Credentials
@@ -244,7 +244,7 @@ def _count(value: Any) -> int | None:
 def _clean(value: Any) -> str | None:
     """A title or a name without the markup a registry leaves in it."""
     text = _text(value)
-    return _text(html.unescape(re.sub(r"<[^>]+>", "", text))) if text else None
+    return _text(unescaped(re.sub(r"<[^>]+>", "", text))) if text else None
 
 
 def _kinds(words: Any) -> tuple[str, ...]:
@@ -558,7 +558,7 @@ def _abstract(value: Any) -> str | None:
         return None
     raised = _SUP.sub(lambda found: "^" + found.group(1), text)
     lowered = _SUB.sub(lambda found: "_" + found.group(1), raised)
-    return _text(html.unescape(_INLINE_TAG.sub("", _BLOCK_TAG.sub(" ", lowered))))
+    return _text(unescaped(_INLINE_TAG.sub("", _BLOCK_TAG.sub(" ", lowered))))
 
 
 def _listed(item: dict[str, Any], outer: str, inner: str) -> list:

@@ -54,7 +54,6 @@ as `lookup` sends it.
 
 from __future__ import annotations
 
-import html
 import json
 import re
 import tempfile
@@ -64,6 +63,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urljoin, urlsplit
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.identifiers import BIB_FILE, doi_of
 from manuscript_guard.literature import matching
@@ -777,7 +777,7 @@ def page_titles(body: bytes) -> str:
         if named in _TITLE_META and attributes.get("content"):
             found.append(attributes["content"])
     found.extend(_titles_and_headings(page))
-    return "\n".join(" ".join(html.unescape(one).split()) for one in found)
+    return "\n".join(" ".join(unescaped(one).split()) for one in found)
 
 
 def _titles_and_headings(page: str) -> list[str]:
@@ -831,7 +831,7 @@ def citation_pdf_url(body: bytes, base: str) -> str | None:
         attributes = {name.lower(): double or single
                       for name, double, single in _ATTRIBUTE.findall(tag)}  # fmt: skip
         if attributes.get("name", "").lower() == "citation_pdf_url" and attributes.get("content"):
-            named = html.unescape(attributes["content"].strip())
+            named = unescaped(attributes["content"].strip())
             try:
                 return urljoin(base, named)
             except ValueError:
@@ -843,7 +843,7 @@ def jats_text(value: object) -> str | None:
     """Crossref's abstract, JATS XML, as plain text: its tags taken off, its heading too."""
     if not isinstance(value, str) or not value.strip():
         return None
-    text = " ".join(html.unescape(_TAG.sub(" ", value)).split())
+    text = " ".join(unescaped(_TAG.sub(" ", value)).split())
     text = re.sub(r"^(?:Abstract|Summary)\b[\s:.]*", "", text, flags=re.IGNORECASE)
     return text or None
 

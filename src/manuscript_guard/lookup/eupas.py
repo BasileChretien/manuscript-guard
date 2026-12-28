@@ -31,6 +31,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlsplit
 
+from manuscript_guard.character_references import shortened
 from manuscript_guard.lookup.http import Request
 from manuscript_guard.lookup.sources import ABSENT, FOUND, Ask, _ask, _status_only, unresolvable
 
@@ -120,7 +121,7 @@ class _Tree(HTMLParser):
 
 def _tree(body: bytes) -> _Element:
     parser = _Tree()
-    parser.feed(body.decode("utf-8", errors="replace"))
+    parser.feed(shortened(body.decode("utf-8", errors="replace")))
     parser.close()
     return parser.root
 

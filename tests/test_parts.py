@@ -1,12 +1,13 @@
-"""The suite run in parts: `--part K/N` (tests/conftest.py) and CI's first job, which is four.
+"""The suite run in parts: `--part K/N` (tests/conftest.py) and CI's test jobs, which are parts.
 
 A part that held no test, or a test that stood in no part, would pass having tested less
 than the whole suite, and nothing would say so. These hold that the parts of a run are the
-run, each test once, and that CI asks for every part of the number it names.
+run, each test once, and that CI asks for every part on each system it tests.
 """
 
 from __future__ import annotations
 
+import copy
 import re
 import subprocess
 import sys
@@ -96,60 +97,173 @@ def test_a_part_that_cannot_be_read_stops_the_run() -> None:
     assert "not a part K of N" in done.stdout + done.stderr
 
 
-def parts_asked(job: dict) -> list[tuple[str, str]]:
-    """What each pytest step of a job gives `--part`, as (part, of how many)."""
-    asked = []
-    for step in job["steps"]:
-        run = step.get("run", "")
-        if re.search(r"\bpytest\b", run):
-            found = re.search(re.escape(PART) + r" (.+?)/(\S+)", run)
-            asked.append(found.groups() if found else ("", ""))
-    return asked
+#: The operating systems and Pythons the suite runs on, each once in a run of CI. One taken
+#: away or added is a decision, and is made here too.
+SYSTEMS = {
+    ("ubuntu-latest", "3.10"),
+    ("ubuntu-latest", "3.13"),
+    ("ubuntu-latest", "3.14"),
+    ("windows-latest", "3.10"),
+    ("windows-latest", "3.13"),
+    ("macos-latest", "3.10"),
+    ("macos-latest", "3.13"),
+}
+#: The two steps that are the suite: on parallel workers, then the tests that read a clock.
+#: Each step is its command, word for word, and nothing more, so that nothing added to one
+#: (`-k`, `--deselect`, `|| true`, an `env`, a `shell`) leaves a test out or lets one fail
+#: unseen.
+THIS_PART = PART + " ${{ matrix.part }}/${{ matrix.parts }}"
+SUITE = [
+    f'pytest -q -rs -n auto -m "not timing" {THIS_PART} --durations=50 --durations-min=2',
+    f"pytest -q -rs -m timing {THIS_PART} --durations=50 --durations-min=2",
+]
+#: What a merge waits for by its name, so each part has one of its own.
+NAMED = (
+    "test (${{ matrix.system.os }}, ${{ matrix.system.python }},"
+    " part ${{ matrix.part }} of ${{ matrix.parts }})"
+)
+LINT = "ruff check src tests"
+#: What each job's environment requires, so that a tool that is not there stops the run where
+#: its tests would skip: the workflow's own, and the job's (tests/conftest.py).
+REQUIRED = {"MANUSCRIPT_GUARD_REQUIRE_PANDOC"}, {"MANUSCRIPT_GUARD_REQUIRE_POPPLER"}
+NOT_A_DRAFT = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
+
+
+def suite_steps(job: dict) -> list[dict]:
+    """The steps of a job that run pytest over the whole suite, or a part of it: those that
+    name no test file."""
+    runs = [step for step in job["steps"] if re.search(r"\bpytest\b", step.get("run", ""))]
+    return [step for step in runs if PART in step["run"] or "tests/test_" not in step["run"]]
 
 
 def held(workflow: dict) -> None:
-    """CI's first job asks for every part of one number, in each of its pytest steps, and no
-    other job runs a part."""
-    first = workflow["jobs"]["first"]
-    listed = first["strategy"]["matrix"]["part"]
-    count = len(listed)
-    assert count > 1 and listed == list(range(1, count + 1)), listed
-    asked = parts_asked(first)
-    assert len(asked) == 2, "the suite on parallel workers, then the tests that read a clock"
-    assert asked == [("${{ matrix.part }}", str(count))] * 2, asked
-    assert "${{ matrix.part }}" in first["name"], "the parts' jobs would share one name"
+    """CI runs every part of the suite, once, on each of `SYSTEMS`, and says which it ran.
+
+    A matrix with an `exclude` or an `include` is refused, whatever it takes out or puts in:
+    with neither, the jobs are each system with each part, which is what is read here. The
+    macOS jobs alone wait, and for `first` alone (Basile, 2026-12-28)."""
+    found = []
+    assert set(workflow["env"]) == REQUIRED[0] and all(workflow["env"].values())
+    assert "defaults" not in workflow, "a shell for every step may pass over a failure"
+    assert "PYTEST_ADDOPTS" not in str(workflow), "options no step here shows"
     for name, job in workflow["jobs"].items():
-        if name != "first":
-            assert not any(part for part, _ in parts_asked(job)), name
-            assert PART not in str(job.get("steps")), name
+        steps = suite_steps(job)
+        if not steps:
+            continue
+        assert steps == [{"run": command} for command in SUITE], name
+        assert {"run": LINT} in job["steps"], f"{name}: no lint"
+        required = job.get("env", {})
+        assert set(required) == REQUIRED[1] and all(required.values()), f"{name}: {required}"
+        assert "defaults" not in job, f"{name}: a shell may pass over a failure"
+        for part in (job, *job["steps"]):
+            assert "continue-on-error" not in part, f"{name}: a failure would pass"
+        assert job["name"] == NAMED, f"{name}: a check that does not say what it ran"
+        assert job["runs-on"] == "${{ matrix.system.os }}", name
+        (python,) = [s for s in job["steps"] if "actions/setup-python@" in s.get("uses", "")]
+        assert python["with"]["python-version"] == "${{ matrix.system.python }}", name
+        assert job["strategy"]["fail-fast"] is False, f"{name}: a failure would stop the others"
+        matrix = job["strategy"]["matrix"]
+        assert set(matrix) == {"system", "part", "parts"}, f"{name}: {sorted(matrix)}"
+        (count,) = matrix["parts"]
+        assert count > 1 and matrix["part"] == list(range(1, count + 1)), f"{name}: {matrix}"
+        systems = [(system["os"], system["python"]) for system in matrix["system"]]
+        found += systems
+        if any(runner.startswith("macos") for runner, _ in systems):
+            assert job.get("needs") == "first" and "if" not in job, name
+        else:
+            assert "needs" not in job and job.get("if") == NOT_A_DRAFT, name
+    assert sorted(found) == sorted(SYSTEMS), "each system once, and none besides"
 
 
-def test_ci_s_first_job_runs_every_part_of_the_suite() -> None:
+def test_ci_runs_every_part_of_the_suite_on_each_system() -> None:
     held(yaml.safe_load(CI.read_text(encoding="utf-8")))
 
 
-@pytest.mark.parametrize(
-    "broken",
-    [
-        "a part left out of the list",
-        "more parts asked for than listed",
-        "a step that runs the whole suite in each part's job",
-        "a step that always runs the first part",
-        "another job that runs one part",
-    ],
-)
+def _matrix(workflow: dict, job: str) -> dict:
+    return workflow["jobs"][job]["strategy"]["matrix"]
+
+
+def _suite(workflow: dict, job: str, which: int) -> dict:
+    return suite_steps(workflow["jobs"][job])[which]
+
+
+#: Workflows that would leave tests out, run them twice or not say so: each a change of CI's.
+BROKEN = {
+    "a part left out": lambda w: _matrix(w, "test").update(part=[1, 2, 4]),
+    "a part left out on macOS": lambda w: _matrix(w, "test-macos").update(part=[1]),
+    "more parts asked for than run": lambda w: _matrix(w, "first").update(parts=[5]),
+    "two numbers of parts": lambda w: _matrix(w, "test").update(parts=[4, 2]),
+    "one part excluded": lambda w: _matrix(w, "test").update(exclude=[{"part": 2}]),
+    "one system's part excluded": lambda w: _matrix(w, "test-macos").update(
+        exclude=[{"system": {"os": "macos-latest", "python": "3.13"}, "part": 1}]
+    ),
+    "a part included": lambda w: _matrix(w, "first").update(include=[{"part": 1, "parts": 9}]),
+    "a system left out": lambda w: _matrix(w, "test")["system"].pop(),
+    "a system run twice": lambda w: _matrix(w, "test")["system"].append(
+        {"os": "ubuntu-latest", "python": "3.13"}
+    ),
+    "a job left out": lambda w: w["jobs"].pop("test-macos"),
+    "a step that runs the whole suite": lambda w: _suite(w, "test", 0).update(
+        run=SUITE[0].replace(f" {THIS_PART}", "")
+    ),
+    "a step that always runs the first part": lambda w: _suite(w, "test", 1).update(
+        run=SUITE[1].replace(THIS_PART, f"{PART} 1/4")
+    ),
+    "a step that leaves a test out": lambda w: _suite(w, "test-macos", 0).update(
+        run=SUITE[0] + " --deselect tests/test_web.py"
+    ),
+    "a step that may not run": lambda w: _suite(w, "test", 1).update({"if": "runner.os != 'x'"}),
+    "options in a step's environment": lambda w: _suite(w, "test", 0).update(
+        env={"PYTEST_ADDOPTS": "-k gates"}
+    ),
+    "options in a job's environment": lambda w: w["jobs"]["test"]["env"].update(
+        PYTEST_ADDOPTS="-k gates"
+    ),
+    "options in every job's environment": lambda w: w["env"].update(PYTEST_ADDOPTS="-k gates"),
+    "options an earlier step sets": lambda w: w["jobs"]["test"]["steps"].insert(
+        0, {"run": 'echo "PYTEST_ADDOPTS=-k gates" >> "$GITHUB_ENV"'}
+    ),
+    "a shell that passes over a failure": lambda w: _suite(w, "test", 0).update(
+        shell="bash -c '{0} || true'"
+    ),
+    "a job's shell that passes over a failure": lambda w: w["jobs"]["test"].update(
+        defaults={"run": {"shell": "bash -c '{0} || true'"}}
+    ),
+    "every job's shell that passes over a failure": lambda w: w.update(
+        defaults={"run": {"shell": "bash -c '{0} || true'"}}
+    ),
+    "poppler no longer required": lambda w: w["jobs"]["test-macos"].pop("env"),
+    "poppler required at no version": lambda w: w["jobs"]["test"]["env"].update(
+        MANUSCRIPT_GUARD_REQUIRE_POPPLER=""
+    ),
+    "pandoc no longer required": lambda w: w["env"].clear(),
+    "a lint that cannot fail": lambda w: next(
+        step for step in w["jobs"]["test"]["steps"] if step.get("run") == LINT
+    ).update(run=f"{LINT} || true"),
+    "no step for the timed tests": lambda w: w["jobs"]["test"]["steps"].remove(
+        _suite(w, "test", 1)
+    ),
+    "a failure that passes": lambda w: w["jobs"]["test"].update({"continue-on-error": True}),
+    "another job that runs a part": lambda w: w["jobs"]["web"]["steps"].append(
+        {"run": f"pytest -q tests/test_web.py {PART} 1/4"}
+    ),
+    "one name for every part": lambda w: w["jobs"]["test"].update(name="test"),
+    "one Python for every job": lambda w: next(
+        step for step in w["jobs"]["test"]["steps"] if "setup-python@" in step.get("uses", "")
+    )["with"].update({"python-version": "3.13"}),
+    "one system for every job": lambda w: w["jobs"]["test"].update({"runs-on": "ubuntu-latest"}),
+    "Windows waits for the first job": lambda w: w["jobs"]["test"].update(needs="first"),
+    "macOS waits for nothing": lambda w: w["jobs"]["test-macos"].pop("needs"),
+}
+
+
+@pytest.mark.parametrize("broken", BROKEN)
 def test_a_workflow_that_would_leave_tests_out_fails(broken: str) -> None:
-    text = CI.read_text(encoding="utf-8")
-    asks = "--part ${{ matrix.part }}/4"
-    assert text.count(asks) == 2 and text.count("part: [1, 2, 3, 4]") == 1
-    whole = '- run: pytest -q -rs -n auto -m "not timing" --durations=50 --durations-min=2\n'
-    assert text.count(whole) == 1, "the other platforms' step, which runs the whole suite"
-    text = {
-        "a part left out of the list": text.replace("part: [1, 2, 3, 4]", "part: [1, 2, 4]"),
-        "more parts asked for than listed": text.replace(asks, "--part ${{ matrix.part }}/5"),
-        "a step that runs the whole suite in each part's job": text.replace(f" {asks}", "", 1),
-        "a step that always runs the first part": text.replace(asks, "--part 1/4", 1),
-        "another job that runs one part": text.replace(whole, whole[:-1] + " --part 1/4\n"),
-    }[broken]
-    with pytest.raises(AssertionError):
-        held(yaml.safe_load(text))
+    # The jobs share one list of steps in the file: apart here, so that one job is changed.
+    read = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    apart = {name: copy.deepcopy(job) for name, job in read["jobs"].items()}
+    workflow = {**read, "env": dict(read["env"]), "jobs": apart}
+    held(workflow)
+    BROKEN[broken](workflow)
+    with pytest.raises((AssertionError, ValueError)):
+        held(workflow)

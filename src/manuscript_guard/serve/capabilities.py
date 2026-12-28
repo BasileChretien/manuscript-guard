@@ -4,8 +4,9 @@ The desktop app draws a screen for any command from its arguments, and a view fo
 from the engine it bundles (DESIGN.md, "The desktop app follows the engine, which says what it
 can do"). This module writes that description: every command `--help` lists, with its
 arguments as a JSON Schema and what it may do beyond the paper's folder (`declared`); every
-gate; every feature and stage of `docs/features.yaml`; the stages a paper moves through; and
-every finding code with its gates, the stage from which it fails and the route `next` gives it.
+gate; every feature and stage of `docs/features.yaml`; the stages a paper moves through;
+every finding code with its gates, the stage from which it fails and the route `next` gives it;
+and the tools an AI agent may be given (`agent_tools`).
 Each part is read from where the engine keeps it. `parity` holds an app's map to it.
 """
 
@@ -29,14 +30,15 @@ SCHEMA = "capabilities"
 
 #: The schemas of what each command with `--json` prints, where one is written. A command
 #: with `--json` and no schema maps to an empty tuple; `tests/test_serve.py` holds every
-#: command with a `--json` option to a row here. The schema of `build` refers to that of
-#: `check` for its findings, so a front end is given both.
+#: command with a `--json` option to a row here. The schemas of `build` and `respond` refer to
+#: that of `check` for their findings, so a front end is given both.
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "audit": ("audit",), "build": ("build", "check"), "check": ("check",), "communicate": (),
     "compare": ("compare",),
     "doctor": ("doctor",), "impact": (), "next": ("next",), "palettes": (), "passages": (),
-    "proof": (), "references": (), "related": (),
-    "review": ("review-providers", "review-sending"), "reworded": (), "screen": (), "search": (),
+    "proof": (), "references": (), "related": (), "respond": ("respond", "check"),
+    "review": ("ai-use", "review-providers", "review-sending"), "reworded": (), "screen": (),
+    "search": (),
     "setup": ("setup-questions", "setup-applied"), "trace": (),
 }  # fmt: skip
 
@@ -142,6 +144,15 @@ def _codes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     return codes, prefixes
 
 
+def _tools() -> list[dict[str, Any]]:
+    """What an agent may be given, from the list `mcp` gives them from."""
+    from manuscript_guard.agent_tools.tools import TOOLS
+
+    return [{"name": tool.name, "title": tool.title, "description": tool.description,
+             "command": tool.command, "arguments": tool.schema(), "writes": tool.writes,
+             "asks_the_web": tool.asks_the_web} for tool in TOOLS.values()]  # fmt: skip
+
+
 @functools.cache
 def document() -> dict[str, Any]:
     """The capabilities document, which `contracts/schemas/capabilities.schema.json`
@@ -168,5 +179,6 @@ def document() -> dict[str, Any]:
         "paper_stages": [{"id": stage, "says": DESCRIPTIONS[stage]} for stage in STAGES],
         "codes": codes,
         "code_prefixes": prefixes,
+        "tools": _tools(),
         "output_schemas": {name: load_schema(name.removesuffix(".schema.json")) for name in named},
     }

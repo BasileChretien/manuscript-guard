@@ -10,7 +10,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# A push to a pull request makes the run for its last head moot, and each run is fifteen
+# A push to a pull request makes the run for its last head moot, and each run is thirty-nine
 # jobs: with a dozen pull requests open, runs for heads already replaced held the runners
 # for hours while the current ones and the release waited. A pull request's runs share a
 # group and the newer cancels the older; a push to main is grouped by its own commit, so
@@ -39,34 +39,42 @@ env:
 
 jobs:
   first:
-    # One job of the test matrix below, run before the rest of it: the lint and the whole
-    # suite on Ubuntu and Python 3.13, which finishes in about a third of the time Windows
-    # takes. A change that fails either fails here, and the jobs that wait for this one are
-    # skipped, so it never holds a Windows or macOS runner, of which the account has few, nor
-    # does a head replaced while this runs. A change that passes is then tested everywhere
-    # as before, so a green run has run every job it always did; it is only longer, by this
-    # job. Not 3.14, quicker still: the newest Python fails for reasons of its own, and its
-    # failure should not keep the other platforms from saying whether they pass.
+    # The suite runs once on each of seven systems, an operating system and a Python, and each
+    # system's run is cut into parts, side by side (`--part` in tests/conftest.py). Three jobs
+    # hold them, this one, `test` and `test-macos`, and they share one list of steps, written
+    # here and named there (`&suite`, `*suite`). tests/test_parts.py holds that the parts of
+    # each system are all there. As whole suites, the runs of 26 to 28 December 2026 took a
+    # median of 143 minutes, 124 of them before the jobs a merge waits for had passed.
     #
-    # In four parts, side by side, each a quarter of the suite (`--part` in
-    # tests/conftest.py): as one job this took 50 minutes of main's run on 5 December 2026,
-    # and every job below waited for them. The parts are Ubuntu runners, which the account
-    # does not lack. All four run to the end, so that a change is told everything it fails.
-    name: test (ubuntu-latest, 3.13, part ${{ matrix.part }} of 4)
+    # This is the suite on Ubuntu and Python 3.13, and the lint. The macOS jobs wait for it, and
+    # so do the small jobs that say `needs: first`: a change that fails here is stopped before
+    # it takes one of the five macOS runners the account may hold at once, and so is a head
+    # replaced while this runs. In those three days a macOS job waited up to 136 minutes for a
+    # runner, and any other job under four. So the Windows jobs and the other Ubuntu ones wait
+    # for nothing (Basile, 2026-12-28). Not 3.14, quicker still: the newest Python fails for
+    # reasons of its own, and its failure should not keep macOS from saying whether it passes.
+    #
+    # Every part runs to the end, so that a change is told everything it fails.
+    name: test (${{ matrix.system.os }}, ${{ matrix.system.python }}, part ${{ matrix.part }} of ${{ matrix.parts }})
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
       fail-fast: false
       matrix:
+        system:
+          - {os: ubuntu-latest, python: "3.13"}
         part: [1, 2, 3, 4]
-    runs-on: ubuntu-latest
-    env:
+        parts: [4]
+    runs-on: ${{ matrix.system.os }}
+    env: &suite-env
       MANUSCRIPT_GUARD_REQUIRE_POPPLER: "24.04.0"
-    # The same limit as the matrix's Ubuntu jobs. From 21 to 22 November 2026 this job's
-    # healthy runs on main took 33 to 54 minutes. At the 60 it had before, #767's run was
-    # stopped a second after its last test passed, and main's run for 0.2.500 was stopped
-    # too, so that version was never released: a cancelled run on main releases nothing.
-    timeout-minutes: 90
-    steps:
+    # A part that stalls would hold its runner for GitHub's own six hours, so a job is stopped
+    # at about twice the slowest healthy run of its kind: a part on Ubuntu took up to 27
+    # minutes in the runs of 26 to 28 December 2026. The suite grows with the gates, and a
+    # limit it outgrows stops a healthy run: main's run for 0.2.500 was stopped so, and that
+    # version was never released, since a cancelled run on main releases nothing. So these
+    # limits will need raising again.
+    timeout-minutes: 60
+    steps: &suite
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -74,7 +82,7 @@ jobs:
       # when pyproject.toml, which names the dependencies, changes.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.system.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
       - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
@@ -129,8 +137,8 @@ jobs:
       # -rs names each test that still skips, and why. The suite runs on parallel workers,
       # and the tests that read a clock after them in one process: a worker beside a timed
       # test takes some of the time it measures (`timing` in tests/conftest.py).
-      - run: pytest -q -rs -n auto -m "not timing" --part ${{ matrix.part }}/4 --durations=50 --durations-min=2
-      - run: pytest -q -rs -m timing --part ${{ matrix.part }}/4 --durations=50 --durations-min=2
+      - run: pytest -q -rs -n auto -m "not timing" --part ${{ matrix.part }}/${{ matrix.parts }} --durations=50 --durations-min=2
+      - run: pytest -q -rs -m timing --part ${{ matrix.part }}/${{ matrix.parts }} --durations=50 --durations-min=2
 
   latex:
     # The PDF of a LaTeX manuscript (step 9 of DESIGN.md's LaTeX plan): the tests that compile
@@ -238,96 +246,45 @@ jobs:
 
   test:
     # The gates must hold on the platforms other scientists actually use, and only Windows
-    # is available to the author, so the other two are covered here rather than assumed.
+    # is available to the author, so the other two are covered here rather than assumed. The
+    # newest Python, on one platform, finds what a new release breaks; Windows, the slowest
+    # runner, is kept to two versions.
+    name: test (${{ matrix.system.os }}, ${{ matrix.system.python }}, part ${{ matrix.part }} of ${{ matrix.parts }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: ubuntu-latest, python: "3.14"}
+          - {os: windows-latest, python: "3.10"}
+          - {os: windows-latest, python: "3.13"}
+        part: [1, 2, 3, 4]
+        parts: [4]
+    runs-on: ${{ matrix.system.os }}
+    env: *suite-env
+    # Twice the slowest healthy run, as in `first`.
+    timeout-minutes: ${{ matrix.system.os == 'windows-latest' && 80 || 60 }}
+    steps: *suite
+
+  test-macos:
+    # In halves, and after `first`: the account may hold five macOS runners at once, and these
+    # four with the wheel's are five.
+    name: test (${{ matrix.system.os }}, ${{ matrix.system.python }}, part ${{ matrix.part }} of ${{ matrix.parts }})
     needs: first
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.10", "3.13"]
-        # Run by the job `first`, before these.
-        exclude:
-          - os: ubuntu-latest
-            python: "3.13"
-        # The newest Python, on one platform: it finds what a new release breaks, and
-        # Windows, the slowest runner, is kept to two jobs.
-        include:
-          - os: ubuntu-latest
-            python: "3.14"
-    runs-on: ${{ matrix.os }}
-    env:
-      MANUSCRIPT_GUARD_REQUIRE_POPPLER: "24.04.0"
-    # A suite that stalls would hold its runner for GitHub's own six hours, so a job is
-    # stopped at about twice its slowest healthy run. In the healthy runs of 24 December
-    # 2026, a Windows job took up to 111 minutes, a macOS job up to 82 and an Ubuntu job up
-    # to 80: Windows is stopped at 220 and the others at 160. The suite grows with the
-    # gates: the slowest Windows job took 81 minutes in the middle of October, and at the
-    # limit of 90 set then, two macOS jobs were stopped on 24 December with every test passed
-    # or the last ones running. So these limits will need raising again.
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 220 || 160 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
-      - run: pandoc --version
-      # Poppler's pdftotext, which gives each word's place on its page: `audit` rebuilds a
-      # PDF's lines into paragraphs from it for G6 and G14 (auditing/pdf_layout.py), and the
-      # tests of that skip without it. From conda-forge, which builds the same poppler for
-      # the three systems, at the version MANUSCRIPT_GUARD_REQUIRE_POPPLER names: with it
-      # set, tests/conftest.py refuses to start unless the rebuild's pdftotext is that one.
-      # Ubuntu and macOS have no pdftotext of their own, and poppler's goes on PATH, as an
-      # author's install puts it, so every test that needs a pdftotext runs there too.
-      # Windows has Git's, Xpdf 4.00, which gives no word's place: it stays on PATH, where
-      # every other reader of a PDF uses it and the tests of the Xpdf fallback run, and
-      # poppler's is named by MANUSCRIPT_GUARD_POPPLER (docs/install.md).
-      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-        timeout-minutes: 8
-        with:
-          environment-name: poppler
-          create-args: poppler=${{ env.MANUSCRIPT_GUARD_REQUIRE_POPPLER }}
-          condarc: |
-            channels:
-              - conda-forge
-            channel_priority: strict
-          cache-environment: true
-          cache-downloads: true
-          post-cleanup: none
-      - name: Poppler's pdftotext, on PATH or named
-        shell: bash -el {0}
-        run: |
-          prefix="${CONDA_PREFIX:-$MAMBA_ROOT_PREFIX/envs/poppler}"
-          if [ "$RUNNER_OS" = Windows ]; then
-            found="$prefix/Library/bin/pdftotext.exe"
-            echo "MANUSCRIPT_GUARD_POPPLER=$(cygpath -w "$found")" >> "$GITHUB_ENV"
-          else
-            # Only the poppler programs the suite calls, in a folder of their own: the
-            # environment's bin holds what poppler depends on too, which must not stand
-            # before the runner's own programs for the steps after this one.
-            found="$prefix/bin/pdftotext"
-            mkdir -p "$RUNNER_TEMP/poppler-bin"
-            for program in pdftotext pdftoppm pdfinfo; do
-              printf '#!/bin/sh\nexec "%s" "$@"\n' "$prefix/bin/$program" > "$RUNNER_TEMP/poppler-bin/$program"
-              chmod +x "$RUNNER_TEMP/poppler-bin/$program"
-            done
-            echo "$RUNNER_TEMP/poppler-bin" >> "$GITHUB_PATH"
-          fi
-          "$found" -v
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
-      - run: ruff check src tests
-      # -rs names each test that still skips, and why. The suite runs on parallel workers,
-      # and the tests that read a clock after them in one process: a worker beside a timed
-      # test takes some of the time it measures (`timing` in tests/conftest.py).
-      - run: pytest -q -rs -n auto -m "not timing" --durations=50 --durations-min=2
-      - run: pytest -q -rs -m timing --durations=50 --durations-min=2
+        system:
+          - {os: macos-latest, python: "3.10"}
+          - {os: macos-latest, python: "3.13"}
+        part: [1, 2]
+        parts: [2]
+    runs-on: ${{ matrix.system.os }}
+    env: *suite-env
+    # Twice the slowest healthy run, as in `first`.
+    timeout-minutes: 120
+    steps: *suite
 
   old-against-new:
     # The same generated inputs read by the source this change is to be merged into and by
@@ -588,7 +545,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    # Two of its three jobs take a Windows or a macOS runner: they wait, as the tests do.
+    # One of its three jobs takes a macOS runner: they wait, as the macOS tests do.
     needs: first
     runs-on: ${{ matrix.os }}
     # Healthy, it takes a minute or less: on Windows, the slowest, under a minute and a half in

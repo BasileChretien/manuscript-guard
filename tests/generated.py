@@ -23160,6 +23160,116 @@ def set_hazards(text: str) -> dict[str, tuple[str, str]]:
     return planted
 
 
+# ------------------------------------------------------ `ai_use` of authors.yaml, written
+
+#: What an author may type as a tool or as what it did: words YAML reads as something else, a mark
+#: that begins or ends one of its forms, both quotation marks, other scripts.
+DECLARED_TEXTS = (
+    "Drafted the Introduction; the authors rewrote it.", "It's a draft: \"rewritten\" # by us",
+    "#1 of two", "- a list", "yes", "2024", "{braces}: [and] brackets", "ends in a colon:",
+    "'quoted'", "a \\\\ backslash", "@name, %d and `code`", "> folded, | kept", "? asked", "~",
+    "Traduit \u00e0 la main \u2014 na\u00efve", "\u65e5\u672c\u8a9e\u306e\u8981\u65e8", "null",
+    "2026-12-28",
+)  # fmt: skip
+DECLARED_PURPOSES = ("drafting", "editing", "translation", "analysis-code", "literature",
+                     "figures", "other")  # fmt: skip
+#: How the block stands in the file before: not there, as the template's commented example, one
+#: key to a line, with a folded text last, between braces, and with nothing after its colon.
+DECLARED_FORMS = ("absent", "example", "lines", "folded", "braces", "empty")
+#: The block in each form it is there in, `{c}` where a comment of the authors' may stand. A `#` in
+#: a text of it is none.
+_DECLARED_WRITTEN = {
+    "lines": ("ai_use:{c}\n  declared_by: Bo Sample{c}\n{l}  declared_on: 2026-11-07\n"
+              "  uses:{c}\n{l}{i}- tool: 'DeepL # 2'{c}\n{i}  purpose: translation\n"
+              "{i}  what: a quotation#1 of ours{c}"),
+    "folded": ("ai_use:\n{l}  declared_by: Bo Sample\n  declared_on: 2026-11-07{c}\n  uses:\n"
+               "{i}- tool: DeepL\n{i}  purpose: translation\n{i}  what: >-{c}\n"
+               "{i}    A quotation\n{i}    # c900 of ours."),
+    "braces": ("ai_use: {{declared_by: Bo Sample, declared_on: 2026-11-07, "
+               "uses: [{{tool: DeepL,{c}\n  purpose: other, what: \"a # c901 of ours\"}}]}}{c}"),
+    "empty": "ai_use:{c}",
+}  # fmt: skip
+
+
+@st.composite
+def _declared_block(draw: st.DrawFn) -> dict[str, Any]:
+    """What an author declares, as `ai_use_declared.block_for` makes it."""
+    texts = st.sampled_from(DECLARED_TEXTS)
+    uses = []
+    for _ in range(draw(st.integers(0, 3))):
+        provider = {"provider": draw(texts)} if draw(st.booleans()) else {}
+        uses.append({"tool": draw(texts), **provider,
+                     "purpose": draw(st.sampled_from(DECLARED_PURPOSES)),
+                     "what": draw(texts)})  # fmt: skip
+    reviewed = {"reviewed": True} if draw(st.booleans()) else {}
+    names = ("Ada Example", "Zo\u00eb O'Neil", "\u5c71\u7530 \u592a\u90ce")
+    return {"declared_by": draw(st.sampled_from(names)), "declared_on": "2026-12-28",
+            **reviewed, "uses": uses}  # fmt: skip
+
+
+@st.composite
+def declared_files(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """An `authors.yaml` for each form `ai_use` can be in, with the block to write in it.
+
+    `before` and `after` are the file's text on each side of the block, which stay as they are,
+    and `inside` the comments of the authors' that stand in it. The file names `ai_use` where it is
+    no key of it too: in a comment, in a name between quotation marks and in a text of several
+    lines. Half the files end their lines in CRLF and half their lines in spaces."""
+    from manuscript_guard.scaffold import AUTHORS
+
+    files = []
+    windows = draw(st.permutations([True, False] * (len(DECLARED_FORMS) // 2)))
+    spaced = draw(st.permutations([True, False] * (len(DECLARED_FORMS) // 2)))
+    for at, form in enumerate(DECLARED_FORMS):
+        marks = iter(range(1000))
+        inside: list[str] = []
+        end = ("  " if spaced[at] else "") + "\n"
+
+        def comment(marks: Any = marks) -> str:
+            return f"# c{next(marks)} ai_use: asked"
+
+        def within(line: bool, inside: list[str] = inside, comment: Any = comment) -> str:
+            inside.append(comment())
+            return f"  {inside[-1]}\n" if line else f"  {inside[-1]}"
+
+        head = [
+            "affiliations:\n- id: uni\n  name: 'ai_use: a unit'\n",
+            "authors:\n  - name: Ada Example   " + comment() + "\n    affiliations: [uni]\n",
+            "notes: |\n  ai_use: none\n  # no comment\n\n",
+            comment() + "\n", "\n",
+        ]  # fmt: skip
+        blocks = draw(st.permutations([*head, "funding: []\n"]))
+        split = draw(st.integers(0, len(blocks)))
+        before = "schema: manuscript-guard/authors/1\n" + "".join(blocks[:split])
+        after = "".join(blocks[split:])
+        written = ""
+        if form in _DECLARED_WRITTEN:
+            parts = re.split(r"(\{[cl]\})", _DECLARED_WRITTEN[form].replace("{i}", draw(
+                st.sampled_from(("  ", "    ")))))  # fmt: skip
+            written = "".join(
+                within(part == "{l}") if part in ("{c}", "{l}")
+                else part.replace("{{", "{").replace("}}", "}") for part in parts)  # fmt: skip
+        elif form == "example":
+            before, after = before + after + "\n" + AUTHORS[AUTHORS.index("# The AI use") :], ""
+        else:
+            before, after = before + after, ""
+            # Not where the text of several lines is last: a line end is part of what it says.
+            bare = draw(st.booleans()) and not before.rstrip("\n").endswith("# no comment")
+            before = before.rstrip("\n") if bare else before
+
+        def ended(text: str, end: str = end, crlf: bool = windows[at]) -> str:
+            text = text.replace("\n", end)
+            return text.replace("\n", "\r\n") if crlf else text
+
+        # The end of the block's last line is the rest's, and the spaces before it are not.
+        old, rest = ended(written + ("\n" if written else "")), ended(after)
+        ending = old[len(old.rstrip("\r\n")) :]
+        files.append({"form": form, "before": ended(before), "after": ending + rest,
+                      "inside": inside, "text": ended(before) + old + rest,
+                      "block": draw(_declared_block())})  # fmt: skip
+    return files
+
+
 # ----------------------------------------------------------------------------- sessions
 
 
@@ -32895,6 +33005,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             *({**files[0], "text": text} for text, _said in set_hazards(files[0]["text"]).values()),
         ])
     ),  # fmt: skip
+    "authors.yaml ai_use": declared_files().flatmap(st.sampled_from).map(
+        lambda one: {"text": one["text"], "block": one["block"]}),
     "software": software_plans().map(lambda drawn: drawn[0]),
     # Each format of a trial's paper, and the Markdown one under another design.
     "baseline tables": baseline_papers().flatmap(lambda drawn: st.sampled_from([

@@ -339,7 +339,7 @@ COMMANDS: dict[str, Declared] = {
                "its address. Nothing of the paper is sent."),
         document=READ, path=FOLDER, csl=READ,
     ),  # fmt: skip
-    "respond": _row("open submission force", path=FOLDER, source=READ, sent=FOLDER),
+    "respond": _row("open submission force json", path=FOLDER, source=READ, sent=FOLDER),
     "approve": _row(
         "as_ note",
         Effect(ACT, "Records that an author read the manuscript as it stands and approves it. "
@@ -350,6 +350,12 @@ COMMANDS: dict[str, Declared] = {
         "as_ note retrospective finding",
         Effect(ACT, "Records that the person authors.yaml names judged a finding acceptable. "
                f"{_AS_A_PERSON}"),
+        path=FOLDER,
+    ),  # fmt: skip
+    "declare": _row(
+        "subject as_ none tool purpose what provider reviewed replace agreed",
+        Effect(ACT, "Records an author's word for which AI tools were used beyond what the "
+               f"records show, in their name. {_AS_A_PERSON}"),
         path=FOLDER,
     ),  # fmt: skip
     # -- build, release and communicate ---------------------------------------------------

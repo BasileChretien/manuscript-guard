@@ -1607,6 +1607,7 @@ QUESTIONS = {
     "manuscript-guard review --design --run --yes": "with the analysis plan",
     "manuscript-guard approve --as Ada": "`manuscript-guard approve` records",
     "manuscript-guard sign G11 --as Ada": "`manuscript-guard sign` records",
+    "manuscript-guard declare ai-use --as Ada --none": "`manuscript-guard declare` records",
     "manuscript-guard references --refuse c1 --by Ada": "references --refuse` records",
     "manuscript-guard checker import answers.json": "`manuscript-guard checker import` records",
     "manuscript-guard communicate approve bluesky --as Ada": "communicate approve` records",
@@ -1932,6 +1933,84 @@ def test_a_sign_off_written_by_an_agent_is_put_to_the_person(
     result = run("guard-write", payload, capsys)
     assert decision(result) == "ask"
     assert "manuscript-guard sign --as" in reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "manuscript-guard declare ai-use --as Example --none",
+        'cd paper && mguard declare ai-use . --as Ada --tool "GPT-5.1" --purpose drafting --what x',
+        "python -m manuscript_guard.cli declare ai-use --as Ada --none --replace",
+        "python -m manuscript_guard declare ai-use \\\n  --as Ada --none",
+    ],
+)
+def test_a_declaration_of_ai_use_run_by_an_agent_is_put_to_the_author(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    """It says, under an author's name, which tools the authors used, and the paper prints it."""
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "only if you are that author" in reason(result)
+    payload = _shell(in_claude_code, command, turn_id="turn-1", model="gpt-test")
+    assert decision(run("guard-submission", payload, capsys)) == "deny"
+
+
+DECLARES = """ai_use:
+  declared_by: Ada Example
+  declared_on: 2026-12-27
+  uses:
+    - tool: GPT-5.1
+      purpose: drafting
+      what: Drafted the Introduction; the authors rewrote it.
+"""
+
+
+def _patched(project: Path, *lines: str) -> dict:
+    patch = "\n".join(["*** Begin Patch", "*** Update File: authors.yaml", "@@", *lines,
+                       "*** End Patch"])  # fmt: skip
+    return {**_shell(project, patch, turn_id="turn-1", model="gpt-test"),
+            "tool_name": "apply_patch"}  # fmt: skip
+
+
+def test_a_declaration_of_ai_use_written_by_an_agent_is_put_to_the_author(
+    in_claude_code: Path, capsys
+) -> None:
+    """An agent that writes the block types an author's name under words that are not theirs."""
+    path = in_claude_code / "authors.yaml"
+    bare = path.read_text(encoding="utf-8")
+
+    def said(tool: str = "Write", **fields: str) -> dict | None:
+        payload = _writes(in_claude_code, tool, file_path=str(path), **fields)
+        return run("guard-write", payload, capsys)
+
+    added = said(content=bare + DECLARES)
+    assert decision(added) == "ask"
+    assert "manuscript-guard declare ai-use --as" in reason(added)
+    assert decision(said(content=bare + "ai_use: {declared_by: Ada, uses: [}\n")) == "ask"
+    assert decision(said("Edit", old_string=bare[-9:], new_string=bare[-9:] + DECLARES)) == "ask"
+    patched = _patched(in_claude_code, "+ai_use:", "+  uses: []")
+    assert decision(run("guard-write", patched, capsys)) == "deny"
+    assert said(content=bare + "# ai_use: a note of the author's own\n") is None
+    assert said(content=bare) is None
+
+    path.write_text(bare + DECLARES, encoding="utf-8", newline="")
+    # The value alone, with no `ai_use` in the stretch, is the declaration changed.
+    assert decision(said("Edit", old_string="GPT-5.1", new_string="GPT-4o")) == "ask"
+    assert decision(said("Edit", old_string="2026-12-27", new_string="2026-12-28")) == "ask"
+    assert decision(said(content=bare)) == "ask", "taken away"
+    patched = _patched(in_claude_code, "-    - tool: GPT-5.1", "+    - tool: GPT-4o")
+    assert decision(run("guard-write", patched, capsys)) == "deny"
+    # Beside it, the rest of the file is as open to an agent as before.
+    assert said(content="# a note\n" + bare + DECLARES) is None
+    assert said("Edit", old_string=bare.splitlines()[0], new_string="# changed") is None
+
+
+def test_the_file_of_another_name_or_outside_the_project_s_folder_is_no_declaration(
+    in_claude_code: Path, capsys
+) -> None:
+    path = in_claude_code / "notes" / "authors.yaml"
+    payload = _writes(in_claude_code, file_path=str(path), content=DECLARES)
+    assert run("guard-write", payload, capsys) is None
 
 
 @pytest.mark.parametrize("tool", ["Write", "Edit"])

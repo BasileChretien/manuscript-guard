@@ -14,6 +14,7 @@ in `cli`, as the tests do, is given the one it put.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import re
 import sys
@@ -82,9 +83,14 @@ def _ai_use(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    project, _ = load_project(args.path)
+    if args.json:
+        from manuscript_guard.ai_use_told import as_json
+
+        print(as_json(project))
+        return 0
     from manuscript_guard.gates.ai_use import describe
 
-    project, _ = load_project(args.path)
     for line in describe(project):
         print(printable(line))
     return 0
@@ -124,10 +130,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.json and not (args.providers or (args.run and args.dry_run)):
+    if args.json and not (args.ai_use or args.providers or (args.run and args.dry_run)):
         print(
-            "manuscript-guard: --json says as data what --providers or --run --dry-run says: "
-            "`review --providers --json`, `review --run --dry-run --json`",
+            "manuscript-guard: --json says as data what --ai-use, --providers or --run --dry-run "
+            "says: `review --ai-use --json`, `review --providers --json`, `review --run --dry-run "
+            "--json`",
             file=sys.stderr,
         )
         return 2
@@ -1635,6 +1642,23 @@ def _seeded(
 
 
 def cmd_respond(args: argparse.Namespace) -> int:
+    """`respond`, or with `--json` where the rounds stand once it has ended, as one object. The
+    sentences then go to standard error, so that standard output holds the object alone; and
+    with nothing else asked, the rounds are read and the letter is not written."""
+    if not args.json:
+        return _respond(args)
+    from manuscript_guard.answering import told
+
+    status = None
+    if args.open or args.sent is not None:
+        with contextlib.redirect_stdout(sys.stderr):
+            status = _respond(args)
+    said = told.document(load_project(args.path)[0], submission=args.submission, status=status)
+    print(told.as_json(said))
+    return status if status is not None else int(not said["ok"])
+
+
+def _respond(args: argparse.Namespace) -> int:
     """Open a revision round, or write the point-by-point response.
 
     A response is a document made almost entirely of claims about the paper - "we have
@@ -1923,6 +1947,12 @@ def cmd_sign(args: argparse.Namespace) -> int:
     # An identifier key's, only where one is asked for: its work is read from its record.
     if args.finding.startswith("G7/identifier/"):
         standing += identifier_signables(project)
+    # What the app's assistant may send, only where it is asked for: its provider is chosen in the
+    # app, so `review.models` need not name it.
+    if args.finding.startswith("G11/custodian/"):
+        from manuscript_guard.panel.assistant.custodian import assistant_signables
+
+        standing += assistant_signables(project, args.finding)
     # The package's, only where a sign-off of one is asked for: they are worked out from
     # every file the package would hold.
     if args.finding.startswith("PACKAGE/"):
@@ -2426,6 +2456,11 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     respond.add_argument(
         "--force", action="store_true", help="seed even from an out-of-date document"
     )
+    respond.add_argument(
+        "--json", action="store_true",
+        help="print where each round stands: its points, and what is found of each; alone, it "
+        "writes no letter",
+    )  # fmt: skip
     respond.set_defaults(func=_cli().cmd_respond)
 
     approve_ = sub.add_parser(

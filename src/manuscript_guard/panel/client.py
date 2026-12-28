@@ -30,7 +30,8 @@ import math
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -40,6 +41,7 @@ from manuscript_guard.panel.providers import (
     LOOPBACK,
     OPENAI,
     Model,
+    Provider,
     in_context_window,
     usable_key,
 )
@@ -177,18 +179,23 @@ def endpoint(model: Model) -> str:
     return model.provider.base_url + path
 
 
-def build_request(model: Model, body: bytes, *, key: str | None) -> HttpRequest:
+def headers_for(provider: Provider, key: str | None) -> dict[str, str]:
+    """The headers of a request to a provider, the key in the one that its API takes it in."""
     headers = {
         "Content-Type": "application/json",
         "User-Agent": f"manuscript-guard/{__version__}",
     }
-    if model.provider.api == ANTHROPIC:
+    if provider.api == ANTHROPIC:
         headers["anthropic-version"] = ANTHROPIC_VERSION
         if key:
             headers["x-api-key"] = key
     elif key:
         headers["Authorization"] = f"Bearer {key}"
-    return HttpRequest(endpoint(model), headers, body)
+    return headers
+
+
+def build_request(model: Model, body: bytes, *, key: str | None) -> HttpRequest:
+    return HttpRequest(endpoint(model), headers_for(model.provider, key), body)
 
 
 # ---------------------------------------------------------------------------- the transport
@@ -206,35 +213,26 @@ def _timed_out(exc: BaseException) -> bool:
     return isinstance(reason, TimeoutError) or "timed out" in str(reason)
 
 
-def default_transport(request: HttpRequest, timeout: float) -> HttpResponse:
-    """Send one request with `urllib`. A status that is not 2xx is an answer, not an error.
+def opener_for(
+    url: str, *handlers: urllib.request.BaseHandler
+) -> urllib.request.OpenerDirector:
+    """What opens `url`, with `handlers` for the connection, where a caller has its own.
 
     A request to this machine goes to this machine: the proxy that `http_proxy` names in
     the environment is not used for it. With one set, as on many institutional networks,
     urllib handed a request for `http://localhost` to the proxy, body and all, while the
     author had been told that nothing leaves the machine.
     """
-    handlers: list = [NoRedirect]
-    if urlsplit(request.url).hostname in LOOPBACK:
-        handlers.append(urllib.request.ProxyHandler({}))
+    direct = [urllib.request.ProxyHandler({})] if urlsplit(url).hostname in LOOPBACK else []
+    return urllib.request.build_opener(NoRedirect, *direct, *handlers)
+
+
+@contextmanager
+def transport_errors(timeout: float) -> Iterator[None]:
+    """Whatever goes wrong with a connection, as a `TransportError`, never in words that quote
+    the request."""
     try:
-        opener = urllib.request.build_opener(*handlers)
-        outgoing = urllib.request.Request(
-            request.url, data=request.body or None, headers=request.headers,
-            method=request.method,
-        )
-        try:
-            with opener.open(outgoing, timeout=timeout) as response:
-                body = response.read(MAX_BYTES + 1)
-                # Reading a set number of bytes returns what arrived and says nothing when
-                # the connection closed early, so the length the server declared is checked.
-                declared = response.headers.get("Content-Length", "")
-                if declared.isdigit() and len(body) < min(int(declared), MAX_BYTES + 1):
-                    raise TransportError("network", "the answer was cut off part way")
-                return HttpResponse(response.status, dict(response.headers.items()), body)
-        except urllib.error.HTTPError as exc:
-            headers = dict(exc.headers.items()) if exc.headers else {}
-            return HttpResponse(exc.code, headers, exc.read(MAX_BYTES + 1))
+        yield
     except http.client.HTTPException as exc:
         # An answer cut off part way, or one that is not HTTP. Not an OSError.
         raise TransportError(
@@ -248,6 +246,27 @@ def default_transport(request: HttpRequest, timeout: float) -> HttpResponse:
         if _timed_out(exc):
             raise TransportError("timeout", f"no answer within {timeout:g} s") from None
         raise TransportError("network", str(getattr(exc, "reason", exc))) from None
+
+
+def default_transport(request: HttpRequest, timeout: float) -> HttpResponse:
+    """Send one request with `urllib`. A status that is not 2xx is an answer, not an error."""
+    with transport_errors(timeout):
+        outgoing = urllib.request.Request(
+            request.url, data=request.body or None, headers=request.headers,
+            method=request.method,
+        )
+        try:
+            with opener_for(request.url).open(outgoing, timeout=timeout) as response:
+                body = response.read(MAX_BYTES + 1)
+                # Reading a set number of bytes returns what arrived and says nothing when
+                # the connection closed early, so the length the server declared is checked.
+                declared = response.headers.get("Content-Length", "")
+                if declared.isdigit() and len(body) < min(int(declared), MAX_BYTES + 1):
+                    raise TransportError("network", "the answer was cut off part way")
+                return HttpResponse(response.status, dict(response.headers.items()), body)
+        except urllib.error.HTTPError as exc:
+            headers = dict(exc.headers.items()) if exc.headers else {}
+            return HttpResponse(exc.code, headers, exc.read(MAX_BYTES + 1))
 
 
 # ------------------------------------------------------------------------------- the answer
@@ -278,7 +297,7 @@ def without_key(text: str, key: str | None) -> str:
     return "".join(out)
 
 
-def _scrub(text: str, key: str | None) -> str:
+def scrub(text: str, key: str | None) -> str:
     """Somebody else's words, fit to print: without the key or any part of it, without
     characters a terminal would act on, and not at length."""
     text = "".join(char if char.isprintable() else " " for char in without_key(text, key))
@@ -293,7 +312,7 @@ def _header(response: HttpResponse, name: str) -> str | None:
     return None
 
 
-def _wait(response: HttpResponse) -> float:
+def asked_to_wait(response: HttpResponse) -> float:
     try:
         asked = float(_header(response, "Retry-After") or "")
     except ValueError:
@@ -303,7 +322,7 @@ def _wait(response: HttpResponse) -> float:
     return min(max(asked, 0.0), MAX_WAIT_SECONDS)
 
 
-def _said(response: HttpResponse) -> str:
+def words_of_error(response: HttpResponse) -> str:
     """The provider's own account of an error, from wherever its body keeps one."""
     text = response.body[:4096].decode("utf-8", errors="replace")
     try:
@@ -322,7 +341,7 @@ def _said(response: HttpResponse) -> str:
     return text
 
 
-def _refuse_status(model: Model, response: HttpResponse, key: str | None) -> CallFailed:
+def refuse_status(model: Model, response: HttpResponse, key: str | None) -> CallFailed:
     provider = model.provider
     status = response.status
     if status in (401, 403):
@@ -339,9 +358,8 @@ def _refuse_status(model: Model, response: HttpResponse, key: str | None) -> Cal
             f"{provider.host} answered with a redirect (HTTP {status}), which is not "
             "followed: it would carry the key and the manuscript to another host",
         )
-    return CallFailed(
-        "rejected", f"{provider.name} answered HTTP {status}: {_scrub(_said(response), key)}"
-    )
+    said = scrub(words_of_error(response), key)
+    return CallFailed("rejected", f"{provider.name} answered HTTP {status}: {said}")
 
 
 def _count(usage: object, name: str) -> int | None:
@@ -485,7 +503,7 @@ def read_reply(
 
     who = model.reader
     if refusal or finish in refused:
-        said = f": {_scrub(refusal, key)}" if refusal else ""
+        said = f": {scrub(refusal, key)}" if refusal else ""
         raise CallFailed("refused", f"{who} declined to answer{said}", text, **spent)
     if finish in cut:
         raise CallFailed("truncated", _cut_short(model, finish, max_output_tokens,
@@ -494,7 +512,7 @@ def read_reply(
         raise CallFailed(
             "incomplete",
             f"{who} did not finish its reply (it stopped with "
-            f"{_scrub(str(finish), key)[:80]!r})",
+            f"{scrub(str(finish), key)[:80]!r})",
             text,
             **spent,
         )
@@ -576,23 +594,23 @@ def call(
                 # whole manuscript (an author's panel, 2026-12-15).
                 raise CallFailed(
                     "timeout",
-                    f"{where}: {_scrub(str(exc), key)}. Not asked again: a model this machine "
+                    f"{where}: {scrub(str(exc), key)}. Not asked again: a model this machine "
                     "runs may need longer for a whole manuscript, and review.timeout_seconds in "
                     "paper.yaml sets how long a call is waited for",
                 ) from None
             if exc.kind == "timeout":
                 raise CallFailed(
                     "timeout",
-                    f"{where}: {_scrub(str(exc), key)}. Not asked again: the request may "
+                    f"{where}: {scrub(str(exc), key)}. Not asked again: the request may "
                     "have run and been billed",
                 ) from None
             raise CallFailed(
-                "network", f"could not reach {where}: {_scrub(str(exc), key)}"
+                "network", f"could not reach {where}: {scrub(str(exc), key)}"
             ) from None
 
         if response.status in BUSY:
             if attempt < retries:
-                sleep(_wait(response))
+                sleep(asked_to_wait(response))
                 continue
             raise CallFailed(
                 "busy",
@@ -600,7 +618,7 @@ def call(
                 f"{response.status}) on {retries + 1} attempts",
             )
         if not 200 <= response.status < 300:
-            raise _refuse_status(model, response, key)
+            raise refuse_status(model, response, key)
         return read_reply(model, response, key, max_output_tokens=max_output_tokens)
     raise AssertionError("unreachable: the loop returns or raises")  # pragma: no cover
 
@@ -616,12 +634,19 @@ __all__ = [
     "NoRedirect",
     "Reply",
     "TransportError",
+    "asked_to_wait",
     "build_body",
     "build_request",
     "call",
     "default_transport",
     "endpoint",
+    "headers_for",
+    "opener_for",
     "read_reply",
+    "refuse_status",
+    "scrub",
+    "transport_errors",
     "usage_kept",
     "without_key",
+    "words_of_error",
 ]

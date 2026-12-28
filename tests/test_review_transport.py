@@ -113,7 +113,7 @@ def test_a_status_that_is_not_success_comes_back_as_an_answer(server) -> None:
     response = client.default_transport(HttpRequest(server.url + "/v1/x", {}, b"{}"), 5)
     assert response.status == 429
     assert response.body == b'{"error": {"message": "slow"}}'
-    assert client._wait(response) == 7.0
+    assert client.asked_to_wait(response) == 7.0
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])

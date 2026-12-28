@@ -76,22 +76,20 @@ manuscript-guard review --ai-use    # each model at work, what it did and when; 
 ```
 
 What no record shows, ask the author: did a tool help draft or edit the text, write
-analysis code, translate, search the literature or make a figure? Write each answer under
-`ai_use` in `authors.yaml`, in their words, with their name as `declared_by` and the date:
+analysis code, translate, search the literature or make a figure? Then put their answer to them as
+the command that writes it under `ai_use` in `authors.yaml`, in their name and with today's date:
 
-```yaml
-ai_use:
-  declared_by: <the author who answers>
-  declared_on: <YYYY-MM-DD>
-  uses:
-    - tool: <the tool and its version, as the statement will name it>
-      purpose: drafting       # drafting, editing, translation, analysis-code, literature,
-                              # figures or other
-      what: <what it did, and what the authors did with what it gave>
+```bash
+manuscript-guard declare ai-use --as <the author who answers> \
+  --tool "<the tool and its version>" --purpose drafting \
+  --what "<what it did, and what the authors did with what it gave>"
 ```
 
-`uses: []` says nothing was used beyond the records; only the author can say so, so never
-write it for them. Then offer the author the binding `{{statement.ai_use}}`: the build prints
+Each use has its `--tool`, `--purpose` and `--what`, those declared before too; `--none` says
+nothing was used beyond the records, and `--reviewed` that the authors reviewed what the tools
+produced and answer for the paper, where the journal asks for that. Every word of it is the
+author's: never fill one in, never edit `ai_use` yourself, and run the command only once they have
+read it whole and said yes. Then offer the author the binding `{{statement.ai_use}}`: the build prints
 the declared uses, what each model on record did, and a citation of manuscript-guard in its
 version, and it follows the records when they change. Placing it is theirs, and so is writing
 their own words instead: each model by the name the records hold, with its version and its

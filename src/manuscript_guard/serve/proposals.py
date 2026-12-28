@@ -54,9 +54,9 @@ PROPOSE_EDIT = Tool(
     "Proposes to the person that a passage of the paper's text be changed. It is in no file until "
     "they accept it, and they may accept a part of it or word it otherwise. Quote the passage to "
     "the letter as the file has it, and no more of it than changes. Other words for it, or a "
-    "translation, keep each result, number and citation as it is written. A new sentence takes its "
-    "results by their names between braces and its citations from the works in references.bib, and "
-    "types no number.",
+    "translation, keep each result, number, citation, code and address as it is written. A new "
+    "sentence takes its results by their names between braces and its citations from the works in "
+    "references.bib, and types no number.",
     {
         "type": "object",
         "properties": {

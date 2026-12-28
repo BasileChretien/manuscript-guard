@@ -148,7 +148,8 @@
         "failed",
         "line",
         "text",
-        "found"
+        "found",
+        "proposal"
       ],
       "additionalProperties": false,
       "properties": {
@@ -218,6 +219,17 @@
             "type": "string"
           },
           "description": "What `screen` found in words somebody else wrote: a text hidden from its reader, or one that speaks to a model. A sentence each."
+        },
+        "proposal": {
+          "description": "The change it proposes to the paper's text, for the person to answer; null where it proposes none.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://manuscript-guard.org/schemas/assistant-proposal/1"
+            }
+          ]
         }
       }
     },

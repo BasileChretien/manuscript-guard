@@ -111,6 +111,9 @@ Tell = Callable[[Event], None]
 #: and the number of each round whose letter is. The event is set where the person stops the turn: a
 #: tool that waits for its place should then stop waiting.
 Run = Callable[[str, dict[str, Any], frozenset[str | int], threading.Event], Answer]
+#: Told of each answer that comes, before any word of it, which model gives it, as the provider
+#: names it, or an empty text. It may raise `Failed`: then the turn ends there.
+Answered = Callable[[str], None]
 #: The question about a round's letter, and the yes given to it.
 Letters = Sequence[tuple[LetterAgreement, str | None]]
 
@@ -301,7 +304,8 @@ class _Tools:
 
 def take_turn(conversation: Conversation, said: str | None, *, now: Agreement, agreed: str | None,
               run: Run, key: str | None = None, letters: Letters = (),
-              tell: Tell = lambda _event: None, stop: threading.Event | None = None,
+              tell: Tell = lambda _event: None, answered: Answered = lambda _model: None,
+              stop: threading.Event | None = None,
               steps: int = STEPS, transport: StreamTransport | None = None,
               timeout: float = client.TIMEOUT_SECONDS) -> Ended:  # fmt: skip
     """Say `said`, or with None go on where the last turn ended, and tell what comes of it.
@@ -319,13 +323,13 @@ def take_turn(conversation: Conversation, said: str | None, *, now: Agreement, a
             raise ValueError("nothing was said that waits for an answer")
         stop = stop or threading.Event()
         return _turn(conversation, said, now.model, _Tools(conversation, may, run, stop), key,
-                     tell, stop, steps, transport or default_stream, timeout)  # fmt: skip
+                     tell, answered, stop, steps, transport or default_stream, timeout)  # fmt: skip
     finally:
         conversation._one_at_a_time.release()
 
 
 def _turn(conversation: Conversation, said: str | None, model: Model, tools: _Tools,
-          key: str | None, tell: Tell, stop: threading.Event, steps: int,
+          key: str | None, tell: Tell, answered: Answered, stop: threading.Event, steps: int,
           transport: StreamTransport, timeout: float) -> Ended:  # fmt: skip
     clean = WithoutKey(key)
 
@@ -334,7 +338,7 @@ def _turn(conversation: Conversation, said: str | None, model: Model, tools: _To
         tell(Words(words))
 
     asking = Asking(model, conversation.shape, conversation.system, conversation.tools,
-                    told, stop, transport, timeout, key)  # fmt: skip
+                    told, answered, stop, transport, timeout, key)  # fmt: skip
     if said is not None:
         conversation.say(clean.out_of(said))
     return _steps(conversation, asking, tools, clean, tell, steps)

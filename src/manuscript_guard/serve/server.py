@@ -30,8 +30,11 @@ save is done at a time in a folder: two against one digest are never both writte
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from collections import defaultdict
+from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import attrs
@@ -100,6 +103,18 @@ class Server(JsonRPCServer):
         self.writing: defaultdict[str, set[asyncio.Event]] = defaultdict(set)
         #: Held by the save being done in a paper, by the same key as `writing`.
         self.saving: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    @contextlib.asynccontextmanager
+    async def writes(self, paper: Path) -> AsyncIterator[None]:
+        """Alone with the text of `paper`: after the save being done, and each job that writes
+        it."""
+        from manuscript_guard.serve.jobs import folder_key
+
+        key = folder_key(paper)
+        async with self.saving[key]:
+            while self.writing[key]:
+                await next(iter(self.writing[key])).wait()
+            yield
 
 
 def build() -> Server:
@@ -184,17 +199,14 @@ def build() -> Server:
     @server.feature(texts.SAVE)
     async def _save(ls: Server, params: Any) -> dict[str, Any]:
         asked, paper = await texts.placed(texts.asked(params, texts.SAVE))
-        key = jobs.folder_key(paper)
-        async with ls.saving[key]:
-            while ls.writing[key]:
-                await next(iter(ls.writing[key])).wait()
+        async with ls.writes(paper):
             return await texts.away(texts.save, asked)
 
     @server.feature(letters.DIVIDE)
     async def _divide(_server: Server, params: Any) -> dict[str, Any]:
         return await texts.away(letters.divide, letters.asked(params))
 
-    assistant.answer(server)
+    assistant.answer(server, server.writes)
 
     @server.feature(SHUTDOWN)
     def _shutdown(ls: Server, _params: Any) -> None:

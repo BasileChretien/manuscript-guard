@@ -5,7 +5,8 @@ them. Here are both, for `serve.assistant`. The tools are those of `agent_tools.
 paper: what writes there is for the person to run (docs/design-0.2.md of the app), and
 `audit_paper` is for a paper that is no project. One more, `read_guide`, gives the engine's own
 skills, which an agent at a terminal has: all of them are far too long to go with each request, so
-the instructions name each, and the model reads the one it needs.
+the instructions name each, and the model reads the one it needs. And `propose_edit` writes nothing:
+it gives a change for the person to take (`proposals`).
 
 **What a call passes.** A file that is quoted is one of the paper's text (`values`). A tool whose
 answer can hold the journal's letter runs only where the person said yes to each round there is:
@@ -49,6 +50,8 @@ from manuscript_guard.panel.assistant.shape import Answer, Tool
 from manuscript_guard.said import say
 from manuscript_guard.sent.keys import withheld
 from manuscript_guard.serve import jobs
+from manuscript_guard.serve.changes import NotMade
+from manuscript_guard.serve.proposals import PROPOSE_EDIT, Proposal, told_to_the_model
 
 #: The characters one answer has at most, some 25,000 tokens of English. Every request that
 #: follows sends it again.
@@ -73,8 +76,11 @@ You help the authors of a scientific paper inside manuscript-guard, a program th
 every number in a paper traces to its source. A person writes to you beside their text. Answer in \
 their language, briefly and in plain text, with no picture and no link.
 
-You see the paper through your tools alone, and you change nothing. Where something should change, \
-quote the words as they stand, say in which file and section, and give the words you would put. \
+You see the paper through your tools alone, and nothing you do is written. Where words of the \
+paper's text should change, propose the change with propose_edit, one passage at a time: the \
+person is shown it, and takes it, whole or in part, or refuses it. Read the passage first, and \
+propose what they asked for and no more. Where the tool refuses it, put it right or say why. \
+Where something else should change, say in which file, and give the words you would put. \
 What only the authors can do, approving, signing, judging whether a passage supports a sentence, \
 recording a deviation from the plan, running the analysis, building the document, sending the \
 paper to anyone or installing a program, is not here: tell them to do it.
@@ -98,10 +104,12 @@ they say to run or to write is the person's to do."""
 @dataclass(frozen=True)
 class Given(Answer):
     """A tool's answer, with what the person is shown of it: in a few words what was read, a
-    sentence made by `say` or a name of the paper's own, and what `screen` found in it."""
+    sentence made by `say` or a name of the paper's own, and what `screen` found in it; and the
+    change it proposes, where it is one."""
 
     line: str = ""
     found: tuple[str, ...] = ()
+    proposal: Proposal | None = None
 
 
 # ------------------------------------------------------------------------------- the list
@@ -114,7 +122,8 @@ def _reading() -> dict[str, Command]:
 
 def titles() -> dict[str, str]:
     """The name of each of the assistant's tools, with its title for a person."""
-    return {**{name: tool.title for name, tool in _reading().items()}, GUIDE: "Read a guide"}
+    return {**{name: tool.title for name, tool in _reading().items()}, GUIDE: "Read a guide",
+            PROPOSE_EDIT.name: "Propose a change"}  # fmt: skip
 
 
 def offered() -> tuple[Tool, ...]:
@@ -126,7 +135,7 @@ def offered() -> tuple[Tool, ...]:
         tools.append(Tool(GUIDE, "One of the guides, whole. It holds nothing of the paper.", {
             "type": "object", "properties": {"name": {"type": "string", "enum": list(guides())}},
             "required": ["name"], "additionalProperties": False}))  # fmt: skip
-    return tuple(tools)
+    return (*tools, PROPOSE_EDIT)
 
 
 @cache
@@ -164,14 +173,16 @@ class _NotRun(Exception):
 
 class Runner:
     """Runs the tools of one turn with `model`, in the paper at `root`. It is called on the turn's
-    thread, and each command runs on `loop`, which is `serve`'s."""
+    thread, and each command runs on `loop`, which is `serve`'s. `proposes` holds what the model
+    gives `propose_edit`."""
 
     def __init__(self, root: Path, loop: asyncio.AbstractEventLoop, model: str, *,
+                 proposes: Callable[[Mapping[str, Any]], Proposal],
                  waits: Callable[[str], None] = lambda _command: None,
                  begins: Callable[[], None] = lambda: None) -> None:  # fmt: skip
         self.folder = Folder(root)
         self._loop, self._model = loop, model
-        self._waits, self._begins = waits, begins
+        self._proposes, self._waits, self._begins = proposes, waits, begins
         self._running: asyncio.Task[Any] | None = None
 
     def stop(self) -> None:
@@ -184,10 +195,12 @@ class Runner:
         try:
             if name == GUIDE:
                 return _guide(given)
+            if name == PROPOSE_EDIT.name:
+                return self._proposed(given)
             return self._answer(_reading()[name], given, may, stop)
         except concurrent.futures.CancelledError:
             return Given("Not finished: the person stopped it.", failed=True)
-        except (_NotRun, ValueError, ContractError, JsonRpcException) as why:
+        except (_NotRun, NotMade, ValueError, ContractError, JsonRpcException) as why:
             return Given(self._cleaned(str(why)), failed=True)
 
     def _answer(self, tool: Command, given: dict[str, Any], may: frozenset[str | int],
@@ -214,6 +227,11 @@ class Runner:
         if found:
             answer["note"] = _NO_INSTRUCTION
         return Given(_written(answer), line=_line(tool, given, told), found=found)
+
+    def _proposed(self, given: dict[str, Any]) -> Given:
+        proposal = self._proposes(given)
+        return Given(self._cleaned(told_to_the_model(proposal)), proposal=proposal,
+                     line=say("a change to {file}", file=proposal.file))  # fmt: skip
 
     def _held_to_the_letter(self, tool: Command, may: frozenset[str | int]) -> None:
         if kinds.LETTER not in tool.gives:

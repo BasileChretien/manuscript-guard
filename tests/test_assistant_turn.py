@@ -31,6 +31,7 @@ from manuscript_guard.panel.assistant.agreement import (  # noqa: E402
     Agreement,
     LetterAgreement,
 )
+from manuscript_guard.panel.assistant.asking import Failed  # noqa: E402
 from manuscript_guard.panel.assistant.shape import Answer, Tool  # noqa: E402
 from manuscript_guard.panel.client import TransportError  # noqa: E402
 from manuscript_guard.panel.providers import Place, known_providers, named_model  # noqa: E402
@@ -1059,3 +1060,53 @@ def test_whatever_ends_a_turn_the_provider_takes_the_next(
     talk.answers, talk.model.replies[:] = {}, [Says(["At last."])]
     assert talk.say("And now?").how == "answered"
     assert KEY not in everything(talk)
+
+
+# ------------------------------------------------------------------------------ who answered
+
+
+@pytest.mark.parametrize("reply", [
+    Says(["He", "llo."], model="some-model-2026"),
+    Says(["Let me see."], [METHODS], model="some-model-2026"),
+    Says(calls=[METHODS], model="some-model-2026"),
+    Says(["No."], end="declined", model="some-model-2026"),
+])  # fmt: skip
+def test_who_answered_is_told_once_and_before_any_word_of_it(shape: str, reply: Says) -> None:
+    """The record names a model before the person has read a word of what it says."""
+    talk = Talk(shape, reply, Says(["Done."], model="another"))
+    talk.say(answered=lambda name: talk.told.append(name))
+    names = [one for one in talk.told if isinstance(one, str)]
+    assert talk.told[0] == "some-model-2026"
+    assert names == ["some-model-2026", *(["another"] if reply.calls else [])]
+
+
+def test_a_provider_that_does_not_name_it_is_told_of_as_that(shape: str) -> None:
+    talk = Talk(shape, Says(["Hello."]))
+    assert talk.say(answered=lambda name: talk.told.append(name)).how == "answered"
+    assert talk.told[0] == ""
+
+
+@pytest.mark.parametrize("reply", [status(401), status(503), TransportError("network", "gone")])
+def test_nobody_answered_where_nothing_came(shape: str, reply: Any, monkeypatch) -> None:
+    monkeypatch.setattr("manuscript_guard.panel.client.RETRIES", 0)
+    talk, named = Talk(shape, reply), []
+    assert talk.say(answered=named.append).how == "failed"
+    assert named == []
+
+
+def test_a_key_in_the_model_s_name_is_not_told(shape: str) -> None:
+    talk, named = Talk(shape, Says(["Hello."], model=f"some-model {KEY}")), []
+    talk.say(answered=named.append)
+    assert named and KEY not in named[0]
+
+
+def test_what_cannot_be_recorded_ends_the_turn_before_a_word_is_shown(shape: str) -> None:
+    talk = Talk(shape, Says(["Hello."], model="some-model"), Says(["Hello again."]))
+
+    def cannot(_name: str) -> None:
+        raise Failed("record", "the record is not there any more")
+
+    ended = talk.say(answered=cannot)
+    assert (ended.how, ended.kind) == ("failed", "record") and "not there" in ended.why
+    assert talk.words == [] and talk.conversation.waits
+    assert talk.say(None).how == "answered"

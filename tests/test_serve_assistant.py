@@ -26,6 +26,7 @@ pytest.importorskip("pygls")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assistant_model import KEY, Says, StandIn, Stream, chat, streamed  # noqa: E402
+from held_json import validator  # noqa: E402
 from test_assistant_agreement import restrict, signs  # noqa: E402
 from test_serve import LIMIT, Serve  # noqa: E402
 
@@ -156,7 +157,7 @@ class App:
         """The events of a turn, each held to its schema."""
         events = self.served.notes_of(self.turn if turn is None else turn, EVENT)
         for event in events:
-            Draft202012Validator(load_schema("assistant-event")).validate(event)
+            validator("assistant-event").validate(event)
         return events
 
     def heard(self, turn: int | None = None) -> str:
@@ -529,9 +530,12 @@ def test_the_document_says_what_the_assistant_is(served: Serve) -> None:
     said = result(served.ask("capabilities"))
     assistant = said["assistant"]
     assert assistant["requests"] == ["assistant/ask", "assistant/ask-letter", "assistant/begin",
-                                     "assistant/turn", "assistant/stop", "assistant/end"]
+                                     "assistant/turn", "assistant/stop", "assistant/end",
+                                     "assistant/accept", "assistant/refuse",
+                                     "assistant/unfinished", "assistant/settle"]
     assert assistant["event"] == EVENT and assistant["steps"] == STEPS
-    (effect,) = assistant["effects"]
+    effect, takes = assistant["effects"]
+    assert takes["kind"] == "act" and "Only that person" in takes["says"]
     assert effect["kind"] == "sends" and effect["keys"] and effect["yes"] == "agreed"
     listed = {one["name"]: one for one in said["tools"]}
     for tool in assistant["tools"]:
@@ -539,16 +543,20 @@ def test_the_document_says_what_the_assistant_is(served: Serve) -> None:
             assert tool["title"] == listed[tool["name"]]["title"]
             assert not listed[tool["name"]]["writes"]
     own = [one["name"] for one in assistant["tools"] if one["name"] not in listed]
-    assert own == ["read_guide"]
-    assert len(assistant["schemas"]) == 4
+    assert own == ["read_guide", "propose_edit"]
+    assert len(assistant["schemas"]) == 7
     assert set(assistant["schemas"]) <= set(said["output_schemas"])
 
 
-def test_the_folder_is_left_as_it_was(served: Serve, paper: Path, lab: Lab) -> None:
-    """A conversation is held in memory: no word of it, nor that it took place, is in the paper."""
+def test_a_conversation_leaves_its_record_and_no_word_of_it(
+    served: Serve, paper: Path, lab: Lab
+) -> None:
+    """It is held in memory: that it took place is in the paper, and nothing else is."""
     before = {path for path in paper.rglob("*") if path.is_file()}
     lab.answers(Says(calls=[METHODS, ("list_results", {})]), Says(["Zanswerish"]))
     App(served, paper).says("Zaskedish")
-    added = {path for path in paper.rglob("*") if path.is_file()} - before
-    assert not added, added
+    (added,) = {path for path in paper.rglob("*") if path.is_file()} - before
+    assert added.parent.name == "ai-use"
+    held = added.read_text(encoding="utf-8")
+    assert "Zanswerish" not in held and "Zaskedish" not in held
     shutil.rmtree(paper)

@@ -193,7 +193,8 @@ class Proposals:
     def unfinished(self, folder: Path) -> dict[str, Any]:
         """Put right each change that was being written when an engine stopped, in the paper
         `folder` is in: how many are `settled`, those `offered` again as proposals, those the
-        person `asks` to be asked of, and those left for the next opening, by what is `unread`."""
+        person is to be asked about (`asks`), and the files of those left for the next opening
+        (`unread`)."""
         root = _root(folder)
         found: dict[str, Any] = {"settled": 0, "offered": [], "asks": [], "unread": []}
         with _alone(root):

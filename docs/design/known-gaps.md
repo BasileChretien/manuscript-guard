@@ -17621,7 +17621,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. So is a link in the text's folder where `serve` lists the text
-    (`text/files`, `text/read`, `text/save`), before it is said to lead out of the folder. Accepted.
+    (`text/files`, `text/read`, `text/reworded`, `text/save`), before it is said to lead out of the
+    folder. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
     `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
     the file, and to run the analysis again; the emitters say nothing when they write. Accepted.

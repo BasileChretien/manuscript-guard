@@ -90,11 +90,10 @@ class Server(JsonRPCServer):
         self.shut_down = False
         #: What the process ends with: 1 for an `exit` with no `shutdown` before it.
         self.ended_with = 0
-        #: The job running in each folder, by `jobs.folder_key`: its request's id, its command
-        #: and its folder.
+        #: The job running in each paper, by the `jobs.folder_key` of the paper's own folder: its
+        #: request's id, its command and the folder it was given.
         self.busy: dict[str, dict[str, Any]] = {}
-        #: For each job that writes a paper's text, what is set once it has ended: by the key of
-        #: the paper's own folder, since a job may be given another folder of the same paper.
+        #: For each job that writes a paper's text, what is set once it has ended, by that key.
         self.writing: defaultdict[str, set[asyncio.Event]] = defaultdict(set)
         #: Held by the save being done in a paper, by the same key as `writing`.
         self.saving: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -102,9 +101,14 @@ class Server(JsonRPCServer):
 
 def build() -> Server:
     """The server, with a handler for each request it answers."""
+    from manuscript_guard import hold
     from manuscript_guard.serve import capabilities, jobs, parity, texts
 
     server = Server()
+
+    def _busy(running: dict[str, Any]) -> jobs.Refused:
+        return jobs.Refused(f"a job runs in {running['folder']} already: {running['command']}",
+                            jobs.BUSY, running)  # fmt: skip
 
     @server.feature(CAPABILITIES)
     def _capabilities(_server: Server, _params: Any) -> dict[str, Any]:
@@ -126,22 +130,34 @@ def build() -> Server:
     async def _run(ls: Server, params: Any) -> dict[str, Any]:
         asking = ls.protocol.msg_id
         job = await jobs.placed(jobs.asked(params))
-        # Nothing is awaited from here until the folder is taken.
-        key = jobs.folder_key(job.folder)
+        # Nothing is awaited from here until the paper is taken.
+        key = jobs.folder_key(job.paper)
         running = ls.busy.get(key)
         if running is not None:
-            raise jobs.Refused(f"a job runs in {job.folder} already: {running['command']}",
-                               jobs.BUSY, running)  # fmt: skip
+            raise _busy(running)
         ls.busy[key] = {"id": asking, "command": job.command, "folder": str(job.folder)}
-        writing, ended = ls.writing[jobs.folder_key(job.paper)], asyncio.Event()
-        if job.writes_text:
-            writing.add(ended)
+        writing, ended = ls.writing[key], asyncio.Event()
 
         def say(method: str, said: dict[str, Any]) -> None:
             ls.protocol.notify(method, {"id": asking, **said})
 
+        waited: list[hold.Holder] = []
+
+        def waiting(holder: hold.Holder) -> None:
+            waited.append(holder)
+            say(jobs.WAITING, {"command": holder.command})
+
         try:
-            return await jobs.run(job, say)
+            async with hold.of(key, job.command, hold.PERSON, waiting=waiting):
+                if job.writes_text:
+                    writing.add(ended)
+                if waited:
+                    say(jobs.BEGUN, {})
+                return await jobs.run(job, say)
+        except hold.Held as held:
+            # Another program's job: this one has no request of its own to name it by.
+            raise _busy({"id": None, "command": held.holder.command,
+                         "folder": str(job.paper)}) from None  # fmt: skip
         finally:
             ls.busy.pop(key, None)
             writing.discard(ended)

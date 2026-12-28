@@ -630,3 +630,16 @@ changed, is compared the same way and listed with each such thing named, "Fundin
 Wingdings read as unchanged, and import said the document matched the manuscript. A heading
 holding one that came back in another place is named the same way, or the report named it
 twice, once as out of place and once in the new order.
+
+**A page that shows an import needs the text it would write, not the sentences about it**
+(2026-12-29, E6 of the desktop app's design for 0.2). `import --json` and `bind --json` give each
+file as it would read, whole, with the digest of the file it was worked out on. The app already
+sets two versions of a text side by side for a person to choose from, and saves one against a
+digest: so a change of the engine's is shown and taken as any other is. **Rejected: a list of
+edits by their offsets.** Two paragraphs that changed places are then two edits that make sense
+only together, and a page that applied one of them would print a paragraph twice.
+
+What is left is given with it, each thing with its kind, its reason and its words, since a page
+that showed only what merged would hide a correction its author believes was made. Each reason has
+one home, `import_told.WHY`, which the terminal prints from; and the suite holds every import it
+runs, whatever the test is about, to the sentences it printed (`tests/held_json.py`).

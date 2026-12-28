@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/bind/1",
+  "title": "manuscript-guard bind --json",
+  "description": "What `manuscript-guard bind --json` prints: each number of the text that nothing accounts for, or with --pointers each typed pointer to a table or a figure, with the bindings that read as it does, and the text with them in it. Without --apply nothing is written. Where the project cannot be read, there is no manuscript or --only names nothing, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "ok",
+    "applied",
+    "pointers",
+    "files",
+    "typed"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/bind/1"
+    },
+    "ok": {
+      "description": "Whether the command ended with exit status 0: no number is left. With --pointers it always does, since a typed pointer is no fault.",
+      "type": "boolean"
+    },
+    "applied": {
+      "description": "Whether --apply was given: `files` has been written, and not only would be.",
+      "type": "boolean"
+    },
+    "pointers": {
+      "description": "Whether these are the typed pointers of --pointers, and not the numbers.",
+      "type": "boolean"
+    },
+    "files": {
+      "description": "Each file of the text the command changes: what `--apply` writes with the same options, and with it what it wrote. Nothing else of the text changes.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "digest",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The file, as `serve`'s `text/files` names it.",
+            "type": "string"
+          },
+          "digest": {
+            "description": "The SHA-256 of the file's bytes as the command found them, before it wrote. Give it back to `text/save`, which refuses where the file has changed since.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "text": {
+            "description": "The whole of its text with the change, as `text/read` gives a text: `\\n` at the end of every line and no byte-order mark.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "typed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "line",
+          "col",
+          "last_col",
+          "text",
+          "binding",
+          "taken",
+          "candidates",
+          "why_not",
+          "hint"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The file, as `text/files` names it. With `line` it is what --only takes: `manuscript/main.md:42`.",
+            "type": "string"
+          },
+          "line": {
+            "description": "From 1, in the text as it stood before anything was written.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "col": {
+            "description": "Its first column on the line, from 1 and in characters, as a finding of `check --json` counts it.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "last_col": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "text": {
+            "description": "What is typed.",
+            "type": "string"
+          },
+          "binding": {
+            "description": "The one binding that reads the same, or null where there is none or more than one, or where it cannot stand there.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taken": {
+            "description": "Whether `files` has that binding in its place: it was chosen, by --only or since no --only was given, and could be written.",
+            "type": "boolean"
+          },
+          "candidates": {
+            "description": "Every published value that reads the same. With more than one a person picks: the numbers do not say which is meant.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "binding"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "binding": {
+                  "description": "The key as a binding is written in this file.",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "why_not": {
+            "description": "Why the one value that reads the same is not offered there, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

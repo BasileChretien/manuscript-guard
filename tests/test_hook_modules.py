@@ -12,7 +12,8 @@ while it held nothing:
 
 So a name a test replaces is defined in the module it is replaced in, and no other module of
 the package imports it by name: each reads it as `module.name`. This holds the modules of
-the hooks only (`hooks*.py`); the rest of the package is not read here.
+the hooks and of the guard they ask only (`hooks*.py`, `guard*.py`); the rest of the package is
+not read here.
 
 What is read. In the tests: `setattr` and `patch.object` on the module, under its own name,
 under `manuscript_guard.` or under another name a file gives it (`import ... as`); `setattr`
@@ -36,7 +37,7 @@ import manuscript_guard
 SRC = Path(manuscript_guard.__file__).parent
 TESTS = Path(__file__).parent
 
-HOOK_MODULES = tuple(sorted(one.stem for one in SRC.glob("hooks*.py")))
+HOOK_MODULES = tuple(sorted(one.stem for of in ("hooks*.py", "guard*.py") for one in SRC.glob(of)))
 _MODULE = "|".join(sorted(HOOK_MODULES, key=len, reverse=True))
 # Another name a test file gives a hook module.
 _ALIAS = re.compile(

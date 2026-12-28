@@ -4377,6 +4377,15 @@ Open, recorded as each change landed:
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.
   Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
+- **The last round is the open one, for as long as there is no other.** Nothing in a paper says that a
+  journal has decided, so an answer to the last round can be proposed after it has.
+  Pinned by `tests/test_proposed.py::test_only_the_last_round_is_open`.
+- **An answer is told from the rest of a round's note by its lines.** A point written between braces
+  on one line gets no new answer from the assistant: the comma before it would be a change to the
+  rest. And a comment in the middle of an answer, between two of the changes it claims for
+  instance, is taken for a part of the answer, which a proposal may take out.
+  Pinned by `tests/test_proposed.py::test_a_point_between_braces_is_given_no_new_answer`
+  and `tests/test_proposed.py::test_a_comment_in_the_middle_of_an_answer_goes_with_it`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that
@@ -14412,8 +14421,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `cli_checking.py` and `cli_build.py` (#972, #976, #979, #981, #984 and the split that
     followed), the run of the gates that left it for `running.py`, and the parts of `hooks.py`
     that left it for `hooks_base.py`, `hooks_words.py`, `hooks_write.py` and `hooks_vault.py`,
-    are such a move: a
-    fault whose
+    and the rules that left the third for `guard_rules.py`, are such a move: a fault whose
     innermost frame inside the toolkit is in a function that moved, recorded before the
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.

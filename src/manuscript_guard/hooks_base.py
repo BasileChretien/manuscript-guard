@@ -3,9 +3,9 @@
 The paths no editor may write and the words that name a submission; the reading of the
 event an agent tool sends and the writing of the answer it reads (`_deny`, `_ask`,
 `_context`); the files a call would edit, a patch's included; and the project a call is
-about. `hooks_write.py` has the hook on an edit, which alone reads the paths no editor
-may write, the files a call would edit and `_context`; `hooks_vault.py` has the vault's
-shell guard; `hooks.py` has the other rules these serve, and the other handlers.
+about. `guard_rules.py` has the rules on an edit, `guard.py` asks them, and `hooks_write.py`
+has the hook on an edit, which gives that answer on; `hooks_vault.py` has the vault's shell
+guard; `hooks.py` has the other rules these serve, and the other handlers.
 """
 
 from __future__ import annotations
@@ -112,8 +112,8 @@ COPIED = (
 )
 
 #: What a revision round keeps of the manuscript as the journal received it, and the round's
-#: note, whose record of it an edit may not change (`hooks_write._baseline`). In any case
-#: where the system compares names so, as `hooks_write._an_approval` has it.
+#: note, whose record of it an edit may not change (`guard_rules._baseline`). In any case
+#: where the system compares names so, as `guard_rules._an_approval` has it.
 _FOLDED = re.IGNORECASE if sys.platform in ("win32", "darwin") else 0
 SENT_COPY = (
     re.compile(r"^revision/round-[^/]+/submitted/", _FOLDED),

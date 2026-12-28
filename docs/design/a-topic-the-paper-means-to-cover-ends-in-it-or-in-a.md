@@ -116,7 +116,7 @@ paper it gets wrong either fails for a topic it covers or passes for one it drop
   covers nothing.
 
 An agent's edit that leaves a topic out, changes why, or takes a topic off the list is put to the
-author by the write hook, as a currency decision is (`hooks_write.py`). The hook compares the list
+author by the write hook, as a currency decision is (`guard_rules.py`). The hook compares the list
 before the edit with the list after it. Codex hands over a patch and not the file it leaves, so the
 patch is applied to a copy first, as Codex applies it (`hooks_patch.py`).
 

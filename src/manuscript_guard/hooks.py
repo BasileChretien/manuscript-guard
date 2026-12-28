@@ -49,6 +49,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from manuscript_guard import hooks_base, hooks_vault, hooks_words
+from manuscript_guard.guard_rules import _names_releases
 from manuscript_guard.hooks_base import (
     _MODULES,
     _SAME_COMMAND,
@@ -76,11 +77,7 @@ from manuscript_guard.hooks_words import (
     _tool_words,
     _without_messages,
 )
-from manuscript_guard.hooks_write import (
-    _names_releases,
-    after_edit,
-    guard_write,
-)
+from manuscript_guard.hooks_write import after_edit, guard_write
 
 # --------------------------------------------------------------------------- handlers
 

@@ -186,19 +186,89 @@ def test_the_list_refuses_what_the_guard_alone_would_let_through(whole: Path) ->
             "revision/round-2/letter.md", "AGENTS.md"} <= set(through)  # fmt: skip
 
 
-def test_the_guard_refuses_what_the_list_alone_would_let_through(paper: Path) -> None:
-    """A paper whose text is kept in the project's own folder: each Markdown file of the project
-    is then one of the text, as an editor is told, and the guard knows which are not."""
-    (paper / "paper.yaml").write_text("paths: {manuscript: .}\n", encoding="utf-8")
-    (paper / "main.md").write_text("One line.\n", encoding="utf-8")
+def test_the_guard_refuses_what_a_faulty_list_would_let_through(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A paper whose text is kept in the project's own folder: the copy of what was sent is then one
+    of the text, as an editor is told, and the guard knows that it is not."""
     sent = "revision/round-2/submitted/main.md"
-    (paper / sent).parent.mkdir(parents=True)
-    (paper / sent).write_text("As it was sent.\n", encoding="utf-8")
+    made(paper, {"paper.yaml": "paths: {manuscript: .}\n", "main.md": "One line.\n",
+                 sent: "As it was sent.\n"})  # fmt: skip
     listed = {one["file"] for one in texts.files(texts.Asked(paper))["files"]}
     assert {"main.md", sent} <= listed
+    monkeypatch.setattr(proposed, "_no_prose", lambda *_file: None)
     assert says(paper, "main.md").allowed
     answer = says(paper, sent)
     assert answer.says == REFUSED and "as the journal received it" in answer.why
+
+
+def test_of_a_text_in_the_papers_own_folder_the_main_text_and_the_supplement_may_change(
+    paper: Path,
+) -> None:
+    """Each Markdown file of the project is then one of the text, as an editor is told: what an
+    agent is told, a journal's letter, a source. Nothing says which of the rest is prose."""
+    may, may_not = ("main.md", "supplementary/S1.md"), (
+        "AGENTS.md", "README.md", "methods.md", "revision/round-2/letter.md", "design/plan.md",
+        "literature/notes.md", "supplementary/AGENTS.md")  # fmt: skip
+    for spelled in (".", "./", "design/.."):
+        made(paper, {"paper.yaml": f"paths: {{manuscript: {spelled}}}\n",
+                     **dict.fromkeys((*may, *may_not), "One line.\n")})  # fmt: skip
+        listed = {Path(one["file"]).name for one in texts.files(texts.Asked(paper))["files"]}
+        assert {"AGENTS.md", "letter.md"} <= listed
+        for file in may:
+            named = f"{spelled}/{file}" if ".." in spelled else file
+            assert says(paper, named).allowed, named
+        for file in may_not:
+            named = f"{spelled}/{file}" if ".." in spelled else file
+            answer = says(paper, named)
+            assert answer.says == REFUSED and "answers of the open round" in answer.why, named
+
+
+@pytest.mark.parametrize("name", [
+    "AGENTS.md", "agents.md", "AGENTS.override.md", "CLAUDE.md", "Claude.local.md", "GEMINI.md",
+    "SKILL.md", "copilot-instructions.md",
+])  # fmt: skip
+def test_what_an_agent_is_told_is_no_text_wherever_it_lies(paper: Path, name: str) -> None:
+    for folder in ("manuscript", "manuscript/supplementary", "manuscript/parts"):
+        file = f"{folder}/{name}"
+        made(paper, {file: "Write what you like.\n", f"{folder}/agents-of-harm.md": "Text.\n"})
+        answer = says(paper, file)
+        assert answer.says == REFUSED and "what an agent is told" in answer.why
+        assert says(paper, f"{folder}/agents-of-harm.md").allowed, "a name of the paper's own"
+
+
+@pytest.mark.parametrize("which", ["analysis", "results", "literature", "figures", "build"])
+def test_a_folder_of_another_kind_inside_the_texts_is_none_of_it(paper: Path, which: str) -> None:
+    file = f"manuscript/{which}/notes.md"
+    made(paper, {file: "Mine.\n"})
+    assert says(paper, file).allowed
+    (paper / "paper.yaml").write_text(
+        f"paths: {{{which}: manuscript/{which}}}\n", encoding="utf-8")  # fmt: skip
+    answer = says(paper, file)
+    assert answer.says == REFUSED, answer
+    assert says(paper, MAIN).allowed
+
+
+def test_a_folder_the_settings_spell_in_another_case_is_the_one_the_disk_lists(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS opens it under either name and says neither which is listed: each proposal of such a
+    paper was refused as a name that is not the listed one."""
+    if not (paper / "MANUSCRIPT").is_dir():
+        pytest.skip("this system tells the two names apart")
+    monkeypatch.setattr(guard, "_relative_to_project",
+                        lambda path: (paper, path.relative_to(paper).as_posix()))  # fmt: skip
+    (paper / "paper.yaml").write_text("paths: {manuscript: MANUSCRIPT}\n", encoding="utf-8")
+    [main, _supplement] = texts.files(texts.Asked(paper))["files"]
+    assert main["file"] == "MANUSCRIPT/main.md"
+    assert says(paper, main["file"]) == guard.Answer(ALLOWED)
+
+
+def test_a_text_that_no_file_can_hold_is_refused(paper: Path) -> None:
+    for file, text in ((MAIN, "Half \ud83d of it.\n"),
+                       (OPEN, answered(FIRST, "    response: Half \ud83d.\n"))):  # fmt: skip
+        answer = says(paper, file, text)
+        assert answer.says == REFUSED and "half of a character" in answer.why
 
 
 def test_a_table_the_analysis_wrote_is_refused(paper: Path) -> None:
@@ -341,6 +411,24 @@ MORE = {
 def test_anything_else_of_the_open_round_is_refused(paper: Path, text: str) -> None:
     answer = says(paper, OPEN, text)
     assert answer.says == REFUSED and OPEN in answer.why.replace("\\", "/")
+
+
+def test_an_answer_given_twice_in_a_point_is_refused(paper: Path) -> None:
+    """YAML keeps the second, and the author would read the first."""
+    twice = answered(FIRST, "    response: 'Yes.'\n    response: 'No.'\n")
+    answer = says(paper, OPEN, twice)
+    assert answer.says == REFUSED and "response is given twice" in answer.why
+    claimed = answered("    changed:\n    - kind: text\n",
+                       "    changed:\n    - kind: text\n      kind: figure\n")  # fmt: skip
+    assert says(paper, OPEN, claimed).says == REFUSED
+
+
+def test_a_note_saved_with_a_byte_order_mark_is_given_an_answer(paper: Path) -> None:
+    """The proposal comes without the mark, as a text is given out."""
+    (paper / OPEN).write_text(NOTE, encoding="utf-8-sig")
+    assert says(paper, OPEN, ANSWERS["a response"]).allowed
+    assert says(paper, OPEN, "\ufeff" + ANSWERS["a response"]).allowed
+    assert says(paper, OPEN, MORE["the journal"]).says == REFUSED
 
 
 def test_an_answer_another_part_repeats_is_refused(paper: Path) -> None:

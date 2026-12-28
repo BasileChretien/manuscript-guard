@@ -1118,6 +1118,7 @@ features:
       - tests/test_disclosures.py
       - tests/test_ai_use.py
       - tests/test_ai_use_declared.py
+      - tests/test_ai_use_record.py
       - tests/test_statements.py
       - tests/test_statement.py
 

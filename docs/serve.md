@@ -43,6 +43,7 @@ it is.
 | `text/read` | `{"folder", "file"}` | `{"file", "text", "digest"}`, what one says, below |
 | `text/reworded` | `{"folder", "file", "text", "digest"}` | `{"file", "report"}`, what a text not saved yet changed besides the wording, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
+| `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -402,6 +403,46 @@ one, to give at the next save.
   hard link: nothing is written, and the message says why.
 
 The text of a request is in no log and in no message of an error.
+
+## A journal's letter: `letter/divide`
+
+**`letter/divide`** takes the text of a letter a person pasted, with no folder, and answers with
+its division into points. `respond` with `letter` and `json` prints the same of a Word document, a
+PDF or a text file. The schema of both is
+[`letter.schema.json`](../src/manuscript_guard/contracts/schemas/letter.schema.json). Neither
+writes anything: a front end shows the division, the person joins, splits or renames the points,
+and only then does a round begin.
+
+```json
+{"schema": "manuscript-guard/letter/1", "source": {"file": null, "format": "pasted"},
+ "screened": {"found": [], "unread": [], "more": 0, "notes": [], "said": []},
+ "counts": {"lines": 3, "points": 1, "left_out": 1, "unsure": 0}, "doubts": [],
+ "reviewers": [{"id": "reviewer-2", "named": "Referee #2", "points": 1}],
+ "pieces": [
+   {"kind": "left-out", "text": "Referee #2\n", "first": 1, "last": 1, "doubts": [],
+    "why": "heading", "says": "a heading"},
+   {"kind": "point", "text": "3. State the dose\nand the unit.\n", "first": 2, "last": 3,
+    "doubts": [], "reviewer": "reviewer-2", "id": "2.3", "named": "Referee #2", "section": null,
+    "number": "3", "label": "3. ", "comment": "State the dose\nand the unit."}]}
+```
+
+- **No line is lost.** `pieces` come in the letter's order, and their `text`s one after the other
+  are the letter, each line ended by `\n`. Two points are joined by joining their texts, with what
+  is between them, and one is split anywhere in its text.
+- A piece may begin in the middle of a line, after "Reviewer 1: " for one. `first` and `last` are
+  lines counted from 1, less the blank ones at either end.
+- `why` a piece is no point: `opening`, `heading`, `closing`, `rule` (a line drawn across), or
+  `form` (a question of the journal's form).
+- `doubts` of a point, of a heading and of the letter say what could be otherwise, by a `code` that
+  does not change and a sentence in English. A point with none was numbered by its reviewer, in
+  order. Show the others to the person first.
+- `id` is one to file an answer under, no two of a reviewer the same: `2.3`, `E1` for the editor,
+  `2.minor.1` where two lists have a 1. `reviewer` is one a round takes.
+- `screened` is what the letter hides, as `screen --json` says it of a file. Show it before the
+  letter is given to an assistant.
+- A letter past 4 MB or 50,000 lines is refused (-32602).
+
+The text of a request is in no log and in no message of an error, and it is not kept.
 
 ## Asking before an install: `doctor`
 

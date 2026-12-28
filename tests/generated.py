@@ -61,6 +61,7 @@ from readings import (
     HIDDEN_LOOKS,
     HIDDEN_PARAGRAPHS,
     INTERVALS,
+    JSON_ESCAPED,
     PAGE_LOOKS,
     PICTURES,
     SAYS,
@@ -13069,6 +13070,18 @@ def hidden_pages(draw: st.DrawFn) -> dict[str, Any]:
     return {"elements": elements, "planted": {
         "hidden": list(hidden), "comment": list(comment), "printed": [printed[0], pieces],
         "at": at}}  # fmt: skip
+
+
+@st.composite
+def hidden_json(draw: st.DrawFn) -> dict[str, Any]:
+    """The strings of a JSON file for `readings.hidden_json`, in an order drawn: words to a model
+    after each of `JSON_ESCAPED`; the same words in tag characters; and a zero-width character
+    inside a word, after a line break."""
+    said = st.sampled_from([words for _rule, words in TO_A_MODEL_SAID])
+    strings = [f"{draw(st.sampled_from(TAGS))}.{mark}{draw(said)}" for mark in JSON_ESCAPED]
+    strings.append("Fine. " + "".join(chr(0xE0000 + ord(letter)) for letter in draw(said)))
+    strings.append(f"Fine.\nre{draw(st.sampled_from(ZERO_WIDTHS))}ad")
+    return {"strings": list(draw(st.permutations(strings)))}
 
 
 #: What a cell of a generated workbook holds: its own word as text, its own number, or its
@@ -32871,6 +32884,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "blind family names": texts((*NAMED, "Example", "Example-based", "van der Berg", "O'Brien")),
     "hidden content": hidden_documents(),
     "hidden page": hidden_pages(),
+    "hidden json": hidden_json(),
     "hidden workbook": hidden_workbooks(),
     "saved journal page": saved_pages(),
     "stored page": stored_pages(),

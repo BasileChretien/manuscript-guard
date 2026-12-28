@@ -196,6 +196,7 @@ _ONE_REVIEW = re.compile(
 )  # fmt: skip
 _APPROVE = re.compile(_TOOL + r"approve\b", re.IGNORECASE)
 _SIGN = re.compile(_TOOL + r"sign\b", re.IGNORECASE)
+_DECLARE = re.compile(_TOOL + r"declare\b", re.IGNORECASE)
 #: The options of `checker` that take a value: what follows one is its value, not the verb.
 _CHECKER_VALUED = ("--for", "--to", "-o", "--output", "--title", "--items", "--except",
                    "--answers", "--check")  # fmt: skip
@@ -341,7 +342,8 @@ def _deposits(command: str) -> tuple[str | None, str | None]:
 
 
 def _approves(command: str) -> str | None:
-    """Why an `approve`, a `sign` or a `checker import` in this command is put to the person:
+    """Why an `approve`, a `sign`, a `declare` or a `checker import` in this command is put to
+    the person:
     an approval is an author's statement that they read the manuscript, a sign-off a named
     person's that a finding is acceptable, and an import puts a co-author's name to the answers
     in a file. An agent that runs any of them makes the statement for them, so each has its
@@ -352,6 +354,12 @@ def _approves(command: str) -> str | None:
         said.append(
             "`manuscript-guard sign` records that a person authors.yaml names judged a "
             "finding acceptable. Only that person can say so: run it yourself, as yourself."
+        )
+    if _DECLARE.search(joined):
+        said.append(
+            "`manuscript-guard declare` records an author's word for which AI tools were used for "
+            "the paper, or that none was, in their name and with today's date. The paper prints "
+            "it. Say yes only if you are that author and this is what you say."
         )
     if _REFUSES.search(joined):
         said.append(

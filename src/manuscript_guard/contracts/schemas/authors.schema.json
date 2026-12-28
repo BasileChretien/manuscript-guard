@@ -55,6 +55,7 @@
       "properties": {
         "declared_by": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "Who declares it: a person of this file." },
         "declared_on": { "type": "string", "format": "date" },
+        "reviewed": { "type": "boolean", "description": "true: the authors reviewed what the tools produced, edited it as needed, and take full responsibility for the paper, as some journals ask them to confirm. The statement says so where it names a tool." },
         "uses": {
           "type": "array",
           "items": {

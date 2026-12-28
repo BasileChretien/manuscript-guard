@@ -83,7 +83,8 @@ says nothing, and is not read as a declaration of none, as an empty `competing_i
 is not. `purpose` is a fixed list so that a draft can group the uses as journals ask about
 them, and `other` takes the rest, with `what` saying what it was. The block is the authors'
 word: the check reads it and never writes it, and the skills ask the author for each use
-rather than fill it in. A hook that logged what an agent edits was the other way to know
+rather than fill it in. `declare ai-use` writes it, in the name of the author who runs it
+("An author declares the rest", below). A hook that logged what an agent edits was the other way to know
 (D6.1), and it would work under one agent tool only, where this toolkit assumes none.
 
 ## How a statement names a model
@@ -213,8 +214,8 @@ declare, and writes nothing: each model with its provider and both spellings, wh
 (read the manuscript, the plan, a figure, a cited work or a reply; wrote a search's terms;
 appraised a method), in which rounds and on which dates, and each finding whose wording
 was taken; then each declared use. The submission-pack skill
-runs it, asks the author for the uses no record can show, writes each under `ai_use` in the
-author's words with their name and the date, and drafts the statement from both: every
+runs it, asks the author for the uses no record can show, puts the `declare ai-use` that writes
+their answer to them, and drafts the statement from both: every
 model by the name the records hold, its provider, what it did, and what the authors did
 with what it said. The statement goes where the profile's pattern looks. The journal-profile
 skill writes the entry with `kind: ai_use` where the journal's page asks for the statement,
@@ -251,8 +252,9 @@ The code's pull request puts each of these under "Known gaps":
   Methods is read as one.
 - A wording the author took by hand is not counted as taken.
 - A refused reply never filed is not counted, though the model was sent the manuscript.
-- `ai_use` is the authors' word and is not signed. Nothing stops an agent writing it, and
-  nothing records what an agent did in a session.
+- `ai_use` is the authors' word and is not signed. A hook puts an agent's edit of it to the
+  person, and an editor or a shell command goes round the hook; nothing records what an
+  agent did in a session.
 - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
   nothing maps a product to the model behind it.
 - The covering letter and the journal's submission form, where some journals also ask for
@@ -323,3 +325,44 @@ writes from Markdown has it too; a live build cannot, and names the command; `sy
 own release recorded in `data/release.json` (Basile, 2026-11-30), which each bump's `python
 tools/r_version.py raise` writes, in UTC, and none is given otherwise.
 CITATION.cff keeps no version.
+
+## An author declares the rest
+
+The desktop app has a page for the statement, whose reader opens no YAML file (E16 of its list,
+2026-12-27). Until then `ai_use` was written by hand, and in practice by an agent: the
+submission-pack skill told it to, under the author's name, and nothing put that to the author.
+
+**What is on record, as data.** `review --ai-use --json` prints every kind of record there is with
+the records in it, those with none too, so that a page draws its list from the document and a kind
+added here is on it (`gates/ai_use.KINDS`); what is declared; the authors who may declare; the
+statement as the paper prints it, or why there is none; and what to write in the text for it, with
+the files that hold it already (`contracts/schemas/ai-use.schema.json`).
+
+**The declaration, by a command.** `declare ai-use --as <author>` writes the block from its options:
+`--tool`, `--purpose` and `--what` once for each use, in the same order, `--provider` where there is
+one, or `--none`. The person is an author of `authors.yaml`, named there as `approve --as` names one,
+and no model; the day is the day it runs. The block is written whole, because what an author
+declares is that these are all: a use that was declared and is not given again is refused, and
+taken out only with `--replace`. Every other line of the file stays, a comment inside the old
+block moves above the new one, and the file is read back and refused where anything else of it
+changed. A page asks with the fingerprint of what it showed: `--agreed` refuses where the records
+or the declaration have changed since.
+
+**What is typed in another form is somebody's word too.** Whoever writes the block by hand is the
+likeliest to miss its form: `ai_use: We used ChatGPT for editing.`, a list of uses with no `uses`, a
+`version` beside the tool. Only `uses` and `reviewed` were compared, so `declare --none` deleted
+each of these with nothing said, and the paper then said that no AI tool was used (the review of
+#1317). What is not read as a declaration is now given as YAML reads it
+(`gates/ai_use.unread`): `declare` refuses, and with `--replace` says what it took out; the listing
+and the data show it (`unread`); and the statement's reason no longer says that nothing is declared.
+
+**It is the author's act.** The effect is `act`, as `approve`'s and `sign`'s are, so a front end
+starts it for nobody. The hooks put to the person an agent's `declare` and an agent's edit of
+`authors.yaml` that adds, changes or takes away `ai_use`, and refuse both where nobody can answer.
+An agent may ask the author, and word the command from what they said; the author says yes to it.
+
+**The authors answer for what the tools wrote**, where they say so. Elsevier asks that the
+statement name the tool and its purpose and confirm that the authors reviewed and edited what it
+gave and take full responsibility; other journals ask for the first two alone. `reviewed: true` in
+the block (`--reviewed`) adds that sentence, where the statement names a tool, and without it the
+statement says nothing of it: no journal's wording is put in an author's mouth.

@@ -27,6 +27,7 @@ from manuscript_guard import (
     cli_build,
     cli_checking,
     cli_data,
+    cli_declare,
     cli_doctor,
     cli_editor,
     cli_literature,
@@ -1229,7 +1230,8 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
       "related")),  # fmt: skip
     ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "record",
                     "references", "cite")),  # fmt: skip
-    ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign")),
+    ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign",
+                             "declare")),  # fmt: skip
     ("Build, Release & Communicate",
      ("render", "build", "submit", "package", "deposit", "proof", "communicate")),  # fmt: skip
 )
@@ -1428,6 +1430,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_build.add_submit(sub)
 
     cli_review.add_checker(sub)
+
+    cli_declare.add_declare(sub)
 
     cli_checking.add_methods(sub)
 

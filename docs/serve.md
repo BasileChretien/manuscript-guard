@@ -439,10 +439,39 @@ unpublished, so a front end puts the question to the person itself, with what th
 The run makes the plan anew. Where a request or its address is no longer what the fingerprint
 stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.
 Where every reading has been filed since, it says that there is nothing to send, as a dry run does.
+
 The yes is the person's, so a front end's assistant is never to give `yes`.
 
 The terms are what the providers' own pages said on the day given, for an account with no
 agreement of its own. Show the day and the pages with them.
+
+## How AI was used: `review` and `declare`
+
+The AI-use statement is made from the records and from what an author declares that no record
+shows, and there is none before an author has declared:
+
+1. `review` with `{"ai_use": true, "json": true}` says what is on record and what is declared
+   ([`ai-use.schema.json`](../src/manuscript_guard/contracts/schemas/ai-use.schema.json)). Draw the
+   list from `kinds`: an engine may add one. `statement.text` is the statement as the paper prints
+   it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
+   in English. `statement.placed_in` names the files that print it. Where there is none,
+   `statement.written` is what goes in the text.
+   `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
+   sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
+2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`
+   being what it can be for. `declare` with `{"subject": "ai-use", "as_": "<author>", "tool": [...],
+   "purpose": [...], "what": [...], "agreed": "<fingerprint>"}` writes it, the lists one item to a
+   use in the same order and `provider` beside them, an empty text for a tool with none, or not at
+   all; `{"none": true}` in their place says that there was nothing else. Give the uses declared
+   before too, unless the author takes them out: one left out is refused without `"replace": true`.
+   So is anything in `unread`: ask the author to give it as a use, then send `"replace": true` with
+   the uses declared before, since it takes out all that is not given.
+   `"reviewed": true` adds that the authors reviewed what the tools produced, edited it as needed
+   and take full responsibility for the paper.
+
+`declare` is an `act`: only the author's own click starts it. It exits 2 with nothing written
+where the records or the declaration are no longer what the fingerprint stands for: show them again
+and ask again.
 
 ## What `check`, `audit` and `compare` print
 

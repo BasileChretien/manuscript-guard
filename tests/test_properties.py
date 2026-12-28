@@ -126,6 +126,7 @@ from generated import (
     credited_plans,
     decimal_tables,
     decision_records,
+    declared_files,
     deposit_statements,
     design_heading_plans,
     deviation_edits,
@@ -269,8 +270,8 @@ from readings import (
     plain_of,
 )
 
+from manuscript_guard import ai_use_declared, paper_edit, tracing
 from manuscript_guard import claims as claims_module
-from manuscript_guard import paper_edit, tracing
 from manuscript_guard import reworded as reworded_module
 from manuscript_guard.build import blinding, latex_values
 from manuscript_guard.build.blinding import names_in, sought
@@ -24864,6 +24865,55 @@ def _an_anchor_is_not_refused(patch: pytest.MonkeyPatch) -> None:
 
 def _a_key_twice_is_not_refused(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(paper_edit, "_no_key_twice", lambda root: None)
+
+
+# ------------------------------------------------------ `ai_use` of authors.yaml, written
+
+
+@holds(25, declared_files())
+def test_a_declaration_is_written_in_its_place_and_no_other_line_of_the_file_changes(
+    files: list[dict[str, Any]],
+) -> None:
+    """`authors.yaml` with `ai_use` in every form it can be in, the authors' comments in it and
+    around it: the text on each side of the block is the same to the byte, the comments that
+    stood in it stand above it in their order, and the file reads back as it did with this one
+    key changed. Written again it is the same file."""
+    import yaml
+
+    for file in files:
+        text, block, form = file["text"], file["block"], file["form"]
+        done = ai_use_declared.edited(text, block)
+        assert done.text.startswith(file["before"]) and done.text.endswith(file["after"]), form
+        between = done.text[len(file["before"]) : len(done.text) - len(file["after"])]
+        lines = between.splitlines() if form in ("absent", "example") else between.split(
+            "\r\n" if "\r\n" in text else "\n")  # fmt: skip
+        lines = [line for line in lines if line] if form in ("absent", "example") else lines
+        moved = len(file["inside"])
+        assert [line.rstrip() for line in lines[:moved]] == file["inside"], form
+        assert (done.moved, lines[moved]) == (moved, "ai_use:"), form
+        read_back, was = yaml.safe_load(done.text), yaml.safe_load(text)
+        held = ai_use_declared.block_of(done.text)
+        assert held == block, form
+        assert {**read_back, "ai_use": None} == {**was, "ai_use": None}, form
+        assert ai_use_declared.edited(done.text, block).text == done.text, form
+
+
+def _a_hash_in_a_text_is_a_comment(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(ai_use_declared, "_scalars", lambda node: ())
+
+
+def _a_comment_in_the_declaration_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(ai_use_declared, "_comments", lambda block, at, found: [])
+
+
+def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
+    """Where PyYAML says the block ends: past the blank lines and the comments under it."""
+
+    def careless(text: str, found: Any) -> int:
+        at = found[1].end_mark.index
+        return at - len(text[:at]) + len(text[:at].rstrip("\r\n"))
+
+    patch.setattr(ai_use_declared, "_last_line_end", careless)
 
 
 # ------------------------------------------------------------------- a suggested edit
@@ -50583,6 +50633,18 @@ BROKEN = {
     "set takes the spaces off the end of another list's entries": (
         _another_list_loses_its_trailing_spaces,
         test_set_changes_one_setting_and_keeps_every_other_line,
+    ),
+    "a declaration takes a # in a text for a comment": (
+        _a_hash_in_a_text_is_a_comment,
+        test_a_declaration_is_written_in_its_place_and_no_other_line_of_the_file_changes,
+    ),
+    "a declaration drops the authors' comments in the old one": (
+        _a_comment_in_the_declaration_is_dropped,
+        test_a_declaration_is_written_in_its_place_and_no_other_line_of_the_file_changes,
+    ),
+    "a declaration takes the lines under the old one with it": (
+        _the_declaration_ends_where_the_next_key_starts,
+        test_a_declaration_is_written_in_its_place_and_no_other_line_of_the_file_changes,
     ),
     "set writes a file with an anchor": (
         _an_anchor_is_not_refused,

@@ -83,9 +83,14 @@ def _ai_use(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    project, _ = load_project(args.path)
+    if args.json:
+        from manuscript_guard.ai_use_told import as_json
+
+        print(as_json(project))
+        return 0
     from manuscript_guard.gates.ai_use import describe
 
-    project, _ = load_project(args.path)
     for line in describe(project):
         print(printable(line))
     return 0
@@ -125,10 +130,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.json and not (args.providers or (args.run and args.dry_run)):
+    if args.json and not (args.ai_use or args.providers or (args.run and args.dry_run)):
         print(
-            "manuscript-guard: --json says as data what --providers or --run --dry-run says: "
-            "`review --providers --json`, `review --run --dry-run --json`",
+            "manuscript-guard: --json says as data what --ai-use, --providers or --run --dry-run "
+            "says: `review --ai-use --json`, `review --providers --json`, `review --run --dry-run "
+            "--json`",
             file=sys.stderr,
         )
         return 2

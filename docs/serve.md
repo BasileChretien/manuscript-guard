@@ -440,15 +440,16 @@ shows, and there is none before an author has declared:
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
-   `unread` is what stands under `ai_use` and is not read as a declaration, in the words it was
-   typed in: a sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
+   `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
+   sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
 2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`
    being what it can be for. `declare` with `{"subject": "ai-use", "as_": "<author>", "tool": [...],
    "purpose": [...], "what": [...], "agreed": "<fingerprint>"}` writes it, the lists one item to a
    use in the same order and `provider` beside them, an empty text for a tool with none, or not at
    all; `{"none": true}` in their place says that there was nothing else. Give the uses declared
    before too, unless the author takes them out: one left out is refused without `"replace": true`.
-   So is anything in `unread`: ask the author to give it as a use, then send `"replace": true`.
+   So is anything in `unread`: ask the author to give it as a use, then send `"replace": true` with
+   the uses declared before, since it takes out all that is not given.
    `"reviewed": true` adds that the authors reviewed what the tools produced, edited it as needed
    and take full responsibility for the paper.
 

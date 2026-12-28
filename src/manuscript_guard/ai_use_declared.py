@@ -10,8 +10,8 @@ and an agent that edits the block (`hooks_write`).
 **The whole list each time.** What an author declares is that these are all. So the block is written
 anew, and a use it held that is not given again is refused, and lost only with `--replace`: run a
 second time for a second tool, the command would otherwise have taken the first out of the paper.
-What was typed there in another form than a declaration's is refused in the same way, in its own
-words (`gates/ai_use.unread`), and what `--replace` takes out is said.
+What was typed there in another form than a declaration's is refused in the same way, and shown as
+YAML reads it (`gates/ai_use.unread`), and what `--replace` takes out is said.
 
 **The file is the authors'.** The lines of the block are replaced, or it is added at the end. A
 comment of theirs inside it is kept above it. The result is read back and has to be the file as it
@@ -266,9 +266,10 @@ def declare(root: Path, said: str, uses: list[dict[str, str]], *, reviewed: bool
                       "was shown; look at it again before you declare")  # fmt: skip
     left, gone = unread(project), lost(declaration(project), block)
     if left and not replace:
+        # A use that is read and not given again is named too: `--replace` takes out both.
         raise Refused("what stands under `ai_use` is not all read as a declaration, and would be "
-                      f"lost: {_together(left)}. Give each use it says, with --tool, --purpose and "
-                      "--what, and --replace to take out what was typed there")  # fmt: skip
+                      f"lost: {_together([*left, *gone])}. Give every use it says, with --tool, "
+                      "--purpose and --what, and --replace to take out the rest")  # fmt: skip
     if gone and not replace:
         raise Refused(f"what it declares already would be lost: {_together(gone)}. Give every use, "
                       "those declared before too, or --replace to take these out")  # fmt: skip

@@ -5,7 +5,7 @@ It says what `gates/ai_use.describe` prints, and what a person needs beside it t
 kind of record there is, those that hold nothing too, so that a list of them is whole and one added
 to the engine is on the page; who may declare; the statement as the paper prints it, or why there is
 none; and where it stands in the text. What an author typed under `ai_use` in another form than a
-declaration's is there in their words (`unread`), and is never "nothing declared". Its schema is
+declaration's is there as YAML reads it (`unread`), and is never "nothing declared". Its schema is
 `contracts/schemas/ai-use.schema.json`.
 
 An author who declares says that the records and what they add are the whole of it. `fingerprint`

@@ -285,8 +285,8 @@ _READ_OF_A_USE = ("tool", "provider", "purpose", "what")
 
 
 def unread(project: Project) -> list[str]:
-    """What stands under `ai_use` and is not read as a declaration, each part in the words it was
-    typed in. With no list of uses that is all of it. Whoever types the block by hand is the
+    """What stands under `ai_use` and is not read as a declaration, each part as YAML reads it (a
+    `5.10` with no quotes is 5.1). With no list of uses that is all of it. Whoever types it is the
     likeliest to miss its form, and what they typed is their word all the same: it is said, and
     never taken for nothing declared (the review of #1317)."""
     block = _block(project)

@@ -192,7 +192,7 @@
       "items": {
         "type": "string"
       },
-      "description": "What stands under `ai_use` in authors.yaml and is not read as a declaration, each part in the words it was typed in: a sentence, a use outside `uses`, a key that is not known. Where there is any, show it, and do not say that nothing is declared: `declare` refuses, and takes it out only with `--replace`."
+      "description": "What stands under `ai_use` in authors.yaml and is not read as a declaration, each part as YAML reads it: a sentence, a use outside `uses`, a key that is not known. Where there is any, show it, and do not say that nothing is declared: `declare` refuses, and takes it out only with `--replace`."
     },
     "authors": {
       "type": "array",

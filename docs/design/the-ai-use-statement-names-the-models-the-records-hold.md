@@ -352,7 +352,7 @@ or the declaration have changed since.
 likeliest to miss its form: `ai_use: We used ChatGPT for editing.`, a list of uses with no `uses`, a
 `version` beside the tool. Only `uses` and `reviewed` were compared, so `declare --none` deleted
 each of these with nothing said, and the paper then said that no AI tool was used (the review of
-#1317). What is not read as a declaration is now given in the words it was typed in
+#1317). What is not read as a declaration is now given as YAML reads it
 (`gates/ai_use.unread`): `declare` refuses, and with `--replace` says what it took out; the listing
 and the data show it (`unread`); and the statement's reason no longer says that nothing is declared.
 

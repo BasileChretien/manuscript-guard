@@ -323,6 +323,25 @@ def test_what_is_no_declaration_is_neither_none_nor_a_declaration_of_none(
     assert "no AI use" not in listed and "nobody named" not in listed
 
 
+def test_a_use_left_out_beside_what_is_not_read_is_named_before_it_is_taken_out(
+    paper: Path, capsys
+) -> None:
+    """Only the `version` was named, with the advice to add `--replace`, which then took DeepL out
+    too (the second review of #1317)."""
+    _type(paper, "ai_use:\n  declared_by: Ada Example\n  declared_on: 2026-11-20\n"
+                 "  reviewed: true\n  uses:\n"
+                 "    - {tool: ChatGPT, version: '5.1', purpose: editing, what: Polished}\n"
+                 "    - {tool: DeepL, purpose: translation, what: A quotation}")  # fmt: skip
+    given = ("--tool", "ChatGPT 5.1", "--purpose", "editing", "--what", "Polished")
+    said = _refused(paper, capsys, *given)
+    lost = ("version: 5.1, of ChatGPT", "ChatGPT, editing: Polished",
+            "DeepL, translation: A quotation", "the authors reviewed")  # fmt: skip
+    assert all(one in said for one in lost), said
+    assert declare(paper, *given, "--replace") == 0
+    out = capsys.readouterr().out
+    assert all(one in out for one in lost), out
+
+
 def test_a_use_that_does_not_say_all_is_named_by_what_it_says(paper: Path, capsys) -> None:
     _type(paper, "ai_use:\n  uses:\n    - {tool: ChatGPT}\n    - {purpose: editing, what: Cut.}")
     said = _refused(paper, capsys, "--none")

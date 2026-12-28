@@ -497,6 +497,80 @@ def test_the_author_s_own_look_of_a_comment_is_kept(project: Path, monkeypatch, 
     assert '<w:jc w:val="right"' in kept[: kept.index("</w:style>")]
 
 
+@needs_pandoc
+def test_the_pack_of_a_revision_has_the_word_letter(project: Path) -> None:
+    """Made as the pack is, from the round: one left in build/ is not the one that is sent."""
+    from manuscript_guard.build import assemble_pack
+
+    _round(project, _held("1.1", "Done."))
+    assert _word(project) == 0
+    note = project / "revision" / "round-1.yaml"
+    note.write_text(note.read_text(encoding="utf-8").replace("Done.", "Done again."),
+                    encoding="utf-8")  # fmt: skip
+    paper = project / "build" / "manuscript.docx"
+    paper.write_bytes(b"PK\x03\x04 placeholder")
+    pack = assemble_pack(load_project(project)[0], paper)
+    (letter,) = [path for path in pack.files if path.name == response.DOCUMENT]
+    assert letter.parent == pack.directory and "Done again." in _text(letter)
+    assert not any("response" in one for one in pack.notes)
+
+
+@needs_pandoc
+@pytest.mark.parametrize(("answer", "says"), [
+    ("As shown before [@nowhere2020].", "no entry for nowhere2020"),
+    ("See it.\n\n![a plot](revision/none.png)", "revision/none.png"),
+])  # fmt: skip
+def test_what_a_packed_letter_lacks_is_said(project: Path, answer: str, says: str) -> None:
+    from manuscript_guard.build import assemble_pack
+
+    _round(project, _held("1.1", answer))
+    paper = project / "build" / "manuscript.docx"
+    paper.parent.mkdir(exist_ok=True)
+    paper.write_bytes(b"PK\x03\x04 placeholder")
+    pack = assemble_pack(load_project(project)[0], paper)
+    assert response.DOCUMENT in {path.name for path in pack.files}
+    (said,) = [one for one in pack.notes if response.DOCUMENT in one]
+    assert says in said and "not packed" not in said
+
+
+@needs_pandoc
+@pytest.mark.parametrize(("point", "why"), [
+    (_point("1.1"), "1 of 1 point is not answered yet"),
+    (_held("1.1", "![a plot](https://example.org/plot.png)"), "https://example.org/plot.png"),
+])  # fmt: skip
+def test_a_word_letter_that_cannot_be_sent_is_not_packed_and_said(
+    project: Path, point: dict, why: str
+) -> None:
+    from manuscript_guard.build import assemble_pack
+
+    _round(project, point)
+    paper = project / "build" / "manuscript.docx"
+    paper.parent.mkdir(exist_ok=True)
+    paper.write_bytes(b"PK\x03\x04 placeholder")
+    pack = assemble_pack(load_project(project)[0], paper)
+    assert response.DOCUMENT not in {path.name for path in pack.files}
+    assert f"{response.NAME}.md" in {path.name for path in pack.files}
+    (said,) = [one for one in pack.notes if response.DOCUMENT in one]
+    assert why in said
+
+
+@pytest.mark.parametrize("supplementary", [False, True])
+def test_a_proof_is_not_compared_with_the_letter_in_the_pack(
+    project: Path, supplementary: bool
+) -> None:
+    """The pack holds two Word files then, and the paper is one of them."""
+    from manuscript_guard.proof.sent import NotSent, document_for
+
+    pack = project / "build" / "submission"
+    pack.mkdir(parents=True)
+    (pack / response.DOCUMENT).write_bytes(b"")
+    with pytest.raises(NotSent, match="^no "):
+        document_for(load_project(project)[0], None, supplementary)
+    paper = pack / ("supplementary.docx" if supplementary else "manuscript.docx")
+    paper.write_bytes(b"")
+    assert document_for(load_project(project)[0], None, supplementary) == paper
+
+
 # ------------------------------------------------------------------------ the pieces
 
 

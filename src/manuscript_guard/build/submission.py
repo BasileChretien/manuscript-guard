@@ -182,6 +182,30 @@ def response_letter(project: Project) -> str | None:
     return None if said is None else response.markdown(said)
 
 
+def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[str]]:
+    """The response letter as a Word document in `directory`, with what it lacks, or why there is
+    none: one that is not ready says so in itself, and is not for a journal. Neither, where no
+    round is open."""
+    from manuscript_guard.answering import told
+    from manuscript_guard.build import response
+    from manuscript_guard.build.document import BuildError
+
+    said = told.document(project, submission=True)
+    if not said["rounds"]:
+        return [], []
+    why = response.unfinished(said)
+    if not why:
+        try:
+            made = response.word(project, said)
+        except BuildError as exc:
+            why = str(exc)
+        else:
+            lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
+            return ([Path(shutil.copy2(made.path, directory))],
+                    [f"{response.DOCUMENT}: {one}" for one in lacks if one])  # fmt: skip
+    return [], [f"{response.DOCUMENT} is not packed, and {response.NAME}.md is: {why}"]
+
+
 def _counts(project: Project):
     """What the title page declares to the editor: the main text, not the supplement.
 
@@ -823,6 +847,8 @@ def assemble_pack(
         target = directory / name
         target.write_text(text, encoding="utf-8", newline="\n")
         files.append(target)
+    letters, of_the_letter = _word_letter(project, directory)
+    files += letters
 
     # The supplement, as its own file. Welded into the manuscript it counted against the
     # word limit and could not be uploaded to the "supplementary material" slot every
@@ -881,7 +907,7 @@ def assemble_pack(
 
     manifest = _write_manifest(project, directory, files, checked=checked,
                                main_document=main_document)  # fmt: skip
-    notes = tuple(note for note in (left_out, wrong_format) if note)
+    notes = tuple(note for note in (left_out, wrong_format, *of_the_letter) if note)
     return Pack(directory=directory, files=tuple(files), manifest=manifest, notes=notes)
 
 

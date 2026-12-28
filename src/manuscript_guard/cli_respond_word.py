@@ -55,9 +55,8 @@ def _letter(args: argparse.Namespace, said: dict[str, Any]) -> int:
     print(f"wrote {name}")
     if why:
         print(f"  {response.draft(why)}")
-    if made.unknown:
-        print(f"  literature/references.bib has no entry for {', '.join(made.unknown)}, so each is "
-              "printed as it was typed")  # fmt: skip
+    if made.not_held:
+        print(f"  {made.not_held}")
     if made.report.findings:
         print(made.report.render(project.root))
     return 0

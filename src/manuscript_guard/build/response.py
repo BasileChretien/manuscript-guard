@@ -188,6 +188,14 @@ class Made:
     report: Report
     unknown: tuple[str, ...]
 
+    @property
+    def not_held(self) -> str:
+        """The sentence for the works the library lacks, "" where it has them all."""
+        if not self.unknown:
+            return ""
+        return (f"literature/references.bib has no entry for {', '.join(self.unknown)}, so each is "
+                "printed as it was typed")  # fmt: skip
+
 
 def word(project: Project, told: Mapping[str, Any]) -> Made:
     """Write the letter in the build folder. `told` is what `respond --json` says of the rounds.

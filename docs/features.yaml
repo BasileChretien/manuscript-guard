@@ -1387,8 +1387,9 @@ features:
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
       it claims against a copy, held fast, of the paper as it was sent. The letter comes in
-      Markdown and as a Word document, which says in itself what is not ready. A program that
-      shows the round is given each point with what is found of it.
+      Markdown and as a Word document, which says in itself what is not ready, and both go in
+      the submission pack. A program that shows the round is given each point with what is
+      found of it.
     status: works
     commands: [respond]
     gates: [G13]

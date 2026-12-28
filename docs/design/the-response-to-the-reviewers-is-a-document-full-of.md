@@ -150,7 +150,9 @@ a file, and co-authors read it before that, so `respond --word` writes the lette
 document from the same parts as the one in Markdown (`build/response.py`). Such a file is sent on
 by people who never saw what the command printed. So one with a point unanswered, or an answer the
 check refuses, opens with "Draft, not to be sent" and the count, and has a mark at each such point,
-in red. With `--submission` it is not written, and one written earlier is taken away.
+in red. With `--submission` it is not written, and one written earlier is taken away. `submit` puts
+one in its pack beside the Markdown, written as the pack is made; one that is not ready, in a pack
+made with `--skip-checks`, is left out and the command says why.
 
 The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
 formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A

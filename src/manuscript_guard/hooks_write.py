@@ -20,9 +20,12 @@ from manuscript_guard.hooks_base import (
     _PATCH_MOVE,
     _PATCH_UPDATE,
     ALLOWED,
+    ASSISTANT_RECORD,
+    BESIDE_RECORDS,
     COPIED,
     FORBIDDEN,
     PATCH_TOOL,
+    RECORD_SAYS,
     ROUND_NOTE,
     SENT_COPY,
     _ask,
@@ -51,7 +54,8 @@ def guard_write(payload: dict) -> int:
         why
         for path in paths
         if (why := _or_nothing(lambda file: _refusal(file, projects), path)
-            or _or_nothing(lambda file: _baseline(file, payload), path))
+            or _or_nothing(lambda file: _baseline(file, payload), path)
+            or _or_nothing(lambda file: _records_the_assistant(file, payload), path))
     ]
     if refusals:
         return _deny("PreToolUse", "\n".join(refusals))
@@ -794,7 +798,7 @@ def _refusal(path: Path, projects: dict[Path, dict[str, str]]) -> str | None:
     for prefix, suffix, why in FORBIDDEN:
         if relative.startswith(prefix) and relative.endswith(suffix):
             return f"{relative} is generated, not written. {why}."
-    for pattern, why in (COPIED, SENT_COPY):
+    for pattern, why in (COPIED, SENT_COPY, ASSISTANT_RECORD):
         if pattern.match(relative):
             return f"{relative} is generated, not written. {why}."
     return None
@@ -803,6 +807,18 @@ def _refusal(path: Path, projects: dict[Path, dict[str, str]]) -> str | None:
 #: A line of a round's note that says something of the manuscript sent: one of its fields, or
 #: a digest under one.
 _RECORDED_LINE = re.compile(r"\bsubmitted_(?:files|paragraphs|copy|sha256)\b|\b[0-9a-f]{64}\b")
+
+
+def _records_the_assistant(path: Path, payload: dict) -> str | None:
+    """Why a file beside the writing assistant's records may not be written, or None where it may:
+    it says that it is one, or would, and whatever its name it is then read as one."""
+    found = _relative_to_project(path)
+    if found is None or not BESIDE_RECORDS.match(found[1]):
+        return None
+    before, after = _whole_texts(payload, path)
+    if any(RECORD_SAYS in text for text in (*before, after or "")):
+        return f"{found[1]} is generated, not written. {ASSISTANT_RECORD[1]}."
+    return None
 
 
 def _keeps_the_record(before: str, after: str) -> bool:

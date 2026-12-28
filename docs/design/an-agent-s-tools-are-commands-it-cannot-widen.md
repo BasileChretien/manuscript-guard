@@ -64,6 +64,11 @@ among their results and sources.
 several values, so that `--lookup` among them would send the paper's references out (round 1 of
 #1203).
 
+**The person's command first.** A tool waits while `serve` runs a command in the same paper, and
+goes after any the person has started meanwhile ("One hold on a paper, for `serve` and `mcp` alike",
+in [the page on `serve`](a-command-run-through-serve-is-the-command-line-the-terminal.md)). Past 30
+minutes of waiting nothing is run, and the agent is told what is still running.
+
 **A failing check is an answer.** The tool's result holds the exit status and the report. A
 command that gives no report is the protocol's error, with what it said.
 

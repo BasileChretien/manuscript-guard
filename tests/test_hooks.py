@@ -357,6 +357,9 @@ def test_no_standard_input_at_all_is_an_empty_event(monkeypatch) -> None:
         ("revision/round-1/submitted/main.md", "as the journal received it"),
         ("revision/round-12/submitted/sources/main.tex", "respond --sent"),
         ("revision/round-1/submitted/manuscript.docx", "respond --open"),
+        # What the writing assistant did, which the AI-use statement is made from.
+        ("ai-use/2026-12-28-7ef20f5b.yaml", "a change nobody accepted"),
+        ("ai-use/2026-12-28-7ef20f5b (conflicted copy).yaml", "a change nobody accepted"),
     ],
 )
 def test_generated_files_cannot_be_edited(
@@ -391,12 +394,31 @@ def test_generated_files_cannot_be_edited(
         # The record of earlier outputs, and their outputs an author copies in.
         "literature/related.yaml",
         "literature/related/abstract/files/counts.csv",
+        # What an author keeps beside the writing assistant's records.
+        "ai-use/notes.yaml",
+        "ai-use/2026-12-28-meeting.yaml",
     ],
 )
 def test_files_a_person_writes_are_allowed(project: Path, relative: str, capsys) -> None:
     """Only generated files are blocked. Everything an author edits stays editable."""
     result = run("guard-write", {"tool_input": {"file_path": str(project / relative)}}, capsys)
     assert result is None
+
+
+def test_a_record_of_the_assistant_s_is_known_under_any_name(project: Path, capsys) -> None:
+    """Its reader takes any file of the folder that says it is one, so a renamed one and one an
+    agent makes up are refused as the others are; and an author's own file is not."""
+    says = "schema: manuscript-guard/assistant-record/1\nchanges: []\n"
+    held = project / "ai-use" / "introduction.yaml"
+    held.parent.mkdir()
+    held.write_text(says, encoding="utf-8")
+    edit = {"file_path": str(held), "old_string": "changes: []", "new_string": "changes: [1]"}
+    made_up = {"file_path": str(project / "ai-use" / "new.yaml"), "content": says}
+    for tool_input in (edit, made_up):
+        result = run("guard-write", {"tool_input": tool_input}, capsys)
+        assert decision(result) == "deny" and "a change nobody accepted" in reason(result)
+    mine = {"file_path": str(project / "ai-use" / "notes.yaml"), "content": "mine: yes\n"}
+    assert run("guard-write", {"tool_input": mine}, capsys) is None
 
 
 def test_a_file_outside_any_project_is_ignored(tmp_path: Path, capsys) -> None:

@@ -1475,6 +1475,11 @@ a fix".
     `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
     `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - A character written as an escape is read in a JSON file and as a character reference in
+    HTML and XML. In a text file of any other kind it is read as written: in a YAML string
+    in double quotes, the words after a `\n` touch its `n`, and words to a model there are
+    not found.
+    Pinned by `tests/test_screen.py::test_the_escapes_of_a_yaml_string_are_not_read`.
   - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
     and comments on them and its defined names (`hidden.workbook`). A format a condition
     applies (conditional formatting), a fill of a pattern or a gradient, a number format

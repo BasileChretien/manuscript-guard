@@ -146,6 +146,7 @@ from generated import (
     harvest_tables,
     help_commands,
     hidden_documents,
+    hidden_json,
     hidden_pages,
     hidden_workbooks,
     holds,
@@ -313,10 +314,12 @@ from manuscript_guard.gates.vocabulary import (
 )
 from manuscript_guard.hidden import BACKGROUND, HIDDEN, TINY, TO_A_MODEL, ZERO_WIDTH
 from manuscript_guard.hidden import html as hidden_html
+from manuscript_guard.hidden import screen as hidden_screen
 from manuscript_guard.hidden import styles as hidden_styles
 from manuscript_guard.hidden import word as hidden_word
 from manuscript_guard.hidden import words as hidden_words
 from manuscript_guard.hidden import workbook as hidden_workbook
+from manuscript_guard.hidden.screen import screen_text
 from manuscript_guard.literature import passages as passages_module
 from manuscript_guard.literature import sources as literature_sources
 from manuscript_guard.literature.sources import contains, normalise, states_value
@@ -18000,6 +18003,39 @@ def _a_page_s_comments_are_not_read(patch: pytest.MonkeyPatch) -> None:
         return len(self.text) if closed < 0 else closed + len(ending)
 
     patch.setattr(hidden_html._Reader, "_to", broken)
+
+
+@holds(20, hidden_json())
+def test_a_string_of_a_json_file_is_read_as_the_text_it_stands_for(
+    described: dict[str, Any],
+) -> None:
+    """Whatever stands before words to a model, a JSON file says of each of its strings what a text
+    file of that string alone says, once, at the string's line of the file (the review of #1310)."""
+    alone = [screen_text(string, "a.txt").found for string in described["strings"]]
+    assert all(alone), described
+    expected = [[item.kind, f"the text, line {line}", item.text, item.model]
+                for line, found in enumerate(alone, 2) for item in found]  # fmt: skip
+    for found in READINGS["hidden json"]()(described):
+        assert sorted(map(repr, found)) == sorted(map(repr, expected)), described
+
+
+def _a_json_file_s_codes_are_read_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_screen, "_JSON_ESCAPE", hidden_screen._JSON_CODE)
+
+
+def _the_halves_of_a_json_character_stay_apart(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_screen, "_JSON_ESCAPE",
+                  re.compile(hidden_screen._JSON_ESCAPE.pattern.split("|", 1)[1]))  # fmt: skip
+
+
+def _a_json_file_s_places_are_said_twice(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(hidden_screen, "_elsewhere", lambda found, said: list(found))
+
+
+def _a_json_file_s_places_are_those_of_what_is_read(patch: pytest.MonkeyPatch) -> None:
+    real = hidden_screen._escapes_read
+    patch.setattr(hidden_screen, "_escapes_read",
+                  lambda text, escape: (real(text, escape)[0], lambda place: place))  # fmt: skip
 
 
 # ----------------------------------------------- what an Excel workbook hides from its reader
@@ -42511,6 +42547,22 @@ BROKEN = {
     "words to a model are read with their zero-width characters in them": (
         _words_to_a_model_are_read_with_their_zero_width_characters,
         test_what_a_word_document_hides_is_found_with_its_words_and_nothing_else,
+    ),
+    "the line breaks a JSON file writes as escapes are not read": (
+        _a_json_file_s_codes_are_read_alone,
+        test_a_string_of_a_json_file_is_read_as_the_text_it_stands_for,
+    ),
+    "the two halves of a character of a JSON file are not put together": (
+        _the_halves_of_a_json_character_stay_apart,
+        test_a_string_of_a_json_file_is_read_as_the_text_it_stands_for,
+    ),
+    "a place both readings of a JSON file find is said twice": (
+        _a_json_file_s_places_are_said_twice,
+        test_a_string_of_a_json_file_is_read_as_the_text_it_stands_for,
+    ),
+    "a place of a JSON file is counted in what its escapes stand for": (
+        _a_json_file_s_places_are_those_of_what_is_read,
+        test_a_string_of_a_json_file_is_read_as_the_text_it_stands_for,
     ),
     "a page's hiding is not read": (
         _a_page_s_hiding_is_not_read,

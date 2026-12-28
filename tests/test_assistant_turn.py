@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
+from generated import generated
+from hypothesis import given
 from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1012,7 +1013,7 @@ ENDS = ("answered", "tool", "two tools", "broken tool", "made-up tool", "cut-sho
         "empty", "breaks", "ends early", "refused", "stopped", "stopped at a tool")  # fmt: skip
 
 
-@settings(max_examples=60, deadline=None)
+@generated(60)
 @given(speaks=st.sampled_from(sorted(SHAPES)),
        ends=st.lists(st.sampled_from(ENDS), min_size=1, max_size=8),
        says=st.lists(st.booleans(), min_size=20, max_size=20))  # fmt: skip

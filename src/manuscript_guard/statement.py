@@ -116,15 +116,28 @@ def _declared(use: dict[str, Any]) -> str | None:
     return f"{named} {used}: {what}."
 
 
+def for_what(talks: list) -> str:
+    """What the accepted changes of these conversations with the writing assistant were for
+    (`ai_use_record.Assisted`), each once; and empty where none was accepted."""
+    wanted = {purpose for one in talks for purpose in one.purposes}
+    said = [words for purpose, words in _FOR.items() if purpose in wanted]
+    return _listed(said) if said else ""
+
+
 def _recorded(works: list) -> list[str]:
     """One sentence for each model on record: what its records say it did."""
-    from manuscript_guard.gates.ai_use import models
+    from manuscript_guard.gates.ai_use import ASSISTED, models, work_of
 
     sentences = []
     for model in models(works):
-        did = list(dict.fromkeys(work.did for work in works if work.record in model.sources
-                                 and (work.model in model.spellings
-                                      or work.reported in model.spellings)))  # fmt: skip
+        mine = work_of(model, works)
+        did = list(dict.fromkeys(work.did for work in mine if work.assisted is None))
+        talks = [work.assisted for work in mine if work.assisted is not None]
+        if talks:
+            # Once for all of them, and last, since it holds an "and" of its own.
+            purposes = for_what(talks)
+            did.append(f"{ASSISTED}, for {purposes}" if purposes
+                       else f"{ASSISTED}, with none of its text accepted")  # fmt: skip
         named = _tool(model.shown, model.provider)
         sentences.append(f"The project's records show that {named} {_listed(did)}.")
     return sentences
@@ -132,8 +145,19 @@ def _recorded(works: list) -> list[str]:
 
 def ai_use_statement(project: Project) -> Statement:
     """The statement the project's records and the authors' declaration make."""
-    from manuscript_guard.gates.ai_use import declaration, model_work, unread
+    from manuscript_guard.gates.ai_use import (
+        damage,
+        damaged,
+        declaration,
+        mend,
+        model_work,
+        unread,
+    )
 
+    for found in damaged(project):
+        # Half a record reads as one of less, and the statement would leave out the rest.
+        return Statement(why=say("{damage}. To mend it: {mend}", damage=damage(project, found),
+                                 mend=mend(found)))  # fmt: skip
     block = declaration(project)
     if block is None or not isinstance(block.get("uses"), list):
         if unread(project):

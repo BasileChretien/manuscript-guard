@@ -260,7 +260,7 @@ side by side.
 What says that a paper is taken is a lock of the operating system's on a file of the person's own
 folder, never of the paper's: `.manuscript-guard\holds` there on Windows, `Library/Application
 Support/manuscript-guard/holds` on a Mac and `~/.local/state/manuscript-guard/holds` elsewhere, or
-the folder that `MANUSCRIPT_GUARD_HOLDS` names. The lock ends with the program that has it, however
+the folder that `MANUSCRIPT_GUARD_HOLDS` names, by its whole path. The lock ends with the program that has it, however
 that ends. There are two small files a paper, named from the folder's path as a code, and nothing
 takes them away. They hold the name of the command that runs, and nothing once it has ended. The name
 of one that was killed stays there until the next command, and the paper is free all the same. Where
@@ -544,6 +544,12 @@ shows, and there is none before an author has declared:
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
+   A record of a conversation with the writing assistant says in `assistant` how many of its changes
+   were accepted, how, and for what, and in `answered` which models answered, the names the statement
+   gives; it is null for the other kinds. `damaged` names each such record that cannot be gone by:
+   what the assistant did is then not known whole, and there is no statement, so do not say that
+   nothing was used. Where `later` is true the record is whole and a later version's: do not call it
+   damaged, ask for the engine to be updated.
    `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
    sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
 2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`

@@ -346,6 +346,8 @@ hand: run it after adding an entry, closing one or changing a title.
 - The last round is the open one, for as long as there is no other.
 - An answer is told from the rest of a round's note by its lines.
 - A number written as a word is not seen in what the assistant proposes.
+- A work that the assistant names without citing it is not refused.
+- An edit of the assistant's is held to a code by the figure in it.
 - The assistant changes no text in LaTeX.
 - A passage that stands twice in a file needs more of what is around it.
 - A change that was being written when the engine stopped is proposed again once.

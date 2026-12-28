@@ -2954,6 +2954,7 @@
 "{broken}; and {null}",
 "{bug}; `manuscript-guard report-issue {record}` writes a report of it",
 "{by} read the plan as it stands in design round {later}",
+"{called} '{what}' stood {before} before the edit, and stands {now} now",
 "{call}() of a name the code computes",
 "{call}() of a path the code computes",
 "{call}() of files the code computes",

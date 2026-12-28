@@ -24,11 +24,17 @@ is written over it.
 ([`reworded`](a-rewording-is-held-to-the-words.md)), since a comment opened in one sentence can hide a
 number three sentences on.
 
-- **Editing and translation** keep each result, number, code and citation as it is. A change that loses,
-  adds or alters one is refused, and the model is told which.
+- **Editing and translation** keep each result, number and citation as it is, and what is no word to the
+  letter: code, an address, a label, a note's mark, and a name with a figure in it, the I21 of a
+  diagnosis or the CYP2D6 of an enzyme. A change that loses, adds or alters one is refused, and the model
+  is told which. A code is the same with other capitals, another hyphen or its figure set low.
 - **Drafting** may use a result and a work the paper has, and may leave one out. It may use none that is
-  nowhere: no result, table or work the paper has not, and no number typed by hand that G2 would hold to
-  a source. All that went or came is named above the change.
+  nowhere: no result, table or citation the paper has not, and no number typed by hand that G2 would hold
+  to a source. All of these that went or came are named above the change, and so is each thing above that
+  is held to the letter.
+
+None of them may write a binding that is none, `{{result.n}}` for one, since it would be printed as it is
+typed.
 
 The model says which of these its proposal is, and could call a new sentence an edit or an edit a new
 sentence. The first gains it nothing, since an edit may do less. The second is what the list above the
@@ -38,6 +44,10 @@ purpose as they accept, and it goes into the record as they left it.
 **A number G2 lets through is named and not refused** (put to the author in the pull request). The 95 of
 a 95% CI, the 3 of "Table 3" and the 19 of COVID-19 are typed by people in every paper. Refusing them
 would refuse most of the sentences that describe an interval, so the person is shown each instead.
+
+**So is an address.** A model can write a work it made up with a DOI, and not as a citation. A link to the
+paper's own data or its registration is written the same way and is an ordinary sentence, so the address
+is named above the change and the person opens it.
 
 **What nobody would see is refused**, whatever the change is for: a character of no width inside a word,
 one that turns the direction of the text, letters that only a model reads, and words that tell a model

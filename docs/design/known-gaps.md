@@ -4385,6 +4385,15 @@ Open, recorded as each change landed:
   for a number, in any language, so a new sentence that says it is neither refused nor named above the
   change. The person reads the sentence.
   Pinned by `tests/test_changes.py::test_a_number_written_as_a_word_is_not_seen`.
+- **A work that the assistant names without citing it is not refused.** Given by its address, a DOI for
+  instance, it is named above the change, since a link to the paper's own data is written the same way.
+  Given by its authors alone, "as Park and colleagues found", nothing says that it is a work.
+  Pinned by `tests/test_changes.py::test_a_work_given_by_its_address_is_named_and_not_refused`
+  and `tests/test_changes.py::test_a_work_given_by_its_authors_alone_is_not_seen`.
+- **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
+  a gene, a drug or a unit put for another is seen by the person alone, and so is what stands after the
+  figure and is no letter, HER2+ made HER2-.
+  Pinned by `tests/test_changes.py::test_a_name_with_no_figure_and_a_sign_after_one_are_words`.
 - **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
   a number there cannot be told, and it is refused.
   Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.

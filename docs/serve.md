@@ -89,6 +89,11 @@ the engine beside its code, and its tests hold them to what the commands do.
   sent in confidence and is for no agent to work on.
 - `code_prefixes`: the starts of the codes made as the engine runs, such as `design-`, with
   their route.
+- `tools`: the tools an AI agent may be given on a paper, those [`mcp`](mcp.md) gives. Each has its
+  `title`, the `description` the model is given, the `command` it runs, the JSON Schema of the
+  `arguments` a call may give, and whether it writes files the person asked for (`writes`) or may
+  ask something outside this computer (`asks_the_web`). A front end reads them here to say what an
+  assistant may do and what it did: `serve` runs a command with `run`, and no tool.
 - `output_schemas`: the schemas the commands' `output` names, by file name.
 
 ### Arguments

@@ -46,8 +46,9 @@ The locks are in the person's own folder. **Rejected: a lock in the paper's fold
 a cloud drive would carry to other computers, and which a tool that reads would write there.
 **Rejected: AppData**, where the engine's other files are on Windows: the desktop app and Claude
 Desktop are packages, and Windows gives each a copy of AppData of its own, so that each would lock
-another file. **Rejected: a file whose presence is the lock**, as the review panels' is
-(`record.py`): a program that is killed leaves it, and a check would then wait for nobody.
+another file; and so for `XDG_STATE_HOME`, which an application in a sandbox is given of its own.
+**Rejected: a file whose presence is the lock**, as the review panels' is (`record.py`): a program
+that is killed leaves it, and a check would then wait for nobody.
 
 **Nobody is at a job's prompt.** A few commands ask the person at the terminal before they act:
 `review --run` before it sends a manuscript to a provider, `deposit` before it sends one to a

@@ -17433,6 +17433,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   computer that shares the folder, hold it by files of their own. The job a killed `serve` leaves
   running holds nothing. Where the system gives no lock, the home folder being read-only for one,
   commands run as they did before there was a hold. Accepted.
+  - On a Mac, one folder named in two spellings, `paper` and `Paper` for one, or an accent in its
+    two forms, is held as two. Accepted.
+  - A command that could not write its name beside its lock, on a full disk, is waited for with
+    nothing said, where a person's second command would else be refused at once. Accepted.
+  - With the home folder on a network drive that stops answering, `serve` answers nothing until it
+    does, a cancel included, since it looks at the lock itself. Accepted.
 - **An agent given manuscript-guard's tools over MCP is held by the tools alone.**
   `manuscript-guard mcp` gives an agent such as Claude Desktop a closed list of commands in one
   folder, and the plugin's hooks do not run there. Accepted.

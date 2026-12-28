@@ -76,6 +76,8 @@ OUTPUT = "job/output"
 STEP = "job/step"
 #: The notification that a job waits for an agent's tool to end: `{"id", "command"}`.
 WAITING = "job/waiting"
+#: The notification that a job that waited has begun: `{"id"}`. One that did not wait says nothing.
+BEGUN = "job/begun"
 #: Seconds a job may run where the request gives no `limit`: no program the tool starts runs
 #: without one. A job past it is stopped.
 LIMIT = 6 * 3600

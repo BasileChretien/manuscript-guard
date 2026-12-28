@@ -18,11 +18,12 @@ one itself (Basile, 2026-12-19).
 paper: a folder kept by a cloud drive or by git would carry them to other computers, and a command
 that writes nothing there would write. On Windows not under AppData either, though the engine's
 other files are: an application installed as a package, as Claude Desktop is, is given a copy of
-AppData of its own, and the two would lock two files.
+AppData of its own, and the two would lock two files. Nor, on Linux, under `XDG_STATE_HOME`, which
+one in a sandbox is given of its own.
 
 What it cannot do: a command typed at the terminal takes no hold, another computer or another
-account that works in the same folder is not seen, and where the system gives no lock at all the
-command runs, as it did before there was one.
+account that works in the same folder is not seen, and where the system gives no lock at all, or
+names no home folder to keep one in, the command runs, as it did before there was one.
 """
 
 from __future__ import annotations
@@ -79,8 +80,19 @@ def folder(environ: Mapping[str, str] | None = None) -> Path:
         return Path.home() / ".manuscript-guard" / "holds"
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "manuscript-guard" / "holds"
-    state = environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "manuscript-guard" / "holds"
+    return Path.home() / ".local" / "state" / "manuscript-guard" / "holds"
+
+
+def _locks(paper: str) -> tuple[_Lock, _Lock] | None:
+    """The two locks of `paper`, or None where there is no folder to keep them in: the home
+    folder cannot be written in, or none is known, as under a container's user with no entry."""
+    try:
+        where = folder()
+        where.mkdir(parents=True, exist_ok=True)
+    except (OSError, RuntimeError, KeyError):
+        return None
+    name = hashlib.sha256(paper.encode("utf-8", "surrogatepass")).hexdigest()[:32]
+    return _Lock(where / f"{name}.hold"), _Lock(where / f"{name}.next")
 
 
 class _Lock:
@@ -153,12 +165,13 @@ async def of(paper: str, command: str, by: str, *,
     """Hold `paper`, a folder as every command would name it, while `command` runs. `waiting` is
     told whom it waits for, once for each. `Held` where it is not to wait, or has for `limit`
     seconds. A cancel ends the wait."""
-    name = hashlib.sha256(paper.encode("utf-8", "surrogatepass")).hexdigest()[:32]
     until = None if limit is None else time.monotonic() + limit
-    hold, turn = _Lock(folder() / f"{name}.hold"), _Lock(folder() / f"{name}.next")
+    if (locks := _locks(paper)) is None:
+        yield
+        return
+    hold, turn = locks
     # Where the system gives no lock, the command runs as it did before there was one.
     with contextlib.suppress(OSError):
-        folder().mkdir(parents=True, exist_ok=True)
         take = _person if by == PERSON else _agent
         await take(Holder(command, by), hold, turn, _once(waiting), until)
     try:

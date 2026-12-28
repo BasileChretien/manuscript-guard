@@ -255,11 +255,57 @@ def test_a_command_runs_where_the_system_gives_no_lock(tmp_path: Path, monkeypat
     _run(talk)
 
 
-def test_the_locks_are_where_every_application_sees_the_same_file(monkeypatch) -> None:
-    """On Windows an application installed as a package is given a copy of AppData of its own."""
+def test_a_command_runs_where_the_system_names_no_home_folder(monkeypatch) -> None:
+    """In a container under a user with no entry and no `HOME`, `Path.home` raises RuntimeError,
+    and every command of `serve` and `mcp` ended there before it began (#1318, round 1)."""
+
+    def none() -> Path:
+        raise RuntimeError("Could not determine home directory.")
+
     monkeypatch.delenv(hold.FOLDER)
+    monkeypatch.setattr(Path, "home", none)
+
+    async def talk() -> None:
+        for by in (PERSON, AGENT):
+            one = Command("check", by, [])
+            await one.started.wait()
+            await one.end()
+
+    _run(talk)
+
+
+def test_the_locks_are_where_every_application_sees_the_same_file(monkeypatch) -> None:
+    """On Windows an application installed as a package is given a copy of AppData of its own, and
+    on Linux one in a sandbox is given an `XDG_STATE_HOME` of its own."""
+    monkeypatch.delenv(hold.FOLDER)
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     where = hold.folder()
     assert where.is_relative_to(Path.home()) and "AppData" not in where.parts
+    monkeypatch.setenv("XDG_STATE_HOME", str(Path.home() / "elsewhere"))
+    assert hold.folder() == where
+
+
+#: A program that a command starts and leaves running, as a browser it opens. It is given every
+#: handle that can be passed on.
+LEFT = "import sys; print('up', flush=True); sys.stdin.read()"
+
+
+def test_a_program_a_command_leaves_running_does_not_keep_the_paper() -> None:
+    left: list[subprocess.Popen] = []
+
+    async def talk() -> None:
+        async with hold.of("paper", "build", PERSON):
+            left.append(subprocess.Popen([sys.executable, "-c", LEFT], stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, close_fds=False))  # fmt: skip
+            assert left[0].stdout.readline().strip() == b"up"
+        async with hold.of("paper", "check", PERSON):
+            assert left[0].poll() is None
+
+    try:
+        _run(talk)
+    finally:
+        for one in left:
+            one.communicate(timeout=SOON)
 
 
 # ------------------------------------------------------------------------ the two servers
@@ -312,10 +358,15 @@ def test_a_command_in_serve_waits_for_an_agent_s_tool_and_says_so(
             again = await asyncio.to_thread(served.ask, "run", command="check", folder=str(paper))
             assert (again["error"]["code"], again["error"]["data"]["id"]) == (-32001, asked)
             assert not served.notes_of(asked, "job/output")
+            assert not served.notes_of(asked, "job/begun")
             (paper / "end").touch()
             assert json.loads((await tool).content[0].text)["exit"] == 0
             answer = await asyncio.to_thread(served.answer, asked)
             assert answer["result"]["line"][:1] == ["next"], answer
+            # Said once, so that a front end stops saying that the job waits.
+            assert [set(note) for note in served.notes_of(asked, "job/begun")] == [{"id"}]
+            free = await asyncio.to_thread(served.ask, "run", command="next", folder=str(paper))
+            assert "result" in free and not served.notes_of(free["id"], "job/begun")
 
     asyncio.run(asyncio.wait_for(talk(), 5 * SOON))
 

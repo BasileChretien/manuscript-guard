@@ -141,13 +141,18 @@ def build() -> Server:
         def say(method: str, said: dict[str, Any]) -> None:
             ls.protocol.notify(method, {"id": asking, **said})
 
+        waited: list[hold.Holder] = []
+
         def waiting(holder: hold.Holder) -> None:
+            waited.append(holder)
             say(jobs.WAITING, {"command": holder.command})
 
         try:
             async with hold.of(key, job.command, hold.PERSON, waiting=waiting):
                 if job.writes_text:
                     writing.add(ended)
+                if waited:
+                    say(jobs.BEGUN, {})
                 return await jobs.run(job, say)
         except hold.Held as held:
             # Another program's job: this one has no request of its own to name it by.

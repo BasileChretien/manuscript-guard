@@ -216,6 +216,8 @@ While it runs, `serve` sends these notifications, each with the request's `id`:
   [`mcp`](mcp.md) gives an agent is running `command` in this paper. The job goes next, before any
   other tool. A front end says so, with its way to stop the job: a cancel ends the wait. The
   job's `limit` counts from its start.
+- `job/begun`, `{"id"}`: a job that waited has started, so a front end stops saying that it waits.
+  A job that did not wait sends none.
 
 When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
 command line it ran, after the program's name, and, where it was given `--json`, what it
@@ -250,9 +252,10 @@ What says that a paper is taken is a lock of the operating system's on a file of
 folder, never of the paper's: `.manuscript-guard\holds` there on Windows, `Library/Application
 Support/manuscript-guard/holds` on a Mac and `~/.local/state/manuscript-guard/holds` elsewhere, or
 the folder that `MANUSCRIPT_GUARD_HOLDS` names. The lock ends with the program that has it, however
-that ends. The files are named from the folder's path as a code, and hold the name of the command
-that runs, and nothing once it has ended. Where the system gives no lock, jobs run as if there were
-none.
+that ends. There are two small files a paper, named from the folder's path as a code, and nothing
+takes them away. They hold the name of the command that runs, and nothing once it has ended. The name
+of one that was killed stays there until the next command, and the paper is free all the same. Where
+the system gives no lock, or names no home folder, jobs run as if there were none.
 
 `$/cancelRequest` with the request's `id` stops the command and every program it started, at
 once; the answer -32800 comes when they have ended, but for the cases under Limits. A file the

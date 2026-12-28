@@ -38,7 +38,7 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `check` | runs every gate and gives the findings | `check --json` |
 | `next_step` | says what to do now | `next --json` |
 | `suggest_bindings` | lists the typed numbers bound to no source, with the binding to write where a published value equals one, and changes nothing | `bind` |
-| `trace_numbers` | says where each printed number comes from | `trace --json` |
+| `trace_numbers` | says where each printed number comes from, and never what stands in a row of the data | `trace --json --places-only` |
 | `explain_file` | says how each number of a file is read | `explain` |
 | `impact` | says what a changed file touches | `impact --json` |
 | `list_passages` | lists the passages recorded for the cited works | `passages --json` |
@@ -101,9 +101,11 @@ What a tool returns goes to the model your application uses, as everything in th
 does: the findings quote your manuscript, a cited work, a line of a figure's script and a reviewer's
 comment, and `read_code` gives your code. Each key and password
 manuscript-guard recognises is taken out of the text and the code first. In the code that is also
-the password in the connection to a database (`"server=srv1;uid=ada;pwd=..."`), in an address, and
-what follows `Bearer` in a request. It cannot recognise a password with no name beside it
-(`dbConnect(drv, "srv1", "ada", "...")`), a server's name, a patient's initials or data typed into a
+what follows the name of a password, to the end of the line where it is not in quotes of its own
+(`"server=srv1;uid=ada;pwd=..."`, `%let dbpw = ...;`), the default beside a call that asks for one
+(`os.getenv("PW") or "..."`), what fills `pwd=%s`, the password in an address, and what follows
+`Bearer` in a request. It cannot recognise a password with no name beside it
+(`dbConnect(drv, "srv1", "ada", "...")`, `mysql -p...`), a server's name, a patient's initials or data typed into a
 script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not
 read.
 

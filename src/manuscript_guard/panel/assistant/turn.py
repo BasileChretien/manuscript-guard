@@ -160,8 +160,9 @@ class Conversation:
     provider: Provider = field(init=False)
     passed_to: str | None = field(init=False)
     history: list[dict[str, Any]] = field(default_factory=list, repr=False)
-    #: What the person saw of an answer that broke off.
+    #: What the person saw of an answer that broke off, and the words of the one that comes now.
     seen: str = field(default="", repr=False)
+    coming: str = field(default="", repr=False)
     #: Whether something was said that has no answer yet: a turn can then go on with nothing more
     #: said.
     waits: bool = False
@@ -182,6 +183,13 @@ class Conversation:
             self.close(_NO_ANSWER)
         self.history.append(self.shape.person(said))
         self.waits = True
+
+    def hears(self, words: str) -> None:
+        """Words of an answer. The model begins it again where a turn goes on, so what was seen of
+        the last one is let go, and not before a word of the new one is there."""
+        self.coming += words
+        if self.coming.strip():
+            self.seen = self.coming
 
     def close(self, why: str = "") -> None:
         """Ends what waits with what the person saw of an answer, and why there is no more."""
@@ -322,21 +330,14 @@ def _turn(conversation: Conversation, said: str | None, model: Model, tools: _To
     clean = WithoutKey(key)
 
     def told(words: str) -> None:
-        conversation.seen += words
+        conversation.hears(words)
         tell(Words(words))
 
     asking = Asking(model, conversation.shape, conversation.system, conversation.tools,
                     told, stop, transport, timeout, key)  # fmt: skip
     if said is not None:
         conversation.say(clean.out_of(said))
-    before, conversation.seen = conversation.seen, ""
-    held = len(conversation.history)
-    ended = _steps(conversation, asking, tools, clean, tell, steps)
-    if len(conversation.history) == held:
-        # Nothing was kept of this turn. Where it had no words either, what the person saw of the
-        # answer that broke off before is still all that they saw.
-        conversation.seen = conversation.seen or before
-    return ended
+    return _steps(conversation, asking, tools, clean, tell, steps)
 
 
 def _steps(conversation: Conversation, asking: Asking, tools: _Tools, clean: WithoutKey,
@@ -344,6 +345,7 @@ def _steps(conversation: Conversation, asking: Asking, tools: _Tools, clean: Wit
     ended = Ended(STEPS_TAKEN)
     for step in range(1, steps + 1):
         ended = replace(ended, steps=step)
+        conversation.coming = ""
         try:
             reply = asking.once(conversation.history)
         except Stopped:
@@ -383,7 +385,7 @@ def _over(conversation: Conversation, model: Model, reply: Reply, ended: Ended,
     """What becomes of a reply that asks for no tool. One that did not finish is kept as the words
     the person saw: the rest of it, a call half written for instance, is nothing to go on from."""
     who, said = model.reader, client.scrub(clean.out_of(reply.said), None)
-    if reply.end == ANSWERED and conversation.seen.strip():
+    if reply.end == ANSWERED and conversation.coming.strip():
         conversation.keep(reply)
         return replace(ended, how=ANSWERED)
     if reply.end == ANSWERED:

@@ -64,9 +64,9 @@ nothing, but for the submission guard where a command names a project (below).
 | Hook | What it does |
 |---|---|
 | session start | One line: the stage, how many findings fail and warn, the questions only the authors can answer that are open, and the title of what `manuscript-guard next` puts first, decided on the same run of the gates. Where a file of the project cannot be used, which file and why, in place of that line. And once, when the installed tool is older than the plugin, a notice with the command that takes the plugin's release by its number, and when the plugin is older than the tool, one with the commands that update it and the one that takes the tool back to the plugin's release |
-| before a write | Refuses edits to `results/`, `build/` and generated checklist profiles. These are written by something else, and editing one desynchronises it. Refuses edits to the copy a revision round keeps of the manuscript as it was sent (`revision/round-<n>/submitted/`), and to what the round's note records of it; the points in the note stay open to edits. Puts to you an edit of `literature/attested.yaml` that names an attester, or changes one, and an edit of an author's approval or a named person's sign-off under `approvals/` |
+| before a write | Refuses edits to `results/`, `build/` and generated checklist profiles. These are written by something else, and editing one desynchronises it. Refuses edits to the copy a revision round keeps of the manuscript as it was sent (`revision/round-<n>/submitted/`), and to what the round's note records of it; the points in the note stay open to edits. Puts to you an edit of `literature/attested.yaml` that names an attester, or changes one, an edit of an author's approval or a named person's sign-off under `approvals/`, and an edit of `authors.yaml` that adds, changes or takes away `ai_use`, an author's word for the AI tools used |
 | after a write | For a manuscript file, classifies the numbers just saved and names any bound to nothing, while you are still in the paragraph. For an analysis file, says the results are now stale and the Methods may no longer describe the code |
-| before a submission-shaped shell command | Runs the submission check and blocks if it fails, or if a file of the project cannot be used and the check cannot run. A command that is exactly the tool, a subcommand and `--help` or `-h`, as `manuscript-guard submit --help`, goes through. Puts to you a `review --run --yes`, which would send the manuscript without asking, an `approve`, which only the author approving can run, and a `sign`, which only the person `authors.yaml` names for the role can run. Puts to you a `verify --package` of a package this project's `package` or `deposit` did not write in its build folder, or one whose path it cannot read, since the run executes the package's own code |
+| before a submission-shaped shell command | Runs the submission check and blocks if it fails, or if a file of the project cannot be used and the check cannot run. A command that is exactly the tool, a subcommand and `--help` or `-h`, as `manuscript-guard submit --help`, goes through. Puts to you a `review --run --yes`, which would send the manuscript without asking, an `approve`, which only the author approving can run, a `sign`, which only the person `authors.yaml` names for the role can run, and a `declare`, which only the author declaring can run. Puts to you a `verify --package` of a package this project's `package` or `deposit` did not write in its build folder, or one whose path it cannot read, since the run executes the package's own code |
 | end of a turn | When the turn changed a file in `manuscript/`, `analysis/`, `results/`, `figures/` or `literature/`, or `paper.yaml` or `authors.yaml`, shows you the session start's line again, beside what the agent says it did. Blocks nothing: a turn ends with failing findings as it did before. Says nothing after a turn that changed none of them, and nothing under `claude -p` |
 
 The line at the end of a turn compares the files with how the last turn, or the start of
@@ -75,12 +75,12 @@ by hand between two turns is counted in the next one. The comparison is kept in 
 for temporary files, one small file for each session and project: nothing is written in the
 project.
 
-**Four decisions are put to you, not taken by the agent.** Sending the manuscript to model
+**Five decisions are put to you, not taken by the agent.** Sending the manuscript to model
 providers without being asked, `review --run --yes`, naming who attested a value read in a
-source, `attested_by`, an author's approval of the manuscript, `approve`, and a named
-person's sign-off of a finding, `sign`, are statements only that person can make. Before any
-of them runs, the
-hook answers "ask": Claude Code shows you the call and the reason, auto mode included, and
+source, `attested_by`, an author's approval of the manuscript, `approve`, a named person's
+sign-off of a finding, `sign`, and an author's word for which AI tools were used, `declare
+ai-use` or an edit of `ai_use`, are statements only that person can make. Before any of them
+runs, the hook answers "ask": Claude Code shows you the call and the reason, auto mode included, and
 it goes ahead only if you approve it. The reason names each round the command sends, the
 manuscript's or the design's, and the models in `review.models`, or the attester the edit adds.
 A command that does several of these things, or sends something else too, is put to you with the

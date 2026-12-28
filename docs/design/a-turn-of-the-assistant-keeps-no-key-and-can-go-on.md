@@ -81,7 +81,8 @@ person's follow each other. So whatever ends a turn leaves it complete:
 - a turn that was stopped, broke off or reached its limit is taken up where it was, by a turn in
   which nothing is said;
 - where the person says something else instead, what they saw of the answer is kept first, with a
-  mark that it was interrupted. Going on that brought no words leaves it as it was.
+  mark that it was interrupted. Going on begins the answer again, so the half one is let go once a
+  word of the new one is there. Going on that brought no words leaves it as it was.
 
 `tests/assistant_model.py` is a provider that refuses what the three APIs document that they refuse,
 and any change to what was sent before. Every test of a turn runs against it, and one draws series

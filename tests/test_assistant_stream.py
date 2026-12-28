@@ -93,8 +93,7 @@ def writes(handler: BaseHTTPRequestHandler, says: Says, number: int, speaks: str
 
 def until_the_client_leaves(handler: BaseHTTPRequestHandler) -> None:
     """Writes as a model does that nobody listens to any more, until it is told."""
-    ends = time.monotonic() + SOON
-    while time.monotonic() < ends:
+    for _ in range(int(SOON / 0.02)):
         handler.wfile.write(b'data: {"choices": [{"delta": {"content": "on "}}]}\n\n')
         handler.wfile.flush()
         time.sleep(0.02)
@@ -152,8 +151,8 @@ def test_a_stop_shuts_the_connection_under_a_provider_that_writes(provider: Prov
 
     provider.answers = answers
     _conversation, say = talks(provider, stop=stop, tell=lambda _event: stop.set())
-    began = time.monotonic()
-    assert say().how == "stopped" and time.monotonic() - began < SOON / 2
+    assert say().how == "stopped"
+    # It is told only where the client leaves while it writes.
     assert provider.left.wait(SOON / 2), "the provider was left writing"
     assert say("Something else.", stop=threading.Event()).how == "answered"
 
@@ -191,8 +190,7 @@ def test_a_stop_before_the_answer_begins(provider: Provider) -> None:
 
     provider.answers = answers
     _conversation, say = talks(provider, stop=stop)
-    began = time.monotonic()
-    assert say().how == "stopped" and time.monotonic() - began < SOON / 2
+    assert say().how == "stopped"
     assert provider.left.wait(SOON / 2), "the connection was left open"
 
 

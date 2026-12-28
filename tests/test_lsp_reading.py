@@ -113,28 +113,22 @@ def test_a_finding_on_no_file_goes_on_the_first_line_of_paper_yaml(tmp_path: Pat
 def test_a_file_saved_with_a_byte_order_mark_has_its_first_line_at_the_editor_s_columns(
     tmp_path: Path,
 ) -> None:
+    """What `check --json` gives leaves the mark out, as the editor does: no column is moved."""
     pytest.importorskip("pygls")
+    from manuscript_guard.columns import as_json, on_disk
     from manuscript_guard.editor.server import by_file, disk_text
+    from manuscript_guard.findings import Finding
 
-    marked = tmp_path / "marked.md"
-    marked.write_bytes("﻿# Title 4.37\nline two 5.1\n".encode())
-    plain = tmp_path / "plain.md"
-    plain.write_bytes(b"# Title 4.37\n")
-    # As `check` counts: the mark is the first character of the first line.
-    report = {"findings": [
-        {"code": "a", "path": str(marked), "line": 1, "col": 10, "last_col": 13},
-        {"code": "at-the-mark", "path": str(marked), "line": 1, "col": 1, "last_col": None},
-        {"code": "b", "path": str(marked), "line": 2, "col": 10},
-        {"code": "c", "path": str(plain), "line": 1, "col": 9},
-    ]}  # fmt: skip
-    found = by_file(report, tmp_path)
-    columns = {f["code"]: f["col"] for fs in found.values() for f in fs}
-    assert columns == {"a": 9, "at-the-mark": 1, "b": 10, "c": 9}
-    assert {f["last_col"] for fs in found.values() for f in fs if f["code"] == "a"} == {12}
-    lines = lines_of(disk_text(marked))
-    placed = diagnostics.mark(next(f for f in found[next(iter(found))] if f["code"] == "a"),
-                              tmp_path, lambda _path: lines, UTF16)  # fmt: skip
-    assert lines[0][placed.span.start : placed.span.end] == "4.37"
+    text = tmp_path / "marked.md"
+    text.write_text("# Title 4.37\nline two 5.1\n", encoding="utf-8-sig", newline="\n")
+    read = on_disk(text)
+    given = [Finding(gate="G2", code="a-code", message="said", path=text, line=line,
+                     span=(read.index(word), read.index(word) + len(word)))
+             for line, word in ((1, "4.37"), (2, "5.1"))]  # fmt: skip
+    (found,) = by_file({"findings": as_json(given, on_disk)}, tmp_path).values()
+    lines = lines_of(disk_text(text))
+    spans = [diagnostics.mark(one, tmp_path, lambda _path: lines, UTF16).span for one in found]
+    assert [lines[span.line][span.start : span.end] for span in spans] == ["4.37", "5.1"]
 
 
 # --------------------------------------------------------------------------------- edits
@@ -350,7 +344,7 @@ def test_the_reading_of_a_saved_file_is_what_check_says_of_it_from_g2_s_pass(
     folder = project / "manuscript"
     files = sorted(folder.rglob("*.md"))
     assert any("supplementary" in path.parts for path in files)
-    # `check` reads a byte-order mark as a character of the first line (Known gaps).
+    # `check` reads a byte-order mark in front of the first line's words (Known gaps).
     assert not [path for path in files if path.read_bytes().startswith(b"\xef\xbb\xbf")]
     for path in files:
         # In words of each file's own: one sentence in two files has its keys numbered in both.

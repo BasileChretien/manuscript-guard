@@ -73,22 +73,11 @@ def target(finding: dict, root: Path) -> tuple[Path, str]:
     return root / PAPER_FILE, f"{named}{'/' if path.is_dir() else ''}: "
 
 
-def as_the_editor_counts(finding: dict) -> dict:
-    """A finding of `check` on the first line of a file saved with a byte-order mark, with its
-    columns as the editor counts them: `check` reads the mark as the line's first character, and
-    the editor leaves it out. One to the left, never before the first character. The reading
-    while typing reads the editor's text, and its columns stand as they are."""
-    if finding.get("line") != 1:
-        return finding
-    return {**finding, **{name: max(finding[name] - 1, 1) for name in ("col", "last_col")
-                          if isinstance(finding.get(name), int)}}  # fmt: skip
-
-
 def mark(
     finding: dict, root: Path, lines_of: Callable[[Path], list[str]], encoding: str
 ) -> Mark:
-    """`finding` placed in the lines `lines_of` gives for its file, its columns already as
-    the editor counts them."""
+    """`finding` placed in the lines `lines_of` gives for its file, which have no byte-order
+    mark: its columns count none (`columns.py`)."""
     path, named = target(finding, root)
     on_file = not named
     line = finding.get("line") if on_file else None

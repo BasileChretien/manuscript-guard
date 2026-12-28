@@ -1007,9 +1007,9 @@ features:
       results change; and, as the author types in a Markdown file, G2's reading of its
       numbers before the save, held to the paper's stage as check holds them. Offers the
       results and the works the text can use where one is being typed, each with what it
-      prints now. Leaves the check to a front end that runs its own, and gives it both lists
-      as data. VS Code and Positron start it through the toolkit's extension, which offers to
-      install what is missing.
+      prints now. Leaves the check to a front end that runs its own, gives it both lists as
+      data, and tells it of each text whether it was read. VS Code and Positron start it
+      through the toolkit's extension, which offers to install what is missing.
     status: works
     commands: [lsp]
     tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,

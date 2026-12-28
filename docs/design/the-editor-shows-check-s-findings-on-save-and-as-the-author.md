@@ -130,10 +130,11 @@ save only.
   offers only UTF-16. The server converts each column using the text of its line, so a character
   outside the Basic Multilingual Plane counts as two units. `check` reads a file as plain UTF-8
   (`read_text`), so a byte-order mark at its start is the first character of its first line,
-  while VS Code leaves it out of the document. On the first line of such a file, the server
-  therefore takes one off the column of each finding from `check --json`, and never goes below
-  the first character. The reading while typing reads the editor's text, which has no mark, so
-  its columns stay as they are.
+  while VS Code leaves it out of the document. So `columns.py` leaves it out of the columns of
+  such a line, and a finding at the mark itself is at the first character. The server did that for
+  itself until another front end showed "190 " for "4190" (2026-12-28). **Rejected: a word in the
+  report that the file has a mark**, which each reader of `--json` would have to know and act on.
+  No key moves: none is made of a column.
 - The underline runs from the first of the words a finding is about to the last, as
   `check --json` gives them (`col` and `last_col`, `columns.py`). A gate says where its words
   stand (`span`), and the columns are made of that in one place, for both. A finding whose
@@ -171,6 +172,13 @@ folder changes, which the server then watches too. **Rejected: the server handed
 end's report**, to go on merging the two readings as above. The front end holds that report
 already, and would have sent it back to be given it a second time. It puts the two together as
 the server does, by the code, the place and the message. Not by the key: that of a sentence which stands in two files is numbered over both.
+
+**Whether the text was read.** An empty list said the same of a text with nothing to find and of
+one that was not read, `paper.yaml` having a mistake for instance, and the front end said that
+nothing was found. So `$/manuscript-guard/reading` goes right before each list of an open file and
+says which it is. It goes to no editor that leaves the check to the server, whose list is the
+check's. **Rejected: a member of our own in `publishDiagnostics`**, which the protocol does not
+provide for, where it lets a client ignore any notification so named.
 
 **What the text can use** (`usable.py`). A page that shows `{{results.ror.point}}` as 3.84 needs
 what each binding prints, and "put a result here" needs the list to choose from. A front end

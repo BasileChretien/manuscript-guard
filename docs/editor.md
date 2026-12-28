@@ -181,6 +181,24 @@ code, the place and the message are the same: show the reading's, which follows 
 setting can change while the server runs: turned off, what the last check said is taken away, and
 turned on, a check starts.
 
+**Whether the text was read.** An empty list says that nothing was found, and as much of a text that
+was not read. So, with `wholeCheck` off, the server sends `$/manuscript-guard/reading` right before
+each list of an open file:
+
+```json
+{"textDocument": {"uri": "file:///…/main.md", "version": 7}, "read": false, "reason": "project",
+ "why": "…/paper.yaml: cannot parse: …"}
+```
+
+- `read` says whether the list that follows is what was found in that version of the text. Where it is
+  false, the list is empty, and no finding of the text is known.
+- `reason` is for your program, and null where the text was read: `project` (`paper.yaml` does not
+  parse, or the project does not read), `latex` (a LaTeX file is not read as it is typed), `file` (it
+  is not one of the paper's Markdown files), `off` (`checkWhileTyping` is off) or `failed` (the
+  reading itself failed, and the log says so). `why` says it in words.
+- A program that does not know the notification can ignore it, as the protocol has it for each whose
+  name begins with `$/`. A version of the toolkit before it sends none.
+
 What the reading takes besides the text, it reads again at each save of a file of the project, and
 when `paper.yaml`, `authors.yaml`, a results file, or a file of the literature folder (`ledger.yaml`,
 `attested.yaml`, `references.bib`) changes on disk. The server asks for these with
@@ -190,7 +208,7 @@ when `paper.yaml`, `authors.yaml`, a results file, or a file of the literature f
 **What a diagnostic carries.** `data` holds the finding's `key`, its `gate` and its `route`, what
 answers it, each as `check --json` gives it ([audit](audit.md) has the route). `check --json` gives
 the place as `line`, `col` and `last_col`, from 1 and in characters, null where a finding names its
-line alone.
+line alone. A byte-order mark at the start of the file is not counted, as no editor shows it.
 The diagnostic's range is the same place, counted as the protocol counts.
 
 **What the text can use.** The request `manuscript-guard/usable`, with
@@ -241,7 +259,8 @@ The diagnostic's range is the same place, counted as the protocol counts.
 - After the daily update, the reading as you type keeps the old version until the editor starts
   the server again, while each run uses the new one.
 - On the first line of a file saved with a byte-order mark, `check` reads the mark as a character,
-  so its reading of that line may differ from the reading as you type.
+  so its reading of that line may differ from the reading as you type, and the column it prints in
+  the terminal is one higher than the one `check --json` and the editor give.
 - There is no quick fix and no hover.
 - A list opens wherever `{{` or `@` is typed, in a comment too.
 - The spare process of each open project holds about 90 MB of memory while it waits.

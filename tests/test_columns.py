@@ -69,6 +69,57 @@ def test_a_place_that_is_not_known_is_not_guessed(given: dict) -> None:
     assert columns(_finding(**given, col=4), Lines(TEXT)) == (4, None)
 
 
+MARKED = "We saw 4190 of {{results.n}}.\nAnd 12 more."
+
+
+@pytest.mark.parametrize(
+    ("given", "place"),
+    [
+        ({"span": (MARKED.index("4190"), MARKED.index("4190") + 4)}, (8, 11)),
+        ({"at": MARKED.index("{{")}, (16, 28)),
+        ({"context": "4190 of"}, (8, 14)),
+        ({"col": 8}, (8, None)),
+        ({"span": (0, 2)}, (1, 2)),
+        ({"line": 2, "span": (MARKED.index("12"), MARKED.index("12") + 2)}, (5, 6)),
+        ({}, (None, None)),
+    ],
+    ids=["a span", "a binding", "a quote", "the gate's own column", "the first word",
+         "the second line", "no place"],
+)  # fmt: skip
+def test_a_byte_order_mark_is_no_character_of_the_first_line(given: dict, place: tuple) -> None:
+    """A gate reads the mark as one, and whoever shows the text shows none: "4190" was "190 "."""
+    assert columns(_finding(**given), Lines(MARKED)) == place
+    counted = {name: tuple(at + 1 for at in value) if name == "span"
+               else value + 1 if name in ("at", "col") else value
+               for name, value in given.items()}  # fmt: skip
+    assert columns(_finding(**counted), Lines("\ufeff" + MARKED)) == place
+
+
+def test_words_that_begin_at_the_mark_begin_at_the_first_character() -> None:
+    for end, last in ((3, 2), (1, 1)):
+        assert columns(_finding(span=(0, end)), Lines("\ufeff" + MARKED)) == (1, last)
+
+
+def test_check_gives_a_file_saved_with_a_mark_the_columns_and_keys_it_has_without(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from manuscript_guard.cli import main
+
+    text = project / "manuscript" / "supplementary" / "S9.md"
+    written = "We saw 4190 of them, and {{results.no_such_key}}.\n\nAnd 12 more.\n"
+    said = []
+    for encoding in ("utf-8", "utf-8-sig"):
+        text.write_text(written, encoding=encoding, newline="\n")
+        capsys.readouterr()
+        main(["check", str(project), "--json"])
+        said.append({(one["code"], one["line"], one["col"], one["last_col"], one["key"])
+                     for one in json.loads(capsys.readouterr().out)["findings"]
+                     if one["path"] and Path(one["path"]).name == text.name})  # fmt: skip
+    plain, marked = said
+    assert marked == plain
+    assert {(1, 8, 11), (1, 26, 48), (3, 5, 6)} <= {place[1:4] for place in marked}
+
+
 def test_a_file_that_cannot_be_read_leaves_the_gate_s_own_column() -> None:
     assert columns(_finding(col=7, span=(6, 8)), None) == (7, None)
 

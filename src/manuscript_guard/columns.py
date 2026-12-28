@@ -15,7 +15,9 @@ Nothing is guessed:
   quote stands on its line, if it stands there once;
 - any other finding keeps the column its gate gave it, or none, and says its line alone.
 
-Words that go on to the next line are placed to the end of their first one.
+Words that go on to the next line are placed to the end of their first one. A byte-order mark
+at the start of a file is no character of its first line here, though the gates read it as one:
+whoever shows the text, an editor for one, shows none.
 """
 
 from __future__ import annotations
@@ -31,6 +33,8 @@ from manuscript_guard.findings import Finding
 _BINDING = re.compile(r"\{\{[^{}]*\}\}|\\mg\s*\{[^{}]*\}")
 #: A larger file is a data file and no text: it is not read again for a column.
 LARGEST = 20_000_000
+#: The byte-order mark, as the gates' reading of a file that has one begins (`read_text`).
+_MARK = "\ufeff"
 
 
 class Lines:
@@ -55,6 +59,15 @@ class Lines:
 def columns(finding: Finding, lines: Lines | None) -> tuple[int | None, int | None]:
     """The first column of the finding's words on its line and the last, both from 1 and in
     characters; None for either that is not known."""
+    first, last = _counted(finding, lines)
+    if lines is None or finding.line != 1 or not lines.text.startswith(_MARK):
+        return first, last
+    # Words that begin at the mark begin at the first character.
+    return tuple(None if at is None else max(at - 1, 1) for at in (first, last))
+
+
+def _counted(finding: Finding, lines: Lines | None) -> tuple[int | None, int | None]:
+    """The same, in the text as the gates read it, a mark at its start being a character."""
     line = lines.at(finding.line) if lines is not None and finding.line is not None else None
     words = _words(finding, lines.text, line) if line is not None else None
     if words is None:

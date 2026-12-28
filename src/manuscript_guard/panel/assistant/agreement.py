@@ -105,8 +105,8 @@ class Agreement:
 @dataclass(frozen=True)
 class LetterAgreement:
     """What a conversation may send of the journal's letter of one round, to one provider. The
-    model is not part of the yes: another one of the provider's reads it on the same terms, but
-    where the Ollama here passes it on to somebody else."""
+    model is not part of the yes: another one of the provider's reads it on the same terms, unless
+    the Ollama here does not send the two to the same address."""
 
     root: Path
     model: Model

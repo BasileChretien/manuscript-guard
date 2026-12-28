@@ -60,7 +60,7 @@ def leaves(model: Model) -> bool:
 def where_sent(provider: Provider, models: list[Model]) -> str:
     """Where `provider` takes what these models of its are sent, with whom it passes it on to:
     each host that is signed for (`passes_to`), so that nobody signs for one they did not read."""
-    if not (provider.builtin and provider.local):
+    if not (provider.builtin and provider.local) and not any(map(passed_on, models)):
         return provider.host
     others = passes_to(models)
     if isinstance(others, list):

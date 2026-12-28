@@ -4352,8 +4352,8 @@ Open, recorded as each change landed:
   What the data custodian signs for the assistant is worked out without knowing which model the
   person chose in the app, and covers Ollama's own servers. Of another host the refusal says to list
   the model in `review.models`, where the signature then names it. It says the same of any model that
-  is passed on where the paper lists others, and each of those runs on this computer: a custodian who
-  signed there would let go what they believe to stay.
+  is passed on where the paper lists others of the same provider's, and each of those runs on this
+  computer: a custodian who signed there would let go what they believe to stay.
   Pinned by `tests/test_assistant_agreement.py::test_a_host_the_signature_cannot_name_is_said_with_a_way_through`
   and `tests/test_assistant_agreement.py::test_nobody_signs_for_ollama_s_servers_where_the_paper_names_models_that_stay`.
 - **A key split by something else is not taken out of what the assistant shows.** Twelve of its

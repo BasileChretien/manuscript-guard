@@ -432,6 +432,47 @@ def test_the_custodian_signs_a_text_that_says_where_it_goes(
     assert len(kept) == 2 and all(says in one for one in kept), kept
 
 
+def test_a_server_the_author_adds_here_is_said_to_pass_a_cloud_model_on(project: Path) -> None:
+    """A second Ollama at another port, say. The panel's own words are these too."""
+    cloud = f"{LAB}-cloud"
+    settings(project, review={"models": [cloud], "providers": {"lab": {
+        "base_url": "http://localhost:4000/v1", "key_env": "LAB_API_KEY"}}})  # fmt: skip
+    restrict(project)
+    says = "localhost:4000 and on to Ollama's servers"
+    assert says in asked(project, cloud).stops[0]
+    for what in ("send-to", "send-code-to"):
+        assert main(["sign", str(project), "--as", "Cora Keeper",
+                     "--finding", f"G11/custodian/{what}/lab"]) == 0  # fmt: skip
+    kept = kept_words(project)
+    assert len(kept) == 2 and all(says in one for one in kept), kept
+    assert asked(project, cloud).kinds == EVERYTHING
+
+
+def test_the_letter_s_yes_holds_for_another_model_that_goes_to_the_same_address(
+    project: Path, monkeypatch
+) -> None:
+    def goes(name: str, host: str | None = None) -> dict[str, Any]:
+        away = {"remote_host": host, "remote_model": f"{name}-there"} if host else {}
+        return {"name": f"{name}:latest", **away}
+
+    servers, lab_s = "https://ollama.com:443", "https://gpu.lab.example:443"
+    rows = [goes("here"), goes("also-here"), goes("away", servers), goes("also-away", servers),
+            goes("lab", lab_s)]  # fmt: skip
+    monkeypatch.setattr(ollama, "_answer", lambda: json.dumps({"models": rows}).encode())
+    monkeypatch.delenv(ollama.NO_OLLAMA, raising=False)
+    a_round(project)
+
+    def yes(name: str) -> str:
+        found = letter(project, f"ollama/{name}").fingerprint
+        assert found is not None, name
+        return found
+
+    assert yes("here") == yes("also-here")
+    assert yes("away") == yes("also-away")
+    assert yes("one-cloud") == yes("two-cloud")
+    assert len({yes(name) for name in ("here", "away", "lab", "one-cloud")}) == 4
+
+
 def test_nobody_signs_for_ollama_s_servers_where_the_paper_names_models_that_stay(
     project: Path, monkeypatch
 ) -> None:

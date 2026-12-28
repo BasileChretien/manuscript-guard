@@ -6,8 +6,9 @@ conversation starts: it depends on what the model asks for. The review panel's y
 requests that exist already ([A panel read by several
 providers](a-panel-read-by-several-providers.md)). This one is to what may go.
 
-`panel/assistant/` holds it. Like the rest of `panel/` it is imported by no gate. Nothing is wired
-into `serve` yet, and no person is offered it.
+`panel/assistant/` holds it, with the turn that sends ([A turn of the assistant keeps no key and can
+go on](a-turn-of-the-assistant-keeps-no-key-and-can-go-on.md)). Like the rest of `panel/` it is
+imported by no gate. Nothing is wired into `serve` yet, and no person is offered it.
 
 ## What the yes is to
 

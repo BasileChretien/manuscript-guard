@@ -339,6 +339,10 @@ hand: run it after adding an entry, closing one or changing a title.
 - Another key of the same provider is not another question.
 - Whether a model can use tools is said beforehand for Ollama's alone.
 - A model that Ollama passes on to a host of somebody else's has to be listed to be signed for.
+- A key split by something else is not taken out of what the assistant shows.
+- What a provider does with a request that was stopped is its own.
+- A model without tools is known by what its provider writes.
+- A conversation that outgrew the model is not made shorter.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
 - `--design` given to a `review` from outside it is not read.

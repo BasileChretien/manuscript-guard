@@ -4353,6 +4353,20 @@ Open, recorded as each change landed:
   person chose in the app, and covers Ollama's own servers. Of another host the refusal says to list
   the model in `review.models`, where the signature then names it.
   Pinned by `tests/test_assistant_agreement.py::test_a_host_the_signature_cannot_name_is_said_with_a_way_through`.
+- **A key split by something else is not taken out of what the assistant shows.** Twelve of its
+  characters in a row are. A server or a script that writes it with a space in the middle, reversed or
+  encoded is not seen through, and a key of fewer than eight characters is not looked for.
+  Pinned by `tests/test_assistant_turn.py::test_a_key_written_another_way_is_not_seen`.
+- **What a provider does with a request that was stopped is its own.** The connection is shut, and
+  nothing more is read. Whether the model stops writing, and what is billed of an answer nobody read,
+  no provider's reply says. Accepted.
+- **A model without tools is known by what its provider writes.** The error is free text, read for the
+  words that Ollama, OpenRouter, Mistral and DeepSeek use. Another way to say it is shown as the
+  provider's error, in its words.
+  Pinned by `tests/test_assistant_turn.py::test_another_error_is_not_taken_for_a_model_without_tools`.
+- **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
+  is dropped or summarised. The provider's error is shown, and the person starts another conversation.
+  Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that

@@ -255,11 +255,11 @@ def _told(editor: server.Editor, path: Path) -> list[dict]:
     ("manuscript/main.md", "", {}, None, None),
     ("manuscript/main.md", "stage: [\n", {}, "project", "paper.yaml"),
     ("manuscript/main.md", "stage: soon\n", {}, "project", "soon"),
-    ("manuscript/main.tex", "", {}, "latex", "LaTeX"),
+    ("manuscript/main.tex", "", {}, "file", "main.tex"),
     ("notes/a.md", "", {}, "file", "a.md"),
     ("manuscript/main.md", "", {"checkWhileTyping": False}, "off", "checkWhileTyping"),
-], ids=["read", "paper.yaml with a mistake", "a stage it does not know", "LaTeX",
-        "a file that is not the paper's", "turned off"])  # fmt: skip
+], ids=["read", "paper.yaml with a mistake", "a stage it does not know",
+        "LaTeX beside Markdown", "a file that is not the paper's", "turned off"])  # fmt: skip
 def test_a_front_end_is_told_whether_the_text_was_read_before_each_list(
     counted, name: str, paper: str, settings: dict, reason: str | None, why: str | None
 ) -> None:

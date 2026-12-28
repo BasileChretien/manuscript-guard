@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-unfinished/1",
+  "title": "What became of the changes that were being written when an engine stopped",
+  "description": "What `assistant/unfinished` answers when a paper is opened, for this computer's own changes. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "settled",
+    "offered",
+    "asks",
+    "unread"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "settled": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many are in the text, so that their record is whole now."
+    },
+    "offered": {
+      "type": "array",
+      "description": "Those that are not in the text: they are taken out of the record, and proposed again in the words the person had accepted.",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/assistant-proposal/1"
+      }
+    },
+    "asks": {
+      "type": "array",
+      "description": "Those nobody can tell of, since the file is neither what it was before nor what it was to be: the person says whether each is in the text (`assistant/settle`).",
+      "items": {
+        "type": "object",
+        "required": [
+          "change",
+          "file",
+          "section",
+          "accepted_on",
+          "passage",
+          "words"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "type": "string",
+            "description": "Its name, for `assistant/settle`."
+          },
+          "file": {
+            "type": "string"
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The heading it stands under; null before the first."
+          },
+          "accepted_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "passage": {
+            "type": "string",
+            "description": "What stood there."
+          },
+          "words": {
+            "type": "string",
+            "description": "What the person accepted in its place."
+          }
+        }
+      }
+    },
+    "unread": {
+      "type": "array",
+      "description": "The files of those that could not be put right now, held by another program for one. They are tried again when the paper is next opened.",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

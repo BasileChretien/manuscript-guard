@@ -83,7 +83,7 @@
         "manuscriptGuard.checkWhileTyping": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Read the numbers of a Markdown file as you type, 300 ms after the last change. Off, the findings wait for the save."
+          "markdownDescription": "Read the numbers of a file as you type, 300 ms after the last change. Off, the findings wait for the save."
         },
         "manuscriptGuard.trace.server": {
           "type": "string",

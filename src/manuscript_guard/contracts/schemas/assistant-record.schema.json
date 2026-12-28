@@ -42,7 +42,7 @@
           },
           "unfinished": {
             "type": "object",
-            "required": ["before", "after", "computer"],
+            "required": ["before", "after", "computer", "passage", "words"],
             "additionalProperties": false,
             "description": "There from before the text is written until it has been. One that is still there says that the engine stopped between the two: the file's text tells which.",
             "properties": {
@@ -52,7 +52,9 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{16,64}$",
                 "description": "The computer that was writing it, by a digest and never by its name: a synced folder brings the record to the others, and the text perhaps later."
-              }
+              },
+              "passage": { "type": "string", "description": "The words of the file it takes the place of." },
+              "words": { "type": "string", "description": "What the person accepted in their place, so that the change can be offered again where it was not written." }
             }
           }
         }

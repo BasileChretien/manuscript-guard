@@ -4392,6 +4392,31 @@ Open, recorded as each change landed:
   says how many it lost. How much a model takes at once differs, and a small one that runs on the
   person's computer may take less than one answer: the provider's error says so.
   Pinned by `tests/test_assistant_tools.py::test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list`.
+- **The last round is the open one, for as long as there is no other.** Nothing in a paper says that a
+  journal has decided, so an answer to the last round can be proposed after it has.
+  Pinned by `tests/test_proposed.py::test_only_the_last_round_is_open`.
+- **An answer is told from the rest of a round's note by its lines.** A point written between braces
+  on one line gets no new answer from the assistant: the comma before it would be a change to the
+  rest. And a comment in the middle of an answer, between two of the changes it claims for
+  instance, is taken for a part of the answer, which a proposal may take out.
+  Pinned by `tests/test_proposed.py::test_a_point_between_braces_is_given_no_new_answer`
+  and `tests/test_proposed.py::test_a_comment_in_the_middle_of_an_answer_goes_with_it`.
+- **A number written as a word is not seen in what the assistant proposes.** No gate reads "twelve men"
+  for a number, in any language, so a new sentence that says it is neither refused nor named above the
+  change. The person reads the sentence.
+  Pinned by `tests/test_changes.py::test_a_number_written_as_a_word_is_not_seen`.
+- **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
+  a number there cannot be told, and it is refused.
+  Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.
+- **A passage that stands twice in a file needs more of what is around it.** A line said twice, with the
+  same lines before and after it, cannot be named, and the person edits it themself.
+  Pinned by `tests/test_changes.py::test_a_passage_that_is_not_there_once_is_refused`.
+- **A change that was being written when the engine stopped is proposed again once.** It is taken out of
+  the record as it is offered, so a window closed without an answer loses it, as it does any proposal.
+  Pinned by `tests/test_proposals.py::test_killed_before_the_text_was_written_the_change_is_offered_again`.
+- **A mark left by a computer that never opens the paper again stays.** Another computer cannot tell it
+  from one whose text is on its way. `check` counts the change as accepted, as it does any with a mark.
+  Pinned by `tests/test_proposals.py::test_a_mark_of_another_computer_is_left_to_it`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that
@@ -14427,8 +14452,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `cli_checking.py` and `cli_build.py` (#972, #976, #979, #981, #984 and the split that
     followed), the run of the gates that left it for `running.py`, and the parts of `hooks.py`
     that left it for `hooks_base.py`, `hooks_words.py`, `hooks_write.py` and `hooks_vault.py`,
-    are such a move: a
-    fault whose
+    and the rules that left the third for `guard_rules.py`, are such a move: a fault whose
     innermost frame inside the toolkit is in a function that moved, recorded before the
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.
@@ -17279,7 +17303,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     not in it until `sync-bib` or `lookup` writes it there. Accepted.
   - The lists are read from the files as they are saved: a table placed since has no number
     in them. They open wherever `{{` or `@` is typed, in a comment too. Accepted.
-  - A LaTeX file is read on save only. Accepted.
+  - While the author types in one LaTeX file, the others of its document are read as they are
+    saved: a heading or a command typed in one counts in another once that one is saved. Pinned by
+    `tests/test_lsp_latex.py::test_a_file_is_read_under_the_headings_and_with_the_commands_of_its_document`.
+  - Where what is typed stops the LaTeX reader, an environment or a group not closed yet for one,
+    nothing below it is read but the bindings, and what else was found there goes from the list
+    until it is closed. The finding at that place, `tex-unbalanced` or `tex-refused`, says so. A
+    block the reader skips and reads on after is `tex-refused` as well, and only the words of the
+    finding tell the two apart. Pinned by
+    `tests/test_lsp_latex.py::test_each_kind_of_file_is_read_as_it_is_once_saved`.
   - The pass as the author types reads the namespace, the reference list and the stage as
     they were when the last check run ended, or when `paper.yaml` or a results file last
     changed on disk. Accepted.

@@ -172,6 +172,8 @@ comment or a test, is to the page of that title below.
 - [What the assistant may send is agreed to once, and held by a fingerprint](docs/design/what-the-assistant-may-send-is-agreed-to-once.md)
 - [A turn of the assistant keeps no key and can go on](docs/design/a-turn-of-the-assistant-keeps-no-key-and-can-go-on.md)
 - [The assistant talks through `serve`, and reads with an agent's tools](docs/design/the-assistant-talks-through-serve-and-reads-with-an-agent-s-tools.md)
+- [One guard says what an agent may write](docs/design/one-guard-says-what-an-agent-may-write.md)
+- [The person takes a change the assistant proposes](docs/design/the-person-takes-a-change-the-assistant-proposes.md)
 - [Known gaps](docs/design/known-gaps.md)
   - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)

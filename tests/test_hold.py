@@ -10,6 +10,7 @@ import contextlib
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -432,3 +433,82 @@ def test_a_tool_waits_for_what_serve_runs_and_says_for_how_long_it_did(
             assert late.is_error and "nothing was run: `check` was" in late.content[0].text
 
     asyncio.run(asyncio.wait_for(talk(), 5 * SOON))
+
+
+# ------------------------------------------------------------- one short thing at a time
+
+
+def test_one_short_thing_is_done_at_a_time_in_a_paper_and_no_command_waits_for_it() -> None:
+    with hold.alone("paper", "change"):
+        with pytest.raises(Held) as held, hold.alone("paper", "change", limit=0.2):
+            pass
+        assert held.value.holder == Holder("change", PERSON)
+        with hold.alone("another", "change", limit=0), hold.alone("paper", "other", limit=0):
+            pass
+
+        async def talk() -> None:
+            async with hold.of("paper", "check", PERSON):
+                pass
+
+        _run(talk)
+    with hold.alone("paper", "change", limit=0):
+        pass
+
+
+def test_a_short_thing_waits_for_the_one_another_program_does(tmp_path: Path) -> None:
+    code = ("import sys\nfrom manuscript_guard import hold\n"
+            "with hold.alone('paper', 'change'):\n    print('has it', flush=True)\n"
+            "    sys.stdin.readline()\n")  # fmt: skip
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as other:  # fmt: skip
+        assert other.stdout.readline().strip() == "has it"
+        with pytest.raises(Held), hold.alone("paper", "change", limit=0.2):
+            pass
+        other.kill()
+        with hold.alone("paper", "change", limit=SOON):
+            pass
+
+
+def test_what_is_done_alone_is_done_where_there_is_no_lock(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    monkeypatch.setenv(hold.FOLDER, str(tmp_path / "file" / "holds"))
+    done = []
+    with hold.alone("paper", "change", limit=0):
+        done.append(1)
+    assert done == [1]
+
+
+def test_a_computer_first_asked_about_by_many_at_once_is_one(monkeypatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    together, replace = Barrier(4), hold.os.replace
+
+    def slow(made, file) -> None:
+        time.sleep(0.05)
+        replace(made, file)
+
+    def asks(_number: int) -> str:
+        together.wait(SOON)
+        return hold.computer()
+
+    monkeypatch.setattr(hold.os, "replace", slow)
+    with ThreadPoolExecutor(4) as pool:
+        assert len({*pool.map(asks, range(4)), hold.computer()}) == 1
+
+
+def test_a_computer_is_told_from_another_and_never_by_its_name(tmp_path: Path, monkeypatch) -> None:
+    import hashlib
+    import socket
+
+    monkeypatch.setattr(socket, "gethostname", lambda: "ADAS-LAPTOP")
+    this = hold.computer()
+    assert hold.computer() == this and len(this) == 32 and int(this, 16) >= 0
+    monkeypatch.setattr(socket, "gethostname", lambda: "dhcp-12.example.org")
+    assert hold.computer() == this, "a name that changes with the network makes it no other"
+    monkeypatch.setenv(hold.FOLDER, str(tmp_path / "another"))
+    assert hold.computer() != this
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    monkeypatch.setenv(hold.FOLDER, str(tmp_path / "file" / "holds"))
+    named = hashlib.sha256(b"dhcp-12.example.org").hexdigest()
+    assert hold.computer() == named[:32], "with nowhere to keep a number, it is its name's"

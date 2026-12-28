@@ -6654,10 +6654,12 @@ Open, recorded as each change landed:
   - *A quote is held to the whole of its sentence by rule.* What may part two sentences parts
     them, so that no honest quote is refused, and some that are only a part pass. A few words
     with a colon at a line's start are read as a label, as "Results:" is, so "the rate rose in
-    both groups" passes for "As we feared: the rate rose in both groups". A sentence may begin
-    with a capital after an abbreviation or an initial, so "read by J." passes for "read by J.
-    Smith". And what a quote leaves out counts where it holds a letter or a figure, so "Cases"
-    passes for a cell that reads "Cases (%)".
+    both groups" passes for "As we feared: the rate rose in both groups"; and so are a few words
+    in another face where a sentence starts, as "**Methods**" is, before what is not in lower
+    case, so "K12 was not found" passes for "*Escherichia coli* K12 was not found". A sentence
+    may begin with a capital after an abbreviation or an initial, so "read by J." passes for
+    "read by J. Smith". And what a quote leaves out counts where it holds a letter or a figure,
+    so "Cases" passes for a cell that reads "Cases (%)".
     Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key

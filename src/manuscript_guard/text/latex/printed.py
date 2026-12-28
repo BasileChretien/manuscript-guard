@@ -178,6 +178,19 @@ _DEFINED = re.compile(
 )
 #: What starts an item of a list.
 _ITEM = re.compile(r"\\item(?![A-Za-z@])")
+#: A label with no colon: an item's own; or a few words in another face that open a paragraph, an
+#: item or a sentence, what follows not being in lower case.
+_LABELLED = re.compile(
+    r"\\item\s*\[[^\[\]\n]*\]"
+    r"|(?:\A|\n[ \t]*\n[ \t]*|[.!?:;]\s*|\}\s+|\\begin\{[\w*]+\}\s*"
+    r"|\\(?:item|noindent|indent|par|newline|linebreak|(?:small|med|big)skip|\\)(?![A-Za-z@])\s*)"
+    r"(?:\\(?:text(?:bf|it|sc|sf|sl)|emph|underline)\{"
+    r"(?:[^{}\n]|\\[A-Za-z]+\{[^{}\n]*\}){1,60}\}"
+    r"|\{\\(?:bf|it|sc|sf|sl|em|bfseries|itshape|scshape|sffamily|slshape)(?![A-Za-z])"
+    r"[^{}\n]{1,60}\})(?=[\s~]+[^\sa-z~])"
+)
+#: A footnote after a stop, which prints against its sentence and is none of it.
+_FOOTED = re.compile(r"(?<=[.!?])\s*\\footnote(?![A-Za-z@])\s*(?:\[[^\]\n]*\]\s*)?\{")
 #: How far before a `\\title` its definer is looked for.
 _DEFINER_REACH = 40
 
@@ -367,6 +380,12 @@ def _printed(
         read, _comments = _passed_over(reading)
         events += [(item.start(), item.end(), "\n\n") for item in _ITEM.finditer(source.text)
                    if read(item.start())]  # fmt: skip
+        events += [(label.end(), label.end(), "\n\n") for label
+                   in _LABELLED.finditer(source.text) if read(label.end() - 1)]  # fmt: skip
+        for _begun, opened, closed in _arguments(source.text, _FOOTED, 0, len(source.text),
+                                                 _comments):  # fmt: skip
+            if read(_begun):
+                events += [(_begun, opened + 1, "\n\n"), (closed, closed + 1, "\n\n")]
     # A code span as Markdown writes one, which a journal's count passes over.
     events += [(start, end, "`" + _prose(reading.masked[start + 1 : end - 1]) + "`")
                for start, end in reading.code]  # fmt: skip

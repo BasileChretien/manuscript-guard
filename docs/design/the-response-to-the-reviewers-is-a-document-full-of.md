@@ -123,9 +123,12 @@ whole sentence in more than fifteen ordinary layouts: under a heading with no bl
 the text, in a table with no outer bars, in Japanese (review of #1312). Each layout nobody had
 thought of was one more honest quote refused, and a refusal stops a resubmission. So a quote is
 in part only where another word stands against it with nothing between them that may part two
-sentences: a stop, a label's colon, the end of a heading's line, a cell's edge, a block's. An
-abbreviation's stop parts nothing before what is no capital ("5 mg i.v. or placebo"), nor one
-before its number ("Fig. S2"). What this cannot place passes, and Known gaps says what does. A
+sentences: a stop, a label, the end of a heading's line, a cell's edge, a block's. A label is
+looked for wherever a sentence may start, "Methods: " in the middle of an abstract's one
+paragraph too, by the shape of it and not by a list of names. A note written in its place parts
+what stands before it from what stands after. An abbreviation's stop parts nothing before what is
+no capital ("5 mg i.v. or placebo"), nor one before its number ("Fig. S2"). What this cannot
+place passes, and Known gaps says what does. A
 LaTeX list's items are set apart in the view a quote is looked for in, since an item often ends
 on no stop.
 

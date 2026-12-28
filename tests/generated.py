@@ -6872,6 +6872,19 @@ QUOTABLE = {
                                          "  Few      13",
     "after a raised figure": "The first one stands here.\N{SUPERSCRIPT ONE} {}.",
     "before a raised figure": "{}\N{SUPERSCRIPT TWO}. The next one stands here.",
+    # And those its second review did: a label where a sentence starts, however it is marked, a
+    # note written in its place, and a line broken by a backslash.
+    "after a label in its line": "Background: The first one stands here. Methods: {}.",
+    "after a bold label in its line": "**Background:** The first one stands here. **Methods:** {}.",
+    "after a bold label with no colon in its line": "The first one stands here. **Methods** {}.",
+    "after a label in italics": "*Methods* {}. The next one stands here.",
+    "after a label in HTML": "The first one stands here. <b>Methods</b> {}.",
+    "after a label in small capitals": "The first one stands here. [Methods]{{.smallcaps}} {}.",
+    "after a label and a dash": "The first one stands here. Methods\N{EM DASH}{}.",
+    "after a citation and a label": "The first one stands here.[@key2020] Methods: {}.",
+    "after a note typed there": "The first one stands here.^[See the note] {}.",
+    "before a broken line": "{}.\\\nThe next one stands here.",
+    "after a broken line": "The first one stands here.\\\n{}.",
 }
 #: And in the front matter, in `{}`.
 QUOTABLE_ABOVE = {

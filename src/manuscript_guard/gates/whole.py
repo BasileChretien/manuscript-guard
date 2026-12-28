@@ -54,8 +54,10 @@ _CLOSING = "[)\\]\"'*_`\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION 
 #: capital, "age.See", as a note is printed after its sentence. One of a script that puts no
 #: space after it needs none.
 _STOP = re.compile(
-    rf"(?P<stop>[.!?]){_CLOSING}(?=[\s\x00\[(]|$)|(?<=[^\W\d_]{{2}})\.(?=[A-Z][^\W\d_])"
-    "|[\N{IDEOGRAPHIC FULL STOP}\N{FULLWIDTH EXCLAMATION MARK}\N{FULLWIDTH QUESTION MARK}"
+    rf"(?P<stop>[.!?]){_CLOSING}(?=[\s\x00\[(\\^]|$)"
+    r"|(?:(?<=[^\W\d_]{2})|(?<=[\d%)\]]))\.(?=[A-Z](?:[^\W\d_]|\s))"
+    "|[\N{IDEOGRAPHIC FULL STOP}\N{FULLWIDTH FULL STOP}"
+    "\N{FULLWIDTH EXCLAMATION MARK}\N{FULLWIDTH QUESTION MARK}"
     "\N{HALFWIDTH IDEOGRAPHIC FULL STOP}\N{DEVANAGARI DANDA}\N{ARABIC QUESTION MARK}]"
 )
 #: How far before a stop the abbreviation it closes may begin.
@@ -99,14 +101,39 @@ _PARTED = re.compile(
 _LINE = re.compile(r"[^\n]+")
 _BAR = re.compile(r"(?<!\\)\||(?<=\S)[ \t]{3,}(?=\S)")
 _HEADING = re.compile(r"(?m)^[ \t]*#{1,6}[ \t].*$")
-#: A few words with a colon that open a paragraph, "Results: ", "Table: ", or in bold with
-#: none, "**Results** The rate rose".
-_RUN_IN = re.compile(
-    r"^(?:[ \t]*[-+*:](?=[ \t]))?[ \t\x00*_]*(?:[^\W_][^\s:.]*[ \t]+){0,4}"
-    r"[^\W_][^\s:.]*:[*_]*(?=\s)"
-    r"|(?:\A|(?<=\n\n))\*\*[^*\n]{1,60}\*\*(?=\s+[A-Z])",
-    re.MULTILINE,
+#: A few words, as a label is: "Results", "Design, setting and participants".
+_FEW = (
+    r"(?:[^\W_][^\s:.\N{EM DASH}\N{IDEOGRAPHIC FULL STOP}]{0,40}[ \t]+){0,4}"
+    r"[^\W_][^\s:.\N{EM DASH}\N{IDEOGRAPHIC FULL STOP}]{0,40}"
 )
+#: A few words with a colon that open a paragraph, "Results: ", "Table: ".
+_RUN_IN = re.compile(rf"^(?:[ \t]*[-+*:](?=[ \t]))?[ \t\x00*_]*{_FEW}:[*_]*(?=\s)", re.MULTILINE)
+#: A label where a sentence may start, with what is no word blanked, the tags of HTML too: a few
+#: words with a colon or a dash, "Results: 12 women fell"; a few in bold, in italics, in a tag or
+#: in a span, with neither, "**Results** The rate rose"; and as a script that puts no space after
+#: a label writes one.
+_LABELS = tuple(re.compile(pattern) for pattern in (
+    rf"[*_\x00\"'(\[]*{_FEW}[*_\x00)\]]*(?:"
+    r"[ \t\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]?:[*_\x00)\]]*(?=\s)"
+    r"|[ \t]*\N{EM DASH}|[ \t]+(?:\N{EN DASH}|-{2,3})(?=\s)|---)",
+    r"(?:[*_]{1,3}|\x00+)(?=\S)[^*_\n\x00]{1,60}(?:[*_]{1,3}|\x00+)(?=\s)",
+    r"\[[^\[\]\n\x00]{1,60}\]\x00+(?=\s)",
+    r"[*_\x00]*[^\W\d_]{1,12}[*_\x00]*\N{FULLWIDTH COLON}[*_\x00]*",
+    r"[*_\x00]*[\N{LEFT BLACK LENTICULAR BRACKET}\N{LEFT TORTOISE SHELL BRACKET}"
+    r"\N{FULLWIDTH LEFT SQUARE BRACKET}\N{FULLWIDTH LESS-THAN SIGN}][^\W_]{1,20}"
+    r"[\N{RIGHT BLACK LENTICULAR BRACKET}\N{RIGHT TORTOISE SHELL BRACKET}"
+    r"\N{FULLWIDTH RIGHT SQUARE BRACKET}\N{FULLWIDTH GREATER-THAN SIGN}][*_\x00]*",
+))  # fmt: skip
+#: What stands before one: a space, and a citation before it, but not a tag against its word.
+_GAP = re.compile(r"(?:[\s\x00]*\s)?")
+#: The marks and the tags a sentence opens on.
+_OPENING = re.compile(
+    r"(?:[\s\"'*_(\[\N{LEFT DOUBLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}"
+    r"\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}\N{INVERTED QUESTION MARK}]"
+    r"|<[A-Za-z][^<>\n]*>)*"
+)
+#: A note written in its place, whole: what follows it is no word of it.
+_NOTE = re.compile(r"\^\[(?:[^\[\]]|\[[^\[\]]*\])*\]")
 #: Where a key of the front matter starts, and what the one above it holds ends.
 _KEY = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?[\w-]+:(?=\s|$)")
 
@@ -190,11 +217,40 @@ def _ends_one(text: str, stop: re.Match) -> bool:
                 and not _NAMED.match(text, after))  # fmt: skip
 
 
+def _opens(text: str, at: int) -> bool:
+    """Whether a sentence may start at `at`, past its marks: on a capital, a letter of a script
+    that has none, a figure, a formula or a citation."""
+    first = _OPENING.match(text, at).end()
+    char = text[first : first + 1]
+    return char.isalnum() and not char.islower() or char in ("$", "@", "\\")
+
+
+def _labelled(text: str, words: str, starts: Iterable[int]) -> Iterator[int]:
+    """Where a label ends that stands at one of `starts`, in order, or after another label."""
+    reached = -1
+    for start in starts:
+        at: int | None = start
+        while at is not None and at > reached:
+            reached = _GAP.match(words, at).end()
+            ends = [label.end() for pattern in _LABELS if (label := pattern.match(words, reached))
+                    and _opens(text, label.end())]  # fmt: skip
+            yield from ends
+            at = min(ends, default=None)
+
+
 def _cuts(text: str, words: str) -> Iterator[int]:
     """Where one sentence, block or cell may end and another start."""
+    found = {0, *_blocks_and_stops(text, words)}
+    yield from found
+    yield from _labelled(text, words, sorted(found))
+
+
+def _blocks_and_stops(text: str, words: str) -> Iterator[int]:
+    """The same but for a label, which stands where one of these ends."""
     yield from (stop.end() for stop in _STOP.finditer(words) if _ends_one(words, stop))
-    for found in _PARTED.finditer(text):
-        yield from found.span()
+    for pattern in (_PARTED, _NOTE):
+        for found in pattern.finditer(text):
+            yield from found.span()
     for pattern in (_HEADING, _RUN_IN):
         yield from (found.end() for found in pattern.finditer(text))
     for line in _LINE.finditer(text):

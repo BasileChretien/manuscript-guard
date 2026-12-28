@@ -11549,6 +11549,49 @@ _LAID_OUT = (
     ("  Sex       Cases\n  --------  -----\n  Older men    12\n  Women        14\n",
      ("Older men", "Women", "12", "Sex"), ("Older",)),
     ("The rate rose\N{SUPERSCRIPT ONE}. It fell.\n", ("The rate rose", "It fell."), ("rate rose",)),
+    # A label where a sentence starts, however it is marked (second review of #1312).
+    *((text, ("We used one model.",), ("used one model.", "We used one")) for text in (
+        "**Background:** Falls are common. **Methods:** We used one model.\n",
+        "Background: Falls are common. Methods: We used one model.\n",
+        "---\nabstract: |\n  Background: Falls are common. Methods: We used one model.\n---\n",
+        '---\nabstract: "Background: Falls are common. Methods: We used one model."\n---\n',
+        "**Background** Falls are common.\n**Methods** We used one model.\n",
+        "---\nabstract: |\n  **Background** Falls are common.\n  **Methods** We used one model.\n"
+        "---\n",
+        "*Methods* We used one model.\n", "***Methods*** We used one model.\n",
+        "<strong>Aim</strong> We count. <strong>Methods</strong> We used one model.\n",
+        "<b>Background:</b> Falls are common. <b>Methods:</b> We used one model.\n",
+        "[Methods]{.smallcaps} We used one model.\n",
+        "Background\N{EM DASH}Falls are common. Methods\N{EM DASH}We used one model.\n",
+        "**Background** \N{EN DASH} Falls are common. **Methods** \N{EN DASH} We used one model.\n",
+        "Falls are common.[1] Methods: We used one model.\n",
+        "Falls are common.^1^ **Methods** We used one model.\n",
+    )),
+    ("Methods: We counted. Results: 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
+    ("**Methods** We counted. **Results** 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
+    ("\u041c\u0435\u0442\u043e\u0434\u044b: \u041c\u044b "
+     "\u0441\u0447\u0438\u0442\u0430\u043b\u0438. "
+     "\u0418\u0442\u043e\u0433: \u041e\u043d\u0438 \u043f\u0430\u043b\u0438.\n",
+     ("\u041e\u043d\u0438 \u043f\u0430\u043b\u0438.",), ("\u043f\u0430\u043b\u0438.",)),
+    ("\u3010\u76ee\u7684\u3011\u8ee2\u5012\u306f\u591a\u3044\u3002"
+     "\u3010\u65b9\u6cd5\u3011\u6211\u3005\u306f\u6570\u3048\u305f\u3002\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\u3002", "\u6211\u3005\u306f\u6570\u3048\u305f\u3002"),
+     ("\u6570\u3048\u305f\u3002",)),
+    ("\u76ee\u7684\uff1a\u8ee2\u5012\u306f\u591a\u3044\u3002"
+     "**\u65b9\u6cd5\uff1a**\u6211\u3005\u306f\u6570\u3048\u305f\u3002\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\u3002", "\u6211\u3005\u306f\u6570\u3048\u305f\u3002"),
+     ("\u6570\u3048\u305f\u3002",)),
+    ("\u8ee2\u5012\u306f\u591a\u3044\uff0e\u6211\u3005\u306f\u6570\u3048\u305f\uff0e\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\uff0e", "\u6211\u3005\u306f\u6570\u3048\u305f\uff0e"),
+     ("\u6570\u3048\u305f\uff0e",)),
+    ("The rate rose.^[See [Table S1](x.md)] It then fell.\n", ("The rate rose.", "It then fell."),
+     ("then fell.", "rate rose")),
+    ("The rate rose.\\\nIt then fell.\\\nIt rose.\n",
+     ("The rate rose.", "It then fell.", "It rose."), ("then fell.",)),
+    ("We found no support for one idea: Statins lower the risk.\n", (),
+     ("Statins lower the risk.",)),
+    ("It rose. The *raw* Rate was not adjusted for age.\n", (),
+     ("Rate was not adjusted for age.",)),
 )
 
 
@@ -11582,7 +11625,52 @@ def test_an_item_of_a_latex_list_is_quoted_by_itself(tmp_path: Path) -> None:
         assert part_of(as_quoted(quote), [text]) is not None, (quote, text)
 
 
+_IN_LATEX = tuple(
+    (text, "We used one model.", "used one model.") for text in (
+        "\\textbf{Methods} We used one model.",
+        "Falls are common. \\textbf{Methods:} We used one model.",
+        "Falls are common.\\cite{a}\n\\textbf{Methods} We used one model.",
+        "\\begin{description}\\item[Methods] We used one model.\\end{description}",
+        "\\begin{abstract}\n\\textbf{Aim} We count.\n\\textbf{Methods} We used one model.\n"
+        "\\end{abstract}",
+        "\\noindent\\textbf{Methods} We used one model.",
+        "Falls are common.\\\\\n\\textbf{\\emph{Methods}} We used one model.",
+        "{\\bf Aim} We count. {\\bfseries Methods} We used one model.",
+        "\\textbf{Methods} --- We used one model.",
+        "Falls are common.\\footnote{See the supplement} We used one model.",
+        "Falls are common. \\footnote[2]{See the supplement} We used one model.",
+    )
+) + (
+    ("\\textsc{Results} 12 women fell.", "12 women fell.", "women fell."),
+    ("We counted in 2019.\\footnote{See the supplement.}", "We counted in 2019.", "in 2019."),
+    ("We lost 12\\%.\\footnote{See the supplement.} It fell.", "We lost 12%.", "lost 12%."),
+    ("We counted (n = 12).\\footnote{A note.} It fell.", "It fell.", "counted (n = 12)."),
+    ("% \\textbf{Methods} We\nThe ratio was not \\textbf{adjusted} for age.",
+     "The ratio was not adjusted for age.", "adjusted for age."),
+)
+
+
+@pytest.mark.parametrize(("body", "whole", "part"), _IN_LATEX)
+def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
+    tmp_path: Path, body: str, whole: str, part: str
+) -> None:
+    """LaTeX's view had neither a bold label's marks nor where a note ends, so the sentence
+    after either was refused (second review of #1312)."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.text.latex.printed import printed_document
+
+    (tmp_path / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n",
+        encoding="utf-8",
+    )
+    text = printed_document(tmp_path, supplementary=False, quoting=True, items=True)
+    assert quoted_in(as_quoted(whole), as_quoted(text)), text
+    assert part_of(as_quoted(whole), [text]) is None, text
+    assert part_of(as_quoted(part), [text]) is not None, text
+
+
 @pytest.mark.parametrize(("text", "quote", "whole"), [
+    ("*Escherichia coli* K12 was not found.", "K12 was not found.", None),
     ("| Cases (%) | Deaths |\n|---|---|\n| 12 (4.5) | 3 |", "Cases", None),
     ("As we feared: the rate rose in both groups.", "the rate rose in both groups", None),
     ("The slides were read by J. Smith.", "The slides were read by J.", None),

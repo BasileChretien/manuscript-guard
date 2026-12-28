@@ -38,10 +38,14 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `check` | runs every gate and gives the findings | `check --json` |
 | `next_step` | says what to do now | `next --json` |
 | `suggest_bindings` | lists the typed numbers bound to no source, with the binding to write where a published value equals one, and changes nothing | `bind` |
-| `trace_numbers` | says where each printed number comes from | `trace --json` |
+| `trace_numbers` | says where each printed number comes from, and never what stands in a row of the data | `trace --json --places-only` |
 | `explain_file` | says how each number of a file is read | `explain` |
 | `impact` | says what a changed file touches | `impact --json` |
 | `list_passages` | lists the passages recorded for the cited works | `passages --json` |
+| `read_text` | gives the sections of the text, then the one it is asked for, as saved | `read text --json` |
+| `list_results` | lists the results the text can bind | `read results --json` |
+| `list_references` | lists the works the text can cite | `read references --json` |
+| `read_code` | gives the scripts of the analysis by name, then the one it is asked for, without the keys and passwords it recognises | `read code --json` |
 | `audit_paper` | checks a paper written without manuscript-guard | `audit --json` |
 | `compare_versions` | compares two versions of a paper | `compare --json` |
 | `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
@@ -75,16 +79,35 @@ filter it does so with.
   does. The tools that change nothing still run. Outside your paper's folder there are only
   temporary files, and the record manuscript-guard keeps of an error of its own
   ([failures.md](failures.md)).
+- **The code it gives is never a data file.** `read_code` takes a name from a list of scripts,
+  those of the analysis folder your `paper.yaml` names. A data file, an output, a log or a file
+  elsewhere is not on it, even through a link. Of a notebook the agent gets the code and the notes,
+  and nothing it printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
+  `read_text` gives the files of the manuscript's folder, and not one that a link there leads to
+  elsewhere: it names that one as left out.
+  Three other tools quote the file they are handed, and an agent may hand them any file of the
+  folder: `explain_file`, `compare_versions` and `audit_paper`. Asked to explain a table of
+  patients, `explain_file` shows its rows. Keep such a table out of the paper's folder, or say no
+  when your application asks.
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
 - **A failing gate stops the build.** There is no tool that builds without the checks.
+- **It takes no argument a tool has not.** A misspelled one is refused by name, and nothing runs.
 
 Your application may ask you before each tool runs. The four that write are marked as writing.
 
 What a tool returns goes to the model your application uses, as everything in the conversation
-does: the findings quote your manuscript. Data held in a [vault](vault.md) is outside the folder
-and is not read.
+does: the findings quote your manuscript, a cited work, a line of a figure's script and a reviewer's
+comment, and `read_code` gives your code. Each key and password
+manuscript-guard recognises is taken out of the text and the code first. In the code that is also
+what follows the name of a password, to the end of the line where it is not in quotes of its own
+(`"server=srv1;uid=ada;pwd=..."`, `%let dbpw = ...;`), the default beside a call that asks for one
+(`os.getenv("PW") or "..."`), what fills `pwd=%s`, the password in an address, and what follows
+`Bearer` in a request. It cannot recognise a password with no name beside it
+(`dbConnect(drv, "srv1", "ada", "...")`, `mysql -p...`), a server's name, a patient's initials or data typed into a
+script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not
+read.
 
 ## Limits
 

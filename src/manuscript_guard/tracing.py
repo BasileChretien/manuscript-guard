@@ -99,9 +99,10 @@ class TraceRow:
 # ---------------------------------------------------------------------------- the rows
 
 
-def trace_rows(project) -> list[TraceRow]:
+def trace_rows(project, *, quoted: bool = True) -> list[TraceRow]:
     """A row for each binding of a results value or a literature value the manuscript
-    prints, in the main text and the supplement, in the order the files are read."""
+    prints, in the main text and the supplement, in the order the files are read. `quoted`:
+    whether a place that does not hold its number is said with what it does hold."""
     from manuscript_guard.contracts import load_namespace
     from manuscript_guard.deposit.bound import bound_rows
 
@@ -121,7 +122,7 @@ def trace_rows(project) -> list[TraceRow]:
                                  _stored_source(project, value), BY_G7))  # fmt: skip
         else:
             state, detail = state_of(project.root, value.at, value.display, value.value,
-                                     inputs=read.get(value.source, frozenset()))
+                                     inputs=read.get(value.source, frozenset()), quoted=quoted)
             rows.append(TraceRow(bound.file, bound.line, reference, value.display, value.value,
                                  tuple(value.at), state, detail))  # fmt: skip
     return rows
@@ -143,10 +144,12 @@ def _stored_source(project, value) -> tuple[dict, ...]:
 
 
 def state_of(root: Path, at: tuple[dict, ...] | list[dict], printed: str,
-             value: object, inputs: frozenset[str] | None = None) -> tuple[str, str]:  # fmt: skip
+             value: object, inputs: frozenset[str] | None = None, *,
+             quoted: bool = True) -> tuple[str, str]:  # fmt: skip
     """What `trace` says of a value with the places `at`, and why where it says more. Where
     `inputs` gives the files its results record reading, a place in another file, which a
-    fragment edited by hand may name, is not read and nothing of it is quoted."""
+    fragment edited by hand may name, is not read and nothing of it is quoted. Nor is anything
+    of any place where `quoted` is false: a row of the data can be a patient's."""
     if not at:
         return NO_PLACE, ""
     if len(at) > 1 or any(place.get("computed") for place in at):
@@ -166,12 +169,14 @@ def state_of(root: Path, at: tuple[dict, ...] | list[dict], printed: str,
         return MISMATCH, f"{described(place)}: {why}"
     if holds(texts, printed, value):
         return CHECKED, ""
-    return MISMATCH, _not_held(place, texts, printed)
+    return MISMATCH, _not_held(place, texts if quoted else None, printed)
 
 
-def _not_held(place: Mapping, texts: list[str], printed: str) -> str:
+def _not_held(place: Mapping, texts: list[str] | None, printed: str) -> str:
     if kind_of(place) == "page":
         return f"{described(place)} does not print {printed}"
+    if texts is None:
+        return f"{described(place)} does not hold {printed}"
     shown = " ".join(texts[0].split()) if texts else ""
     if len(shown) > QUOTED_AT_MOST:
         shown = cut(shown, QUOTED_AT_MOST - 3) + "..."

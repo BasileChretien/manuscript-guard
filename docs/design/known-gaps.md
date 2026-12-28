@@ -17562,6 +17562,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
+- **The analysis code an agent is given holds what its author typed in it.** `read code`, and
+  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
+  password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
+  `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the
+  script, after SAS's `datalines` for one. A script that is one by its name alone is given as text
+  where it is text. The author's own reading of the scripts is what finds these. Pinned by
+  `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
+  - What follows a password's name goes to the end of its line, so a line that says something else
+    after it, `secret = {"mailto": contact}` for one, is given without that; so is a variable whose
+    name holds a digit, `password = pw1`. Accepted.
+  - Some forms of a password with its name beside it are given as typed: for instance on the line
+    after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
+    a text, and one that ends as a password's name does and holds no digit, alone on a line of a text
+    over several lines. So is one that a call or a block chooses, `pw <- ifelse(is.na(pw), "...", pw)`,
+    `pw: str = Field(default="...")` or the lines of an `else {`, and one given to several names by
+    `%<-%`. So is one in a comment's words, `# the password was "..."`, and in SAS's
+    `* password ... ;`. And so is, outside a text, a word with no digit: after `pw` where no quotes
+    stand right after it, `data a(pw=...);` or `# pw: ...`, and in quotes in Stata's `local pw "..."`;
+    after `password` where the word ends as a name does, `export DB_PASSWORD=mypass`. Pinned by
+    `tests/test_read.py::test_a_password_in_a_form_the_rule_does_not_read_is_left`.
+  - A file of the paper that cannot be read, `literature/ledger.yaml` for one, is said with the line
+    it stops at, by `list_results`, `trace_numbers` and `explain_file` too, which name no passages of
+    the cited works. Accepted.
+- **A section of a LaTeX paper is given without the files it takes in.** `read text --section`, and
+  `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
+  `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned
+  by `tests/test_read.py::test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in`.
+- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
+  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
+  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
+  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
+  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
+  answers they had. Pinned by
+  `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

@@ -16,7 +16,8 @@ import pytest
 from lsp_client import link_folder
 
 from manuscript_guard import cli
-from manuscript_guard.mcp_server.tools import TOOLS, Folder, Outside, values
+from manuscript_guard.agent_tools.folder import Folder, Outside
+from manuscript_guard.agent_tools.tools import TOOLS, values
 from manuscript_guard.serve import arguments
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "example"
@@ -56,10 +57,11 @@ def test_each_tool_gives_options_its_command_has_and_names_those_that_are_paths(
     for tool in TOOLS.values():
         options = _schema(tool.command)["properties"]
         assert tool.takes | set(tool.fixed) <= set(options), tool.name
-        kinds = {name: (options[name].get("items") or options[name]).get("x-kind")
-                 for name in tool.takes}  # fmt: skip
-        given = {name for name, kind in kinds.items() if kind == "path"}
-        assert given <= tool.paths, f"{tool.name} gives {sorted(given - tool.paths)} unguarded"
+        for one in tool.arguments:
+            option = options[one.sets]
+            path = (option.get("items") or option).get("x-kind") == "path"
+            assert one.file or not path, f"{tool.name} gives {one.name} unguarded"
+            assert option["type"] == one.schema()["type"], (tool.name, one.name)
 
 
 def test_the_page_lists_each_tool_with_its_command() -> None:
@@ -85,6 +87,30 @@ def test_a_file_outside_the_folder_is_refused(tmp_path) -> None:
         pytest.skip("no links here")
     with pytest.raises(Outside):
         folder.inside("link/secret.csv")
+
+
+def test_a_value_its_description_does_not_allow_is_refused(tmp_path) -> None:
+    """A call is held to the schema its caller was given, whoever the caller is: `mcp`'s kit
+    looks at the types itself, and a model the engine calls has no kit before it."""
+    folder = Folder(tmp_path)
+    for name, given, said in [
+        ("check", {"stage": "printing"}, "stage"),
+        ("list_passages", {"missing": "false"}, "missing"),
+        ("gather_sources", {"from_the_web": "false"}, "from_the_web"),
+        ("audit_paper", {"paper": "a.md"}, "paper"),
+        ("audit_paper", {"paper": []}, "paper"),
+        ("compare_versions", {"old": "a.md"}, "new"),
+    ]:
+        with pytest.raises(ValueError, match=said):
+            values(TOOLS[name], folder, given)
+
+
+def test_the_web_is_asked_only_when_the_agent_says_so(tmp_path) -> None:
+    """`from_the_web` is the command's `--no-fetch` turned round: saying nothing sets it."""
+    gather, folder = TOOLS["gather_sources"], Folder(tmp_path)
+    for given in ({}, {"from_the_web": None}, {"from_the_web": False}):
+        assert values(gather, folder, given) == {"no_fetch": True}
+    assert values(gather, folder, {"from_the_web": True}) == {"no_fetch": False}
 
 
 def test_an_option_a_tool_does_not_take_is_refused(tmp_path) -> None:
@@ -170,8 +196,10 @@ def _refused(paper: Path) -> list[str]:
     """The tools a call of is refused for where they would write."""
     stopped = []
     for name, tool in TOOLS.items():
+        needed = {one.name: ["a.md"] if one.kind is list else "a.md"
+                  for one in tool.arguments if one.needed}  # fmt: skip
         try:
-            values(tool, Folder(paper), {})
+            values(tool, Folder(paper), needed)
         except Outside as said:
             assert "write in the paper's folder alone" in str(said)
             stopped.append(name)
@@ -328,7 +356,45 @@ def test_an_old_and_a_new_client_are_given_the_same_tools(paper, mode) -> None:
         assert hints.open_world_hint is TOOLS[name].asks_the_web
         assert tool.description and "\n    " not in tool.description
         assert set(tool.input_schema.get("properties", {})) == {
-            {"no_fetch": "from_the_web"}.get(one, one) for one in TOOLS[name].takes}  # fmt: skip
+            one.name for one in TOOLS[name].arguments}  # fmt: skip
+
+
+def _given(tmp_path) -> dict[str, dict]:
+    """The tools as the kit gives them to a client, without starting the server."""
+    pytest.importorskip("mcp", reason="the mcp extra is not installed")
+    from manuscript_guard.mcp_server import server
+
+    tools = asyncio.run(server.build(tmp_path).list_tools())
+    return {tool.name: tool.model_dump(mode="json", by_alias=True, exclude_none=True)
+            for tool in tools}  # fmt: skip
+
+
+#: Each tool as a client was given it once: its name, its arguments and what it says of itself,
+#: its description left out. An agent's application is set up on these, so a tool in this file
+#: stays as it is there, and a new tool adds its line. The first thirteen are of bfebf0c12, before
+#: the list was moved to `agent_tools`.
+GIVEN = Path(__file__).resolve().parent / "data" / "mcp_tools.json"
+
+
+def test_a_tool_is_given_as_it_was(tmp_path) -> None:
+    now = _given(tmp_path)
+    then = json.loads(GIVEN.read_text(encoding="utf-8"))
+    assert [one["name"] for one in then] == list(now), "a new tool needs its line"
+    for one in then:
+        assert {**one, "description": TOOLS[one["name"]].description} == now[one["name"]]
+
+
+def test_the_kit_s_schema_and_the_list_s_own_ask_for_the_same(tmp_path) -> None:
+    """`mcp`'s is written by the kit, and `serve` gives the list's own."""
+    for name, tool in _given(tmp_path).items():
+        mine, kit = TOOLS[name].schema(), tool["inputSchema"]
+        assert mine["required"] == kit.get("required", [])
+        assert list(mine["properties"]) == list(kit.get("properties", {}))
+        for one, said in mine["properties"].items():
+            theirs = kit["properties"][one]
+            with_none = [form for form in theirs.get("anyOf", []) if form != {"type": "null"}]
+            theirs = {**theirs, **(with_none[0] if with_none else {})}
+            assert said == {key: theirs[key] for key in said}, (name, one)
 
 
 def test_the_reading_tools_answer_and_write_nothing(paper) -> None:

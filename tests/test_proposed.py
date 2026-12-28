@@ -7,6 +7,7 @@ so that a fault in one of the two leaves the other.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -256,8 +257,8 @@ def test_a_folder_the_settings_spell_in_another_case_is_the_one_the_disk_lists(
     paper was refused as a name that is not the listed one."""
     if not (paper / "MANUSCRIPT").is_dir():
         pytest.skip("this system tells the two names apart")
-    monkeypatch.setattr(guard, "_relative_to_project",
-                        lambda path: (paper, path.relative_to(paper).as_posix()))  # fmt: skip
+    # Windows gives a name in the case it is listed in, macOS in the one it was asked in.
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: Path(os.path.abspath(self)))
     (paper / "paper.yaml").write_text("paths: {manuscript: MANUSCRIPT}\n", encoding="utf-8")
     [main, _supplement] = texts.files(texts.Asked(paper))["files"]
     assert main["file"] == "MANUSCRIPT/main.md"

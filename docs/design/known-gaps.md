@@ -15067,6 +15067,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     hand: nothing it could add leaves the rest as it was.
     Pinned by `tests/test_ai_use_declared.py::test_a_file_whose_lines_cannot_be_trusted_is_refused`
     and `tests/test_ai_use_declared.py::test_a_file_that_ends_inside_a_text_of_several_lines_is_refused`.
+  - The digest at the end of a writing assistant's record tells a file cut short or changed by
+    hand, not one whose digest was made again on purpose; and a record deleted leaves no trace of
+    its own. Version control keeps both. Accepted.
+  - A change the writing assistant proposed counts as accepted from the moment the person accepts
+    it: one whose text may not be written yet does (`unfinished`), and so does one taken back
+    later. The first is pinned by
+    `tests/test_ai_use_record.py::test_the_records_are_a_kind_of_their_own`; the second is for the
+    part that writes the text to keep to. Accepted.
+  - Where another model answers than the one asked for, each name is a spelling of one model, so a
+    statement that gives either passes, as it does for a reading.
+    Pinned by `tests/test_ai_use_record.py::test_every_model_that_answered_is_a_spelling_of_it`.
   - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.

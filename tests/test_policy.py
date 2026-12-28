@@ -607,9 +607,9 @@ def test_a_name_from_the_code_warns_in_a_draft_and_fails_at_submission() -> None
 def test_an_ai_use_statement_naming_too_little_warns_and_fails_at_submission() -> None:
     """G4 raises `ai-use-model-unnamed` to a failure at submission where the profile asks
     for the statement; the policy has it bind there. Its two notes are notes everywhere."""
-    from manuscript_guard.gates.ai_use import NOT_STATED, UNDECLARED, UNNAMED
+    from manuscript_guard.gates.ai_use import NOT_STATED, RECORD_DAMAGED, UNDECLARED, UNNAMED
 
-    assert binds_at(UNNAMED) == SUBMISSION
+    assert binds_at(UNNAMED) == binds_at(RECORD_DAMAGED) == SUBMISSION
     failed = Report((Finding(gate="G4", code=UNNAMED, message="m", severity=FAIL),))
     report, deferred = apply_stage(failed, SUBMISSION)
     assert not report.ok and deferred == {}

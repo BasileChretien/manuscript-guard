@@ -440,6 +440,10 @@ shows, and there is none before an author has declared:
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
+   A record of a conversation with the writing assistant says in `assistant` how many of its changes
+   were accepted, how, and for what; it is null for the other kinds. `damaged` names each such record
+   that was cut short or changed since it was written: what the assistant did is then not known whole,
+   and there is no statement, so do not say that nothing was used.
    `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
    sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
 2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`

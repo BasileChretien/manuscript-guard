@@ -13,9 +13,12 @@ models the records hold"). What no record holds the authors declare under `ai_us
   (a note, D6.3).
 - `ai-use-undeclared`: the profile has such an entry and `authors.yaml` has no `ai_use`
   (a note).
+- `ai-use-record-damaged`: a record of the writing assistant's work is not as it was written, so
+  what the model did is not known whole. A failure at submission: no other gate reads these, and
+  the statement is not made from a part of them.
 
 A record says a model made it by a `provenance` with a `model`, or by its maker's name
-written `provider/model` (D6.4). Seven kinds of record are read (D6.7), each known by its
+written `provider/model` (D6.4). Eight kinds of record are read (D6.7), each known by its
 `schema` line. A refused reply is not, nor anything a record does not say a model made.
 """
 
@@ -28,6 +31,7 @@ from pathlib import Path
 
 import yaml
 
+from manuscript_guard.ai_use_record import Assisted, Found, assisted, records
 from manuscript_guard.contracts._schema import ContractError, read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
@@ -40,6 +44,7 @@ KIND = "ai_use"
 UNNAMED = "ai-use-model-unnamed"
 NOT_STATED = "ai-use-not-stated"
 UNDECLARED = "ai-use-undeclared"
+RECORD_DAMAGED = "ai-use-record-damaged"
 
 #: The words `import --apply` writes at the head of a finding's resolution when a suggested
 #: edit was accepted in Word (`suggestions._answer`).
@@ -65,6 +70,8 @@ _KINDS = {
                                            "searched_on", "number"),
 }  # fmt: skip
 APPRAISED = "appraised a similar study's method"
+#: What a conversation with the writing assistant is, whatever came of it.
+ASSISTED = "was used as a writing assistant"
 
 
 @dataclass(frozen=True)
@@ -89,6 +96,7 @@ KINDS = (
     Kind("search-terms", "Terms written for a literature search",
          "wrote a literature search's terms"),
     Kind("appraisal", "Appraisals of a similar study's method", APPRAISED),
+    Kind("assistant", "Conversations with the writing assistant", ASSISTED),
 )  # fmt: skip
 
 #: A heading of the default kind holds a word for the tool and a word for the statement,
@@ -118,8 +126,11 @@ class Work:
     record: str
     number: int | None = None
     on: str | None = None
-    #: The findings of the reading whose suggested wording `import` took.
+    #: The findings of the reading whose suggested wording `import` took, or the changes of the
+    #: writing assistant's a person accepted.
     taken: int = 0
+    #: What came of a conversation with the writing assistant, for a record of one.
+    assisted: Assisted | None = None
 
     @property
     def key(self) -> str:
@@ -230,6 +241,40 @@ def _appraisals(project: Project) -> Iterator[Work]:
                                _dated(appraisal.get("proposed_on")))  # fmt: skip
 
 
+def _conversations(project: Project) -> Iterator[Work]:
+    """The conversations with the writing assistant in which a model answered. One whose record is
+    damaged counts for what it still says: the part that is gone may have held the answer."""
+    for found in records(project.root):
+        came = assisted(found.holds)
+        made = made_by(None, {**found.holds, "model_reported": next(iter(came.answered), None)})
+        if made is not None and (came.used or found.why):
+            yield Work(*made, ASSISTED, _shown(project, found.path), None,
+                       _dated(found.holds.get("begun_on")), came.accepted, came)  # fmt: skip
+
+
+def damaged(project: Project) -> list[Found]:
+    """The records of the writing assistant's work that cannot be gone by. A reading cut short is
+    reported by the gate that reads it; nothing else reads these."""
+    return [found for found in records(project.root) if found.why]
+
+
+def damage(project: Project, found: Found) -> str:
+    return say(
+        "what the writing assistant did is not known whole from {record}: {why}",
+        record=_shown(project, found.path), why=found.why)  # fmt: skip
+
+
+def mend(found: Found) -> str:
+    """What to do about one."""
+    if found.later:
+        return say("update manuscript-guard: `manuscript-guard doctor` gives the command "
+                   "for this copy")  # fmt: skip
+    return say(
+        "put back the copy your version control or your synced folder keeps of the record; where "
+        "there is none, delete it and declare what the assistant did, with `manuscript-guard "
+        "declare ai-use`")  # fmt: skip
+
+
 def _items(value: object) -> list:
     """`value` where it is a list, and nothing otherwise: a record that does not fit its
     schema is G0's to report, not a reason for this check to stop."""
@@ -237,10 +282,10 @@ def _items(value: object) -> list:
 
 
 def model_work(project: Project) -> list[Work]:
-    """Every record of a model's work in the project, of the seven kinds the check reads."""
+    """Every record of a model's work in the project, of the eight kinds the check reads."""
     found = [work for path in _candidates(project)
              if (work := _work(project, path, _read(path))) is not None]  # fmt: skip
-    return found + list(_appraisals(project))
+    return [*found, *_appraisals(project), *_conversations(project)]
 
 
 @dataclass(frozen=True)
@@ -254,6 +299,14 @@ class Named:
     provider: str | None = None
 
 
+def _spellings(work: Work) -> Iterator[str]:
+    yield work.model
+    if work.reported:
+        yield work.reported
+    if work.assisted is not None:
+        yield from work.assisted.answered
+
+
 def models(works: Iterable[Work]) -> list[Named]:
     """Each model on record once, with every spelling the records give it."""
     grouped: dict[str, list[Work]] = {}
@@ -261,7 +314,7 @@ def models(works: Iterable[Work]) -> list[Named]:
         grouped.setdefault(work.key, []).append(work)
     out = []
     for group in grouped.values():
-        spellings = tuple(dict.fromkeys(s for w in group for s in (w.model, w.reported) if s))
+        spellings = tuple(dict.fromkeys(s for w in group for s in _spellings(w)))
         provider = next((w.provider for w in group if w.provider), None)
         out.append(Named(group[0].model, spellings, tuple(dict.fromkeys(w.record for w in group)),
                          provider))  # fmt: skip
@@ -481,7 +534,11 @@ def check_ai_use(project: Project, stage: str | None = None) -> Report:
     from manuscript_guard.policy import SUBMISSION
 
     entries, profile = _profile(project)
-    report = Report()
+    report = Report().with_findings(*(
+        Finding(gate=GATE, code=RECORD_DAMAGED, severity=FAIL, path=found.path,
+                message=damage(project, found), hint=mend(found))
+        for found in damaged(project)
+    ))  # fmt: skip
     if entries and declaration(project) is None:
         report = report.with_findings(Finding(
             gate=GATE, code=UNDECLARED, severity=INFO, path=profile,
@@ -579,9 +636,9 @@ def statement_hint(project: Project) -> str:
 def describe(project: Project) -> list[str]:
     """What `review --ai-use` prints: each model on record and what it did, then each use
     the authors declare. Writes nothing."""
-    works = model_work(project)
+    works, not_whole = model_work(project), damaged(project)
     lines = []
-    if not works:
+    if not works and not not_whole:
         lines.append("No record shows a model's work.")
     for model in models(works):
         mine = [work for work in works if work.key == model.shown.rsplit("/", 1)[-1].casefold()]
@@ -598,9 +655,11 @@ def describe(project: Project) -> list[str]:
             if dates:
                 said += f", {dates[0]}" + (f" to {dates[-1]}" if dates[-1] != dates[0] else "")
             lines.append(said)
-        taken = sum(work.taken for work in mine)
+        lines += _came_of_it([work.assisted for work in mine if work.assisted is not None])
+        taken = sum(work.taken for work in mine if work.assisted is None)
         if taken:
             lines.append(f"  its suggested wording taken in {taken} finding(s)")
+    lines += [f"{damage(project, found)}. To mend it: {mend(found)}" for found in not_whole]
     block, left = declaration(project), unread(project)
     not_read = [f"authors.yaml, under `ai_use`, not read as a declaration: {one}" for one in left]
     uses = block.get("uses") if block is not None else None
@@ -621,9 +680,26 @@ def describe(project: Project) -> list[str]:
     return [*lines, *not_read]
 
 
+def _came_of_it(talks: list[Assisted]) -> list[str]:
+    """What came of the conversations with one model, on a line."""
+    from manuscript_guard.statement import for_what
+
+    if not talks:
+        return []
+    refused = f"; {sum(one.refused for one in talks)} refused"
+    accepted = sum(one.accepted for one in talks)
+    if not accepted:
+        return [f"  none of its changes accepted{refused}"]
+    how = (f"{sum(one.whole for one in talks)} as proposed, {sum(one.in_part for one in talks)} in "
+           f"part, {sum(one.changed for one in talks)} changed")  # fmt: skip
+    left = sum(one.unfinished for one in talks)
+    return [f"  {accepted} of its changes accepted ({how}), for {for_what(talks)}{refused}"
+            + (f"; the text of {left} perhaps not written yet" if left else "")]  # fmt: skip
+
+
 __all__ = [
-    "GATE", "KIND", "KINDS", "NOT_STATED", "TAKEN", "UNDECLARED", "UNNAMED", "Named", "Work",
-    "ai_use_entries", "check_ai_use", "declaration", "declared", "default_places", "describe",
-    "made_by", "model_work", "models", "places", "statement_hint", "supplement_text", "unread",
-    "wanted",
+    "ASSISTED", "GATE", "KIND", "KINDS", "NOT_STATED", "RECORD_DAMAGED", "TAKEN",
+    "UNDECLARED", "UNNAMED", "Named", "Work", "ai_use_entries", "check_ai_use", "damage", "damaged",
+    "declaration", "declared", "default_places", "describe", "made_by", "mend", "model_work",
+    "models", "places", "statement_hint", "supplement_text", "unread", "wanted",
 ]  # fmt: skip

@@ -357,6 +357,9 @@ def test_no_standard_input_at_all_is_an_empty_event(monkeypatch) -> None:
         ("revision/round-1/submitted/main.md", "as the journal received it"),
         ("revision/round-12/submitted/sources/main.tex", "respond --sent"),
         ("revision/round-1/submitted/manuscript.docx", "respond --open"),
+        # What the writing assistant did, which the AI-use statement is made from.
+        ("ai-use/2026-12-28-7ef20f5b.yaml", "a change nobody accepted"),
+        ("ai-use/2026-12-28-7ef20f5b (conflicted copy).yaml", "a change nobody accepted"),
     ],
 )
 def test_generated_files_cannot_be_edited(

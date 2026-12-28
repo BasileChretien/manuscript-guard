@@ -20,6 +20,7 @@ from manuscript_guard.hooks_base import (
     _PATCH_MOVE,
     _PATCH_UPDATE,
     ALLOWED,
+    ASSISTANT_RECORD,
     COPIED,
     FORBIDDEN,
     PATCH_TOOL,
@@ -794,7 +795,7 @@ def _refusal(path: Path, projects: dict[Path, dict[str, str]]) -> str | None:
     for prefix, suffix, why in FORBIDDEN:
         if relative.startswith(prefix) and relative.endswith(suffix):
             return f"{relative} is generated, not written. {why}."
-    for pattern, why in (COPIED, SENT_COPY):
+    for pattern, why in (COPIED, SENT_COPY, ASSISTANT_RECORD):
         if pattern.match(relative):
             return f"{relative} is generated, not written. {why}."
     return None

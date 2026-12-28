@@ -109,8 +109,9 @@ SYSTEMS = {
     ("macos-latest", "3.13"),
 }
 #: The two steps that are the suite: on parallel workers, then the tests that read a clock.
-#: Held word for word, so that nothing added to one (`-k`, `--deselect`, `|| true`) leaves a
-#: test out or lets one fail unseen.
+#: Each step is its command, word for word, and nothing more, so that nothing added to one
+#: (`-k`, `--deselect`, `|| true`, an `env`, a `shell`) leaves a test out or lets one fail
+#: unseen.
 THIS_PART = PART + " ${{ matrix.part }}/${{ matrix.parts }}"
 SUITE = [
     f'pytest -q -rs -n auto -m "not timing" {THIS_PART} --durations=50 --durations-min=2',
@@ -121,6 +122,10 @@ NAMED = (
     "test (${{ matrix.system.os }}, ${{ matrix.system.python }},"
     " part ${{ matrix.part }} of ${{ matrix.parts }})"
 )
+LINT = "ruff check src tests"
+#: What each job's environment requires, so that a tool that is not there stops the run where
+#: its tests would skip: the workflow's own, and the job's (tests/conftest.py).
+REQUIRED = {"MANUSCRIPT_GUARD_REQUIRE_PANDOC"}, {"MANUSCRIPT_GUARD_REQUIRE_POPPLER"}
 NOT_A_DRAFT = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
 
 
@@ -138,14 +143,20 @@ def held(workflow: dict) -> None:
     with neither, the jobs are each system with each part, which is what is read here. The
     macOS jobs alone wait, and for `first` alone (Basile, 2026-12-28)."""
     found = []
+    assert set(workflow["env"]) == REQUIRED[0] and all(workflow["env"].values())
+    assert "defaults" not in workflow, "a shell for every step may pass over a failure"
+    assert "PYTEST_ADDOPTS" not in str(workflow), "options no step here shows"
     for name, job in workflow["jobs"].items():
         steps = suite_steps(job)
         if not steps:
             continue
-        assert [step["run"] for step in steps] == SUITE, name
+        assert steps == [{"run": command} for command in SUITE], name
+        assert {"run": LINT} in job["steps"], f"{name}: no lint"
+        required = job.get("env", {})
+        assert set(required) == REQUIRED[1] and all(required.values()), f"{name}: {required}"
+        assert "defaults" not in job, f"{name}: a shell may pass over a failure"
         for part in (job, *job["steps"]):
             assert "continue-on-error" not in part, f"{name}: a failure would pass"
-        assert all("if" not in step for step in steps), f"{name}: a step that may not run"
         assert job["name"] == NAMED, f"{name}: a check that does not say what it ran"
         assert job["runs-on"] == "${{ matrix.system.os }}", name
         (python,) = [s for s in job["steps"] if "actions/setup-python@" in s.get("uses", "")]
@@ -202,6 +213,33 @@ BROKEN = {
         run=SUITE[0] + " --deselect tests/test_web.py"
     ),
     "a step that may not run": lambda w: _suite(w, "test", 1).update({"if": "runner.os != 'x'"}),
+    "options in a step's environment": lambda w: _suite(w, "test", 0).update(
+        env={"PYTEST_ADDOPTS": "-k gates"}
+    ),
+    "options in a job's environment": lambda w: w["jobs"]["test"]["env"].update(
+        PYTEST_ADDOPTS="-k gates"
+    ),
+    "options in every job's environment": lambda w: w["env"].update(PYTEST_ADDOPTS="-k gates"),
+    "options an earlier step sets": lambda w: w["jobs"]["test"]["steps"].insert(
+        0, {"run": 'echo "PYTEST_ADDOPTS=-k gates" >> "$GITHUB_ENV"'}
+    ),
+    "a shell that passes over a failure": lambda w: _suite(w, "test", 0).update(
+        shell="bash -c '{0} || true'"
+    ),
+    "a job's shell that passes over a failure": lambda w: w["jobs"]["test"].update(
+        defaults={"run": {"shell": "bash -c '{0} || true'"}}
+    ),
+    "every job's shell that passes over a failure": lambda w: w.update(
+        defaults={"run": {"shell": "bash -c '{0} || true'"}}
+    ),
+    "poppler no longer required": lambda w: w["jobs"]["test-macos"].pop("env"),
+    "poppler required at no version": lambda w: w["jobs"]["test"]["env"].update(
+        MANUSCRIPT_GUARD_REQUIRE_POPPLER=""
+    ),
+    "pandoc no longer required": lambda w: w["env"].clear(),
+    "a lint that cannot fail": lambda w: next(
+        step for step in w["jobs"]["test"]["steps"] if step.get("run") == LINT
+    ).update(run=f"{LINT} || true"),
     "no step for the timed tests": lambda w: w["jobs"]["test"]["steps"].remove(
         _suite(w, "test", 1)
     ),
@@ -223,7 +261,8 @@ BROKEN = {
 def test_a_workflow_that_would_leave_tests_out_fails(broken: str) -> None:
     # The jobs share one list of steps in the file: apart here, so that one job is changed.
     read = yaml.safe_load(CI.read_text(encoding="utf-8"))
-    workflow = {**read, "jobs": {name: copy.deepcopy(job) for name, job in read["jobs"].items()}}
+    apart = {name: copy.deepcopy(job) for name, job in read["jobs"].items()}
+    workflow = {**read, "env": dict(read["env"]), "jobs": apart}
     held(workflow)
     BROKEN[broken](workflow)
     with pytest.raises((AssertionError, ValueError)):

@@ -3421,6 +3421,9 @@ def test_r_does_not_record_a_tree_git_did_not_answer_for_as_clean(tmp_path: Path
     # The figure is recorded first, on the clean tree; its record is then the change.
     assert figure == {**named, "dirty": False} and fragment == {**named, "dirty": True}
     assert not (root / ".git" / "monitor-ran").exists()
+    subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, timeout=60,
+                   check=True)  # fmt: skip
+    assert (root / ".git" / "monitor-ran").exists(), "git runs it where it is not turned off"
 
     script.write_bytes(b"plot(1:20)\n")
     (root / ".git" / "index").write_bytes(b"no index")

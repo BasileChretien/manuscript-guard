@@ -14,7 +14,9 @@ into `serve` yet, and no person is offered it.
 - the paper, by its folder;
 - the provider, the API it is asked through and its whole address, with the address that the Ollama
   here passes the model's calls on to;
-- the model, with its name there where it is passed on;
+- the model, with its name there where it is passed on. Of a model named as Ollama names its cloud's
+  (`-cloud`) that Ollama is not asked, so the yes holds its own name alone, which says that it goes
+  to Ollama's servers;
 - what the provider's own pages say it does with what it is sent (`data/provider_terms.yaml`);
 - the kinds of things that may go: the person's messages, the paper, its results, its references,
   the passages kept from cited works, and the analysis code.
@@ -39,10 +41,13 @@ which costs whoever will not send their code the whole assistant; and the code o
 asked for, since most people would not ask and the Methods would then go unchecked against it.
 
 **The journal's letter has a yes of its own**, for one round and one provider at its address.
-Another model of the provider's asks nobody again, but one that the Ollama here passes on to
-somebody else. Many journals treat the letter and the reviewers' comments as confidential, which the
-paper's authors cannot decide for them. The yes for the conversation is no yes for the letter, and
-the question says to look at the journal's rules first.
+Another model of the provider's asks nobody again, unless the Ollama here does not send the two to
+the same address: one runs here and the other is passed on, in either order, or they are passed on
+to two addresses. A model named `-cloud` has no address here, so between it and one that Ollama gave
+an address for the person is asked again, even where both go to Ollama's servers. Many journals treat
+the letter and the reviewers' comments as confidential, which the paper's authors cannot decide for
+them. The yes for the conversation is no yes for the letter, and the question says to look at the
+journal's rules first.
 
 ## What stops it
 

@@ -87,8 +87,8 @@ def _hosts(passed: bool | list[str]) -> set[str]:
 def assistant_signables(project: Project, finding: str) -> list[Signable]:
     """What the custodian can sign as `finding` that `send_signables` does not offer: a provider
     `review.models` does not send to, or the analysis code for any. None where they restrict
-    nothing, where there is no such provider, or where the paper lists its models and each runs
-    here: a custodian who signed would let go what they believe to stay."""
+    nothing, where there is no such provider, or where the paper lists models of this provider's
+    and each runs here: a custodian who signed would let go what they believe to stay."""
     what, slash, name = finding.removeprefix(_BEFORE).partition("/")
     if not finding.startswith(_BEFORE) or not slash or what not in (PAPER, ANALYSIS_CODE):
         return []

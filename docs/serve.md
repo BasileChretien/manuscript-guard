@@ -37,8 +37,9 @@ it is.
 | `parity` | `{"map": <the front end's map>}` | `{"missing": [...], "unknown": [...]}`, below |
 | `line` | `{"command", "values", "folder", "limit"}` | `{"line"}`, the command line `run` would run, with nothing run, below |
 | `run` | `{"command", "values", "folder", "limit"}` | when the command has ended, `{"exit", "line", "json"}`, below |
-| `text/files` | `{"folder"}` | `{"files", "left_out", "unread"}`, the files of the paper's text, [below](#the-papers-text-textfiles-textread-textsave) |
+| `text/files` | `{"folder"}` | `{"files", "left_out", "unread"}`, the files of the paper's text, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
 | `text/read` | `{"folder", "file"}` | `{"file", "text", "digest"}`, what one says, below |
+| `text/reworded` | `{"folder", "file", "text", "digest"}` | `{"file", "report"}`, what a text not saved yet changed besides the wording, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide) |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
@@ -234,8 +235,8 @@ The errors:
 | -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one or cannot be reached, a limit out of range, keys it does not use. The message says which |
 | -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
-| -32003 | `text/save`: the file is no longer the one that was read, and nothing was saved. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textsave) |
-| -32004 | `text/save`: the system does not let the file be written, and nothing was saved. `data` is `{"file"}` |
+| -32003 | `text/save` and `text/reworded`: the file is no longer the one that was read, and nothing was saved or compared. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
+| -32004 | `text/save` and `text/reworded`: the system does not let the file be read, or written, and nothing was saved or compared. `data` is `{"file"}` |
 | -32800 | the job was cancelled, or the wait of a save |
 
 Only one job runs in a folder at a time: the engine has no file locks, and two commands in one
@@ -283,12 +284,12 @@ environment, which every job and every program a job starts can read:
   six characters is not looked for: it is no provider's key, but the placeholder a server on the
   person's own machine asks for.
 
-## The paper's text: `text/files`, `text/read`, `text/save`
+## The paper's text: `text/files`, `text/read`, `text/reworded`, `text/save`
 
 A front end with an editor reads and saves the paper's text through these. It opens no file of it
 by a path of its own, so what it may write is decided here. Each request takes the paper's
-`folder`, as `run` does, and names a file as `text/files` lists it. The three wait for no job, but
-for a save while one writes the text.
+`folder`, as `run` does, and names a file as `text/files` lists it. They wait for no job, but for a
+save while one writes the text.
 
 **`text/files`** lists the files of the text, in the order they are printed:
 
@@ -307,7 +308,7 @@ for a save while one writes the text.
   a whole path. Give the name back as it came.
 - `digest` is the SHA-256 of the file's bytes, or null where the file cannot be read. Ask again
   where something changed outside, and compare it with the one you hold.
-- `left_out` are the files in the text's folder that are not to be edited, which the other two
+- `left_out` are the files in the text's folder that are not to be edited, which the other
   requests refuse. `why` is `analysis` where a script of `analysis/` or `figures/` is seen to write
   the file: a statement of its own, in no function, condition or loop, writes it anew and gives its
   whole path in one string, `writeLines(tab, "manuscript/tables/t1.md")`, and the script names the
@@ -320,7 +321,7 @@ for a save while one writes the text.
   and names its folder; or null. It may write the file or only read it. Say so beside the file, with
   the script's name: where the script does write it, what is typed is lost at its next run. A script
   seen to write `main.md` or `main.tex` is given here too, since these two are never left out.
-- How much is looked through has a limit, for each of the three requests, since nothing can stop a
+- How much is looked through has a limit, for each of these requests, since nothing can stop a
   look that has begun. A text's folder of more than 300,000 files and folders, of more than 1,000
   files of text or of more than 50 MB of text is refused (-32602) with what to do: the files of the
   paper's own format, or of both where no main file says which it is. So are
@@ -338,6 +339,21 @@ for a save while one writes the text.
 **`text/read`** gives a file's text and its digest. The text has `\n` at the end of every line and
 no byte-order mark, whatever the file has. A file that is not UTF-8 is refused (-32602), with what
 is wrong with it.
+
+**`text/reworded`** takes a text that is in no file yet, with the digest its file was read with, and
+says what it changed besides the wording: a change somebody proposes, before the person takes it, or
+what they have typed, before they save it. It writes nothing. `report` is what `manuscript-guard
+reworded FILE --before COPY --json` prints once the text is saved, where `COPY` is the file as it was
+read: `ok` is false where a binding, a citation or a typed number is gone, new or changed, and each
+finding says which, and warns where a sentence claims more than it did.
+
+- A finding's `line` is one of the text given, and null for what is gone, which stands on no line of
+  it: show such a finding beside the text and not on a line. Where a message says "on line 3 before
+  the edit", it counts the lines of the file as it was read.
+- A file that changed since is refused as for a save (-32003), since the findings would be of
+  somebody else's change. So is a LaTeX file (-32602), which the comparison does not read yet.
+- Ask when the person stops typing, not at each key: a comparison that has begun is not stopped by a
+  cancel, and a long text takes a second or more.
 
 **`text/save`** takes the text back, with the digest it was read with, and answers with the new
 one, to give at the next save.
@@ -464,10 +480,39 @@ unpublished, so a front end puts the question to the person itself, with what th
 The run makes the plan anew. Where a request or its address is no longer what the fingerprint
 stands for, it sends nothing, exits 2 and says so: ask again and show the person what it says now.
 Where every reading has been filed since, it says that there is nothing to send, as a dry run does.
+
 The yes is the person's, so a front end's assistant is never to give `yes`.
 
 The terms are what the providers' own pages said on the day given, for an account with no
 agreement of its own. Show the day and the pages with them.
+
+## How AI was used: `review` and `declare`
+
+The AI-use statement is made from the records and from what an author declares that no record
+shows, and there is none before an author has declared:
+
+1. `review` with `{"ai_use": true, "json": true}` says what is on record and what is declared
+   ([`ai-use.schema.json`](../src/manuscript_guard/contracts/schemas/ai-use.schema.json)). Draw the
+   list from `kinds`: an engine may add one. `statement.text` is the statement as the paper prints
+   it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
+   in English. `statement.placed_in` names the files that print it. Where there is none,
+   `statement.written` is what goes in the text.
+   `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
+   sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
+2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`
+   being what it can be for. `declare` with `{"subject": "ai-use", "as_": "<author>", "tool": [...],
+   "purpose": [...], "what": [...], "agreed": "<fingerprint>"}` writes it, the lists one item to a
+   use in the same order and `provider` beside them, an empty text for a tool with none, or not at
+   all; `{"none": true}` in their place says that there was nothing else. Give the uses declared
+   before too, unless the author takes them out: one left out is refused without `"replace": true`.
+   So is anything in `unread`: ask the author to give it as a use, then send `"replace": true` with
+   the uses declared before, since it takes out all that is not given.
+   `"reviewed": true` adds that the authors reviewed what the tools produced, edited it as needed
+   and take full responsibility for the paper.
+
+`declare` is an `act`: only the author's own click starts it. It exits 2 with nothing written
+where the records or the declaration are no longer what the fingerprint stands for: show them again
+and ask again.
 
 ## What `check`, `audit` and `compare` print
 

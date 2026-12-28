@@ -63,11 +63,13 @@ em.write()
 
 def git(root: Path, *args: str) -> str:
     """git in `root`, whatever repository the environment names: a hook running the suite sets
-    GIT_DIR to its own."""
+    GIT_DIR to its own. With git's variables goes the one that names the suite's settings, so
+    the watcher is turned off in the command (tests/test_git_watcher.py)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     done = subprocess.run(
-        ["git", "-c", "user.name=T", "-c", "user.email=t@example.org", "-c",
-         "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+        ["git", "-c", "core.fsmonitor=false", "-c", "user.name=T", "-c",
+         "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
+         *args],
         cwd=root, capture_output=True, text=True, check=True, env=env,
     )  # fmt: skip
     return done.stdout.strip()
@@ -343,7 +345,8 @@ def test_git_in_another_language_still_reads_as_no_repository(
         pytest.skip("a .git lies above the temporary folder")
     catalogue = _french_git_mo(tmp_path / "locale")
     french = {"GIT_TEXTDOMAINDIR": str(catalogue), "LANGUAGE": "fr", "LANG": "fr_FR.UTF-8"}
-    said = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=root, capture_output=True,
+    said = subprocess.run(["git", "-c", "core.fsmonitor=false", "rev-parse", "--show-prefix"],
+                          cwd=root, capture_output=True,
                           env={**os.environ, **french}, check=False)  # fmt: skip
     if "dépôt git" not in said.stderr.decode("utf-8", "replace"):
         pytest.skip("this git was built without gettext, and speaks English whatever is set")

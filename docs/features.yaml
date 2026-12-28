@@ -646,6 +646,18 @@ features:
     skills: [methods-writer]
     tests: [tests/test_methods.py, tests/test_steps.py]
 
+  - id: assistant
+    stage: write
+    title: An assistant in the app
+    says: >-
+      Answers questions about the paper in the desktop app, with the model the person chooses,
+      once they have said yes to what may be sent, to whom and on what terms.
+    status: planned
+    docs: docs/design/what-the-assistant-may-send-is-agreed-to-once.md
+    limits: >-
+      What the person says yes to is built, with the data custodian's rule for it, and so is a
+      turn with a provider; no conversation is offered yet.
+
   # ------------------------------------------------------------------------------- cite
   - id: citations
     stage: cite
@@ -1038,8 +1050,9 @@ features:
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
       pattern and the values of what a finding says, for a translation. Lists the files of the
-      paper's text, reads one, and saves it as it was typed, never over a change made
-      elsewhere, for a front end with an editor.
+      paper's text, reads one, says what a change to it that is not saved yet does besides the
+      wording, and saves it as it was typed, never over a change made elsewhere, for a front
+      end with an editor.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,
@@ -1095,13 +1108,15 @@ features:
       The paper makes the statements every paper makes, data availability, ethics, funding,
       competing interests, contributions and AI use, each saying what the authors' records
       say, and no heading is left with nothing under it. The build writes the AI-use one from
-      the records where the author places it, and `cite` says how to cite the toolkit in it.
+      the records where the author places it, once an author has declared, with `declare`,
+      the AI use no record shows, and `cite` says how to cite the toolkit in it.
     status: works
-    commands: [cite]
+    commands: [cite, declare]
     gates: [G4]
     tests:
       - tests/test_disclosures.py
       - tests/test_ai_use.py
+      - tests/test_ai_use_declared.py
       - tests/test_statements.py
       - tests/test_statement.py
 

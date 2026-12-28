@@ -5008,6 +5008,23 @@ def _paper_set() -> Reading:
     return set_each
 
 
+@reading("authors.yaml ai_use")
+def _authors_ai_use() -> Reading:
+    """What `declare ai-use` would write in an `authors.yaml`: its text, and how many comments of
+    the authors' it moved above the block, or why it refuses."""
+    from manuscript_guard.ai_use_declared import edited
+    from manuscript_guard.paper_edit import Refused
+
+    def declare(given: dict[str, Any]) -> dict[str, Any]:
+        try:
+            done = edited(given["text"], given["block"])
+        except Refused as refused:
+            return {"refused": str(refused)}
+        return {"text": done.text, "moved": done.moved}
+
+    return declare
+
+
 # -------------------------------------------------------------------- a whole project
 
 

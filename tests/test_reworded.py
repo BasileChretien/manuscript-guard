@@ -27,8 +27,10 @@ from manuscript_guard.reworded import (
     NO,
     NUMBER,
     SURE,
+    NotRead,
     compare,
     facts,
+    of_a_text,
 )
 
 PATH = Path("manuscript/main.md")
@@ -826,6 +828,18 @@ def test_the_order_is_not_told_while_a_fact_is_gone() -> None:
         "{{results.ror.upper}} to\n{{results.ror.lower}}",
     ).replace("from 77 reports", "from the reports")
     assert told(compare(BEFORE, after, PATH)) == [("fact-lost", FAIL)]
+
+
+def test_a_text_in_no_file_is_compared_and_a_latex_one_is_refused() -> None:
+    """Read as Markdown, a LaTeX text that lost a binding and a citation has lost nothing: that
+    is why it is refused here, and not by the command alone."""
+    was, now = "The risk was {{results.n}} [@lee].\n", "The risk was high.\n"
+    found = of_a_text(Path("no/such/main.md"), was, now)
+    assert [one.code for one in found.findings] == ["fact-lost", "fact-lost"]
+    latex = "The risk was \\mg{results.n} \\cite{lee}.\n"
+    assert compare(latex, now).ok
+    with pytest.raises(NotRead, match="LaTeX"):
+        of_a_text(Path("no/such/main.tex"), latex, now)
 
 
 def test_a_change_inside_a_comment_is_no_change() -> None:

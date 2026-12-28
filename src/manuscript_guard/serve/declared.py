@@ -353,6 +353,12 @@ COMMANDS: dict[str, Declared] = {
                f"{_AS_A_PERSON}"),
         path=FOLDER,
     ),  # fmt: skip
+    "declare": _row(
+        "subject as_ none tool purpose what provider reviewed replace agreed",
+        Effect(ACT, "Records an author's word for which AI tools were used beyond what the "
+               f"records show, in their name. {_AS_A_PERSON}"),
+        path=FOLDER,
+    ),  # fmt: skip
     # -- build, release and communicate ---------------------------------------------------
     "render": _row(path=FOLDER),
     "build": _row(

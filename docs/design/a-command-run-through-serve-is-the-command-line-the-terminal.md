@@ -31,6 +31,25 @@ waits or asks the person. Jobs in different folders run side by side. **Rejected
 as two terminals would, leaving the clash to the front end. **Rejected: a queue**, in which the
 second waits for the first: `serve` would keep a queue the front end cannot see.
 
+**One hold on a paper, for `serve` and `mcp` alike.** Each knew its own jobs alone: a check from
+each ran in one folder at once for 47 s, and neither was refused (measured on 2026-12-28). `hold.py`
+takes a lock of the operating system's on a file named from the paper's folder, so that a program
+that is killed frees it, and no file left behind holds a paper for ever. A tool waits for its place,
+and asks first whether a command of the person's waits, which holds a second lock for that: so the
+person goes before every tool that was waiting. A person's command is still refused where another of
+theirs runs, in a second window too. Where an agent's tool runs, it waits for that one tool and says
+so (`job/waiting`), and a cancel ends the wait: the person did not start the tool and may not know
+of it, so an answer that "a job runs already" would have them press again until it has ended. That
+one wait is no queue: nothing else can stand before it.
+
+The locks are in the person's own folder. **Rejected: a lock in the paper's folder**, which git and
+a cloud drive would carry to other computers, and which a tool that reads would write there.
+**Rejected: AppData**, where the engine's other files are on Windows: the desktop app and Claude
+Desktop are packages, and Windows gives each a copy of AppData of its own, so that each would lock
+another file; and so for `XDG_STATE_HOME`, which an application in a sandbox is given of its own.
+**Rejected: a file whose presence is the lock**, as the review panels' is (`record.py`): a program
+that is killed leaves it, and a check would then wait for nobody.
+
 **Nobody is at a job's prompt.** A few commands ask the person at the terminal before they act:
 `review --run` before it sends a manuscript to a provider, `deposit` before it sends one to a
 repository. A job's standard input is closed, as a script's is, so such a command refuses or
@@ -160,12 +179,17 @@ sooner.
   cannot be put in it or let run, or Ctrl+C comes as it is started.
 - A second job in a folder is refused with the first named, however the folder is written; a
   job in another folder runs beside it.
+- One job from `mcp` and one from `serve` in a folder run one after the other, whichever came
+  first; the person's goes before three tools that waited longer; and a program that is killed
+  frees the paper (`tests/test_hold.py`).
 - A request that cannot be run is refused with what is wrong with it.
 
 ## Limits, for Known gaps with the code
 
 - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs running.
-- The folder rule knows the folder a job runs in, not the paths its values name.
+- The folder rule knows the folder a job runs in, not the paths its values name. It does not know
+  a command typed at a terminal, another account or another computer that shares the folder, or
+  the job that a killed `serve` left running.
 - On Windows, a program the command starts before it is put in its job object is not stopped
   with it; it is put there as soon as it has started, before it has imported the tool.
 - On Windows, what a program has a Windows service do for it is not stopped with it, and inside

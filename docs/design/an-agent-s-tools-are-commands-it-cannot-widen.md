@@ -102,6 +102,11 @@ handed, and the agent that calls them has the folder open by its own means as a 
 the limit. **Rejected: calling the kinds of an answer after it is made**, from what stands in it,
 since it would then be known only once the command had read the letter.
 
+**The person's command first.** A tool waits while `serve` runs a command in the same paper, and
+goes after any the person has started meanwhile ("One hold on a paper, for `serve` and `mcp` alike",
+in [the page on `serve`](a-command-run-through-serve-is-the-command-line-the-terminal.md)). Past 30
+minutes of waiting nothing is run, and the agent is told what is still running.
+
 **A failing check is an answer.** The tool's result holds the exit status and the report. A
 command that gives no report is the protocol's error, with what it said.
 

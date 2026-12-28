@@ -22,7 +22,8 @@ checked by (`literature/recording.py`):
   out, and a command may hand a text on to another program, as `impact` gives git the commit:
   `--output=` would write a file. A text copied from a paper, which its command gives to no
   other program, may open with one: "-0.5" (`Argument.copied`).
-- **One command at a time.** The engine has no file locks, so a call waits for the one before.
+- **One command at a time.** Two commands in one paper can write the same files, so a call waits
+  for the one before, and for what the desktop app runs there, which goes first (`hold`).
 
 A model that is given a tool is given its `says` and the `schema` of its arguments, and a call
 is held to that same schema, so nothing is taken that was not described. In `mcp` its kit reads a

@@ -79,6 +79,7 @@ from generated import (
     PROOF_EDIT,
     PROOF_TYPOGRAPHY,
     QUOTABLE,
+    QUOTABLE_ABOVE,
     RELAID,
     RELAID_IN_LATEX,
     REPRINTED,
@@ -6807,16 +6808,19 @@ def test_a_quote_is_whole_where_it_is_all_of_a_sentence_and_not_where_a_word_is_
     title, a heading or a cell, with its stop and its citation or without them. One with its
     first or its last word left out is not, and what G13 then gives to quote instead is."""
     from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.text.once import texts_once
 
     text, quotes = drawn
-    assert set(quotes) == {"title", "abstract", *QUOTABLE}
-    for place, (whole, parts) in quotes.items():
-        assert quoted_in(as_quoted(whole), as_quoted(text)), (place, whole, text)
-        assert part_of(as_quoted(whole), [text]) is None, (place, whole, text)
-        for part in parts:
-            given = part_of(as_quoted(part), [text])
-            assert given is not None and as_quoted(whole) in given, (place, part, given, text)
-            assert part_of(given, [text]) is None, (place, part, given, text)
+    assert set(quotes) == {*QUOTABLE_ABOVE, *QUOTABLE}
+    # Read once, as a run of `check` reads it.
+    with texts_once():
+        for place, (whole, parts) in quotes.items():
+            assert quoted_in(as_quoted(whole), as_quoted(text)), (place, whole, text)
+            assert part_of(as_quoted(whole), [text]) is None, (place, whole, text)
+            for part in parts:
+                given = part_of(as_quoted(part), [text])
+                assert given is not None and as_quoted(whole) in given, (place, part, given, text)
+                assert part_of(given, [text]) is None, (place, part, given, text)
 
 
 @holds(60, relaid())
@@ -39709,16 +39713,24 @@ BROKEN = {
     **{case: (_whole_with(name, broken),
               test_a_quote_is_whole_where_it_is_all_of_a_sentence_and_not_where_a_word_is_left_out)
        for case, name, broken in (
-           ("a row of a table is one cell", "_CELL", lambda whole: re.compile("(?!)")),
+           ("a row of a table is one cell", "_BAR", lambda whole: re.compile("(?!)")),
            ("an abbreviation's stop ends the sentence quoted", "_ABBREVIATED",
             lambda whole: re.compile("(?!)")),
            ("a citation's page is a word of the sentence quoted", "_NO_WORDS",
             lambda whole: re.compile("(?!)")),
-           ("a citation after a stop runs two sentences together", "_SENTENCE_END",
+           ("a stop ends no sentence", "_STOP", lambda whole: re.compile("(?!)")),
+           ("an address at a sentence's end runs it into the next", "_ADDRESS",
             lambda whole: re.compile("(?!)")),
-           ("an address at a sentence's end runs it into the next", "_ADDRESS_END",
+           ("a block runs into the next", "_PARTED", lambda whole: re.compile("(?!)")),
+           ("a heading runs into the line under it", "_HEADING",
             lambda whole: re.compile("(?!)")),
-           ("an attribute is a word of the heading quoted", "mask",
+           ("a label is a part of the sentence after it", "_RUN_IN",
+            lambda whole: re.compile("(?!)")),
+           ("a key of the front matter is a word of what is above it", "_KEY",
+            lambda whole: re.compile("(?!)")),
+           ("a table's number ends the sentence after its name", "_LABEL",
+            lambda whole: re.compile("(?!)")),
+           ("where a picture is, is a part of its caption", "mask",
             lambda whole: lambda text: text),
            ("a quote is whole wherever it stands", "_WORD", lambda whole: re.compile("(?!)")))},
     **{case: (_layout_with(name, broken),

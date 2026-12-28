@@ -1,22 +1,24 @@
-"""Whether words quoted from the manuscript are a whole part of it: one sentence or more, a
-title, a heading, or a cell of a table (G13).
+"""Whether words quoted from the manuscript are only a part of a sentence, a title, a heading
+or a cell of a table (G13).
 
 A response that says the text "now reads" something quotes it. Three words of a new sentence
 are in the paper and not in what the journal received, as the sentence is, and need not say
-what it says: "adjusted for age" is a quote of "not adjusted for age". So a quote is held to
-the whole of what it is taken from. What is no word of a sentence may be left out: the marks
-of a heading, a list and a table, a citation, a note's mark, an attribute, a tag.
+what it says: "adjusted for age" is a quote of "not adjusted for age". So a quote is refused
+where another word of the same sentence stands right against it, before it or after it.
+
+A quote refused stops a resubmission, and there are more ways to lay a text out than this
+knows. So the rule asks what stands against the quote and not where every sentence ends: what
+may part two sentences parts them, and a quote beside something this cannot place passes.
 """
 
 from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from manuscript_guard.claims import readable, sentence_pieces
-from manuscript_guard.text.masking import mask
+from manuscript_guard.text.masking import front_matter_end, mask
 from manuscript_guard.text.once import read_once
 
 NUL = "\x00"
@@ -24,45 +26,89 @@ NUL = "\x00"
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MARKS = "*`"
 _WORD = re.compile(r"[^\W_]")
-#: What is typed in a sentence and is none of its words, where the mask leaves some of it: a
-#: citation with its page, "[@smith2020, p. 3]", one typed as raised digits, "^1,2^", and a tag.
+
+# ------------------------------------------------------------ what is typed and is no word
+
+#: A citation with its page, "[@smith2020, p. 3]", or in the text, "@smith2020"; numbers in
+#: brackets, "[1, 2]", or raised, "^1,2^" or in raised figures; a note's mark, "[^a]"; a tag
+#: inside a sentence; and an attribute, "{#fig:one width=50%}".
 _NO_WORDS = re.compile(
     r"\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\]"
-    r"|\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^"
+    r"|(?<![\w`@])@\w[\w:./#$%&+?~-]*"
+    r"|\[\^[^\]\s]+\]|\[\d[\d,;\s\N{EN DASH}-]*\]"
+    r"|\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
+    r"|[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
+    r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]+"
+    r"|(?<=[\])\s])\{[^{}\n]*\}"
     r"|</?[A-Za-z][^<>\n]*>"
 )
-#: An abbreviation's stop, "Fig. 2", "et al. (2019)", which ends no sentence before what is no
-#: capital: `sentence_pieces` cuts there, for the readers that take a cut too many.
-_ABBREVIATED = re.compile(
-    r"(?<![^\W_])(?:et\s+al|e\.\s?g|i\.\s?e|cf|vs|viz|figs?|refs?|eqs?|nos?|vol|pp?|secs?|tabs?"
-    r"|approx|ca|suppl)\.\Z",
-    re.IGNORECASE,
-)
-#: What ends a sentence that `sentence_pieces` does not cut: a stop with a citation or a
-#: note's mark typed after it, "rose.^1,2^ Later", "rose.[@smith2020] Later"; one before a
-#: name that starts in lower case, "rose. p53 was"; and one the mask takes for the end of an
-#: address, "at https://example.org/x. We".
-_CLOSING = r"[.!?][)\]\"'*_\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*"
-_MARKED = (
-    r"(?:\[\^[^\]\s]+\]|\[[^\[\]]*@\w[^\[\]]*\]|\[\d[\d,;\s\N{EN DASH}-]*\]"
-    r"|\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>)"
-)
-_SENTENCE_END = re.compile(
-    rf"{_CLOSING}(?:{_MARKED}+\s+(?![\sa-z])|\s+(?=[a-z]+[A-Z\d]))"
-)
-_ADDRESS_END = re.compile(
-    r"\b(?i:https?://|doi:[ \t]*|10\.\d{4,}/)[^\s<>]*?[.!?][)\]]*\s+(?![\sa-z])"
-)
-#: A list's marker, at the start of its item.
-_MARKER = re.compile(r"[ \t\n\x00>]*(?:\d+|[A-Za-z])[.)][ \t]+")
 #: What prints and the mask blanks: an address, but for a link's own, in its brackets.
 _ADDRESS = re.compile(
-    r"(?<!\]\()(?<!\]\(<)\b(?:https?://|doi:[ \t]*|10\.\d{4,}/)[^\s<>]+", re.IGNORECASE
+    r"(?<!\]\()(?<!\]\(<)\b(?:https?://|www\.|doi:[ \t]*|10\.\d{4,}/)[^\s<>]+", re.IGNORECASE
 )
-#: A table's row, and what parts its cells.
-_ROW = re.compile(r"(?m)^[ \t>]*\|.*$")
-_CELL = re.compile(r"(?<!\\)\|")
-_BLANK_LINE = re.compile(r"\n[ \t]*\n")
+
+# ------------------------------------------------------------------ what parts two sentences
+
+_CLOSING = "[)\\]\"'*_`\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*"
+#: A stop, and what closes with it: before a space, before what is no word, or against a
+#: capital, "age.See", as a note is printed after its sentence. One of a script that puts no
+#: space after it needs none.
+_STOP = re.compile(
+    rf"(?P<stop>[.!?]){_CLOSING}(?=[\s\x00\[(]|$)|(?<=[^\W\d_]{{2}})\.(?=[A-Z][^\W\d_])"
+    "|[\N{IDEOGRAPHIC FULL STOP}\N{FULLWIDTH EXCLAMATION MARK}\N{FULLWIDTH QUESTION MARK}"
+    "\N{HALFWIDTH IDEOGRAPHIC FULL STOP}\N{DEVANAGARI DANDA}\N{ARABIC QUESTION MARK}]"
+)
+#: How far before a stop the abbreviation it closes may begin.
+_BACK = 24
+#: An abbreviation's stop, which ends no sentence before what is no capital: "vs. 3", "et al.
+#: (2019)", "5 mg i.v. or placebo", "S. aureus".
+_ABBREVIATED = re.compile(
+    r"(?<![^\W_])(?:(?:[^\W\d_]\.\s?)*[^\W\d_]|et\s+al|cf|vs|viz|figs?|refs?|eqs?|nos?|vols?|pp"
+    r"|secs?|tabs?|suppl|approx|ca|resp|incl|excl|inc|ltd|corp|dept|spp?|subsp|var|min|max|hr|wk"
+    r"|yr|mo|avg|temp|conc)\Z",
+    re.IGNORECASE,
+)
+#: Those that a number or a letter with one follows, "Fig. S2", "Table. 3".
+_LABEL = re.compile(
+    r"(?<![^\W_])(?:figs?|refs?|eqs?|nos?|vols?|pp?|secs?|tabs?|suppl)\Z", re.IGNORECASE
+)
+_NUMBERED = re.compile(r"[\s\x00(\[]*[A-Z]{0,2}\d")
+_NO_CAPITAL = re.compile(
+    r"\W*(?![A-Z\N{LATIN CAPITAL LETTER A WITH GRAVE}-\N{LATIN CAPITAL LETTER THORN}])\w"
+)
+#: What starts in lower case and may be a sentence's first word all the same: "p53", "mRNA",
+#: "p-Tau", "von Willebrand".
+_NAMED = re.compile(r"[\s\x00(\[]*[a-z]+(?:[-\N{NON-BREAKING HYPHEN}]?[A-Z\d]|\s+[A-Z])")
+#: Where a block ends or another starts, and what parts the cells of a table: a blank line; a
+#: bar, or a gap of three spaces or more as a table typed with spaces has, and the line it is
+#: on; the tags of a block; a heading's line and its number; a line drawn across, and one that
+#: opens or closes a div; the mark of a list's item, of a definition and of a caption, or a
+#: number typed before a title; and where a picture's words or a note's start.
+_PARTED = re.compile(
+    r"""\n[ \t]*\n|\n[ \t>]*\n
+      |</?(?:td|th|tr|table|thead|tbody|caption|p|div|section|li|ul|ol|dl|dt|dd|h\d|br|hr|figure
+          |figcaption|blockquote|abstract)\b[^<>]*>
+      |^[ \t]*\#{1,6}[ \t](?:[ \t]*\d+(?:\.\d+)*\.?[ \t])?
+      |(?<=\n)[ \t]*(?:={3,}|-{3,}|\+[-=+:]+)(?:[ \t]+-{2,})*[ \t]*$
+      |^[ \t]*:{3,}.*$
+      |^[ \t>]*(?:[-*+:\N{BULLET}]|\(?(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]
+          |\d+(?:\.\d+)+\.?(?=[ \t]+[A-Z]))[ \t]+
+      |!\[|\^\[""",
+    re.VERBOSE | re.MULTILINE | re.IGNORECASE,
+)
+_LINE = re.compile(r"[^\n]+")
+_BAR = re.compile(r"(?<!\\)\||(?<=\S)[ \t]{3,}(?=\S)")
+_HEADING = re.compile(r"(?m)^[ \t]*#{1,6}[ \t].*$")
+#: A few words with a colon that open a paragraph, "Results: ", "Table: ", or in bold with
+#: none, "**Results** The rate rose".
+_RUN_IN = re.compile(
+    r"^(?:[ \t]*[-+*:](?=[ \t]))?[ \t\x00*_]*(?:[^\W_][^\s:.]*[ \t]+){0,4}"
+    r"[^\W_][^\s:.]*:[*_]*(?=\s)"
+    r"|(?:\A|(?<=\n\n))\*\*[^*\n]{1,60}\*\*(?=\s+[A-Z])",
+    re.MULTILINE,
+)
+#: Where a key of the front matter starts, and what the one above it holds ends.
+_KEY = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?[\w-]+:(?=\s|$)")
 
 
 @dataclass(frozen=True)
@@ -106,75 +152,81 @@ def laid(text: str) -> Laid:
 
 @dataclass(frozen=True)
 class Parts:
-    """The parts of a text: where each starts and ends in it, in order, and the text with all
-    that is no word of theirs blanked at the same offsets."""
+    """The parts of a text: where each ends, in order, the next starting there; and the text
+    with all that is no word of theirs blanked at the same offsets."""
 
     text: str
-    starts: tuple[int, ...]
     ends: tuple[int, ...]
     words: str
 
     def worded(self, start: int, end: int) -> tuple[int, int]:
         """`text[start:end]` from its first word to its last, as it is where it has none: a
         row of a table quoted with its bars starts in no cell."""
-        words = [found.start() for found in _WORD.finditer(self.words, start, end)]
-        return (words[0], words[-1] + 1) if words else (start, end)
+        first = _WORD.search(self.words, start, end)
+        if first is None:
+            return start, end
+        last = first.end()
+        for found in _WORD.finditer(self.words, first.start(), end):
+            last = found.end()
+        return first.start(), last
 
     def around(self, start: int, end: int) -> tuple[int, int]:
         """The whole parts `text[start:end]` stands in."""
-        return self._part(start)[0], self._part(end - 1)[1]
-
-    def _part(self, at: int) -> tuple[int, int]:
-        index = bisect_right(self.starts, at) - 1
-        if index >= 0 and at < self.ends[index]:
-            return self.starts[index], self.ends[index]
-        # A listing or a formula, which has no sentence: its paragraph.
-        before = [found.end() for found in _BLANK_LINE.finditer(self.text, 0, at + 1)]
-        after = _BLANK_LINE.search(self.text, at)
-        return before[-1] if before else 0, after.start() if after else len(self.text)
+        first, last = bisect_right(self.ends, start), bisect_right(self.ends, end - 1)
+        return self.ends[first - 1] if first else 0, (
+            self.ends[last] if last < len(self.ends) else len(self.text))  # fmt: skip
 
 
-def _ends(text: str, read: str) -> list[int]:
-    """Where a sentence ends beside those `sentence_pieces` finds. What the mask blanks for
-    another reason, a comment or a listing, holds none."""
-    ends = [found.end() for found in _SENTENCE_END.finditer(text) if read[found.start()] != NUL]
-    ends += [found.end() for found in _ADDRESS_END.finditer(text)]
-    return [at for at in ends if at < len(text) and read[at] != NUL]
+def _ends_one(text: str, stop: re.Match) -> bool:
+    """Whether a stop may end a sentence. An abbreviation's does before a capital, "by Smith et
+    al. We", but not before a number it is the word for, "Fig. S2"; and before what is no
+    capital it does only where a name starts so."""
+    if stop["stop"] != ".":
+        return True
+    before, after = (max(0, stop.start() - _BACK), stop.start()), stop.end()
+    if _LABEL.search(text, *before) and _NUMBERED.match(text, after):
+        return False
+    return not (_ABBREVIATED.search(text, *before) and _NO_CAPITAL.match(text, after)
+                and not _NAMED.match(text, after))  # fmt: skip
+
+
+def _cuts(text: str, words: str) -> Iterator[int]:
+    """Where one sentence, block or cell may end and another start."""
+    yield from (stop.end() for stop in _STOP.finditer(words) if _ends_one(words, stop))
+    for found in _PARTED.finditer(text):
+        yield from found.span()
+    for pattern in (_HEADING, _RUN_IN):
+        yield from (found.end() for found in pattern.finditer(text))
+    for line in _LINE.finditer(text):
+        bars = [at for bar in _BAR.finditer(text, *line.span()) for at in bar.span()]
+        yield from (line.start(), *bars, line.end()) if bars else ()
+    yield from (key.start() for key in _KEY.finditer(text, 0, front_matter_end(text)))
 
 
 @read_once
 def parts_of(text: str) -> Parts:
-    read = readable(text)
-    cells = [bar.end() for row in _ROW.finditer(read)
-             for bar in _CELL.finditer(read, row.start(), row.end())]  # fmt: skip
-    starts: list[int] = []
-    ends: list[int] = []
-    cuts = [*cells, *_ends(text, read)]
-    for start, first, end in sentence_pieces(text, read, cuts=cuts):
-        # "(see Fig. 2)": the stop of an abbreviation, before what is no capital, ends nothing.
-        if (starts and ends[-1] == start and not read[first].isupper()
-                and _ABBREVIATED.search(read[max(0, start - 16) : start].rstrip())):  # fmt: skip
-            ends[-1] = end
-            continue
-        starts.append(start)
-        ends.append(end)
     # Inline code is a part of its sentence, and `mask` leaves it.
     chars = list(mask(text))
-    for address in _ADDRESS.finditer(text):
-        chars[address.start() : address.end()] = address.group()
-    for start, end in (
-        *(comment.span() for comment in COMMENT.finditer(text)),
-        *(found.span() for found in _NO_WORDS.finditer(text)),
-        *(marker.span() for start in starts if (marker := _MARKER.match(read, start))),
-    ):
-        chars[start:end] = NUL * (end - start)
-    return Parts(text, tuple(starts), tuple(ends), "".join(chars))
+    front = front_matter_end(text)
+    chars[:front] = text[:front]
+    for found in _ADDRESS.finditer(text):
+        chars[found.start() : found.end()] = found.group()
+    for pattern in (COMMENT, _NO_WORDS):
+        for found in pattern.finditer(text):
+            # A stop typed after a key, "as in @smith2020.", is the sentence's.
+            end = found.end() - (pattern is _NO_WORDS and found.group()[-1] in ".?"
+                                 and found.group()[0] == "@")  # fmt: skip
+            chars[found.start() : end] = NUL * (end - found.start())
+            chars[end : found.end()] = text[end : found.end()]
+    words = "".join(chars)
+    ends = sorted({at for at in _cuts(text, words) if 0 < at < len(text)})
+    return Parts(text, tuple(ends), words)
 
 
 def left_out(text: str, found: Iterable[tuple[int, int]]) -> str | None:
     """What a quote is a part of, whole, as a quote of it is compared: its first sentence to its
-    last, its heading or its cell. None where it stands whole at one of the places `found`
-    gives, each its start and its end in `laid(text).text`."""
+    last, its heading or its cell. None where no other word of those stands against it at one
+    of the places `found` gives, each its start and its end in `laid(text).text`."""
     placed, parts, whole = laid(text), parts_of(text), None
     for start, end in found:
         first, last = parts.worded(placed.places[start], placed.places[end - 1] + 1)

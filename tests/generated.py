@@ -6845,10 +6845,48 @@ QUOTABLE = {
     "after an address": "The data are at https://example.org/one. {}.",
     "after a comment": "The first one stands here. <!-- Why. --> {}.",
     "in a tag": "<div class=\"box\">{}.</div>",
+    # The layouts the review of #1312 found a whole sentence refused in.
+    "under its heading": "## Under it\n{}. The next one stands here.",
+    "after a label": "**Results:** {}. The next one stands here.",
+    "after a label with no colon": "**Results** {}. The next one stands here.",
+    "picture with its width": "![{}](figures/two.png){{width=50%}}",
+    "after a work named": "This agrees with @key2020. {}.",
+    "before a note typed there": "{}.^[A note stands here.] The next one stands here.",
+    "in a note typed there": "The first one stands here.^[{}.] The next one stands here.",
+    "cell of a row with no outer bars": "Group | Cases\n--- | ---\n{} | 12\nSecond group | 13",
+    "last cell of a row with no outer bars": "Group | Cases\n--- | ---\n12 | {}\n13 | Few",
+    "cell typed in HTML": "<table><tr><td>Group</td><td>{}</td></tr></table>",
+    "after a site": "The data are at www.example.org. {}.",
+    "after a number in brackets": "The first one stands here.[1] {}.",
+    "against a comment": "The first one stands here.<!-- Why. -->\n{}.",
+    "before a name in lower case": "{}. p-Tau was high.",
+    "before a family name in lower case": "{}. von Willebrand factor was high.",
+    "after a number": "(1) {}.",
+    "numbered heading": "## 2.1 {}",
+    "caption named": "Table: {}.",
+    "in a div with a style": "::: {{custom-style=\"Note\"}}\n{}.\n:::",
+    "after a Japanese sentence": "\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002{}.",
+    "against the next sentence": "{}.See the supplement.",
+    "cell of a table typed with spaces": "  Group       Cases\n  ----------  -----\n  {}      12\n"
+                                         "  Few      13",
+    "after a raised figure": "The first one stands here.\N{SUPERSCRIPT ONE} {}.",
+    "before a raised figure": "{}\N{SUPERSCRIPT TWO}. The next one stands here.",
+}
+#: And in the front matter, in `{}`.
+QUOTABLE_ABOVE = {
+    "title": 'title: "{}"',
+    "summary in quotation marks": 'summary: "{}. The next one stands here."',
+    "abstract": "abstract: |\n  The first one stands here. {}.",
 }
 #: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
 #: or after an abbreviation's stop.
-_INSIDE = (("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."))
+_INSIDE = (
+    ("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."),
+    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."),
+)  # fmt: skip
+#: The places that hold more than one line.
+_WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in quotation marks",
+            "under its heading", "after a label")  # fmt: skip
 
 
 @st.composite
@@ -6858,7 +6896,7 @@ def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
     it, with the parts of it a response may quote instead: less its first word, less its
     last, and up to an abbreviation in it."""
     pages, quotes = {}, {}
-    names = ["title", "abstract", *QUOTABLE]
+    names = [*QUOTABLE_ABOVE, *QUOTABLE]
     for at, name in enumerate(names):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
         inside, ends = draw(st.sampled_from(_INSIDE))
@@ -6871,11 +6909,11 @@ def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
             parts.append(" ".join(words[: words.index(next(w for w in words if ends in w)) + 1]))
         quotes[name] = (said, parts)
         # Wrapped as an editor wraps a line, where the place holds more than one line.
-        wraps = name in ("paragraph", "last of a paragraph", "note") and draw(st.booleans())
-        pages[name] = f"{' '.join(words[:3])}\n{' '.join(words[3:])}" if wraps else said
+        wraps = name in _WRAPPED and draw(st.booleans())
+        pages[name] = f"{' '.join(words[:3])}\n  {' '.join(words[3:])}" if wraps else said
     order = draw(st.permutations(list(QUOTABLE)))
-    header = (f'---\ntitle: "{pages["title"]}"\nabstract: |\n  The first one stands here. '
-              f"{pages['abstract']}.\n---\n\n")  # fmt: skip
+    above = "\n".join(typed.format(pages[name]) for name, typed in QUOTABLE_ABOVE.items())
+    header = f"---\n{above}\n---\n\n"
     return header + "\n\n".join(QUOTABLE[name].format(pages[name]) for name in order) + "\n", quotes
 
 

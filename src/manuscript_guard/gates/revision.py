@@ -440,7 +440,7 @@ def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None
     if manuscript_format(folder) == LATEX:
         from manuscript_guard.text.latex.printed import printed_document
 
-        texts = [printed_document(folder, supplementary=part, quoting=True)
+        texts = [printed_document(folder, supplementary=part, quoting=True, items=True)
                  for part in (False, True)]  # fmt: skip
     else:
         texts = [read_text(path) for path in source_files(folder)]

@@ -11507,11 +11507,86 @@ def test_a_quoted_revision_that_is_part_of_a_sentence_fails(
         assert "The ratio was not adjusted for age" in found[0].hint, found
 
 
+#: A layout an honest quote was refused in (review of #1312), the quotes of it that are whole,
+#: and those that leave out some of its sentence.
+_LAID_OUT = (
+    ("## Statistical analysis\nWe used logistic regression.\n",
+     ("We used logistic regression.", "Statistical analysis"), ("We used logistic", "analysis")),
+    ("**Results:** The rate rose in both groups.\n",
+     ("The rate rose in both groups.", "Results: The rate rose in both groups."),
+     ("The rate rose",)),
+    ("**Results** The rate rose in both groups.\n", ("The rate rose in both groups.",),
+     ("rose in both groups",)),
+    ("![Flow of patients.](figures/flow.png){width=80%}\n", ("Flow of patients.",), ("Flow of",)),
+    ("This agrees with @smith2020. We then adjusted for age.\n",
+     ("This agrees with @smith2020.", "We then adjusted for age."), ("adjusted for age",)),
+    ("The rate rose.^[See the supplement.] It then fell.\n",
+     ("The rate rose.", "It then fell.", "See the supplement."), ("rate rose", "then fell")),
+    ("Region | n\n--- | ---\nNorth | 12\nSouth east | 13\n", ("North", "South east"), ("South",)),
+    ("<table><tr><td>North</td><td>12 cases</td></tr></table>\n", ("North", "12 cases"),
+     ("cases",)),
+    ("\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002\u305d\u306e\u5f8c\u4f4e\u4e0b\u3057\u305f\u3002\n",
+     ("\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002",
+      "\u305d\u306e\u5f8c\u4f4e\u4e0b\u3057\u305f\u3002"),
+     ("\u4e0a\u6607\u3057\u305f\u3002",)),
+    ("The data are at www.example.org. We then wrote.\n", ("We then wrote.",), ("then wrote",)),
+    ("The rate rose.<!-- why --> It then fell [2].\n", ("The rate rose.", "It then fell"),
+     ("then fell",)),
+    ("The rate rose.[1] It then fell.\n", ("The rate rose.", "It then fell."), ("rate rose",)),
+    ("It rose. p-Tau was high. von Willebrand factor too.\n",
+     ("It rose.", "p-Tau was high.", "von Willebrand factor too."), ("Tau was high",)),
+    ("We gave vitamin D. p53 rose.\n", ("We gave vitamin D.", "p53 rose."), ("gave vitamin D.",)),
+    ("(1) The rate rose.\n\n2.1 The rate fell.\n", ("The rate rose.", "The rate fell."),
+     ("rate rose",)),
+    ("Table: Women after treatment\n", ("Women after treatment",), ("Women after",)),
+    ('::: {custom-style="Note"}\nThe rate rose.\n:::\n', ("The rate rose.",), ("rate rose",)),
+    ('---\nabstract: "The rate rose\n  in both groups. It then fell."\n---\n',
+     ("The rate rose in both groups.", "It then fell."), ("The rate rose", "in both groups")),
+    ("Patients received 5 mg i.v. (n = 12) or placebo.\n",
+     ("Patients received 5 mg i.v. (n = 12) or placebo.",), ("Patients received 5 mg i.v.",)),
+    ("See Fig. S2 for the rest.\n", ("See Fig. S2 for the rest.",), ("See Fig.",)),
+    ("In women, the rate rose.\n", ("In women, the rate rose.",), ("the rate rose", "In women")),
+    ("  Sex       Cases\n  --------  -----\n  Older men    12\n  Women        14\n",
+     ("Older men", "Women", "12", "Sex"), ("Older",)),
+    ("The rate rose\N{SUPERSCRIPT ONE}. It fell.\n", ("The rate rose", "It fell."), ("rate rose",)),
+)
+
+
+@pytest.mark.parametrize(("text", "wholes", "parts"), _LAID_OUT)
+def test_a_whole_quote_passes_in_any_layout_and_a_part_of_it_in_none(
+    text: str, wholes: tuple[str, ...], parts: tuple[str, ...]
+) -> None:
+    """A refusal stops a resubmission, so what may part two sentences parts them."""
+    from manuscript_guard.gates.revision import as_quoted, part_of
+
+    assert [quote for quote in wholes if part_of(as_quoted(quote), [text])] == []
+    assert [quote for quote in parts if not part_of(as_quoted(quote), [text])] == []
+
+
+def test_an_item_of_a_latex_list_is_quoted_by_itself(tmp_path: Path) -> None:
+    """An item with no stop was run into the next, where LaTeX prints each on its own line; and
+    a footnote's words, against the stop before them, into their sentence."""
+    from manuscript_guard.gates.revision import as_quoted, part_of
+    from manuscript_guard.text.latex.printed import printed_document
+
+    (tmp_path / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\nWe adjusted for age.\\footnote{See the "
+        "supplement.} It then fell:\n\\begin{itemize}\n\\item one case\n% \\item none\n"
+        "\\item two cases\n  of it\n\\end{itemize}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    text = printed_document(tmp_path, supplementary=False, quoting=True, items=True)
+    for quote in ("one case", "two cases of it", "We adjusted for age.", "See the supplement."):
+        assert part_of(as_quoted(quote), [text]) is None, (quote, text)
+    for quote in ("two cases", "adjusted for age", "the supplement"):
+        assert part_of(as_quoted(quote), [text]) is not None, (quote, text)
+
+
 @pytest.mark.parametrize(("text", "quote", "whole"), [
     ("| Cases (%) | Deaths |\n|---|---|\n| 12 (4.5) | 3 |", "Cases", None),
-    ("---\nabstract: |\n  The rate rose\n  in both groups.\n---\n", "The rate rose", None),
-    ("See Fig. S2 for the rest.", "See Fig.", None),
-    ("See Fig. 2 for the rest.", "See Fig.", "See Fig. 2 for the rest."),
+    ("As we feared: the rate rose in both groups.", "the rate rose in both groups", None),
+    ("The slides were read by J. Smith.", "The slides were read by J.", None),
+    ("The slides were read by J. Smith.", "The slides", "The slides were read by J."),
 ])  # fmt: skip
 def test_where_a_quoted_sentence_ends_is_told_by_rule(
     text: str, quote: str, whole: str | None

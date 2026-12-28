@@ -144,22 +144,24 @@ _LABEL = re.compile(r"\\label\s*\{([^{}]*)\}")
 _UNCOUNTED = re.compile(r"\\captionof\s*\{\s*(?P<kind>table|figure)\s*\}|\\includepdf(?![A-Za-z])")
 
 
-def printed_document(folder, *, supplementary: bool, quoting: bool = False) -> str:
+def printed_document(folder, *, supplementary: bool, quoting: bool = False,
+                     items: bool = False) -> str:  # fmt: skip
     """A LaTeX manuscript's main text or supplement as Markdown would print it: the files its
     include tree prints, a file nothing inputs and the author's packages left out (step 8).
-    `quoting` is the view a quote of the paper is looked for in (`printed`)."""
-    return printed_of(folder, supplementary=supplementary, quoting=quoting).text
+    `quoting` is the view a quote of the paper is looked for in, and `items` sets each item
+    of a list apart in it (`printed`)."""
+    return printed_of(folder, supplementary=supplementary, quoting=quoting, items=items).text
 
 
 def printed_of(folder, *, supplementary: bool, quoting: bool = False,
-               compared: bool = False) -> Printed:  # fmt: skip
+               compared: bool = False, items: bool = False) -> Printed:  # fmt: skip
     """`printed_document`, with where each stretch of it comes from."""
     from manuscript_guard.text.latex.structure import read_document
 
     sources = read_document(folder, supplementary=supplementary).sources
     kept = [source for source in sources
             if not source.loose and not source.path.lower().endswith(".sty")]  # fmt: skip
-    return printed(kept, quoting=quoting, compared=compared)
+    return printed(kept, quoting=quoting, compared=compared, items=items)
 
 
 #: `\\title`, which the title page prints, and its notes, `\\thanks` and `\\footnote`, which
@@ -174,6 +176,8 @@ _DEFINED = re.compile(
     r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*$|\\[gex]?def\s*$"
     r"|\\let\s*$"
 )
+#: What starts an item of a list.
+_ITEM = re.compile(r"\\item(?![A-Za-z@])")
 #: How far before a `\\title` its definer is looked for.
 _DEFINER_REACH = 40
 
@@ -275,7 +279,8 @@ def captions_in(sources: list[Source]) -> list[tuple[str, int, str]]:
 
 
 def printed(sources: list[Source], *, quoting: bool = False, formula: str = "",
-            compared: bool = False, pointing: bool = False) -> Printed:  # fmt: skip
+            compared: bool = False, pointing: bool = False,
+            items: bool = False) -> Printed:  # fmt: skip
     """`printed_view`, with where each stretch of it comes from. With `quoting`, the view a
     quote of the paper is looked for in (G13, G8): an inline formula is what it holds, its
     bindings in place, and a cross-reference is `POINTER` (round 1 of G13 in step 8). With
@@ -283,11 +288,14 @@ def printed(sources: list[Source], *, quoting: bool = False, formula: str = "",
     float's caption is written as a paragraph of its own, and each quotation LaTeX marks
     with a command between `QUOTE_OPEN` and `QUOTE_CLOSE` (round 1 of step 13). With
     `pointing`, the view G2's pointers read: each display LaTeX numbers and each
-    cross-reference as `DISPLAY` and `REFERENCE` write them (step 13)."""
+    cross-reference as `DISPLAY` and `REFERENCE` write them (step 13). With `items`, each item
+    of a list is a paragraph of its own: one that ends on no stop is not run into the next,
+    where G13 asks whether a quote is the whole of what it is taken from."""
     text: list[str] = []
     origins: list[tuple[int, Source, int, bool]] = []
     at = 0
-    for chunk, source, start, linear in _pieces(sources, quoting, formula, compared, pointing):
+    for chunk, source, start, linear in _pieces(sources, quoting, formula, compared, pointing,
+                                                items):  # fmt: skip
         if chunk and source is not None:
             origins.append((at, source, start, linear))
         text.append(chunk)
@@ -296,14 +304,16 @@ def printed(sources: list[Source], *, quoting: bool = False, formula: str = "",
 
 
 def _pieces(sources: list[Source], quoting: bool = False, formula: str = "",
-            compared: bool = False, pointing: bool = False) -> list[Piece]:  # fmt: skip
+            compared: bool = False, pointing: bool = False,
+            items: bool = False) -> list[Piece]:  # fmt: skip
     """The view of the sources in pieces, each file input where its `\\input` ends."""
     levels = [heading.level for source in sources for heading in source.reading.headings]
     shallowest = min(levels, default=1)
     queue = iter(sources)
 
     def written(source: Source) -> list[Piece]:
-        return _printed(source, shallowest, following, quoting, formula, compared, pointing)
+        return _printed(source, shallowest, following, quoting, formula, compared, pointing,
+                        items=items)  # fmt: skip
 
     def following() -> list[Piece]:
         """The next file, the one the include tree read where this `\\input` ends; none
@@ -328,7 +338,7 @@ def _cuts(source: Source) -> list[int]:
 def _printed(
     source: Source, shallowest: int, child=lambda: [], quoting: bool = False, formula: str = "",
     compared: bool = False, pointing: bool = False,
-    only: list[tuple[int, int]] | None = None,
+    only: list[tuple[int, int]] | None = None, items: bool = False,
 ) -> list[Piece]:
     """One source's part of the view: its body, with each event written as Markdown, and
     `child()` where each file it inputs is printed; or, given `only`, those spans of it, as
@@ -353,6 +363,10 @@ def _printed(
         events += [(start, end, POINTER) for start, end in reading.pointers]
     else:
         events += _formula_events(reading, placeholders, formula)
+    if items:
+        read, _comments = _passed_over(reading)
+        events += [(item.start(), item.end(), "\n\n") for item in _ITEM.finditer(source.text)
+                   if read(item.start())]  # fmt: skip
     # A code span as Markdown writes one, which a journal's count passes over.
     events += [(start, end, "`" + _prose(reading.masked[start + 1 : end - 1]) + "`")
                for start, end in reading.code]  # fmt: skip

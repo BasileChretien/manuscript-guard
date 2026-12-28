@@ -1635,6 +1635,17 @@ def _seeded(
 
 
 def cmd_respond(args: argparse.Namespace) -> int:
+    if args.letter is not None:
+        from manuscript_guard.letters.commands import cmd_letter
+
+        return cmd_letter(args)
+    if args.json:
+        print("manuscript-guard: --json goes with --letter", file=sys.stderr)
+        return 2
+    return _respond(args)
+
+
+def _respond(args: argparse.Namespace) -> int:
     """Open a revision round, or write the point-by-point response.
 
     A response is a document made almost entirely of claims about the paper - "we have
@@ -2425,6 +2436,15 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     respond.add_argument("--submission", action="store_true")
     respond.add_argument(
         "--force", action="store_true", help="seed even from an out-of-date document"
+    )
+    respond.add_argument(
+        "--letter", type=Path, metavar="FILE",
+        help="divide the journal's letter, a Word document, a PDF or a text file, into its "
+        "reviewers' points, and say what is no point and what is not sure; it needs no project "
+        "and writes nothing",
+    )  # fmt: skip
+    respond.add_argument(
+        "--json", action="store_true", help="with --letter, print the division as JSON"
     )
     respond.set_defaults(func=_cli().cmd_respond)
 

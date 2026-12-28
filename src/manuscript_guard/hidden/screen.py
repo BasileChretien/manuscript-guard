@@ -224,7 +224,7 @@ def _pdf(path: Path) -> Reading:
     """A PDF's text, in reading order, as far as `MAX_TEXT_BYTES` of it (round 1 of
     #576: a small PDF can give text of any length)."""
     _bytes(path, MAX_ARCHIVE_BYTES)  # its size and its kind, before a reader is run on it
-    text, cut = _pdf_text(path)
+    text, cut = pdf_text(path)
     if not text.strip():
         # A page scanned as a picture gives no text, and a damaged one none either: neither
         # is a PDF that hides nothing (round 2 of #576). The only pdftotext, taken untried,
@@ -243,18 +243,21 @@ def _size(count: int) -> str:
     return f"{count // 1024 // 1024} MB" if count >= 1024 * 1024 else f"{count} bytes"
 
 
-def _pdf_text(path: Path) -> tuple[str, bool]:
+def pdf_text(path: Path, *, layout: bool = False) -> tuple[str, bool]:
     """The PDF's text and whether it was cut: from `pdftotext` read as far as the
     limit and stopped there, in `PDF_SECONDS`; else as `literature.sources` reads one.
-    The path is given whole, so that a file named like an option is read as a file."""
+    In reading order, or with `layout` as its page is laid out, where each line is one: Xpdf's
+    pdftotext makes one line of a paragraph in reading order. The path is given whole, so that
+    a file named like an option is read as a file."""
     from manuscript_guard import pdf_program
 
     exe = pdf_program.program()
     if exe is None:
-        return _pdf_text_without(path)
+        return _pdf_text_without(path, layout)
     stopped = threading.Event()
     try:
-        with subprocess.Popen([exe, "-enc", "UTF-8", str(path.resolve()), "-"],
+        with subprocess.Popen([exe, *(["-layout"] if layout else []), "-enc", "UTF-8",
+                               str(path.resolve()), "-"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as running:
             timer = threading.Timer(PDF_SECONDS, lambda: (stopped.set(), running.kill()))
             timer.start()
@@ -273,15 +276,15 @@ def _pdf_text(path: Path) -> tuple[str, bool]:
                              "seconds")  # fmt: skip
     if not cut and running.returncode != 0:
         # Refused by pdftotext: read as a stored source is, pypdf's way (round 2 of #576).
-        return _pdf_text_without(path)
+        return _pdf_text_without(path, layout)
     return data[:MAX_TEXT_BYTES].decode("utf-8", errors="replace"), cut
 
 
-def _pdf_text_without(path: Path) -> tuple[str, bool]:
-    from manuscript_guard.literature.sources import UnreadableSource, read_in_reading_order
+def _pdf_text_without(path: Path, layout: bool) -> tuple[str, bool]:
+    from manuscript_guard.literature.sources import UnreadableSource, _read_pdf
 
     try:
-        text = read_in_reading_order(path)
+        text = _read_pdf(path, layout=layout)
     except UnreadableSource as exc:
         raise UnsafeDocument(str(exc)) from exc
     return text[:MAX_TEXT_BYTES], len(text) > MAX_TEXT_BYTES

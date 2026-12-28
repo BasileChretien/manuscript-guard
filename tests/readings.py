@@ -5878,6 +5878,23 @@ def _trace_places() -> Reading:
     return trace_places
 
 
+@reading("journal letters")
+def _journal_letters() -> Reading:
+    """What `respond --letter` makes of a journal's letter: its pieces, who makes its points,
+    and what it is not sure of."""
+    from manuscript_guard.letters import told
+    from manuscript_guard.letters.division import divide
+    from manuscript_guard.letters.source import Letter
+
+    def divided(given: dict[str, Any]) -> dict[str, Any]:
+        from manuscript_guard.hidden.word import Reading as Screened
+
+        division = divide(given["text"], by_line=given["by_line"])
+        return told.document(Letter("pasted", division, Screened(Path("pasted"), ())))
+
+    return divided
+
+
 # ------------------------------------------------------------------- as a process of its own
 
 

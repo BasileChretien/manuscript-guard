@@ -17338,7 +17338,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     names the start, not each code. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
-  - The rule of one job a folder knows the folder a job runs in, not the paths its values name:
+  - The rule of one job a paper knows the folder a job runs in, not the paths its values name:
     a command given another project's folder runs beside a job in that project. Accepted.
   - On Windows, a program the command starts before it is put in its job object is not stopped
     with it. The command is put there as soon as it has started, before it has imported the
@@ -17496,6 +17496,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Elsewhere, a `verify` that is killed leaves the script it was running, as before: a cancel
     through `serve` stops both. Accepted.
 
+- **A paper is held for one command at a time only where `serve` or `mcp` starts it.** A command
+  typed at a terminal, or run there by an agent such as Claude Code, takes no hold and asks for none,
+  and nor does the check `lsp` runs as the author types. Another account of the computer, and another
+  computer that shares the folder, hold it by files of their own. The job a killed `serve` leaves
+  running holds nothing. Where the system gives no lock, the home folder being read-only for one,
+  commands run as they did before there was a hold. Accepted.
+  - On a Mac, one folder named in two spellings, `paper` and `Paper` for one, or an accent in its
+    two forms, is held as two. Accepted.
+  - A command that could not write its name beside its lock, on a full disk, is waited for with
+    nothing said, where a person's second command would else be refused at once. Accepted.
+  - With the home folder on a network drive that stops answering, `serve` answers nothing until it
+    does, a cancel included, since it looks at the lock itself. Accepted.
+  - An application that runs in a sandbox with a home folder of its own, as a snap's can, holds a
+    paper apart from those outside it. Accepted.
 - **An agent given manuscript-guard's tools over MCP is held by the tools alone.**
   `manuscript-guard mcp` gives an agent such as Claude Desktop a closed list of commands in one
   folder, and the plugin's hooks do not run there. Accepted.

@@ -1,9 +1,9 @@
-"""What `check`, `audit`, `compare` and `build` print with `--json`, held to the schema a front
-end is given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the
-test is about, so that a field added is one the schema names; and each finding's code to those
-the capabilities document lists, so that none is printed that a front end has no word of. A build
-is held to it whether or not it was asked for `--json`, and to the sentences it printed
-(`tells_the_same`)."""
+"""What `check`, `audit`, `compare`, `build` and `respond` print with `--json`, held to the
+schema a front end is given for it (`capabilities.OUTPUTS`): in every test that has one
+written, whatever the test is about, so that a field added is one the schema names; and each
+finding's code to those the capabilities document lists, so that none is printed that a front
+end has no word of. A build is held to it whether or not it was asked for `--json`, and to the
+sentences it printed (`tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -36,17 +36,24 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
     return frozenset(derived["codes"]), tuple(derived["prefixes"])
 
 
+def _found(said: Any) -> list[dict]:
+    """The findings of a report, those of a round, a point and a claim of `respond` among them."""
+    parts = [*said.get("rounds", ()), *said.get("reviewers", ()), *said.get("points", ()),
+             *said.get("claims", ())]  # fmt: skip
+    return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
+
+
 def unlisted(said: Any) -> list[str]:
     """The codes of `said`'s findings that the capabilities document does not list."""
     codes, prefixes = listed()
-    found = {one["code"] for one in said.get("findings", ())} - codes
+    found = {one["code"] for one in _found(said)} - codes
     return sorted(code for code in found if not code.startswith(prefixes))
 
 
 @cache
 def validator(name: str) -> Draft202012Validator:
     # `build`'s refers to `check`'s for a finding, by its address.
-    held = [Resource.from_contents(load_schema(one)) for one in (*NAMES, "build")]
+    held = [Resource.from_contents(load_schema(one)) for one in (*NAMES, "build", "respond")]
     return Draft202012Validator(load_schema(name), registry=held @ Registry())
 
 
@@ -73,6 +80,7 @@ def held(name: str, printed: str) -> Any:
         f"{name} --json is not what {name}.schema.json says, at {wrong.json_path}: "
         f"{wrong.message[:600]}")  # fmt: skip
     assert unlisted(said) == [], (
+        f"{unlisted(said)}: "
         f"{name} --json gives a code src/manuscript_guard/data/finding_codes.json does not list: "
         "run python tools/finding_codes.py, and where the source gives the code in a way that "
         "file's walk does not read, teach it the way or give the code in another")
@@ -169,6 +177,7 @@ def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
 def hold(patch: pytest.MonkeyPatch) -> None:
     """Hold each report written from here on to its schema."""
     from manuscript_guard import build_told, findings
+    from manuscript_guard.answering import told as answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
@@ -198,3 +207,4 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
+    patch.setattr(answered, "as_json", holding("respond", answered.as_json))

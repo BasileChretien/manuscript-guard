@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/respond/1",
+  "title": "manuscript-guard respond --json",
+  "description": "What `manuscript-guard respond --json` prints: each revision round as it stands once the command has ended, its points by reviewer, and what is found of each point beside it. Where the project or a round's note cannot be read, it prints nothing here, says why on standard error and ends with exit status 2. The reviewers' words are the journal's, sent in confidence. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+    },
+    "claim": {
+      "description": "One entry of the point's `changed`, in its order: what the answer says was changed. A field the note does not give is null.",
+      "type": "object",
+      "required": ["kind", "name", "quote", "section", "note", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["manuscript", "results", "figure", "analysis", "text"] },
+        "name": { "type": ["string", "null"] },
+        "quote": { "type": ["string", "null"] },
+        "section": { "type": ["string", "null"] },
+        "note": { "type": ["string", "null"] },
+        "findings": {
+          "description": "What is found of this claim. None is read of a point with no response.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["id", "state", "comment", "where", "response", "rebutted", "claims", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "state": {
+          "description": "unanswered with no response; refused where something found of the answer, of its claims or of its words fails at submission; answered otherwise. It is the same with and without --submission.",
+          "enum": ["unanswered", "answered", "refused"]
+        },
+        "comment": { "description": "The reviewer's words.", "type": "string" },
+        "where": {
+          "description": "The paragraph the point was attached to, or null.",
+          "type": ["string", "null"]
+        },
+        "response": { "description": "The answer, empty where there is none.", "type": "string" },
+        "rebutted": {
+          "description": "Why nothing was changed, empty where the answer does not say so.",
+          "type": "string"
+        },
+        "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } },
+        "findings": {
+          "description": "What is found of the point and of the words of its answer, less what is found of one of its claims.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    },
+    "round": {
+      "type": "object",
+      "required": ["round", "file", "digest", "readable", "journal", "editor", "decision", "received_on", "sent", "reviewers", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "round": { "type": "integer", "minimum": 0 },
+        "file": { "description": "The round's note, from the project's folder.", "type": "string" },
+        "digest": {
+          "description": "The SHA-256 of the note's bytes, by which a program knows that it has not changed since.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "readable": {
+          "description": "Whether the note is of the shape a round has. Where it is not, `findings` says why and no point of it is read.",
+          "type": "boolean"
+        },
+        "journal": { "type": ["string", "null"] },
+        "editor": { "type": ["string", "null"] },
+        "decision": { "type": ["string", "null"] },
+        "received_on": { "type": ["string", "null"] },
+        "sent": {
+          "description": "What the round keeps of the manuscript as the journal received it, which its claims are held to.",
+          "type": "object",
+          "required": ["folder", "kept", "document"],
+          "additionalProperties": false,
+          "properties": {
+            "folder": { "description": "Its folder, from the project's.", "type": "string" },
+            "kept": {
+              "description": "Whether its text is there: where it is not, no claim of new words can be checked.",
+              "type": "boolean"
+            },
+            "document": {
+              "description": "The Word document kept beside it, which the marked-up copy is made against, or null.",
+              "type": ["string", "null"]
+            }
+          }
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "points"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "points": { "type": "array", "items": { "$ref": "#/$defs/point" } }
+            }
+          }
+        },
+        "findings": {
+          "description": "What is found of the round and of no point of it: of its note's shape, or of the copy it keeps.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "ok", "submission", "complete", "counts", "rounds"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/respond/1" },
+    "ok": {
+      "description": "Whether the command ended with exit status 0. It ends with 1 where there is no round.",
+      "type": "boolean"
+    },
+    "submission": {
+      "description": "Whether --submission was given: what is found of an answer is then a failure, and a warning without it.",
+      "type": "boolean"
+    },
+    "complete": {
+      "description": "Whether there is a point, every one is answered, and nothing found of any round fails at submission.",
+      "type": "boolean"
+    },
+    "counts": {
+      "type": "object",
+      "required": ["rounds", "points", "unanswered", "answered", "refused"],
+      "additionalProperties": false,
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 0 },
+        "points": { "type": "integer", "minimum": 0 },
+        "unanswered": { "type": "integer", "minimum": 0 },
+        "answered": { "type": "integer", "minimum": 0 },
+        "refused": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rounds": { "type": "array", "items": { "$ref": "#/$defs/round" } }
+  }
+}

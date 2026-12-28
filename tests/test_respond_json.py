@@ -1,0 +1,238 @@
+"""`respond --json`: where each revision round stands, for a program that shows it.
+
+What it says is G13's and G2's, and never its own: each finding `check` gives of a round is
+beside the round, the point or the claim it is about, and none is anywhere else.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from manuscript_guard.cli import main
+
+NEW = "A case was a first report of the drug with the event."
+
+
+def _note(root: Path) -> Path:
+    return root / "revision" / "round-1.yaml"
+
+
+def _answers(root: Path, reviewers: list[dict]) -> None:
+    document = yaml.safe_load(_note(root).read_text(encoding="utf-8"))
+    document["reviewers"] = reviewers
+    _note(root).write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True),
+                           encoding="utf-8", newline="\n")  # fmt: skip
+
+
+def _opened(root: Path, *points: dict) -> None:
+    """Round 1 of the paper, opened, then one sentence written in it, and these points of one
+    reviewer."""
+    assert main(["respond", str(root), "--open"]) == 0
+    text = root / "manuscript" / "main.md"
+    text.write_text(text.read_text(encoding="utf-8") + f"\n{NEW}\n", encoding="utf-8", newline="\n")
+    if points:
+        _answers(root, [{"id": "reviewer-1", "points": list(points)}])
+
+
+def _point(name: str, response: str = "", **more: object) -> dict:
+    return {"id": name, "comment": f"The words of {name}.", "response": response, **more}
+
+
+def _said(root: Path, capsys, *options: str) -> tuple[int, dict]:
+    capsys.readouterr()
+    status = main(["respond", str(root), "--json", *options])
+    return status, json.loads(capsys.readouterr().out)
+
+
+def _points(said: dict) -> dict[str, dict]:
+    return {point["id"]: point for one in said["rounds"] for by in one["reviewers"]
+            for point in by["points"]}  # fmt: skip
+
+
+def _codes(part: dict) -> list[str]:
+    return [one["code"] for one in part["findings"]]
+
+
+def test_each_point_is_given_with_its_state_and_what_is_found_of_it(project: Path, capsys) -> None:
+    _opened(
+        project,
+        _point("1.1"),
+        _point("1.2", "We have added it.", changed=[{"kind": "text", "quote": NEW}]),
+        _point("1.3", "We have done both.", changed=[
+            {"kind": "text", "quote": NEW}, {"kind": "text", "quote": "Never written."}]),
+        _point("1.4", "Done."),
+        _point("1.5", "We have not.", rebutted="It would answer another question."),
+        _point("1.6", "The ratio is now 7.31.", rebutted="As above."),
+    )  # fmt: skip
+    status, said = _said(project, capsys)
+    assert status == 0 and said["ok"] and not said["complete"] and not said["submission"]
+    points = _points(said)
+    assert {name: point["state"] for name, point in points.items()} == {
+        "1.1": "unanswered", "1.2": "answered", "1.3": "refused", "1.4": "refused",
+        "1.5": "answered", "1.6": "refused"}  # fmt: skip
+    assert said["counts"] == {"rounds": 1, "points": 6, "unanswered": 1, "answered": 2,
+                              "refused": 3}  # fmt: skip
+    assert _codes(points["1.1"]) == ["point-unanswered"]
+    # The claim that does not hold is told from the one beside it that does.
+    assert _codes(points["1.3"]) == []
+    assert [_codes(claim) for claim in points["1.3"]["claims"]] == [[], ["quoted-text-absent"]]
+    assert _codes(points["1.4"]) == ["response-claims-nothing"]
+    assert _codes(points["1.6"]) == ["reply-unbound-number"]
+    assert points["1.5"]["rebutted"] == "It would answer another question."
+    assert points["1.2"]["comment"] == "The words of 1.2."
+
+
+def test_every_finding_of_check_on_a_round_is_there_once_and_no_other(
+    project: Path, capsys
+) -> None:
+    """With the key and the words `check --json` gives it, at the stage both are held to."""
+    _opened(
+        project,
+        _point("1.1"),
+        _point("1.2", "TODO: the ratio is 7.31.",
+               changed=[{"kind": "text", "quote": "Never written.", "note": "It is 8.42."}]),
+        _point("1.3", "TODO: the ratio is 7.31.", changed=[{"kind": "analysis", "name": "no.py"}]),
+    )  # fmt: skip
+    (project / "revision" / "round-1" / "submitted" / "main.md").write_text("Other.\n")
+    _status, said = _said(project, capsys, "--submission")
+    one = said["rounds"][0]
+    points = list(_points(said).values())
+    found = [finding for part in (one, *points, *(c for p in points for c in p["claims"]))
+             for finding in part["findings"]]  # fmt: skip
+    main(["check", str(project), "--json", "--stage", "submission"])
+    note = str(_note(project))
+    of_check = [finding for finding in json.loads(capsys.readouterr().out)["findings"]
+                if finding["gate"] == "G13" or finding["path"] == note]  # fmt: skip
+    as_text = [sorted(json.dumps(one, sort_keys=True) for one in listed)
+               for listed in (found, of_check)]  # fmt: skip
+    assert as_text[0] == as_text[1]
+    assert {"submitted-copy-altered"} == set(_codes(one))
+    assert len(found) >= 8
+
+
+def test_submission_moves_the_severity_and_no_state(project: Path, capsys) -> None:
+    _opened(project, _point("1.1"), _point("1.2", "Done."))
+    status, plain = _said(project, capsys)
+    assert status == 0
+    held, strict = _said(project, capsys, "--submission")
+    assert held == 1 and not strict["ok"] and strict["submission"]
+    states = [{name: point["state"] for name, point in _points(one).items()}
+              for one in (plain, strict)]  # fmt: skip
+    assert states[0] == states[1] == {"1.1": "unanswered", "1.2": "refused"}
+    severities = [{finding["severity"] for point in _points(one).values()
+                   for finding in point["findings"]} for one in (plain, strict)]  # fmt: skip
+    assert severities == [{"warn"}, {"fail"}]
+
+
+def test_a_round_is_complete_once_every_point_is_answered_and_none_refused(
+    project: Path, capsys
+) -> None:
+    good = _point("1.1", "We have added it.", changed=[{"kind": "text", "quote": NEW}])
+    _opened(project, good)
+    assert _said(project, capsys)[1]["complete"]
+    _answers(project, [{"id": "reviewer-1", "points": [good, _point("1.2")]}])
+    assert not _said(project, capsys)[1]["complete"]
+
+
+def test_alone_it_reads_and_writes_nothing(project: Path, capsys) -> None:
+    _opened(project, _point("1.1"))
+    before = {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
+    _said(project, capsys)
+    after = {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
+    cache = project / "build" / ".cache"
+    assert {path: data for path, data in after.items() if cache not in path.parents} == {
+        path: data for path, data in before.items() if cache not in path.parents}  # fmt: skip
+
+
+def test_a_note_changed_while_it_is_read_is_not_given_the_digest_it_then_has(
+    project: Path, capsys, monkeypatch
+) -> None:
+    from manuscript_guard.answering import told
+
+    _opened(project, _point("1.1"))
+    before = hashlib.sha256(_note(project).read_bytes()).hexdigest()
+    read = told.read_rounds
+
+    def changed_after(*given):
+        found = read(*given)
+        with _note(project).open("a", encoding="utf-8", newline="\n") as note:
+            note.write("# written by another program\n")
+        return found
+
+    monkeypatch.setattr(told, "read_rounds", changed_after)
+    assert _said(project, capsys)[1]["rounds"][0]["digest"] == before
+
+
+def test_with_no_round_it_says_there_is_none(project: Path, capsys) -> None:
+    status, said = _said(project, capsys)
+    assert status == 1 and not said["ok"] and not said["complete"] and said["rounds"] == []
+
+
+def test_opening_a_round_says_the_round_and_leaves_its_sentences_aside(
+    project: Path, capsys
+) -> None:
+    capsys.readouterr()
+    assert main(["respond", str(project), "--open", "--json"]) == 0
+    printed = capsys.readouterr()
+    (one,) = json.loads(printed.out)["rounds"]
+    assert "opened revision/round-1.yaml" in printed.err
+    assert one["file"] == "revision/round-1.yaml" and one["readable"]
+    assert one["digest"] == hashlib.sha256(_note(project).read_bytes()).hexdigest()
+    assert one["sent"] == {"folder": "revision/round-1/submitted", "kept": True,
+                           "document": None}  # fmt: skip
+
+
+def test_a_round_that_cannot_be_opened_is_not_ok(project: Path, tmp_path: Path, capsys) -> None:
+    """The exit status is the command's, whatever the rounds there say."""
+    capsys.readouterr()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    status = main(["respond", str(project), "--open", "--sent", str(empty), "--json"])
+    printed = capsys.readouterr()
+    said = json.loads(printed.out)
+    assert status == 2 and not said["ok"] and said["rounds"] == []
+    assert "holds no paper.yaml" in printed.err
+
+
+def test_a_round_of_another_shape_is_said_not_readable(project: Path, capsys) -> None:
+    """An id typed without its quotation marks is a number, and none of the points is read."""
+    _opened(project, _point("1.1"))
+    text = _note(project).read_text(encoding="utf-8").replace("id: '1.1'", "id: 1.1")
+    _note(project).write_text(text, encoding="utf-8", newline="\n")
+    _status, said = _said(project, capsys)
+    (one,) = said["rounds"]
+    assert not one["readable"] and one["reviewers"] == [] and one["findings"]
+    assert not said["complete"]
+
+
+def test_a_round_that_keeps_no_copy_says_so(project: Path, capsys) -> None:
+    """A claim nobody can check does not refuse its point, as it does not block (G13)."""
+    _opened(project, _point("1.1", "Added.", changed=[{"kind": "text", "quote": NEW}]))
+    document = yaml.safe_load(_note(project).read_text(encoding="utf-8"))
+    del document["submitted_copy"], document["submitted_sha256"]
+    _note(project).write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (project / "revision" / "round-1" / "submitted" / "main.md").unlink()
+    for path in (project / "revision" / "round-1" / "submitted").rglob("*.md"):
+        path.unlink()
+    _status, said = _said(project, capsys, "--submission")
+    (one,) = said["rounds"]
+    assert one["sent"]["kept"] is False
+    (point,) = _points(said).values()
+    assert point["state"] == "answered"
+    assert _codes(point["claims"][0]) == ["quoted-text-unchecked"]
+
+
+@pytest.mark.parametrize("words", ["", "  \n"])
+def test_a_blank_response_is_no_answer(project: Path, capsys, words: str) -> None:
+    claim = [{"kind": "text", "quote": NEW}]
+    _opened(project, _point("1.1", words, changed=claim, rebutted="A reason alone."))
+    _status, said = _said(project, capsys)
+    (point,) = _points(said).values()
+    assert point["state"] == "unanswered"
+    # Its claims are given, though none is read before there is an answer.
+    assert [claim["quote"] for claim in point["claims"]] == [NEW]

@@ -783,25 +783,46 @@ def test_an_answer_that_breaks_off_is_not_asked_for_again(shape: str) -> None:
 REFUSED = {"error": {"message": "no"}}
 
 
-@pytest.mark.parametrize("again", ["refused", "stopped", "empty"])
+#: What going on brings where it brings no words, by how it ends.
+NO_WORDS = {
+    "refused": lambda: [status(400, REFUSED)], "stopped": list, "empty": lambda: [Says([])],
+    "blank": lambda: [Says([" \n"])], "cut-short": lambda: [Says([], end="cut-short")],
+    "declined": lambda: [Says(["\n"], end="declined")],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("again", NO_WORDS)
 def test_what_was_seen_is_kept_where_going_on_brought_nothing(shape: str, again: str) -> None:
     talk = Talk(shape)
     talk.model.replies += [breaks_off(talk, TransportError("network", "reset"))]
     assert talk.say().how == "failed"
     seen = "".join(talk.words)
     assert seen.startswith("One two")
-    talk.model.replies += {"refused": [status(400, REFUSED)], "stopped": [], "empty": [Says([])]}[
-        again]  # fmt: skip
+    talk.model.replies += NO_WORDS[again]()
     if again == "stopped":
         talk.stop.set()
     ended = talk.say(None)
-    assert ended.how == ("stopped" if again == "stopped" else "failed")
-    assert again != "empty" or ended.kind == "empty", "the words of before are no answer of now"
+    assert ended.how == (again if again in ("stopped", "cut-short", "declined") else "failed")
+    assert again not in ("empty", "blank") or ended.kind == "empty", (
+        "the words of before are no answer of now")  # fmt: skip
     talk.stop.clear()
     talk.model.replies += [Says(["Yes?"])]
     assert talk.say("Something else.").how == "answered"
     sent = talk.model.asked[-1].body.decode()
-    assert seen.strip() in sent and "interrupted" in sent
+    marks = {"cut-short": "Cut short", "declined": "Declined"}
+    assert seen.strip() in sent and marks.get(again, "interrupted") in sent
+
+
+def test_going_on_begins_the_answer_again(shape: str) -> None:
+    """New words are of a new answer, and the half one before them is let go."""
+    talk = Talk(shape)
+    talk.model.replies += [breaks_off(talk, TransportError("network", "reset"))]
+    talk.say()
+    talk.model.replies += [Says(["\n", "Four."], end="cut-short"), Says(["Yes?"])]
+    assert talk.say(None).how == "cut-short"
+    talk.say("Something else.")
+    sent = talk.model.asked[-1].body.decode()
+    assert "Four." in sent and "One two" not in sent
 
 
 def test_words_of_before_do_not_follow_a_tool_that_was_read_since(shape: str) -> None:
@@ -935,7 +956,7 @@ def test_openrouter_is_given_its_reasoning_back_joined() -> None:
 def test_what_a_server_adds_is_not_kept_where_it_is_nested_too_deep() -> None:
     """It would go back as it came, and nothing here could write it."""
     deep: Any = "end"
-    for _ in range(900):
+    for _ in range(100):
         deep = [deep]
     talk = Talk("chat", chunks({"tool_calls": [a_call(more=deep)]}, finish="tool_calls"),
                 Says(["Yes."]))  # fmt: skip

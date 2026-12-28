@@ -327,7 +327,7 @@ def cmd_trace(args: argparse.Namespace) -> int:
     if folder.is_dir() and manuscript_format(folder) != LATEX:
         for path in source_files(folder):
             read_text(path)  # a file not UTF-8 is refused in a sentence, exit 2
-    rows = tracing.trace_rows(project)
+    rows = tracing.trace_rows(project, quoted=not args.places_only)
     if rows:
         # A fragment that cannot be read would list its values as no such value: what is
         # wrong with it is said instead. A manuscript that binds nothing needs no results.
@@ -672,6 +672,9 @@ def add_trace(sub: argparse._SubParsersAction) -> None:
     )
     trace.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     trace.add_argument("--json", action="store_true", help="the rows as JSON")
+    trace.add_argument("--places-only", action="store_true",
+                       help="of a place that does not hold its number, say where it is and not "
+                       "what it holds, which can be a row of the data")  # fmt: skip
     trace.add_argument("--csv", type=Path, metavar="FILE",
                        help="write the rows as the master file, a CSV")  # fmt: skip
     trace.add_argument("--xlsx", type=Path, metavar="FILE",

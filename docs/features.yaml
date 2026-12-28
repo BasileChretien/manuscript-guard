@@ -186,7 +186,7 @@ features:
       it is typed, and says where the paper stands when a session starts and a turn ends.
     status: works
     hooks: [guard-write, after-edit, session-start, stop]
-    tests: [tests/test_hooks.py, tests/test_text_cache.py]
+    tests: [tests/test_hooks.py, tests/test_guard.py, tests/test_text_cache.py]
     docs: docs/agent-tools.md
 
   - id: github-action
@@ -1016,8 +1016,8 @@ features:
     title: Findings in the editor
     says: >-
       Shows check's findings in the editor, each at its place, after each save and when the
-      results change; and, as the author types in a Markdown file, G2's reading of its
-      numbers before the save, held to the paper's stage as check holds them. Offers the
+      results change; and, as the author types, G2's reading of the file's numbers before
+      the save, in Markdown or in LaTeX, held to the paper's stage as check holds them. Offers the
       results and the works the text can use where one is being typed, each with what it
       prints now. Leaves the check to a front end that runs its own, gives it both lists as
       data, and tells it of each text whether it was read. VS Code and Positron start it
@@ -1025,14 +1025,15 @@ features:
     status: works
     commands: [lsp]
     tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,
-      tests/test_lsp_front_end.py, tests/test_usable.py, tests/test_columns.py,
+      tests/test_lsp_front_end.py, tests/test_lsp_latex.py, tests/test_usable.py,
+      tests/test_columns.py,
       tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
       tests/test_vscode_extension.py]
     docs: docs/editor.md
     limits: >-
-      The underline ends with a finding's first line; a LaTeX file is read on save only, as the
-      author types only G2's pass over the file runs, and a work that is in Zotero alone is
-      not offered (Known gaps).
+      The underline ends with a finding's first line; as the author types only G2's pass over the
+      file runs; below an environment that is not closed yet a LaTeX file is not read, which a
+      finding says; and a work that is in Zotero alone is not offered (Known gaps).
 
   - id: engine-capabilities
     stage: check
@@ -1074,15 +1075,19 @@ features:
     title: Tools for Claude Desktop
     says: >-
       Gives an agent that speaks the Model Context Protocol, such as Claude Desktop, tools to
-      check a paper, say what to do next, trace its numbers, audit or compare papers, build its
-      document, gather its sources and record a value or a passage of one, in the one folder
-      the person names.
+      check a paper, say what to do next, trace its numbers, read its text, its results, its
+      references and its analysis scripts, audit or compare papers, build its document, gather
+      its sources and record a value or a passage of one, in the one folder the person names. The
+      scripts it gives are the analysis's alone, never a data file, with the keys it recognises
+      taken out.
     status: partial
-    commands: [mcp]
-    tests: [tests/test_mcp_server.py]
+    commands: [mcp, read]
+    tests: [tests/test_mcp_server.py, tests/test_read.py, tests/test_tools_give.py]
     docs: docs/mcp.md
     limits: >-
-      It needs Python 3.11; an agent's other tools are not held by it (Known gaps).
+      It needs Python 3.11; an agent's other tools are not held by it; explaining, comparing or
+      auditing a file quotes it, a data file too, when an agent asks for one; a password with no
+      name beside it, or data typed into a script, goes with the script (Known gaps).
 
   - id: journal-rules
     stage: check

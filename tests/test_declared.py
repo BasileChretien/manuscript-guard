@@ -459,7 +459,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["fetch", "STROBE", "--url", "https://journal.example/strobe.docx"],
         ["style"], ["style", "--dry-run"],
         ["communicate", "orcid"], ["communicate", "status"],
-        ["sync-bib"], ["passages"], ["cite"], ["related"],
+        ["sync-bib"], ["passages"], ["read", "code"], ["cite"], ["related"],
         ["record", "value", "--citekey", "x", "--locator", "p. 1"],
         ["compare", "{paper}", "{paper}", "--out", "new/compared.html"],
         ["audit", "{paper}", "--against", "results", "--cited", "cited.csv"],

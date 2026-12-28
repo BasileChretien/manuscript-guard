@@ -343,6 +343,8 @@ hand: run it after adding an entry, closing one or changing a title.
 - What a provider does with a request that was stopped is its own.
 - A model without tools is known by what its provider writes.
 - A conversation that outgrew the model is not made shorter.
+- The last round is the open one, for as long as there is no other.
+- An answer is told from the rest of a round's note by its lines.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
 - `--design` given to a `review` from outside it is not read.
@@ -956,6 +958,9 @@ hand: run it after adding an entry, closing one or changing a title.
 - On Windows, a program that can run long ends with the command that started it, within limits.
 - A paper is held for one command at a time only where `serve` or `mcp` starts it.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
+- The analysis code an agent is given holds what its author typed in it.
+- A section of a LaTeX paper is given without the files it takes in.
+- An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper` is shown what it holds.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds

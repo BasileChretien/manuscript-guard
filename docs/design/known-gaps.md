@@ -1475,6 +1475,11 @@ a fix".
     `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
     `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - A character written as an escape is read in a JSON file and as a character reference in
+    HTML and XML. In a text file of any other kind it is read as written: in a YAML string
+    in double quotes, the words after a `\n` touch its `n`, and words to a model there are
+    not found.
+    Pinned by `tests/test_screen.py::test_the_escapes_of_a_yaml_string_are_not_read`.
   - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
     and comments on them and its defined names (`hidden.workbook`). A format a condition
     applies (conditional formatting), a fill of a pattern or a gradient, a number format
@@ -4372,6 +4377,15 @@ Open, recorded as each change landed:
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.
   Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
+- **The last round is the open one, for as long as there is no other.** Nothing in a paper says that a
+  journal has decided, so an answer to the last round can be proposed after it has.
+  Pinned by `tests/test_proposed.py::test_only_the_last_round_is_open`.
+- **An answer is told from the rest of a round's note by its lines.** A point written between braces
+  on one line gets no new answer from the assistant: the comma before it would be a change to the
+  rest. And a comment in the middle of an answer, between two of the changes it claims for
+  instance, is taken for a part of the answer, which a proposal may take out.
+  Pinned by `tests/test_proposed.py::test_a_point_between_braces_is_given_no_new_answer`
+  and `tests/test_proposed.py::test_a_comment_in_the_middle_of_an_answer_goes_with_it`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that
@@ -14407,8 +14421,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `cli_checking.py` and `cli_build.py` (#972, #976, #979, #981, #984 and the split that
     followed), the run of the gates that left it for `running.py`, and the parts of `hooks.py`
     that left it for `hooks_base.py`, `hooks_words.py`, `hooks_write.py` and `hooks_vault.py`,
-    are such a move: a
-    fault whose
+    and the rules that left the third for `guard_rules.py`, are such a move: a fault whose
     innermost frame inside the toolkit is in a function that moved, recorded before the
     move and again after, is two records. One raised deeper, in a module a command calls,
     keeps its fingerprint.
@@ -17259,7 +17272,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     not in it until `sync-bib` or `lookup` writes it there. Accepted.
   - The lists are read from the files as they are saved: a table placed since has no number
     in them. They open wherever `{{` or `@` is typed, in a comment too. Accepted.
-  - A LaTeX file is read on save only. Accepted.
+  - While the author types in one LaTeX file, the others of its document are read as they are
+    saved: a heading or a command typed in one counts in another once that one is saved. Pinned by
+    `tests/test_lsp_latex.py::test_a_file_is_read_under_the_headings_and_with_the_commands_of_its_document`.
+  - Where what is typed stops the LaTeX reader, an environment or a group not closed yet for one,
+    nothing below it is read but the bindings, and what else was found there goes from the list
+    until it is closed. The finding at that place, `tex-unbalanced` or `tex-refused`, says so. A
+    block the reader skips and reads on after is `tex-refused` as well, and only the words of the
+    finding tell the two apart. Pinned by
+    `tests/test_lsp_latex.py::test_each_kind_of_file_is_read_as_it_is_once_saved`.
   - The pass as the author types reads the namespace, the reference list and the stage as
     they were when the last check run ended, or when `paper.yaml` or a results file last
     changed on disk. Accepted.
@@ -17546,6 +17567,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
+- **The analysis code an agent is given holds what its author typed in it.** `read code`, and
+  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
+  password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
+  `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the
+  script, after SAS's `datalines` for one. A script that is one by its name alone is given as text
+  where it is text. The author's own reading of the scripts is what finds these. Pinned by
+  `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
+  - What follows a password's name goes to the end of its line, so a line that says something else
+    after it, `secret = {"mailto": contact}` for one, is given without that; so is a variable whose
+    name holds a digit, `password = pw1`. Accepted.
+  - Some forms of a password with its name beside it are given as typed: for instance on the line
+    after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
+    a text, and one that ends as a password's name does and holds no digit, alone on a line of a text
+    over several lines. So is one that a call or a block chooses, `pw <- ifelse(is.na(pw), "...", pw)`,
+    `pw: str = Field(default="...")` or the lines of an `else {`, and one given to several names by
+    `%<-%`. So is one in a comment's words, `# the password was "..."`, and in SAS's
+    `* password ... ;`. And so is, outside a text, a word with no digit: after `pw` where no quotes
+    stand right after it, `data a(pw=...);` or `# pw: ...`, and in quotes in Stata's `local pw "..."`;
+    after `password` where the word ends as a name does, `export DB_PASSWORD=mypass`. Pinned by
+    `tests/test_read.py::test_a_password_in_a_form_the_rule_does_not_read_is_left`.
+  - A file of the paper that cannot be read, `literature/ledger.yaml` for one, is said with the line
+    it stops at, by `list_results`, `trace_numbers` and `explain_file` too, which name no passages of
+    the cited works. Accepted.
+- **A section of a LaTeX paper is given without the files it takes in.** `read text --section`, and
+  `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
+  `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned
+  by `tests/test_read.py::test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in`.
+- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
+  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
+  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
+  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
+  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
+  answers they had. Pinned by
+  `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

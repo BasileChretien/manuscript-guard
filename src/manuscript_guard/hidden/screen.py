@@ -19,8 +19,8 @@ An Office file of 97-2003 (a .doc, an .xls, a .ppt) is not read, and is named by
 of its compound file, with the advice to save it in the current format (`compound_file`).
 
 A text is read in the encoding its byte-order mark names, UTF-8 where it has none, and a
-JSON file's `\\u` escapes and an XML file's character references are read as what they
-stand for (the security review of #576). Each file is read within limits, said where it
+JSON file's escapes (`_json_spots`) and an XML file's character references are read as what
+they stand for (the security review of #576). Each file is read within limits, said where it
 passes one: 4 MB of text or HTML, of a PDF's text and of each part of an e-mail; an e-mail
 of 16 MB and 500 parts; and 500 places said of one file.
 
@@ -33,16 +33,19 @@ from __future__ import annotations
 import base64
 import codecs
 import email
-import html
+import json
 import quopri
 import re
 import subprocess
 import threading
-from bisect import bisect_right
+from array import array
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 
-from manuscript_guard.hidden.html import read_page
+from manuscript_guard.hidden.html import read_page, unescaped
 from manuscript_guard.hidden.word import (
     BACKGROUND,
     TINY,
@@ -53,7 +56,7 @@ from manuscript_guard.hidden.word import (
     quoted,
     read_hidden,
 )
-from manuscript_guard.hidden.words import printable, to_a_model_in, zero_width_in
+from manuscript_guard.hidden.words import Spot, printable, to_a_model_in, zero_width_in
 from manuscript_guard.hidden.workbook import WORKBOOK, read_workbook
 from manuscript_guard.safexml import (
     COMPOUND_FILE,
@@ -84,7 +87,11 @@ SUBJECT_AT_MOST = 64 * 1024
 MAX_FOUND = 500
 #: How long `pdftotext` is given for a PDF's text, in seconds.
 PDF_SECONDS = 60
-_JSON_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+#: An escape of a character by its code, in a JSON file; and any escape of one, a character past
+#: U+FFFF by its two halves.
+_JSON_CODE = re.compile(r"\\u[0-9a-fA-F]{4}")
+_JSON_ESCAPE = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|"
+                          rf'{_JSON_CODE.pattern}|\\["\\/bfnrt]')  # fmt: skip
 #: An encoded word of a header (RFC 2047): its charset, its encoding and its text.
 _ENCODED_WORD = re.compile(r"=\?([^?\s]{1,40})\?([bBqQ])\?([^?\s]*)\?=")
 #: Encoded words one after another: the spaces between them are no part of the text
@@ -187,9 +194,8 @@ def _of_text(text: str, name: str, suffix: str) -> tuple[Hidden, ...]:
         return tuple(read_page(text, name, "the page" if suffix in HTML else "the text"))
     if suffix in TEXT:
         if suffix == ".json":
-            text = _JSON_ESCAPE.sub(lambda found: chr(int(found.group(1), 16)), text)
-        elif suffix == ".xml":
-            text = html.unescape(text)
+            return tuple(_items(_json_spots(text), text, name, "the text"))
+        text = unescaped(text) if suffix == ".xml" else text
         return tuple(text_items(text, name, "the text"))
     raise UnsafeDocument(
         f"{name}: no reader of hidden text for {suffix}; save it as a Word document, an "
@@ -226,20 +232,81 @@ def _bytes(path: Path, limit: int) -> bytes:
     return data
 
 
+def _json_spots(text: str) -> list[Spot]:
+    """What a JSON file holds, its escapes read as JSON reads them: written, a line break is a
+    backslash and an `n` that touches the word after it, and a tag character two halves (the
+    review of #1310). Then what is found with the codes alone read, where it is somewhere else: a
+    model may be given the file as written, in which `\\forget` is no form feed and `orget`. The
+    file need not parse, or a comma too many would hide what it says."""
+    spots: list[Spot] = []
+    before = None
+    for escape in (_JSON_ESCAPE, _JSON_CODE):
+        read, at = _escapes_read(text, escape)
+        if read == before:
+            break
+        before = read
+        spots += _elsewhere([replace(spot, start=at(spot.start), end=at(spot.end - 1) + 1)
+                             for spot in _spots(read)], spots)  # fmt: skip
+    return sorted(spots, key=lambda spot: (spot.rule != ZERO_WIDTH, spot.start, spot.end))
+
+
+def _escapes_read(text: str, escape: re.Pattern[str]) -> tuple[str, Callable[[int], int]]:
+    """`text` with each `escape` read as the character it is to JSON, and what tells where in
+    `text` a character of that was written."""
+    pieces: list[str] = []
+    read, written = array("Q", [0]), array("Q", [0])  # where each piece after an escape starts
+    for found in escape.finditer(text):
+        plain = text[written[-1] : found.start()]
+        pieces += plain, json.loads(f'"{found.group()}"')
+        read.append(read[-1] + len(plain) + 1)
+        written.append(found.end())
+    pieces.append(text[written[-1] :])
+
+    def at(place: int) -> int:
+        piece = bisect_right(read, place) - 1
+        return written[piece] + place - read[piece]
+
+    return "".join(pieces), at
+
+
+def _elsewhere(found: Iterable[Spot], said: Iterable[Spot]) -> list[Spot]:
+    """The places of `found` that overlap none `said` by the same rule."""
+    by_rule: dict[str, list[Spot]] = defaultdict(list)
+    for spot in said:
+        by_rule[spot.rule].append(spot)
+
+    def is_said(spot: Spot) -> bool:
+        # Those of one rule are in order and apart, so only the last one before its end can.
+        there = by_rule[spot.rule]
+        before = bisect_left(there, spot.end, key=lambda one: one.start)
+        return before > 0 and there[before - 1].end > spot.start
+
+    return [spot for spot in found if not is_said(spot)]
+
+
+def _spots(text: str) -> list[Spot]:
+    return [*zero_width_in(text), *to_a_model_in(text)]
+
+
 def text_items(text: str, part: str, label: str) -> list[Hidden]:
     """Zero-width characters inside words, and words to a model, in a text read whole,
     each said at its line."""
+    return _items(_spots(text), text, part, label)
+
+
+def _items(spots: Iterable[Spot], text: str, part: str, label: str) -> list[Hidden]:
+    """Each of the `spots` of `text`, said at its line."""
     breaks = [at for at, character in enumerate(text) if character == "\n"]
 
     def where(offset: int) -> str:
         return f"{label}, line {bisect_right(breaks, offset - 1) + 1}"
 
-    found = [Hidden(ZERO_WIDTH, where(spot.start), quoted(spot.said), spot.why, part)
-             for spot in zero_width_in(text)]  # fmt: skip
-    return found + [
-        Hidden(TO_A_MODEL, where(spot.start), quoted(spot.said), spot.why, part, printed=True,
-               model=spot.rule)
-        for spot in to_a_model_in(text)
+    return [
+        Hidden(ZERO_WIDTH, where(spot.start), quoted(spot.said), spot.why, part)
+        if spot.rule == ZERO_WIDTH
+        else Hidden(TO_A_MODEL, where(spot.start), quoted(spot.said), spot.why, part, printed=True,
+                    model=spot.rule)
+        for spot in spots
     ]  # fmt: skip
 
 

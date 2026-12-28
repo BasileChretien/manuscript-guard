@@ -36,7 +36,11 @@ once, before any rule, and a rule that raises is a no whatever it raises.
 
 What a refusal says goes back to the model. It names a file from the paper's folder, never by its
 whole path, which holds the name of the person at the computer; and of a rule that failed it gives
-the kind of error, and none of its words.
+the kind of error, and none of its words. Of a file that does not parse it gives the line alone, and
+of a folder that cannot be used the name of its setting (round 1 of #1324): the YAML reader quotes
+the line it stopped at, which was a folder of the person's in `paper.yaml` and a reviewer's words in
+a round's note. Rejected: taking the quoted line out of what the reader says, since it quotes a word
+as well. `*Unclear*` with its last star forgotten is "undefined alias 'Unclear'".
 
 ## Where a proposal may go
 

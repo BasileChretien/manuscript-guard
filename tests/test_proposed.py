@@ -256,6 +256,29 @@ def test_a_paper_that_cannot_be_read_is_given_no_proposal(paper: Path) -> None:
     assert says(paper, MAIN).says == says(paper, OPEN, NOTE).says == REFUSED
 
 
+@pytest.mark.parametrize("settings", [
+    'paths:\n  figures: "C:\\Users\\Ada\\figs"\n', "title: *Ada wrote it\n",
+    "paths:\n  figures: //ada-computer/figs\n",
+])  # fmt: skip
+def test_a_no_over_the_settings_does_not_say_what_they_hold(paper: Path, settings: str) -> None:
+    (paper / "paper.yaml").write_text(settings, encoding="utf-8")
+    for file in (MAIN, OPEN):
+        answer = says(paper, file, NOTE)
+        assert answer.says == REFUSED and "paper.yaml" in answer.why
+        assert "ada" not in answer.why.lower()
+
+
+def test_a_no_over_a_folder_the_system_refuses_does_not_name_it_whole(
+    paper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def denied(*_given: object) -> None:
+        raise PermissionError(13, "Permission denied", str(paper / "manuscript"))
+
+    monkeypatch.setattr(texts, "_readers", denied)
+    answer = says(paper, MAIN)
+    assert answer.says == REFUSED and answer.why.endswith(": Permission denied")
+
+
 # --------------------------------------------------------------------- the open round
 
 
@@ -374,6 +397,17 @@ def test_a_note_that_is_no_rounds_is_given_no_answer(paper: Path) -> None:
             answer = says(paper, OPEN, text)
             assert answer.says == REFUSED, (was, text)
             assert "not yet a round's note" in answer.why or "cannot parse" in answer.why
+
+
+@pytest.mark.parametrize("said", ["Cell 3: wrong and secret.", "*Secret, I think.", "!Secret no"])
+def test_a_no_over_a_note_that_does_not_parse_does_not_say_what_the_reviewer_wrote(
+    paper: Path, said: str
+) -> None:
+    (paper / OPEN).write_text(NOTE + f"  - id: '2.2'\n    comment: {said}\n", encoding="utf-8")
+    answer = says(paper, OPEN, ANSWERS["a response"])
+    stopped = f"round-2.yaml: cannot parse at line {NOTE.count(chr(10)) + 2}"
+    assert answer.says == REFUSED and answer.why.endswith(stopped)
+    assert "secret" not in answer.why.lower()
 
 
 # ------------------------------------------------------------------- links, and faults

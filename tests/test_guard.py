@@ -11,15 +11,26 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from manuscript_guard import guard, guard_rules
-from manuscript_guard.diagnostics import crashes
-from manuscript_guard.guard import ALLOWED, PERSON, REFUSED, Answer, asked, writing
-from manuscript_guard.hooks import dispatch
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_serve_text import _linked  # noqa: E402
+
+from manuscript_guard import guard, guard_rules  # noqa: E402
+from manuscript_guard.diagnostics import crashes  # noqa: E402
+from manuscript_guard.guard import (  # noqa: E402
+    ALLOWED,
+    PERSON,
+    REFUSED,
+    Answer,
+    asked,
+    writing,
+)
+from manuscript_guard.hooks import dispatch  # noqa: E402
 
 #: Every rule there is, by its name in `guard_rules`. One added goes in this list, since the
 #: test below fails where the guard asks a rule that is not here.
@@ -208,6 +219,43 @@ def test_a_file_named_in_another_case_is_refused_strictly(
     assert answer.says == REFUSED and "listed under" in answer.why
 
 
+@pytest.mark.parametrize(
+    ("settings", "at"),
+    [('title: A paper\npaths:\n  figures: "C:\\Users\\Ada\\figs"\n', "cannot parse at line 3"),
+     ("title: A paper: by Ada\n", "cannot parse at line 1"),
+     ("title: *Ada wrote it\n", "cannot parse at line 1"),
+     ("title: !Ada a paper\n", "cannot parse at line 1"),
+     ("title: !!int Ada\n", "cannot parse"),
+     ("paths:\n  figures: //ada-computer/figs\n", "`paths.figures`"),
+     ("paths:\n  figures: [Ada]\n", "`paths.figures`"), ("paths: Ada\n", "`paths`")],
+)  # fmt: skip
+def test_a_strict_no_says_where_a_file_stopped_it_and_nothing_the_file_says(
+    paper: Path, settings: str, at: str
+) -> None:
+    """The no goes to a model, and a reader quotes the line it stopped at, or a word of it."""
+    (paper / "paper.yaml").write_text(settings, encoding="utf-8")
+    answer = asked(writing(paper / "manuscript" / "main.md", "New.\n"), strict=True)
+    assert answer.says == REFUSED and "paper.yaml" in answer.why and at in answer.why
+    assert "ada" not in answer.why.lower()
+
+
+@pytest.mark.parametrize("other", ["literature/Attested.yaml", "notes.yaml"])
+def test_a_file_asked_for_by_another_name_is_judged_strictly_by_its_own(
+    paper: Path, other: str
+) -> None:
+    """Another case of it on Windows, and a link to it. The rule goes by the name `attested.yaml`,
+    and said nothing of either."""
+    (paper / "literature" / "attested.yaml").write_text("values: []\n", encoding="utf-8")
+    if other == "notes.yaml":
+        _linked(paper / other, paper / "literature" / "attested.yaml")
+    text = "values:\n- key: a\n  attested_by: Ada Lovelace\n"
+    its_own = asked(writing(paper / "literature" / "attested.yaml", text), strict=True)
+    assert its_own.says == PERSON
+    answer = asked(writing(paper / other, text), strict=True)
+    # Linux has no file of another case, and macOS keeps the case that was asked.
+    assert answer == its_own if other == "notes.yaml" or os.name == "nt" else not answer.allowed
+
+
 def test_values_that_repeat_without_end_are_refused_before_a_rule_spells_them_out(
     paper: Path,
 ) -> None:
@@ -216,7 +264,7 @@ def test_values_that_repeat_without_end_are_refused_before_a_rule_spells_them_ou
     text = f"kept:\n  - &a [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]\n{lists}\n" \
            "passages:\n- {sentence: *f, judged_by: Ada}\n"  # fmt: skip
     answer = asked(writing(paper / "literature" / "passages.yaml", text), strict=True)
-    assert answer.says == REFUSED and "aliases" in answer.why
+    assert answer.says == REFUSED and answer.why.endswith("passages.yaml: cannot parse")
 
 
 @pytest.mark.parametrize("rule", RULES)

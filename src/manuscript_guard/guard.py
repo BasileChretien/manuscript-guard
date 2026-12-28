@@ -15,6 +15,7 @@ rule was asked, of a text known whole, in a paper whose settings say where its f
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -71,7 +72,7 @@ def or_no(ask: Callable[[], Answer], near: Path | None) -> Answer:
     try:
         answer = ask()
     except ContractError as error:
-        answer = Answer(REFUSED, f"{_CANNOT_TELL}: {error}")
+        answer = Answer(REFUSED, f"{_CANNOT_TELL}: {_unquoted(str(error))}")
     except OSError as error:
         answer = Answer(REFUSED, f"{_CANNOT_TELL}: {error.strerror or type(error).__name__}")
     except Exception as error:  # noqa: BLE001 - a fault of a rule is no yes
@@ -81,6 +82,26 @@ def or_no(ask: Callable[[], Answer], near: Path | None) -> Answer:
     if near is None or not near.is_absolute():
         return answer
     return replace(answer, why=_from_the_paper(answer.why, near))
+
+
+def _unquoted(said: str) -> str:
+    """What a reader says of a file it cannot parse, down to the file and the line. The rest quotes
+    the file, by the line or by a word: a folder of the person's, or what a reviewer wrote."""
+    file, stopped, words = said.partition(": cannot parse: ")
+    lines = re.findall(r'in "<unicode string>", line (\d+),', words)
+    return file + stopped[:-2] + (f" at line {lines[-1]}" if lines else "")
+
+
+def placed(near: Path) -> None:
+    """Whether the settings of the paper `near` is in say where its folders are: a `ContractError`
+    where they do not, with the setting and not with the folder it names."""
+    from manuscript_guard.contracts import ContractError, load_paths
+
+    _project, said = load_paths(near)
+    if said:
+        setting = re.search(r"`paths(\.\w+)?`", said)
+        raise ContractError(f"{setting[0] if setting else 'a setting'} in paper.yaml names no "
+                            "folder that can be used")  # fmt: skip
 
 
 def _from_the_paper(said: str, near: Path) -> str:
@@ -155,7 +176,7 @@ def _known(event: dict) -> dict[str, Any]:
     once and before any rule. The file must be there, and under the name its folder lists: a link,
     another case or a dot at the end can make a name another file's, and a rule reads the name.
     """
-    from manuscript_guard.contracts import ContractError, load_paths
+    from manuscript_guard.contracts import ContractError
     from manuscript_guard.contracts._schema import read_text, structured
 
     file, text = _written(event)
@@ -175,11 +196,9 @@ def _known(event: dict) -> dict[str, Any]:
         if part not in os.listdir(here):
             raise ContractError(f"{relative} is not the name the file is listed under")
         here /= part
-    _project, said = load_paths(root)
-    if said:
-        raise ContractError(said)
+    placed(root)
     was = read_text(path)
     if path.suffix.lower() in (".yaml", ".yml"):
         structured(path, was)
         structured(path, text)
-    return writing(path, text)
+    return writing(root / relative, text)

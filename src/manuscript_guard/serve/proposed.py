@@ -47,6 +47,7 @@ def asked(folder: Path, file: str, text: str) -> Answer:
 
 
 def _asked(folder: Path, file: str, text: str) -> Answer:
+    guard.placed(folder)
     if ROUND_NOTE.match(file):
         root, path, why = _open_round(folder, file, text)
     else:
@@ -63,6 +64,9 @@ def _text(folder: Path, file: str) -> tuple[Path, Path, str | None]:
     try:
         return (*texts._own(texts.Asked(folder, file)), None)
     except JsonRpcInvalidParams as error:
+        # What stopped the list, a file or the system, is worded by `guard.or_no`.
+        if isinstance(error.__context__, Exception):
+            raise error.__context__ from None
         return folder, folder, error.message
 
 
@@ -73,7 +77,6 @@ def _open_round(folder: Path, file: str, text: str) -> tuple[Path, Path, str | N
     from manuscript_guard.gates.revision import rounds
 
     root = find_root(folder)
-    # What the settings get wrong is the guard's to refuse: the rounds are in one folder.
     notes = rounds(load_paths(root)[0])
     of_the_last = [path for number, path in notes if number == notes[-1][0]]
     names = [path.relative_to(root).as_posix() for path in of_the_last]

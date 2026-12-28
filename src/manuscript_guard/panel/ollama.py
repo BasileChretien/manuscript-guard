@@ -125,7 +125,7 @@ def _said(row: dict) -> Place:
     except ValueError:
         found = None
     if found and plain_host(found):
-        return Place(passed_to=found, tools=_tools(row))
+        return Place(passed_to=found, tools=_tools(row), remote=(str(host), str(model)))
     return Place(unknown=UNREADABLE)
 
 

@@ -11,7 +11,7 @@ import json
 from typing import Any
 
 from manuscript_guard import __version__
-from manuscript_guard.panel.as_data import THIS_MACHINE, goes
+from manuscript_guard.panel.as_data import goes
 from manuscript_guard.panel.assistant.agreement import (
     CAN_BE_LEFT_OUT,
     CODE,
@@ -20,6 +20,7 @@ from manuscript_guard.panel.assistant.agreement import (
     Agreement,
     LetterAgreement,
 )
+from manuscript_guard.panel.custodian import leaves
 from manuscript_guard.panel.plan import where_one_goes
 from manuscript_guard.panel.providers import Model
 
@@ -65,7 +66,6 @@ def sending(agreement: Agreement) -> str:
     model = agreement.model
     tools = {True: "yes", False: "no", None: "not-known"}[model.place.tools]
     by_person = {one.kind for one in agreement.left_out if one.by == PERSON}
-    leaves = goes(model) != THIS_MACHINE
     return _written({
         "schema": SENDING,
         "tool_version": __version__,
@@ -78,7 +78,7 @@ def sending(agreement: Agreement) -> str:
         "can_leave_out": [kind for kind in CAN_BE_LEFT_OUT
                           if kind in agreement.kinds or kind in by_person],
         "never": list(NEVER),
-        "mind": CODE_CAN_HOLD if leaves and CODE in agreement.kinds else None,
+        "mind": CODE_CAN_HOLD if leaves(model) and CODE in agreement.kinds else None,
         "asked": ASKED,
         "tools": tools,
         "stops": list(agreement.stops),

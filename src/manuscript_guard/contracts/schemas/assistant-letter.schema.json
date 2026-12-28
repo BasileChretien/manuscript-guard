@@ -121,7 +121,7 @@
         "null"
       ],
       "pattern": "^[0-9a-f]{64}$",
-      "description": "What the yes is given as, for this round and this provider at its address, whatever its model. null where `stops` says why there is nothing to agree to."
+      "description": "What the yes is given as, for this round and this provider at its address. Another model of the provider's asks nobody again, but one that the Ollama here passes on to somebody else. null where `stops` says why there is nothing to agree to."
     }
   },
   "$defs": {

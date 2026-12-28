@@ -188,7 +188,7 @@
         "string",
         "null"
       ],
-      "description": "What the analysis code can hold that nobody meant to send. null: no code goes, or nothing leaves this machine."
+      "description": "What the analysis code can hold that nobody meant to send. null: no code goes, or the Ollama here has said that it runs the model on this machine. A server that paper.yaml adds here may pass on what it is sent, so it is said of one too."
     },
     "asked": {
       "type": "string",

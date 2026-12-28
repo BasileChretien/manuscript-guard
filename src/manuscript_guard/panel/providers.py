@@ -94,6 +94,9 @@ class Place:
     #: Whether Ollama says that the model can use tools, and None where it does not say. It is
     #: nothing of where the model runs, so two places that differ in it alone are one.
     tools: bool | None = field(default=None, compare=False)
+    #: The whole address a model is passed on to and its name there, as Ollama says them. Who is
+    #: sent something is said by the host alone, and so is whether two places are one.
+    remote: tuple[str, str] | None = field(default=None, compare=False)
 
 
 #: What is known of a model until Ollama has been asked: that it stays is never assumed.

@@ -33614,9 +33614,10 @@ def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
     )
 
 
-def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -> dict[str, Any]:
-    numbered = at_letter % 3 == 0
-    parted, going_on = numbered or draw(st.booleans()), draw(st.booleans())
+def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int,
+                    runs_on: bool = False) -> dict[str, Any]:  # fmt: skip
+    numbered = runs_on or at_letter % 3 == 0
+    parted, going_on = numbered or draw(st.booleans()), runs_on or draw(st.booleans())
     gap = draw(st.sampled_from(("", "\n")))
     lines, planned, aside = [], [], []
 
@@ -33649,6 +33650,8 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -
                 n = n if going_on else 0
             # One point under "1. Major comments" would make "2." the number of a point too.
             count = draw(st.integers(2 if numbered and going_on else 1, 3))
+            if runs_on and of_parts == 1:
+                count = 2
             for at in range(count):
                 n += 1
                 said = _letter_wrapped(draw, _letter_remark(draw))
@@ -33680,10 +33683,12 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
     (`LETTER_LAST`), and a second paragraph stands in any point that is not the last of its list,
     which may be some words that name a part (`LETTER_NAMED`). One letter in three has the
     editor's remarks first, and one in three has them last; the third kind numbers its parts,
-    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`)."""
+    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`). One
+    more has "2. Minor comments" between points 2 and 3, a number that could be a point's."""
     headings = draw(st.permutations(LETTER_HEADINGS))
-    return [_planned_letter(draw, label, headings[at % len(headings)], at)
-            for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    letters = [_planned_letter(draw, label, headings[at % len(headings)], at)
+               for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    return [*letters, _planned_letter(draw, "{n}. ", headings[0], 0, runs_on=True)]
 
 
 #: A word that is in no filler, so that the piece it stands in can be found.

@@ -375,6 +375,13 @@ READ = {
     "filed_comments.py": ("anchored[:ANCHOR_KEPT]",),
     "hidden/screen.py": ("data[:MAX_TEXT_BYTES]", "text[:MAX_TEXT_BYTES]",
                          "raw[:SUBJECT_AT_MOST]"),
+    # The start of a line, read for what it is; the letters of an id; and whole lines of a
+    # screening, of which the first are said.
+    "letters/commands.py": ("hidden[:_HIDDEN]",),
+    "letters/division.py": ("'-'.join(re.findall('[a-z0-9]+', plain))[:24]",),
+    "letters/headings.py": ("line[shut + 1:shut + 60]", "line[:LOOKED_AT]", "text[:40]"),
+    "letters/labels.py": ("line[:len(line) - len(line.lstrip())][:100]",),
+    "letters/numbering.py": ("line[-200:]", "line[-60:]"),
     "literature/title_case.py": ("title[max(0, at - _LOOK_BACK):at]",),
     "pointers.py": ("name[:64]",),
     # A reading's sentence as its record keeps it, of which `_shown` prints 72 characters.
@@ -489,6 +496,7 @@ PRINTED = {
     "currency/command.py": ("_shown(quote)",),
     # Compared with the words a file does not print.
     "hidden/word.py": ("quoted(spot.said).casefold()",),
+    "letters/commands.py": ("cut(first, _SHOWN)",),
     "literature/recording.py": ("held.named",),
     # What a program answers of a page of the tool's own.
     "pdf_program.py": ("failed",),

@@ -241,6 +241,30 @@ def test_a_key_that_is_recognised_is_in_no_answer(runner: tools.Runner, prints) 
     assert KEY not in call(runner, "suggest_bindings").text
 
 
+def test_a_script_is_read_for_keys_as_code_and_once(runner: tools.Runner, prints) -> None:
+    """`read code` has read it as code. As prose, `password = args.password` is a password, and the
+    author would be told that one stands in their script."""
+    script = "password = args.password\ntoken = os.environ['TOKEN']\n"
+    kept = runner.folder.root / "data"
+    prints({"file": "analysis/a.py", "text": f"{script}open('{kept.as_posix()}')",
+            "keys_withheld": 0})  # fmt: skip
+    told = report(call(runner, "read_code", file="analysis/a.py"))
+    assert told["text"] == f"{script}open('data')" and told["keys_withheld"] == 0
+    # What it says beside its answer is prose.
+    prints({"file": "analysis/a.py", "text": script}, notes=f"with {KEY}")
+    assert KEY not in call(runner, "read_code", file="analysis/a.py").text
+
+
+def test_a_key_in_a_script_does_not_reach_the_model(project: Path, runner: tools.Runner) -> None:
+    """The command itself: what it withholds is what is sent."""
+    script = project / "analysis" / "keyed.py"
+    script.write_text(f"password = args.password\nclient = Client('{KEY}')\n", encoding="utf-8")
+    answer = call(runner, "read_code", file="analysis/keyed.py")
+    assert not answer.failed, answer.text
+    assert KEY not in answer.text and "password = args.password" in answer.text
+    assert json.loads(answer.text)["report"]["keys_withheld"] == 1
+
+
 def test_a_finding_is_sent_without_what_only_a_program_reads(runner: tools.Runner, prints
                                                              ) -> None:  # fmt: skip
     """The pattern, its values and the key double what a check says, and each request of a turn
@@ -274,9 +298,49 @@ def test_a_text_too_long_to_go_is_asked_for_in_parts(runner: tools.Runner, print
     refused = call(runner, "read_text", file="manuscript/main.md")
     assert refused.failed and "Ask for a part of it" in refused.text and len(refused.text) < 300
     prints("".join(f"line {n}\n" for n in range(tools.MOST // 5)))
-    answer = json.loads(call(runner, "suggest_bindings").text)
+    sent = call(runner, "suggest_bindings").text
+    answer = json.loads(sent)
     assert answer["text"].startswith("line 0\nline 1\n") and answer["text"].endswith("\n")
     assert "left_out" in answer
+    # As much of it goes as may, and no more.
+    assert tools.MOST - 1000 < len(sent) <= tools.MOST
+
+
+@pytest.mark.parametrize("line", ['"a" and \\\\ \t\n', "x\n", "\u6771\u4eac " * 40 + "\n"])
+def test_a_text_of_any_lines_is_cut_to_what_may_go(runner: tools.Runner, prints, line: str
+                                                   ) -> None:  # fmt: skip
+    """A quotation mark and a tab are longer in JSON than they are as typed."""
+    prints(line * (2 * tools.MOST // len(line)))
+    sent = call(runner, "suggest_bindings").text
+    assert tools.MOST - 1000 < len(sent) <= tools.MOST and "left_out" in json.loads(sent)
+
+
+def test_why_a_command_failed_is_cut_to_what_may_go(runner: tools.Runner, prints) -> None:
+    long = "it stopped, " * 25_000
+    prints("", code=2, notes=f"{long}{KEY}")
+    refused = call(runner, "suggest_bindings")
+    assert refused.failed and refused.text.startswith("it stopped, it stopped")
+    assert tools.MOST - 1000 < len(refused.text) <= tools.MOST
+    assert refused.text.endswith("[The rest was too long to go.]")
+    # A key that the cut goes through is no less a key.
+    before = "x " * ((tools.MOST - tools._ROOM - 20) // 2)
+    prints("", code=2, notes=f"{before}{KEY} " + "y " * 1000)
+    refused = call(runner, "suggest_bindings").text
+    assert KEY[:12] not in refused and "[key withheld]" in refused
+    # Nor is a folder of this computer, which half of its name would tell of.
+    prints("", code=2, notes=f"{before}{runner.folder.root / 'paper.yaml'} " + "y " * 1000)
+    refused = call(runner, "suggest_bindings").text
+    assert str(runner.folder.root)[:12] not in refused and "paper.yaml" in refused
+    # One character too many is too many.
+    prints("", code=2, notes="x" * (tools.MOST + 1))
+    assert len(call(runner, "suggest_bindings").text) <= tools.MOST
+
+
+def test_a_list_of_many_short_entries_is_cut_to_what_may_go(runner: tools.Runner, prints
+                                                            ) -> None:  # fmt: skip
+    prints({"results": [{"n": n} for n in range(tools.MOST // 5)], "left_out": []})
+    sent = call(runner, "list_results").text
+    assert tools.MOST - 1000 < len(sent) <= tools.MOST and "left_out" in json.loads(sent)
 
 
 # ------------------------------------------------------------------ what others wrote

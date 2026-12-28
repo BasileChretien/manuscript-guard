@@ -549,10 +549,11 @@ Nothing is sent by asking, but an Ollama on this computer is asked which models 
   not used.
 
 The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` in words, the
-`steps` taken, the tokens `sent` and `received` as the provider counts them, and whether something
-`waits` for an answer. A turn the provider refused, or that the person stopped, is an answer too.
-Its error is -32602 for a request or a paper that cannot be read, and -32001 while another turn of
-the same conversation is under way, with that one's `id` in `data`.
+`steps` begun, the tokens `sent` and `received` as the provider counts them, and whether something
+`waits` for an answer. A step that was stopped before its request went is counted too. A turn the
+provider refused, or that the person stopped, is an answer too. Its error is -32602 for a request or
+a paper that cannot be read, and -32001 while another turn of the same conversation is under way,
+with that one's `id` in `data`.
 
 **Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
 an `event`, described in `assistant-event.schema.json`:

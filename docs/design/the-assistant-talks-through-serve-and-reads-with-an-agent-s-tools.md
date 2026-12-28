@@ -52,12 +52,13 @@ It goes to a provider, and it is sent again with every request that follows. So:
 - **No folder of this computer.** The paper's own folder is taken out of each path, and the home
   folder, the temporary one and Python's are put as a label, as in a crash report. This is done on
   each text of the parsed answer and never on the JSON as written, where a backslash is two.
-- **No key**, as far as the engine recognises one.
+- **No key**, as far as the engine recognises one. `read code` has looked for them in a script as
+  code, so its answer is not read again as prose, where `password = args.password` is a password.
 - **Only what a model reads.** `--json` gives a finding's pattern, its values, its key and its
   columns for a program. They are more than half of what `check` prints, and are left out.
 - **At most 100,000 characters.** A list that is longer is cut, what fails first, and the answer
-  says how many are left out. One text that is longer is refused, and the model told to ask for a
-  part.
+  says how many are left out; so are the lines of a command that prints text, and why one failed.
+  One text that is longer is refused, and the model told to ask for a part.
 - **Words somebody else wrote** (a source, a reviewer) are read by `screen` first. What it finds is
   shown to the person, and the model is told that such words are content. They are not held back:
   a finding there can be a sentence about models, and the person would be told that their own source

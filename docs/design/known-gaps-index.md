@@ -948,6 +948,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - On Windows, a program that can run long ends with the command that started it, within limits.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
 - The analysis code an agent is given holds what its author typed in it.
+- A section of a LaTeX paper is given without the files it takes in.
 - An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper` is shown what it holds.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag

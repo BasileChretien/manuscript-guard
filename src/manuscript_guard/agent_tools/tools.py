@@ -25,11 +25,13 @@ checked by (`literature/recording.py`):
 - **One command at a time.** The engine has no file locks, so a call waits for the one before.
 
 A model that is given a tool is given its `says` and the `schema` of its arguments, and a call
-is held to that same schema, so nothing is taken that was not described.
+is held to that same schema, so nothing is taken that was not described. In `mcp` its kit reads a
+call first, and reads a value kindly: "yes" for true, a list written as text. A name the tool has
+not is refused before the kit, which would drop it and run the call without it (`not_taken`).
 
-Four tools of the assistant the desktop app is to have come with it: `read_round`, among those
-that read; and `propose_edit`, `propose_reply` and `offer_tool`, in a group of their own that
-`mcp` does not give, since none of them runs a command. Each puts something to the person.
+Four tools are to come with the assistant of the desktop app, and none is here yet: `read_round`,
+among those that read; and `propose_edit`, `propose_reply` and `offer_tool`, in a group of their own
+that `mcp` will not give, since none of them runs a command. Each will put something to the person.
 """
 
 from __future__ import annotations
@@ -319,6 +321,14 @@ TOOLS: dict[str, Tool] = {
 }
 
 
+def not_taken(tool: Tool, given: dict[str, Any]) -> str | None:
+    """What is said of a call that gives a name `tool` has no argument of, or None. A misspelled
+    `dry-run`, left out in silence, would write what it was asked only to tell."""
+    said = {name for name, value in given.items() if value is not None}
+    wrong = sorted(said - {one.name for one in tool.arguments})
+    return f"{tool.name} takes no {', '.join(wrong)}" if wrong else None
+
+
 def values(
     tool: Tool, folder: Folder, given: dict[str, Any], *, of_the_text: bool = False
 ) -> dict[str, Any]:
@@ -332,10 +342,9 @@ def values(
 
     folder.holds_its_paper()
     folder.keeps(tool.written)
+    if refused := not_taken(tool, given):
+        raise ValueError(refused)
     given = {name: value for name, value in given.items() if value is not None}
-    refused = sorted(set(given) - {one.name for one in tool.arguments})
-    if refused:
-        raise ValueError(f"{tool.name} takes no {', '.join(refused)}")
     for wrong in Draft202012Validator(tool.schema()).iter_errors(given):
         where = f"{wrong.path[0]}: " if wrong.path else ""
         raise ValueError(f"{tool.name}: {where}{wrong.message}")

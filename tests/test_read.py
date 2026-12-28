@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,7 @@ def test_the_scripts_are_listed_and_given_by_name(paper: Path, capsys) -> None:
     assert exit_code == 0
     assert given == {
         "file": "analysis/model.R", "text": "fit <- glm(y ~ x)\n", "keys_withheld": 0,
+        "letters_unread": 0,
     }  # fmt: skip
 
 
@@ -180,7 +182,17 @@ def test_the_keys_of_a_script_are_taken_out_and_its_code_is_left(paper: Path, ca
     assert exit_code == 0 and KEY not in said and PASSWORD not in said
     assert given["text"] == script.replace(KEY, "[key withheld]").replace(
         PASSWORD, "[key withheld]")  # fmt: skip
-    assert given["keys_withheld"] == 2
+    assert given["keys_withheld"] == 2 and given["letters_unread"] == 0
+
+
+@pytest.mark.parametrize("encoding, note", [("latin-1", "âge à l'entrée"), ("cp932", "年齢")])
+def test_a_script_in_other_letters_says_how_many_were_not_read(
+    paper: Path, capsys, encoding: str, note: str
+) -> None:
+    (paper / "analysis" / "old.R").write_bytes(f"# {note}\nx <- 1\n".encode(encoding))
+    given = asked(capsys, paper, "code", "--file", "analysis/old.R")[1]
+    assert given["text"].endswith("\nx <- 1\n")
+    assert given["letters_unread"] == given["text"].count(chr(0xFFFD)) > 0
 
 
 def test_a_key_of_a_line_as_long_as_data_is_taken_out(paper: Path, capsys) -> None:
@@ -189,11 +201,84 @@ def test_a_key_of_a_line_as_long_as_data_is_taken_out(paper: Path, capsys) -> No
     assert PASSWORD not in asked(capsys, paper, "code", "--file", "analysis/long.R")[2]
 
 
-def test_the_password_in_a_database_s_address_is_not_known_for_one(paper: Path, capsys) -> None:
+#: A token with no form of its own, as many research services give.
+TOKEN = "9f3kQ27xLm81ZtRv"
+#: A line of a script, `@` standing for what is typed in it, in the ways `sent.keys` does not know.
+TYPED_IN = [
+    'ch <- odbcDriverConnect("driver={SQL Server};server=srv1;uid=ada;pwd=@")',
+    'ch <- odbcDriverConnect("driver={SQL Server};PWD=@;uid=ada")',
+    'con = pyodbc.connect("UID=ada; Password = @; Encrypt=yes")',
+    'con = pyodbc.connect("UID=ada;PWD={@;1};Encrypt=yes")',
+    '           pwd=@"',
+    "con = psycopg2.connect('host=srv password=@ user=ada')",
+    "con = psycopg2.connect('host=srv user=ada password=@')",
+    "connect to odbc (user=ada password=@);",
+    "select * from connection to odbc (user=ada password=@) as cohort",
+    "connect to odbc (password=@ user=ada);",
+    'd <- read.csv("https://server.example/export?format=csv&token=@")',
+    "# see https://server.example/export?token=@&format=csv",
+    'con <- dbConnect("postgresql://ada:@@server.example/cohort")',
+    'r <- GET(u, add_headers(Authorization = "Bearer @"))',
+    'r <- GET(u, add_headers(Authorization = paste("Bearer", "@")))',
+    'headers = {"Authorization": "Basic @=="}',
+    'password: str = "@"', 'pw <- "@"', "cfg$pass = '@'", 'passphrase="@"', 'cfg["pw"] = "@"',
+    "%let pw = @;",
+    "odbc load, exec(q) dsn(cohort) user(ada) password(@)",
+    'odbc load, exec(q) dsn(cohort) user("ada") password("@")',
+]
+
+
+@pytest.mark.parametrize("line", TYPED_IN)
+def test_a_password_with_its_name_beside_it_is_taken_out_of_the_code(
+    paper: Path, capsys, line: str
+) -> None:
+    """Each went to the provider as typed, `keys_withheld: 0` (round 1 of #1315)."""
+    (paper / "analysis" / "db.R").write_text(f"x <- 1\n{line.replace('@', TOKEN, 1)}\ny <- 2\n"
+                                             if "@@" in line else
+                                             f"x <- 1\n{line.replace('@', TOKEN)}\ny <- 2\n",
+                                             encoding="utf-8")  # fmt: skip
+    _exit, given, said = asked(capsys, paper, "code", "--file", "analysis/db.R")
+    assert TOKEN not in said and given["keys_withheld"] == 1
+    assert given["text"].startswith("x <- 1\n") and given["text"].endswith("\ny <- 2\n")
+    assert "ada" in given["text"] or "ada" not in line
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("said", [
+    "=", "pw=", ";pw={", "://a:", "=a pw", "pw(", "pw: a ", "Bearer abc-", "-abc", "data:a/b,",
+    "<svg ",
+])  # fmt: skip
+def test_a_table_on_one_line_is_read_in_little_time(said: str) -> None:
+    """Hours, where a pattern looks to the end of the line from each of its letters."""
+    from manuscript_guard.agent_tools.passwords import without_passwords
+
+    line = "Bearer pw" + said * (100_000 // len(said)) + "1"
+    start = time.perf_counter()
+    without_passwords(line)
+    code._WRITTEN_IN.sub("", line)
+    assert time.perf_counter() - start < 30
+
+
+@pytest.mark.parametrize("line", [
+    "password = args.password", 'password <- Sys.getenv("PW")',
+    "con = connect(host=h, password=pw)",
+    'ch <- odbcDriverConnect(paste0("uid=ada;pwd=", pw))', "# Basic characteristics of patients",
+    "# Basic demographics/characteristics", "# Basic COVID-19 model",
+    "# the Bearer authentication of the server", 'paste("Bearer", token_of_today)',
+    "if (pass == 'all') x", "passes = 'all'", "tokens = text.split()", "bypass = 3",
+    'read.csv("https://server.example:8080/export?format=csv")', 'pass_rate <- mean(d$pass)',
+])  # fmt: skip
+def test_code_that_names_a_password_and_holds_none_is_left(paper: Path, capsys, line: str) -> None:
+    (paper / "analysis" / "db.R").write_text(line + "\n", encoding="utf-8")
+    given = asked(capsys, paper, "code", "--file", "analysis/db.R")[1]
+    assert given == {"file": "analysis/db.R", "text": line + "\n", "keys_withheld": 0,
+                     "letters_unread": 0}  # fmt: skip
+
+
+def test_a_password_with_no_name_beside_it_is_not_known_for_one(paper: Path, capsys) -> None:
     """A known gap (Known gaps, "The analysis code an agent is given holds what its author typed
     in it."), and so are rows of data typed into a script."""
-    address = f"postgresql://ada:{PASSWORD}@server.example/cohort"
-    script = f'con <- dbConnect("{address}")\nd <- read.csv2(text = "{ROW}")\n'
+    script = f'con <- dbConnect(drv, "srv", "ada", "{PASSWORD}")\nd <- read.csv2(text = "{ROW}")\n'
     (paper / "analysis" / "db.R").write_text(script, encoding="utf-8")
     text = asked(capsys, paper, "code", "--file", "analysis/db.R")[1]["text"]
     assert PASSWORD in text and ROW in text
@@ -222,7 +307,7 @@ def test_a_notebook_gives_its_code_and_its_notes_and_nothing_it_printed(
     assert given["text"] == (
         "# %% [markdown]\n# The model\nIt is fitted.\n\n"
         '# %%\ntoken = "[key withheld]"\ncohort.head()\n\n'
-        "# %% [markdown]\n![a figure](data:[left out]) as seen")  # fmt: skip
+        "# %% [markdown]\n![a figure]([left out]) as seen")  # fmt: skip
 
 
 @pytest.mark.parametrize("held", [
@@ -312,6 +397,24 @@ def test_a_section_of_a_latex_paper_is_given_in_latex(paper: Path, capsys) -> No
     assert "\\mg{results.ror.point}" in one["text"]
 
 
+def test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in(
+    paper: Path, capsys
+) -> None:
+    """A known gap (Known gaps, "A section of a LaTeX paper is given without the files it takes
+    in.")."""
+    (paper / "manuscript" / "main.md").unlink()
+    (paper / "manuscript" / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n\\section{Methods}\n\\input{methods}"
+        "\n\\end{document}\n", encoding="utf-8")  # fmt: skip
+    (paper / "manuscript" / "methods.tex").write_text("We fitted a model.\n", encoding="utf-8")
+    (one,) = asked(capsys, paper, "text", "--section", "Methods")[1]["passages"]
+    assert "\\input{methods}" in one["text"] and "fitted" not in one["text"]
+    listed = [file["file"] for file in asked(capsys, paper, "text")[1]["files"]]
+    assert listed == ["manuscript/main.tex", "manuscript/methods.tex"]
+    (one,) = asked(capsys, paper, "text", "--file", "manuscript/methods.tex")[1]["passages"]
+    assert one["text"] == "We fitted a model.\n"
+
+
 def test_what_is_no_file_or_section_of_the_text_is_refused(paper: Path, capsys) -> None:
     for line in (("--file", "paper.yaml"), ("--file", "../secret.md"), ("--section", "Funding"),
                  ("--file", "analysis/model.R"), ("--file", "")):  # fmt: skip
@@ -326,14 +429,79 @@ def test_a_file_of_the_text_that_links_out_of_the_paper_is_named_and_not_given(
     outside.write_text(ROW, encoding="utf-8")
     _link(paper / "manuscript" / "linked.md", outside)
     exit_code, said, printed = asked(capsys, paper, "text")
-    assert exit_code == 0 and said["left_out"] == ["linked.md"] and ROW not in printed
+    assert exit_code == 0 and ROW not in printed
+    assert said["left_out"] == ["manuscript/linked.md"]
     exit_code, _, printed = asked(capsys, paper, "text", "--file", "manuscript/linked.md")
     assert exit_code == 2 and ROW not in printed
 
 
-def test_a_key_in_the_text_is_taken_out_whole_where_a_section_cuts_it_from_its_name(
+def _tree(paper: Path) -> tuple[Path, Path]:
+    """A letter beside the manuscript, in a folder of its own, and a link to that folder."""
+    (paper / "letters").mkdir()
+    (paper / "letters" / "letter.md").write_text(f"# Reviewer 1\n\n{ROW}\n", encoding="utf-8")
+    (paper / "manuscript" / "supplementary").mkdir()
+    _folder_link(paper / "manuscript" / "supplementary" / "more", paper / "letters")
+    return paper / "manuscript", paper / "letters" / "letter.md"
+
+
+def test_a_file_that_a_link_in_the_manuscript_s_folder_leads_to_is_no_text(
     paper: Path, capsys
 ) -> None:
+    """The letter was a file of the supplement, given whole, and `explain` could then quote it
+    (round 1 of #1315)."""
+    from manuscript_guard.agent_tools.text import quotable
+    from manuscript_guard.contracts import load_project
+
+    _manuscript, letter = _tree(paper)
+    _exit, said, printed = asked(capsys, paper, "text")
+    # Python walks into a linked folder on Windows, and elsewhere it does not.
+    assert set(said["left_out"]) <= {"manuscript/supplementary/more/letter.md"}
+    assert [one["file"] for one in said["files"]] == ["manuscript/main.md"]
+    named = ("--file", "manuscript/supplementary/more/letter.md")
+    for line in (("--section", "Reviewer 1"), named):
+        exit_code, given, printed = asked(capsys, paper, "text", *line)
+        assert exit_code == 2 and not given and ROW not in printed
+    may = quotable(load_project(paper)[0])
+    assert os.path.realpath(letter) not in may
+    assert os.path.realpath(paper / "manuscript" / "main.md") in may
+
+
+@pytest.mark.parametrize("target", ["manuscript/table.csv", "letters/letter.md"])
+def test_a_file_that_is_no_text_is_none_by_a_link(paper: Path, capsys, target: str) -> None:
+    (paper / target).parent.mkdir(exist_ok=True)
+    (paper / target).write_text(ROW, encoding="utf-8")
+    _link(paper / "manuscript" / "linked.md", paper / target)
+    said, printed = asked(capsys, paper, "text")[1:]
+    assert said["left_out"] == ["manuscript/linked.md"] and ROW not in printed
+
+
+def test_a_manuscript_s_folder_that_links_out_of_the_paper_gives_nothing(
+    paper: Path, capsys
+) -> None:
+    outside = paper.parent / "theirs"
+    shutil.move(paper / "manuscript", outside)
+    (outside / "main.md").write_text(f"# Methods\n\n{ROW}\n", encoding="utf-8")
+    _folder_link(paper / "manuscript", outside)
+    _exit, said, printed = asked(capsys, paper, "text")
+    assert said.get("files", []) == [] and ROW not in printed
+    assert ROW not in asked(capsys, paper, "text", "--section", "Methods")[2]
+
+
+def test_a_paper_named_through_a_link_gives_what_it_gives_by_its_own_name(
+    paper: Path, capsys
+) -> None:
+    """As `/tmp` on a Mac, a link to `/private/tmp` (round 1 of #1315)."""
+    other = paper.parent / "also"
+    _folder_link(other, paper)
+    paths = {name: str(other / name) for name in ("analysis", "manuscript")}
+    _settings(paper, f"paths: {json.dumps(paths)}")
+    assert "analysis/model.R" in asked(capsys, paper, "code")[1]["scripts"]
+    assert asked(capsys, paper, "code", "--file", "analysis/model.R")[0] == 0
+    (one,) = asked(capsys, paper, "text")[1]["files"]
+    assert one["file"] == "manuscript/main.md"
+
+
+def test_a_key_in_the_text_is_taken_out(paper: Path, capsys) -> None:
     (paper / "manuscript" / "main.md").write_text(
         f'# Methods\n\nWith password = "{PASSWORD}".\n', encoding="utf-8")  # fmt: skip
     for line in ((), ("--section", "Methods"), ("--file", "manuscript/main.md")):
@@ -351,9 +519,46 @@ def test_the_results_and_the_works_are_those_the_paper_can_use(tmp_path: Path, c
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("build", ".cache"))
     held = usable(load_project(root)[0])
     exit_code, said, _ = asked(capsys, root, "results")
-    assert exit_code == 0 and said == {"results": held["results"]} and said["results"]
+    assert exit_code == 0 and said["results"] == held["results"] and said["results"]
+    assert said["left_out"] == []
     exit_code, said, _ = asked(capsys, root, "references")
     assert exit_code == 0 and said == {"references": held["works"]} and said["references"]
+
+
+def test_a_results_file_that_is_refused_is_named_with_why(paper: Path, capsys) -> None:
+    (paper / "results").mkdir(exist_ok=True)
+    (paper / "results" / "bad.json").write_text('{"schema": "results/v9"}', encoding="utf-8")
+    exit_code, said, _ = asked(capsys, paper, "results")
+    assert exit_code == 0
+    assert [one["file"] for one in said["left_out"]] == ["results/bad.json"]
+    assert all(one["why"] for one in said["left_out"])
+    assert main(["read", "results", str(paper)]) == 0
+    assert "left out: results/bad.json, " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("drawn", [
+    "![a](data:image/png;base64, aGlkZGVu)",
+    f'<img src="data:image/png;base64,\n{"aGlkZGVu" * 9}\n{"aGlkZGVu" * 9}\naGlkZGVu==">',
+    "<svg width='1'>\n<text>aGlkZGVu</text>\n</svg>", "<svg><text>aGlkZGVu</text>",
+])  # fmt: skip
+def test_a_picture_written_into_a_note_is_left_out_however_it_is_written(
+    paper: Path, capsys, drawn: str
+) -> None:
+    cell = {"cell_type": "markdown", "source": f"Before.\n\n{drawn}\n"}
+    after = {"cell_type": "markdown", "source": "After."}
+    (paper / "analysis" / "note.ipynb").write_text(json.dumps({"cells": [cell, after]}),
+                                                   encoding="utf-8")  # fmt: skip
+    text = asked(capsys, paper, "code", "--file", "analysis/note.ipynb")[1]["text"]
+    assert "aGlkZGVu" not in text and "Before." in text and "After." in text
+
+
+@pytest.mark.parametrize("space", ["", " "])
+def test_the_words_after_a_picture_s_address_are_kept(paper: Path, capsys, space: str) -> None:
+    note = f"See data:image/png;base64,{space}aGlkZGVu and the model (fitted twice)."
+    cell = {"cell_type": "markdown", "source": note}
+    (paper / "analysis" / "note.ipynb").write_text(json.dumps({"cells": [cell]}), encoding="utf-8")
+    text = asked(capsys, paper, "code", "--file", "analysis/note.ipynb")[1]["text"]
+    assert text.endswith("See [left out] and the model (fitted twice).")
 
 
 def test_an_option_that_is_not_that_kind_s_is_refused(paper: Path, capsys) -> None:

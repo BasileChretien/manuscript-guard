@@ -13,9 +13,10 @@ script is not given:
   folder, which is in the paper's: a link called `model.R` that leads to a table is left out.
 - **What a notebook printed.** Its code and its notes are given and nothing else of it: no output,
   no attachment, no raw cell, no picture written into a note.
-- **Keys.** Each key and password the engine recognises (`sent.keys`) is taken out. A password in
-  the address of a database is not recognised, and nor are a server's name, a patient's initials
-  or rows of data typed into a script: they are given with it (`docs/design/known-gaps.md`).
+- **Keys.** Each key and password the engine recognises (`sent.keys`, `passwords`) is taken out. A
+  password with no name beside it is not recognised, and nor are a server's name, a patient's
+  initials or rows of data typed into a script: they are given with it
+  (`docs/design/known-gaps.md`).
 - **The data's custodian.** Where `paper.yaml` says that they restrict what is sent, no code is
   given: nothing here says which provider the agent sends it to, so whether they signed for that
   one cannot be asked.
@@ -50,8 +51,15 @@ ELSEWHERE, NOT_A_SCRIPT = "a link out of the analysis", "a link to what is no sc
 LARGE, UNREADABLE = "too large to be a script", "it cannot be read as text"
 OLD = "a notebook of before 2015: save it again in Jupyter"
 
-#: A picture, or any other file, written into a note.
-_WRITTEN_IN = re.compile(r"data:[\w.+-]+/[\w.+-]+(?:;[\w=.+-]+)*,[^\s)\"'>]*", re.IGNORECASE)
+#: A picture, or any other file, written into a note: as an address, whose letters may go on over
+#: several lines, or drawn there. A drawing that does not end is left out to the note's end.
+_WRITTEN_IN = re.compile(
+    r"data:[\w.+-]+/[\w.+-]+(?:;[\w=.+-]+)*,\s*[^\s)\"'>]*(?:\s+[A-Za-z0-9+/=]{20,})*"
+    r"(?:\s+[A-Za-z0-9+/]*=*(?=[)\"']))?|<svg\b.*?(?:</svg\s*>|\Z)", re.IGNORECASE | re.DOTALL)
+
+
+#: What stands for a letter that could not be read.
+_UNREAD = "\N{REPLACEMENT CHARACTER}"
 
 
 class NotGiven(Exception):
@@ -90,6 +98,7 @@ def scripts(project: Project) -> list[Script]:
     hidden or holds installed packages is not entered. `NotGiven` where the custodian restricts
     sending, and `ContractError` where the folder holds too much to look through."""
     from manuscript_guard.gates.software import LIBRARIES
+    from manuscript_guard.usable import named
 
     _held(project)
     base = project.path("analysis")
@@ -108,8 +117,7 @@ def scripts(project: Project) -> list[Script]:
         for file in sorted(files):
             path = Path(here, file)
             if not file.startswith(".") and _is_script(path):
-                name = path.relative_to(project.root).as_posix()
-                found.append(Script(name, path, _left_out(path, real)))
+                found.append(Script(named(project, path), path, _left_out(path, real)))
     return sorted(found, key=lambda one: one.name)
 
 
@@ -151,8 +159,10 @@ def listing(project: Project) -> dict[str, Any]:
 
 
 def given(project: Project, name: str) -> dict[str, Any]:
-    """The script called `name` as an agent is given it, and how many keys were taken out of it.
-    `NotGiven` where it is none of the analysis, or is left out."""
+    """The script called `name` as an agent is given it, how many keys were taken out of it, and
+    how many of its letters could not be read. `NotGiven` where it is none of the analysis, or is
+    left out."""
+    from manuscript_guard.agent_tools.passwords import without_passwords
     from manuscript_guard.sent.keys import WITHHELD, is_code, withheld
 
     one = next((one for one in scripts(project) if one.name == name), None)
@@ -160,14 +170,17 @@ def given(project: Project, name: str) -> dict[str, Any]:
         raise NotGiven(f"{name} is no script of the paper's analysis; `read code` lists them")
     if one.why:
         raise NotGiven(f"{name} is left out: {one.why}")
-    text = _text(one)
-    shown = withheld(text, code=is_code(name))
+    text, unread = _text(one)
+    shown = without_passwords(withheld(text, code=is_code(name)))
     return {"file": name, "text": shown,
-            "keys_withheld": shown.count(WITHHELD) - text.count(WITHHELD)}  # fmt: skip
+            "keys_withheld": shown.count(WITHHELD) - text.count(WITHHELD),
+            "letters_unread": unread}  # fmt: skip
 
 
-def _text(one: Script) -> str:
-    """The code of a script as text, or `NotGiven` where it is none."""
+def _text(one: Script) -> tuple[str, int]:
+    """The code of a script as text, with how many of its letters could not be read, or
+    `NotGiven` where it is none. A script saved in the letters of one language, as an old one on
+    Windows is, is read but for those: which language it was is not in the file."""
     try:
         data = one.path.read_bytes()
     except OSError:
@@ -179,7 +192,7 @@ def _text(one: Script) -> str:
         text = _cells(one.name, text)
     if len(text) > LARGEST:
         raise NotGiven(f"{one.name} is left out: {LARGE}")
-    return text
+    return text, max(text.count(_UNREAD) - data.count(_UNREAD.encode()), 0)
 
 
 def _cells(name: str, text: str) -> str:
@@ -197,7 +210,7 @@ def _cells(name: str, text: str) -> str:
         if kind == "code":
             out.append("# %%\n" + _source(cell))
         elif kind == "markdown":
-            note = _WRITTEN_IN.sub("data:[left out]", _source(cell))
+            note = _WRITTEN_IN.sub("[left out]", _source(cell))
             out.append("# %% [markdown]\n" + note)
     return "\n\n".join(out)
 

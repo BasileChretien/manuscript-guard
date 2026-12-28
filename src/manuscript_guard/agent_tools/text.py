@@ -2,9 +2,9 @@
 
 An agent asks first what the text is made of, then for the section it needs, so that a question
 about the Methods sends the Methods. What is given is the source, bindings and all: a rewording is
-held to it. A file of the text that stands outside the paper's folder, once its links are followed,
-is left out and named, and a key the engine recognises is taken out, though none should be in a
-paper (`sent.keys`).
+held to it. A file of the text that a link leads out of the manuscript's folder, or to what is no
+text, is left out and named, and a key the engine recognises is taken out, though none should be in
+a paper (`sent.keys`).
 """
 
 from __future__ import annotations
@@ -44,11 +44,12 @@ class _Section:
 
 
 def _files(project: Project) -> tuple[list[_File], list[str]]:
-    """The files of the text in the order they are printed, and the names of those outside."""
+    """The files of the text in the order they are printed, and the names of those left out."""
     from manuscript_guard.contracts._schema import read_text
     from manuscript_guard.gates.numbers import is_supplementary
     from manuscript_guard.text.blocks import find_headings
     from manuscript_guard.text.reader import LATEX, reader_for
+    from manuscript_guard.usable import named
 
     reader = reader_for(project)
     latex = {}
@@ -56,23 +57,24 @@ def _files(project: Project) -> tuple[list[_File], list[str]]:
         from manuscript_guard.text.latex.views import files
 
         latex = {one.path: one.source for one in files(reader.manuscript_dir)}
-    found, outside = [], []
-    root = os.path.realpath(project.root)
+    found, left_out = [], []
+    root, own = (Path(os.path.realpath(one)) for one in (project.root, reader.manuscript_dir))
     listed = reader.files()
     for supplementary in (False, True):
         part = [path for path in listed
                 if is_supplementary(reader.manuscript_dir, path) == supplementary]
         for path in reader.printed_order(part, supplementary=supplementary):
-            if not Path(os.path.realpath(path)).is_relative_to(root):
-                outside.append(path.name)
+            leads, name = Path(os.path.realpath(path)), named(project, path)
+            if not (leads.is_relative_to(own) and leads.is_relative_to(root)
+                    and leads.suffix.lower() == path.suffix.lower()):  # fmt: skip
+                left_out.append(name)
                 continue
-            name = path.relative_to(project.root).as_posix()
             source = latex.get(path)
             text = source.text if source else read_text(path)
             headings = tuple((one.start, one.level, one.title) for one in
                              (source.reading.headings if source else find_headings(text)))
             found.append(_File(name, SUPPLEMENT if supplementary else MAIN, text, headings))
-    return found, outside
+    return found, left_out
 
 
 def quotable(project: Project) -> frozenset[str]:
@@ -112,7 +114,7 @@ def _line(file: _File, at: int) -> int:
 
 def outline(project: Project) -> dict[str, Any]:
     """The files of the text with the title of each section, its level, its line and its length."""
-    files, outside = _files(project)
+    files, left_out = _files(project)
     return {
         "files": [
             {"file": file.name, "part": file.part,
@@ -120,7 +122,7 @@ def outline(project: Project) -> dict[str, Any]:
                            "characters": one.end - one.start} for one in _sections(file)]}
             for file in files
         ],
-        "left_out": outside,
+        "left_out": left_out,
     }  # fmt: skip
 
 
@@ -129,7 +131,7 @@ def passages(project: Project, file: str | None, section: str | None) -> dict[st
     or the section of one file. `NotThere` where there is none."""
     from manuscript_guard.sent.keys import withheld_between
 
-    files, _outside = _files(project)
+    files, _left_out = _files(project)
     asked = [one for one in files if file is None or one.name == file]
     if not asked:
         raise NotThere(f"{file} is no file of the paper's text: "

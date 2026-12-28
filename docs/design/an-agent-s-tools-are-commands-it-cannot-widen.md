@@ -25,10 +25,13 @@ call may set and the command it is. `mcp` builds what its kit wants from that li
 capabilities document of `serve` carries it, for the assistant the desktop app is to have: its
 design wants one list and not two, so that what an agent may do is held in one place. A model is
 given a tool's `schema`, and a call is held to that same schema whoever makes it, since a model the
-engine calls itself has no kit in front of it to look at the types. The list imports nothing of
-either server. **Rejected: writing the tools as the kit's functions**, as they were, whose words
-and arguments only the kit could read. `tests/data/mcp_tools.json` keeps each tool as a client was
-given it, since an agent's application is set up on its name and its arguments.
+engine calls itself has no kit in front of it to look at the types. The kit looks at them kindly,
+"yes" for true and a list written as text, which clients have come to count on, and drops an
+argument the tool has not: `gather_sources {"dry-run": true}` made the copies it was asked only to
+name. So a name that is not the tool's is refused before the kit sees the call. The list imports
+nothing of either server. **Rejected: writing the tools as the kit's functions**, as they were,
+whose words and arguments only the kit could read. `tests/data/mcp_tools.json` keeps each tool as a
+client was given it, since an agent's application is set up on its name and its arguments.
 
 **A tool is a command line.** The list gives each tool its command, its fixed options and the
 options a call may set. A call becomes the command line `serve` would
@@ -72,13 +75,17 @@ followed, and gives a script by its name there. A name that is not on the list i
 same words whether something stands at it or not. A database query, a configuration and a lock file
 are on no list. A notebook gives its code cells and its notes: what it printed, a table of patients
 for one, its attachments and the pictures in its notes are left out, and one not in the form read
-here is refused whole. The keys and passwords `sent/keys.py` recognises are taken out. Where the
-data's custodian restricts sending, no code is given: they sign for the paper and its results, and
-have said nothing of the code. **Rejected: a path held to the folder**, as the other tools take one,
-since a data file is in the folder too; and **leaving out what looks like data**, since a list of
-what is data misses the format nobody thought of. The text is given by section from the same command,
-so that a question about the Methods sends the Methods. Both are commands, as every tool is, so that
-the person can see at the terminal what an agent was given.
+here is refused whole. The keys and passwords `sent/keys.py` recognises are taken out, and then
+those of `agent_tools/passwords.py`: in the connection to a database, in an address, after `Bearer`
+(round 1 of #1315). They are read for apart, since what `sent/keys.py` finds is a failure of `check`
+as well, where a false alarm costs an author's time, and here it costs one word of a script. Where
+the data's custodian restricts sending, no code is given: they sign for the paper and its results,
+and have said nothing of the code. **Rejected: a path held to the folder**, as the other tools take
+one, since a data file is in the folder too; and **leaving out what looks like data**, since a list
+of what is data misses the format nobody thought of. The text is given by section from the same
+command, so that a question about the Methods sends the Methods; a file that a link leads to out of
+the manuscript's folder, or to what is no text, is named and left out. Both are commands, as every
+tool is, so that the person can see at the terminal what an agent was given.
 
 **Each tool says what its answer can hold.** A person is asked about each kind of thing before a
 model's provider is sent it: the paper, its results, its references, passages of the cited works,

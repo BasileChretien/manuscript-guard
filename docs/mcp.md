@@ -79,10 +79,12 @@ filter it does so with.
   does. The tools that change nothing still run. Outside your paper's folder there are only
   temporary files, and the record manuscript-guard keeps of an error of its own
   ([failures.md](failures.md)).
-- **The code it gives is never a data file.** `read_code` takes a name from a list of scripts, those of the analysis
-  folder your `paper.yaml` names. A data file, an output, a log or a file elsewhere is not on it,
-  even through a link. Of a notebook the agent gets the code and the notes, and nothing it
-  printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
+- **The code it gives is never a data file.** `read_code` takes a name from a list of scripts,
+  those of the analysis folder your `paper.yaml` names. A data file, an output, a log or a file
+  elsewhere is not on it, even through a link. Of a notebook the agent gets the code and the notes,
+  and nothing it printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
+  `read_text` gives the files of the manuscript's folder, and not one that a link there leads to
+  elsewhere: it names that one as left out.
   Three other tools quote the file they are handed, and an agent may hand them any file of the
   folder: `explain_file`, `compare_versions` and `audit_paper`. Asked to explain a table of
   patients, `explain_file` shows its rows. Keep such a table out of the paper's folder, or say no
@@ -91,14 +93,17 @@ filter it does so with.
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
 - **A failing gate stops the build.** There is no tool that builds without the checks.
+- **It takes no argument a tool has not.** A misspelled one is refused by name, and nothing runs.
 
 Your application may ask you before each tool runs. The four that write are marked as writing.
 
 What a tool returns goes to the model your application uses, as everything in the conversation
 does: the findings quote your manuscript, a cited work, a line of a figure's script and a reviewer's
 comment, and `read_code` gives your code. Each key and password
-manuscript-guard recognises is taken out of the text and the code first. It cannot recognise the
-password in a database's address, a server's name, a patient's initials or data typed into a
+manuscript-guard recognises is taken out of the text and the code first. In the code that is also
+the password in the connection to a database (`"server=srv1;uid=ada;pwd=..."`), in an address, and
+what follows `Bearer` in a request. It cannot recognise a password with no name beside it
+(`dbConnect(drv, "srv1", "ada", "...")`), a server's name, a patient's initials or data typed into a
 script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not
 read.
 

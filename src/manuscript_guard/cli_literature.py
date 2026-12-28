@@ -86,11 +86,12 @@ def cmd_read(args: argparse.Namespace) -> int:
 def _usable(project, what: str) -> dict:
     """The results the text can use, or the works it can cite."""
     from manuscript_guard.text.reader import LATEX, reader_for
-    from manuscript_guard.usable import usable, works
+    from manuscript_guard.usable import refused, usable, works
 
     latex = reader_for(project).format == LATEX
-    return {what: works(project, latex) if what == "references"
-            else usable(project, latex=latex)["results"]}  # fmt: skip
+    if what == "references":
+        return {what: works(project, latex)}
+    return {what: usable(project, latex=latex)["results"], "left_out": refused(project)}
 
 
 def _as_words(said: dict) -> str:

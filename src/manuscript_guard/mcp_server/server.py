@@ -28,7 +28,7 @@ from pygls.exceptions import JsonRpcException
 
 from manuscript_guard import __version__
 from manuscript_guard.agent_tools.folder import Folder
-from manuscript_guard.agent_tools.tools import LIMIT, TOOLS, Argument, Tool, values
+from manuscript_guard.agent_tools.tools import LIMIT, TOOLS, Argument, Tool, not_taken, values
 from manuscript_guard.serve import jobs
 
 INSTRUCTIONS = """\
@@ -96,9 +96,21 @@ def _answer(tool: Tool, answer: dict[str, Any], printed: dict[str, list[str]]) -
     return said
 
 
+class _Server(MCPServer):
+    """The kit's server, but that it refuses an argument a tool has not: the kit itself drops one
+    before the tool is called, and says nothing."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], *more: Any, **named: Any
+    ) -> Any:
+        if name in TOOLS and (wrong := not_taken(TOOLS[name], arguments)):
+            raise ToolError(wrong)
+        return await super().call_tool(name, arguments, *more, **named)
+
+
 def build(root: Path) -> MCPServer:
     """The server for the paper in `root`."""
-    server = MCPServer("manuscript-guard", title="manuscript-guard", version=__version__,
+    server = _Server("manuscript-guard", title="manuscript-guard", version=__version__,
                        instructions=INSTRUCTIONS)  # fmt: skip
     run = Runner(Folder(root.resolve())).run
     for tool in TOOLS.values():

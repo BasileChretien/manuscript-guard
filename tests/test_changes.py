@@ -282,6 +282,8 @@ ALTERED = {
     "a line of a listing": ("fit <- coxph(y ~ x)", "fit <- glm(y ~ x)", "glm(y ~ x)"),
     "one hidden further down": ("`coxph` as before.", "`coxph` <!-- as before.", "figures/a.png"),
 }
+#: Those of them that are a name with a figure in it, which a translation may write otherwise.
+NAMES = {"I21", "I22", "I25", "rs1801131", "HT2B"}
 #: One code written two ways, and what stands beside a thing and is none of it.
 SAID_OTHERWISE = {
     "a figure set low": ("CO2 per m2", "CO~2~ per m^2^"),
@@ -297,11 +299,117 @@ SAID_OTHERWISE = {
 }  # fmt: skip
 
 
+#: Two ways to write a sentence whose names with a figure are the same, or are none.
+SAME_NAMES = [
+    ("type-2 diabetes was seen", "type 2 diabetes was seen"),
+    ("a phase-3 trial was read", "a trial of phase 3 was read"),
+    ("at the day-7 visit", "at the visit on day 7"),
+    ("since mid-2019", "since the middle of 2019"),
+    ("Mid-2019 data", "data from the middle of 2019"),
+    ("Day-7 results", "results at 7 days"),
+    ("with COVID 19", "with COVID-19"),
+    ("in Figure1", "in Figure 1"),
+    ("with IL-6 high", "with IL\u20116 high"),
+    ("10MHz was used", "10 MHz was used"),
+    ("5-FU was given", "5 FU was given"),
+    ("In 2019 WHO reported it", "In 2019 the WHO reported it"),
+    ("of 12 MRI scans", "of 12 scans by MRI"),
+    ("coded HLA-B*57:01", "coded HLA-B\\*57:01"),
+    ("with Bcl-2 high", "with BCL2 high"),
+]
+#: A name with a figure altered, its figures all as they were.
+#: Of a name joined to letters before it, what is said is the part that was altered.
+OTHER_NAMES = {
+    "a Greek letter after it": ("IL-1\u03b2", "IL-1\u03b1"),
+    "a Greek letter before it": ("TGF-\u03b21", "TGF-\u03b11"),
+    "a letter at its end": ("S72.001A", "S72.001D"),
+    "letters after its figure": ("5-FU", "5-FC"),
+    "a letter in its middle": ("HLA-B*57:01", "HLA-A*57:01"),
+    "one of capitals and small letters": ("Bcl-2", "Bax-2"),
+    "a hyphen that does not break": ("Bcl\u20112", "Bax\u20112"),
+    "a figure first and such a hyphen": ("5\u2011FU", "5\u2011FC"),
+}
+
+
+@pytest.mark.parametrize(("was", "now"), SAME_NAMES + [(b, a) for a, b in SAME_NAMES])
+def test_an_ordinary_edit_beside_a_figure_changes_no_name(kept: Path, was: str, now: str) -> None:
+    text = TEXT.replace("The interval was wide.", f"This was {was}.")
+    for purpose in (EDITING, TRANSLATION):
+        got = after(kept, f"This was {was}.", f"This was {now}.", purpose, text=text)
+        assert [one for one in got.report.findings if one.code.startswith("verbatim-")] == []
+
+
+@pytest.mark.parametrize(("was", "now"), OTHER_NAMES.values(), ids=OTHER_NAMES)
+def test_a_name_with_a_figure_put_for_another_is_refused_in_an_edit(
+    kept: Path, was: str, now: str
+) -> None:
+    text = TEXT.replace("The interval was wide.", f"This was with {was} in all.")
+    no = refused(kept, f"with {was} in", f"with {now} in", text=text)
+    assert no.code == changes.FACTS
+    for name in (was, now):
+        assert f"'{name.removeprefix('TGF-').removeprefix('HLA-')}'" in str(no)
+
+
+@pytest.mark.parametrize(("was", "now"), [
+    ("with HIV-1", "avec le VIH-1"), ("coded in ICD-10", "cod\u00e9 en CIM-10"),
+    ("T2DM was seen", "un DT2 a \u00e9t\u00e9 vu"), ("coded I21", "coded J21"),
+])  # fmt: skip
+def test_a_name_with_a_figure_is_named_above_a_translation_and_not_refused(
+    kept: Path, was: str, now: str
+) -> None:
+    """HIV-1 is VIH-1 in French. Its figure is held, as every number is."""
+    text = TEXT.replace("The interval was wide.", f"This was {was}.")
+    got = after(kept, f"was {was}.", f"was {now}.", TRANSLATION, text=text)
+    assert {one.code for one in got.report.warnings} == {"verbatim-lost", "verbatim-new"}
+    assert refused(kept, f"was {was}.", f"was {now}.", text=text).code == changes.FACTS
+
+
+def test_an_edit_that_writes_out_a_name_with_a_figure_is_refused(kept: Path) -> None:
+    text = TEXT.replace("The interval was wide.", "This was with IL-6 high.")
+    for name in ("interleukin 6", "interleukin-6", "interleukin-6 (IL-6) and IL-6"):
+        no = refused(kept, "with IL-6 high", f"with {name} high", text=text)
+        assert no.code == changes.FACTS and "'IL-6'" in str(no)
+
+
+@pytest.mark.parametrize("now", ["./figures/a.png", "/figures/a.png", "figures/a.png"])
+def test_a_relative_address_keeps_its_dots(kept: Path, now: str) -> None:
+    text = LETTERS.replace("(figures/a.png)", "(../figures/a.png)")
+    no = refused(kept, "../figures/a.png", now, text=text)
+    assert no.code == changes.FACTS and "'../figures/a.png'" in str(no)
+
+
+@pytest.mark.parametrize("beside", [
+    "\u3002", "\u304b\u3089\u5f97\u305f\u3002", "\u4e0b\u8f7d\u3002", "\uff09\u3002",
+])  # fmt: skip
+def test_an_address_ends_where_japanese_or_chinese_goes_on(kept: Path, beside: str) -> None:
+    text = TEXT.replace("The interval was wide.", "The data are at https://example.org/a.")
+    said = f"\u30c7\u30fc\u30bf\u306fhttps://example.org/a{beside}"
+    assert after(kept, "The data are at https://example.org/a.", said, TRANSLATION,
+                 text=text).report.findings == ()  # fmt: skip
+    other = said.replace("org/a", "org/b")
+    assert refused(kept, "The data are at https://example.org/a.", other, TRANSLATION,
+                   text=text).code == changes.FACTS  # fmt: skip
+
+
+def test_an_address_written_in_japanese_is_held_whole(kept: Path) -> None:
+    text = TEXT.replace("The interval was wide.", "See https://example.org/\u6771\u4eac here.")
+    no = refused(kept, "\u6771\u4eac here", "\u5927\u962a here", text=text)
+    assert no.code == changes.FACTS
+
+
 @pytest.mark.parametrize("purpose", [EDITING, TRANSLATION])
 @pytest.mark.parametrize(("passage", "words", "named"), ALTERED.values(), ids=ALTERED)
 def test_code_an_address_a_mark_and_a_code_are_left_to_the_letter(
     kept: Path, passage: str, words: str, named: str, purpose: str
 ) -> None:
+    if purpose == TRANSLATION and named in NAMES:
+        try:
+            got = after(kept, passage, words, purpose, text=LETTERS)
+        except NotMade as no:
+            assert "the number" in str(no), "its figure is another, and that is what refuses it"
+        else:
+            assert any(named in one.message for one in got.report.warnings)
+        return
     no = refused(kept, passage, words, purpose, text=LETTERS)
     assert no.code == changes.FACTS and named in str(no)
     assert no.report is not None and no.report.failures, "the person is shown which"

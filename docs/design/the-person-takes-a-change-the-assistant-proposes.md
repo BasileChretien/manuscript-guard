@@ -27,7 +27,11 @@ number three sentences on.
 - **Editing and translation** keep each result, number and citation as it is, and what is no word to the
   letter: code, an address, a label, a note's mark, and a name with a figure in it, the I21 of a
   diagnosis or the CYP2D6 of an enzyme. A change that loses, adds or alters one is refused, and the model
-  is told which. A code is the same with other capitals, another hyphen or its figure set low.
+  is told which. Such a name is the same with other capitals, however its parts are joined, COVID 19 for
+  COVID-19, and with its figure set low. A word joined to a number, the type-2 of a diabetes, is no name:
+  an edit parts them, and the number is held.
+- **In a translation a name with a figure in it is named above the change and not refused**, since HIV-1 is
+  VIH-1 in French. Its figure is held as every number is. So I21 made J21 there is for the person to see.
 - **Drafting** may use a result and a work the paper has, and may leave one out. It may use none that is
   nowhere: no result, table or citation the paper has not, and no number typed by hand that G2 would hold
   to a source. All of these that went or came are named above the change, and so is each thing above that

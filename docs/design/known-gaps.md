@@ -4414,6 +4414,9 @@ Open, recorded as each change landed:
   a gene, a drug or a unit put for another is seen by the person alone, and so is what stands after the
   figure and is no letter, HER2+ made HER2-.
   Pinned by `tests/test_changes.py::test_a_name_with_no_figure_and_a_sign_after_one_are_words`.
+- **An edit of the assistant's that writes out a name with a figure in it is refused.** Nothing here says that
+  IL-6 is interleukin 6, so the one is a name lost. The person writes it out in the text themself.
+  Pinned by `tests/test_changes.py::test_an_edit_that_writes_out_a_name_with_a_figure_is_refused`.
 - **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
   a number there cannot be told, and it is refused.
   Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.

@@ -161,6 +161,7 @@ ROUTES: dict[str, Route] = {
            "spelling-", "notation-", "code-name-in-prose", "recycled-",
            "earlier-output-not-compared", "no-headings",
            "fact-", "order-changed", "sign-lost", "sign-moved", "sign-new", "sign-unsure",
+           "verbatim-",
            "claim-", "significance-beyond-interval", "no-effect-from-interval", "file-lost",
            "file-new"),
     **_all("methods-writer", ("methods",), "methods-", "method-", "quality-not-reported"),

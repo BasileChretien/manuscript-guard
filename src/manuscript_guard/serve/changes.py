@@ -267,7 +267,7 @@ def _to_the_letter(path: Path, before: str, after: str) -> list[Finding]:
             before=_times(stood[name]) if stood[name] else "nowhere",
             now=_times(stands[name]) if stands[name] else "nowhere",
         ), FAIL, path)
-        for code, more in (("letter-lost", stood - stands), ("letter-new", stands - stood))
+        for code, more in (("verbatim-lost", stood - stands), ("verbatim-new", stands - stood))
         for name in more
     ]  # fmt: skip
 

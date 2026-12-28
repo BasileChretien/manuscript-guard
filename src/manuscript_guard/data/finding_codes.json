@@ -886,6 +886,8 @@
 "vault-release-sends": ["VAULT"],
 "vault-result-unreleased": ["G1"],
 "vault-small-count": ["VAULT"],
+"verbatim-lost": ["REWORDED"],
+"verbatim-new": ["REWORDED"],
 "version-not-numbered": ["compare"],
 "version-pdf": ["compare"],
 "version-read": ["compare"],

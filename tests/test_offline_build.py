@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import re
 import shutil
-import socket
 import subprocess
 import threading
 import zipfile
@@ -99,6 +98,11 @@ PLACED = [
     "![The flow](&#104;ttp{after}/flow.png)",
     "![The flow](HTTP{after}/flow.png)",
 ]
+
+
+#: Where nothing listens, on any computer, so that a connection is refused. One to a port that is
+#: bound and does not listen is refused on Windows and Linux, and on a Mac it times out.
+CLOSED = "127.0.0.1:1"
 
 
 @needs_pandoc
@@ -245,13 +249,11 @@ def test_a_live_build_warns_of_a_picture_it_cannot_reach_in_a_box_and_in_the_pap
     picture in the paper is a warning. Each is said at the document that lacks it."""
     for proxy in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
         monkeypatch.delenv(proxy, raising=False)
-    with socket.socket() as held:  # bound and not listening, so a connection is refused
-        held.bind(("127.0.0.1", 0))
-        at = f"http://127.0.0.1:{held.getsockname()[1]}"
-        adds(boxed, f"![Flow [1]]({at}/box.png)\n\n![Flow [2]]({at}/second.png)\n\n"
-                    f"# Another box\n\n![The flow]({at}/paper.png)")  # fmt: skip
-        capsys.readouterr()
-        assert main(["build", str(boxed), "--skip-checks"]) == 0
+    at = f"http://{CLOSED}"
+    adds(boxed, f"![Flow [1]]({at}/box.png)\n\n![Flow [2]]({at}/second.png)\n\n"
+                f"# Another box\n\n![The flow]({at}/paper.png)")  # fmt: skip
+    capsys.readouterr()
+    assert main(["build", str(boxed), "--skip-checks"]) == 0
     said = capsys.readouterr().out.replace("[WARNING]", "")
     in_box, in_paper = sorted(re.findall(r"\[WARN\] BUILD build.(\S+)([^\0]+?)(?=  \[|\Z)", said))
     assert (in_box[0], in_paper[0]) == ("highlights.docx", "manuscript.docx")
@@ -436,17 +438,14 @@ def test_what_is_said_of_a_picture_that_was_not_had_is_the_same_at_each_run(
     """Its key is made of it, and pandoc prints the whole answer, its hour in it, or the number
     of a socket: a second build gave another key (round 1 of #1306)."""
     web.RequestHandlerClass = _Refuses
-    with socket.socket() as held:  # bound and not listening, so a connection is refused
-        held.bind(("127.0.0.1", 0))
-        closed = f"127.0.0.1:{held.getsockname()[1]}"
-        why = {f"{web.at}/gone.png": "404 Not Found", f"{web.at}/loop.png": "TooManyRedirects",
-               f"http://{closed}/a.png": "ConnectionFailure",
-               f"https://{closed}/b.png": "HostCannotConnect"}  # fmt: skip
-        text = "\n\n".join(f"![A picture]({at})" for at in why)
-        printed = [subprocess.run(
-            ["pandoc", "-f", "markdown", "-o", str(tmp_path / "a.docx")], input=text,
-            capture_output=True, encoding="utf-8", timeout=120, check=True).stderr
-            for _run in range(2)]  # fmt: skip
+    why = {f"{web.at}/gone.png": "404 Not Found", f"{web.at}/loop.png": "TooManyRedirects",
+           f"http://{CLOSED}/a.png": "ConnectionFailure",
+           f"https://{CLOSED}/b.png": "HostCannotConnect"}  # fmt: skip
+    text = "\n\n".join(f"![A picture]({at})" for at in why)
+    printed = [subprocess.run(
+        ["pandoc", "-f", "markdown", "-o", str(tmp_path / "a.docx")], input=text,
+        capture_output=True, encoding="utf-8", timeout=120, check=True).stderr
+        for _run in range(2)]  # fmt: skip
     assert printed[0] != printed[1]
     first, second = ([str(one.message) for one in document.pandoc_warned(
         one_run, tmp_path / "a.docx").findings] for one_run in printed)  # fmt: skip

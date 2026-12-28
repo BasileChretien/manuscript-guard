@@ -963,3 +963,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - TeX opens a file on another computer whose name it puts together.
 - A command that writes the text can still miss a save made at the instant it writes.
 - A response letter older than its round is not reported.
+- A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.

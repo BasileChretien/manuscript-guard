@@ -1533,7 +1533,7 @@ _MARKDOWN_COMMANDS: dict[str, Callable[[argparse.Namespace], bool]] = {
     ),
     # A round opened and checked reads a LaTeX manuscript (step 8); one seeded from a returned
     # .docx reads the Word copy a Markdown manuscript is built to.
-    "respond": lambda args: args.source is not None,
+    "respond": lambda args: args.source is not None and args.letter is None,
     # `init --latex` sets up a LaTeX manuscript; without it, `main.md` would go beside one.
     # `--github-actions` in a project set up already writes its workflow alone, and touches
     # no manuscript, so a LaTeX one is no reason to refuse it.

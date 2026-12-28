@@ -39689,6 +39689,143 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
     return break_it
 
 
+from generated import (  # noqa: E402
+    LETTER_DOUBTS,
+    LETTER_MARK,
+    LETTER_NAME,
+    doubted_letters,
+    letter_lines,
+    planned_letters,
+)
+
+
+@cache
+def _letter_schema() -> Any:
+    from jsonschema import Draft202012Validator
+
+    from manuscript_guard.contracts._schema import load_schema
+
+    return Draft202012Validator(load_schema("letter"))
+
+
+def _letter_divided(text: str, by_line: bool = False) -> dict[str, Any]:
+    """The division of a letter, as `respond --letter --json` says it, held to what any letter
+    is owed: its schema; no character lost, moved or made; each piece at the lines it says;
+    the words of a point all in what is filed of it; and no two points of a reviewer under one
+    id."""
+    said = READINGS["journal letters"]()({"text": text, "by_line": by_line})
+    _letter_schema().validate(said)
+    pieces, lines, at = said["pieces"], text.split("\n"), 0
+    assert "".join(one["text"] for one in pieces) == text
+    for one in pieces:
+        above = text.count("\n", 0, at)
+        full = [n for n, line in enumerate(one["text"].split("\n"), above + 1) if line.strip()]
+        assert not full or [one["first"], one["last"]] == [full[0], full[-1]], text
+        assert 1 <= one["first"] <= one["last"] <= len(lines), text
+        at += len(one["text"])
+        if one["kind"] == "point":
+            assert one["text"].startswith(one["label"]), text
+            assert one["text"][len(one["label"]):].strip() == one["comment"], text
+            assert (one["number"] or "") in one["label"] or one["label"], text
+    points = [one for one in pieces if one["kind"] == "point"]
+    ids = [(one["reviewer"], one["id"]) for one in points]
+    assert len(set(ids)) == len(ids), text
+    assert {one["id"]: one["points"] for one in said["reviewers"]} == dict(
+        Counter(one["reviewer"] for one in points)), text  # fmt: skip
+    assert said["counts"] == {
+        "lines": len(lines) - (lines[-1] == ""), "points": len(points),
+        "left_out": len(pieces) - len(points),
+        "unsure": sum(bool(one["doubts"]) for one in points)}  # fmt: skip
+    return said
+
+
+@holds(60, letter_lines())
+def test_no_line_of_a_letter_is_lost_whatever_its_shape(given: dict[str, Any]) -> None:
+    """Every line of a journal's letter is in a point or in what was left out, and the pieces
+    joined again are the letter, however little its lines go together."""
+    _letter_divided(given["text"], given["by_line"])
+
+
+@holds(12, planned_letters())
+def test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned(
+    letters: list[dict[str, Any]],
+) -> None:
+    """Each point of a letter whose reviewers are named and whose points are numbered is found,
+    whole, under its reviewer and its part of the remarks, with no doubt; and what is left out
+    is what was written as no point."""
+    for letter in letters:
+        text = letter["text"]
+        said = _letter_divided(text)
+        points = [one for one in said["pieces"] if one["kind"] == "point"]
+        assert [[one["reviewer"].rpartition("-")[2], one["section"],
+                 int(re.findall(r"[0-9]+", one["number"] or "0")[-1]), one["comment"]]
+                for one in points] == letter["points"], text  # fmt: skip
+        assert said["doubts"] == [] and not any(one["doubts"] for one in said["pieces"]), text
+        assert [one["text"].strip() for one in said["pieces"] if one["kind"] != "point"] == (
+            letter["aside"]), text  # fmt: skip
+
+
+@holds(12, doubted_letters())
+def test_what_a_letter_leaves_in_doubt_is_said_where_it_stands(
+    letters: list[tuple[str, str]],
+) -> None:
+    """Nothing is guessed in silence: of each way a division could have gone otherwise, the
+    piece it is about says so by its code, or the answer does for the letter as a whole."""
+    for code, text in letters:
+        said = _letter_divided(text)
+        if LETTER_DOUBTS[code]:
+            doubted = said["doubts"]
+        else:
+            (doubted,) = [
+                one["doubts"] for one in said["pieces"]
+                if LETTER_MARK in one["text"] or LETTER_NAME in one["text"]
+                or not one.get("comment", True)
+            ]  # fmt: skip
+        assert code in [one["code"] for one in doubted], (code, text)
+
+
+def test_every_doubt_of_a_division_is_planted_in_a_letter() -> None:
+    from manuscript_guard.letters.division import DOUBTS
+
+    of_a_file = {"table", "not-read", "picture", "equation", "list-unread", "list-form", "cut"}
+    assert set(LETTER_DOUBTS) == set(DOUBTS) - of_a_file
+
+
+def _of_letters(module: str, name: str, broken: Callable[[Any], Any]) -> Callable[
+    [pytest.MonkeyPatch], None
+]:
+    """`name` of a module of `letters`, or of a class in it, as `broken` makes it of what it is."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        within = importlib.import_module(f"manuscript_guard.letters.{module}")
+        *classes, last = name.split(".")
+        for one in classes:
+            within = getattr(within, one)
+        patch.setattr(within, last, broken(getattr(within, last)))
+
+    return break_it
+
+
+def _letter_closed_at_any_line(_real: Any) -> Callable[[Any, str], bool]:
+    from manuscript_guard.letters import headings
+
+    return lambda parts, text: headings.is_closing(text) and not parts.goes_on()
+
+
+def _letter_remarks_of_nobody(real: Any) -> Callable[..., Any]:
+    def broken(*given: Any) -> Any:
+        found = real(*given)
+        return found and dataclasses.replace(
+            found, kind="remarks", id="", prefix="", editor=False)
+
+    return broken
+
+
+def _letter_drafts_without(why: str) -> Callable[[Any], Any]:
+    return lambda real: lambda parts, by_line: [
+        draft for draft in real(parts, by_line) if draft.why != why]  # fmt: skip
+
+
 from generated import answered_letters  # noqa: E402
 
 from manuscript_guard.build import response as _response  # noqa: E402
@@ -39761,6 +39898,74 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    **{case: (_of_letters(module, name, broken),
+              test_no_line_of_a_letter_is_lost_whatever_its_shape)
+       for case, module, name, broken in (
+           ("a heading of a letter is dropped", "division", "_drafts",
+            _letter_drafts_without("heading")),
+           ("a rule across a letter is dropped", "division", "_drafts",
+            _letter_drafts_without("rule")),
+           ("a letter's blank lines are dropped", "division", "_joined",
+            lambda real: lambda drafts: [
+                draft for draft in drafts if any(line.text.strip() for line in draft.lines)]),
+           ("a heading takes the remark on its line", "division", "_headed",
+            lambda real: lambda *given: real(*given) and None),
+           ("two points of a reviewer have one id", "division", "_numbered",
+            lambda real: lambda drafts: [
+                setattr(draft, "id", "1.1") for draft in drafts if draft.kind == "point"]),
+           ("a point's number is left in its words", "division", "_Draft.comment",
+            lambda real: lambda draft: draft.text().strip()),
+       )},
+    **{case: (_of_letters(module, name, broken),
+              test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned)
+       for case, module, name, broken in (
+           ("a number in bold starts no point", "labels", "_LEAD",
+            lambda real: re.compile(r"[\s>]*")),
+           ("a comment's word is no number", "labels", "_WORDED", lambda real: re.compile("(?!)")),
+           ("a number that names its reviewer starts no point", "division", "by_reviewer",
+            lambda real: lambda line: None),
+           ("a reviewer's name in another language is no heading", "headings", "_reviewer",
+            lambda real: lambda line, *rest, **more: (
+                real(line, *rest, **more) if re.search("(?i)reviewer|referee", line) else None)),
+           ("a part of the remarks is no heading", "headings", "_part",
+            lambda real: lambda *given: None),
+           ("the signature is the last point's", "division", "is_closing",
+            lambda real: lambda line: False),
+           ("the last word of a sentence closes the letter", "division", "_Parts.closes",
+            _letter_closed_at_any_line),
+           ("the editors' remarks are the last reviewer's", "headings", "_remarks",
+            _letter_remarks_of_nobody),
+           ("a last point that names a part is a heading", "division", "_item",
+            lambda real: lambda *given: (False, "")),
+           ("the second numbered part is a point", "division", "_Parts.next_part",
+            lambda real: lambda parts, own: False),
+           ("the editor written to is the writer", "headings", "_written_to",
+            lambda real: lambda found, at: False),
+       )},
+    **{case: (_of_letters(module, name, broken),
+              test_what_a_letter_leaves_in_doubt_is_said_where_it_stands)
+       for case, module, name, broken in (
+           ("a paragraph after the last number is taken in silence", "division", "_runs_past",
+            lambda real: lambda draft, by_line: False),
+           ("what stands inside a point is taken in silence", "division", "_inside",
+            lambda real: lambda *given: []),
+           ("a letter as a whole is never in doubt", "division", "_of_letter",
+            lambda real: lambda parts, points: []),
+           ("a form's question is a reviewer's in silence", "division", "_forms",
+            lambda real: lambda parts: parts),
+           ("a reviewer's name that ends a sentence is a heading", "division", "_is_text",
+            lambda real: lambda parts, heading, text: False),
+           ("a sentence that breaks off is passed over", "numbering", "goes_on",
+            lambda real: lambda line: False),
+           ("a version is a reviewer's number", "division", "_Parts.names",
+            lambda real: lambda parts, label, text: not parts.goes_on()),
+           ("a noun that wants its number is passed over", "numbering", "names",
+            lambda real: lambda line: False),
+           ("a number that is a part's and a point's is taken in silence", "division", "_item",
+            lambda real: lambda *given: (real(*given)[0], "")),
+           ("a reviewer is named in a sentence in silence", "division", "_turned",
+            lambda real: lambda parts, label: real(parts, label) and False),
+       )},
     "a reviewer's words are read as Markdown": (
         _comment_read_as_markdown,
         test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),

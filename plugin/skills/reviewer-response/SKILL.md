@@ -100,8 +100,16 @@ numbering. Renumber them to match the decision letter.
 
 ## 2. Enter the points
 
-Most reviews arrive as text in a decision letter or a PDF. Replace the placeholder reviewer
-in the round file by hand:
+Most reviews arrive as text in a decision letter or a PDF. Divide it into points first:
+
+```bash
+manuscript-guard respond --letter decision-letter.pdf --json
+```
+
+It writes nothing. It gives each point with the reviewer's own words, the lines it left out and
+why, and `doubts` where the letter could be divided otherwise. Settle those with the author, and
+read what was left out: an editor may ask for something there. Then replace the placeholder
+reviewer in the round file by hand:
 
 ```yaml
 reviewers:

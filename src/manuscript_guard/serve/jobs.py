@@ -23,8 +23,10 @@ input is a socket, since on Linux another program can open a pipe that waits to 
 (`declared.Effect.keys`), and taken out of whatever the job prints.
 
 A job in a folder where another is running is refused with `BUSY`, naming the one that runs
-(Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
-the same files. Jobs in different folders run side by side.
+(Basile, 2026-12-19): two commands in one project can write the same files. So is one in a paper
+where another `serve` runs a job. Where a tool that `mcp` gives an agent is running, the job waits
+for that tool alone, saying so (`WAITING`), and goes before every other (`hold`). Jobs in
+different folders run side by side.
 
 The folder is looked for in a thread (`placed`): where it is on a computer that is off, Windows
 takes most of a minute to say so, and no other request, a Stop least of all, waits for that.
@@ -72,6 +74,10 @@ from manuscript_guard.serve import arguments
 OUTPUT = "job/output"
 #: The notification of a step a job says: `{"id", "step", "done", "total"}`.
 STEP = "job/step"
+#: The notification that a job waits for an agent's tool to end: `{"id", "command"}`.
+WAITING = "job/waiting"
+#: The notification that a job that waited has begun: `{"id"}`. One that did not wait says nothing.
+BEGUN = "job/begun"
 #: Seconds a job may run where the request gives no `limit`: no program the tool starts runs
 #: without one. A job past it is stopped.
 LIMIT = 6 * 3600

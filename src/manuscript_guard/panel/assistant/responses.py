@@ -27,6 +27,7 @@ from manuscript_guard.panel.assistant.shape import (
     count,
     error_said,
     given,
+    named,
     text,
 )
 from manuscript_guard.panel.providers import Model
@@ -85,13 +86,13 @@ class ResponsesReader:
 
 
 def _readable(item: dict[str, Any]) -> dict[str, Any]:
-    """An item as it goes back: as it came, unless what it gives a tool is no JSON object, which
-    the next request would be refused for."""
-    if item.get("type") == "function_call":
-        written = text(item.get("arguments"))
-        if not written.strip() or given(written) is None:
-            return {**item, "arguments": "{}"}
-    return item
+    """An item as it goes back: as it came, unless it names a tool as no provider takes it, or
+    what it gives it is no JSON object, which the next request would be refused for."""
+    if item.get("type") != "function_call":
+        return item
+    written = text(item.get("arguments"))
+    return {**item, "name": named(text(item.get("name"))),
+            "arguments": written if given(written) else "{}"}  # fmt: skip
 
 
 class Responses:

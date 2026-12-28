@@ -24,6 +24,7 @@ from manuscript_guard.panel.assistant.shape import (
     count,
     error_said,
     given,
+    named,
     text,
 )
 from manuscript_guard.panel.providers import Model
@@ -104,9 +105,10 @@ class MessagesReader:
             if block.get("type") == "tool_use":
                 asked = given("".join(self._written.get(at, [])))
                 calls.append(Call(text(block.get("id")), text(block.get("name")), asked))
-                block = {**block, "input": asked or block.get("input") or {}}
-            # The API refuses a text block with no text in it.
-            if block.get("type") != "text" or block.get("text"):
+                block = {**block, "name": named(text(block.get("name"))),
+                         "input": asked or block.get("input") or {}}  # fmt: skip
+            # The API refuses a text block with no text in it, or a blank one.
+            if block.get("type") != "text" or text(block.get("text")).strip():
                 blocks.append(block)
         end = _ENDS.get(self._stop)
         if end == ANSWERED and calls:

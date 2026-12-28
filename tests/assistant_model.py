@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from manuscript_guard.panel.assistant.shape import NAME
 from manuscript_guard.panel.assistant.streaming import Stream
 from manuscript_guard.panel.client import HttpRequest
 
@@ -147,6 +148,26 @@ def status(number: int, body: Any = None, **headers: str) -> Stream:
 # ------------------------------------------------------------------ what a provider refuses
 
 
+def strictly(text: str | bytes) -> Any:
+    """JSON as a provider reads it: Python takes NaN and Infinity too, which are none."""
+    def none(constant: str) -> None:
+        raise ValueError(f"{constant} is no JSON")
+
+    return json.loads(text, parse_constant=none)
+
+
+def _call_refused(name: str, arguments: str) -> str | None:
+    if not NAME.fullmatch(name):
+        return f"{name!r} is no tool's name"
+    try:
+        given = strictly(arguments)
+        # Half a character, written as an escape, is refused too.
+        json.dumps(given, ensure_ascii=False).encode()
+    except ValueError as why:
+        return f"arguments that are no JSON ({why})"
+    return None if isinstance(given, dict) else "arguments that are no object"
+
+
 def _chat_refuses(body: dict[str, Any]) -> str | None:
     waiting: list[str] = []
     before = "system"
@@ -170,8 +191,8 @@ def _chat_refuses(body: dict[str, Any]) -> str | None:
             if len({*waiting}) < len(waiting) or "" in waiting:
                 return "two calls with one id, or one with none"
             for call in calls:
-                if not isinstance(json.loads(call["function"]["arguments"]), dict):
-                    return "arguments that are no object"
+                if why := _call_refused(**call["function"]):
+                    return why
         before = role
     return "a call without its answer" if waiting or before not in ("user", "tool") else None
 
@@ -183,8 +204,8 @@ def _responses_refuses(body: dict[str, Any]) -> str | None:
         kind = item.get("type", item.get("role"))
         if kind == "function_call":
             waiting.append(item["call_id"])
-            if not isinstance(json.loads(item["arguments"]), dict):
-                return "arguments that are no object"
+            if why := _call_refused(item["name"], item["arguments"]):
+                return why
         elif kind == "function_call_output":
             if item["call_id"] not in waiting:
                 return "an answer to no call"
@@ -210,8 +231,9 @@ def _messages_refuses(body: dict[str, Any]) -> str | None:
         if sorted(answered) != sorted(waiting):
             return "tool_use ids were found without tool_result blocks immediately after"
         waiting = [b["id"] for b in blocks if b["type"] == "tool_use"]
-        if any(not isinstance(b["input"], dict) for b in blocks if b["type"] == "tool_use"):
-            return "an input that is no object"
+        for block in (b for b in blocks if b["type"] == "tool_use"):
+            if why := _call_refused(block["name"], json.dumps(block["input"])):
+                return why
         before = role
     return "it does not end with the person's" if before != "user" else None
 
@@ -231,7 +253,7 @@ class StandIn:
 
     @property
     def bodies(self) -> list[dict[str, Any]]:
-        return [json.loads(request.body) for request in self.asked]
+        return [strictly(request.body) for request in self.asked]
 
     def __call__(self, request: HttpRequest, timeout: float, stop: Any) -> Stream:
         before = self.bodies[-1] if self.asked else None

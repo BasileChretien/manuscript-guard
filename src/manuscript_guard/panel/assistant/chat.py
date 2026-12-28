@@ -28,6 +28,7 @@ from manuscript_guard.panel.assistant.shape import (
     count,
     error_said,
     given,
+    named,
     text,
 )
 from manuscript_guard.panel.providers import Model
@@ -166,9 +167,8 @@ class ChatReader:
         if calls:
             message["tool_calls"] = [
                 {**asked.more, "id": call.id, "type": "function",
-                 "function": {"name": call.name,
-                              "arguments": "{}" if call.given is None else
-                              "".join(asked.written) or "{}"}}
+                 "function": {"name": named(call.name),
+                              "arguments": "".join(asked.written) if call.given else "{}"}}
                 for asked, call in zip(self._calls, calls, strict=True)
             ]  # fmt: skip
         return message

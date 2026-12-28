@@ -329,7 +329,18 @@ def _turn(conversation: Conversation, said: str | None, model: Model, tools: _To
                     told, stop, transport, timeout, key)  # fmt: skip
     if said is not None:
         conversation.say(clean.out_of(said))
-    conversation.seen = ""
+    before, conversation.seen = conversation.seen, ""
+    held = len(conversation.history)
+    ended = _steps(conversation, asking, tools, clean, tell, steps)
+    if len(conversation.history) == held:
+        # Nothing was kept of this turn. Where it had no words either, what the person saw of the
+        # answer that broke off before is still all that they saw.
+        conversation.seen = conversation.seen or before
+    return ended
+
+
+def _steps(conversation: Conversation, asking: Asking, tools: _Tools, clean: WithoutKey,
+           tell: Tell, steps: int) -> Ended:  # fmt: skip
     ended = Ended(STEPS_TAKEN)
     for step in range(1, steps + 1):
         ended = replace(ended, steps=step)
@@ -339,16 +350,16 @@ def _turn(conversation: Conversation, said: str | None, model: Model, tools: _To
             return replace(ended, how=STOPPED)
         except Failed as failed:
             how = NO_TOOLS if failed.kind == NO_TOOLS else FAILED
-            before = f"{no_tools(model)} " if how == NO_TOOLS else ""
-            return replace(ended, how=how, why=f"{before}{failed}", kind=failed.kind)
+            first = f"{no_tools(asking.model)} " if how == NO_TOOLS else ""
+            return replace(ended, how=how, why=f"{first}{failed}", kind=failed.kind)
         reply = replace(reply, back=tuple(map(clean.out_of_all, reply.back)))
         tell(Counted(reply.sent, reply.received))
         ended = replace(ended, sent=_sum(ended.sent, reply.sent),
                         received=_sum(ended.received, reply.received))  # fmt: skip
         if reply.end != TOOLS:
-            return _over(conversation, model, reply, ended, clean)
+            return _over(conversation, asking.model, reply, ended, clean)
         _use(conversation, reply, tools, clean, tell)
-        if stop.is_set():
+        if tools.stop.is_set():
             return replace(ended, how=STOPPED)
     return replace(ended, why=f"the model asked for tools {steps} times and has not answered yet")
 

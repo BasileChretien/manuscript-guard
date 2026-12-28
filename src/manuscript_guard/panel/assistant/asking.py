@@ -22,6 +22,7 @@ from manuscript_guard.panel.assistant.shape import (
     Reply,
     Shape,
     Tool,
+    too_deep,
 )
 from manuscript_guard.panel.assistant.streaming import Stopped, Stream, StreamTransport, events
 from manuscript_guard.panel.assistant.without_key import WithoutKey
@@ -62,6 +63,8 @@ def _event(data: str) -> dict[str, Any]:
         raise NotAsDocumented("a part of it is not JSON") from None
     if not isinstance(event, dict):
         raise NotAsDocumented("a part of it is no object")
+    if too_deep(event):
+        raise NotAsDocumented("a part of it is nested too deep")
     return event
 
 

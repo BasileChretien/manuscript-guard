@@ -73,10 +73,14 @@ A provider refuses a conversation in which a tool's call has no answer, or where
 person's follow each other. So whatever ends a turn leaves it complete:
 
 - a tool that did not run is answered with why;
+- a tool's name that the model made up, which can be one that no provider takes, goes back as
+  `unknown_tool`, and what it gives a tool goes back as `{}` where it is nothing a provider could
+  read: no JSON object, one with `NaN` in it, or one nested more than 64 deep. The person sees what
+  was asked for, and the model is told what was wrong with it;
 - a turn that was stopped, broke off or reached its limit is taken up where it was, by a turn in
   which nothing is said;
 - where the person says something else instead, what they saw of the answer is kept first, with a
-  mark that it was interrupted.
+  mark that it was interrupted. Going on that brought no words leaves it as it was.
 
 `tests/assistant_model.py` is a provider that refuses what the three APIs document that they refuse,
 and any change to what was sent before. Every test of a turn runs against it, and one draws series

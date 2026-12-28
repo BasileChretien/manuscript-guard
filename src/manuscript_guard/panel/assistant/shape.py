@@ -22,6 +22,10 @@ from manuscript_guard.panel.providers import Model
 
 #: What every provider takes as a tool's name: OpenAI's 64 characters, and Moonshot's first one.
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}")
+#: What goes back in the place of a name that is none of these, which a model can make up.
+UNKNOWN = "unknown_tool"
+#: How deep a value is read that goes back. No tool's schema comes near it.
+DEEPEST = 64
 
 #: How a reply ended.
 ANSWERED, TOOLS, CUT_SHORT, DECLINED = "answered", "tools", "cut-short", "declined"
@@ -129,15 +133,35 @@ class Shape(Protocol):
     def closing(self, text: str) -> dict[str, Any]: ...
 
 
+def named(name: str) -> str:
+    """The name of a tool that was asked for, as it goes back. One that no provider takes would
+    have every later request refused."""
+    return name if NAME.fullmatch(name) else UNKNOWN
+
+
 def given(written: str) -> dict[str, Any] | None:
-    """What a model gives a tool, from the JSON it wrote: nothing at all is an empty object."""
+    """What a model gives a tool, from the JSON it wrote: nothing at all is an empty object. None
+    also for what Python reads and a provider would not take back: NaN, a number too large, half a
+    character."""
     if not written.strip():
         return {}
     try:
         read = json.loads(written)
+        json.dumps(read, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (ValueError, RecursionError):
         return None
-    return read if isinstance(read, dict) else None
+    return read if isinstance(read, dict) and not too_deep(read) else None
+
+
+def too_deep(value: object) -> bool:
+    """Whether `value` holds others more than `DEEPEST` deep, looked at without going down it."""
+    level = [value]
+    for _ in range(DEEPEST):
+        level = [inner for one in level if isinstance(one, dict | list)
+                 for inner in (one.values() if isinstance(one, dict) else one)]  # fmt: skip
+        if not level:
+            return False
+    return True
 
 
 def count(usage: object, *names: str) -> int | None:
@@ -163,6 +187,7 @@ __all__ = [
     "ANSWERED",
     "CUT_SHORT",
     "DECLINED",
+    "NAME",
     "TOOLS",
     "Answer",
     "Call",
@@ -175,5 +200,7 @@ __all__ = [
     "count",
     "error_said",
     "given",
+    "named",
     "text",
+    "too_deep",
 ]

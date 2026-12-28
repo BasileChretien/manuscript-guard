@@ -436,6 +436,45 @@ def test_a_call_that_cannot_be_run_is_answered_with_why(shape: str) -> None:
     assert not empty.failed and talk.ran == [("read_script", {})]
 
 
+@pytest.mark.parametrize("name", ["functions.read_section", "read section", "", "1st", "x" * 65])
+def test_a_name_the_model_made_up_does_not_end_the_conversation(shape: str, name: str) -> None:
+    """The person sees what was asked for. What goes back is a name that the provider takes."""
+    talk = Talk(shape, Says([], [(name, {}), METHODS]), Says(["Sorry."]), Says(["Yes?"]))
+    assert talk.say().how == "answered"
+    assert [event.name for event in talk.of(turn.ToolAsked)] == [name, "read_section"]
+    unknown, read = (event.answer for event in talk.of(turn.ToolAnswered))
+    assert unknown.failed and "There is no such tool" in unknown.text
+    assert not read.failed and talk.ran == [METHODS]
+    assert talk.say("And?").how == "answered"
+    sent = talk.model.asked[-1].body.decode()
+    assert "unknown_tool" in sent and '"read_section"' in sent
+
+
+@pytest.mark.parametrize(("written", "runs"), [
+    pytest.param(" ", True, id="a space"),
+    pytest.param("\n", True, id="a line"),
+    pytest.param('{"section": NaN}', False, id="NaN"),
+    pytest.param('{"section": 1e999}', False, id="too large"),
+    pytest.param(r'{"section": "\ud83d"}', False, id="half a character"),
+    pytest.param('{"section": ' + "[" * 1500 + "]" * 1500 + "}", False, id="deep"),
+    pytest.param("[" * 100_000, False, id="too deep to read"),
+])  # fmt: skip
+def test_what_no_provider_reads_back_does_not_end_the_talk(
+    shape: str, written: str, runs: bool
+) -> None:
+    talk = Talk(shape, Says([], [("read_script", written)]), Says(["Sorry."]), Says(["Yes?"]))
+    assert talk.say().how == "answered"
+    [answered] = talk.of(turn.ToolAnswered)
+    assert answered.answer.failed is not runs and talk.ran == ([("read_script", {})] * runs)
+    assert runs or "not a JSON object" in answered.answer.text
+    assert talk.say("And?").how == "answered"
+
+
+def test_a_blank_line_before_a_call_does_not_end_the_conversation(shape: str) -> None:
+    talk = Talk(shape, Says(["\n\n"], [METHODS]), Says(["Yes."]))
+    assert talk.say().how == "answered" and talk.ran == [METHODS]
+
+
 def test_a_tool_that_breaks_answers_that_it_did(shape: str) -> None:
     talk = Talk(shape, Says([], [METHODS]), Says(["I could not read it."]))
     talk.answers["read_section"] = KeyError("C:/Users/somebody/paper")
@@ -741,6 +780,41 @@ def test_an_answer_that_breaks_off_is_not_asked_for_again(shape: str) -> None:
     assert talk.say(None).how == "answered"
 
 
+REFUSED = {"error": {"message": "no"}}
+
+
+@pytest.mark.parametrize("again", ["refused", "stopped", "empty"])
+def test_what_was_seen_is_kept_where_going_on_brought_nothing(shape: str, again: str) -> None:
+    talk = Talk(shape)
+    talk.model.replies += [breaks_off(talk, TransportError("network", "reset"))]
+    assert talk.say().how == "failed"
+    seen = "".join(talk.words)
+    assert seen.startswith("One two")
+    talk.model.replies += {"refused": [status(400, REFUSED)], "stopped": [], "empty": [Says([])]}[
+        again]  # fmt: skip
+    if again == "stopped":
+        talk.stop.set()
+    ended = talk.say(None)
+    assert ended.how == ("stopped" if again == "stopped" else "failed")
+    assert again != "empty" or ended.kind == "empty", "the words of before are no answer of now"
+    talk.stop.clear()
+    talk.model.replies += [Says(["Yes?"])]
+    assert talk.say("Something else.").how == "answered"
+    sent = talk.model.asked[-1].body.decode()
+    assert seen.strip() in sent and "interrupted" in sent
+
+
+def test_words_of_before_do_not_follow_a_tool_that_was_read_since(shape: str) -> None:
+    """The model began again, and asked for a tool: what broke off is no part of that."""
+    talk = Talk(shape)
+    talk.model.replies += [breaks_off(talk, TransportError("network", "reset")),
+                           Says([], [METHODS]), status(400, REFUSED), Says(["Yes?"])]  # fmt: skip
+    assert talk.say().how == "failed" and talk.say(None).how == "failed"
+    assert talk.say("Something else.").how == "answered"
+    sent = talk.model.asked[-1].body.decode()
+    assert "interrupted" in sent and "One two" not in sent
+
+
 def test_an_answer_that_ends_early_is_no_answer(shape: str) -> None:
     """The connection closed as if all were well: a call or an answer half written is not one."""
     talk = Talk(shape)
@@ -858,6 +932,18 @@ def test_openrouter_is_given_its_reasoning_back_joined() -> None:
         {"type": "reasoning.encrypted", "data": "eyJ=", "index": 1}]  # fmt: skip
 
 
+def test_what_a_server_adds_is_not_kept_where_it_is_nested_too_deep() -> None:
+    """It would go back as it came, and nothing here could write it."""
+    deep: Any = "end"
+    for _ in range(900):
+        deep = [deep]
+    talk = Talk("chat", chunks({"tool_calls": [a_call(more=deep)]}, finish="tool_calls"),
+                Says(["Yes."]))  # fmt: skip
+    ended = talk.say()
+    assert (ended.how, ended.kind) == ("failed", "unreadable") and "too deep" in ended.why
+    assert talk.say(None).how == "answered"
+
+
 def test_moonshot_counts_beside_the_choice() -> None:
     usage = {"prompt_tokens": 7, "completion_tokens": 3}
     talk = Talk("chat", chunks({"content": "Yes."}, usage=usage), provider="moonshot")
@@ -901,8 +987,8 @@ def test_a_server_that_does_not_stream_is_read_all_the_same() -> None:
 
 # ----------------------------------------------------------------- a conversation always goes on
 
-ENDS = ("answered", "tool", "two tools", "broken tool", "cut-short", "declined", "empty",
-        "breaks", "ends early", "refused", "stopped", "stopped at a tool")  # fmt: skip
+ENDS = ("answered", "tool", "two tools", "broken tool", "made-up tool", "cut-short", "declined",
+        "empty", "breaks", "ends early", "refused", "stopped", "stopped at a tool")  # fmt: skip
 
 
 @settings(max_examples=60, deadline=None)
@@ -925,12 +1011,14 @@ def test_whatever_ends_a_turn_the_provider_takes_the_next(
         "tool": lambda: Says(["Let me see. "], [METHODS]),
         "two tools": lambda: Says([], [METHODS, ("read_script", {})]),
         "broken tool": lambda: Says([], [("read_section", '{"sec'), ("no_such_tool", {})]),
+        "made-up tool": lambda: Says([], [("functions.read_section", " "), ("", '{"n": NaN}'),
+                                          ("read_script", " ")]),
         "cut-short": lambda: Says(["Well, "], [("read_section", '{"sec')], end="cut-short"),
         "declined": lambda: Says([], end="declined"),
         "empty": lambda: Says([]),
         "breaks": lambda: breaks_off(talk, TransportError("network", "reset")),
         "ends early": lambda: breaks_off(talk),
-        "refused": lambda: status(400, {"error": {"message": "no"}}),
+        "refused": lambda: status(400, REFUSED),
         "stopped": lambda: pieces_until(talk, Says(["Well, "] * 9), 5),
         "stopped at a tool": lambda: Says([], [METHODS, METHODS]),
     }

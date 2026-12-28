@@ -602,10 +602,8 @@ def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None
     assert f"<p>With {said['softwareRequirements']}:</p>" in page()
     systems = {"ubuntu": "Linux", "windows": "Windows", "macos": "macOS"}
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    tested = re.search(r"^ +os: \[([^\]]+)\]$", ci, re.MULTILINE).group(1)
-    assert set(said["operatingSystem"].split(", ")) == {
-        systems[runner.strip().removesuffix("-latest")] for runner in tested.split(",")
-    }
+    tested = set(re.findall(r"^ +- \{os: ([a-z]+)-latest, python: ", ci, re.MULTILINE))
+    assert set(said["operatingSystem"].split(", ")) == {systems[runner] for runner in tested}
     for listed in said["sameAs"]:
         assert f'href="{listed}"' in text, f"{listed} is not a link of the page"
     assert not {"aggregateRating", "review", "softwareVersion"} & set(said)

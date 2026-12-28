@@ -347,6 +347,8 @@ hand: run it after adding an entry, closing one or changing a title.
 - A folder that is neither the paper's nor the person's own is sent by its name.
 - Words for a model in a source are marked and not held back.
 - A long answer of a tool is cut, at some 25,000 tokens.
+- The last round is the open one, for as long as there is no other.
+- An answer is told from the rest of a round's note by its lines.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
 - `--design` given to a `review` from outside it is not read.

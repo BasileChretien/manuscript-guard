@@ -5,7 +5,7 @@ The records show what a model did in this project. That a chat in a browser draf
 only the authors know, so the statement is not made before one of them has said it, or said that
 there was nothing (`statement.py`). This writes their answer in one piece: who says it, the day, and
 every use. It is that person's own act, as `sign` is: the hooks put to them an agent that runs it,
-and an agent that edits the block (`hooks_write`).
+and an agent that edits the block (`guard_rules`).
 
 **The whole list each time.** What an author declares is that these are all. So the block is written
 anew, and a use it held that is not given again is refused, and lost only with `--replace`: run a

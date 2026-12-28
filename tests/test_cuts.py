@@ -343,6 +343,8 @@ ENTRIES = frozenset({
 
 #: What is cut to be read or kept, and not to be printed: the file, and the slice.
 READ = {
+    # What stands before a password's name, which says whether a value follows it.
+    "agent_tools/passwords.py": ("line[max(0, name.start() - 60):name.start()]",),
     "auditing/by_title.py": ("digest[:24]",),
     # Looked for in the document, where a correction is written beside them.
     "auditing/gates.py": ("text[max(opened, start - _AROUND):start]",

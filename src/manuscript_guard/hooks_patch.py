@@ -188,3 +188,23 @@ def _found(lines: list[str], wanted: list[str], start: int, *, at_end: bool = Fa
 
 
 __all__ = ["NotApplied", "text_after"]
+
+
+def _patch_lines(patch: str, path: Path, base: Path) -> tuple[list[str], list[str]]:
+    """The lines a patch removes from `path` and the lines it adds to it."""
+    removed: list[str] = []
+    added: list[str] = []
+    mine = False
+    for line in patch.replace("\r\n", "\n").split("\n"):
+        header = line.strip()
+        for marker in (_PATCH_ADD, _PATCH_UPDATE, _PATCH_DELETE, _PATCH_MOVE):
+            if header.startswith(marker):
+                named = (base / header[len(marker) :]).resolve()
+                mine = named == path.resolve() and marker != _PATCH_DELETE
+                break
+        else:
+            if mine and line.startswith("+"):
+                added.append(line[1:])
+            elif mine and line.startswith("-"):
+                removed.append(line[1:])
+    return removed, added

@@ -76,16 +76,28 @@ same words whether something stands at it or not. A database query, a configurat
 are on no list. A notebook gives its code cells and its notes: what it printed, a table of patients
 for one, its attachments and the pictures in its notes are left out, and one not in the form read
 here is refused whole. The keys and passwords `sent/keys.py` recognises are taken out, and then
-those of `agent_tools/passwords.py`: in the connection to a database, in an address, after `Bearer`
-(round 1 of #1315). They are read for apart, since what `sent/keys.py` finds is a failure of `check`
-as well, where a false alarm costs an author's time, and here it costs one word of a script. Where
-the data's custodian restricts sending, no code is given: they sign for the paper and its results,
-and have said nothing of the code. **Rejected: a path held to the folder**, as the other tools take
-one, since a data file is in the folder too; and **leaving out what looks like data**, since a list
-of what is data misses the format nobody thought of. The text is given by section from the same
-command, so that a question about the Methods sends the Methods; a file that a link leads to out of
-the manuscript's folder, or to what is no text, is named and left out. Both are commands, as every
-tool is, so that the person can see at the terminal what an agent was given.
+those of `agent_tools/passwords.py`. They are read for apart, since what `sent/keys.py` finds is a
+failure of `check` as well, where a false alarm costs an author's time, and here it costs a line of
+a script. So after a name that is a password's and nothing else no value is weighed: what stands
+there goes, to the end of the line, but for what is plainly none, a variable called as one or a call
+that asks for it. **Rejected: a list of the forms a password is written in**, which was the first
+rule: four rounds of #1315 each found more, in SAS, Stata, R and Python. Whether a word there is a
+variable is told by its place: in a text, after SAS's `%let`, `libname` and `connect to`, in
+Stata's option and macro and after a shell's `--password` stands what was typed, and a variable only
+as `&dbpw`, `$pw` or, in a text that is filled, `{pw}`. What fills `pwd=%s` goes, and so do the texts
+given to several names of which one is a password's. `LabPass1` ends as the name of a password does; so in code too a word with a
+digit in it goes. A default goes, beside a call that asks for the password or on one of its next
+lines. `pw`, `pass` and `token` are a survey's weight, an exam and a word of a text as often, and
+there a value goes where it is typed, where it mixes letters and digits, and where it is in quotes,
+but for a word after `token` or in a list, `assign("pw", "...")`. The rule changes 577 of 3.9
+million lines of public Python and R. Where the data's custodian restricts sending, no code is
+given: they sign for the paper and its results, and have said nothing of the code. **Rejected: a
+path held to the folder**, as the other tools take one, since a data file is in the folder too; and
+**leaving out what looks like data**, since a list of what is data misses the format nobody thought
+of. The text is given by section from the same command, so that a question about the Methods sends
+the Methods; a file that a link leads to out of the manuscript's folder, or to what is no text, is
+named and left out. Both are commands, as every tool is, so that the person can see at the terminal
+what an agent was given.
 
 **Each tool says what its answer can hold.** A person is asked about each kind of thing before a
 model's provider is sent it: the paper, its results, its references, passages of the cited works,
@@ -93,14 +105,16 @@ the analysis code, the journal's letter. `Tool.gives` names the kinds, so that a
 that yes before its command runs. The gates quote what they judge: `check` shows a line of a
 figure's script and 140 characters of a reviewer's comment, and a passage. So `check`, `next_step`
 and `build_document` name every kind, and so does a tool that says nothing. The data are no kind,
-since no yes covers them. `explain` and `compare` quote whatever file they are handed, and
-`explain data/reports.csv` prints its rows; so an argument whose file is quoted is marked, and a
-caller that sends the answer on asks `values` for `of_the_text`: the file is then one of the paper's
-text, or of the copy a round records the journal received, and no other. **Rejected: holding `mcp` to
-it too**, unasked: its tools are used today as they are, `audit_paper` has to read the outputs it is
-handed, and the agent that calls them has the folder open by its own means as a rule. Known gaps has
-the limit. **Rejected: calling the kinds of an answer after it is made**, from what stands in it,
-since it would then be known only once the command had read the letter.
+since no yes covers them: `trace_numbers` runs `trace --places-only`, which says of a row that does
+not hold its number where it is, while a person's own `trace` quotes the row. `explain` and
+`compare` quote whatever file they are handed, and `explain data/reports.csv` prints its rows; so an
+argument whose file is quoted is marked, and a caller that sends the answer on asks `values` for
+`of_the_text`: the file is then one of the paper's text, or of the copy a round records the journal
+received, and no other. **Rejected: holding `mcp` to it too**, unasked: its tools are used today as
+they are, `audit_paper` has to read the outputs it is handed, and the agent that calls them has the
+folder open by its own means as a rule. Known gaps has the limit. **Rejected: calling the kinds of
+an answer after it is made**, from what stands in it, since it would then be known only once the
+command had read the letter.
 
 **The person's command first.** A tool waits while `serve` runs a command in the same paper, and
 goes after any the person has started meanwhile ("One hold on a paper, for `serve` and `mcp` alike",

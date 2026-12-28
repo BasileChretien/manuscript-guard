@@ -169,6 +169,8 @@ comment or a test, is to the page of that title below.
 - [The app's yes to an install is tied to the plan the person saw](docs/design/the-app-s-yes-to-an-install-is-tied-to-the-plan-the-person.md)
 - [A finding keeps the pattern and the values of what it says](docs/design/a-finding-keeps-the-pattern-and-the-values-of-what-it-says.md)
 - [An agent's tools are commands it cannot widen](docs/design/an-agent-s-tools-are-commands-it-cannot-widen.md)
+- [What the assistant may send is agreed to once, and held by a fingerprint](docs/design/what-the-assistant-may-send-is-agreed-to-once.md)
+- [A turn of the assistant keeps no key and can go on](docs/design/a-turn-of-the-assistant-keeps-no-key-and-can-go-on.md)
 - [Known gaps](docs/design/known-gaps.md)
   - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)

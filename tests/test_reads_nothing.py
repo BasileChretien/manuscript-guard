@@ -175,6 +175,9 @@ COMMANDS = {
                      why="it prints how many files it compared, 0 included"),
     "sign": Zero("the findings a named person may sign off", exits=2,
                  argv=("sign", "{project}", "--as", "Nobody Listed", "--finding", "G15/x/y")),
+    "declare": Zero("authors.yaml, for the author who declares and what it declares already",
+                    exits=2, argv=("declare", "ai-use", "{project}", "--as", "Nobody Listed",
+                                   "--none")),
     "search": Zero("the query it is given, then the registries' answers", exits=2,
                    argv=("search", "")),
     # The empty project's stage is already `design`, which `set stage design` leaves with
@@ -365,6 +368,8 @@ LATEX = {
     "reworded": ("refuses", ("reworded", "{project}")),
     "search": ("no manuscript", ("search", "hepatic injury")),
     "sign": ("reads", ("sign", "{project}", "--as", "Nobody Listed", "--finding", "G15/x/y")),
+    # Where the statement is placed, and how a binding is written there.
+    "declare": ("reads", ("declare", "ai-use", "{project}", "--as", "Nobody Listed", "--none")),
     "set": ("no manuscript", ("set", "stage", "design", "--path", "{project}")),
     "setup": ("no manuscript", ("setup", "questions", "{project}")),
     "stages": ("no manuscript", ("stages",)),

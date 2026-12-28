@@ -184,6 +184,10 @@ class NoBefore(Exception):
     """The text before the edit could not be had. The message is written for the author."""
 
 
+class NotRead(Exception):
+    """A text of a kind the comparison does not read. The message is written for the author."""
+
+
 @dataclass(frozen=True)
 class Fact:
     """One thing a rewording leaves alone, and where it stands."""
@@ -710,6 +714,18 @@ def compare(before: str, after: str, path: Path | None = None) -> Report:
         reworded_citations=kinds[CITATION],
         reworded_numbers=kinds[NUMBER],
     )
+
+
+def of_a_text(path: Path, before: str, after: str) -> Report:
+    """What `after`, a text that is in no file yet, would do to the one that says `before`: the
+    file at `path`, which is not read here. It is what a person is shown before they take a
+    change somebody proposes, or what holds the proposal back. `NotRead` where the file is no
+    Markdown: a LaTeX binding would be read as words, and one that is lost as a rewording."""
+    if not path.match(SOURCE_GLOB):
+        kind = "a LaTeX file" if path.suffix.lower() == ".tex" else "no Markdown file"
+        raise NotRead(f"{path.name} is {kind}, and what a rewording changed is read in "
+                      "Markdown alone yet")  # fmt: skip
+    return compare(before, after, path)
 
 
 def _alone(text: str, path: Path, *, gone: bool, since: str) -> Report:

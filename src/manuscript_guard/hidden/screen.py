@@ -23,6 +23,9 @@ JSON file's `\\u` escapes and an XML file's character references are read as wha
 stand for (the security review of #576). Each file is read within limits, said where it
 passes one: 4 MB of text or HTML, of a PDF's text and of each part of an e-mail; an e-mail
 of 16 MB and 500 parts; and 500 places said of one file.
+
+`screen_text` reads the same way a text that is already in hand: a passage of a cited work or a
+reviewer's comment, asked about before a model is given it.
 """
 
 from __future__ import annotations
@@ -130,7 +133,25 @@ def screen(path: Path) -> Reading:
     """What `path` holds that its reader does not see (see the module's docstring), as far
     as `MAX_FOUND` places. Raises `UnsafeDocument` where it cannot be read, a kind of file no
     reader reads among them."""
-    reading = _read(path)
+    return _at_most(_read(path))
+
+
+def screen_text(text: str, called: str, kind: str = ".txt") -> Reading:
+    """What `text` holds that a person shown it does not see, or that is said to a model, as
+    `screen` finds it in a file of that `kind`: a suffix, for words with markup in them. No file
+    is read. `called` names the text in what is found: "comment 2.1".
+
+    Ask before a model is given a text from outside the paper. Nothing found is no promise that
+    it is harmless. Raises `UnsafeDocument` where the text is longer than what is read of one, or
+    of a kind that is no text: it was not looked at, so it is to be held back."""
+    size = len(text.encode("utf-8", "surrogatepass"))
+    if size > MAX_TEXT_BYTES:
+        raise UnsafeDocument(f"{called} is {_size(size)}, past the {_size(MAX_TEXT_BYTES)} read "
+                             "of one text")  # fmt: skip
+    return _at_most(Reading(Path(called), _of_text(text, called, kind.casefold())))
+
+
+def _at_most(reading: Reading) -> Reading:
     if len(reading.found) <= MAX_FOUND:
         return reading
     # Words to a model are kept first, then what is hidden, then zero-width characters,
@@ -158,18 +179,20 @@ def _read(path: Path) -> Reading:
     data = _bytes(path, MAX_MAIL_BYTES if suffix in MAIL else MAX_TEXT_BYTES)
     if suffix in MAIL:
         return _mail(path, data)
-    text = _decoded(data)
+    return Reading(path, _of_text(_decoded(data), path.name, suffix))
+
+
+def _of_text(text: str, name: str, suffix: str) -> tuple[Hidden, ...]:
     if suffix in HTML or suffix in MARKDOWN:
-        return Reading(path, tuple(read_page(text, path.name,
-                                             "the page" if suffix in HTML else "the text")))
+        return tuple(read_page(text, name, "the page" if suffix in HTML else "the text"))
     if suffix in TEXT:
         if suffix == ".json":
             text = _JSON_ESCAPE.sub(lambda found: chr(int(found.group(1), 16)), text)
         elif suffix == ".xml":
             text = html.unescape(text)
-        return Reading(path, tuple(text_items(text, path.name, "the text")))
+        return tuple(text_items(text, name, "the text"))
     raise UnsafeDocument(
-        f"{path.name}: no reader of hidden text for {suffix}; save it as a Word document, an "
+        f"{name}: no reader of hidden text for {suffix}; save it as a Word document, an "
         "Excel workbook, a PDF, HTML or text and screen that"
     )
 

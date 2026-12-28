@@ -155,7 +155,7 @@ SAID: dict[str, str] = {
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act",
-    "sign --as Ada --finding x": "act",
+    "sign --as Ada --finding x": "act", "declare ai-use --as Ada --none": "act",
     "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act",
     "build": "sends sends", "build --offline": "", "build --latex": "",
     "submit": "sends sends", "submit --offline": "", "submit --latex": "",
@@ -481,6 +481,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["checklist"], ["transcribe"], ["harvest"], ["values"], ["trace"], ["models"],
         ["dictionary"], ["palettes"], ["checker", "status"], ["respond"], ["vault", "check"],
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
+        ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
         ["package", "--dry-run"],
     ],
 }  # fmt: skip

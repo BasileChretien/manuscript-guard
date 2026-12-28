@@ -18,7 +18,9 @@ when, with what they said. A sign-off of something that has changed since, one b
 the roles no longer name, and one copied to another finding count for nothing: the warning
 stands, and its hint names who signs it and the command. Unsigned, a warning stays a
 warning, as before. The record lives beside the authors' approvals, and the hooks put to the
-person an agent's `sign` and an agent's edit of the file, as they do an approval.
+person an agent's `sign` and an agent's edit of the file, as they do an approval. An author's
+word for the AI use no record shows, `declare ai-use`, is held the same way ("The AI-use statement
+names the models the records hold", "An author declares the rest").
 
 The corresponding author signs one thing: the journal's rules that no gate checks. A
 journal profile keeps each rule of the page that no gate holds under `manual:`, with its

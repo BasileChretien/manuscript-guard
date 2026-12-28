@@ -21,6 +21,7 @@ authors:
 # The AI use no record shows, in your words, for the AI-use statement: help with drafting or
 # editing, analysis code, translation. A model's readings the records show already. Leave it
 # out until you declare it; `uses: []` with your name and the date says there was none.
+# `manuscript-guard declare ai-use` writes it for you.
 # ai_use:
 #   declared_by: ""
 #   declared_on: 2026-01-31

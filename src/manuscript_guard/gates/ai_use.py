@@ -64,6 +64,31 @@ _KINDS = {
 }  # fmt: skip
 APPRAISED = "appraised a similar study's method"
 
+
+@dataclass(frozen=True)
+class Kind:
+    """A kind of record a model's work is filed in: its name, as the data names it, what a list
+    of them is headed by, and what the model did there, which `Work.did` says."""
+
+    name: str
+    title: str
+    did: str
+
+
+#: Every kind there is, in the order the design page lists them. A front end draws its list from
+#: these (`ai_use_told`), so a kind added here is on its page.
+KINDS = (
+    Kind("manuscript-reading", "Readings of the manuscript", "read the manuscript"),
+    Kind("plan-reading", "Readings of the analysis plan", "read the analysis plan"),
+    Kind("cited-work-reading", "Readings of a cited work, to see whether it is still the one to "
+         "cite", "read a cited work for its currency"),
+    Kind("reply-reading", "Readings of a co-author's reply in Word", "read a reply in Word"),
+    Kind("figure-reading", "Readings of a figure", "read a figure"),
+    Kind("search-terms", "Terms written for a literature search",
+         "wrote a literature search's terms"),
+    Kind("appraisal", "Appraisals of a similar study's method", APPRAISED),
+)  # fmt: skip
+
 #: A heading of the default kind holds a word for the tool and a word for the statement,
 #: each singular or plural.
 _TOOL = re.compile(
@@ -418,9 +443,10 @@ def check_ai_use(project: Project, stage: str | None = None) -> Report:
             gate=GATE, code=UNDECLARED, severity=INFO, path=profile,
             message="the journal asks for an AI-use statement, and authors.yaml declares "
             "nothing of the AI use no record shows",
-            hint="add `ai_use` to authors.yaml with what an AI tool did outside the records "
-            "(help with drafting or editing, analysis code, translation), or `uses: []` with "
-            "your name and the date; the submission-pack skill asks you",
+            hint="an author declares, with `manuscript-guard declare ai-use`, what an AI tool "
+            "did outside the records (help with drafting or editing, analysis code, "
+            "translation), or, with `--none`, that there was nothing (`uses: []`); the "
+            "submission-pack skill asks you",
         ))  # fmt: skip
     must = wanted(project)
     if not must:
@@ -543,11 +569,14 @@ def describe(project: Project) -> list[str]:
         if isinstance(use, dict):
             lines.append(f"declared ({who}): {use.get('tool')}, {use.get('purpose')}: "
                          f"{' '.join(str(use.get('what', '')).split())}")  # fmt: skip
+    if block.get("reviewed") is True:
+        lines.append(f"declared ({who}): the authors reviewed what the tools produced and answer "
+                     "for the paper")  # fmt: skip
     return lines
 
 
 __all__ = [
-    "GATE", "KIND", "NOT_STATED", "TAKEN", "UNDECLARED", "UNNAMED", "Named", "Work",
+    "GATE", "KIND", "KINDS", "NOT_STATED", "TAKEN", "UNDECLARED", "UNNAMED", "Named", "Work",
     "ai_use_entries", "check_ai_use", "declaration", "declared", "default_places", "describe",
     "made_by", "model_work", "models", "places", "statement_hint", "supplement_text", "wanted",
 ]  # fmt: skip

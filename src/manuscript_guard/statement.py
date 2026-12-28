@@ -18,6 +18,7 @@ the entry is `manuscript-guard cite`'s, which an offline build adds where nothin
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -43,7 +44,14 @@ _FOR = {
     "literature": "work on the literature",
     "figures": "preparing figures",
 }
+#: Every purpose the authors' schema takes, in its order. `other` has no words of its own: what the
+#: tool did says it.
+PURPOSES = (*_FOR, "other")
 NONE_USED = "The authors declare that no generative artificial intelligence tool was used."
+#: What some journals ask the authors to confirm beside the tools and their purpose, Elsevier's
+#: among them (2026). Printed only where they said it (`reviewed: true`), and of tools alone.
+REVIEWED = ("The authors reviewed what these tools produced, edited it as needed, and take full "
+            "responsibility for the content of the paper.")  # fmt: skip
 TOOLKIT = (f"The numbers of the manuscript were bound to the analysis and to the sources cited "
            f"with {SOFTWARE}, version {__version__}")  # fmt: skip
 
@@ -129,9 +137,10 @@ def ai_use_statement(project: Project) -> Statement:
     block = declaration(project)
     if block is None or not isinstance(block.get("uses"), list):
         return Statement(why=say(
-            "authors.yaml declares nothing under `ai_use`: write there what an AI tool did that "
-            "no record shows, or `uses: []` with your name and the date where the records are "
-            "the whole of it; nothing is stated for the authors"
+            "authors.yaml declares nothing under `ai_use`: an author declares, with "
+            "`manuscript-guard declare ai-use`, what an AI tool did that no record shows, or, "
+            "with `--none`, that the records are the whole of it (`uses: []`); nothing is stated "
+            "for the authors"
         ))  # fmt: skip
     sentences = [_declared(use) for use in block["uses"] if isinstance(use, dict)]
     if len(sentences) != len(block["uses"]) or None in sentences:
@@ -142,21 +151,30 @@ def ai_use_statement(project: Project) -> Statement:
             "of what it did: say both, and the statement is made"
         ))  # fmt: skip
     said = [*(sentence for sentence in sentences if sentence), *_recorded(model_work(project))]
+    if said and block.get("reviewed") is True:
+        said.append(REVIEWED)
     return Statement(tuple(said) or (NONE_USED,))
 
 
 def placed(project: Project) -> bool:
     """Whether a file of the manuscript binds the statement: a binding in a comment prints
     nothing (round 2 of #893). A `.tex` no document inputs is a file of it, and is warned of."""
+    return next(placed_in(project), None) is not None
+
+
+def placed_in(project: Project) -> Iterator[Path]:
+    """Each file of the manuscript that binds the statement, as `placed` reads it."""
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.text.reader import bound_files
 
     if not _named(project):
-        return False
+        return
     try:
-        return any(found.ref == REF for one in bound_files(project) for found in one.placeholders)
+        for one in bound_files(project):
+            if any(found.ref == REF for found in one.placeholders):
+                yield one.path
     except ContractError:  # a file that cannot be read: G0 says why
-        return False
+        return
 
 
 def _named(project: Project) -> bool:

@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/ai-use/1",
+  "title": "manuscript-guard review --ai-use --json",
+  "description": "What `manuscript-guard review --ai-use --json` prints: every kind of record a model's work is filed in, with the records there are, what the authors declare that no record shows, and the AI-use statement the two make. A field added, or a kind of record, keeps the schema at /1; a field renamed or removed makes it /2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "kinds",
+    "declaration",
+    "authors",
+    "purposes",
+    "statement",
+    "fingerprint"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/ai-use/1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string",
+      "description": "The project's folder."
+    },
+    "kinds": {
+      "type": "array",
+      "description": "Every kind of record there is, in a fixed order, those with no record too. Draw the list from this one: an engine may add a kind.",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "did",
+          "records"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Its name, which does not change: `manuscript-reading`."
+          },
+          "title": {
+            "type": "string",
+            "description": "What a list of them is headed by."
+          },
+          "did": {
+            "type": "string",
+            "description": "What the model did, as the statement says it after the model's name: `read the manuscript`."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "provider",
+                "model",
+                "reported",
+                "record",
+                "number",
+                "on",
+                "taken"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "model": {
+                  "type": "string",
+                  "description": "The model as it was asked for."
+                },
+                "reported": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The model as its provider named it in the answer, where the record has it."
+                },
+                "record": {
+                  "type": "string",
+                  "description": "The record's file, from the project's folder, with forward slashes, or whole where it is outside it."
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Its round or its number."
+                },
+                "on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its day, as the record writes it."
+                },
+                "taken": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The findings of the reading whose suggested wording `import` took."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "declaration": {
+      "description": "What an author declares under `ai_use` in authors.yaml; null where nobody has, which says nothing of whether a tool was used.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "declared_by",
+        "declared_on",
+        "reviewed",
+        "uses"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "declared_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "declared_on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewed": {
+          "type": "boolean",
+          "description": "Whether it says that the authors reviewed what the tools produced and answer for the paper."
+        },
+        "uses": {
+          "type": "array",
+          "description": "Empty: the records are the whole of it.",
+          "items": {
+            "type": "object",
+            "required": [
+              "tool",
+              "provider",
+              "purpose",
+              "what"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "tool": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "purpose": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "One of `purposes`, where authors.yaml is as its schema has it."
+              },
+              "what": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Who may declare: the authors authors.yaml names, each as `declare --as` takes them. Empty where it names none yet."
+    },
+    "purposes": {
+      "type": "array",
+      "description": "What the use of a tool can be for: `declare --purpose` takes `purpose`, and `says` is it in words.",
+      "items": {
+        "type": "object",
+        "required": [
+          "purpose",
+          "says"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "purpose": {
+            "type": "string"
+          },
+          "says": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "statement": {
+      "type": "object",
+      "required": [
+        "text",
+        "why",
+        "written",
+        "placed_in"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The statement as the paper prints it, but for the citation of manuscript-guard at its end; null where there is none to print."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why there is none."
+        },
+        "written": {
+          "type": "string",
+          "description": "What is written in the text, in the paper's own format, for the build to print it there."
+        },
+        "placed_in": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The files of the text that print it, named as `record` is."
+        }
+      }
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Stands for the records and the declaration above: `declare ai-use --agreed` with it writes nothing where either has changed since."
+    }
+  }
+}

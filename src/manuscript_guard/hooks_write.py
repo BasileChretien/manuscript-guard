@@ -77,6 +77,9 @@ def guard_write(payload: dict) -> int:
     named += [
         said for path in paths if (said := _or_nothing(lambda file: _reserves(file, payload), path))
     ]
+    named += [
+        said for path in paths if (said := _or_nothing(lambda file: _declares(file, payload), path))
+    ]
     if not named:
         return 0
     return _ask("PreToolUse", "\n".join(named), payload)
@@ -124,6 +127,47 @@ def _reserves(path: Path, payload: dict) -> str | None:
         f"paper.yaml: this edit changes package.doi ({was} to {now}). It is the DOI the "
         "repository gave the deposit, which `manuscript-guard deposit --reserve-doi` writes from "
         "the repository's answer; one typed by an agent is no repository's answer."
+    )
+
+
+#: `ai_use` as a key, on a line that is not a comment, in block or flow style.
+_AI_USE_KEY = re.compile(r"""(?m)^(?![ \t]*#).*?\bai_use["']?[ \t]*:""")
+
+
+def _ai_use(text: str) -> str | None:
+    """What an authors.yaml's text declares under `ai_use`, spelt out, so that `1` is not `true`;
+    None where it declares nothing; and the text itself where YAML cannot read it, so that two
+    unreadable texts differ unless they are equal."""
+    import yaml
+
+    try:
+        document = yaml.safe_load(text)
+    except Exception:  # noqa: BLE001 - `2026-02-30` is a ValueError, not a YAML error
+        return text if _AI_USE_KEY.search(text) else None
+    held = document.get("ai_use") if isinstance(document, dict) else None
+    return None if held is None else repr(held)
+
+
+def _declares(path: Path, payload: dict) -> str | None:
+    """Why an edit of authors.yaml that adds, changes or takes away `ai_use` is put to the person:
+    it is an author's word, under their name and a day, for the AI use no record shows, and the
+    paper prints it. No gate can tell a name an agent typed from the author's own. None where the
+    edit leaves it as it was."""
+    found = _relative_to_project(path)
+    if found is None or found[1] != "authors.yaml":
+        return None
+    before, after = _whole_texts(payload, path)
+    if after is None:
+        # A patch, or an edit whose text is not in the file: a line of the block may name no key.
+        if not any(_AI_USE_KEY.search(text) for text in before):
+            return None
+    elif _ai_use(before[0]) == _ai_use(after):
+        return None
+    return (
+        "authors.yaml: this edit adds, changes or takes away `ai_use`, or may: an author's word, "
+        "under their name, for which AI tools were used beyond what the records show. The paper "
+        "prints it. Only that author can say so, with `manuscript-guard declare ai-use --as "
+        "<author>`."
     )
 
 

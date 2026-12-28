@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.agent_tools import code
+from manuscript_guard.agent_tools.passwords import without_passwords
 from manuscript_guard.cli import main
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "example"
@@ -260,18 +261,20 @@ def test_a_password_with_its_name_beside_it_is_taken_out_of_the_code(
 @pytest.mark.timing
 @pytest.mark.parametrize("said", [
     "=", "pw=", ";pw={", "://a:", "=a pw", "pw(", "pw: a ", "Bearer abc-", "-abc", "data:a/b,",
-    "<svg ",
+    "<svg ", " ", "\t", "( ", "' ", '" ', "\\",
 ])  # fmt: skip
-def test_a_table_on_one_line_is_read_in_time_that_grows_with_it(said: str, assert_linear) -> None:
-    """Hours, where a pattern looks to the end of the line from each of its letters."""
-    from manuscript_guard.agent_tools.passwords import without_passwords
-
+@pytest.mark.parametrize("first", ["Bearer pw", '"pw=', "password = f(", '"--pw", "a" or '])
+def test_a_table_on_one_line_is_read_in_time_that_grows_with_it(
+    first: str, said: str, assert_linear
+) -> None:
+    """Hours, where a pattern looks to the end of the line from each of its letters. 8,000 spaces
+    after `"pw=` took 28 seconds, where two runs of them met (round 3 of #1315)."""
     def read(line: str) -> None:
         without_passwords(line)
         code._WRITTEN_IN.sub("", line)
 
-    assert_linear(lambda n: "Bearer pw" + said * n + "1", read, 8_000 // len(said),
-                  f"a script's line of {said!r}")  # fmt: skip
+    assert_linear(lambda n: first + said * n + "1", read, 8_000 // len(said),
+                  f"a script's line of {said!r} after {first!r}")  # fmt: skip
 
 
 @pytest.mark.parametrize("line", [
@@ -286,6 +289,75 @@ def test_a_password_that_goes_on_at_the_next_line_is_taken_out(
     _exit, given, said = asked(capsys, paper, "code", "--file", "analysis/db.R")
     assert TOKEN not in said and given["keys_withheld"]
     assert given["text"].startswith("x <- 1\n") and given["text"].endswith("\ny <- 2\n")
+
+
+#: Where what stands is what was typed: in a text, after SAS's `%let`, `libname` and `connect to`,
+#: in Stata's option and macro.
+@pytest.mark.parametrize("secret", [
+    "LabPass1", "mypass", "MySecret", "Winter2024", "Winter2024!", "winterberry",
+])  # fmt: skip
+@pytest.mark.parametrize("line", [
+    'odbcDriverConnect("server=srv1;uid=ada;PWD=@;")', '"uid=ada;PWD=@"', '"uid=ada;pass=@"',
+    '"uid=ada;PWD={@};"', "'uid=ada;pw=@;db=x'", '"password: @"', 'f(\'it\', "uid=ada;pw=@")',
+    "%let password=@;", "%let dbpw = @;", "%let pw = @;", "%if &x %then %let pw = @;",
+    "libname x oracle user=ada pw=@ path=p;", "libname x oracle user=ada password=@",
+    "connect to odbc (user=ada password=@);", "from connection to odbc (user=ada pw=@) as c",
+    "password(@)", "odbc load, dsn(d) pass(@) clear", "global pw @", "qui local pass @",
+    'x <- connect("uid=ada;\n  PWD=@;\n  db=x")', 'x <- connect("uid=ada;\n  PWD=@")',
+    '"user: ada, password: @, db: x"', '"uid=ada;token=\'@\';db=x"',
+])
+def test_a_password_that_ends_as_the_name_of_one_is_no_variable(line: str, secret: str) -> None:
+    """`LabPass1` was taken for a variable called so, in a text too, and `Winter2024` for a year of
+    weights (round 3 of #1315)."""
+    said = without_passwords(f"x <- 1\n{line.replace('@', secret)}\ny <- 2")
+    assert secret.rstrip("!") not in said, said
+    assert said.startswith("x <- 1\n" + line[:3]) and said.endswith("\ny <- 2")
+
+
+@pytest.mark.parametrize("line", [
+    'pw: str = "@"', 'db_pass: str = "@"', 'token: str = "@"', 'pw: str | None = "@"',
+    'pw: Optional[str] = "@"', 'pw: str = os.getenv("PW", "@")', "# pw: @", "# pw = @",
+    'pw <- Sys.getenv("PW", unset = "@")', 'pw = os.getenv("PW") or "@"',
+    'password = args.password if args.password else "@"', 'pw <- Sys.getenv("PW") %||% "@"',
+    'pw <- if (nzchar(x)) x else "@"', 'pw = os.environ.get("DBP", "@")', "password=@;",
+    'parser.add_argument("--password", default="@")', '    pwd=@")', "  Pwd=@;",
+    'make_option(c("-p", "--pw"), type = "character", default = "@")',
+    'config.get("password", default="@")', 'getOption("db.password") %||% "@"',
+    'p.add_argument(\n    "--password",\n    type=str,\n    default="@",\n)',
+    'p.add_argument("--pw", type=str,\n               default="@")',
+    'password = os.environ.get(\n    "DBP",\n    "@",\n)',
+    'password = os.environ.get(\n    "DBP", "@"\n)', 'pw = os.getenv(\n    "DBP", "@"\n)',
+    'password <- Sys.getenv(\n  "DBP",\n  unset = "@"\n)',
+    'password = (\n    os.getenv("DBP")\n    or "@"\n)', 'pw = (\n    x\n    or "@"\n)',
+    'c = connect("""\n  host=srv\n  password=@\n""")', 'pw <- Sys.getenv("PW") %||%\n  "@"',
+    'make_option(\n  c("-p", "--password"),\n  type = "character",\n  default = "@"\n)',
+    'password <- args$password %||%\n  "@"', 'pw <- args$pw %||%\n  "@"',
+    'pw <- if (x) y else\n  "@"', 'connect(password=args.password if a else "@", token=x)',
+    'p.add_argument("--password"\n  , default = "@")', 'connect(h, Sys.getenv("PW", unset = "@"))',
+    'password = get("a)",\n  "@")',
+    "# token: @=", 'pwd = f(x, "@"', 'password = f(\n  "a",\n  "b",\n  c,\n  "@")',
+    'make_option(c("-p", "--password"),\n  type = "character",\n  default = "@")',
+])
+def test_a_password_given_beside_what_asks_for_it_is_taken_out(line: str) -> None:
+    """A default was taken out in some forms, and after `pw`, `pass` and `token` in none."""
+    for secret in ("Hunter2sea", "LabPass1", "Winter2024"):
+        said = without_passwords(f"x <- 1\n{line.replace('@', secret)}\ny <- 2")
+        assert secret not in said, said
+        assert said.startswith("x <- 1\n") and said.endswith("\ny <- 2")
+
+
+def test_what_follows_the_call_a_password_stands_in_is_left() -> None:
+    said = without_passwords(
+        'con <- connect(\n  password = Sys.getenv(\n    "DBP", "Hunter2sea"), host = "srv2")\n'
+        'p.add_argument(\n  "--password", type=str\n)\nf(default="mean2")\n'
+    )
+    assert "Hunter2sea" not in said and 'host = "srv2")' in said and 'f(default="mean2")' in said
+    said = without_passwords('f(\n  g(password = args.password), "a1")\nh(\n  "b2")')
+    assert '"a1")' in said and '"b2")' in said
+
+
+def test_a_number_is_a_password_where_the_name_is_one_and_no_count() -> None:
+    assert "42" not in without_passwords('"uid=ada;pwd=42;db=x"\npassword = 42\n%let pwd = 42;')
 
 
 #: What a value may hold: a quote, a bracket, or what ends one elsewhere.
@@ -328,6 +400,16 @@ def test_no_part_of_a_password_is_left(paper: Path, capsys, line: str, secret: s
     'model(author = c("Lee", "Kim"))', "if password is None:",
     "if (pass == 'all') x", "passes = 'all'", "tokens = text.split()", "bypass = 3",
     'read.csv("https://server.example:8080/export?format=csv")', 'pass_rate <- mean(d$pass)',
+    "%let year = Winter2024;", 'sprintf("n_pass = %d", n)', "pass(1)", '"pass=1"', "pw = 0.05",
+    'sqldf("select * from d where pass = 1 and age > 40")', "pw <- ifelse(trt == 1, 1/p, 1/(1-p))",
+    'con = f"uid=ada;pwd={cfg.password};host=srv"', 'glue("uid=ada;pwd={pw};host=srv")',
+    '"uid=ada;pwd={pw};host=srv".format(pw=pw)', '"uid=ada;pwd=&pw;host=srv"', '"pwd=$pw;uid=ada"',
+    'connect(password=args.password, host="srv2")', 'paste0("pwd=", pw2)', "pw <- NULL",
+    'x = f(password=password, default="mean2")\n', "local pass = `pass' + 1", "scalar pw = 0.8",
+    "by `g': gen pw = pass", 'f(password = pw); h(k(\n  default="mean2"))',
+    '"uid=ada;pwd=;db=x"', 'cols = ["a", "password"]\nq(default="mean2")',
+    'p.add_argument("--password", help="a password")\nq(default="mean2")', "# don't: password = pw",
+    "#' @param password as pw\n#' connect(password = pw)", "pw <- f(\n  type = \"response2\")",
 ])  # fmt: skip
 def test_code_that_names_a_password_and_holds_none_is_left(paper: Path, capsys, line: str) -> None:
     (paper / "analysis" / "db.R").write_text(line + "\n", encoding="utf-8")
@@ -351,6 +433,18 @@ def test_a_password_with_no_name_beside_it_is_not_known_for_one(paper: Path, cap
     (paper / "analysis" / "db.R").write_text(script, encoding="utf-8")
     text = asked(capsys, paper, "code", "--file", "analysis/db.R")[1]["text"]
     assert PASSWORD in text and ROW in text
+
+
+@pytest.mark.parametrize("line", [
+    'pw <-\n  "Hunter2sea"', 'pwd_prod <- "Hunter2sea"', 'input$password == "Hunter2sea"',
+    '"pwd=$Hunter2sea;"', 'x <- c("\n  password=mypass\n")',
+    'paste0("uid=ada;pwd=", "#Hunter2sea", ";db=x")',
+])  # fmt: skip
+def test_a_password_in_a_form_the_rule_does_not_read_is_left(line: str) -> None:
+    """A known gap (Known gaps, "The analysis code an agent is given holds what its author typed
+    in it."). A form that is read one day goes from here to the tests above."""
+    said = without_passwords(line)
+    assert "Hunter2sea" in said or "mypass" in said
 
 
 def _notebook(**more) -> dict:

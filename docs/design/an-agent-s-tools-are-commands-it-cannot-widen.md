@@ -81,16 +81,22 @@ failure of `check` as well, where a false alarm costs an author's time, and here
 a script. So after a name that is a password's and nothing else no value is weighed: what stands
 there goes, to the end of the line, but for what is plainly none, a variable called as one or a call
 that asks for it. **Rejected: a list of the forms a password is written in**, which was the first
-rule: two rounds of #1315 each found more, in SAS, Stata, R and Python. `pw`, `pass` and `token` are
-a survey's weight, an exam and a word of a text as often, and there a value goes where it is in
-quotes or mixes letters and digits. The rule changes 37 of 158,000 lines of installed Python
-packages. Where the data's custodian restricts sending, no code is given: they sign for the paper and its
-results, and have said nothing of the code. **Rejected: a path held to the folder**, as the other
-tools take one, since a data file is in the folder too; and **leaving out what looks like data**,
-since a list of what is data misses the format nobody thought of. The text is given by section from
-the same command, so that a question about the Methods sends the Methods; a file that a link leads
-to out of the manuscript's folder, or to what is no text, is named and left out. Both are commands,
-as every tool is, so that the person can see at the terminal what an agent was given.
+rule: three rounds of #1315 each found more, in SAS, Stata, R and Python. Whether a word there is a
+variable is told by its place: in a text, after SAS's `%let`, `libname` and `connect to` and in
+Stata's option and macro stands what was typed, and a variable only as `&dbpw`, `$pw` or, in a text
+that is filled, `{pw}`. `LabPass1` ends as the name of a password does; so in code too a word with a
+digit in it goes. A default goes, beside a call that asks for the password or on one of its next
+lines. `pw`, `pass` and `token` are a survey's weight, an exam and a word of a text as often, and
+there a value goes where it is typed, where it mixes letters and digits, and where it is in quotes,
+but for a word after `token` or in a list, `assign("pw", "...")`. The rule changes 572 of 3.9
+million lines of public Python and R. Where the data's custodian restricts sending, no code is
+given: they sign for the paper and its results, and have said nothing of the code. **Rejected: a
+path held to the folder**, as the other tools take one, since a data file is in the folder too; and
+**leaving out what looks like data**, since a list of what is data misses the format nobody thought
+of. The text is given by section from the same command, so that a question about the Methods sends
+the Methods; a file that a link leads to out of the manuscript's folder, or to what is no text, is
+named and left out. Both are commands, as every tool is, so that the person can see at the terminal
+what an agent was given.
 
 **Each tool says what its answer can hold.** A person is asked about each kind of thing before a
 model's provider is sent it: the paper, its results, its references, passages of the cited works,

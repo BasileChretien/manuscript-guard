@@ -102,8 +102,8 @@ does: the findings quote your manuscript, a cited work, a line of a figure's scr
 comment, and `read_code` gives your code. Each key and password
 manuscript-guard recognises is taken out of the text and the code first. In the code that is also
 what follows the name of a password, to the end of the line where it is not in quotes of its own
-(`"server=srv1;uid=ada;pwd=..."`, `%let dbpw = ...;`), the password in an address, and what follows
-`Bearer` in a request. It cannot recognise a password with no name beside it
+(`"server=srv1;uid=ada;pwd=..."`, `%let dbpw = ...;`), the default beside a call that asks for one
+(`os.getenv("PW") or "..."`), the password in an address, and what follows `Bearer` in a request. It cannot recognise a password with no name beside it
 (`dbConnect(drv, "srv1", "ada", "...")`), a server's name, a patient's initials or data typed into a
 script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not
 read.

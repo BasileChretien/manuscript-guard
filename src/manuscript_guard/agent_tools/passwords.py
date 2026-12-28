@@ -4,23 +4,33 @@ taken out of code before it goes to a model's provider.
 `sent.keys` reads for the findings too, where each false alarm is an author's time, so it asks much
 of a value before it calls one a password. Here it is the other way round: what is taken out by
 mistake costs a line of a script, and what is left in has been sent. The ways to write a password do
-not end (rounds 1 and 2 of #1315), so after a name that is a password's and nothing else, **what
+not end (rounds 1 to 3 of #1315), so after a name that is a password's and nothing else, **what
 stands there goes, to the end of the line**, but for two things.
 
-- What is plainly no password stays: nothing, `NULL`, a variable called as one (`args.password`,
-  `&dbpw`, `{pw}`), and a call that asks for it (`Sys.getenv("PW")`, `getpass()`). A default given
-  with it, `os.getenv("PW") or "..."`, is no such thing.
+- What is plainly no password stays: nothing, `NULL`, a variable called as one (`args.password`),
+  and a call that asks for it (`Sys.getenv("PW")`, `getpass()`). A default given with it,
+  `os.getenv("PW") or "..."`, is no such thing.
 - A value whole in its quotes, with no quote of its kind in it, goes alone: the query of a cohort
   may stand after it.
 
+**Where a value is typed, no variable stands** but one marked as such, `&dbpw`, `$pw`, or `{pw}` in
+a text that is filled: in a text, `"uid=ada;pwd=..."`, after SAS's `%let`, `libname` and
+`connect to`, in Stata's option and macro. `LabPass1` ends as the name of a password does.
+
 `pw`, `pass` and `token` are other things as often: a survey's weight, an exam passed, a word of a
-text. After those a value goes where it is in quotes, or mixes letters and digits as a password
-does. The rest is what has no name before it: an address, a request's header, `"..." -> password`.
+text. After those a value goes where it is typed, where it is in quotes, and where it mixes letters
+and digits as a password does. The rest is what has no name before it: an address, a request's
+header, `"..." -> password`.
 """
 
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
+from collections.abc import Iterator
+from functools import partial
+from operator import itemgetter
+from typing import NamedTuple
 
 from manuscript_guard.sent.keys import WITHHELD
 
@@ -40,6 +50,10 @@ _GIVES = re.compile(
     r"[\"'`\]]{0,3}[ \t]{0,40}(?:<<?-|:=|=>|=(?![=~])|:(?![:=]))"
     r"|[\"'][ \t]{0,40},[ \t]{0,40}(?=[rbu]{0,2}[\"']|\Z)|[ \t]{1,40}(?=[\"'][^\s\"'+,)])",
     re.IGNORECASE)  # fmt: skip
+#: `pw: str = "..."`, whose value is after the `=`. No type has a digit: a key ends in `=` too.
+_ANNOTATED = re.compile(
+    r"[ \t]{0,40}:[ \t]{0,40}[A-Za-z_.]{1,60}(?:\[[A-Za-z_., |]{0,60}\])?"
+    r"(?:[ \t]{0,9}\|[ \t]{0,9}[A-Za-z_.]{1,60}){0,4}[ \t]{0,40}=(?!=)")
 #: Stata's option, `password(...)`, and its macros, `global password ...`.
 _OPTION = re.compile(r"(?i)(?:pwd|passw(?:or)?d|pass|pw)\Z")
 _MACRO = re.compile(r"(?i)(?:^|[;{])[ \t]*(?:qui\w*[ \t]+)?(?:loc\w*|gl\w*|sca\w*)[ \t]+\Z")
@@ -49,37 +63,74 @@ _BLOCK = re.compile(r"[ \t]*(?:if|elif|else|while|for|with|case|def|class|except
 #: A value that goes on at the next line, whatever has been taken of it: `paste0(`, a text of many
 #: lines, `"..." +`.
 _GOES_ON = re.compile(r"(?:[(\[{+&\\]|\"{3}|'{3})[ \t]*\Z")
+#: What is given where a password is not, on the next line: `args$pw %||%`.
+_OR_NEXT = re.compile(r"(?:%?\|\|%?|\belse)[ \t]*\Z")
+
+#: A statement of SAS, after which a value is typed as it is.
+_COMMAND = re.compile(r"%let\b|\blibname\b|\bconnect(?:ion)?[ \t]{1,9}to\b", re.IGNORECASE)
 
 _CALLED = rf"[\w-]{{0,40}}?(?:{_SURE}|pass|pw|token)\d{{0,2}}"
+#: As a variable is. One with a digit in it, `LabPass1`, is a password as well as a name.
+_NO_DIGIT = rf"(?:[^\W\d]|-){{0,40}}?(?:{_SURE}|pass|pw|token)"
 _OF = r"(?:\w{1,40}(?:\.|::?:?|\$)){0,4}"
 _ASKS = (r"(?:getenv|environ(?:\.get)?|env|getwd|getcwd|get_?pass|key_get|ask\w{0,20}|readline"
          r"|input|read_?lines|symget|get_?secret)")  # fmt: skip
-_TEXT = r"(?:\w{1,40}[ \t]*=[ \t]*)?(?:[\"'][^\"'()]{0,120}[\"']|[\w.]{0,60})"
-_ENDS = r"(?=[ \t]*(?:[,;)\]}#\"'\0]|\|>|%>%|for\b|if\b|\Z))"
-#: What stands in a password's place and is none.
-_NONE = re.compile(
-    rf"[ \t]*(?:[\"']?\0[\"']?"  # `sent.keys` has taken it out.
-    r"|(?=[,;)\]}])"  # Nothing is given.
-    rf"|(?:none|null|na|true|false|t|f|missing|str|string|bytes|character|optional\[\w+\]){_ENDS}"
-    rf"|&{{1,2}}\w{{1,40}}\.?{_ENDS}|`\w{{1,40}}'{_ENDS}|\$\{{?\w{{1,40}}\}}?{_ENDS}"
-    rf"|\{{{{0,2}}[ \t]*(?:[\w.$]{{0,80}}[.$])?{_CALLED}[ \t]*\}}{{1,2}}{_ENDS}"
-    rf"|(?:[\w.$@:]{{0,80}}[.$@:])?(?:{_CALLED}|key){_ENDS}"
-    rf"|[\w.$]{{1,80}}\[{{1,2}}[\"']{_CALLED}[\"']\]{{1,2}}{_ENDS}"
-    rf"|{_OF}(?:{_ASKS}(?:\([ \t]*{_TEXT}[ \t]*\)|\[{_TEXT}\])"
-    rf"|(?:key_get|get_password)\([ \t]*{_TEXT}[ \t]*,[ \t]*{_TEXT}[ \t]*\))"
-    rf"(?:\[\d\]|\.\w{{1,20}}\(\)){{0,3}}{_ENDS})", re.IGNORECASE)
+_S = r"[ \t]{0,40}"
+_TEXT = rf"(?:\w{{1,40}}{_S}={_S})?(?:[\"'][^\"'()]{{0,120}}[\"']|[\w.]{{0,60}})"
+_AT_END = r"|\|>|%>%|for\b|if\b|\Z))"
+#: What ends a value in code, and a variable: a text over several lines has `Pwd=...;` on one.
+_ENDS, _ENDS_NAME = rf"(?={_S}(?:[,;)\]}}#\0]{_AT_END}", rf"(?={_S}(?:[,)\]}}#\0]{_AT_END}"
+_ENDS_TYPED = rf"(?={_S}(?:[,;)\]}}#\"'\0]{_AT_END}"
+_MARKED = (rf"&{{1,2}}\w{{1,40}}\.?{_ENDS_TYPED}|`\w{{1,40}}'{_ENDS_TYPED}"
+           rf"|\$\{{?[A-Za-z_]\w{{0,40}}\}}?{_ENDS_TYPED}")  # fmt: skip
+
+
+def _none(variable: str) -> re.Pattern[str]:
+    """What stands in a password's place in code and is none, a `variable` among it."""
+    return re.compile(
+        r"(?:[\"']?\0[\"']?"  # `sent.keys` has taken it out.
+        r"|(?=[,;)\]}])"  # Nothing is given.
+        rf"|(?:none|null|na|true|false|t|f|missing|str|string|bytes|character|optional\[\w+\]){_ENDS}"
+        rf"|{_MARKED}|(?:[\w.$@:]{{0,80}}[.$@:])?{variable}"
+        rf"|[\w.$]{{1,80}}\[{{1,2}}[\"']{_CALLED}[\"']\]{{1,2}}{_ENDS}"
+        rf"|{_OF}(?:{_ASKS}(?:\({_S}{_TEXT}{_S}\)|\[{_TEXT}\])"
+        rf"|(?:key_get|get_password)\({_S}{_TEXT}{_S},{_S}{_TEXT}{_S}\))"
+        rf"(?:\[\d\]|\.\w{{1,20}}\(\)){{0,3}}{_ENDS})", re.IGNORECASE)  # fmt: skip
+
+
+_NONE = _none(rf"(?:{_NO_DIGIT}|key){_ENDS_NAME}")
+#: The same after a text has ended, where only code stands: `"pwd=" || pw2;`.
+_NONE_AFTER = _none(rf"(?:{_CALLED}|key){_ENDS}")
+#: The same where a value is typed: a variable is marked, and `%s` is filled.
+_NONE_TYPED = re.compile(rf"[\"']?\0[\"']?|(?=[,;)\]}}])|{_MARKED}|%[sdfgi]{_ENDS_TYPED}")
+_BRACED = re.compile(rf"\{{{{1,3}}{_S}(?:[\w.$]{{0,80}}[.$])?{_CALLED}{_S}\}}{{1,3}}{_ENDS_TYPED}",
+                     re.IGNORECASE)  # fmt: skip
+#: What fills the `{pw}` of a text beside it.
+_FILLS = re.compile(r"glue|\.format\b|str_interp", re.IGNORECASE)
+#: A count, or a share, after `pass` and `pw`: no password is as short.
+_A_COUNT = re.compile(r"(?=[\d.])\d{0,2}(?:\.\d{1,3})?(?=[\s,;)\]}\"'&]|\Z)")
+#: A call that asks for a password, with more in it than its name: a default, for one.
+_ASKED = re.compile(rf"{_OF}{_ASKS}[(\[]", re.IGNORECASE)
+#: What is given where a password is not: `or "..."`, and `default="..."` in a call.
+_A_VALUE = rf"[( \t]{{0,9}}[rbuf]{{0,2}}([\"'])(?P<value>(?:(?!\1).){{1,{_LONG}}})\1"
+_OR_ELSE = re.compile(rf"(?:\b(?:or|else)\b|\|\||\?[?:]|%\|\|%){_A_VALUE}", re.IGNORECASE)
+_DEFAULT = re.compile(r"(?:\bor\b|\|\||\?[?:]|%\|\|%|\b(?:unset|default|fallback"
+                      rf"|if_?(?:unset|missing|none|null))[ \t]{{0,9}}=){_A_VALUE}", re.IGNORECASE)
 #: Nothing is given, and the text it would stand in ends.
-_CLOSES = re.compile(r"[ \t]*[\"'][ \t]*(?:[;)\]}]|\Z)")
+_CLOSES = re.compile(rf"[\"']{_S}(?:[;)\]}}]|\Z)")
 #: From one text to the next in which the value is: `"pwd=", pw`, `"Bearer " + "..."`.
-_NEXT = re.compile(r"[ \t]*[\"'][ \t]*(?:[,+&.]|\|\|)[ \t]*")
+_NEXT = re.compile(rf"[\"']{_S}(?:[,+&.]|\|\|){_S}")
 #: A value whole in its quotes.
-_QUOTED = re.compile(r"[ \t]*[rbuf]{0,2}([\"'])(?P<value>(?:(?!\1)[^\\])*)\1"
-                     r"(?=[ \t]*(?:[,;)\]}:#]|\|>|%>%|\Z))", re.IGNORECASE | re.DOTALL)
-#: Letters and digits mixed, which no word, no number and no `perwt2010` is.
-_MIX = r"(?=[^\s;(]{6})(?=[^\s;(]{0,60}\d[^\s;(\d]{0,60}[A-Za-z])"
-_MIXED = re.compile(rf"[ \t]*(?P<value>{_MIX})")
-_MIXED_OR_QUOTED = re.compile(rf"[ \t]*(?P<value>[\"']|{_MIX})")
-_ANY = re.compile(r"[ \t]*(?P<value>)")
+_QUOTED = re.compile(r"[rbuf]{0,2}([\"'])(?P<value>(?:(?!\1)[^\\])*)\1"
+                     rf"(?={_S}(?:[,;)\]}}:#]|\|>|%>%|\Z))", re.IGNORECASE | re.DOTALL)
+#: Letters and digits mixed, which no word, no number and no `perwt2010` is: a letter after a digit,
+#: or both cases of letters and a digit.
+_MIX = (r"(?=[^\s;(]{6})(?:(?=[^\s;(]{0,60}\d[^\s;(\d]{0,60}[A-Za-z])|(?=[^\s;(,)]{6})"
+        r"(?=[^\s;(,)]{0,60}[a-z])(?=[^\s;(,)]{0,60}[A-Z])(?=[^\s;(,)]{0,60}\d))")  # fmt: skip
+_MIXED = re.compile(rf"(?P<value>{_MIX})")
+_MIXED_OR_QUOTED = re.compile(rf"(?P<value>[\"']|{_MIX})")
+_ANY = re.compile(r"(?P<value>)")
+_SPACES = re.compile(r"[ \t]*")
 _A_TEXT = re.compile(r"[ \t]*[rbuf]{0,2}[\"']", re.IGNORECASE)
 #: What no words hold, nor the name of a setting, `OSF_TOKEN`: a digit, or a capital after a letter
 #: that is none.
@@ -97,7 +148,7 @@ _PAIR = re.compile(
     r"(?:auth(?!ors?\b)|cred|login)\w{0,20}[ \t]{0,9}(?:(?:=|<-|:)[ \t]{0,9}[\w.]{0,40})?[(\[]"
     r"[ \t]{0,9}(?:\w{1,20}[ \t]{0,9}=[ \t]{0,9})?[\"'][^\"']{0,100}[\"'][ \t]{0,9},[ \t]{0,9}"
     r"(?:\w{1,20}[ \t]{0,9}=[ \t]{0,9})?[\"'](?P<value>[^\"']{1,200})[\"']", re.IGNORECASE)
-_ASSIGNED_RIGHT = re.compile(rf"(?P<value>[\"'][^\"']{{1,{_LONG}}}[\"'])[ \t]*->>?[ \t]*"
+_ASSIGNED_RIGHT = re.compile(rf"(?P<value>[\"'][^\"']{{1,{_LONG}}}[\"']){_S}->>?{_S}"
                              rf"{_CALLED}\b", re.IGNORECASE)  # fmt: skip
 #: What a line with any of these holds.
 _WORTH = re.compile(r"(?i)pwd|pass|pw|kennwort|contrase|secret|token|key|bearer|basic|auth|cred"
@@ -105,38 +156,163 @@ _WORTH = re.compile(r"(?i)pwd|pass|pw|kennwort|contrase|secret|token|key|bearer|
 #: What stands for a key already taken out while a line is read.
 _OUT = "\0"
 
+#: A text in its quotes, to the line's end where it is not closed. An apostrophe after a letter
+#: opens none, `don't` and Stata's `` `pw' ``, nor does the mark of R's documentation, `#'`.
+_TEXTS = re.compile(
+    r"\A[ \t]*#'|(?:(?<!\w)(?P<how>[rbuf]{0,2})(?=[\"'])|(?=\"))"
+    r"(?P<quote>\"{3}|'{3}|\"|')(?P<text>(?:\\.|(?!(?P=quote)).)*)(?:(?P=quote))?", re.IGNORECASE)
+_BRACKETS = re.compile(r"[()\[\]{}]")
+#: How many lines of a call are read for the default of the password it asks for.
+_LINES = 20
+
+
+class _Line(NamedTuple):
+    """A line of code, and what is read of it once: its texts, as where each starts and ends and
+    whether the text itself is one that is filled, whether something on the line fills one, and
+    where a statement of SAS begins."""
+
+    line: str
+    texts: list[tuple[int, int, bool]]
+    fills: bool
+    command: int
+
+    def text_at(self, at: int) -> tuple[int, int, bool] | None:
+        """The text that a value starting at `at` is in."""
+        before = bisect_right(self.texts, at, key=itemgetter(0)) - 1
+        return self.texts[before] if before >= 0 and at <= self.texts[before][1] else None
+
+    def depths(self, start: int = 0, depth: int = 0) -> Iterator[tuple[int, int]]:
+        """Where each bracket of the code after `start` stands, with how many are open past it."""
+        for bracket in _BRACKETS.finditer(self.line, start):
+            if not self.text_at(bracket.start()):
+                depth += 1 if bracket[0] in "([{" else -1
+                yield bracket.start(), depth
+
+
+class _Call(NamedTuple):
+    """A call that goes on at the next line: how many brackets are open, for how many lines more it
+    is read, and whether every text in it goes or only what is given as a default."""
+
+    depth: int
+    lines: int
+    every: bool
+
+
+def _read(line: str) -> _Line:
+    command = _COMMAND.search(line)
+    texts = [(*one.span("text"), "f" in (one["how"] or "").lower())
+             for one in _TEXTS.finditer(line) if one["quote"]]  # fmt: skip
+    fills = _FILLS.search(line) is not None
+    return _Line(line, texts, fills, command.end() if command else len(line))
+
 
 def without_passwords(code: str) -> str:
     """`code`, whose keys `sent.keys` has taken out, without these either."""
     out: list[str] = []
     waits: re.Pattern[str] | None = None  # What a value that is still to come starts with.
+    call: _Call | None = None
     for line in code.replace(WITHHELD, _OUT).split("\n"):
         spans, start = [], 0
+        if call:
+            call = _in_the_call(_read(line), call, spans)
         if waits and line.strip():
-            start = _value(line, 0, spans, sure=True) if waits.match(line) else 0
+            first = _SPACES.match(line).end()
+            start = _value(line, first, spans, _How(sure=True)) if waits.match(line, first) else 0
             waits = _open(line, spans)
         if start < len(line) and _WORTH.search(line):
-            waits = _named(line, start, spans)
+            waits, opened = _named(_read(line), start, spans)
+            call = opened or call
         if _WORTH.search(line):
             spans += _unnamed(line)
         out.append(_without(line, spans))
     return "\n".join(out).replace(_OUT, WITHHELD)
 
 
-def _named(line: str, start: int, spans: list[tuple[int, int]]) -> re.Pattern[str] | None:
+def _in_the_call(read: _Line, call: _Call, spans: list[tuple[int, int]]) -> _Call | None:
+    """Put what the call gives on this line into `spans`, and say whether it goes on."""
+    depth, end = call.depth, len(read.line)
+    for at, depth in read.depths(depth=call.depth):
+        if depth <= 0:
+            end = at
+            break
+    found = ([(start, stop) for start, stop, _filled in read.texts if stop > start] if call.every
+             else [one.span("value") for one in _DEFAULT.finditer(read.line)])  # fmt: skip
+    spans += [one for one in found if one[0] < end]
+    goes_on = depth > 0 and call.lines > 1
+    return call._replace(depth=depth, lines=call.lines - 1) if goes_on else None
+
+
+class _How(NamedTuple):
+    """How the value after a name is read: `sure` where the name is a password's and nothing else,
+    `worded` where it is often a word's, `typed` where no variable stands but one that is marked,
+    `filled` where `{pw}` is one."""
+
+    sure: bool = False
+    worded: bool = False
+    typed: bool = False
+    filled: bool = False
+
+
+def _named(
+    read: _Line, start: int, spans: list[tuple[int, int]]
+) -> tuple[re.Pattern[str] | None, _Call | None]:
     """Put what follows each password's name into `spans`. Where the last one's value is still to
-    come, on the next line, what it starts with."""
+    come, on the next line, what it starts with, and the call that goes on there."""
+    line, waits, call = read.line, None, None
+    given = asked = len(line)  # From where a default is one, after a value and after a name.
     while name := _NAME.search(line, start):
         start, sure = name.end(), name["sure"] is not None
-        if (gives := _given(line, name)) is None:
+        if (gives := _given(read, name)) is None:
+            if line[start : start + 1] in ("'", '"'):
+                asked, call = min(asked, start), partial(_argument, read)
             continue
-        listed = "," in line[name.end() : gives]
         if _TO_COME.match(line, gives):
-            return None if not sure or _BLOCK.match(line) else _A_TEXT if listed else _ANY
-        listed = listed or line[name.end() : gives].isspace()
-        worded = not sure and (name["unsure"] is None or listed)
-        start = _value(line, gives, spans, sure=sure, worded=worded)
-    return _open(line, spans)
+            listed = "," in line[start:gives]
+            call = partial(_argument, read) if listed else None
+            if sure and not _BLOCK.match(line):
+                waits = _A_TEXT if listed else _ANY
+            break
+        first = _SPACES.match(line, gives).end()
+        start = _value(line, first, spans, _how(read, name, gives, sure))
+        whole = start == len(line) and bool(spans) and spans[-1][1] == start
+        given = min(given, first)
+        call = partial(_goes_on, read, first, every=whole)
+    spans += [one.span("value") for one in _OR_ELSE.finditer(line, given)]
+    spans += [one.span("value") for one in _DEFAULT.finditer(line, asked)]
+    spans.sort()
+    if not waits and given < len(line) and _OR_NEXT.search(line, max(given, len(line) - 40)):
+        waits = _A_TEXT
+    return waits or _open(line, spans), call() if call else None
+
+
+def _how(read: _Line, name: re.Match[str], gives: int, sure: bool) -> _How:
+    """How the value that `name` is given at `gives` is read."""
+    between, text = read.line[name.end() : gives], read.text_at(gives)
+    if text:
+        typed = sure or "=" in between
+    else:
+        typed = read.command <= name.start() or between == "("
+        typed = typed or not between and _macro(read.line, name)
+    listed = "," in between or between.isspace()
+    worded = not sure and (name["unsure"] is None or listed)
+    return _How(sure, worded, typed, read.fills or bool(text and text[2]))
+
+
+def _goes_on(read: _Line, start: int, *, every: bool) -> _Call | None:
+    """The call a value is, where the line ends before it does."""
+    depth = 0
+    for _at, depth in read.depths(start):
+        if depth < 0:
+            return None
+    return _Call(depth, _LINES, every) if depth else None
+
+
+def _argument(read: _Line) -> _Call | None:
+    """The call that is given a password's name, `add_argument("--password",`, and goes on."""
+    *_before, (_at, depth) = [(0, 0), *read.depths()]
+    if depth <= 0 and not read.line.rstrip().endswith(","):
+        return None
+    return _Call(max(depth, 1), _LINES, every=False)
 
 
 def _open(line: str, spans: list[tuple[int, int]]) -> re.Pattern[str] | None:
@@ -149,43 +325,62 @@ def _open(line: str, spans: list[tuple[int, int]]) -> re.Pattern[str] | None:
     return _ANY if _GOES_ON.search(line, max(start, len(line) - 40)) else None
 
 
-def _given(line: str, name: re.Match[str]) -> int | None:
+def _before(line: str, name: re.Match[str]) -> str:
+    """The end of what stands before a name."""
+    return line[max(0, name.start() - 60) : name.start()]
+
+
+def _macro(line: str, name: re.Match[str]) -> bool:
+    return _MACRO.search(_before(line, name)) is not None
+
+
+def _given(read: _Line, name: re.Match[str]) -> int | None:
     """Where the value given to a name starts, or None where none is. `[pw=perwt]` is a weight."""
-    before = line[max(0, name.start() - 60) : name.start()]
-    if not name["sure"] and before.rstrip(" ").endswith("["):
+    line, sure = read.line, name["sure"] is not None
+    if not sure and _before(line, name).rstrip(" ").endswith("["):
         return None
+    if not sure and (annotated := _ANNOTATED.match(line, name.end())):
+        return annotated.end()
     if gives := _GIVES.match(line, name.end()):
         return gives.end()
     if line.startswith("(", name.end()) and _OPTION.match(name[0]):
         return name.end() + 1
-    if _MACRO.search(before):
-        return name.end()
-    return None
+    return name.end() if _macro(line, name) else None
 
 
-def _value(line: str, start: int, spans: list[tuple[int, int]], *, sure: bool,
-           worded: bool = False) -> int:  # fmt: skip
-    """Put the value that starts at `start` into `spans`, where it is one, and say where to read on.
-    `sure` where the name is a password's and nothing else, `worded` where it is often a word's."""
-    if none := _NONE.match(line, start):
+def _value(line: str, start: int, spans: list[tuple[int, int]], how: _How) -> int:
+    """Put the value that starts at `start` into `spans`, where it is one, and say where to read
+    on."""
+    if none := _is_none(line, start, how):
         return none.end()
     if quoted := _QUOTED.match(line, start):
-        if quoted["value"] and not (worded and not _NO_WORDS.search(quoted["value"])):
+        if quoted["value"] and not (
+            how.worded and not how.typed and not _NO_WORDS.search(quoted["value"])
+        ):
             spans.append(quoted.span("value"))
         return quoted.end()
     if none := _CLOSES.match(line, start) or _none_after(line, start):
         return none.end()
-    value = (_ANY if sure else _MIXED if worded else _MIXED_OR_QUOTED).match(line, start)
+    sure = how.sure or how.typed or _ASKED.match(line, start)
+    value = (_ANY if sure else _MIXED if how.worded else _MIXED_OR_QUOTED).match(line, start)
     if value is None:
         return start
     spans.append((value.start("value"), len(line)))
     return len(line)
 
 
+def _is_none(line: str, start: int, how: _How) -> re.Match[str] | None:
+    """What stands at `start` in a password's place and is plainly none."""
+    none = (_NONE_TYPED if how.typed else _NONE).match(line, start)
+    if not none and how.filled:
+        none = _BRACED.match(line, start)
+    return none or (None if how.sure else _A_COUNT.match(line, start))
+
+
 def _none_after(line: str, start: int) -> re.Match[str] | None:
     """The same where the value is in the next of a call's arguments: `paste0("pwd=", pw)`."""
     after = _NEXT.match(line, start)
-    return _NONE.match(line, after.end()) if after else None
+    return _NONE_AFTER.match(line, after.end()) if after else None
 
 
 def _unnamed(line: str) -> list[tuple[int, int]]:

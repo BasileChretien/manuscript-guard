@@ -3,8 +3,8 @@
 [manuscript-guard](https://github.com/BasileChretien/manuscript-guard) checks a scientific paper
 so that every number in it can be traced to the analysis that produced it. This extension shows
 its findings in the editor, each at its place and in the Problems panel: the whole check after
-each save, and, as you type in a Markdown file, the reading of its numbers. A number typed that
-no result holds is underlined before you save.
+each save, and, as you type in a Markdown or a LaTeX file, the reading of its numbers. A number
+typed that no result holds is underlined before you save.
 
 ## Install
 
@@ -37,7 +37,7 @@ project's folder, and the Python environment it runs may be one the workspace ho
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `manuscriptGuard.command` | `[]` | The program that runs manuscript-guard, and its arguments before `lsp`, for instance `["/path/to/python", "-m", "manuscript_guard"]`. Set it in your user settings: a workspace's settings cannot. |
-| `manuscriptGuard.checkWhileTyping` | `true` | Read a Markdown file's numbers as you type. Off, the findings wait for the save. |
+| `manuscriptGuard.checkWhileTyping` | `true` | Read a file's numbers as you type. Off, the findings wait for the save. |
 | `manuscriptGuard.trace.server` | `off` | Write the messages between the editor and the server to the output panel. |
 
 **manuscript-guard: Check now** runs the check of the project of the file in front.

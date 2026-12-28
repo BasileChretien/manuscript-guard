@@ -485,7 +485,7 @@ async def placed(asked: Asked) -> tuple[Asked, Path]:
     return replace(asked, folder=where.folder), where.paper
 
 
-async def away(work: Callable[[Asked], dict[str, Any]], asked: Asked) -> dict[str, Any]:
+async def away(work: Callable[[Any], dict[str, Any]], asked: Any) -> dict[str, Any]:
     """`work` done in a thread, so that a slow disk holds up no other request. A cancel ends the
     wait for a file that is read, or is still looked for. One that is being written is written to
     its end, and answered so: this waits for it through a cancel, and so does `serve`, which

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/letter/1",
+  "title": "manuscript-guard respond --letter --json",
+  "description": "A journal's letter divided into the points its reviewers make: what `manuscript-guard respond --letter FILE --json` prints, and what a server answers to `letter/divide`. The texts of `pieces`, one after the other, are the letter, each line ended by a line feed. The words are the reviewers', written in confidence. A code of a doubt, a reason a piece is left out and a field may be added under this number; a field renamed or removed raises it.",
+  "type": "object",
+  "required": ["schema", "source", "screened", "counts", "doubts", "reviewers", "pieces"],
+  "additionalProperties": false,
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "line": { "description": "A line of the letter, counted from 1.", "type": "integer", "minimum": 1 },
+    "doubts": {
+      "description": "What could be otherwise. `code` does not change; `says` is what it means, in English.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "says"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$" },
+          "says": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "reviewer": {
+      "description": "An id a round of `revision/` takes.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "named": {
+      "description": "The reviewer as the letter names them, \"Referee #2\", or null where it names none.",
+      "type": ["string", "null"]
+    },
+    "point": {
+      "type": "object",
+      "required": ["kind", "text", "first", "last", "doubts", "reviewer", "id", "named", "section", "number", "label", "comment"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "point" },
+        "text": { "description": "This stretch of the letter, as it is.", "type": "string", "minLength": 1 },
+        "first": { "$ref": "#/$defs/line" },
+        "last": { "$ref": "#/$defs/line" },
+        "doubts": { "$ref": "#/$defs/doubts" },
+        "reviewer": { "$ref": "#/$defs/reviewer" },
+        "id": { "description": "What an answer is filed under, no two of one reviewer the same.", "type": "string", "minLength": 1 },
+        "named": { "$ref": "#/$defs/named" },
+        "section": { "description": "The heading over it, \"Minor comments\", or null.", "type": ["string", "null"] },
+        "number": { "description": "The number the reviewer wrote, or null.", "type": ["string", "null"] },
+        "label": { "description": "The number with the marks and words around it, at the start of `text`; empty where there is none.", "type": "string" },
+        "comment": { "description": "`text` without its label and the blank space around it.", "type": "string" }
+      }
+    },
+    "left_out": {
+      "type": "object",
+      "required": ["kind", "text", "first", "last", "doubts", "why", "says"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "left-out" },
+        "text": { "type": "string", "minLength": 1 },
+        "first": { "$ref": "#/$defs/line" },
+        "last": { "$ref": "#/$defs/line" },
+        "doubts": { "$ref": "#/$defs/doubts" },
+        "why": { "description": "opening, heading, closing, rule or form.", "type": "string", "pattern": "^[a-z]+(-[a-z]+)*$" },
+        "says": { "description": "What `why` means, in English.", "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "properties": {
+    "schema": { "const": "manuscript-guard/letter/1" },
+    "source": {
+      "type": "object",
+      "required": ["file", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "description": "The file as it was asked for, or null for a text that was pasted.", "type": ["string", "null"] },
+        "format": { "enum": ["word", "pdf", "text", "pasted"] }
+      }
+    },
+    "screened": {
+      "description": "What the letter hides from its reader, and words in it to a model, as `screen --json` says it of a file.",
+      "type": "object",
+      "required": ["found", "unread", "more", "notes", "said"],
+      "additionalProperties": false,
+      "properties": {
+        "found": { "type": "array", "items": { "type": "object" } },
+        "unread": { "type": "array", "items": { "type": "string" } },
+        "more": { "$ref": "#/$defs/count" },
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "said": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "counts": {
+      "description": "`unsure` is how many points carry a doubt.",
+      "type": "object",
+      "required": ["lines", "points", "left_out", "unsure"],
+      "additionalProperties": false,
+      "properties": {
+        "lines": { "$ref": "#/$defs/count" },
+        "points": { "$ref": "#/$defs/count" },
+        "left_out": { "$ref": "#/$defs/count" },
+        "unsure": { "$ref": "#/$defs/count" }
+      }
+    },
+    "doubts": { "description": "What is not sure of the letter as a whole.", "$ref": "#/$defs/doubts" },
+    "reviewers": {
+      "description": "Who makes the points, in the order of their first one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "named", "points"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/reviewer" },
+          "named": { "$ref": "#/$defs/named" },
+          "points": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "pieces": {
+      "type": "array",
+      "items": { "oneOf": [{ "$ref": "#/$defs/point" }, { "$ref": "#/$defs/left_out" }] }
+    }
+  }
+}

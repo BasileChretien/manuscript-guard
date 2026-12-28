@@ -449,16 +449,25 @@ def test_a_value_is_recorded_once_its_copy_holds_it(paper) -> None:
 def test_a_refused_call_says_why_and_the_server_goes_on(paper) -> None:
     async def talk(client):
         outside = await client.call_tool("explain_file", {"file": "../other.md"})
+        misspelled = await client.call_tool("gather_sources", {"dry-run": True})
         unchecked = await client.call_tool("build_document",
                                            {"offline": True, "skip_checks": True})  # fmt: skip
-        return outside, unchecked
+        return outside, misspelled, unchecked, await client.call_tool("build_document",
+                                                                      {"offline": True})
 
     (paper / "results" / "01_disproportionality.json").unlink()
-    outside, unchecked = _talk(paper, talk)
+    before = _files(paper)
+    outside, misspelled, unchecked, built = _talk(paper, talk)
     assert outside.is_error and "not in the paper's folder" in outside.content[0].text
-    said = json.loads(unchecked.content[0].text)
+    # The kit drops an argument it does not know, and the sources were then really gathered.
+    assert misspelled.is_error
+    assert "gather_sources takes no dry-run" in misspelled.content[0].text
+    assert unchecked.is_error and "build_document takes no skip_checks" in unchecked.content[0].text
+    after = _files(paper)
+    assert [name for name in {*before, *after} if name.startswith("literature/")
+            and before.get(name) != after.get(name)] == []  # fmt: skip
+    said = json.loads(built.content[0].text)
     assert said["exit"] == 1 and "not building" in said["text"]
-    assert "--skip-checks" not in said["command"]
     assert not list(paper.glob("build/*.docx"))
 
 

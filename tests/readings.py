@@ -4238,6 +4238,27 @@ def _hidden_page() -> Reading:
     return found
 
 
+#: What a JSON file writes as an escape, or can: each stands before words to a model in a string of
+#: a generated file (`generated.hidden_json`), which the escape as written would touch.
+JSON_ESCAPED = ("\n", "\r\n", "\t", "\f", "\b", '"', "\\", "/", "\u2028", "\u00e9 ", "\U0001f600")
+
+
+@reading("hidden json")
+def _hidden_json() -> Reading:
+    """What `screen` finds in a generated JSON file of these `strings`, a line for each, written
+    with the characters past ASCII as escapes and then as they are: each place, its line, its words
+    and the rule they match."""
+    from manuscript_guard.hidden.screen import screen_text
+
+    def found(described: dict[str, Any]) -> list[list[list[Any]]]:
+        files = [json.dumps(described["strings"], ensure_ascii=ascii_alone, indent=1)
+                 for ascii_alone in (True, False)]  # fmt: skip
+        read = [screen_text(file, "a.json", ".json").found for file in files]
+        return [[[item.kind, item.where, item.text, item.model] for item in one] for one in read]
+
+    return found
+
+
 # ----------------------------------------------- what an Excel workbook hides from its reader
 
 _SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -5908,6 +5929,23 @@ def _trace_places() -> Reading:
             return said
 
     return trace_places
+
+
+@reading("journal letters")
+def _journal_letters() -> Reading:
+    """What `respond --letter` makes of a journal's letter: its pieces, who makes its points,
+    and what it is not sure of."""
+    from manuscript_guard.letters import told
+    from manuscript_guard.letters.division import divide
+    from manuscript_guard.letters.source import Letter
+
+    def divided(given: dict[str, Any]) -> dict[str, Any]:
+        from manuscript_guard.hidden.word import Reading as Screened
+
+        division = divide(given["text"], by_line=given["by_line"])
+        return told.document(Letter("pasted", division, Screened(Path("pasted"), ())))
+
+    return divided
 
 
 # ------------------------------------------------------------------- as a process of its own

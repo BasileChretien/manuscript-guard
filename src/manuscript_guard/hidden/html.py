@@ -92,6 +92,8 @@ _POINTS = {"px": 0.75, "pt": 1.0, "mm": 72 / 25.4, "cm": 72 / 2.54, "in": 72.0, 
 #: read: a declaration of one written to slip past an earlier one is passed over.
 _COLOURED = ("color", "-webkit-text-fill-color")
 _SPACE = " \t\n\r\f"
+#: A character reference by a number of more digits than any character's takes.
+_LONG_REFERENCE = re.compile(r"&#([0-9]{100,})")
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,15 @@ class _Look:
     #: None where a picture or a gradient is behind the text, whose colour is not known.
     behind: RGB | None = WHITE
     points: float = _BASE_POINTS
+
+
+def unescaped(text: str) -> str:
+    """`text` with each character reference read as `html.unescape` reads it, whatever its length.
+    That asks Python for the number, and Python refuses one of more than 4,300 digits with a bare
+    ValueError: so a long one is given without the zeros it begins with, and by its first digits
+    alone, which are past the last character as the whole is (the review of #1310)."""
+    return html.unescape(_LONG_REFERENCE.sub(
+        lambda found: "&#" + (found.group(1).lstrip("0")[:8] or "0"), text))  # fmt: skip
 
 
 def _without_comments(style: str) -> str:
@@ -315,10 +326,10 @@ class _Reader:
         line = self._line_at(start)
         # A script's or a stylesheet's text holds no character reference, as a browser
         # reads it, and is decoded only for its words (the review of 1d5327d).
-        data = self.text[start:end] if raw else html.unescape(self.text[start:end])
+        data = self.text[start:end] if raw else unescaped(self.text[start:end])
         look = self.stack[-1][1]
         if look.unshown:
-            self.unshown.append((data, html.unescape(data) if raw else data, look.unshown,
+            self.unshown.append((data, unescaped(data) if raw else data, look.unshown,
                                  line))  # fmt: skip
             return
         self.pieces.append((data, _kept_from_sight(look) if data.strip() else None))
@@ -333,7 +344,7 @@ class _Reader:
             closed = self.text.find(ending, opened + skip)
         stop = len(self.text) if closed < 0 else closed
         written = self.text[opened + skip : stop]  # a comment's references as written
-        self.unshown.append((written, html.unescape(written), called, self._line_at(opened)))
+        self.unshown.append((written, unescaped(written), called, self._line_at(opened)))
         return len(self.text) if closed < 0 else closed + len(ending)
 
     def _markup(self, opened: int) -> int:
@@ -446,7 +457,7 @@ def _tag(text: str, opened: int) -> tuple[str, dict[str, str], int, bool]:
                     at += 1
                 value = text[start:at]
         if key:
-            attributes.setdefault(key, html.unescape(value))
+            attributes.setdefault(key, unescaped(value))
         elif at == start:
             at += 1  # nothing a name is made of: step past it
     return name, attributes, len(text), closing

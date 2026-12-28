@@ -134,11 +134,13 @@ line that names a part of the remarks ("Minor comments"), and a number that foll
 it. A number is read among the others and not alone, since a line may wrap at "12." or hold a list
 of its own. So is a name, a heading or a closing: "R4.2.1 and later" under "fitted using" is a
 version's, "best." under "the model that fits" ends a sentence and no letter, and "3. Typos" is
-the third point where it stands after the second. A Word list's numbers are not in its text, so they are counted as Word counts them. A
-PDF is read as its page is laid out: in reading order, one of the two pdftotext programs makes a
-line of a whole paragraph, and the numbers that begin a line are then inside one. The names are
-known in ten languages (`letters/words.py`); in another, the letter's points are given to
-one reviewer, with the doubt that says so.
+the third point where it stands after the second. Where "1. Major comments" stands above, "2. Minor
+comments" is the next part and no point; a "2." that could be either says so. An editor the remarks
+are written to, "Comments to the editor", has not written them. A Word list's numbers are not in its
+text, so they are counted as Word counts them. A PDF is read as its page is laid out: in reading
+order, one of the two pdftotext programs makes a line of a whole paragraph, and the numbers that
+begin a line are then inside one. The names are known in ten languages (`letters/words.py`); in
+another, the letter's points are given to one reviewer, with the doubt that says so.
 
 An id is one a person finds again in the letter: `2.3`, or the number as the journal wrote it where
 it names the reviewer (`R2.3`), and `2.minor.1` where two lists of one reviewer have a 1.

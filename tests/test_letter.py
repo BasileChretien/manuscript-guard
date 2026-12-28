@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from manuscript_guard.cli import main
+from manuscript_guard.letters import division
 from manuscript_guard.letters.division import LEFT_OUT, POINT, divide
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -445,6 +446,73 @@ def test_the_editors_remarks_under_a_reviewer_s_are_their_own(heading: str) -> N
                                 ("editor/E1", "Shorten the title.")]  # fmt: skip
 
 
+@pytest.mark.parametrize("heading", [
+    "Comments to the authors and editors:", "Comments to the Author and Editor",
+    "Comments to the editors and authors:", "Comments to the editor:", "Comments for the Editor",
+    "Comments to the Associate Editor:", "Comments to the Editor-in-Chief",
+    "Commentaires aux auteurs et \u00e0 l'\u00e9diteur :", "Comentarios al editor:",
+    "Kommentare an den Herausgeber:", "Commenti per gli autori e per l'editore:",
+])  # fmt: skip
+def test_remarks_written_to_an_editor_are_the_reviewer_s(heading: str) -> None:
+    text = f"Reviewer 1\n{heading}\n1. State the dose.\n2. State the unit.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose."),
+                            ("reviewer-1/1.2", "State the unit.")]  # fmt: skip
+    assert left_out(text) == [("heading", "Reviewer 1"), ("heading", heading)]
+
+
+@pytest.mark.parametrize("heading", [
+    "Editorial comments to the author:", "Comments from the editor to the author:",
+    "Comments to the authors from the editor:", "Comments from an editor:",
+    "Editor's comments to the authors", "Commentaires de l'\u00e9diteur aux auteurs :",
+    "Comentarios del editor a los autores:",
+])  # fmt: skip
+def test_remarks_an_editor_writes_to_the_authors_are_the_editor_s(heading: str) -> None:
+    text = f"Reviewer 1\n1. State the aim.\n\n{heading}\n1. State the dose.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the aim."), ("editor/E1", "State the dose.")]
+
+
+@pytest.mark.parametrize("text", [
+    "1. State the dose.\n2. Minor comments\nThe legend of Figure 2 is cut.\n",
+    "\n1. State the dose.\n\n2. Minor comments\n\nThe legend of Figure 2 is cut.\n",
+    "1. State the dose.\n2. State the unit.\n2. Minor comments\n3. The legend is cut.\n",
+    "1. State the dose.\n2. Minor comments\n1. The legend is cut.\n",
+    "1. State the dose.\n2. Minor comments\n----------\n2. The legend is cut.\n",
+])  # fmt: skip
+def test_the_second_numbered_part_of_a_report_is_a_part(text: str) -> None:
+    said = divide("Reviewer 1\n1. Major comments\n" + text)
+    assert [one.text.split("\n")[0] for one in said.pieces if one.why == "heading"] == [
+        "Reviewer 1", "1. Major comments", "2. Minor comments"]  # fmt: skip
+    under = {" ".join(one.comment.split()): one.section for one in said.pieces
+             if one.kind == POINT}  # fmt: skip
+    assert under.pop("State the dose.") == "Major comments"
+    assert under.pop("State the unit.", "Major comments") == "Major comments"
+    assert list(under.values()) == ["Minor comments"]
+
+
+def test_a_number_that_is_a_part_s_and_a_point_s_says_so() -> None:
+    """After "1. Major comments" and one point, "2." is the next of both."""
+    start = "Reviewer 1\n1. Major comments\n1. State the dose.\n"
+    said = {one.text.strip(): [doubt.code for doubt in one.doubts]
+            for one in divide(start + "2. Minor comments\nThe legend is cut.\n").pieces}
+    assert said["2. Minor comments"] == ["part-or-point"]
+    # With nothing under it, it is a point, and could be a part with no remark.
+    text = start + "2. Typos\nReviewer 2\n1. State the aim.\n"
+    assert points(text)[1] == ("reviewer-1/1.2", "Typos")
+    assert doubts(text)["reviewer-1/1.2"] == ["part-or-point"]
+    # Where the points start at 1 again, or go on from the second, it is a part and no doubt.
+    for more in ("2. Minor comments\n1. The legend is cut.\n",
+                 "2. State the unit.\n2. Minor comments\n3. The legend is cut.\n"):  # fmt: skip
+        assert not any(one.doubts for one in divide(start + more).pieces), more
+    # Another reviewer's parts are counted by themselves.
+    text = start + "2. State the unit.\nReviewer 2\n1. State the aim.\n2. Typos\n3. State it.\n"
+    assert not any(one.doubts for one in divide(text).pieces)
+
+
+def test_a_line_drawn_under_a_part_s_name_is_the_heading_s() -> None:
+    text = "Reviewer 1\n1. Major comments\n--------------\n1. State the dose.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose.")]
+
+
 def test_remarks_of_editors_and_reviewers_together_are_nobody_s_in_particular() -> None:
     text = "Comments from the editors and reviewers:\nReviewer 1\n1. State the dose.\n"
     assert points(text) == [("reviewer-1/1.1", "State the dose.")]
@@ -530,20 +598,26 @@ def test_no_line_is_lost_from_a_letter_of_odd_line_ends() -> None:
         ("lines with no number", lambda n: "Reviewer 1\n" + "State the dose.\n\n" * n),
         ("lines of asterisks", lambda n: ("*" * 199 + " a\n") * n),
         ("a line of asterisks", lambda n: "1. " + "*" * (100 * n) + " a"),
-        ("a line of names", lambda n: "Reviewer " * (20 * n)),
+        ("lines of names", lambda n: ("Reviewer " * 400 + "\n") * n),
         ("a line of numbers", lambda n: "1. " + "Fig. 2. a " * (10 * n)),
-        ("a line of headings", lambda n: "Reviewer 1: " * (20 * n)),
+        ("lines of headings", lambda n: ("Reviewer 1: " * 12 + "\n") * n),
     ],
 )  # fmt: skip
 def test_the_time_a_letter_takes_goes_with_its_length(assert_linear, shape: str, build) -> None:
     assert_linear(build, divide, 100, f"a letter of {shape}")
 
 
-def test_a_line_of_more_headings_than_a_letter_has_says_so() -> None:
-    text = "Reviewer 1: " * 30 + "State the dose.\n"
+def test_a_line_of_more_headings_than_a_letter_has_says_so(monkeypatch) -> None:
+    """Each heading takes a copy of the rest of its line, so few are read on one: how many is
+    counted here, since a letter is too short to time it."""
+    read, real = [], division.heading_of
+    monkeypatch.setattr(division, "heading_of",
+                        lambda line, **how: read.append(line) or real(line, **how))  # fmt: skip
+    text = "Reviewer 1: " * 5000 + "State the dose.\n"
     said = divide(text)
     assert "".join(one.text for one in said.pieces) == text
     assert [one.code for one in said.pieces[-1].doubts][-1] == "name-inside"
+    assert len(read) == division._HEADINGS
 
 
 def test_a_version_at_the_start_of_a_wrapped_line_names_no_reviewer() -> None:

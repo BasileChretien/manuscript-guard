@@ -74,6 +74,8 @@ DOUBTS = {
                    "taken as part of the text.",
     "page-line": "A line in this point looks like a page's number.",
     "title-guessed": "This line was taken as the title of the numbers below it.",
+    "part-or-point": "This is some words that name a part of the remarks, with a number that could "
+                     "be the part's or a point's.",
     "form-guessed": "This stands over the names of reviewers who answer it one after the other, so "
                     "it was taken as a question of the journal's form.",
     "editor-guessed": "These numbers stand before the first reviewer, or after the letter's end. "
@@ -242,6 +244,7 @@ class _Parts:
         self.above: str | None = None  # the line of words before, None at the start of a part
         self.count: tuple[Label, ...] = ()  # the number that a line of this part had last
         self.counted: dict[str, tuple[int, ...]] = {}  # of the numbers that say whose, "R1.3"
+        self.headed: tuple[Label, ...] = ()  # the number of this reviewer's last numbered part
         self.blank = True
 
     def flush(self) -> None:
@@ -253,6 +256,8 @@ class _Parts:
         """Start another part, that differs from the one before in what is given."""
         self.flush()
         self.count = ()
+        if to.get("who", self.now.who) != self.now.who:
+            self.headed = ()
         self.now = replace(self.now, **{"after_rule": False, "doubt": "", **to})  # type: ignore[arg-type]
 
     def add(self, line: _Line) -> None:
@@ -296,6 +301,11 @@ class _Parts:
             return True
         last = self.counted.get(label.reviewer, (0,))
         return bool(self.counted) and not self.goes_on() and numbering.follows(last, label.value)
+
+    def next_part(self, own: Sequence[Label]) -> bool:
+        """Whether `own` is the number after this reviewer's last numbered part: "2." after
+        "1. Major comments", whatever the points between them are numbered."""
+        return _next_to(self.headed, own)
 
     def person(self, who: _Who) -> _Who:
         """`who`, or the reviewer already met with that number: "R1.3" under "Referee 1"."""
@@ -349,14 +359,15 @@ def _placed(parts: _Parts, line: _Line, waiting: list[_Line]) -> _Line | None:
         parts.add(replace(line, doubt="name-inside"))
         return None
     heading = heading_of(text, starts=parts.blank or by_whole_line(parts))
-    if heading and _is_item(parts, heading, text, waiting):
-        parts.add(line)
+    item, doubt = _item(parts, heading, text, waiting) if heading else (False, "")
+    if item:
+        parts.add(replace(line, doubt=doubt))
         return None
     refused = heading is not None and _is_text(parts, heading, text) and not (
         heading.bare and parts.blank and _remarks_below(waiting)
     )  # fmt: skip
     if heading and not refused:
-        return _headed(parts, heading, line)
+        return _headed(parts, heading, line, doubt)
     if parts.closes(text):
         parts.turn(kind=CLOSING, who=None, section=None, slug="", remarks=False, ended=True)
         parts.add(line)
@@ -379,22 +390,35 @@ def _remarks_below(waiting: list[_Line]) -> bool:
     return heading is not None and heading.kind == REMARKS
 
 
-def _is_item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> bool:
-    """Whether a part's name that has a number, "3. Typos", is a point and no heading: nothing of
-    its own stands below it, or it stands in a count, "2." above it or "4." below."""
+def _item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> tuple[bool, str]:
+    """Whether a part's name that has a number, "3. Typos", is a point and no heading, and the
+    doubt there is of it. It is a point where nothing of its own stands below it, or where it
+    stands in a count, "2." above it or "4." below; and a heading where the points below start at
+    1 again, or its number follows the last part's, "1. Major comments"."""
     own = labels_of(text) if heading.kind == PART and not heading.inline else ()
     if not own:
-        return False
-    below = next((line.text for line in reversed(waiting) if not blank(line.text)), None)
+        return False, ""
+    either = "part-or-point" if parts.next_part(own) else ""
+    below = _below(waiting)
     if below is None or is_rule(below) or is_closing(below):
-        return True
+        return True, either
     under, numbers = heading_of(below), labels_of(below)
     if under and under.kind == WHO:
-        return True
+        return True, either
     if any(set(label.value) == {1} or label.value == (*one.value, 1)
            for label in numbers for one in own):  # fmt: skip
-        return False
-    return _next_to(parts.count, own) or (under is None and _next_to(own, numbers))
+        return False, ""
+    counted = _next_to(parts.count, own)
+    if either:
+        return False, either if counted else ""
+    return counted or (under is None and _next_to(own, numbers)), ""
+
+
+def _below(waiting: list[_Line]) -> str | None:
+    """The next line of words, or the one after the rule drawn right under this line."""
+    lines = (line.text for line in reversed(waiting) if not blank(line.text))
+    first = next(lines, None)
+    return next(lines, None) if waiting and first == waiting[-1].text and is_rule(first) else first
 
 
 def _next_to(labels: Sequence[Label], others: Sequence[Label]) -> bool:
@@ -418,8 +442,8 @@ def _is_text(parts: _Parts, heading: Heading, text: str) -> bool:
     return parts.goes_on() or (parts.wraps() and (heading.stopped or lower(text)))
 
 
-def _headed(parts: _Parts, heading: Heading, line: _Line) -> _Line | None:
-    doubt = "mid-sentence" if parts.goes_on() else ""
+def _headed(parts: _Parts, heading: Heading, line: _Line, doubt: str) -> _Line | None:
+    doubt = "mid-sentence" if parts.goes_on() else doubt
     more = {"names": heading.kind == WHO, "again": heading.id in parts.whos}
     if heading.kind == WHO:
         who = parts.person(_Who(heading.id, heading.prefix, heading.named))
@@ -428,6 +452,7 @@ def _headed(parts: _Parts, heading: Heading, line: _Line) -> _Line | None:
     elif heading.kind == PART:
         parts.turn(kind=_TEXT, who=parts.now.who or parts.last_who, section=heading.named,
                    slug=heading.id, remarks=True, ended=False)  # fmt: skip
+        parts.headed = labels_of(line.text) or parts.headed
     else:
         parts.turn(kind=_TEXT, section=None, slug="", remarks=True, ended=False)
     if not heading.inline:

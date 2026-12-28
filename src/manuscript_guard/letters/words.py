@@ -77,8 +77,11 @@ AUTHOR = _set(
 )
 LINK = _set(
     "from by of for to the a du de la le les des del della do da di von der die dem den an aux "
-    "au à al os aos per gli agli für l d dell all от для no n nr"
+    "au à al os aos per gli agli für l d dell all от для no n nr pour para el los las"
 )
+#: Of those, the ones before whom remarks are written to, and before who writes them.
+TO = _set("to for a à au aux an al aos per agli all für для pour para")
+FROM = _set("from by of du de des del della do da di von d dell от")
 
 ORDINAL = {
     word: at

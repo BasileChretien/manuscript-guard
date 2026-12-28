@@ -39692,6 +39692,7 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
 from generated import (  # noqa: E402
     LETTER_DOUBTS,
     LETTER_MARK,
+    LETTER_NAME,
     doubted_letters,
     letter_lines,
     planned_letters,
@@ -39777,7 +39778,8 @@ def test_what_a_letter_leaves_in_doubt_is_said_where_it_stands(
         else:
             (doubted,) = [
                 one["doubts"] for one in said["pieces"]
-                if LETTER_MARK in one["text"] or not one.get("comment", True)
+                if LETTER_MARK in one["text"] or LETTER_NAME in one["text"]
+                or not one.get("comment", True)
             ]  # fmt: skip
         assert code in [one["code"] for one in doubted], (code, text)
 
@@ -39836,7 +39838,7 @@ BROKEN = {
             lambda real: lambda drafts: [
                 draft for draft in drafts if any(line.text.strip() for line in draft.lines)]),
            ("a heading takes the remark on its line", "division", "_headed",
-            lambda real: lambda parts, heading, line: real(parts, heading, line) and None),
+            lambda real: lambda *given: real(*given) and None),
            ("two points of a reviewer have one id", "division", "_numbered",
             lambda real: lambda drafts: [
                 setattr(draft, "id", "1.1") for draft in drafts if draft.kind == "point"]),
@@ -39862,8 +39864,12 @@ BROKEN = {
             _letter_closed_at_any_line),
            ("the editors' remarks are the last reviewer's", "headings", "_remarks",
             _letter_remarks_of_nobody),
-           ("a last point that names a part is a heading", "division", "_is_item",
-            lambda real: lambda *given: False),
+           ("a last point that names a part is a heading", "division", "_item",
+            lambda real: lambda *given: (False, "")),
+           ("the second numbered part is a point", "division", "_Parts.next_part",
+            lambda real: lambda parts, own: False),
+           ("the editor written to is the writer", "headings", "_written_to",
+            lambda real: lambda found, at: False),
        )},
     **{case: (_of_letters(module, name, broken),
               test_what_a_letter_leaves_in_doubt_is_said_where_it_stands)
@@ -39884,6 +39890,8 @@ BROKEN = {
             lambda real: lambda parts, label, text: not parts.goes_on()),
            ("a noun that wants its number is passed over", "numbering", "names",
             lambda real: lambda line: False),
+           ("a number that is a part's and a point's is taken in silence", "division", "_item",
+            lambda real: lambda *given: (real(*given)[0], "")),
            ("a reviewer is named in a sentence in silence", "division", "_turned",
             lambda real: lambda parts, label: real(parts, label) and False),
        )},

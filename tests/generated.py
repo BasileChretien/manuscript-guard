@@ -33596,6 +33596,10 @@ LETTER_PARTS = ("Major comments", "Minor comments:")
 #: The ways a planned letter names the editor, before the reviewers or after them.
 LETTER_EDITORS = ("Editorial comments:", "Editors' comments:", "Comments from the editors:",
                   "Editor's comments", "Comments from the editorial office:", "Academic Editor:")
+#: The names of a reviewer's remarks, by whom they are written to: the editor is no writer.
+LETTER_TO = ("Comments to the Author", "Comments to the authors and editors:",
+             "Comments to the editor:", "Comments for the Associate Editor",
+             "Kommentare an den Herausgeber:")  # fmt: skip
 #: A sentence's last word, on a line of its own, that by itself would close a letter.
 LETTER_LAST = ("best.", "yours.", "regards.", "sincerely.", "cordially.", "all the best.")
 #: A last point that by itself would be the heading of a part of the remarks.
@@ -33611,7 +33615,8 @@ def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
 
 
 def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -> dict[str, Any]:
-    parted, going_on = draw(st.booleans()), draw(st.booleans())
+    numbered = at_letter % 3 == 0
+    parted, going_on = numbered or draw(st.booleans()), draw(st.booleans())
     gap = draw(st.sampled_from(("", "\n")))
     lines, planned, aside = [], [], []
 
@@ -33633,13 +33638,17 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -
     for r in range(1, draw(st.integers(1, 3)) + 1):
         aside.append(heading.format(r=r))
         lines.append(heading.format(r=r) + "\n" + gap)
+        if r == 1 and at_letter % 2:
+            aside.append(LETTER_TO[at_letter % len(LETTER_TO)])
+            lines.append(aside[-1] + "\n" + gap)
         n = 0
-        for part in LETTER_PARTS if parted else (None,):
+        for of_parts, part in enumerate(LETTER_PARTS if parted else (None,), 1):
             if part:
-                aside.append(part)
-                lines.append(part + "\n")
+                aside.append(f"{of_parts}. {part}" if numbered else part)
+                lines.append(aside[-1] + "\n")
                 n = n if going_on else 0
-            count = draw(st.integers(1, 3))
+            # One point under "1. Major comments" would make "2." the number of a point too.
+            count = draw(st.integers(2 if numbered and going_on else 1, 3))
             for at in range(count):
                 n += 1
                 said = _letter_wrapped(draw, _letter_remark(draw))
@@ -33649,7 +33658,8 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -
                     said += "\n\n" + _letter_wrapped(draw, _letter_remark(draw))
                 lines.append(label.format(r=r, n=n) + said + "\n" + gap)
                 planned.append([str(r), part.rstrip(":") if part else None, n, said])
-        if label[0] in "{(" and "{r}" not in label and "\n" not in label and draw(st.booleans()):
+        named = not numbered and "{r}" not in label and "\n" not in label
+        if label[0] in "{(" and named and draw(st.booleans()):
             said = LETTER_NAMED[at_letter % len(LETTER_NAMED)]
             lines.append(label.format(n=n + 1) + said + "\n" + gap)
             planned.append([str(r), planned[-1][1], n + 1, said])
@@ -33669,7 +33679,8 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
     before. A line breaks at any word, one of them before a word that closes a letter
     (`LETTER_LAST`), and a second paragraph stands in any point that is not the last of its list,
     which may be some words that name a part (`LETTER_NAMED`). One letter in three has the
-    editor's remarks first, and one in three has them last."""
+    editor's remarks first, and one in three has them last; the third kind numbers its parts,
+    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`)."""
     headings = draw(st.permutations(LETTER_HEADINGS))
     return [_planned_letter(draw, label, headings[at % len(headings)], at)
             for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
@@ -33679,6 +33690,8 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
 LETTER_MARK = "Zenith"
 
 
+#: The words of the piece a doubt is about, where it stands on the name of a part.
+LETTER_NAME = "Typos"
 #: What a line may start with that reads as a reviewer's number, and is a version's.
 LETTER_VERSIONS = ("R4.2.1 and", "R4.3 or", "R2.15 but", "Rev. 3.1 of")
 #: A noun that a wrapped line may end with, before its number.
@@ -33718,6 +33731,8 @@ def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
         "name-inside": f"{head}1. {runs_on}Reviewer 2.\n{two}{tail}",
         "page-line": f"{head}1. {here}\n\nPage {n} of 12\n\n{two}{tail}",
         "title-guessed": f"{head}{LETTER_MARK}\n{one}{two}{tail}",
+        "part-or-point of a point": f"{head}1. Major comments\n{one}2. {LETTER_NAME}\n{tail}",
+        "part-or-point of a part": f"{head}1. Major comments\n{one}2. {LETTER_NAME}\n{rest}{tail}",
         "form-guessed": f"{head}{said()}\n\nReviewer 2\n{said()}\n\n----------\n\n{here}\n\n"
                         f"Reviewer 1\n{said()}\n\nReviewer 2\n{said()}\n",
         "editor-guessed": f"{one}2. {here}\n\n{tail}",
@@ -33734,8 +33749,8 @@ def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
 LETTER_DOUBTS = dict.fromkeys(
     ("no-number", "before-numbers", "after-rule", "after-last", "number-start", "number-skipped",
      "number-again", "number-inside", "number-in-line", "mid-sentence", "list-inside",
-     "name-inside", "page-line", "title-guessed", "form-guessed", "editor-guessed",
-     "after-closing", "empty"), False
+     "name-inside", "page-line", "title-guessed", "part-or-point", "form-guessed",
+     "editor-guessed", "after-closing", "empty"), False
 ) | dict.fromkeys(
     ("no-reviewer", "reviewer-missing", "reviewer-again", "no-point"), True
 )  # fmt: skip

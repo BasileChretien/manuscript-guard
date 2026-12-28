@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "2e8abfbf616ca7bcd8d91c12e864fa2ebd978766e0f1be99ff3ea88e7c9f63c5"}
+SHAPES = {1: "7e548ff8f6193d4f36416b3c427d113a017d2bd28e75f2f18930743c7e097b39"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 
@@ -209,6 +209,19 @@ def test_the_document_lists_the_gates_the_features_and_the_codes(document: dict)
     derived = json.loads(capabilities.codes_file().read_text(encoding="utf-8"))
     assert {code["code"]: code["gates"] for code in document["codes"]} == derived["codes"]
     assert [one["prefix"] for one in document["code_prefixes"]] == derived["prefixes"]
+
+
+def test_the_document_lists_the_tools_an_agent_may_be_given(document: dict) -> None:
+    """From the one list, so that what the app says an assistant may do is what `mcp` allows."""
+    from manuscript_guard.agent_tools.tools import TOOLS
+
+    assert [tool["name"] for tool in document["tools"]] == list(TOOLS)
+    commands = {command["name"]: command for command in document["commands"]}
+    for told in document["tools"]:
+        tool = TOOLS[told["name"]]
+        assert told["arguments"] == tool.schema() and told["description"] == tool.description
+        assert (told["writes"], told["asks_the_web"]) == (tool.writes, tool.asks_the_web)
+        assert tool.takes <= set(commands[told["command"]]["arguments"]["properties"])
 
 
 def test_each_command_says_the_features_that_name_it(document: dict) -> None:

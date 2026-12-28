@@ -78,6 +78,8 @@ class Argument:
     file: bool = False
     #: Whether the answer quotes what stands in that file, whatever the file is.
     quoted: bool = False
+    #: Whether it takes a file of the paper's text alone, whoever asks (`values`).
+    of_the_text: bool = False
     #: Whether it holds words or a number of a paper, which may open with `-`.
     copied: bool = False
     #: The command's option it sets, where that has another name.
@@ -178,7 +180,7 @@ _READING = (
         which rule.""",
          "explain", {}, (
              Argument("file", "A manuscript file, such as manuscript/main.md.", needed=True,
-                      file=True, quoted=True),),
+                      file=True, quoted=True, of_the_text=True),),
          gives=frozenset({kinds.PAPER, kinds.RESULTS})),
     Tool("impact", "What a changed file touches", """\
         What a changed file touches: the scripts, values, tables, figures and sentences that
@@ -339,9 +341,11 @@ def values(
     """The command's values for a call: the fixed ones, and those `given` as the tool's
     arguments say, each path held to the folder. What is None was not given.
 
-    `explain` and `compare` quote whatever file they are handed, a table of patients too. A caller
-    that sends the answer to a model's provider asks for `of_the_text`: a file that is quoted is
-    then one of the paper's text, or of the copy a round records the journal received."""
+    `explain`, `compare` and `audit` quote whatever file they are handed, a table of patients too.
+    `explain` says how the paper's own numbers are read, so an agent gives it a file of the paper's
+    text, or of the copy a round records the journal received, and no other (Basile, 2026-12-28).
+    The two others are asked about papers that stand anywhere in the folder. A caller that sends the
+    answer to a model's provider asks for `of_the_text`, which holds them to the same."""
     from jsonschema import Draft202012Validator
 
     folder.holds_its_paper()
@@ -358,7 +362,7 @@ def values(
             said[one.sets] = not given.get(one.name, False)
         elif one.name in given:
             said[one.sets] = _as_taken(one, given[one.name], folder)
-            if of_the_text and one.quoted:
+            if one.of_the_text or (of_the_text and one.quoted):
                 _is_text(one, said[one.sets], folder)
     return {**said, **tool.fixed}
 
@@ -376,14 +380,17 @@ def _as_taken(one: Argument, value: Any, folder: Folder) -> Any:
 
 
 def _is_text(one: Argument, value: Any, folder: Folder) -> None:
-    """`Outside` where a file is none the paper's text is made of, or was when it was sent."""
+    """`Outside` where a file is none the paper's text is made of, or was when it was sent, and
+    where the paper cannot be read, so that nothing is known to be its text."""
     from manuscript_guard.agent_tools.text import quotable
 
+    names = [value] if one.kind is str else value
     try:
         may = quotable(load_project(folder.root)[0])
-    except ContractError:
-        may = frozenset()  # No paper, or one that cannot be read: nothing is known to be its text.
-    for name in [value] if one.kind is str else value:
+    except ContractError as unread:
+        raise Outside(f"{', '.join(names)} is not known to be a file of the paper's text: "
+                      f"{unread}") from None  # fmt: skip
+    for name in names:
         if os.path.realpath(folder.root / name) not in may:
             raise Outside(f"{name} is no file of the paper's text, nor of the copy a round of "
                           "review keeps of what was sent")  # fmt: skip

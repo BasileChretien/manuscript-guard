@@ -17622,12 +17622,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
   `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned
   by `tests/test_read.py::test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in`.
-- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
-  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
-  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
-  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
-  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
-  answers they had. Pinned by
+- **An agent of `mcp` that names a data file to `compare_versions` or `audit_paper` is shown what it
+  holds.** The two quote the file they are handed, as their commands do, and any file of the paper's
+  folder may be named, since the papers they are asked about stand anywhere in it.
+  `values(..., of_the_text=True)` refuses such a file, for a caller that sends the answer to a
+  model's provider; `mcp` does not ask for it. `explain_file` takes the paper's text alone, whoever
+  asks. Pinned by
   `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the

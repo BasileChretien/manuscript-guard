@@ -114,3 +114,21 @@ name; a gate with one of its finding codes; a place in the source files, `main.m
 which the journal never sees; the marker `[AUTHOR: ...]` that the `reviewer-response` skill
 writes where the author still has to supply something; and the template's own text in a
 `comment`. Each warns during the revision and fails at submission, as the rest of G13.
+
+**The Word letter says in itself that it is not ready (2026-12-29).** Journals take the response as
+a file, and co-authors read it before that, so `respond --word` writes the letter as a Word
+document from the same parts as the one in Markdown (`build/response.py`). Such a file is sent on
+by people who never saw what the command printed. So one with a point unanswered, or an answer the
+check refuses, opens with "Draft, not to be sent" and the count, and has a mark at each such point,
+in red. With `--submission` it is not written, and one written earlier is taken away.
+
+The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
+formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A
+line the letter wrapped goes on, and an item of a list keeps its own line. The answers are the
+authors' Markdown, read each on its own, so that a listing or a division one leaves open does not
+take in the next comment. pandoc drops from a Word file what it takes for its own, a LaTeX command
+or "<LOD and >", with no word said; there it is printed as it was typed.
+
+A citation prints its authors and its year whatever the journal's style, and the works cited are
+listed at the end. Under a numbered style the letter would count from 1, and give a work another
+number than the paper does.

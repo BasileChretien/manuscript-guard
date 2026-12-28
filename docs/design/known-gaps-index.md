@@ -962,3 +962,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The searches a paper keeps are held to themselves, and not to the database
 - TeX opens a file on another computer whose name it puts together.
 - A command that writes the text can still miss a save made at the instant it writes.
+- A response letter older than its round is not reported.

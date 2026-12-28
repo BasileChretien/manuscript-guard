@@ -176,55 +176,10 @@ def response_letter(project: Project) -> str | None:
     Methods" — and G13 checks each of them against the baseline the round recorded. Sending a
     stale letter would mean a checked set of claims and an unchecked document making them.
     """
-    from manuscript_guard.gates.revision import rounds
+    from manuscript_guard.build import response
 
-    found = rounds(project)
-    if not found:
-        return None
-
-    from manuscript_guard.gates.revision import displays
-    from manuscript_guard.text.placeholders import substitute
-
-    # The authors' words with every binding filled in, as the manuscript prints them.
-    rendered = displays(project)
-
-    def filled(text: str) -> str:
-        return substitute(text, rendered)
-
-    lines = ["# Response to reviewers", ""]
-    for number, path in found:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        if not isinstance(document, dict):
-            continue
-        lines += [f"## Round {number} — {document.get('journal', '')}".rstrip(), ""]
-        lines += [
-            "We thank the reviewers for their comments. Each point is answered below, with "
-            "what changed in the manuscript.",
-            "",
-        ]
-        for reviewer in document.get("reviewers", []):
-            lines += [f"### {reviewer['id'].replace('-', ' ').title()}", ""]
-            for point in reviewer.get("points", []):
-                lines += [f"**{point['id']}.** {point['comment'].strip()}", ""]
-                response = filled(str(point.get("response", "")).strip())
-                lines += [response or "_No response recorded._", ""]
-                rebutted = filled(str(point.get("rebutted", "")).strip())
-                if rebutted:
-                    lines += [f"We have not made this change: {rebutted}", ""]
-                for entry in point.get("changed") or []:
-                    # Filled in as the reply is, since G2 holds its numbers to the results
-                    # (round 1 of #349: a binding went to the journal as typed).
-                    note = f" — {filled(str(entry['note']))}" if entry.get("note") else ""
-                    if entry["kind"] == "text":
-                        place = f" ({entry['section']})" if entry.get("section") else ""
-                        quote = filled(str(entry["quote"]))
-                        lines += [f"- The text now reads{place}: “{quote}”{note}"]
-                        continue
-                    lines += [f"- Changed: {entry['kind']} `{entry['name']}`{note}"]
-                if point.get("changed"):
-                    lines.append("")
-
-    return "\n".join(lines).rstrip() + "\n"
+    said = response.parts(project)
+    return None if said is None else response.markdown(said)
 
 
 def _counts(project: Project):

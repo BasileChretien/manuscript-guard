@@ -33523,3 +33523,63 @@ def oracle_means(draw: st.DrawFn) -> dict[str, list[dict[str, Any]]]:
         "debit": [{"kind": kind, **_oracle_debit(draw, kind)}
                   for kind in draw(st.permutations(ORACLE_DEBIT))],
     }  # fmt: skip
+
+
+#: What a reviewer types that Markdown, HTML or a formula would read as its own, each a line of
+#: a comment; the last has a space that is not broken at.
+TYPED_BY_A_REVIEWER = (
+    "- *one* of {w}", "# {w} first", "> {w} said", "    {w} set in", "```", "---", "::: {w}",
+    "[^1]: {w}", "[{w}](https://example.org/a.png)", "![{w}](b.png)", "| {w} | b |", "1\\. {w}",
+    "<LOD {w} >ULOQ", "<!-- {w} -->", "\\textbf{{{w}}}", "$x_1$ of {w}", "@{w}2020", "~~{w}~~",
+    "a_{w}_c", "{{{{results.{w}}}}}", "5 < 6 & {w}", "&amp; {w}", "<br>{w}", "10\u00a0{w}",
+)  # fmt: skip
+#: Answers to a comment, each as it is typed and as it is printed, by what it holds: what pandoc
+#: reads as its own and leaves out of a Word file, and what it prints another way.
+ANSWERS = {
+    "a percentage first": ("% of {w} is given.", "% of {w} is given."),
+    "lines of hyphens": ("We say.\n\n---\nstage: {w}\n---\n\nSo.", "We say. stage: {w} So."),
+    "words between two signs": ("<LOD and >ULOQ of {w}.", "<LOD and >ULOQ of {w}."),
+    "a LaTeX command": ("The macro \\textbf{{{w}}} went.", "The macro \\textbf{{{w}}} went."),
+    "a LaTeX table": ("\\begin{{table}}\n{w}\n\\end{{table}}",
+                      "\\begin{{table}} {w} \\end{{table}}"),
+    "tags, and a comment of ours": ("H<sub>2</sub>O of {w}.<!-- ask -->", "H2O of {w}."),
+    "a line broken by a tag": ("One {w}<br>and more.", "One {w} and more."),
+    "a list": ("- an item of {w}\n\n    of a list", "an item of {w} of a list"),
+    "a table": ("| a | {w} |\n|---|---|\n| 1 | 2 |", "a {w} 1 2"),
+    "a note": ("So.[^1]\n\n[^1]: The first {w}.", "So. The first {w}."),
+    "a note of the same name": ("So.[^1]\n\n[^1]: The second {w}.", "So. The second {w}."),
+    "a work the library holds": ("As in [@held2020], {w}.", "As in [@held2020], {w}."),
+    "a work it does not hold": ("As in [@none1999], {w}.", "As in [@none1999], {w}."),
+    "a heading": ("# On {w}\n\nText.", "On {w} Text."),
+    "a space that is not broken at": ("At 10\u00a0{w}.", "At 10\u00a0{w}."),
+}  # fmt: skip
+#: Answers that leave something open, which the next one's words could close or be taken into.
+OPEN_ANSWERS = {
+    "a listing": ("```\n{w}", "``` {w}"),
+    "a listing with its end": ("```\n{w}\n```", "{w}"),
+    "a division": ("<div>\nmore {w}", "more {w}"),
+    "a division of Markdown": ("::: note\napart {w}", "apart {w}"),
+    "a LaTeX table": ("\\begin{{table}}\n{w}", "\\begin{{table}} {w}"),
+    "nothing": ("Of {w}.", "Of {w}."),
+}  # fmt: skip
+
+
+@st.composite
+def answered_letters(draw: st.DrawFn) -> list[list[tuple[str, str, str]]]:
+    """Two letters, each the comment, its answer and what the answer prints, point by point: one
+    with an answer of every kind of `ANSWERS`, one with every kind of `OPEN_ANSWERS`, in an order
+    drawn. The comments hold every line of `TYPED_BY_A_REVIEWER` between them, in each letter."""
+    letters = []
+    for kinds in (ANSWERS, OPEN_ANSWERS):
+        order = draw(st.permutations(sorted(kinds)))
+        typed: list[list[str]] = [[] for _kind in order]
+        for at, line in enumerate(draw(st.permutations(TYPED_BY_A_REVIEWER))):
+            said = line.format(w=draw(st.sampled_from(FILLER)))
+            typed[at % len(typed)] += [said, *([""] if draw(st.booleans()) else [])]
+        letter = []
+        for kind, lines in zip(order, typed, strict=True):
+            word = draw(st.sampled_from(FILLER))
+            answer, printed = (one.format(w=word) for one in kinds[kind])
+            letter.append(("\n".join(["Of this:", *lines]).strip(), answer, printed))
+        letters.append(letter)
+    return letters

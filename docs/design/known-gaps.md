@@ -17263,8 +17263,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     saved: a heading or a command typed in one counts in another once that one is saved. Pinned by
     `tests/test_lsp_latex.py::test_a_file_is_read_under_the_headings_and_with_the_commands_of_its_document`.
   - Where what is typed stops the LaTeX reader, an environment or a group not closed yet for one,
-    nothing below it is read, and what was found there goes from the list until it is closed. The
-    finding at that place, `tex-unbalanced` or `tex-refused`, says so. Pinned by
+    nothing below it is read but the bindings, and what else was found there goes from the list
+    until it is closed. The finding at that place, `tex-unbalanced` or `tex-refused`, says so. A
+    block the reader skips and reads on after is `tex-refused` as well, and only the words of the
+    finding tell the two apart. Pinned by
     `tests/test_lsp_latex.py::test_each_kind_of_file_is_read_as_it_is_once_saved`.
   - The pass as the author types reads the namespace, the reference list and the stage as
     they were when the last check run ended, or when `paper.yaml` or a results file last

@@ -128,8 +128,8 @@ run's other findings stay, moved by the lines added or removed above them, until
 A LaTeX file is read in its document, since its headings and its commands may be in another file:
 what you type takes the place of the file's text, and the other files are read as they are saved.
 Where the reader stops, at an environment you have not closed yet for one, nothing after that
-place is read and its findings go. An error at that place says so (`tex-unbalanced`,
-`tex-refused`), as `check` says it, until you close it.
+place is read but the bindings, and the other findings there go. An error at that place says so
+(`tex-unbalanced`, `tex-refused`), as `check` says it, until you close it.
 
 Type `{{` in a Markdown file and the editor offers the results the text can use: each value by its
 name with what it prints now, the tables and figures with their numbers, and the steps the Methods
@@ -203,8 +203,14 @@ each list of an open file:
   (`checkWhileTyping` is off) or `failed` (the reading itself failed, and the log says so). `why`
   says it in words. A version of the toolkit up to 0.2.580 reads no LaTeX as it is typed, and says
   `latex` of it.
-- A LaTeX file whose reader stops part of the way is read: the first finding of its list says where
-  it stops, and nothing after that place is known.
+- `read` is true of a LaTeX file whose reader stops part of the way. Two codes tell of it, each on
+  its finding's line; the list is not in the order of the text.
+  - `tex-unbalanced` is always a stop. After it only the bindings are read, each found by its shape:
+    a number or a table there is not known.
+  - `tex-refused` may be a stop too. Or it is a block the reader skips, such as a conditional or
+    `\makeatletter` to `\makeatother`, or an `\input` it cannot follow, and the rest of the file is
+    read. Nothing in the list tells your program which: the message says it to the author, in its
+    last line.
 - A program that does not know the notification can ignore it, as the protocol has it for each whose
   name begins with `$/`. A version of the toolkit before it sends none.
 

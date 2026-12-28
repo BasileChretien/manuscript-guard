@@ -170,6 +170,14 @@ CLOSED = "\\begin{itemize}\n\\item We saw 4.37.\n\\end{itemize}\nAnd 5.55.\n"
     # An input that cannot be followed stops nothing.
     ("results.tex", "\\input{gone}\nWe saw 4.37.\n",
      [("tex-refused", 1), ("unclassified-number", 2)]),
+    # Nor does a block it skips, which has the code of a stop. Past a stop a binding is still
+    # found, by its shape (docs/editor.md, "Whether the text was read").
+    ("results.tex", "\\ifdefined\\x\n4.4\n\\fi\nWe saw 3.3.\n",
+     [("tex-refused", 1), ("unclassified-number", 4)]),
+    ("results.tex", "\\ifdefined\\x\n4.4\n\\fi\nWe saw 3.3.\n\\begin{table}\n9.9\n"
+     "\\mg{results.no_such_key}\n",
+     [("tex-refused", 1), ("tex-unbalanced", 5), ("unclassified-number", 4),
+      ("unresolved-binding", 7)]),
     # A document of its own is none of the paper's text, and is said to be one.
     ("aside.tex", "\\documentclass{article}\n\\begin{document}\n4.37\n\\end{document}\n",
      [("tex-second-document", 2)]),

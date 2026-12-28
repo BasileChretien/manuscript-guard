@@ -457,9 +457,11 @@ shows, and there is none before an author has declared:
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
    A record of a conversation with the writing assistant says in `assistant` how many of its changes
-   were accepted, how, and for what; it is null for the other kinds. `damaged` names each such record
-   that was cut short or changed since it was written: what the assistant did is then not known whole,
-   and there is no statement, so do not say that nothing was used.
+   were accepted, how, and for what, and in `answered` which models answered, the names the statement
+   gives; it is null for the other kinds. `damaged` names each such record that cannot be gone by:
+   what the assistant did is then not known whole, and there is no statement, so do not say that
+   nothing was used. Where `later` is true the record is whole and a later version's: do not call it
+   damaged, ask for the engine to be updated.
    `unread` is what stands under `ai_use` and is not read as a declaration, as YAML reads it: a
    sentence, a use outside `uses`. Show it, and do not say that nothing is declared.
 2. Ask the author, one of `authors`, for each use of a tool the list does not show, `purposes`

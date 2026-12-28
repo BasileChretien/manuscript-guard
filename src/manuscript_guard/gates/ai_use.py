@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -37,7 +37,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.blocks import find_headings, scannable
-from manuscript_guard.text.model_names import named, names_of
+from manuscript_guard.text.model_names import named, names_of, one_model
 
 GATE = "G4"
 KIND = "ai_use"
@@ -133,9 +133,29 @@ class Work:
     assisted: Assisted | None = None
 
     @property
-    def key(self) -> str:
-        """The model, as one: its name after any slash, case folded."""
-        return self.model.rsplit("/", 1)[-1].casefold()
+    def models(self) -> dict[str, tuple[str, tuple[str, ...]]]:
+        """Each model this record shows at work: its name, and every spelling the record gives it,
+        by the name after any slash with upper and lower case as one.
+
+        A reading is one model's, by the name asked for and the one reported. A conversation is of
+        each that answered. The paper's sentence is made from it, and `openrouter/auto`, or a model
+        another stood in for, wrote nothing (the review of #1321). The name asked for is kept where
+        nothing else is known, and where an answer's name is the same model's with its date."""
+        came = self.assisted
+        if came is None or not came.answered:
+            spelt = (self.model, *([self.reported] if self.reported else []))
+            return {_key(self.model): (self.model, tuple(dict.fromkeys(spelt)))}
+        out: dict[str, tuple[str, tuple[str, ...]]] = {}
+        for name in came.answered:
+            asked = one_model(self.model, name)
+            shown = self.model if asked else name
+            first, spelt = out.get(_key(shown), (shown, (shown,)))
+            out[_key(shown)] = first, tuple(dict.fromkeys((*spelt, name)))
+        return out
+
+
+def _key(name: str) -> str:
+    return name.rsplit("/", 1)[-1].casefold()
 
 
 def made_by(name: object, provenance: object) -> tuple[str | None, str, str | None] | None:
@@ -242,14 +262,23 @@ def _appraisals(project: Project) -> Iterator[Work]:
 
 
 def _conversations(project: Project) -> Iterator[Work]:
-    """The conversations with the writing assistant in which a model answered. One whose record is
-    damaged counts for what it still says: the part that is gone may have held the answer."""
+    """The conversations with the writing assistant in which a model answered, each once however
+    many copies of its record a synced folder made. One whose record is damaged counts for what it
+    still says: the part that is gone may have held the answer."""
+    copies: dict[str, list[Found]] = {}
     for found in records(project.root):
-        came = assisted(found.holds)
-        made = made_by(None, {**found.holds, "model_reported": next(iter(came.answered), None)})
-        if made is not None and (came.used or found.why):
-            yield Work(*made, ASSISTED, _shown(project, found.path), None,
-                       _dated(found.holds.get("begun_on")), came.accepted, came)  # fmt: skip
+        copies.setdefault(found.conversation, []).append(found)
+    for group in copies.values():
+        # The one a copy was made of has the shorter name.
+        group.sort(key=lambda one: (len(one.path.name), one.path.name))
+        came = assisted(one.holds for one in group)
+        reported = next(iter(came.answered), None)
+        for found in group:
+            made = made_by(None, {**found.holds, "model_reported": reported})
+            if made is not None and (came.used or any(one.why for one in group)):
+                yield Work(*made, ASSISTED, _shown(project, found.path), None,
+                           _dated(found.holds.get("begun_on")), came.accepted, came)  # fmt: skip
+                break
 
 
 def damaged(project: Project) -> list[Found]:
@@ -299,26 +328,27 @@ class Named:
     provider: str | None = None
 
 
-def _spellings(work: Work) -> Iterator[str]:
-    yield work.model
-    if work.reported:
-        yield work.reported
-    if work.assisted is not None:
-        yield from work.assisted.answered
-
-
 def models(works: Iterable[Work]) -> list[Named]:
     """Each model on record once, with every spelling the records give it."""
     grouped: dict[str, list[Work]] = {}
     for work in works:
-        grouped.setdefault(work.key, []).append(work)
+        for key in work.models:
+            grouped.setdefault(key, []).append(work)
     out = []
-    for group in grouped.values():
-        spellings = tuple(dict.fromkeys(s for w in group for s in _spellings(w)))
+    for key, group in grouped.items():
+        spellings = tuple(dict.fromkeys(s for w in group for s in w.models[key][1]))
         provider = next((w.provider for w in group if w.provider), None)
-        out.append(Named(group[0].model, spellings, tuple(dict.fromkeys(w.record for w in group)),
-                         provider))  # fmt: skip
+        out.append(Named(group[0].models[key][0], spellings,
+                         tuple(dict.fromkeys(w.record for w in group)), provider))  # fmt: skip
     return out
+
+
+def work_of(model: Named, works: Iterable[Work]) -> list[Work]:
+    """The records of one of `models`: of a conversation several answered, its part alone."""
+    key = _key(model.shown)
+    return [work if work.assisted is None
+            else replace(work, assisted=work.assisted.of(work.models[key][1]))
+            for work in works if key in work.models]  # fmt: skip
 
 
 def _block(project: Project) -> object:
@@ -641,7 +671,7 @@ def describe(project: Project) -> list[str]:
     if not works and not not_whole:
         lines.append("No record shows a model's work.")
     for model in models(works):
-        mine = [work for work in works if work.key == model.shown.rsplit("/", 1)[-1].casefold()]
+        mine = work_of(model, works)
         names = ", ".join(model.spellings)
         lines.append(f"{model.shown}" + (f", from {model.provider}" if model.provider else "")
                      + (f" (spelt {names})" if len(model.spellings) > 1 else ""))  # fmt: skip
@@ -687,6 +717,9 @@ def _came_of_it(talks: list[Assisted]) -> list[str]:
     if not talks:
         return []
     refused = f"; {sum(one.refused for one in talks)} refused"
+    if any(one.shared for one in talks):
+        refused += (" (more than one model answered: a refused change, and one that names no "
+                    "model, count with each)")  # fmt: skip
     accepted = sum(one.accepted for one in talks)
     if not accepted:
         return [f"  none of its changes accepted{refused}"]
@@ -701,5 +734,5 @@ __all__ = [
     "ASSISTED", "GATE", "KIND", "KINDS", "NOT_STATED", "RECORD_DAMAGED", "TAKEN",
     "UNDECLARED", "UNNAMED", "Named", "Work", "ai_use_entries", "check_ai_use", "damage", "damaged",
     "declaration", "declared", "default_places", "describe", "made_by", "mend", "model_work",
-    "models", "places", "statement_hint", "supplement_text", "unread", "wanted",
+    "models", "places", "statement_hint", "supplement_text", "unread", "wanted", "work_of",
 ]  # fmt: skip

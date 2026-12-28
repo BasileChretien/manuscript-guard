@@ -122,13 +122,16 @@ SENT_COPY = (
     "--sent <folder>` writes it again from the version that was sent",
 )
 #: What the writing assistant did for the paper, which the AI-use statement is made from
-#: (`ai_use_record.py`). Its folder by any case, as the copies above.
+#: (`ai_use_record.py`), by the name a record is given. Its folder by any case, as the copies above.
 ASSISTANT_RECORD = (
-    re.compile(r"^ai-use/[^/]+\.yaml$", _FOLDED),
+    re.compile(r"^ai-use/\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\b[^/]*\.yaml$", _FOLDED),
     "it is the record of what the writing assistant did for the paper, kept by manuscript-guard as "
     "it happens; a change nobody accepted cannot be written into it by hand, nor one accepted "
     "taken out",
 )
+#: Any other file of that folder is the author's own, unless it says that it is a record.
+BESIDE_RECORDS = re.compile(r"^ai-use/[^/]+\.yaml$", _FOLDED)
+RECORD_SAYS = "manuscript-guard/assistant-record/"
 ROUND_NOTE = re.compile(r"^revision/round-[^/]+\.yaml$", _FOLDED)
 
 # Exempt from the rule above. Without this, the guard denies edits to

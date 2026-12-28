@@ -35,8 +35,8 @@ import re
 import secrets
 import shutil
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -132,7 +132,7 @@ def answered(record: Path, model: str | None) -> None:
     conversation nobody answered is no use of a model (`Assisted.used`)."""
 
     def named(held: dict[str, Any]) -> dict[str, Any]:
-        name = model or held["model"]
+        name = _line(model) or held["model"]
         return held if name in held["answered"] else {**held, "answered": [*held["answered"], name]}
 
     _add(record, named)
@@ -145,7 +145,7 @@ def accepted(record: Path, change: Change, *, today: date | None = None) -> str:
     row = {
         "id": name,
         "accepted_on": (today or date.today()).isoformat(),
-        **({"answered": change.answered} if change.answered is not None else {}),
+        **({"answered": by} if (by := _line(change.answered)) else {}),
         "purpose": change.purpose,
         "file": _from_the_project(record.parent.parent, change.file),
         "section": change.section,
@@ -329,6 +329,13 @@ class Found:
     #: It is whole, and holds what a later version of the package writes.
     later: bool = False
 
+    @property
+    def conversation(self) -> str:
+        """What two copies of one conversation's record share: the name `begin` gave it, to which a
+        synced folder adds its own words."""
+        named = _NAMED.search(self.path.name)
+        return named.group() if named else self.path.name
+
 
 def records(root: Path) -> list[Found]:
     """Each record of the project at `root`, by its name, the damaged ones too. A YAML file that
@@ -386,20 +393,52 @@ def _shown(record: Path) -> str:
 
 
 @dataclass(frozen=True)
-class Assisted:
-    """What one record says the assistant did, in numbers."""
+class Taken:
+    """A change a person accepted, as a record says it: all but its text."""
 
-    #: Each model that answered, as the provider named it.
+    #: Its name in the record.
+    name: str | None = None
+    #: The model that proposed it, where the record says.
+    answered: str | None = None
+    purpose: str | None = None
+    how: str | None = None
+    unfinished: bool = False
+
+
+@dataclass(frozen=True)
+class Assisted:
+    """What came of a conversation, in numbers."""
+
+    #: Each model that answered, as the provider named it, or as it was asked for where it did not.
     answered: tuple[str, ...] = ()
-    #: What the changes that were accepted were for, in the order of `PURPOSES`.
-    purposes: tuple[str, ...] = ()
-    #: How many were accepted as proposed, in part and changed.
-    whole: int = 0
-    in_part: int = 0
-    changed: int = 0
+    changes: tuple[Taken, ...] = ()
     refused: int = 0
-    #: How many of those accepted still have the mark. They count as accepted: the person did.
-    unfinished: int = 0
+    #: This is the part of one model (`of`), and another answered too: a refused change, and an
+    #: accepted one that names no model, may be of either.
+    shared: bool = False
+
+    @property
+    def purposes(self) -> tuple[str, ...]:
+        """What the changes that were accepted were for, in the order of `PURPOSES`."""
+        what_for = {one.purpose for one in self.changes}
+        return tuple(one for one in PURPOSES if one in what_for)
+
+    @property
+    def whole(self) -> int:
+        return self._taken(WHOLE)
+
+    @property
+    def in_part(self) -> int:
+        return self._taken(IN_PART)
+
+    @property
+    def changed(self) -> int:
+        return self._taken(CHANGED)
+
+    @property
+    def unfinished(self) -> int:
+        """How many of those accepted still have the mark: they count, since the person did."""
+        return sum(one.unfinished for one in self.changes)
 
     @property
     def accepted(self) -> int:
@@ -411,20 +450,43 @@ class Assisted:
         there is a record and nothing was used."""
         return bool(self.answered or self.accepted or self.refused)
 
+    def _taken(self, how: str) -> int:
+        return sum(one.how == how for one in self.changes)
 
-def assisted(holds: dict[str, Any]) -> Assisted:
-    """`holds` in numbers. One that is not as it was written says what it still can."""
-    changes = [one for one in _list(holds.get("changes")) if isinstance(one, dict)]
-    how = [one.get("taken") for one in changes]
-    what_for = [one.get("purpose") for one in changes]
-    names = (one for one in _list(holds.get("answered")) if isinstance(one, str) and one.strip())
-    count = holds.get("refused")
-    return Assisted(
-        tuple(dict.fromkeys(names)), tuple(one for one in PURPOSES if one in what_for),
-        how.count(WHOLE), how.count(IN_PART), how.count(CHANGED),
-        count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0,
-        sum("unfinished" in one for one in changes),
-    )  # fmt: skip
+    def of(self, names: Collection[str]) -> Assisted:
+        """What came of it from the model of these names. A change that says no model is of each
+        that answered: which it was cannot be told, and left out it would be in no sentence."""
+        return replace(
+            self, answered=tuple(one for one in self.answered if one in names),
+            changes=tuple(one for one in self.changes
+                          if one.answered is None or one.answered in names),
+            shared=any(one not in names for one in self.answered))  # fmt: skip
+
+
+def assisted(copies: Iterable[dict[str, Any]]) -> Assisted:
+    """What one conversation came to, from what its record holds, and each copy of it. One that is
+    not as it was written says what it still can. A change is counted once, by its name; of the
+    refused, which have none, the copy that has the most is gone by."""
+    names: dict[str, None] = {}
+    changes: dict[object, Taken] = {}
+    refused_ = 0
+    for holds in copies:
+        rows = [one for one in _list(holds.get("changes")) if isinstance(one, dict)]
+        for row in rows:
+            one = Taken(_line(row.get("id")), _line(row.get("answered")), _line(row.get("purpose")),
+                        _line(row.get("taken")), "unfinished" in row)  # fmt: skip
+            changes.setdefault(one.name or object(), one)
+        said = (*_list(holds.get("answered")), *(row.get("answered") for row in rows))
+        names |= dict.fromkeys(name for one in said if (name := _line(one)))
+        count = holds.get("refused")
+        if isinstance(count, int) and not isinstance(count, bool):
+            refused_ = max(refused_, count)
+    return Assisted(tuple(names), tuple(changes.values()), refused_)
+
+
+def _line(value: object) -> str | None:
+    """A text on one line, as the paper prints a name, and None where it says nothing."""
+    return (" ".join(value.split()) or None) if isinstance(value, str) else None
 
 
 def _list(value: object) -> list:
@@ -433,6 +495,6 @@ def _list(value: object) -> list:
 
 __all__ = [
     "CHANGED", "FOLDER", "IN_PART", "PURPOSES", "SCHEMA", "WHOLE", "Assisted",
-    "AssistantRecordError", "Change", "Found", "Unfinished", "accepted", "answered", "assisted",
-    "begin", "finished", "records", "refused", "withdrawn",
+    "AssistantRecordError", "Change", "Found", "Taken", "Unfinished", "accepted", "answered",
+    "assisted", "begin", "finished", "records", "refused", "withdrawn",
 ]  # fmt: skip

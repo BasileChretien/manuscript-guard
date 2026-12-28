@@ -368,10 +368,23 @@ version's, and is said to be: co-authors do not all update on one day.
 writing assistant, for drafting the text and translation", or "with none of its text accepted". The
 purposes are those of the changes that were accepted. A conversation with nothing accepted is said,
 because a model answered it. One that nobody answered, the provider refusing the key or out of reach,
-is a record and no use, as a refused reading that was never filed is none. How the changes were taken is in the listing and
-the data, not in the statement.
+is a record and no use, as a refused reading that was never filed is none. How the changes were taken
+is in the listing and the data, not in the statement.
 
-The hooks refuse an agent's write to one, as to the other records.
+**The model named is the one that answered** (2026-12-29, the review of #1321). For a reading the
+name asked for is printed, and either name in the text is enough. A conversation can be asked for
+`openrouter/auto`, which is no model, and be answered by two: the paper then named neither, and G4
+was content with one of them. So each model that answered is a model on record of its own, with its
+own sentence and the purposes of the changes it proposed, and the text is held to each. The name
+asked for is printed where an answer gave none, and where the two are certainly one model's
+(`model_names.one_model`): the same name, the provider left out, with a date or `latest` in one of them
+at most, so that `claude-opus-5-6-20261101` and a reading by `claude-opus-5-6` stay one sentence.
+
+Two copies of one conversation's record, which a synced folder makes where two computers wrote to it,
+are one conversation: the listing and the data count each change once, by its name in the record.
+
+The hooks refuse an agent's write to one, as to the other records: to a file with a record's name, and
+to any other of the folder that says it is one, or would. What else an author keeps there is theirs.
 
 ## An author declares the rest
 

@@ -29,7 +29,13 @@ from manuscript_guard.ai_use_record import (
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import load_project
 from manuscript_guard.findings import FAIL
-from manuscript_guard.gates.ai_use import RECORD_DAMAGED, check_ai_use, describe, model_work
+from manuscript_guard.gates.ai_use import (
+    RECORD_DAMAGED,
+    Work,
+    check_ai_use,
+    describe,
+    model_work,
+)
 from manuscript_guard.gates.statements import AI_USE, asked_for
 
 DAY = date(2026, 12, 28)
@@ -277,6 +283,10 @@ def test_a_later_version_s_record_is_said_to_be_one(project: Path) -> None:
     assert [one.later for one in record.records(project)].count(True) == 1
     (said,) = check_ai_use(_loaded(project)).findings
     assert "update manuscript-guard" in said.hint and "delete" not in said.hint
+    # A front end says so too: it is not a damaged one.
+    told_ = ai_use_told.told(_loaded(project))
+    assert [one["later"] for one in told_["damaged"]] == [True]
+    assert validate(told_, "ai-use", project).ok
 
 
 def test_what_an_author_keeps_there_is_no_record(project: Path) -> None:
@@ -460,15 +470,127 @@ def test_the_statement_says_what_the_accepted_changes_were_for(project: Path) ->
     assert "none of its text" not in said
 
 
-def test_every_model_that_answered_is_a_spelling_of_it(project: Path) -> None:
-    made = _begun(project, "auto")
+def _used(root: Path) -> list[str]:
+    """The sentences of the statement that the records make, each from the model's name on."""
+    made = statement.ai_use_statement(_loaded(root))
+    opens = "The project's records show that "
+    return [one.removeprefix(opens) for one in made.sentences if one.startswith(opens)]
+
+
+def _routed(root: Path, asked: str = "openrouter/auto") -> Path:
+    return record.begin(root, provider="openrouter", model=asked, today=DAY)
+
+
+def test_the_paper_names_the_models_that_answered_and_not_the_one_asked_for(project: Path) -> None:
+    """Asked for `openrouter/auto`, which is no model, and answered by two (the review of #1321)."""
+    made = _routed(project)
     record.answered(made, "claude-opus-5-6")
     record.answered(made, "gpt-5.1")
-    assert "(spelt auto, claude-opus-5-6, gpt-5.1)" in describe(_loaded(project))[0]
+    record.accepted(made, _change(answered="claude-opus-5-6"))
+    assert _used(project) == [
+        "claude-opus-5-6 (openrouter) was used as a writing assistant, for drafting the text.",
+        "gpt-5.1 (openrouter) was used as a writing assistant, with none of its text accepted.",
+    ]
     main = project / "manuscript" / "main.md"
-    for named_, found in (("GPT-5.1", []), ("A model", [("ai-use-model-unnamed", "warn")])):
-        main.write_text(f"# Title\n\n## Use of AI\n\n{named_} helped.\n", encoding="utf-8")
-        assert _findings(project) == found, named_
+    for text, missing in (("Claude Opus 5.6 and GPT-5.1", []), ("GPT-5.1", ["claude-opus-5-6"]),
+                          ("openrouter/auto", ["claude-opus-5-6", "gpt-5.1"])):  # fmt: skip
+        main.write_text(f"# Title\n\n## Use of AI\n\n{text} helped.\n", encoding="utf-8")
+        said = [one.message for one in check_ai_use(_loaded(project)).findings]
+        assert len(said) == bool(missing), text
+        for name in ("claude-opus-5-6", "gpt-5.1"):
+            assert (name in "".join(said)) == (name in missing), text
+
+
+@pytest.mark.parametrize(("asked", "answers", "named_"), [
+    ("claude-opus-5-6", ["claude-haiku-5-5"], ["claude-haiku-5-5"]),
+    # One model, by the name asked for and with the day of its version: a sentence of its own.
+    ("claude-opus-5-6", ["claude-opus-5-6-20261101"], ["claude-opus-5-6"]),
+    ("anthropic/claude-opus-5.6", ["claude-opus-5-6-20261101"], ["anthropic/claude-opus-5.6"]),
+    # A provider that gives no name leaves the one asked for, beside those that were given.
+    ("openrouter/auto", [None], ["openrouter/auto"]),
+    ("openrouter/auto", [None, "gpt-5.1"], ["openrouter/auto", "gpt-5.1"]),
+    ("claude-opus-5-6", [None, "claude-opus-5-6-20261101"], ["claude-opus-5-6"]),
+])  # fmt: skip
+def test_the_name_that_is_printed(project: Path, asked: str, answers: list, named_: list) -> None:
+    made = _routed(project, asked)
+    for one in answers:
+        record.answered(made, one)
+    assert [said.split(" (openrouter) ")[0] for said in _used(project)] == named_
+    # What cannot be told apart is said to be so where two models answered, and there alone.
+    said = "\n".join(describe(_loaded(project)))
+    assert ("more than one model answered" in said) == (len(named_) > 1)
+
+
+def test_a_name_a_provider_gives_is_one_line_or_none(project: Path) -> None:
+    """It is printed in the paper: one that breaks a line would end the sentence there, and one of
+    spaces is no name."""
+    made = _routed(project)
+    record.answered(made, " \n")
+    record.answered(made, " gpt-5.1\n\n# Results ")
+    record.accepted(made, _change(answered="gpt-5.1 # Results"))
+    record.accepted(made, _change(purpose="editing", answered=" "))
+    assert _held(made)["answered"] == ["openrouter/auto", "gpt-5.1 # Results"]
+    assert "answered" not in _held(made)["changes"][1]
+    assert _used(project) == [
+        "openrouter/auto (openrouter) was used as a writing assistant, for editing the text.",
+        "gpt-5.1 # Results (openrouter) was used as a writing assistant, for drafting the text and "
+        "editing the text.",
+    ]
+
+
+def test_a_reading_and_a_conversation_of_one_model_are_one_sentence(project: Path) -> None:
+    works = [Work("anthropic", "claude-opus-5-6", None, "read the manuscript", "review/a.yaml")]
+    record.answered(_begun(project), "claude-opus-5-6-20261101")
+    (said,) = statement._recorded([*works, *model_work(_loaded(project))])
+    assert said == ("The project's records show that claude-opus-5-6 (anthropic) read the "
+                    "manuscript and was used as a writing assistant, with none of its text "
+                    "accepted.")  # fmt: skip
+
+
+def test_a_change_counts_for_the_model_that_proposed_it(project: Path) -> None:
+    """And for each that answered, where it says none: which of them it was nobody can tell."""
+    made = _routed(project)
+    record.answered(made, "gpt-5.1")
+    record.accepted(made, _change(purpose="translation", answered="claude-opus-5-6"))
+    assert _used(project) == [
+        "gpt-5.1 (openrouter) was used as a writing assistant, with none of its text accepted.",
+        "claude-opus-5-6 (openrouter) was used as a writing assistant, for translation.",
+    ]
+    record.accepted(made, _change(purpose="editing"))
+    assert _used(project) == [
+        "gpt-5.1 (openrouter) was used as a writing assistant, for editing the text.",
+        "claude-opus-5-6 (openrouter) was used as a writing assistant, for editing the text and "
+        "translation.",
+    ]
+    lines = describe(_loaded(project))
+    assert lines[0] == "gpt-5.1, from openrouter" and "claude-opus-5-6, from openrouter" in lines
+    told_ = [line for line in lines if "accepted" in line]
+    assert [line.split(" of its")[0].strip() for line in told_] == ["1", "2"]
+    assert all("more than one model answered" in line for line in told_)
+    (row,) = ai_use_told.told(_loaded(project))["kinds"][-1]["records"]
+    assert row["assistant"]["answered"] == ["gpt-5.1", "claude-opus-5-6"]
+    assert row["assistant"]["as_proposed"] == 2
+
+
+def test_two_copies_of_one_conversation_are_one(project: Path) -> None:
+    """A synced folder made the second, and then each computer added to its own."""
+    made = _full(project)
+    copy = made.with_name(f"{made.stem} (conflicted copy).yaml")
+    shutil.copy(made, copy)
+    record.accepted(made, _change(taken=CHANGED))
+    record.accepted(copy, _change(taken=IN_PART))
+    (work,) = model_work(_loaded(project))
+    assert work.record == f"{FOLDER}/{made.name}" and work.taken == 5
+    assert (work.assisted.whole, work.assisted.in_part, work.assisted.changed) == (3, 1, 1)
+    assert work.assisted.refused == 1
+    assert "  was used as a writing assistant: 1 record(s), 2026-12-28" in describe(
+        _loaded(project))  # fmt: skip
+    # What a cut one still says counts with the other, and it is named all the same.
+    copy.write_bytes(copy.read_bytes()[:-10])
+    assert [one["record"] for one in ai_use_told.told(_loaded(project))["damaged"]] == [
+        f"{FOLDER}/{copy.name}"]  # fmt: skip
+    (work,) = model_work(_loaded(project))
+    assert work.taken == 5
 
 
 def test_the_listing_says_how_the_changes_were_taken(project: Path) -> None:
@@ -508,7 +630,8 @@ def test_a_damaged_record_is_said_and_makes_no_statement(project: Path) -> None:
     made_of_it = statement.ai_use_statement(loaded)
     assert made.name in made_of_it.why and "declare ai-use" in made_of_it.why
     said = ai_use_told.told(loaded)
-    assert [one["record"] for one in said["damaged"]] == [f"{FOLDER}/{made.name}"]
+    assert [(one["record"], one["later"]) for one in said["damaged"]] == [
+        (f"{FOLDER}/{made.name}", False)]  # fmt: skip
     assert said["statement"]["text"] is None
     assert validate(said, "ai-use", project).ok
     assert ai_use_told.fingerprint(loaded) != before

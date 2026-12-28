@@ -126,14 +126,11 @@ def for_what(talks: list) -> str:
 
 def _recorded(works: list) -> list[str]:
     """One sentence for each model on record: what its records say it did."""
-    from manuscript_guard.gates.ai_use import ASSISTED, models
+    from manuscript_guard.gates.ai_use import ASSISTED, models, work_of
 
     sentences = []
     for model in models(works):
-        mine = [
-            work for work in works if work.record in model.sources
-            and (work.model in model.spellings or work.reported in model.spellings)
-        ]  # fmt: skip
+        mine = work_of(model, works)
         did = list(dict.fromkeys(work.did for work in mine if work.assisted is None))
         talks = [work.assisted for work in mine if work.assisted is not None]
         if talks:

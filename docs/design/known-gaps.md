@@ -15096,9 +15096,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     later. The first is pinned by
     `tests/test_ai_use_record.py::test_the_records_are_a_kind_of_their_own`; the second is for the
     part that writes the text to keep to. Accepted.
-  - Where another model answers than the one asked for, each name is a spelling of one model, so a
-    statement that gives either passes, as it does for a reading.
-    Pinned by `tests/test_ai_use_record.py::test_every_model_that_answered_is_a_spelling_of_it`.
+  - What the answers of a conversation with the writing assistant do not say cannot be told. An
+    answer under no name counts for the name asked for, so a statement can print `openrouter/auto`,
+    beside a model another answer named; and where several models answered, an accepted change that
+    names none counts for each of them.
+    Pinned by `tests/test_ai_use_record.py::test_the_name_that_is_printed` and
+    `tests/test_ai_use_record.py::test_a_change_counts_for_the_model_that_proposed_it`.
+  - Two copies of one conversation's record, which a synced folder makes, are read as one, each
+    accepted change once. A refused change has no name to be known by, so of two copies the higher
+    number is given, and what was refused in the other after they parted is not in it.
+    Pinned by `tests/test_ai_use_record.py::test_two_copies_of_one_conversation_are_one`.
   - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.

@@ -6,8 +6,8 @@ kind of record there is, those that hold nothing too, so that a list of them is 
 to the engine is on the page; who may declare; the statement as the paper prints it, or why there is
 none; and where it stands in the text. What an author typed under `ai_use` in another form than a
 declaration's is there as YAML reads it (`unread`), and is never "nothing declared"; a record of the
-writing assistant's work that is not as it was written is named (`damaged`). Its schema is
-`contracts/schemas/ai-use.schema.json`.
+writing assistant's work that cannot be gone by is named (`damaged`), with whether it is a later
+version's and whole. Its schema is `contracts/schemas/ai-use.schema.json`.
 
 An author who declares says that the records and what they add are the whole of it. `fingerprint`
 stands for the records and what they were shown of `ai_use`: given to `declare ai-use --agreed`, it
@@ -70,7 +70,7 @@ def fingerprint(project: Project) -> str:
 
 
 def _fingerprint(kinds: list[dict[str, Any]], declares: dict[str, Any] | None,
-                 left: list[str], broken: list[dict[str, str]]) -> str:  # fmt: skip
+                 left: list[str], broken: list[dict[str, Any]]) -> str:  # fmt: skip
     held = json.dumps([kinds, declares, left, broken], sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(held.encode("ascii")).hexdigest()
 
@@ -97,8 +97,8 @@ def _assistant(work: Work) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
-def _damaged(project: Project) -> list[dict[str, str]]:
-    return [{"record": _named(project, found.path), "why": str(found.why)}
+def _damaged(project: Project) -> list[dict[str, Any]]:
+    return [{"record": _named(project, found.path), "why": str(found.why), "later": found.later}
             for found in damaged(project)]  # fmt: skip
 
 

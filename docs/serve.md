@@ -342,11 +342,17 @@ is wrong with it.
 **`text/reworded`** takes a text that is in no file yet, with the digest its file was read with, and
 says what it changed besides the wording: a change somebody proposes, before the person takes it, or
 what they have typed, before they save it. It writes nothing. `report` is what `manuscript-guard
-reworded --json` prints once the text is saved: `ok` is false where a binding, a citation or a typed
-number is gone, new or changed, and each finding says which, and warns where a sentence claims more
-than it did. A finding's line is one of the text given. A file that changed since is refused as for
-a save (-32003), since the findings would be of somebody else's change. So is a LaTeX file (-32602),
-which the comparison does not read yet.
+reworded FILE --before COPY --json` prints once the text is saved, where `COPY` is the file as it was
+read: `ok` is false where a binding, a citation or a typed number is gone, new or changed, and each
+finding says which, and warns where a sentence claims more than it did.
+
+- A finding's `line` is one of the text given, and null for what is gone, which stands on no line of
+  it: show such a finding beside the text and not on a line. Where a message says "on line 3 before
+  the edit", it counts the lines of the file as it was read.
+- A file that changed since is refused as for a save (-32003), since the findings would be of
+  somebody else's change. So is a LaTeX file (-32602), which the comparison does not read yet.
+- Ask when the person stops typing, not at each key: a comparison that has begun is not stopped by a
+  cancel, and a long text takes a second or more.
 
 **`text/save`** takes the text back, with the digest it was read with, and answers with the new
 one, to give at the next save.

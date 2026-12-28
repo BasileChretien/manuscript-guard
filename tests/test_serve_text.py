@@ -873,10 +873,23 @@ def test_a_text_in_no_file_is_compared_with_its_file(
     assert {path: path.stat().st_mtime_ns for path in paper.rglob("*")} == before
 
 
+def test_what_is_gone_stands_on_no_line_of_the_text_given(
+    served: Serve, paper: Path, bound: dict
+) -> None:
+    """Its message counts the lines of the file as it was read; a front end places it on none."""
+    was = bound["text"].index("[@lee2019]")
+    text = "Two lines\n\nare put before.\n\n" + bound["text"].replace(" [@lee2019]", "")
+    [gone] = [one for one in
+              reworded(served, paper, text, bound["digest"])["result"]["report"]["findings"]
+              if one["code"] == "fact-lost"]  # fmt: skip
+    line = bound["text"].count("\n", 0, was) + 1
+    assert gone["line"] is None and f"on line {line} before the edit" in gone["message"]
+
+
 def test_the_comparison_is_the_one_the_command_makes(
     served: Serve, paper: Path, bound: dict, capsys
 ) -> None:
-    """Once saved, `manuscript-guard reworded --json` says the same of it, word for word."""
+    """Once saved, `reworded FILE --before COPY --json` says the same of it, word for word."""
     from manuscript_guard.cli import main
 
     text = bound["text"].replace("14 may have had", "14 had")

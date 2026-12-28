@@ -370,8 +370,9 @@ def _as_held(text: str) -> str:
 
 def reworded(asked: Asked) -> dict[str, Any]:
     """What the text given, which is in no file yet, did to the file it is of besides the
-    wording, as `manuscript-guard reworded --json` says it of one that was saved. Held to the
-    digest the file was read with: a file changed since would lay somebody else's change to it."""
+    wording: what `manuscript-guard reworded FILE --before COPY --json` says once it is saved,
+    `COPY` being the file as it was read. Held to the digest it was read with: a file changed
+    since would lay somebody else's change to it."""
     from manuscript_guard.reworded import NotRead, of_a_text
 
     _root, path = _own(asked, then=COMPARED)

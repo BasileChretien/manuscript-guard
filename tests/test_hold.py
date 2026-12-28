@@ -10,7 +10,6 @@ import contextlib
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -432,6 +431,4 @@ def test_a_tool_waits_for_what_serve_runs_and_says_for_how_long_it_did(
                 late = await client.call_tool("suggest_bindings", {})
             assert late.is_error and "nothing was run: `check` was" in late.content[0].text
 
-    began = time.monotonic()
     asyncio.run(asyncio.wait_for(talk(), 5 * SOON))
-    assert time.monotonic() - began < 5 * SOON

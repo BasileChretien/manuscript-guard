@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-sending/1",
+  "title": "What a conversation with the assistant may send",
+  "description": "What the person is asked before a conversation with the app's assistant: what may go, to whom and on what terms. Making it sends nothing. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "model",
+    "to",
+    "sends",
+    "left_out",
+    "can_leave_out",
+    "never",
+    "mind",
+    "asked",
+    "tools",
+    "stops",
+    "fingerprint"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/assistant-sending/1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string",
+      "description": "The project's folder."
+    },
+    "model": {
+      "type": "string",
+      "description": "The model, as provider/model."
+    },
+    "to": {
+      "type": "object",
+      "required": [
+        "provider",
+        "builtin",
+        "host",
+        "base_url",
+        "goes",
+        "where",
+        "key",
+        "terms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "builtin": {
+          "type": "boolean",
+          "description": "false: paper.yaml adds it, at an address of its author's choice."
+        },
+        "host": {
+          "type": "string",
+          "description": "The host, with its port, as the person is asked about it."
+        },
+        "base_url": {
+          "type": "string",
+          "description": "The whole address. A key is given to a provider at this address and no other."
+        },
+        "goes": {
+          "$ref": "#/$defs/goes"
+        },
+        "where": {
+          "type": "string",
+          "description": "Where what the model is sent goes, in words."
+        },
+        "key": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "null: the provider takes no key.",
+          "required": [
+            "variable"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "variable": {
+              "type": "string",
+              "description": "The name of the variable the provider's key goes by. The key is never here."
+            }
+          }
+        },
+        "terms": {
+          "$ref": "#/$defs/terms",
+          "description": "For passed-on, the terms of whom it is passed on to, and for not-known, of whom it may be passed on to."
+        }
+      }
+    },
+    "sends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "says"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "messages",
+              "paper",
+              "results",
+              "references",
+              "passages",
+              "code"
+            ]
+          },
+          "says": {
+            "type": "string",
+            "description": "The kind, in the words the person is asked in."
+          }
+        }
+      },
+      "description": "The kinds of things that may go once the person has said yes. Which parts go depends on what the model asks for."
+    },
+    "left_out": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "says",
+          "by",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "messages",
+              "paper",
+              "results",
+              "references",
+              "passages",
+              "code"
+            ]
+          },
+          "says": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "person",
+              "custodian"
+            ],
+            "description": "person: they left it out of this conversation. custodian: the data custodian restricts sending and has not signed for it."
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "The kinds that do not go."
+    },
+    "can_leave_out": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "messages",
+          "paper",
+          "results",
+          "references",
+          "passages",
+          "code"
+        ]
+      },
+      "description": "The kinds the person can leave out, or has left out, and still say yes to the rest."
+    },
+    "never": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What is never sent, whatever is agreed to."
+    },
+    "mind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the analysis code can hold that nobody meant to send. null: no code goes, or the Ollama here has said that it runs the model on this machine. A server that paper.yaml adds here may pass on what it is sent, so it is said of one too."
+    },
+    "asked": {
+      "type": "string",
+      "description": "How often the person is asked."
+    },
+    "tools": {
+      "enum": [
+        "yes",
+        "no",
+        "not-known"
+      ],
+      "description": "Whether the model can use tools, which the assistant needs. Only the Ollama on this machine says it beforehand; of any other provider the first turn tells."
+    },
+    "stops": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Why nothing may be sent, whatever the person says. Empty: a yes can be asked for."
+    },
+    "fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "What the yes is given as. A turn is refused where it is no longer the one worked out then: the provider, its address, the model, its terms or the kinds changed. null where `stops` says why there is nothing to agree to."
+    }
+  },
+  "$defs": {
+    "goes": {
+      "enum": [
+        "third-party",
+        "this-machine",
+        "passed-on",
+        "not-known"
+      ],
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine: one that paper.yaml adds may pass it on without this tool knowing, and of a model of Ollama's, Ollama said that it runs here. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models, whatever their name. not-known: to the Ollama on this machine, which has not said whether it sends it on: it did not answer, or does not list the model. Never show it as staying on this machine."
+    },
+    "terms": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows, or a server that is not Ollama's and that the Ollama on this machine passes a call on to.",
+      "required": [
+        "who",
+        "read",
+        "trains",
+        "trained",
+        "kept",
+        "nothing_kept",
+        "mind",
+        "pages"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "who": {
+          "type": "string",
+          "description": "The provider as a person knows it."
+        },
+        "read": {
+          "type": "string",
+          "format": "date",
+          "description": "The day the pages were read. They change."
+        },
+        "trains": {
+          "enum": [
+            "no",
+            "depends",
+            "yes"
+          ],
+          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and its pages name no setting that refuses it for the API."
+        },
+        "trained": {
+          "type": "string",
+          "description": "The same in words."
+        },
+        "kept": {
+          "type": "string",
+          "description": "How long a request is kept, and where."
+        },
+        "nothing_kept": {
+          "type": "string",
+          "description": "Whether the provider can be asked to keep nothing."
+        },
+        "mind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What is easy to miss, null where there is nothing."
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "url"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The provider's own pages that were read."
+        }
+      }
+    }
+  }
+}

@@ -568,7 +568,7 @@ def where_one_goes(model: Model) -> str:
 
 
 #: What a person can do where Ollama has not said where a model runs, for each reason.
-_WAYS = {
+WAYS = {
     NO_ANSWER: "Start Ollama and ask again",
     SWITCHED_OFF: f"Unset {NO_OLLAMA} and ask again",
     NOT_LISTED: "`ollama list` gives the names it has",
@@ -611,7 +611,7 @@ def not_known(plan: Plan) -> str:
         them = "them" if len(models) > 1 else "it"
         reason = why.replace(" it", f" {names}", 1)
         said.append(f"{reason[0].upper()}{reason[1:]}, so it is not known whether the {what} would "
-                    f"stay on this machine with {names}. {_WAYS.get(why, 'Ask again')}, or take "
+                    f"stay on this machine with {names}. {WAYS.get(why, 'Ask again')}, or take "
                     f"{them} out of review.models in paper.yaml.")  # fmt: skip
     return " ".join(said)
 
@@ -836,6 +836,7 @@ def as_text(plan: Plan) -> str:
 
 
 __all__ = [
+    "WAYS",
     "AS_TEXT",
     "Call",
     "Plan",

@@ -153,7 +153,8 @@ beside it (round 1 of #1192).
 command's arguments as the capabilities document gives them, and the command line is written
 from them by `serve.arguments.command_line`, as a front end would write it. The answer is
 `{"exit", "line", "json"}`. `job/output` notifications carry `{"id", "stream", "text"}` and
-`job/step` notifications `{"id", "step", "done", "total"}`. The errors are -32602 for a request
+`job/step` notifications `{"id", "step", "done", "total"}`; where a tool an agent runs is waited
+for, `job/waiting` comes first and `job/begun` once the command has started. The errors are -32602 for a request
 that cannot be run, -32001 for a folder where a job runs, -32002 for a job stopped at its limit,
 and -32800 for one cancelled, sent once the command and what it started have ended.
 [serve.md](../serve.md) says it for a front end's author, with the cases where that answer comes

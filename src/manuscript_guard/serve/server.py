@@ -19,9 +19,9 @@ ends the process with 0.
 for, as `line`'s is. `exit` and the end of standard input stop every job still running, as a
 cancel does, before the process ends.
 
-`text/files`, `text/read` and `text/save` give a front end the paper's text (`texts`). A save
-waits for the job running in its folder where that job writes the text, and one save is done at
-a time in a folder: two against one digest are never both written.
+`text/files`, `text/read`, `text/reworded` and `text/save` give a front end the paper's text
+(`texts`). A save waits for the job running in its folder where that job writes the text, and one
+save is done at a time in a folder: two against one digest are never both written.
 """
 
 from __future__ import annotations
@@ -172,6 +172,11 @@ def build() -> Server:
     async def _read(_server: Server, params: Any) -> dict[str, Any]:
         asked, _paper = await texts.placed(texts.asked(params, texts.READ))
         return await texts.away(texts.read, asked)
+
+    @server.feature(texts.REWORDED)
+    async def _reworded(_server: Server, params: Any) -> dict[str, Any]:
+        asked, _paper = await texts.placed(texts.asked(params, texts.REWORDED))
+        return await texts.away(texts.reworded, asked)
 
     @server.feature(texts.SAVE)
     async def _save(ls: Server, params: Any) -> dict[str, Any]:

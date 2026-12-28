@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import random
 import subprocess
@@ -793,6 +794,7 @@ def test_a_file_that_is_not_utf_8_is_refused_with_what_is_wrong(served: Serve, p
         ("text/save", {"file": MAIN, "text": "a"}, "digest"),
         ("text/save", {"file": MAIN, "text": ["a"], "digest": "0"}, "text"),
         ("text/save", {"file": MAIN, "text": "half \ud83d", "digest": "0"}, "text"),
+        ("text/reworded", {"file": MAIN, "text": "a"}, "digest"),
     ],
 )
 def test_a_request_of_another_shape_is_refused(
@@ -808,6 +810,7 @@ def test_the_text_of_a_save_that_is_refused_is_in_no_log(paper: Path) -> None:
     assert save(server, paper, typed, "0")["error"]["code"] == texts.CHANGED
     assert save(server, paper, typed, "0", "paper.yaml")["error"]["code"] == REFUSED
     assert server.ask("text/save", folder=str(paper), file=3, text=typed)["error"]
+    assert reworded(server, paper, typed, "0")["error"]["code"] == texts.CHANGED
     waits = server.start("text/save", folder=str(paper), file=MAIN, text=typed, digest="0")
     server.cancel(waits)
     server.answer(waits)
@@ -825,6 +828,111 @@ def test_a_folder_that_holds_no_paper_is_refused(served: Serve, tmp_path: Path) 
     for folder in (tmp_path, tmp_path / "none"):
         answer = served.ask("text/files", folder=str(folder))["error"]
         assert answer["code"] == REFUSED and str(folder.name) in answer["message"]
+
+
+# ------------------------------------------------------------- compared, and in no file yet
+
+BOUND = (
+    "# Results\n\nThe risk was {{results.ror.point}} [@lee2019].\n\n"
+    "Of 120 patients, 14 may have had the event.\n"
+)
+
+
+def reworded(server: Serve, root: Path, text: str, against: str, file: str = MAIN) -> dict:
+    return server.ask("text/reworded", folder=str(root), file=file, text=text, digest=against)
+
+
+@pytest.fixture
+def bound(served: Serve, paper: Path) -> dict:
+    """The paper with a binding, a citation and two numbers in its main text, as it is read."""
+    (paper / MAIN).write_bytes(BOUND.encode())
+    return read(served, paper)["result"]
+
+
+@pytest.mark.parametrize(
+    ("was", "now", "codes"),
+    [
+        ("The risk was", "We found a risk of", []),
+        ("{{results.ror.point}}", "{{results.ror.lower}}", ["fact-lost", "fact-new"]),
+        (" [@lee2019]", "", ["fact-lost"]),
+        ("120", "102", ["fact-lost", "fact-new"]),
+    ],
+    ids=["words", "binding", "citation", "number"],
+)
+def test_a_text_in_no_file_is_compared_with_its_file(
+    served: Serve, paper: Path, bound: dict, was: str, now: str, codes: list[str]
+) -> None:
+    """What a person is shown before a change is taken. Nothing is written for it."""
+    text = bound["text"].replace(was, now)
+    before = {path: path.stat().st_mtime_ns for path in paper.rglob("*")}
+    answer = reworded(served, paper, text, bound["digest"])["result"]
+    assert answer["file"] == MAIN
+    report = answer["report"]
+    assert sorted(one["code"] for one in report["findings"]) == codes
+    assert report["ok"] is not bool(codes)
+    assert {path: path.stat().st_mtime_ns for path in paper.rglob("*")} == before
+
+
+def test_what_is_gone_stands_on_no_line_of_the_text_given(
+    served: Serve, paper: Path, bound: dict
+) -> None:
+    """Its message counts the lines of the file as it was read; a front end places it on none."""
+    was = bound["text"].index("[@lee2019]")
+    text = "Two lines\n\nare put before.\n\n" + bound["text"].replace(" [@lee2019]", "")
+    [gone] = [one for one in
+              reworded(served, paper, text, bound["digest"])["result"]["report"]["findings"]
+              if one["code"] == "fact-lost"]  # fmt: skip
+    line = bound["text"].count("\n", 0, was) + 1
+    assert gone["line"] is None and f"on line {line} before the edit" in gone["message"]
+
+
+def test_the_comparison_is_the_one_the_command_makes(
+    served: Serve, paper: Path, bound: dict, capsys
+) -> None:
+    """Once saved, `reworded FILE --before COPY --json` says the same of it, word for word."""
+    from manuscript_guard.cli import main
+
+    text = bound["text"].replace("14 may have had", "14 had")
+    said = reworded(served, paper, text, bound["digest"])["result"]["report"]
+    copy = paper / "before.md"
+    copy.write_bytes((paper / MAIN).read_bytes())
+    save(served, paper, text, bound["digest"])
+    assert main(["reworded", str(paper / MAIN), "--before", str(copy), "--json"]) == 0
+    assert said == json.loads(capsys.readouterr().out)
+    (finding,) = said["findings"]
+    assert finding["code"].startswith("claim-") and finding["line"] == 5
+
+
+def test_a_text_is_not_compared_with_a_file_that_changed(
+    served: Serve, paper: Path, bound: dict
+) -> None:
+    """The findings would be of what somebody else changed."""
+    (paper / MAIN).write_bytes(b"A co-author's.\n")
+    answer = reworded(served, paper, bound["text"], bound["digest"])["error"]
+    assert answer["code"] == texts.CHANGED and "nothing was compared" in answer["message"]
+    assert answer["data"] == {"file": MAIN, "digest": digest(b"A co-author's.\n")}
+    (paper / MAIN).unlink()
+    answer = reworded(served, paper, bound["text"], bound["digest"])["error"]
+    assert answer["code"] == texts.CHANGED and answer["data"]["digest"] is None
+
+
+def test_a_latex_text_is_refused_and_not_read_as_markdown(served: Serve, paper: Path) -> None:
+    """The comparison reads Markdown alone. A LaTeX binding would be taken for words, and a
+    text that lost one would be said to be only reworded."""
+    main_file = "manuscript/main.tex"
+    (paper / MAIN).unlink()
+    (paper / main_file).write_text("\\documentclass{article}\n\\mg{results.n}\n", encoding="utf-8")
+    opened = read(served, paper, main_file)["result"]
+    answer = reworded(served, paper, opened["text"], opened["digest"], main_file)["error"]
+    assert answer["code"] == REFUSED and "LaTeX" in answer["message"]
+
+
+@pytest.mark.parametrize("name", ["paper.yaml", "../elsewhere.md", "manuscript/none.md"])
+def test_a_file_that_is_not_of_the_text_is_not_compared(
+    served: Serve, paper: Path, name: str
+) -> None:
+    answer = reworded(served, paper, "One line.\n", "0", name)["error"]
+    assert answer["code"] == (texts.CHANGED if name.endswith("none.md") else REFUSED)
 
 
 # -------------------------------------------------------------------- while a job runs

@@ -10,7 +10,7 @@ manuscript-guard/
                    #   includes journal.py and reporting.py: the guideline checkers
     build/         # md -> docx/pdf, zotero.lua, CSL, tables, figures
     zotero/        # BBT JSON-RPC client, citation-key pinning checks
-    panel/         # model providers reading the review panel; no gate imports it
+    panel/         # model providers: the review panel's, the app's assistant's; no gate imports it
     literature/    # stored sources, quote and value verification
     reporting/     # recipe-driven checklist transcription
     text/          # masking, tokenising, placeholders, docx and code readers

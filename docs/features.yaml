@@ -1071,8 +1071,8 @@ features:
     docs: docs/mcp.md
     limits: >-
       It needs Python 3.11; an agent's other tools are not held by it; explaining, comparing or
-      auditing a file quotes it, a data file too, when an agent asks for one; a password in a
-      database's address, or data typed into a script, goes with the script (Known gaps).
+      auditing a file quotes it, a data file too, when an agent asks for one; a password with no
+      name beside it, or data typed into a script, goes with the script (Known gaps).
 
   - id: journal-rules
     stage: check

@@ -170,14 +170,15 @@ _READING = (
     Tool("trace_numbers", "Where each printed number comes from", """\
         Every number the paper prints, with the file and line of its binding, its key, what
         it prints, the script that made it and the data it was read from.""",
-         "trace", {"json": True}, gives=frozenset({kinds.PAPER, kinds.RESULTS, kinds.REFERENCES})),
+         "trace", {"json": True, "places_only": True},
+         gives=frozenset({kinds.PAPER, kinds.RESULTS, kinds.REFERENCES})),
     Tool("explain_file", "How each number of a file is read", """\
         How each number of one manuscript file is read: bound, a convention, or loose, and by
         which rule.""",
          "explain", {}, (
              Argument("file", "A manuscript file, such as manuscript/main.md.", needed=True,
                       file=True, quoted=True),),
-         gives=frozenset({kinds.PAPER})),
+         gives=frozenset({kinds.PAPER, kinds.RESULTS})),
     Tool("impact", "What a changed file touches", """\
         What a changed file touches: the scripts, values, tables, figures and sentences that
         follow from it.""",
@@ -185,7 +186,7 @@ _READING = (
              Argument("files", "Files of the paper; with none, those changed since `since`.",
                       list, file=True),
              Argument("since", "The commit to compare with, HEAD otherwise.")),
-         gives=frozenset({kinds.PAPER, kinds.RESULTS})),
+         gives=frozenset({kinds.PAPER, kinds.RESULTS, kinds.REFERENCES})),
     Tool("list_passages", "The passages recorded for cited works", """\
         Each sentence that cites a work, with the stored copy of that work and the passage
         recorded as supporting it: found in the copy, not in it, or not checked.""",
@@ -270,7 +271,8 @@ _WRITING = (
                       "and asks the web address its entry gives, or the Wayback Machine for it. "
                       "Ask the person first.", bool, option="no_fetch", turned=True),
              Argument("dry_run", "Say what would be copied, and copy nothing.", bool)),
-         writes=True, written=SOURCES, gives=frozenset({kinds.REFERENCES}), asks_the_web=True),
+         writes=True, written=SOURCES, asks_the_web=True,
+         gives=frozenset({kinds.REFERENCES, kinds.PASSAGES})),
 )  # fmt: skip
 
 _RECORDING = (

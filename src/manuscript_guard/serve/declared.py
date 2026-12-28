@@ -245,7 +245,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "values": _row(path=FOLDER),
-    "trace": _row("json", path=FOLDER, csv=WRITE, xlsx=WRITE),
+    "trace": _row("json places_only", path=FOLDER, csv=WRITE, xlsx=WRITE),
     "models": _row(path=FOLDER),
     "dictionary": _row(path=FOLDER, redcap=WRITE, csv=WRITE, outline=WRITE),
     "palettes": _row("kind colours safe collection show json"),

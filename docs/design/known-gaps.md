@@ -17477,6 +17477,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   script, after SAS's `datalines` for one. A script that is one by its name alone is given as text
   where it is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
+  - What follows a password's name goes to the end of its line, so a line that says something else
+    after it, `secret = {"mailto": contact}` for one, is given without that. Accepted.
+  - A file of the paper that cannot be read, `literature/ledger.yaml` for one, is said with the line
+    it stops at, by `list_results`, `trace_numbers` and `explain_file` too, which name no passages of
+    the cited works. Accepted.
 - **A section of a LaTeX paper is given without the files it takes in.** `read text --section`, and
   `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
   `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned

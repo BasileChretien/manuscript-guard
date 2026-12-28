@@ -39,16 +39,18 @@ SECRETS = ("someone", "t0ken-not-to-print")
 @pytest.fixture(autouse=True)
 def own_git(monkeypatch: pytest.MonkeyPatch) -> None:
     """git in each test's own folder, whatever repository the environment names: a hook
-    running the suite sets GIT_DIR to its own."""
+    running the suite sets GIT_DIR to its own. The suite's settings, which keep git from the
+    file system monitor, stay (tests/conftest.py)."""
     for name in list(os.environ):
-        if name.startswith("GIT_"):
+        if name.startswith("GIT_") and name != "GIT_CONFIG_GLOBAL":
             monkeypatch.delenv(name)
 
 
 def git(root: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", "-c", "user.name=T", "-c", "user.email=t@example.org", "-c",
-         "commit.gpgsign=false", "-c", "core.autocrlf=false", *args],
+        ["git", "-c", "core.fsmonitor=false", "-c", "user.name=T", "-c",
+         "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false",
+         *args],
         cwd=root, capture_output=True, text=True, check=True,
     )  # fmt: skip
     return done.stdout.strip()

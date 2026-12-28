@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 import zlib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +123,30 @@ for _credential in ("BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD", "BLUESKY_SERVICE",
 #: codes with nothing wrong. Whoever runs the suite may have set them for another tool.
 for _colour in ("FORCE_COLOR", "PYTHON_COLORS"):
     os.environ.pop(_colour, None)
+
+
+def git_settings(environ: Mapping[str, str]) -> str:
+    """The settings git reads as the user's in this run: those of whoever runs the suite, and
+    after them the file system monitor turned off. With it on for the machine, git waits for
+    the watcher it starts in a repository a test has just made, now and then for ever.
+
+    As the user's and not in `GIT_CONFIG_COUNT`: these win over the machine's settings, and a
+    repository's own win over these, which the tests that turn the monitor on in theirs, to
+    see that the product does not ask it, depend on (tests/test_git_watcher.py)."""
+    named = environ.get("GIT_CONFIG_GLOBAL")
+    if named is not None:
+        own = [named] if named not in ("", os.devnull) else []
+    elif os.name == "nt" or environ.get("HOME"):
+        own = [f"{environ.get('XDG_CONFIG_HOME') or '~/.config'}/git/config", "~/.gitconfig"]
+    else:  # git stops at a `~` it cannot expand
+        own = []
+    quoted = [path.replace("\\", "\\\\").replace('"', '\\"') for path in own]
+    read = "".join(f'[include]\n\tpath = "{path}"\n' for path in quoted)
+    return f"{read}[core]\n\tfsmonitor = false\n"
+
+
+(_FOR_THIS_RUN / "gitconfig").write_text(git_settings(os.environ), encoding="utf-8")
+os.environ["GIT_CONFIG_GLOBAL"] = str(_FOR_THIS_RUN / "gitconfig")
 
 
 #: How long one generated test may take before the run is stopped, in seconds. Such a test
@@ -419,7 +443,7 @@ def stopped_if_stuck() -> Iterator[None]:
 
     A generated input is one nobody chose, and now and then it is the one a pattern
     backtracks on for ever. A test stuck there holds its runner until the job's own limit,
-    an hour and a half, and says nothing about which input it was. Nothing in Python can
+    an hour or more, and says nothing about which input it was. Nothing in Python can
     interrupt it: the matching is done in C with the interpreter held, so a timer thread
     never gets to run. `faulthandler` watches from a thread of its own, prints where every
     thread stands and ends the process. It prints to the terminal's standard error as it was

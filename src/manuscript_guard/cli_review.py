@@ -14,6 +14,7 @@ in `cli`, as the tests do, is given the one it put.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import re
 import sys
@@ -1635,14 +1636,24 @@ def _seeded(
 
 
 def cmd_respond(args: argparse.Namespace) -> int:
+    """`respond`, or with `--json` where the rounds stand once it has ended, as one object. The
+    sentences then go to standard error, so that standard output holds the object alone; and
+    with nothing else asked, the rounds are read and the letter is not written."""
     if args.letter is not None:
         from manuscript_guard.letters.commands import cmd_letter
 
         return cmd_letter(args)
-    if args.json:
-        print("manuscript-guard: --json goes with --letter", file=sys.stderr)
-        return 2
-    return _respond(args)
+    if not args.json:
+        return _respond(args)
+    from manuscript_guard.answering import told
+
+    status = None
+    if args.open or args.sent is not None:
+        with contextlib.redirect_stdout(sys.stderr):
+            status = _respond(args)
+    said = told.document(load_project(args.path)[0], submission=args.submission, status=status)
+    print(told.as_json(said))
+    return status if status is not None else int(not said["ok"])
 
 
 def _respond(args: argparse.Namespace) -> int:
@@ -2444,8 +2455,10 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "and writes nothing",
     )  # fmt: skip
     respond.add_argument(
-        "--json", action="store_true", help="with --letter, print the division as JSON"
-    )
+        "--json", action="store_true",
+        help="print where each round stands: its points, and what is found of each; alone, it "
+        "writes no letter; with --letter, print the division",
+    )  # fmt: skip
     respond.set_defaults(func=_cli().cmd_respond)
 
     approve_ = sub.add_parser(

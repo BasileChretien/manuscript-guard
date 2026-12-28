@@ -35,11 +35,12 @@ still has to write, and the template's own text.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut, merge_all
 from manuscript_guard.gates.review import file_digests
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.roundtrip import _INLINE_HTML
@@ -81,50 +82,83 @@ def rounds(project: Project) -> list[tuple[int, Path]]:
     return sorted(found)
 
 
+@dataclass(frozen=True)
+class PointRead:
+    """One point of a round, with what is found of it: of its answer, of each change it claims
+    in the order of `changed`, and of the words the authors wrote in it."""
+
+    reviewer: str
+    point: dict
+    answer: Report
+    claims: tuple[Report, ...]
+    written: Report
+    #: Whether it is answered, and by a claim or a reason that holds.
+    answered: bool
+
+    @property
+    def report(self) -> Report:
+        return merge_all([self.answer, *self.claims, self.written])
+
+
+@dataclass(frozen=True)
+class RoundRead:
+    """One round, with what is found of it and of no point: of the shape of its note, and of
+    the copy it keeps. `document` is None where the note is not of that shape, and no point of
+    it is then read."""
+
+    number: int
+    path: Path
+    document: dict | None
+    report: Report
+    points: tuple[PointRead, ...] = ()
+
+
+def read_rounds(project: Project, severity: str) -> list[RoundRead]:
+    """Each round of the project, read, its findings at `severity`."""
+    current = file_digests(project)
+    # What `_anchor_unchanged` reads the manuscript for, read once for every point.
+    seen: dict = {}
+    return [_read_round(project, number, path, severity, current, seen)
+            for number, path in rounds(project)]  # fmt: skip
+
+
+def _read_round(
+    project: Project, number: int, path: Path, severity: str, current: dict, seen: dict
+) -> RoundRead:
+    document = read_structured(path)
+    report = validate(document, "revision", path, gate=GATE)
+    if not report.ok or not isinstance(document, dict):
+        return RoundRead(number, path, None, report)
+    report = report.with_findings(
+        *(_altered(project, number, where, why, severity)
+          for where, why in differences(project, number, path, document))
+    )  # fmt: skip
+    points = []
+    for reviewer in document["reviewers"]:
+        for point in reviewer["points"]:
+            answer, claims, answered = _check_point(
+                project, number, reviewer["id"], point, document, current, severity, seen
+            )
+            written = _reply(path, number, reviewer["id"], point, severity)
+            points.append(
+                PointRead(reviewer["id"], point, answer, claims, written, answered)
+            )
+    return RoundRead(number, path, document, report, tuple(points))
+
+
 def check_revision(project: Project, *, submission: bool = False) -> Report:
     """`submission` raises every warning here to a failure."""
-    severity = FAIL if submission else WARN
-    found = rounds(project)
-    if not found:
+    if not rounds(project):
         # No revision round is the ordinary state of a paper that has not been submitted.
         # Saying nothing is right; inventing a finding would teach an author to ignore G13.
         return Report(counts={"revision_rounds": 0})
-
-    report = Report()
-    current = file_digests(project)
-    answered = 0
-    total = 0
-    # What `_anchor_unchanged` reads the manuscript for, read once for every point.
-    seen: dict = {}
-
-    for number, path in found:
-        document = read_structured(path)
-        schema_report = validate(document, "revision", path, gate=GATE)
-        report = report.merge(schema_report)
-        if not schema_report.ok or not isinstance(document, dict):
-            continue
-
-        paragraphs = document.get("submitted_paragraphs") or {}
-        report = report.with_findings(
-            *(_altered(project, number, where, why, severity)
-              for where, why in differences(project, number, path, document))
-        )  # fmt: skip
-        for reviewer in document["reviewers"]:
-            for point in reviewer["points"]:
-                total += 1
-                report, ok = _check_point(
-                    report, project, number, reviewer["id"], point, document, current,
-                    severity, paragraphs, seen,
-                )
-                answered += int(ok)
-                report = report.merge(
-                    _reply(path, number, reviewer["id"], point, severity)
-                )
-
-    return report.with_counts(
-        revision_rounds=len(found),
-        revision_points=total,
-        revision_points_answered=answered,
+    read = read_rounds(project, FAIL if submission else WARN)
+    points = [point for one in read for point in one.points]
+    found = [part for one in read for part in (one.report, *(p.report for p in one.points))]
+    return merge_all(found).with_counts(
+        revision_rounds=len(read),
+        revision_points=len(points),
+        revision_points_answered=sum(point.answered for point in points),
     )
 
 
@@ -182,7 +216,6 @@ def _point(number: int, reviewer: str, point: dict) -> Said:
 
 
 def _check_point(
-    report: Report,
     project: Project,
     number: int,
     reviewer: str,
@@ -190,49 +223,45 @@ def _check_point(
     document: dict,
     current: dict,
     severity: str,
-    paragraphs: dict,
     seen: dict,
-) -> tuple[Report, bool]:
+) -> tuple[Report, tuple[Report, ...], bool]:
+    """What is found of a point's answer, what is found of each change it claims, and whether
+    it is answered."""
     where = _point(number, reviewer, point)
     response = str(point.get("response", "")).strip()
     rebutted = str(point.get("rebutted", "")).strip()
     changed = point.get("changed") or []
+    paragraphs = document.get("submitted_paragraphs") or {}
 
     if not response:
-        return (
-            report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="point-unanswered",
-                    severity=severity,
-                    message=say("{point} has no response", point=where),
-                    context=cut(str(point["comment"]), 140),
-                    hint="every point gets an answer; a reasoned disagreement is one, and "
-                    "belongs in `rebutted`",
-                )
+        return Report((
+            Finding(
+                gate=GATE,
+                code="point-unanswered",
+                severity=severity,
+                message=say("{point} has no response", point=where),
+                context=cut(str(point["comment"]), 140),
+                hint="every point gets an answer; a reasoned disagreement is one, and "
+                "belongs in `rebutted`",
             ),
-            False,
-        )
+        )), (), False  # fmt: skip
 
     if not changed and not rebutted:
-        return (
-            report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="response-claims-nothing",
-                    severity=severity,
-                    message=say(
-                        "{point} answers without naming a change or a reason for none", point=where
-                    ),
-                    context=cut(response, 140),
-                    hint="list what changed in `changed`, or say in `rebutted` why nothing "
-                    "did; a response that does neither cannot be checked against the paper",
-                )
+        return Report((
+            Finding(
+                gate=GATE,
+                code="response-claims-nothing",
+                severity=severity,
+                message=say(
+                    "{point} answers without naming a change or a reason for none", point=where
+                ),
+                context=cut(response, 140),
+                hint="list what changed in `changed`, or say in `rebutted` why nothing "
+                "did; a response that does neither cannot be checked against the paper",
             ),
-            False,
-        )
+        )), (), False  # fmt: skip
 
-    ok = True
+    report, ok = Report(), True
     anchor = point.get("where")
     claims_manuscript = any(entry["kind"] == "manuscript" for entry in changed)
     if anchor and paragraphs and anchor not in paragraphs and claims_manuscript:
@@ -272,47 +301,59 @@ def _check_point(
             )
         )
 
+    claims = []
     for entry in changed:
-        if entry["kind"] == "text":
-            report, quoted = _quoted(
-                report, project, number, where, entry, severity, seen, document
-            )
-            ok = ok and quoted
-            continue
-        if entry["kind"] == "manuscript":
-            problem, checked = _unrevised(
-                project, number, entry["name"], document, current, seen
-            )
-            if not checked:
-                report = report.with_findings(_unchecked(where, number, entry["name"], response))
-                continue
-            hint = say(
-                "the response tells a journal this changed. Make the change, or say in "
-                "`rebutted` that it was not made and why. A table or a figure that changed is "
-                "named by its own kind, `results` or `figure`. Where the round was opened after "
-                "revising began, its copy is of the revised text: {how}",
-                how=_GIVE_IT,
-            )
-        else:
-            problem = _unverified(project, entry)
-            hint = say(
-                "the response tells a journal this changed. Make the change, or say in "
-                "`rebutted` that it was not made and why"
-            )
-        if problem is None:
-            continue
-        ok = False
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="claimed-change-did-not-happen",
-                severity=severity,
-                message=say("{point}: {why}", point=where, why=problem),
-                context=cut(response, 140),
-                hint=hint,
-            )
+        found, holds = _check_claim(
+            project, number, where, entry, response, document, current, severity, seen
         )
-    return report, ok
+        claims.append(found)
+        ok = ok and holds
+    return report, tuple(claims), ok
+
+
+def _check_claim(
+    project: Project,
+    number: int,
+    where: Said,
+    entry: dict,
+    response: str,
+    document: dict,
+    current: dict,
+    severity: str,
+    seen: dict,
+) -> tuple[Report, bool]:
+    """What is found of one change a point claims, and whether the claim holds."""
+    if entry["kind"] == "text":
+        return _quoted(Report(), project, number, where, entry, severity, seen, document)
+    if entry["kind"] == "manuscript":
+        problem, checked = _unrevised(project, number, entry["name"], document, current, seen)
+        if not checked:
+            return Report((_unchecked(where, number, entry["name"], response),)), True
+        hint = say(
+            "the response tells a journal this changed. Make the change, or say in "
+            "`rebutted` that it was not made and why. A table or a figure that changed is "
+            "named by its own kind, `results` or `figure`. Where the round was opened after "
+            "revising began, its copy is of the revised text: {how}",
+            how=_GIVE_IT,
+        )
+    else:
+        problem = _unverified(project, entry)
+        hint = say(
+            "the response tells a journal this changed. Make the change, or say in "
+            "`rebutted` that it was not made and why"
+        )
+    if problem is None:
+        return Report(), True
+    return Report((
+        Finding(
+            gate=GATE,
+            code="claimed-change-did-not-happen",
+            severity=severity,
+            message=say("{point}: {why}", point=where, why=problem),
+            context=cut(response, 140),
+            hint=hint,
+        ),
+    )), False  # fmt: skip
 
 
 def _anchor_unchanged(
@@ -659,48 +700,48 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
         if isinstance(entry, dict)
     ]
     for field, text in written:
-        found: list[tuple[str, str, str]] = [
-            ("response-placeholder", m.group(0), say("a place the author still has to write"))
-            for m in MARKER.finditer(text)
-        ]
+
+        def unfit(code: str, shown: str, why: str) -> Finding:
+            return Finding(
+                gate=GATE,
+                code=code,
+                severity=severity,
+                message=say(
+                    "{point}, `{field}`: {text} - {why}",
+                    point=where,
+                    field=field,  # noqa: B023 - made and called in this turn of the loop
+                    text=repr(cut(shown, 60)),
+                    why=why,
+                ),
+                path=path,
+                context=cut(text, 140),  # noqa: B023
+                hint="the letter goes to the journal as written; take it out or "
+                "write what it stands for",
+            )
+
+        unwritten = say("a place the author still has to write")
+        report = report.with_findings(
+            *(unfit("response-placeholder", m.group(0), unwritten) for m in MARKER.finditer(text))
+        )
         for rule in rules.artefacts:
             # "Certainly, we have revised the Methods" opens many a reply to a reviewer: in a
             # letter the assistant's register is the authors' own.
             if rule["id"] == "assistant-voice":
                 continue
             flags = re.MULTILINE | (re.IGNORECASE if rule.get("any_case_in_manuscript") else 0)
-            found += [
-                ("response-artefact", m.group(0), rule["why"])
-                for m in re.finditer(rule["pattern"], text, flags)
-            ]
-        found += [
-            ("response-leak", m.group(0), why)
-            for pattern, why in (
-                (_TOOL_NAME, say("the name of the tool that checked it")),
-                (_gate_code(), say("a gate of the tool that checked it")),
-                (_SOURCE_PLACE, say("a place in the source files, which the journal never sees")),
-            )
-            for m in pattern.finditer(text)
-        ]
-        for code, shown, why in found:
             report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code=code,
-                    severity=severity,
-                    message=say(
-                        "{point}, `{field}`: {text} - {why}",
-                        point=where,
-                        field=field,
-                        text=repr(cut(shown, 60)),
-                        why=why,
-                    ),
-                    path=path,
-                    context=cut(text, 140),
-                    hint="the letter goes to the journal as written; take it out or "
-                    "write what it stands for",
-                )
-            )
+                *(unfit("response-artefact", m.group(0), rule["why"])
+                  for m in re.finditer(rule["pattern"], text, flags))
+            )  # fmt: skip
+        report = report.with_findings(
+            *(unfit("response-leak", m.group(0), why)
+              for pattern, why in (
+                  (_TOOL_NAME, say("the name of the tool that checked it")),
+                  (_gate_code(), say("a gate of the tool that checked it")),
+                  (_SOURCE_PLACE, say("a place in the source files, which the journal never sees")),
+              )
+              for m in pattern.finditer(text))
+        )  # fmt: skip
     return report
 
 

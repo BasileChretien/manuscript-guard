@@ -132,7 +132,9 @@ written either: a round begins once a person has seen the points, joined, split 
 What marks a point is what a letter's reader goes by: a line that names a reviewer or an editor, a
 line that names a part of the remarks ("Minor comments"), and a number that follows the one before
 it. A number is read among the others and not alone, since a line may wrap at "12." or hold a list
-of its own. A Word list's numbers are not in its text, so they are counted as Word counts them. A
+of its own. So is a name, a heading or a closing: "R4.2.1 and later" under "fitted using" is a
+version's, "best." under "the model that fits" ends a sentence and no letter, and "3. Typos" is
+the third point where it stands after the second. A Word list's numbers are not in its text, so they are counted as Word counts them. A
 PDF is read as its page is laid out: in reading order, one of the two pdftotext programs makes a
 line of a whole paragraph, and the numbers that begin a line are then inside one. The names are
 known in ten languages (`letters/words.py`); in another, the letter's points are given to

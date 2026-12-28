@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from manuscript_guard.letters.headings import is_page, lower
+from manuscript_guard.letters.headings import blank, is_page, lower
 from manuscript_guard.letters.labels import FIGURES, Label, indent, is_bullet, labels_of
 from manuscript_guard.letters.words import GOES_ON
 
@@ -34,6 +34,14 @@ def goes_on(line: str) -> bool:
     said = line[-60:].rstrip()
     word = said.rsplit(None, 1)[-1] if said.split() else ""
     return word.casefold() in GOES_ON and not (len(word) == 1 and word.isupper())
+
+
+def names(line: str) -> bool:
+    """Whether `line` breaks off at a name that may want its number, whatever it names: "the
+    rationale for Experiment"."""
+    said = line[-60:].split()
+    return (len(said) > 1 and len(said[-1]) > 1 and said[-1].isalpha() and said[-1].istitle()
+            and any(word.islower() for word in said[:-1]))  # fmt: skip
 
 
 def is_title(line: str) -> bool:
@@ -91,14 +99,14 @@ class _Reader:
         #: The line of words before each, and whether a blank one stands between.
         self.previous: list[int | None] = []
         self.apart: list[bool] = []
-        last, blank = None, True
+        last, apart = None, True
         for at, line in enumerate(lines):
             self.previous.append(last)
-            self.apart.append(blank or by_line)
-            if not line.strip():
-                blank = True
+            self.apart.append(apart or by_line)
+            if blank(line):
+                apart = True
             elif not is_page(line):
-                last, blank = at, False
+                last, apart = at, False
         #: Where each number of each style stands last.
         self.last_at = {(label.style, label.value): at
                         for at, readings in enumerate(self.labels) for label in readings}
@@ -158,12 +166,15 @@ class _Reader:
     def _judged(self, at: int, label: Label) -> Start | str | None:
         """What the number at `at` is: the start of a point, the doubt that a number left
         inside one carries, or nothing to say."""
-        above = self.previous[at]
-        wraps = not self.apart[at] and above is not None and goes_on(self.lines[above])
+        if label.reviewer and label.reviewer != str(self.own):
+            return "number-inside"  # "R4.2.1 and later", which named no reviewer
+        above = "" if self.apart[at] else self.lines[self.previous[at] or 0]
+        wraps = goes_on(above)
         again = self.last_at[label.style, label.value] > at
         if wraps and (again or lower(self.lines[at][label.end :])):
             return "number-inside"
-        doubts = ("mid-sentence",) if wraps else ()
+        named = names(above) and self._title(at) is None
+        doubts = ("mid-sentence",) if wraps or named else ()
         if self.main is None:
             return self._first(at, label, doubts)
         if label.part and label.part != self.main.part:

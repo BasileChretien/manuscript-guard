@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from manuscript_guard.findings import cut
 from manuscript_guard.hidden.words import printable
 from manuscript_guard.letters import told
 from manuscript_guard.letters.division import POINT, WHY, Piece
@@ -18,6 +19,8 @@ _OTHERS = {"open": "--open", "source": "--from", "sent": "--sent", "submission":
            "force": "--force"}  # fmt: skip
 #: How much of a piece's first line is shown.
 _SHOWN = 72
+#: How many of the things a screening found are said.
+_HIDDEN = 20
 
 
 def cmd_letter(args: argparse.Namespace) -> int:
@@ -53,9 +56,9 @@ def _lines(letter: Letter, path: Path) -> list[str]:
                      "point")]  # fmt: skip
     if hidden := said(letter.screened):
         out += ["  hidden from its reader, or words to a model, to be read as data:",
-                *(f"    {printable(line)}" for line in hidden[:20])]  # fmt: skip
-        if len(hidden) > 20:
-            out.append(f"    and {len(hidden) - 20} more; `manuscript-guard screen --json` "
+                *(f"    {printable(line)}" for line in hidden[:_HIDDEN])]  # fmt: skip
+        if len(hidden) > _HIDDEN:
+            out.append(f"    and {len(hidden) - _HIDDEN} more; `manuscript-guard screen --json` "
                        "says them")  # fmt: skip
     out += [f"  not sure: {doubt.says}" for doubt in division.doubts]
     for who in division.reviewers:
@@ -81,5 +84,5 @@ def _said(piece: Piece, name: str, text: str) -> list[str]:
     more = len(first) > _SHOWN or len(text.strip().split("\n")) > 1
     where = f"line {piece.first}" if piece.first == piece.last else (
         f"lines {piece.first}-{piece.last}")  # fmt: skip
-    return [printable(f"  {name}  ({where})  {first[:_SHOWN]}{' ...' if more else ''}"),
+    return [printable(f"  {name}  ({where})  {cut(first, _SHOWN)}{' ...' if more else ''}"),
             *(f"      not sure: {doubt.says}" for doubt in piece.doubts)]  # fmt: skip

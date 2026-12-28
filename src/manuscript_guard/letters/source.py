@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.audit import UnreadableText, read_text
-from manuscript_guard.hidden.screen import MARKDOWN, MAX_TEXT_BYTES, PDF, WORD, pdf_text, screen
+from manuscript_guard.hidden.screen import (
+    MARKDOWN,
+    PDF,
+    WORD,
+    pdf_text,
+    screen,
+    screen_text,
+)
 from manuscript_guard.hidden.word import Reading
 from manuscript_guard.letters.division import Division, Doubt, divide
 from manuscript_guard.safexml import UnsafeDocument
@@ -70,12 +77,10 @@ def of_file(path: Path) -> Letter:
 
 def of_text(text: str) -> Letter:
     """The letter a person pasted."""
-    from manuscript_guard.hidden.screen import text_items
-
-    if len(text.encode("utf-8", "surrogatepass")) > MAX_TEXT_BYTES:
-        raise LetterUnreadable("the text is longer than any letter, past 4 MB, so it was not read")
-    text = _lines(text)
-    screened = Reading(Path("pasted"), tuple(text_items(text, "pasted", "the text")))
+    try:
+        screened = screen_text(text, "the pasted text")
+    except UnsafeDocument as exc:
+        raise LetterUnreadable(str(exc)) from exc
     return _divided("pasted", text, (), screened)
 
 

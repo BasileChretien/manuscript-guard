@@ -33593,6 +33593,13 @@ LETTER_HEADINGS = (
     "\N{CJK UNIFIED IDEOGRAPH-54E1}{r}",
 )  # fmt: skip
 LETTER_PARTS = ("Major comments", "Minor comments:")
+#: The ways a planned letter names the editor, before the reviewers or after them.
+LETTER_EDITORS = ("Editorial comments:", "Editors' comments:", "Comments from the editors:",
+                  "Editor's comments", "Comments from the editorial office:", "Academic Editor:")
+#: A sentence's last word, on a line of its own, that by itself would close a letter.
+LETTER_LAST = ("best.", "yours.", "regards.", "sincerely.", "cordially.", "all the best.")
+#: A last point that by itself would be the heading of a part of the remarks.
+LETTER_NAMED = ("Typos", "Minor errors", "Other issues")
 
 
 def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
@@ -33603,13 +33610,26 @@ def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
     )
 
 
-def _planned_letter(draw: st.DrawFn, label: str, heading: str) -> dict[str, Any]:
+def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -> dict[str, Any]:
     parted, going_on = draw(st.booleans()), draw(st.booleans())
     gap = draw(st.sampled_from(("", "\n")))
     lines, planned, aside = [], [], []
+
+    def by_the_editor() -> None:
+        named = LETTER_EDITORS[at_letter % len(LETTER_EDITORS)]
+        aside.append(named)
+        lines.append(f"{named}\n{gap}")
+        for n in range(1, draw(st.integers(1, 2)) + 1):
+            said = _letter_wrapped(draw, _letter_remark(draw))
+            lines.append(f"{n}. {said}\n{gap}")
+            planned.append(["editor", None, n, said])
+
     if draw(st.booleans()):
         aside.append("Dear Dr Example,")
         lines.append("Dear Dr Example,\n\n")
+    if at_letter % 3 == 1:
+        by_the_editor()
+    last = LETTER_LAST[at_letter % len(LETTER_LAST)]
     for r in range(1, draw(st.integers(1, 3)) + 1):
         aside.append(heading.format(r=r))
         lines.append(heading.format(r=r) + "\n" + gap)
@@ -33623,10 +33643,18 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str) -> dict[str, Any]
             for at in range(count):
                 n += 1
                 said = _letter_wrapped(draw, _letter_remark(draw))
+                if len(planned) == at_letter % 2:
+                    said = f"{said[:-1]}\n{last}"
                 if at < count - 1 and draw(st.booleans()):
                     said += "\n\n" + _letter_wrapped(draw, _letter_remark(draw))
                 lines.append(label.format(r=r, n=n) + said + "\n" + gap)
-                planned.append([r, part.rstrip(":") if part else None, n, said])
+                planned.append([str(r), part.rstrip(":") if part else None, n, said])
+        if label[0] in "{(" and "{r}" not in label and "\n" not in label and draw(st.booleans()):
+            said = LETTER_NAMED[at_letter % len(LETTER_NAMED)]
+            lines.append(label.format(n=n + 1) + said + "\n" + gap)
+            planned.append([str(r), planned[-1][1], n + 1, said])
+    if at_letter % 3 == 2:
+        by_the_editor()
     if draw(st.booleans()):
         aside.append("Yours sincerely,\nAda Fictional")
         lines.append("\nYours sincerely,\nAda Fictional\n")
@@ -33638,15 +33666,23 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
     """Letters as journals write them, one for each way of `LETTER_LABELS` to number a point,
     under names in ways drawn: each with its points, `[reviewer, part, number, words]`, and the
     lines that are none. The points of a part are numbered from 1 again, or on from the part
-    before. A line breaks at any word, and a second paragraph stands in any point that is not the
-    last of its list."""
+    before. A line breaks at any word, one of them before a word that closes a letter
+    (`LETTER_LAST`), and a second paragraph stands in any point that is not the last of its list,
+    which may be some words that name a part (`LETTER_NAMED`). One letter in three has the
+    editor's remarks first, and one in three has them last."""
     headings = draw(st.permutations(LETTER_HEADINGS))
-    return [_planned_letter(draw, label, headings[at % len(headings)])
+    return [_planned_letter(draw, label, headings[at % len(headings)], at)
             for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
 
 
 #: A word that is in no filler, so that the piece it stands in can be found.
 LETTER_MARK = "Zenith"
+
+
+#: What a line may start with that reads as a reviewer's number, and is a version's.
+LETTER_VERSIONS = ("R4.2.1 and", "R4.3 or", "R2.15 but", "Rev. 3.1 of")
+#: A noun that a wrapped line may end with, before its number.
+LETTER_NOUNS = ("Experiment", "Study", "Cohort", "Panel", "Hypothesis", "Protocol")
 
 
 def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
@@ -33670,8 +33706,13 @@ def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
         "number-skipped": f"{head}{one}{n}. {here}\n{tail}",
         "number-again": f"{head}{one}{two}\n1. {here}\n{two}{tail}",
         "number-inside": f"{head}1. {runs_on}{n + 20}. {rest}{two}{tail}",
+        "number-inside of a version": f"{head}1. {said(LETTER_MARK, stop='')} using\n"
+                                      f"{draw(st.sampled_from(LETTER_VERSIONS))} {rest}{two}{tail}",
         "number-in-line": f"{head}1. {here} 2. {said()}\n{tail}",
         "mid-sentence": f"{head}1. {said(stop='')} of\n2. {here}\n{tail}",
+        "mid-sentence of a noun": f"{head}1. {said(stop='')} for "
+                                  f"{draw(st.sampled_from(LETTER_NOUNS))}\n2. {here}\n{tail}",
+        "mid-sentence of a reviewer": f"{head}1. {said(stop='')} using\nR3.1. {here}\n",
         "list-inside": f"{head}1. {said(LETTER_MARK, stop=':')}\na) {said()}\nb) {said()}\n"
                        f"{two}{tail}",
         "name-inside": f"{head}1. {runs_on}Reviewer 2.\n{two}{tail}",
@@ -33702,6 +33743,9 @@ LETTER_DOUBTS = dict.fromkeys(
 
 @st.composite
 def doubted_letters(draw: st.DrawFn) -> list[tuple[str, str]]:
-    """A letter for each way of `LETTER_DOUBTS` a division can be unsure, with its code."""
+    """A letter for each way of `LETTER_DOUBTS` a division can be unsure, with its code: more
+    than one where it can come about in more ways, "mid-sentence of a noun"."""
     letters = _doubted_letters(draw)
-    return [(code, letters[code]) for code in draw(st.permutations(sorted(LETTER_DOUBTS)))]
+    assert {kind.partition(" of ")[0] for kind in letters} == set(LETTER_DOUBTS)
+    return [(kind.partition(" of ")[0], letters[kind])
+            for kind in draw(st.permutations(sorted(letters)))]  # fmt: skip

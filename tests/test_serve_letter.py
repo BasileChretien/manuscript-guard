@@ -15,6 +15,7 @@ from test_serve import Serve  # noqa: E402
 
 from manuscript_guard.cli import main  # noqa: E402
 from manuscript_guard.contracts._schema import load_schema  # noqa: E402
+from manuscript_guard.hidden import screen  # noqa: E402
 from manuscript_guard.letters import source  # noqa: E402
 from manuscript_guard.serve import letters  # noqa: E402
 
@@ -57,8 +58,8 @@ def test_a_text_past_the_length_of_a_letter_is_refused(monkeypatch: pytest.Monke
     monkeypatch.setattr(source, "MAX_LINES", 3)
     with pytest.raises(JsonRpcInvalidParams, match="lines"):
         letters.divide(letters.asked({"text": LETTER}))
-    monkeypatch.setattr(source, "MAX_TEXT_BYTES", 10)
-    with pytest.raises(JsonRpcInvalidParams, match="MB"):
+    monkeypatch.setattr(screen, "MAX_TEXT_BYTES", 10)
+    with pytest.raises(JsonRpcInvalidParams, match="the pasted text is .* past the 10 bytes"):
         letters.divide(letters.asked({"text": LETTER}))
 
 

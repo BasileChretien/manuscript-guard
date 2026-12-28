@@ -434,12 +434,44 @@ def test_an_editor_who_is_named_has_points_of_their_own() -> None:
     assert doubts(text)["editor/E1"] == []
 
 
+@pytest.mark.parametrize("heading", [
+    "Editorial comments:", "Editors' comments:", "Comments from the editors:",
+    "Comments from the editorial office:",
+])  # fmt: skip
+def test_the_editors_remarks_under_a_reviewer_s_are_their_own(heading: str) -> None:
+    text = (f"Reviewer 1\n1. State the dose.\nReviewer 2\n1. State the aim.\n\n{heading}\n"
+            "1. Shorten the title.\n")  # fmt: skip
+    assert points(text)[1:] == [("reviewer-2/2.1", "State the aim."),
+                                ("editor/E1", "Shorten the title.")]  # fmt: skip
+
+
+def test_remarks_of_editors_and_reviewers_together_are_nobody_s_in_particular() -> None:
+    text = "Comments from the editors and reviewers:\nReviewer 1\n1. State the dose.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose.")]
+    assert left_out(text)[0] == ("heading", "Comments from the editors and reviewers:")
+
+
 def test_a_closing_after_the_last_point_is_left_out() -> None:
     text = ("Reviewer 1\n1. State the dose.\n\nBest wishes,\nThe editorial office\n"
             "This message may be confidential.\n")  # fmt: skip
     assert points(text) == [("reviewer-1/1.1", "State the dose.")]
     assert left_out(text)[-1] == (
         "closing", "Best wishes, The editorial office This message may be confidential.")
+
+
+@pytest.mark.parametrize("last", ["best.", "yours.", "regards,", "all the best.", "sincerely"])
+def test_the_last_word_of_a_wrapped_sentence_closes_no_letter(last: str) -> None:
+    text = (f"Reviewer 1\n1. State which of these models fits the data\n{last}\n\n"
+            "The duration is not stated.\n")  # fmt: skip
+    assert points(text) == [("reviewer-1/1.1", "State which of these models fits the data "
+                             f"{last} The duration is not stated.")]  # fmt: skip
+
+
+@pytest.mark.parametrize("last", ["Best,", "kind regards,", "Yours sincerely"])
+def test_a_closing_right_under_words_with_no_stop_is_left_out(last: str) -> None:
+    text = f"Reviewer 1\n1. State the dose\n{last}\nAda Fictional\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose")]
+    assert left_out(text)[-1] == ("closing", f"{last} Ada Fictional")
 
 
 def test_a_rule_between_two_parts_is_left_out() -> None:
@@ -468,6 +500,17 @@ def test_a_reviewer_named_again_keeps_one_set_of_ids() -> None:
     assert doubts(text)[""] == ["reviewer-again"]
 
 
+def test_a_new_page_in_the_middle_of_a_sentence_starts_a_paragraph() -> None:
+    """The line that a PDF's next page starts with stands apart from the one above (Known gaps)."""
+    from manuscript_guard.letters.source import of_text
+
+    text = "Reviewer 1\n1. The trials quoted here were of phase\n\f3. They differ.\n"
+    said = [one for one in of_text(text).division.pieces if one.kind == POINT]
+    assert [(one.id, one.comment) for one in said] == [
+        ("1.1", "The trials quoted here were of phase"), ("1.3", "They differ.")]  # fmt: skip
+    assert [one.code for one in said[1].doubts] == ["number-skipped"]
+
+
 def test_a_page_s_number_inside_a_point_is_said() -> None:
     text = "Reviewer 1\n1. State the dose and\n\nPage 2 of 5\n\nthe duration.\n2. State the aim.\n"
     assert doubts(text)["reviewer-1/1.1"] == ["page-line"]
@@ -489,10 +532,86 @@ def test_no_line_is_lost_from_a_letter_of_odd_line_ends() -> None:
         ("a line of asterisks", lambda n: "1. " + "*" * (100 * n) + " a"),
         ("a line of names", lambda n: "Reviewer " * (20 * n)),
         ("a line of numbers", lambda n: "1. " + "Fig. 2. a " * (10 * n)),
+        ("a line of headings", lambda n: "Reviewer 1: " * (20 * n)),
     ],
 )  # fmt: skip
 def test_the_time_a_letter_takes_goes_with_its_length(assert_linear, shape: str, build) -> None:
     assert_linear(build, divide, 100, f"a letter of {shape}")
+
+
+def test_a_line_of_more_headings_than_a_letter_has_says_so() -> None:
+    text = "Reviewer 1: " * 30 + "State the dose.\n"
+    said = divide(text)
+    assert "".join(one.text for one in said.pieces) == text
+    assert [one.code for one in said.pieces[-1].doubts][-1] == "name-inside"
+
+
+def test_a_version_at_the_start_of_a_wrapped_line_names_no_reviewer() -> None:
+    text = ("Reviewer 1\n1. State the dose.\n2. The models were fitted using\n"
+            "R4.2.1 and not the current version.\n3. State the aim.\n")  # fmt: skip
+    assert points(text) == [
+        ("reviewer-1/1.1", "State the dose."),
+        ("reviewer-1/1.2", "The models were fitted using R4.2.1 and not the current version."),
+        ("reviewer-1/1.3", "State the aim.")]  # fmt: skip
+    assert doubts(text)["reviewer-1/1.2"] == ["number-inside"]
+
+
+def test_a_version_in_a_letter_whose_numbers_name_the_reviewer_names_none() -> None:
+    text = ("R1.1 State the dose.\nR1.2 The models were fitted using\nR4.2.1 and not the current "
+            "version.\nR2.1 State the aim.\n")  # fmt: skip
+    assert [one for one, _said in points(text)] == [
+        "reviewer-1/1.1", "reviewer-1/1.2", "reviewer-2/2.1"]  # fmt: skip
+
+
+def test_numbers_that_name_the_reviewer_need_no_stop_nor_capital_between_them() -> None:
+    text = "R1.1 state the dose\nR1.2 state the aim\nR2.1 state the unit\nR2.2 and the site\n"
+    assert [one for one, _said in points(text)] == [
+        "reviewer-1/1.1", "reviewer-1/1.2", "reviewer-2/2.1", "reviewer-2/2.2"]  # fmt: skip
+
+
+def test_a_reviewer_a_wrapped_line_may_name_is_said() -> None:
+    text = "Reviewer 1\n1. The models were fitted using\nR4.2. The reason is not given.\n"
+    assert doubts(text)["reviewer-4/4.2"][-1] == "mid-sentence"
+
+
+@pytest.mark.parametrize("name", [
+    "Reviewer \N{CIRCLED DIGIT ONE}", "Reviewer \N{CIRCLED DIGIT ONE}:",
+    "Reviewer \N{DOUBLE CIRCLED DIGIT ONE}",
+])  # fmt: skip
+def test_a_reviewer_s_number_in_a_circle_is_read(name: str) -> None:
+    text = f"{name}\n1. State the dose.\nReviewer \N{CIRCLED NUMBER ELEVEN}\n1. State the aim.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose."),
+                            ("reviewer-11/11.1", "State the aim.")]  # fmt: skip
+
+
+def test_a_name_that_wants_its_number_leaves_a_doubt_on_the_next() -> None:
+    """ "for Experiment" and, below, "2." may be one name, whatever the noun is."""
+    text = ("Reviewer 1\n1. I do not follow the rationale for Experiment\n"
+            "2. It repeats the first.\n")  # fmt: skip
+    assert doubts(text) == {"": [], "reviewer-1/1.1": [], "reviewer-1/1.2": ["mid-sentence"]}
+    titled = "Reviewer 1\nStudy Design\n1. State the dose.\n2. State the aim.\n"
+    assert doubts(titled)["reviewer-1/1.1"] == []
+
+
+@pytest.mark.parametrize("said", ["Typos", "Minor errors", "Other issues", "Major concerns:"])
+@pytest.mark.parametrize("below", [
+    "", "\nReviewer 2\n1. State the site.\n", "\nYours sincerely,\n",
+    "----------\nReviewer 2: Yes\n",
+])  # fmt: skip
+def test_a_last_point_that_reads_as_a_part_s_name_is_a_point(said: str, below: str) -> None:
+    text = f"Reviewer 1\n1. State the dose.\n2. State the aim.\n3. {said}\n{below}"
+    assert points(text)[:3] == [("reviewer-1/1.1", "State the dose."),
+                                ("reviewer-1/1.2", "State the aim."),
+                                ("reviewer-1/1.3", said)]  # fmt: skip
+
+
+def test_a_numbered_part_of_the_remarks_is_a_heading_where_its_own_remarks_follow() -> None:
+    text = ("Reviewer 1\n1. Major comments\n1. State the dose.\n2. Minor comments\n"
+            "1. State the aim.\nReviewer 2\n1. Typos\n2. State the unit.\n")  # fmt: skip
+    assert points(text) == [("reviewer-1/1.major.1", "State the dose."),
+                            ("reviewer-1/1.minor.1", "State the aim."),
+                            ("reviewer-2/2.1", "Typos"),
+                            ("reviewer-2/2.2", "State the unit.")]  # fmt: skip
 
 
 def test_a_number_a_line_wraps_at_is_no_point_where_the_same_starts_one_below() -> None:
@@ -782,6 +901,49 @@ def test_a_word_list_is_numbered_in_the_form_word_prints(
     assert read.text.splitlines() == [
         f"{number} {said}".strip() for number, said in zip(printed, ("Dose.", "Aim."), strict=True)]
     assert read.doubts == (("list-form",) if form == "japaneseCounting" else ())
+
+
+def test_an_empty_item_of_a_word_list_takes_its_number(tmp_path: Path) -> None:
+    """Word prints 1, 2 and 3 where the second is empty (Word 16, over COM)."""
+    from manuscript_guard.letters import word
+
+    letter = docx(tmp_path / "letter.docx", _p("Dose.", (1, 0)) + _p("", (1, 0))
+                  + _p("Aim.", (1, 0)))  # fmt: skip
+    assert word.read(letter).text.splitlines() == ["1. Dose.", "", "3. Aim."]
+
+
+GONE = '<w:rPr><w:del w:id="1" w:author="A"/></w:rPr>'
+
+
+def test_an_item_of_a_word_list_deleted_whole_takes_no_number(tmp_path: Path) -> None:
+    from manuscript_guard.letters import word
+
+    whole = _p("Site.", (1, 0), GONE).replace("<w:r>", '<w:del w:id="2" w:author="A"><w:r>')
+    whole = whole.replace("</w:r>", "</w:r></w:del>").replace("w:t>", "w:delText>").replace(
+        "<w:t ", "<w:delText ")  # fmt: skip
+    letter = docx(tmp_path / "letter.docx", _p("Dose.", (1, 0)) + whole + _p("Aim.", (1, 0)))
+    assert word.read(letter).text.splitlines() == ["1. Dose.", "2. Aim."]
+
+
+def test_a_word_list_whose_level_never_starts_again_is_started_again(tmp_path: Path) -> None:
+    """Word goes on to "b)" here: `w:lvlRestart` is not read (Known gaps)."""
+    from manuscript_guard.letters import word
+
+    never = NUMBERING.replace('<w:numFmt w:val="lowerLetter"/>',
+                              '<w:numFmt w:val="lowerLetter"/><w:lvlRestart w:val="0"/>')
+    assert never != NUMBERING
+    letter = docx(tmp_path / "letter.docx", "".join((
+        _p("Dose.", (1, 0)), _p("Unit.", (1, 1)), _p("Aim.", (1, 0)), _p("Site.", (1, 1)),
+    )), never)  # fmt: skip
+    assert word.read(letter).text.splitlines()[-1] == "  a) Site."
+
+
+def test_two_items_of_a_word_list_joined_by_a_deleted_mark_have_one_number(tmp_path: Path) -> None:
+    from manuscript_guard.letters import word
+
+    letter = docx(tmp_path / "letter.docx", _p("Dose, ", (1, 0), GONE) + _p("aim.", (1, 0))
+                  + _p("Site.", (1, 0)))  # fmt: skip
+    assert word.read(letter).text.splitlines() == ["1. Dose, aim.", "2. Site."]
 
 
 def test_a_word_letter_s_picture_and_equation_are_said(tmp_path: Path) -> None:

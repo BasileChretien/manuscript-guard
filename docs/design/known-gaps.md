@@ -17692,6 +17692,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A list run together in one line is one point. Pinned by
     `tests/test_letter.py::test_a_list_run_together_in_one_line_is_said`.
   - A PDF set in two columns is read across both. Accepted.
+  - A sentence that a PDF breaks at the end of a page ends there, so a number the next page starts
+    with may be taken as a point's. Pinned by
+    `tests/test_letter.py::test_a_new_page_in_the_middle_of_a_sentence_starts_a_paragraph`.
+  - A level of a Word list that is set never to start again (`w:lvlRestart`) is started again
+    under each item. Pinned by
+    `tests/test_letter.py::test_a_word_list_whose_level_never_starts_again_is_started_again`.
   - A letter saved as an e-mail is refused: its text is to be pasted. Pinned by
     `tests/test_letter.py::test_a_letter_that_cannot_be_read_is_refused_and_not_guessed_at`.
 

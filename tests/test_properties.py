@@ -39756,7 +39756,7 @@ def test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned(
         text = letter["text"]
         said = _letter_divided(text)
         points = [one for one in said["pieces"] if one["kind"] == "point"]
-        assert [[int(one["reviewer"].rpartition("-")[2]), one["section"],
+        assert [[one["reviewer"].rpartition("-")[2], one["section"],
                  int(re.findall(r"[0-9]+", one["number"] or "0")[-1]), one["comment"]]
                 for one in points] == letter["points"], text  # fmt: skip
         assert said["doubts"] == [] and not any(one["doubts"] for one in said["pieces"]), text
@@ -39804,6 +39804,21 @@ def _of_letters(module: str, name: str, broken: Callable[[Any], Any]) -> Callabl
     return break_it
 
 
+def _letter_closed_at_any_line(_real: Any) -> Callable[[Any, str], bool]:
+    from manuscript_guard.letters import headings
+
+    return lambda parts, text: headings.is_closing(text) and not parts.goes_on()
+
+
+def _letter_remarks_of_nobody(real: Any) -> Callable[..., Any]:
+    def broken(*given: Any) -> Any:
+        found = real(*given)
+        return found and dataclasses.replace(
+            found, kind="remarks", id="", prefix="", editor=False)
+
+    return broken
+
+
 def _letter_drafts_without(why: str) -> Callable[[Any], Any]:
     return lambda real: lambda parts, by_line: [
         draft for draft in real(parts, by_line) if draft.why != why]  # fmt: skip
@@ -39843,6 +39858,12 @@ BROKEN = {
             lambda real: lambda *given: None),
            ("the signature is the last point's", "division", "is_closing",
             lambda real: lambda line: False),
+           ("the last word of a sentence closes the letter", "division", "_Parts.closes",
+            _letter_closed_at_any_line),
+           ("the editors' remarks are the last reviewer's", "headings", "_remarks",
+            _letter_remarks_of_nobody),
+           ("a last point that names a part is a heading", "division", "_is_item",
+            lambda real: lambda *given: False),
        )},
     **{case: (_of_letters(module, name, broken),
               test_what_a_letter_leaves_in_doubt_is_said_where_it_stands)
@@ -39859,6 +39880,12 @@ BROKEN = {
             lambda real: lambda parts, heading, text: False),
            ("a sentence that breaks off is passed over", "numbering", "goes_on",
             lambda real: lambda line: False),
+           ("a version is a reviewer's number", "division", "_Parts.names",
+            lambda real: lambda parts, label, text: not parts.goes_on()),
+           ("a noun that wants its number is passed over", "numbering", "names",
+            lambda real: lambda line: False),
+           ("a reviewer is named in a sentence in silence", "division", "_turned",
+            lambda real: lambda parts, label: real(parts, label) and False),
        )},
     **{f"{case}{where}": (
            _layout_with(name, lambda layout, broken=broken, name=name:

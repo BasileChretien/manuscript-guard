@@ -67,6 +67,11 @@ def folded(line: str) -> str:
     return "".join(out)
 
 
+def blank(line: str) -> bool:
+    """Whether `line` holds no words, asked without a copy of it: a line may be the letter."""
+    return not line or line.isspace()
+
+
 def lower(text: str) -> bool:
     """Whether the first letter of `text` is a small one."""
     return next((char.islower() for char in text[:40] if char.isalpha()), False)
@@ -124,7 +129,7 @@ def _after(line: str, end: int) -> tuple[int, bool]:
     """Where the remark on a heading's own line begins, and whether there is one."""
     rest = line[end:]
     begins = end + len(rest) - len(rest.lstrip(" \t*_\N{IDEOGRAPHIC SPACE}"))
-    return (begins, True) if line[begins:].strip() else (len(line), False)
+    return (len(line), False) if blank(line[begins:]) else (begins, True)
 
 
 def _finish(line: str, found: list[_Word], at: int, starts: bool) -> tuple[int, bool, bool] | None:
@@ -162,8 +167,11 @@ def _number(found: list[_Word], at: int) -> tuple[str, int] | None:
     if past == len(found):
         return None
     said = found[past].said
-    if said.isdigit() and len(said) <= 2:
-        number = str(int(said))
+    if said in words.CJK_DIGITS:
+        number = str(words.CJK_DIGITS[said])
+    elif said.isdigit() and len(said) <= 2:
+        # A sign such as one in a double circle is a digit too, and no number to `int`.
+        number = str(int("".join(str(unicodedata.digit(one)) for one in said)))
     elif said in words.NUMBER:
         number = str(words.NUMBER[said])
     elif re.fullmatch(r"[ivx]{1,4}", said) and words.roman(said):
@@ -273,7 +281,8 @@ def _editor(line: str, found: list[_Word], at: int, kinds: list[str],
 
 
 def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
-    """"Comments to the Author", "Reviewers' comments:", which name nobody in particular."""
+    """"Comments to the Author", "Reviewers' comments:", which name nobody in particular, or
+    "Editorial comments:", whose are the editor's."""
     at, strong, named = 0, False, False
     while at < len(found):
         word = found[at].said
@@ -293,7 +302,12 @@ def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
     if ended is None or ended[2] or (alone and at == len(found)):
         return None
     end, inline, _stopped = ended
-    return Heading(REMARKS, line[found[0].start : found[at - 1].end], end, inline=inline)
+    named_as, who = line[found[0].start : found[at - 1].end], {word.said for word in found[:at]}
+    if who & (words.EDITORS | words.EDITOR | words.OFFICE) and not (
+        who & (words.REVIEWERS | set(words.REVIEWER))
+    ):  # fmt: skip
+        return Heading(WHO, named_as, end, "editor", "E", editor=True, inline=inline)
+    return Heading(REMARKS, named_as, end, inline=inline)
 
 
 def _part(line: str, said: str, at: int) -> Heading | None:

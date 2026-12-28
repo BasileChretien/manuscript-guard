@@ -30,6 +30,8 @@ _MATHS = "{http://schemas.openxmlformats.org/officeDocument/2006/math}t"
 _PICTURES = ("}blip", "}imagedata")
 #: A break inside a paragraph, set in its text so that the reader of a run keeps it.
 _BREAK = "\N{LINE SEPARATOR}"
+#: Set after the words of a paragraph that runs on, whose last space is then one between words.
+_JOINED = "\N{WORD JOINER}"
 _FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _BULLET = "\N{BULLET}"
 
@@ -56,6 +58,8 @@ def read(path: Path) -> Word:
     _prepare(root, letter)
     body = root.find(W + "body")
     letter.walk(root if body is None else body)
+    if letter.open:
+        letter.lines.append(letter.open.rstrip())
     if beside:
         letter.doubts["not-read"] = None
     text = "".join(line + "\n" for line in letter.lines)
@@ -70,6 +74,9 @@ def _says(root: ET.Element) -> bool:
 
 def _prepare(root: ET.Element, letter: _Letter) -> None:
     """Set the breaks inside paragraphs, and an equation's characters, as text."""
+    for node in root.iter(W + "p"):
+        if runs_on(node):
+            ET.SubElement(ET.SubElement(node, W + "r"), W + "t").text = _JOINED
     for node in root.iter():
         if node.tag in (W + "br", W + "cr"):
             node.tag, node.text = W + "t", _BREAK
@@ -105,14 +112,20 @@ class _Letter:
                 self.walk(child)
 
     def paragraph(self, node: ET.Element) -> None:
-        said = [part.strip() for part in _text(node, self.fonts).split(_BREAK)]
-        if self.open is None:
-            number = self.counts.number(node) if any(said) else ""
-            said[0] = number + said[0]
-        else:
-            said[0] = self.open + said[0]
-        self.open = said.pop() if runs_on(node) else None
-        self.lines += said
+        first, *more = _text(node, self.fonts).removesuffix(_JOINED).split(_BREAK)
+        going, worded = runs_on(node), any(map(str.strip, (self.open or "", first, *more)))
+        if self.open is not None:
+            first = self.open + first
+        elif worded:
+            first = self.counts.number(node) + first.lstrip()
+        elif not going:
+            self.counts.number(node)  # an empty item takes one; one deleted whole does not
+        said = [first, *(part.lstrip() for part in more)]
+        self.open = None
+        if going:
+            last = said.pop()
+            self.open = last if worded else None
+        self.lines += map(str.rstrip, said)
         for box in _boxes(node):
             self.walk(box)
 

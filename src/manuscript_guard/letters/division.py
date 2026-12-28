@@ -27,6 +27,7 @@ from manuscript_guard.letters.headings import (
     REMARKS,
     WHO,
     Heading,
+    blank,
     heading_of,
     is_closing,
     is_greeting,
@@ -34,7 +35,7 @@ from manuscript_guard.letters.headings import (
     is_rule,
     lower,
 )
-from manuscript_guard.letters.labels import FIGURES, Label, by_reviewer, is_bullet
+from manuscript_guard.letters.labels import FIGURES, Label, by_reviewer, is_bullet, labels_of
 from manuscript_guard.letters.words import PLACE
 
 POINT, LEFT_OUT = "point", "left-out"
@@ -172,6 +173,8 @@ class _Line:
     text: str
     number: int
     doubt: str = ""
+    #: How many headings were taken from its start.
+    taken: int = 0
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,9 @@ class _Part:
 
 
 _TEXT = "text"
+#: The most headings read on one line. A letter has two, "Reviewer 1: Major comments: The dose",
+#: and each takes a copy of the rest of the line.
+_HEADINGS = 9
 _EDITOR = _Who("editor", "E", None, guessed=True)
 _ONE = _Who("reviewer-1", "1", None)
 #: A number that stands inside a line, after the end of a sentence and before a word.
@@ -234,6 +240,8 @@ class _Parts:
         self.last_who: _Who | None = None
         self.whos: dict[str, _Who] = {}
         self.above: str | None = None  # the line of words before, None at the start of a part
+        self.count: tuple[Label, ...] = ()  # the number that a line of this part had last
+        self.counted: dict[str, tuple[int, ...]] = {}  # of the numbers that say whose, "R1.3"
         self.blank = True
 
     def flush(self) -> None:
@@ -244,14 +252,16 @@ class _Parts:
     def turn(self, **to: object) -> None:
         """Start another part, that differs from the one before in what is given."""
         self.flush()
+        self.count = ()
         self.now = replace(self.now, **{"after_rule": False, "doubt": "", **to})  # type: ignore[arg-type]
 
     def add(self, line: _Line) -> None:
         self.held.append(line)
-        if not line.text.strip():
+        if blank(line.text):
             self.blank = True
         elif not is_page(line.text):
             self.above, self.blank = line.text, False
+            self.count = labels_of(line.text) or self.count
 
     def aside(self, kind: str, line: _Line, doubt: str = "", **more: bool) -> None:
         """A line that is no remark: a heading, or a rule."""
@@ -266,6 +276,26 @@ class _Parts:
 
     def goes_on(self) -> bool:
         return self.wraps() and numbering.goes_on(self.above or "")
+
+    def runs_into(self, text: str) -> bool:
+        """Whether the line before runs on into `text`: it breaks off at a word that wants the
+        next, or ends no sentence where `text` starts with a small letter."""
+        return self.goes_on() or (self.wraps() and lower(text))
+
+    def closes(self, text: str) -> bool:
+        """Whether the letter ends at `text`, and not a sentence: "the model that fits the data",
+        then "best." A closing of some words with its comma is one: "kind regards,"."""
+        signed = text.rstrip().endswith((",", "，", "、")) and len(text.split()) > 1
+        return is_closing(text) and not (self.goes_on() if signed else self.runs_into(text))
+
+    def names(self, label: Label, text: str) -> bool:
+        """Whether the number "R1.3" at the start of `text` says whose a point is, and is none
+        of a sentence, "fitted using", then "R4.2.1 and later". Where the line before runs on,
+        it is one in a letter that has others, and the next of its reviewer's."""
+        if not self.runs_into(text[label.end :]):
+            return True
+        last = self.counted.get(label.reviewer, (0,))
+        return bool(self.counted) and not self.goes_on() and numbering.follows(last, label.value)
 
     def person(self, who: _Who) -> _Who:
         """`who`, or the reviewer already met with that number: "R1.3" under "Referee 1"."""
@@ -302,7 +332,7 @@ def _placed(parts: _Parts, line: _Line, waiting: list[_Line]) -> _Line | None:
     """Put `line` where it belongs, and give back what follows a heading on it. `waiting` is the
     letter below, its next line last."""
     text = line.text
-    if not text.strip():
+    if blank(text):
         parts.add(line)
         return None
     if is_rule(text):
@@ -313,18 +343,21 @@ def _placed(parts: _Parts, line: _Line, waiting: list[_Line]) -> _Line | None:
         parts.aside(RULE, line)
         parts.turn(after_rule=True)
         return None
-    label = by_reviewer(text)
-    if label and not parts.goes_on():
-        _by_label(parts, label)
-        parts.add(line)
+    if _by_label(parts, line):
+        return None
+    if line.taken == _HEADINGS:
+        parts.add(replace(line, doubt="name-inside"))
         return None
     heading = heading_of(text, starts=parts.blank or by_whole_line(parts))
+    if heading and _is_item(parts, heading, text, waiting):
+        parts.add(line)
+        return None
     refused = heading is not None and _is_text(parts, heading, text) and not (
         heading.bare and parts.blank and _remarks_below(waiting)
     )  # fmt: skip
     if heading and not refused:
         return _headed(parts, heading, line)
-    if is_closing(text) and not parts.goes_on():
+    if parts.closes(text):
         parts.turn(kind=CLOSING, who=None, section=None, slug="", remarks=False, ended=True)
         parts.add(line)
         return None
@@ -344,6 +377,30 @@ def _remarks_below(waiting: list[_Line]) -> bool:
     """Whether the next line says that remarks follow: "Comments to the Author"."""
     heading = heading_of(waiting[-1].text) if waiting else None
     return heading is not None and heading.kind == REMARKS
+
+
+def _is_item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> bool:
+    """Whether a part's name that has a number, "3. Typos", is a point and no heading: nothing of
+    its own stands below it, or it stands in a count, "2." above it or "4." below."""
+    own = labels_of(text) if heading.kind == PART and not heading.inline else ()
+    if not own:
+        return False
+    below = next((line.text for line in reversed(waiting) if not blank(line.text)), None)
+    if below is None or is_rule(below) or is_closing(below):
+        return True
+    under, numbers = heading_of(below), labels_of(below)
+    if under and under.kind == WHO:
+        return True
+    if any(set(label.value) == {1} or label.value == (*one.value, 1)
+           for label in numbers for one in own):  # fmt: skip
+        return False
+    return _next_to(parts.count, own) or (under is None and _next_to(own, numbers))
+
+
+def _next_to(labels: Sequence[Label], others: Sequence[Label]) -> bool:
+    """Whether one of `others` is the number after one of `labels`, written the same."""
+    return any(one.style == other.style and other.value == (*one.value[:-1], one.value[-1] + 1)
+               for one in labels for other in others)  # fmt: skip
 
 
 def _is_text(parts: _Parts, heading: Heading, text: str) -> bool:
@@ -377,19 +434,33 @@ def _headed(parts: _Parts, heading: Heading, line: _Line) -> _Line | None:
         parts.aside(HEADING, line, doubt, **more)
         return None
     parts.aside(HEADING, replace(line, text=line.text[: heading.end]), doubt, **more)
-    return replace(line, text=line.text[heading.end :])
+    return replace(line, text=line.text[heading.end :], taken=line.taken + 1)
 
 
-def _by_label(parts: _Parts, label: Label) -> None:
-    """Turn to the reviewer that a number names, "R1.3"."""
+def _by_label(parts: _Parts, line: _Line) -> bool:
+    """Put `line` where it starts with a number that names its reviewer, "R1.3", in that one's
+    remarks, and say whether it does."""
+    label = by_reviewer(line.text)
+    if label is None or not parts.names(label, line.text):
+        return False
+    unsure = parts.wraps()
+    parts.counted[label.reviewer] = label.value
+    turned = _turned(parts, label)
+    parts.add(replace(line, doubt="mid-sentence") if turned and unsure else line)
+    return True
+
+
+def _turned(parts: _Parts, label: Label) -> bool:
+    """Turn to the reviewer that `label` names, and say whether it is another."""
     now = parts.now.who
     if now and now.prefix == label.reviewer and parts.now.kind == _TEXT:
-        return
+        return False
     met = next((who for who in parts.whos.values() if who.prefix == label.reviewer), None)
     kind = "referee" if label.referee else "reviewer"
     who = met or parts.person(_Who(f"{kind}-{label.reviewer}", label.reviewer, label.named))
     parts.turn(kind=_TEXT, who=who, section=None, slug="", remarks=True, ended=False)
     parts.last_who = who
+    return True
 
 
 def _of_one(parts: list[_Part], by_line: bool) -> list[_Part]:
@@ -404,11 +475,11 @@ def _of_one(parts: list[_Part], by_line: bool) -> list[_Part]:
             if at not in texts:
                 out.append(part)
                 continue
-            greeting = next((n for n, line in enumerate(part.lines) if line.text.strip()), None)
+            greeting = next((n for n, line in enumerate(part.lines) if not blank(line.text)), None)
             if at == texts[0] and greeting is not None and is_greeting(part.lines[greeting].text):
                 out.append(replace(part, lines=part.lines[: greeting + 1]))
                 part = replace(part, lines=part.lines[greeting + 1 :])
-            if any(line.text.strip() for line in part.lines):
+            if not all(blank(line.text) for line in part.lines):
                 out.append(replace(part, who=_ONE))
             elif part.lines:
                 out.append(part)
@@ -446,7 +517,7 @@ class _Draft:
         return said.strip()
 
     def piece(self) -> Piece:
-        full = [line.number for line in self.lines if line.text.strip()]
+        full = [line.number for line in self.lines if not blank(line.text)]
         first, last = (full[0], full[-1]) if full else (self.lines[0].number, self.lines[-1].number)
         said = {"text": self.text(), "first": first, "last": last,
                 "doubts": tuple(Doubt.of(code) for code in dict.fromkeys(self.doubts))}  # fmt: skip
@@ -544,8 +615,7 @@ def _inside(lines: Sequence[_Line], numbers: numbering.Numbers, at: int, end: in
             found.append(lines[n].doubt)
         said = text.strip()
         alone = said.isdigit() and len(said) <= 3 and (
-            n == 0 or n + 1 == len(lines) or not lines[n - 1].text.strip()
-            or not lines[n + 1].text.strip()
+            n == 0 or n + 1 == len(lines) or blank(lines[n - 1].text) or blank(lines[n + 1].text)
         )  # fmt: skip
         if alone or is_page(text):
             found.append("page-line")
@@ -605,7 +675,7 @@ def _paragraphs(lines: list[str], by_line: bool) -> list[tuple[int, int]]:
     """Where each paragraph of `lines` starts and ends, the blank lines under it included. An
     item of a bulleted list is one. Where no line is blank and each ends a sentence, each line
     is one, as in a text copied from a page or from Word."""
-    full = [at for at, line in enumerate(lines) if line.strip()]
+    full = [at for at, line in enumerate(lines) if not blank(line)]
     if not full:
         return [(0, len(lines))]
     whole = by_line or (len(full) > 1 and full[-1] - full[0] + 1 == len(full)
@@ -629,24 +699,24 @@ def _joined(drafts: list[_Draft]) -> list[_Draft]:
     """The drafts, the blank lines a piece would start with put with the one before it, where
     there is one, and what is left out for one reason put together."""
     out: list[_Draft] = []
-    blank: tuple[_Line, ...] = ()
+    leading: tuple[_Line, ...] = ()
     for draft in drafts:
-        full = next((at for at, line in enumerate(draft.lines) if line.text.strip()), None)
+        full = next((at for at, line in enumerate(draft.lines) if not blank(line.text)), None)
         if out:
             out[-1].lines += draft.lines[:full]
             draft.lines = draft.lines[full:] if full is not None else ()
         elif full is None:
-            blank += draft.lines
+            leading += draft.lines
         if full is None:
             continue
         if out and draft.why in (OPENING, CLOSING) and out[-1].why == draft.why:
             out[-1].lines += draft.lines
         else:
             out.append(draft)
-    if blank and out and out[0].label is None:
-        out[0].lines = blank + out[0].lines
-    elif blank:
-        out.insert(0, _Draft(LEFT_OUT, blank, why=OPENING))
+    if leading and out and out[0].label is None:
+        out[0].lines = leading + out[0].lines
+    elif leading:
+        out.insert(0, _Draft(LEFT_OUT, leading, why=OPENING))
     return out
 
 
@@ -703,7 +773,7 @@ def _of_letter(parts: list[_Part], points: list[Piece]) -> list[str]:
         return ["no-point"]
     out = ["no-reviewer"] if any(part.who is _ONE for part in parts) else []
     order = [part.who for part in parts if part.who and part.kind == _TEXT
-             and any(line.text.strip() for line in part.lines)]  # fmt: skip
+             and not all(blank(line.text) for line in part.lines)]  # fmt: skip
     turns = [who.id for at, who in enumerate(order) if not at or order[at - 1] is not who]
     met = {int(who.prefix) for who in order if who.prefix.isdigit()}
     if met and len(met) < max(met) - min(met) + 1:

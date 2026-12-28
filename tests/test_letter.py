@@ -479,15 +479,20 @@ def test_no_line_is_lost_from_a_letter_of_odd_line_ends() -> None:
     assert "".join(one.text for one in said.pieces) == text
 
 
-def test_a_letter_of_many_lines_is_divided_in_little_time() -> None:
-    import time
-
-    text = "Reviewer 1\n" + "".join(f"{n}. State item {n}.\n" for n in range(1, 20_000))
-    text += "x" * 500_000 + "\n" + "Reviewer " * 50_000
-    start = time.perf_counter()
-    said = divide(text)
-    assert "".join(one.text for one in said.pieces) == text
-    assert time.perf_counter() - start < 20
+@pytest.mark.parametrize(
+    ("shape", "build"),
+    [
+        ("numbered lines", lambda n: "Reviewer 1\n" + "".join(
+            f"{at}. State item {at}.\n" for at in range(1, n))),
+        ("lines with no number", lambda n: "Reviewer 1\n" + "State the dose.\n\n" * n),
+        ("lines of asterisks", lambda n: ("*" * 199 + " a\n") * n),
+        ("a line of asterisks", lambda n: "1. " + "*" * (100 * n) + " a"),
+        ("a line of names", lambda n: "Reviewer " * (20 * n)),
+        ("a line of numbers", lambda n: "1. " + "Fig. 2. a " * (10 * n)),
+    ],
+)  # fmt: skip
+def test_the_time_a_letter_takes_goes_with_its_length(assert_linear, shape: str, build) -> None:
+    assert_linear(build, divide, 100, f"a letter of {shape}")
 
 
 def test_a_number_a_line_wraps_at_is_no_point_where_the_same_starts_one_below() -> None:

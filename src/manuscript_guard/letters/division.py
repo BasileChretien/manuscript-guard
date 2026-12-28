@@ -205,6 +205,9 @@ class _Part:
 _TEXT = "text"
 _EDITOR = _Who("editor", "E", None, guessed=True)
 _ONE = _Who("reviewer-1", "1", None)
+#: A number that stands inside a line, after the end of a sentence and before a word.
+_IN_LINE = re.compile(r"[.!?:;…。][\"'”’»)\]]*\s*(?<=[\s。])\(?([0-9]{1,3}(?:\.[0-9]{1,3}){0,3})"
+                      r"(?=[.):]\s*\w)")  # fmt: skip
 #: A word cut short, whose stop ends no sentence: "Fig. 2."
 _SHORTENED = re.compile(r"\b(?:figs?|tabs?|nos?|n|nr|refs?|eqs?|secs?|pp?|vols?|chs?|abb|cf|vs)\.$",
                         re.IGNORECASE)  # fmt: skip
@@ -568,12 +571,12 @@ def _counts_on(draft: _Draft) -> bool:
     if draft.label is None or draft.label.kind != FIGURES:
         return False
     *above, last = draft.label.value
-    number = re.escape(".".join(map(str, (*above, last + 1))))
-    after = re.compile(rf"[.!?:;…。][\"'”’»)\]]*\s*(?<=[\s。])\(?{number}[.):]\s*\w")
+    following = ".".join(map(str, (*above, last + 1)))
     return any(
-        not _SHORTENED.search(line[max(0, found.start() - 6) : found.start() + 1])
+        found.group(1) == following
+        and not _SHORTENED.search(line[max(0, found.start() - 6) : found.start() + 1])
         for line in draft.comment().split("\n")
-        for found in after.finditer(line)
+        for found in _IN_LINE.finditer(line)
     )
 
 

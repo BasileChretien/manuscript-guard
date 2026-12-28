@@ -4361,8 +4361,8 @@ Open, recorded as each change landed:
   nothing more is read. Whether the model stops writing, and what is billed of an answer nobody read,
   no provider's reply says. Accepted.
 - **A model without tools is known by what its provider writes.** The error is free text, read for the
-  words that Ollama, OpenRouter, Mistral and DeepSeek use. Another way to say it is shown as the
-  provider's error, in its words.
+  words that Ollama, OpenRouter, Mistral, DeepSeek, vLLM and llama.cpp use. Another way to say it is
+  shown as the provider's error, in its words.
   Pinned by `tests/test_assistant_turn.py::test_another_error_is_not_taken_for_a_model_without_tools`.
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.

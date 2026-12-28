@@ -189,12 +189,13 @@ class Conversation:
 # ----------------------------------------------------------------------------------- the turn
 
 
-def rounds_agreed(letters: Letters, model: Model) -> frozenset[int]:
-    """The rounds whose letter `model` may be given. The tools that read one hold what they are
-    asked for to it: which round that is, only they know."""
+def rounds_agreed(letters: Letters, now: Agreement) -> frozenset[int]:
+    """The rounds of this paper whose letter this provider may be given. The tools that read one
+    hold what they are asked for to it: which round that is, only they know."""
     return frozenset(
         one.round for one, agreed in letters
-        if one.model.provider == model.provider and refusal(one, agreed) is None
+        if (one.root, one.model.provider) == (now.root, now.model.provider)
+        and refusal(one, agreed) is None
     )  # fmt: skip
 
 
@@ -282,14 +283,15 @@ def take_turn(conversation: Conversation, said: str | None, *, now: Agreement, a
 
     `now` is what the conversation may send, worked out for this turn, and `agreed` the yes the
     person gave. Never raises for what a provider or a tool does; one turn at a time."""
-    may = frozenset(now.kinds) | rounds_agreed(letters, now.model)
-    if refused := _refused(conversation, now, agreed, may, key):
-        return refused
-    if not said.strip() if said is not None else not conversation.waits:
-        raise ValueError("nothing was said that waits for an answer")
     if not conversation._one_at_a_time.acquire(blocking=False):
         raise RuntimeError("this conversation has a turn under way")
+    # What was read, and what waits, is looked at once no other turn can add to it.
     try:
+        may = frozenset(now.kinds) | rounds_agreed(letters, now)
+        if refused := _refused(conversation, now, agreed, may, key):
+            return refused
+        if not said.strip() if said is not None else not conversation.waits:
+            raise ValueError("nothing was said that waits for an answer")
         stop = stop or threading.Event()
         return _turn(conversation, said, now.model, _Tools(conversation, may, run, stop), key,
                      tell, stop, steps, transport or default_stream, timeout)  # fmt: skip

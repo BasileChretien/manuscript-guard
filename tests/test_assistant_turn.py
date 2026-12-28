@@ -188,6 +188,33 @@ def test_a_letter_read_before_needs_its_yes_at_every_turn(shape: str) -> None:
     assert talk.say("Sure?", letters=[yes, (second, None)]).how == "answered"
 
 
+def test_a_yes_to_another_paper_s_letter_is_none_to_this_one_s(shape: str) -> None:
+    talk = Talk(shape, Says([], [("read_round", {})]), Says(["I cannot read it."]))
+    other = LetterAgreement(Path("another"), talk.now.model, talk.now.terms, 1)
+    talk.say(letters=[(other, other.fingerprint)])
+    assert talk.ran == []
+
+
+def test_what_a_turn_that_has_just_ended_read_is_looked_at(shape: str) -> None:
+    """Two windows on one conversation: the first turn read the code, and ended between the call
+    of the second one and its turn to run."""
+    talk = Talk(shape, Says(["Hello."]))
+    conversation = talk.conversation
+
+    class EndsJustThen:
+        def acquire(self, blocking: bool) -> bool:
+            conversation.read |= {"code"}
+            return True
+
+        def release(self) -> None:
+            pass
+
+    conversation._one_at_a_time = EndsJustThen()
+    without = replace(talk.now, kinds=talk.now.kinds[:-1])
+    refused = talk.say(now=without, agreed=without.fingerprint)
+    assert (refused.how, refused.kind) == ("refused", "read-before") and talk.model.asked == []
+
+
 def test_another_model_of_the_provider_goes_on_with_the_conversation(shape: str) -> None:
     talk = Talk(shape, Says(["One."]), Says(["Two."]))
     talk.say()
@@ -340,7 +367,7 @@ def test_the_letter_has_to_be_agreed_to_on_its_own(shape: str) -> None:
     assert talk.ran == [("read_round", {})]
     second = replace(letter, round=2)
     both = [(letter, letter.fingerprint), (second, letter.fingerprint)]
-    assert turn.rounds_agreed(both, talk.now.model) == {1}
+    assert turn.rounds_agreed(both, talk.now) == {1}
 
 
 def test_a_call_that_cannot_be_run_is_answered_with_why(shape: str) -> None:

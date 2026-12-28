@@ -59,6 +59,8 @@ def _bind_pointers(args: argparse.Namespace, project, found) -> int:
               "itself; point to one with `Table~\\ref{...}`", file=sys.stderr)  # fmt: skip
         return 2
     items = typed_pointers(project)
+    if args.json:
+        return _bind_told(args, project, found, items)
     if not items:
         print("no typed pointer to a table or a figure that a binding could print as it reads.")
         return 0
@@ -82,6 +84,24 @@ def _bind_pointers(args: argparse.Namespace, project, found) -> int:
         "`--only FILE:LINE` for one line."
     )
     return 0
+
+
+def _bind_told(args: argparse.Namespace, project, found, items) -> int:
+    """`bind --json`: the same as one object, and with `--apply` once it is written. `--only`
+    chooses what it changes with and without `--apply`, so that the text shown is the one
+    written."""
+    from manuscript_guard import bind_told
+    from manuscript_guard.binding import SelectionError, select
+
+    try:
+        chosen = select(items, args.only, project.root)
+    except SelectionError as exc:
+        print(f"manuscript-guard: {exc}", file=sys.stderr)
+        return 2
+    said = bind_told.document(project, items, chosen, found, applying=args.apply,
+                              pointers=args.pointers)  # fmt: skip
+    print(bind_told.as_json(said))
+    return int(not said["ok"])
 
 
 def cmd_bind(args: argparse.Namespace) -> int:
@@ -108,6 +128,8 @@ def cmd_bind(args: argparse.Namespace) -> int:
         return _bind_pointers(args, project, found)
     namespace, _results, _literature, _ = load_namespace(project)
     items = unbound(project, namespace)
+    if args.json:
+        return _bind_told(args, project, found, items)
 
     if not items:
         print("every number in the manuscript is accounted for.")
@@ -1897,6 +1919,11 @@ def add_bind(sub: argparse._SubParsersAction) -> None:
         "{{ref.table.<key>}} or {{num.table.<key>}} binding that prints it as it reads, so "
         "that the build numbers it from then on",
     )
+    bind.add_argument(
+        "--json", action="store_true",
+        help="print each number, where it stands, the bindings it could be and the text with "
+        "them in it, as data; with --only, the text with just those",
+    )  # fmt: skip
     bind.set_defaults(func=_cli().cmd_bind)
 
 

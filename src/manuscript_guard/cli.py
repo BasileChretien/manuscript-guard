@@ -312,18 +312,19 @@ def _print_assembly_warnings(report: Report, project) -> None:
         print(Report(report.findings).render(project.root))
 
 
-def _refused_marked_up(document: Path, what: str) -> bool:
-    """Say so and return True where `document` is a marked-up copy, which shows changes
-    and is never the manuscript."""
+def _refused_marked_up(document: Path, what: str) -> str:
+    """Say so and return what was said where `document` is a marked-up copy, which shows changes
+    and is never the manuscript; nothing where it is not one."""
     from manuscript_guard.markedup import marked_up_of
 
     if marked_up_of(document) is None:
-        return False
-    print(
+        return ""
+    said = (
         f"{document.name} is a marked-up copy: it shows the changes since a submission and "
         f"is not the manuscript, so it is not {what}. Use the document it was made from."
     )
-    return True
+    print(said)
+    return said
 
 
 def _latex_engine(project) -> str:

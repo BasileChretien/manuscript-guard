@@ -208,7 +208,7 @@ COMMANDS: dict[str, Declared] = {
     "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
                     report_draft=WRITE),  # fmt: skip
     "explain": _row(file=READ),
-    "bind": _row("apply only pointers", path=FOLDER),
+    "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
     "reworded": _row("since json", paths=f"{READ} {FOLDER}", before=READ),
     "methods": _row("reconcile explain", path=FOLDER),
@@ -331,7 +331,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row(
-        "apply force",
+        "apply force json",
         # The one document built offline that still fetches: it is compared with the one that came
         # back, where the picture is.
         Effect(SENDS, "Where the manuscript names an image by a web address, or the citation "

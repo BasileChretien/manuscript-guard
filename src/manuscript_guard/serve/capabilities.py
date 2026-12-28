@@ -33,9 +33,10 @@ SCHEMA = "capabilities"
 #: command with a `--json` option to a row here. The schemas of `build` and `respond` refer to
 #: that of `check` for their findings, so a front end is given both.
 OUTPUTS: dict[str, tuple[str, ...]] = {
-    "audit": ("audit",), "build": ("build", "check"), "check": ("check",), "communicate": (),
-    "compare": ("compare",),
-    "doctor": ("doctor",), "impact": (), "next": ("next",), "palettes": (), "passages": (),
+    "audit": ("audit",), "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
+    "communicate": (), "compare": ("compare",),
+    "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
+    "palettes": (), "passages": (),
     "proof": (), "references": (), "related": (), "respond": ("respond", "check"),
     "review": ("ai-use", "review-providers", "review-sending"), "reworded": (), "screen": (),
     "search": (),

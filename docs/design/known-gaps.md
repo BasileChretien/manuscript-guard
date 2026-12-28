@@ -4337,6 +4337,41 @@ Open, recorded as each change landed:
   what it receives; where the custodian restricts sending, it needs their word whatever its
   address. A model of Ollama's whose own name ends in `-cloud` is said to leave, though it may
   run here. Accepted.
+- **The yes for the assistant is to kinds of things, not to the parts that go.** What the model will
+  ask for is not known when the person says yes, so the question names the paper, its results and so
+  on, and what was read is said after each answer. A provider can also give the same name to another
+  model, which no fingerprint sees. Accepted.
+- **Another key of the same provider is not another question.** The yes is to the provider, its
+  address, the model and the terms on the provider's pages. An account with an agreement of its own,
+  one where nothing is kept for instance, is not told from another.
+  Pinned by `tests/test_assistant_agreement.py::test_no_key_is_in_what_the_person_is_asked`.
+- **Whether a model can use tools is said beforehand for Ollama's alone.** The assistant needs them.
+  Of any other provider's model it is not known until the first turn, and of an Ollama too old to say
+  what a model can do, nor of its cloud's models by their own names, which it is not asked about.
+  Pinned by `tests/test_assistant_agreement.py::test_of_any_other_provider_it_is_not_known_before_the_first_turn`
+  and `tests/test_assistant_agreement.py::test_ollama_says_whether_a_model_can_use_tools`.
+- **A model that Ollama passes on to a host of somebody else's has to be listed to be signed for.**
+  What the data custodian signs for the assistant is worked out without knowing which model the
+  person chose in the app, and covers Ollama's own servers. Of another host the refusal says to list
+  the model in `review.models`, where the signature then names it. It says the same of any model that
+  is passed on where the paper lists others of the same provider's, and each of those runs on this
+  computer: a custodian who signed there would let go what they believe to stay.
+  Pinned by `tests/test_assistant_agreement.py::test_a_host_the_signature_cannot_name_is_said_with_a_way_through`
+  and `tests/test_assistant_agreement.py::test_nobody_signs_for_ollama_s_servers_where_the_paper_names_models_that_stay`.
+- **A key split by something else is not taken out of what the assistant shows.** Twelve of its
+  characters in a row are. A server or a script that writes it with a space in the middle, reversed or
+  encoded is not seen through, and a key of fewer than eight characters is not looked for.
+  Pinned by `tests/test_assistant_turn.py::test_a_key_written_another_way_is_not_seen`.
+- **What a provider does with a request that was stopped is its own.** The connection is shut, and
+  nothing more is read. Whether the model stops writing, and what is billed of an answer nobody read,
+  no provider's reply says. Accepted.
+- **A model without tools is known by what its provider writes.** The error is free text, read for the
+  words that Ollama, OpenRouter, Mistral, DeepSeek, vLLM and llama.cpp use. Another way to say it is
+  shown as the provider's error, in its words.
+  Pinned by `tests/test_assistant_turn.py::test_another_error_is_not_taken_for_a_model_without_tools`.
+- **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
+  is dropped or summarised. The provider's error is shown, and the person starts another conversation.
+  Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that
@@ -15054,9 +15089,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_ai_use.py::test_a_wording_taken_by_hand_is_not_counted_as_taken_and_the_reading_still_counts`.
   - A refused reply never filed is not counted, though the model was sent the manuscript.
     Pinned by `tests/test_ai_use.py::test_every_kind_of_record_a_model_s_work_is_filed_in_is_read`.
-  - `ai_use` is the authors' word and is not signed, and `declared_by` is not held to the
-    people of `authors.yaml`. Nothing stops an agent writing it, and nothing records what an
-    agent did in a session that left no record. Accepted.
+  - `ai_use` is the authors' word and is not signed. `declare ai-use` takes only an author of
+    `authors.yaml`, and `check` does not hold a `declared_by` typed by hand to them. The hooks
+    put to the person an agent's `declare` and an agent's edit of the block, and see neither a
+    shell command that writes `authors.yaml` (`cat >> authors.yaml`) nor an agent tool with no
+    hooks. Nothing records what an agent did in a session that left no record. Accepted.
+  - An agent's patch of `authors.yaml`, or an edit whose text is not in the file, says only the
+    lines it changes, so where the file declares `ai_use` every one is put to the person, one of
+    an affiliation too. Accepted.
+  - `declare ai-use` refuses an `authors.yaml` with an anchor, one written between braces, and one
+    that ends inside a text of several lines (`|`) with no line end after it, and says to edit it by
+    hand: nothing it could add leaves the rest as it was.
+    Pinned by `tests/test_ai_use_declared.py::test_a_file_whose_lines_cannot_be_trusted_is_refused`
+    and `tests/test_ai_use_declared.py::test_a_file_that_ends_inside_a_text_of_several_lines_is_refused`.
   - A tool declared by its product's name, "ChatGPT" or "Copilot", is held to that name;
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.
@@ -17645,7 +17690,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `\texttt{}` or `\url{}` it passes, as the finding says. Accepted.
   - A name that is a link, or a drive letter the person gave to a shared folder, is followed: both
     are of this computer. So is a link in the text's folder where `serve` lists the text
-    (`text/files`, `text/read`, `text/save`), before it is said to lead out of the folder. Accepted.
+    (`text/files`, `text/read`, `text/reworded`, `text/save`), before it is said to lead out of the
+    folder. Accepted.
   - An analysis that reads `//computer/share/data.csv` runs, and its results record the input so.
     `check` then fails it (`input-missing`) and says to give the folder a drive letter or to copy
     the file, and to run the analysis again; the emitters say nothing when they write. Accepted.

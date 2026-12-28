@@ -18,7 +18,9 @@ when, with what they said. A sign-off of something that has changed since, one b
 the roles no longer name, and one copied to another finding count for nothing: the warning
 stands, and its hint names who signs it and the command. Unsigned, a warning stays a
 warning, as before. The record lives beside the authors' approvals, and the hooks put to the
-person an agent's `sign` and an agent's edit of the file, as they do an approval.
+person an agent's `sign` and an agent's edit of the file, as they do an approval. An author's
+word for the AI use no record shows, `declare ai-use`, is held the same way ("The AI-use statement
+names the models the records hold", "An author declares the rest").
 
 The corresponding author signs one thing: the journal's rules that no gate checks. A
 journal profile keeps each rule of the page that no gate holds under `manual:`, with its
@@ -61,3 +63,11 @@ under any other name were once let through, by their names alone (2026-12-27). A
 the author adds under `review.providers` is authorised whatever its address, because one at
 localhost may be a router or a tunnel that sends what it receives elsewhere, and was sent to
 unasked (round 1 of #323). The design round sends the plan, and is held the same way.
+
+The desktop app's assistant is held to the same rule, for a provider that `review.models` need not
+name, and it can read the analysis code, which the panel never sends. The code has a signature of its
+own, `G11/custodian/send-code-to/<provider>` (Basile, 2026-12-28). The first keeps its meaning, the
+paper and its results, for the panel and the assistant alike, so that nobody signs again; without the
+second the assistant works and never sees the code. Rejected: one signature for the assistant that
+covers all of it, since a custodian who refuses the code would refuse the assistant; and the code never
+sent where sending is restricted, since the Methods of those papers could not be checked against it.

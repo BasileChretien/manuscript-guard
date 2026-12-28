@@ -91,6 +91,12 @@ class Place:
 
     passed_to: str | None = None
     unknown: str | None = None
+    #: Whether Ollama says that the model can use tools, and None where it does not say. It is
+    #: nothing of where the model runs, so two places that differ in it alone are one.
+    tools: bool | None = field(default=None, compare=False)
+    #: The whole address a model is passed on to and its name there, as Ollama says them. Who is
+    #: sent something is said by the host alone, and so is whether two places are one.
+    remote: tuple[str, str] | None = field(default=None, compare=False)
 
 
 #: What is known of a model until Ollama has been asked: that it stays is never assumed.
@@ -366,6 +372,22 @@ def known_providers(paper: Mapping) -> dict[str, Provider]:
     return {**PRESETS, **{name: _custom(name, entry) for name, entry in extra.items()}}
 
 
+def named_model(entry: object, known: Mapping[str, Provider], said_in: str = "") -> Model:
+    """The model `provider/model` names, among the providers `known`. `said_in` is where it was
+    read, for the message that refuses it."""
+    where = f"{said_in}: " if said_in else ""
+    provider, slash, name = entry.partition("/") if isinstance(entry, str) else ("", "", "")
+    if not slash or not provider or not name.strip() or name != name.strip():
+        raise ConfigError(f"{where}{entry!r} is not provider/model, for example openai/<model>")
+    if provider not in known:
+        raise ConfigError(
+            f"{where}no provider called {provider!r}. Built in: "
+            f"{', '.join(sorted(PRESETS))}. Any other is added under review.providers "
+            "with its base_url"
+        )
+    return Model(known[provider], name)
+
+
 def configured_models(paper: Mapping) -> tuple[Model, ...]:
     """The models `review.models` lists, in the order written. Empty when it lists none."""
     listed = _review(paper).get("models")
@@ -377,18 +399,7 @@ def configured_models(paper: Mapping) -> tuple[Model, ...]:
 
     found: list[Model] = []
     for entry in listed:
-        provider, slash, name = entry.partition("/") if isinstance(entry, str) else ("", "", "")
-        if not slash or not provider or not name.strip() or name != name.strip():
-            raise ConfigError(
-                f"review.models: {entry!r} is not provider/model, for example openai/<model>"
-            )
-        if provider not in known:
-            raise ConfigError(
-                f"review.models: no provider called {provider!r}. Built in: "
-                f"{', '.join(sorted(PRESETS))}. Any other is added under review.providers "
-                "with its base_url"
-            )
-        model = Model(known[provider], name)
+        model = named_model(entry, known, "review.models")
         if model in found:
             raise ConfigError(
                 f"review.models lists {entry} twice; a second reading by the same model is "
@@ -453,6 +464,7 @@ __all__ = [
     "is_ollama_s",
     "key_is_set",
     "known_providers",
+    "named_model",
     "of_ollama",
     "passed_on",
     "passed_to",

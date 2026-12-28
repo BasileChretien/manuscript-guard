@@ -26,6 +26,15 @@ job, the save is held to the file as the job left it, so it is refused where the
 file, and the person sees what the import brought. **Rejected: refusing the save with `BUSY`**: a
 person who types would be shown an error for a wait of seconds.
 
+**A text is compared before it is in a file.** A change an assistant proposes is shown to the
+person with what it does to the bindings, the citations and the numbers, and they take it or leave
+it. `manuscript-guard reworded` compares two files, so the proposal would first have to be written
+into the paper, or beside it. `text/reworded` gives the text itself, and `reworded.of_a_text` compares
+it with its file, held to the digest as a save is. The findings are the command's own. A LaTeX file is
+refused there, in the function and not in the command alone: read as Markdown, a text that lost
+`\mg{results.n}` would be said to be only reworded. **Rejected: writing the proposal to a file of the
+engine's**, which a crash would leave in the paper's folder.
+
 **A name is looked up in the list, never joined to a folder.** Whatever a request says, the file
 opened is one the engine listed itself. So `..`, a whole path, a name in another case and Windows'
 names for a stream of a file are all refused in one place. The list leaves out a file that a link

@@ -1,7 +1,9 @@
-"""The paper's text for a front end with an editor: its files, what one says, and a save.
+"""The paper's text for a front end with an editor: its files, what one says, what a change to it
+would do, and a save.
 
 `text/files` lists the files of the text, `text/read` gives one with the digest of its bytes,
-and `text/save` writes one against the digest it was read with. The engine reads and writes, and
+`text/reworded` says what a text that is in no file yet did besides the wording, and `text/save`
+writes one, both against the digest it was read with. The engine reads and writes, and
 the front end holds no path of its own: a file is named as `text/files` names it, and a name
 that is not among those is refused before anything of it is looked at. So is a file a link takes
 out of the text's folder, and one a script of the analysis is seen to write, which its next run
@@ -25,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import os
 import re
 import stat
@@ -54,13 +57,17 @@ if TYPE_CHECKING:
 
 FILES = "text/files"
 READ = "text/read"
+REWORDED = "text/reworded"
 SAVE = "text/save"
 #: What each request gives besides the folder. All of it is text.
-GIVEN = {FILES: (), READ: ("file",), SAVE: ("file", "text", "digest")}
-#: The error a save is answered with where the file is no longer the one that was read.
+GIVEN = {FILES: (), READ: ("file",), REWORDED: ("file", "text", "digest"),
+         SAVE: ("file", "text", "digest")}  # fmt: skip
+#: The error of a save, or of a comparison, where the file is no longer the one that was read.
 CHANGED = -32003
 #: The error of a save the system refused: another program holds the file, or it is read-only.
 NOT_SAVED = -32004
+#: What was to be done with a text, as a refusal says it was not.
+SAVED, COMPARED = "saved", "compared"
 #: Why a file in the text's folder is not one to edit: a script writes it, or it is elsewhere.
 ANALYSIS, LINK = "analysis", "link"
 
@@ -301,15 +308,15 @@ def files(asked: Asked) -> dict[str, Any]:
     return {"files": listed, "left_out": list(text.left_out.values()), "unread": unread}
 
 
-def _own(asked: Asked, *, saved: bool = False) -> tuple[Path, Path]:
-    """The project's folder, and the file the request names, one of the text's own. One that
-    was, and is to be `saved`, is said to be gone."""
+def _own(asked: Asked, *, then: str = "") -> tuple[Path, Path]:
+    """The project's folder, and the file the request names, one of the text's own. Of one that
+    was, and is to be `then` saved or compared, it is said that it is gone."""
     assert asked.folder is not None
     text = _text_of(asked.folder)
     if asked.file in text.own:
         return text.root, text.own[asked.file].path
-    if saved and text.is_gone(asked.file):
-        raise _changed(asked.file, None)
+    if then and text.is_gone(asked.file):
+        raise _changed(asked.file, None, then)
     why = text.left_out.get(asked.file)
     if why is None:
         said = "is not a file of the paper's text"
@@ -337,6 +344,12 @@ def _digest_at(path: Path) -> str | None:
 def read(asked: Asked) -> dict[str, Any]:
     """What a file of the text says, as an editor holds it, and the digest of its bytes."""
     _root, path = _own(asked)
+    data, text = _says(asked, path)
+    return {"file": asked.file, "text": text, "digest": _digest(data)}
+
+
+def _says(asked: Asked, path: Path) -> tuple[bytes, str]:
+    """The bytes of a file of the text, and what they say as an editor holds it."""
     try:
         data = held_bytes(path)
         text = decoded(path, data)
@@ -345,8 +358,31 @@ def read(asked: Asked) -> dict[str, Any]:
         raise JsonRpcInvalidParams(f"{asked.file} cannot be read: {said}") from None
     except ContractError as error:
         raise JsonRpcInvalidParams(str(error)) from None
-    return {"file": asked.file, "text": _BREAK.sub("\n", text.removeprefix(_MARK)),
-            "digest": _digest(data)}  # fmt: skip
+    return data, _as_held(text)
+
+
+def _as_held(text: str) -> str:
+    return _BREAK.sub("\n", text.removeprefix(_MARK))
+
+
+# ----------------------------------------------------------------------------- comparing
+
+
+def reworded(asked: Asked) -> dict[str, Any]:
+    """What the text given, which is in no file yet, did to the file it is of besides the
+    wording, as `manuscript-guard reworded --json` says it of one that was saved. Held to the
+    digest the file was read with: a file changed since would lay somebody else's change to it."""
+    from manuscript_guard.reworded import NotRead, of_a_text
+
+    _root, path = _own(asked, then=COMPARED)
+    was = _held(asked, path, COMPARED)
+    if was is None or _digest(was) != asked.digest:
+        raise _changed(asked.file, was, COMPARED)
+    try:
+        report = of_a_text(path, _as_held(decoded(path, was)), _as_held(asked.text))
+    except (NotRead, ContractError) as error:
+        raise JsonRpcInvalidParams(str(error)) from None
+    return {"file": asked.file, "report": json.loads(report.to_json())}
 
 
 # ------------------------------------------------------------------------------- saving
@@ -398,13 +434,13 @@ def _ends_kept(lines: list[str], ends: list[str], now: list[str]) -> list[str]:
 
 def save(asked: Asked) -> dict[str, Any]:
     """Write a file of the text, where it is still the one with the digest given."""
-    return _saved(asked, *_own(asked, saved=True))
+    return _saved(asked, *_own(asked, then=SAVED))
 
 
 def _saved(asked: Asked, root: Path, path: Path) -> dict[str, Any]:
-    was = _held(asked, path)
+    was = _held(asked, path, SAVED)
     if was is None or _digest(was) != asked.digest:
-        raise _changed(asked.file, was)
+        raise _changed(asked.file, was, SAVED)
     found = TextFiles({path: was}, root)
     try:
         new = as_saved(was, asked.text)
@@ -413,29 +449,29 @@ def _saved(asked: Asked, root: Path, path: Path) -> dict[str, Any]:
     except UnicodeDecodeError:
         raise JsonRpcInvalidParams(f"{asked.file} is not UTF-8 text") from None
     except TextChangedError:
-        raise _changed(asked.file, _held(asked, path)) from None
+        raise _changed(asked.file, _held(asked, path, SAVED), SAVED) from None
     except TextNotWrittenError as error:
         raise jobs.Refused(str(error), NOT_SAVED, {"file": asked.file}) from None
     return {"file": asked.file, "digest": _digest(new)}
 
 
-def _held(asked: Asked, path: Path) -> bytes | None:
-    """What the file to be saved holds, or None where it is gone. One that is there and cannot be
-    read is refused as one that cannot be written: another program has it."""
+def _held(asked: Asked, path: Path, then: str) -> bytes | None:
+    """What the file to be saved or compared holds, or None where it is gone. One that is there
+    and cannot be read is refused as one that cannot be written: another program has it."""
     try:
         return held_bytes(path)
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as error:
         said = error.strerror or str(error)
-        raise jobs.Refused(f"{asked.file} cannot be read ({said}), so nothing was saved. Where "
-                           "another program holds it, close it there and save again.", NOT_SAVED,
+        raise jobs.Refused(f"{asked.file} cannot be read ({said}), so nothing was {then}. Where "
+                           "another program holds it, close it there and try again.", NOT_SAVED,
                            {"file": asked.file}) from None  # fmt: skip
 
 
-def _changed(file: str, now: bytes | None) -> jobs.Refused:
+def _changed(file: str, now: bytes | None, then: str) -> jobs.Refused:
     said, digest = ("is gone", None) if now is None else ("changed", _digest(now))
-    return jobs.Refused(f"{file} {said} since it was read, so nothing was saved", CHANGED,
+    return jobs.Refused(f"{file} {said} since it was read, so nothing was {then}", CHANGED,
                         {"file": file, "digest": digest})  # fmt: skip
 
 
@@ -455,7 +491,7 @@ async def away(work: Callable[[Asked], dict[str, Any]], asked: Asked) -> dict[st
     cancels each request and waits for it before it ends."""
     if work is not save:
         return await _in_thread(partial(work, asked))
-    where = await _in_thread(partial(_own, asked, saved=True))
+    where = await _in_thread(partial(_own, asked, then=SAVED))
     return await _in_thread(partial(_saved, asked, *where), to_its_end=True)
 
 

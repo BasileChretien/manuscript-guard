@@ -1038,8 +1038,9 @@ features:
       the one job that uses it, and to nothing else; says what the report of a check, an
       audit, a comparison or a build holds, so that a program can read it; and gives the
       pattern and the values of what a finding says, for a translation. Lists the files of the
-      paper's text, reads one, and saves it as it was typed, never over a change made
-      elsewhere, for a front end with an editor.
+      paper's text, reads one, says what a change to it that is not saved yet does besides the
+      wording, and saves it as it was typed, never over a change made elsewhere, for a front
+      end with an editor.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_serve_keys.py,

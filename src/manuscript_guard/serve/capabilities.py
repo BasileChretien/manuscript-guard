@@ -36,7 +36,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "audit": ("audit",), "build": ("build", "check"), "check": ("check",), "communicate": (),
     "compare": ("compare",),
     "doctor": ("doctor",), "impact": (), "next": ("next",), "palettes": (), "passages": (),
-    "proof": (), "references": (), "related": (),
+    "proof": (), "read": (), "references": (), "related": (),
     "review": ("review-providers", "review-sending"), "reworded": (), "screen": (), "search": (),
     "setup": ("setup-questions", "setup-applied"), "trace": (),
 }  # fmt: skip

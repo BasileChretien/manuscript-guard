@@ -64,6 +64,22 @@ among their results and sources.
 several values, so that `--lookup` among them would send the paper's references out (round 1 of
 #1203).
 
+**Code by a list of names, never by a path.** An agent may read the analysis scripts, to check the
+Methods against them, and never the data (Basile, 2026-12-26, "Also the analysis code"). A script
+goes to a model's provider, so what is not known to be one stays: `read code` walks the analysis
+folder `paper.yaml` names, lists what ends as a script does, in the folder still once its links are
+followed, and gives a script by its name there. A name that is not on the list is refused in the
+same words whether something stands at it or not. A database query, a configuration and a lock file
+are on no list. A notebook gives its code cells and its notes: what it printed, a table of patients
+for one, its attachments and the pictures in its notes are left out, and one not in the form read
+here is refused whole. The keys and passwords `sent/keys.py` recognises are taken out. Where the
+data's custodian restricts sending, no code is given: they sign for the paper and its results, and
+have said nothing of the code. **Rejected: a path held to the folder**, as the other tools take one,
+since a data file is in the folder too; and **leaving out what looks like data**, since a list of
+what is data misses the format nobody thought of. The text is given by section from the same command,
+so that a question about the Methods sends the Methods. Both are commands, as every tool is, so that
+the person can see at the terminal what an agent was given.
+
 **A failing check is an answer.** The tool's result holds the exit status and the report. A
 command that gives no report is the protocol's error, with what it said.
 
@@ -101,4 +117,6 @@ server as Claude Desktop does and speaks to it with the
 SDK's own client, as an old client and as a new one. The reading tools leave every file of the
 example as it was; a file outside the folder, a link out of it, a link out of a place a tool
 writes in, an option a tool does not take and a text opening with `-` are refused; a cancelled call stops its command; and three calls at
-once run one after the other.
+once run one after the other. `tests/test_read.py` puts a patient's row in a data file by name, by a
+link and outside the folder, in what a notebook printed and in a script's own folder, and a key in a
+script, and looks for them in all that `read` prints.

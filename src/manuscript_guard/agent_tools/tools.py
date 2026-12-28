@@ -26,6 +26,10 @@ checked by (`literature/recording.py`):
 
 A model that is given a tool is given its `says` and the `schema` of its arguments, and a call
 is held to that same schema, so nothing is taken that was not described.
+
+Four tools of the assistant the desktop app is to have come with it: `read_round`, among those
+that read; and `propose_edit`, `propose_reply` and `offer_tool`, in a group of their own that
+`mcp` does not give, since none of them runs a command. Each puts something to the person.
 """
 
 from __future__ import annotations
@@ -172,6 +176,29 @@ _READING = (
          "passages", {"json": True}, (
              Argument("missing", "Only the sentences with no passage of any work they cite.",
                       bool),)),
+    Tool("read_text", "Read the paper's text", """\
+        The manuscript as it is saved, in Markdown or LaTeX, with its bindings and citations as
+        they are written. With neither argument, the files of the text and the title of each
+        section: ask for that first, then for the section you need.""",
+         "read", {"what": "text", "json": True}, (
+             Argument("section", "The title of a section: it is given whole, with the sections "
+                      "under it.", copied=True),
+             Argument("file", "A file of the text, by the name the list gives it."))),
+    Tool("list_results", "The results the paper can use", """\
+        Each value, table and figure the text can bind: its name, how it is written in the text,
+        what prints there now, and its unit, bounds and source.""",
+         "read", {"what": "results", "json": True}),
+    Tool("list_references", "The works the paper can cite", """\
+        Each work of references.bib: its citation key, how it is cited in the text, its authors
+        and year, and its title.""",
+         "read", {"what": "references", "json": True}),
+    Tool("read_code", "Read a script of the analysis", """\
+        One script of the paper's analysis, to check the Methods against; without `file`, the
+        names of the scripts there are. It gives no data file, output or log. Of a notebook it
+        gives the code and the notes, and not what was printed. Keys and passwords it recognises
+        read [key withheld]. It gives nothing where the data custodian restricts sending.""",
+         "read", {"what": "code", "json": True}, (
+             Argument("file", "A script, by the name the list gives it."),)),
 )  # fmt: skip
 
 _OF_OTHER_PAPERS = (

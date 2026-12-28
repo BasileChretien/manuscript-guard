@@ -422,13 +422,14 @@ def _around(text: str) -> tuple[tuple[int, int], ...]:
     return _merged(text)
 
 
-def _merged(text: str) -> tuple[tuple[int, int], ...]:
+def _merged(text: str, code: bool = False) -> tuple[tuple[int, int], ...]:
     """Where each key in `text` stands, those that overlap made one, in order. A rule whose
     word its key need not hold is tried all the same (`_WORD_ELSEWHERE`): a rule asks for its
     word anywhere in the piece of a file it reads, and a gate quotes one line of it, so that
     Twilio's `SK` and 32 hex digits, found in a script that names Twilio on another line, was
     printed whole where G3 quoted its line (round 1 of #947)."""
-    _at, spans = _scan(text, _present(text.lower()) | _words_elsewhere(), data_line=math.inf)
+    _at, spans = _scan(text, _present(text.lower()) | _words_elsewhere(), code=code,
+                       data_line=math.inf)  # fmt: skip
     out: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if out and start <= out[-1][1]:
@@ -442,17 +443,19 @@ def _spans(text: str) -> tuple[tuple[int, int], ...]:
     return _remembered(text) if len(text) <= REMEMBERED else _merged(text)
 
 
-def withheld(text: str) -> str:
+def withheld(text: str, *, code: bool = False) -> str:
     """`text` with each key `keys_in_text` finds in it said as `WITHHELD`, the rest as it
     was: what a finding says in place of a key it would quote, since what the tool prints is
     kept in CI logs and pasted into issues (`findings.Finding`). `text` itself, unchanged,
     where it holds none, or where what it would say is the same, `password = "[key
     withheld]"` (round 2 of #947). A text withheld once is not always withheld again as it
     is: `&` before a token stands for a macro variable, and with the token withheld,
-    `password = "&[key withheld]"` reads as a password's value (round 1 of #948)."""
+    `password = "&[key withheld]"` reads as a password's value (round 1 of #948). `code` where
+    `text` is a whole file of code, as `keys_in_text` takes it: `password = args.password` is
+    then left, and a key is not."""
     if not text:
         return text
-    spans = _spans(text)
+    spans = _merged(text, code=True) if code else _spans(text)
     if not spans:
         return text
     out, last = [], 0

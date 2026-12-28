@@ -17467,6 +17467,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
+- **The analysis code an agent is given holds what its author typed in it.** `read code`, and
+  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `sent/keys.py` recognises, by their form or by the name they are given to. A password in the
+  address of a database, `postgresql://ada:secret@server/db`, has neither, and goes with the script;
+  so do a server's name, a folder that names a patient, and rows of data typed into the script,
+  after SAS's `datalines` for one. A script that is one by its name alone is given as text where it
+  is text. The author's own reading of the scripts is what finds these. Pinned by
+  `tests/test_read.py::test_the_password_in_a_database_s_address_is_not_known_for_one`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

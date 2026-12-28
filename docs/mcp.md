@@ -42,6 +42,10 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `explain_file` | says how each number of a file is read | `explain` |
 | `impact` | says what a changed file touches | `impact --json` |
 | `list_passages` | lists the passages recorded for the cited works | `passages --json` |
+| `read_text` | gives the sections of the text, then the one it is asked for, as saved | `read text --json` |
+| `list_results` | lists the results the text can bind | `read results --json` |
+| `list_references` | lists the works the text can cite | `read references --json` |
+| `read_code` | gives the scripts of the analysis by name, then the one it is asked for, without the keys and passwords it recognises | `read code --json` |
 | `audit_paper` | checks a paper written without manuscript-guard | `audit --json` |
 | `compare_versions` | compares two versions of a paper | `compare --json` |
 | `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
@@ -75,6 +79,10 @@ filter it does so with.
   does. The tools that change nothing still run. Outside your paper's folder there are only
   temporary files, and the record manuscript-guard keeps of an error of its own
   ([failures.md](failures.md)).
+- **It gives no data file.** `read_code` takes a name from a list of scripts, those of the analysis
+  folder your `paper.yaml` names. A data file, an output, a log or a file elsewhere is not on it,
+  even through a link. Of a notebook the agent gets the code and the notes, and nothing it
+  printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
@@ -83,8 +91,11 @@ filter it does so with.
 Your application may ask you before each tool runs. The four that write are marked as writing.
 
 What a tool returns goes to the model your application uses, as everything in the conversation
-does: the findings quote your manuscript. Data held in a [vault](vault.md) is outside the folder
-and is not read.
+does: the findings quote your manuscript, and `read_code` gives your code. Each key and password
+manuscript-guard recognises is taken out of the text and the code first. It cannot recognise the
+password in a database's address, a server's name, a patient's initials or data typed into a
+script, and they go with it. Data held in a [vault](vault.md) is outside the folder and is not
+read.
 
 ## Limits
 

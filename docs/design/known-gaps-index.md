@@ -947,6 +947,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - `serve` lists what the engine's source declares, and runs a command as the terminal would
 - On Windows, a program that can run long ends with the command that started it, within limits.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
+- The analysis code an agent is given holds what its author typed in it.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds

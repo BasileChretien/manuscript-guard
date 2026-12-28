@@ -690,8 +690,10 @@ def _read_tree(
     return Document(tuple(sources), tuple(refusals), tuple(sorted(classes)))
 
 
-def read_document(manuscript_dir: Path, *, supplementary: bool = False) -> Document:
-    """The main text's document, or the supplement's, read from the manuscript folder."""
+def read_document(manuscript_dir: Path, *, supplementary: bool = False,
+                  typed: Mapping[Path, str] | None = None) -> Document:  # fmt: skip
+    """The main text's document, or the supplement's, read from the manuscript folder. `typed`
+    gives the text of a file as it is in the editor, which is read in place of the file's."""
     from manuscript_guard.contracts._schema import Unreadable, read_text
     from manuscript_guard.gates.numbers import is_supplementary, source_files
 
@@ -701,6 +703,9 @@ def read_document(manuscript_dir: Path, *, supplementary: bool = False) -> Docum
             if is_supplementary(manuscript_dir, path) != supplementary:
                 continue
             name = path.relative_to(manuscript_dir).as_posix()
+            if typed is not None and path in typed:
+                found[name] = typed[path]
+                continue
             try:
                 found[name] = read_text(path)
             except Unreadable:

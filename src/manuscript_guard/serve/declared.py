@@ -191,6 +191,7 @@ COMMANDS: dict[str, Declared] = {
                "effects."),
         path=FOLDER,
     ),  # fmt: skip
+    "read": _row("what file section json", path=FOLDER),
     "audit": _row(
         "english known no_abstract no_results results submission_residue json whole_numbers "
         "binary non_negative minimum_cell_count design details editor strict",
@@ -244,7 +245,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "values": _row(path=FOLDER),
-    "trace": _row("json", path=FOLDER, csv=WRITE, xlsx=WRITE),
+    "trace": _row("json places_only", path=FOLDER, csv=WRITE, xlsx=WRITE),
     "models": _row(path=FOLDER),
     "dictionary": _row(path=FOLDER, redcap=WRITE, csv=WRITE, outline=WRITE),
     "palettes": _row("kind colours safe collection show json"),

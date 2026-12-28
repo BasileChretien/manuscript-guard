@@ -154,6 +154,10 @@ COMMANDS = {
     "passages": Zero("the sentences that cite, and the passages recorded for them",
                      why="it prints how many cited statements carry a passage, 0 of 0 "
                      "included"),
+    "read": Zero("a part of the paper as an agent is given it: its text, its results, its "
+                 "references or its analysis scripts",
+                 why="it lists what there is, nothing included; a file or a section there is "
+                 "none of is refused (exit 2)"),
     "references": Zero("the sentences that cite, the claims of novelty or absence, and "
                        "literature/currency.yaml; with --search or --replay, one entry and "
                        "its recorded searches",
@@ -323,7 +327,7 @@ LATEX = {
     "explain": ("reads", ("explain", "{tex}")),
     "fetch": ("no manuscript", ("fetch", "STROBE")),
     "hook": ("reads", ("hook", "session-start")),
-    # Each save runs `check`, which reads it; the reading while typing reads Markdown only.
+    # Each save runs `check`, which reads it, and what is typed is read in its document.
     "lsp": ("reads", ("lsp",)),
     # Each of its tools runs a command of this table.
     "mcp": ("reads", ("mcp", "{project}")),
@@ -351,6 +355,8 @@ LATEX = {
     "deposit": ("reads", ("deposit", "{project}", "--target", "arxiv", "--bundle", "preprint")),
     "palettes": ("no manuscript", ("palettes",)),
     "passages": ("reads", ("passages", "{project}")),
+    # A section is given in LaTeX, and its headings are found in the Markdown view.
+    "read": ("reads", ("read", "text", "{project}")),
     # It finds the citing sentence as `passages` does.
     "record": ("reads", ("record", "passage", "{project}", "--citekey", "a2020", "--locator",
                          "p. 1", "--sentence", "It rose.", "--passage", "The rate rose")),

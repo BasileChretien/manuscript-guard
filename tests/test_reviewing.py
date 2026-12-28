@@ -108,7 +108,7 @@ def test_no_gate_imports_the_hooks() -> None:
                 names = [node.module or "", *(alias.name for alias in node.names)]
             elif isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
-            if any(re.search(r"(^|\.)hooks(_\w+)?$", name) for name in names):
+            if any(re.search(r"(^|\.)(hooks|guard)(_\w+)?$", name) for name in names):
                 importing.append(path.name)
     assert importing == []
     assert len(list(gates.rglob("*.py"))) >= 90, "the gates are no longer read"

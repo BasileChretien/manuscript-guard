@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from manuscript_guard.letters import words
 
@@ -17,6 +17,8 @@ from manuscript_guard.letters import words
 LOOKED_AT = 200
 #: The most words a heading has.
 _MOST = 18
+#: The most characters that brackets in a heading hold.
+_BRACKETS = 90
 
 _DECORATED = re.compile(r"[\s>*_=~|•·-]*(?:#{1,6}(?=[\s*_])[\s*_]*)?")
 _TOKEN = re.compile(r"\(s\)|['’]s?(?![^\W\d_])|[^\W\d_]+|[0-9]+(?:st|nd|rd|th)?|\S", re.IGNORECASE)
@@ -136,7 +138,7 @@ def _finish(line: str, found: list[_Word], at: int, starts: bool) -> tuple[int, 
     """Where a heading whose words end before word `at` ends, whether a remark follows on its
     line, and whether it ends as a sentence does; None where what follows is no heading's end."""
     if at < len(found) and found[at].said == "(":
-        shut = line.find(")", found[at].end, found[at].end + 90)
+        shut = line.find(")", found[at].end, found[at].end + _BRACKETS)
         shut = shut if shut >= 0 else line.find("\N{FULLWIDTH RIGHT PARENTHESIS}", found[at].end)
         if shut < 0:
             return None
@@ -330,6 +332,8 @@ def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
     if ended is None or ended[2] or (alone and at == len(found)):
         return None
     end, inline, _stopped = ended
+    if (writer := _in_brackets(line, found, at)) is not None:
+        return replace(writer, end=end, bare=False, inline=inline)
     named_as, who = line[found[0].start : found[at - 1].end], [word.said for word in found[:at]]
     editor = next((n for n, word in enumerate(who) if word in words.EDITORS or word in words.EDITOR
                    or word in words.OFFICE), None)  # fmt: skip
@@ -338,6 +342,16 @@ def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
     ):  # fmt: skip
         return Heading(WHO, named_as, end, "editor", "E", editor=True, inline=inline)
     return Heading(REMARKS, named_as, end, inline=inline)
+
+
+def _in_brackets(line: str, found: list[_Word], at: int) -> Heading | None:
+    """Who writes the remarks, where the brackets at word `at`, after a heading that names
+    nobody, say it: "Comments to the Authors (Editor):"."""
+    if at == len(found) or found[at].said != "(":
+        return None
+    inside = folded(line[found[at].end :][:_BRACKETS]).partition(")")[0]
+    writer = heading_of(inside)
+    return writer if writer is not None and writer.kind == WHO and not writer.inline else None
 
 
 def _part(line: str, said: str, at: int) -> Heading | None:

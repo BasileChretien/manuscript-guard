@@ -40016,6 +40016,8 @@ BROKEN = {
             lambda real: lambda parts, own: False),
            ("the editor written to is the writer", "headings", "_written_to",
             lambda real: lambda found, at: False),
+           ("a name in brackets after a heading is passed over", "headings", "_in_brackets",
+            lambda real: lambda *given: None),
        )},
     **{case: (_of_letters(module, name, broken),
               test_what_a_letter_leaves_in_doubt_is_said_where_it_stands)
@@ -40038,6 +40040,13 @@ BROKEN = {
             lambda real: lambda line: False),
            ("a number that is a part's and a point's is taken in silence", "division", "_item",
             lambda real: lambda *given: (real(*given)[0], "")),
+           ("a part's name that a list goes on from is taken in silence", "division", "_item",
+            lambda real: lambda parts, *given: (
+                real(parts, *given)[0], real(parts, *given)[1] if parts.count else "")),
+           ("a blank line under a drawn one hides the doubt", "division", "_of_part",
+            lambda real: lambda part, numbers, by_line: real(dataclasses.replace(
+                part, after_rule=part.after_rule and not (
+                    numbers.starts and not part.lines[0].text.strip())), numbers, by_line)),
            ("a reviewer is named in a sentence in silence", "division", "_turned",
             lambda real: lambda parts, label: real(parts, label) and False),
        )},

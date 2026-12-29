@@ -379,7 +379,8 @@ READ = {
     # screening, of which the first are said.
     "letters/commands.py": ("hidden[:_HIDDEN]",),
     "letters/division.py": ("'-'.join(re.findall('[a-z0-9]+', plain))[:24]",),
-    "letters/headings.py": ("line[shut + 1:shut + 60]", "line[:LOOKED_AT]", "text[:40]"),
+    "letters/headings.py": ("line[shut + 1:shut + 60]", "line[:LOOKED_AT]", "text[:40]",
+                            "line[found[at].end:][:_BRACKETS]"),
     "letters/labels.py": ("line[:len(line) - len(line.lstrip())][:100]",),
     "letters/numbering.py": ("line[-200:]", "line[-60:]"),
     "literature/title_case.py": ("title[max(0, at - _LOOK_BACK):at]",),

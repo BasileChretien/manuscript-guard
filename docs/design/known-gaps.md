@@ -17878,6 +17878,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A level of a Word list that is set never to start again (`w:lvlRestart`) is started again
     under each item. Pinned by
     `tests/test_letter.py::test_a_word_list_whose_level_never_starts_again_is_started_again`.
+  - "Comments from the review team:" is taken as the editor's, as an editorial team's is, and no
+    doubt says so. Pinned by
+    `tests/test_letter.py::test_a_review_team_s_comments_are_taken_as_the_editor_s`.
+  - A closing in small letters with no comma, right under words that end no sentence, stays in the
+    last point with the signature under it: "State the dose", "kind regards", "Ada Fictional".
+    Pinned by `tests/test_letter.py::test_a_closing_that_reads_as_the_rest_of_a_line_stays_in_it`.
   - A letter saved as an e-mail is refused: its text is to be pasted. Pinned by
     `tests/test_letter.py::test_a_letter_that_cannot_be_read_is_refused_and_not_guessed_at`.
 

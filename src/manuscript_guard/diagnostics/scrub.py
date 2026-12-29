@@ -16,7 +16,7 @@ import re
 import sys
 import sysconfig
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from manuscript_guard import job_keys
@@ -38,6 +38,8 @@ _USER_IN_LINK = re.compile(r"(?P<scheme>\b[A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]+@")
 #: A folder's name continues with a letter, a digit or an underscore: `C:\Users\Ada` is not
 #: replaced inside `C:\Users\Adam`.
 _GOES_ON = r"(?![A-Za-z0-9_])"
+#: What a path goes on with, as far as it is known to be one: to a space, a quote or a colon.
+_BELOW = r"[^\s\"'<>|*?:]*"
 _DRIVE = re.compile(r"^[A-Za-z]:/")
 
 
@@ -55,6 +57,31 @@ def scrub(text: str, *, root: Path | None = None, environ: Mapping[str, str] | N
     for pattern, label in _authors(root):
         text = pattern.sub(label, text)
     return text
+
+
+def seen_from(
+    root: Path, environ: Mapping[str, str] | None = None
+) -> Callable[[str], str]:
+    """What writes a text as from the folder `root`, for one who is to know nothing else of this
+    computer: a path below it as it is from there, `manuscript/main.md`, and `root` itself as `.`.
+    The home folder, the temporary one and Python's own are put as `scrub` puts them."""
+    environ = os.environ if environ is None else environ
+    spelt = "|".join(map(re.escape, sorted(_spellings(root), key=len, reverse=True)))
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    here = re.compile(rf"(?:{spelt})(?:[\\/]+(?P<below>{_BELOW})|{_GOES_ON})", flags)
+    others = _paths(None, environ)
+
+    def below(found: re.Match[str]) -> str:
+        path = found["below"]
+        return re.sub(r"\\+", "/", path) if path else "."
+
+    def seen(text: str) -> str:
+        text = here.sub(below, text)
+        for pattern, label in others:
+            text = pattern.sub(label, text)
+        return text
+
+    return seen
 
 
 def _secrets(environ: Mapping[str, str]) -> list[tuple[str, str]]:

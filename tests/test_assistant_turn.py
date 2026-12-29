@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
+from generated import generated
+from hypothesis import given
 from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -605,7 +606,10 @@ def test_a_stop_while_a_busy_provider_is_waited_for(shape: str) -> None:
 def test_a_turn_stopped_before_it_began_sends_nothing(shape: str) -> None:
     talk = Talk(shape)
     talk.stop.set()
-    assert talk.say().how == "stopped" and talk.model.asked == []
+    ended = talk.say()
+    assert ended.how == "stopped" and talk.model.asked == []
+    # The step was begun, which is what the front end's schema says is counted.
+    assert ended.steps == 1
 
 
 def test_one_turn_at_a_time() -> None:
@@ -1012,7 +1016,7 @@ ENDS = ("answered", "tool", "two tools", "broken tool", "made-up tool", "cut-sho
         "empty", "breaks", "ends early", "refused", "stopped", "stopped at a tool")  # fmt: skip
 
 
-@settings(max_examples=60, deadline=None)
+@generated(60)
 @given(speaks=st.sampled_from(sorted(SHAPES)),
        ends=st.lists(st.sampled_from(ENDS), min_size=1, max_size=8),
        says=st.lists(st.booleans(), min_size=20, max_size=20))  # fmt: skip

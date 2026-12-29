@@ -4382,6 +4382,26 @@ Open, recorded as each change landed:
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.
   Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
+- **The assistant checks no paper with a round whose letter was not agreed to.** `check` and `next`
+  can quote a reviewer's comment in what a gate says of it, and nothing says beforehand of which
+  round. So they run where the person said yes to every round, or where there is none. They are not
+  run either where the code was left out, since a gate can quote a line of a script.
+  Pinned by `tests/test_assistant_tools.py::test_what_quotes_the_letter_waits_for_the_yes_to_each_round_there_is`
+  and `tests/test_serve_assistant.py::test_the_code_left_out_is_not_read`.
+- **A folder that is neither the paper's nor the person's own is sent by its name.** What a tool
+  answers loses the paper's folder, the home folder, the temporary one and Python's. A path on
+  another drive, an analysis input there for instance, goes as it is written: which of its parts
+  names a person or a hospital is not known.
+  Pinned by `tests/test_assistant_tools.py::test_a_folder_elsewhere_keeps_its_name`.
+- **Words for a model in a source are marked and not held back.** Where `screen` finds them in what
+  the assistant reads, the person is shown them and the model is told that they are content. A model
+  can follow them all the same, in what it says: it can change nothing and send nothing by itself.
+  In the paper's own text, which its authors wrote, they are not looked for.
+  Pinned by `tests/test_assistant_tools.py::test_words_for_a_model_in_a_source_are_said_to_both`.
+- **A long answer of a tool is cut, at some 25,000 tokens.** A list loses its end, and the answer
+  says how many it lost. How much a model takes at once differs, and a small one that runs on the
+  person's computer may take less than one answer: the provider's error says so.
+  Pinned by `tests/test_assistant_tools.py::test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list`.
 - **The last round is the open one, for as long as there is no other.** Nothing in a paper says that a
   journal has decided, so an answer to the last round can be proposed after it has.
   Pinned by `tests/test_proposed.py::test_only_the_last_round_is_open`.

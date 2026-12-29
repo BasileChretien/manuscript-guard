@@ -5,7 +5,8 @@ through tools. What goes to the provider is the person's decision, made once for
 conversation: `agreement` says what they are asked, as data with a fingerprint, and refuses
 what they did not agree to; `custodian` holds it to a data custodian who restricts sending. `turn`
 is one turn of the conversation: the request, the tools the model asks for, and its answer.
+`serve.assistant` holds the conversations a front end asks for.
 
 It is part of `panel/`, the one package that calls a model, so no gate imports it and a test
-holds that. Nothing is wired into `serve` yet, and nothing here is offered to a user.
+holds that.
 """

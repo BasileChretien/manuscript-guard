@@ -670,7 +670,7 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
                   ".HTTPSConnection", "socket", "webbrowser") == {
         "build/document.py", "cli_setup.py", "deposit/remote/http.py", "lookup/download.py",
         "lookup/http.py", "panel/client.py", "reporting/fetch.py",
-        "panel/assistant/streaming.py",  # a turn of the app's assistant, which no command takes yet
+        "panel/assistant/streaming.py",  # a turn of the app's assistant, which `serve` takes
         "zotero/client.py",  # this computer's Zotero, which is asked on this computer
         "serve/jobs.py",  # a pair of sockets in place of a pipe to its own job, no address
     }  # fmt: skip

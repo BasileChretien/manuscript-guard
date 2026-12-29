@@ -5189,6 +5189,27 @@ Open, recorded as each change landed:
   project with one entry under `paths` in the wrong shape, are read as the project's files
   are since (see "Closed since"). The limits this entry still states are kept as written.
   Accepted.
+- **Words that pandoc takes for HTML are told from markup by a list of tags.** `<` right before a
+  letter opens a tag for pandoc wherever a `>` comes after it, and a Word file is printed without
+  what is between: `tex-in-the-text` names it, in `check` and in the build, unless it is one tag and
+  nothing more, a remark, a style sheet or a script (`text/raw_html.py`). What is a tag is a list
+  of names, and a name with a value after it. Accepted.
+  - A word that is a tag's name, alone between two signs, is lost and nothing is said: "in arm <a>
+    of the trial" is printed "in arm of the trial".
+    Pinned by `tests/test_raw_html.py::test_a_word_that_is_a_tag_s_name_is_taken_for_the_tag`.
+  - So is one with a value after it, whatever its name: "where k<m n=5>j" is printed "where kj".
+    Pinned by `tests/test_raw_html.py::test_a_word_that_is_a_tag_s_name_is_taken_for_the_tag`.
+  - A tag off the list with no value, `<video>` for one, is refused though it holds no word.
+    Pinned by `tests/test_raw_html.py::test_a_tag_off_the_list_is_refused_though_it_holds_no_word`.
+  - The title, the short title and a keyword are not held to it: "Pairs where a<b and c>d" as a
+    title is printed "Pairs where ad", and nothing is said. Pandoc is not asked about them, and the
+    rule that reads them for TeX (`contracts/project.py::outside_maths`) looks for backslashes.
+    Pinned by `tests/test_raw_html.py::test_the_words_of_a_title_between_two_signs_are_not_said`.
+  - The LaTeX of `build --latex` loses the words as the Word file does, and that build refuses
+    nothing of its own where they hold no digit: `check`'s finding stops it from `drafting` on, and
+    one made before that stage, or with `--skip-checks`, lacks them. Accepted.
+  - The annotated copy, and the build that `import` compares a returned document with, do not ask
+    pandoc, as for TeX. Accepted.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
   `manuscript-guard check --submission`, `review --submission` and `respond --submission` to
@@ -17878,6 +17899,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A level of a Word list that is set never to start again (`w:lvlRestart`) is started again
     under each item. Pinned by
     `tests/test_letter.py::test_a_word_list_whose_level_never_starts_again_is_started_again`.
+  - "Comments from the review team:" is taken as the editor's, as an editorial team's is, and no
+    doubt says so. Pinned by
+    `tests/test_letter.py::test_a_review_team_s_comments_are_taken_as_the_editor_s`.
+  - A closing in small letters with no comma, right under words that end no sentence, stays in the
+    last point with the signature under it: "State the dose", "kind regards", "Ada Fictional".
+    Pinned by `tests/test_letter.py::test_a_closing_that_reads_as_the_rest_of_a_line_stays_in_it`.
   - A letter saved as an e-mail is refused: its text is to be pasted. Pinned by
     `tests/test_letter.py::test_a_letter_that_cannot_be_read_is_refused_and_not_guessed_at`.
 

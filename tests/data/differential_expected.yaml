@@ -903,3 +903,9 @@ expected:
       over "> 3 times its upper bound.", or "|-1.0" under an item's "___", is that text's, as
       pandoc reads it (round 2 of #1114), so the lines are one claiming sentence where the
       base read two
+  - reading: journal letters
+    why: >-
+      a number under a line drawn across a journal's letter says that it stands there,
+      `after-rule`, with a blank line between the two as with none, where the base said nothing;
+      and a part's name whose next number is right below it, "2. Minor errors" over "3. State the
+      dose.", says that it could be a point (recorded in the review of #1320)

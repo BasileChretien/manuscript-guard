@@ -34,12 +34,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_member, read_part
 from manuscript_guard.said import Said, say
 
@@ -123,6 +124,24 @@ class Sought:
 
     what: str
     pattern: re.Pattern[str]
+
+
+def _letters(text: str) -> str:
+    return "".join(filter(str.isalnum, text))
+
+
+class Quoted:
+    """The paragraphs of a document that hold a reviewer's words, which are not its authors' to
+    change. One is known by its words and not by its look alone, `style` being the identifier of
+    the style they are set in: an author may set their own words in it. The words are compared by
+    their letters and digits, since Word keeps some hyphens as marks of its own."""
+
+    def __init__(self, style: str, paragraphs: Iterable[str]) -> None:
+        self._style, self._held = style, frozenset(map(_letters, paragraphs))
+
+    def holds(self, paragraph: ET.Element) -> bool:
+        return (_style_of(paragraph) == self._style
+                and _letters(_text_of(paragraph)) in self._held)  # fmt: skip
 
 
 def sought(authors: dict | None, *, latex: bool = False) -> list[Sought]:
@@ -312,10 +331,10 @@ def names_in(text: str, wanted: list[Sought]) -> list[tuple[str, int]]:
     return sorted(found, key=lambda item: (item[1], item[0]))
 
 
-def check_blinded(project: Project, document: Path, *, beside: str = "") -> Report:
+def check_blinded(project: Project, document: Path, *, quoted: Quoted | None = None) -> Report:
     """What names an author in `document`, where the journal's profile says its review is
-    blind. An empty report where it does not, or where `authors.yaml` names nobody.
-    `beside` is the identifier of a paragraph's style that is passed over."""
+    blind. An empty report where it does not, or where `authors.yaml` names nobody. A name in
+    the paragraphs of `quoted` is said as theirs, and is a warning."""
     from manuscript_guard.gates.journal import blinding
 
     kind = blinding(project)
@@ -323,7 +342,7 @@ def check_blinded(project: Project, document: Path, *, beside: str = "") -> Repo
     if kind not in BLIND or not wanted:
         return Report()
     try:
-        places = _places(document, beside=beside) + _figures(project)
+        places = _places(document, quoted=quoted) + _figures(project)
         # An address holds many words that are no name: a family name alone is not read there.
         printed = [place for place in places if place[0] not in _UNPRINTED]
     except UnsafeDocument as exc:
@@ -432,6 +451,7 @@ def _named(places: list[tuple[str, str]], wanted, kind: str, document: Path) -> 
                 Finding(
                     gate=GATE,
                     code=CODE,
+                    severity=WARN if where == _COMMENT else FAIL,
                     message=say("{what} is in {where} of {file}, and the journal's review is "
                                 "{kind}-blind", what=_quoted(what), where=where,
                                 file=document.name, kind=_KIND.get(kind, kind)),  # fmt: skip
@@ -468,6 +488,8 @@ _KIND = {"single": say("single"), "double": say("double"), "triple": say("triple
 _THE_TEXT = say("the text")
 _LINK, _FIELD = say("the address of a link"), say("a field's code")
 _UNPRINTED = (_LINK, _FIELD)
+#: The words of a response letter that are not its authors'.
+_COMMENT = say("a reviewer's comment")
 
 
 def _alone(places: list[tuple[str, str]], families: list[Sought], wanted: list[Sought],
@@ -526,12 +548,18 @@ _HINTS = {
     "the document's company": say(
         "clear the Company with Word's Inspect Document, and in the reference document's "
         "properties if the build takes it from there, before it is sent"),
+    "a reviewer's comment": say(
+        "the comment is printed as it was written, and an answer that says whose work it is would "
+        "name the author"),
 }  # fmt: skip
 
 
-def _places(document: Path, *, body: bool = True, beside: str = "") -> list[tuple[str, str]]:
+def _places(
+    document: Path, *, body: bool = True, quoted: Quoted | None = None
+) -> list[tuple[str, str]]:
     """Where in `document` a name can be, each with the text it holds there; with `body`
-    False, not the paragraphs of its body (`docx_places`)."""
+    False, not the paragraphs of its body (`docx_places`). Those of `quoted` are a place of
+    their own."""
     places: list[tuple[str, str]] = []
     with open_archive(document) as archive:
         names = archive.namelist()
@@ -542,7 +570,10 @@ def _places(document: Path, *, body: bool = True, beside: str = "") -> list[tupl
             if _TEXT_PART.fullmatch(name):
                 root = read_part(archive, name)
                 if body or name != "word/document.xml":
-                    places.append((_THE_TEXT, "\n".join(_paragraphs(root, listed | {beside}))))
+                    places.append((_THE_TEXT, "\n".join(_paragraphs(root, listed, quoted))))
+                if quoted:
+                    places.append((_COMMENT, "\n".join(
+                        _text_of(one) for one in root.iter(f"{_W}p") if quoted.holds(one))))
                 authors = {node.get(f"{_W}author") for node in root.iter()} - {None}
                 changed = say("the author of a tracked change or a comment")
                 places += [(changed, a) for a in authors]
@@ -609,9 +640,13 @@ def _bibliography_styles(archive) -> set[str]:
     return set(named_styles(read_part(archive, "word/styles.xml"), {"bibliography"}))
 
 
-def _in_reference_list(paragraph: ET.Element, listed: set[str]) -> bool:
+def _style_of(paragraph: ET.Element) -> str | None:
     style = paragraph.find(f"{_W}pPr/{_W}pStyle")
-    return style is not None and style.get(f"{_W}val") in {"Bibliography", *listed}
+    return None if style is None else style.get(f"{_W}val")
+
+
+def _in_reference_list(paragraph: ET.Element, listed: set[str]) -> bool:
+    return _style_of(paragraph) in {"Bibliography", *listed}
 
 
 def _addresses(root: ET.Element, listed: set[str]) -> tuple[list[str], set[str]]:
@@ -647,21 +682,31 @@ def _addresses(root: ET.Element, listed: set[str]) -> tuple[list[str], set[str]]
     return [code for code in codes if _ADDRESSED.match(code)], cited
 
 
-def _paragraphs(root: ET.Element, listed: set[str] = frozenset()) -> list[str]:
-    """Each paragraph's text, deleted text included, a reference list's left out. A tab or a
-    break inside a paragraph is a space, so a name split by one is still found."""
-    out = []
-    for paragraph in root.iter(f"{_W}p"):
-        if _in_reference_list(paragraph, listed):
-            continue
-        pieces = []
-        for node in paragraph.iter():
-            if node.tag in (f"{_W}t", f"{_W}delText"):
-                pieces.append(node.text or "")
-            elif node.tag in (f"{_W}tab", f"{_W}br", f"{_W}cr"):
-                pieces.append(" ")
-        out.append("".join(pieces))
-    return out
+#: What stands for a reviewer's words among the authors': no name is read across them.
+_THEIRS = "\0"
+
+
+def _paragraphs(
+    root: ET.Element, listed: set[str] = frozenset(), quoted: Quoted | None = None
+) -> list[str]:
+    """Each paragraph's text, deleted text included, a reference list's left out, and one of
+    `quoted` said to be there and no more."""
+    return [
+        _THEIRS if quoted and quoted.holds(paragraph) else _text_of(paragraph)
+        for paragraph in root.iter(f"{_W}p") if not _in_reference_list(paragraph, listed)
+    ]  # fmt: skip
+
+
+def _text_of(paragraph: ET.Element) -> str:
+    """A paragraph's text, deleted text included. A tab or a break inside one is a space, so a
+    name split by one is still found."""
+    pieces = []
+    for node in paragraph.iter():
+        if node.tag in (f"{_W}t", f"{_W}delText"):
+            pieces.append(node.text or "")
+        elif node.tag in (f"{_W}tab", f"{_W}br", f"{_W}cr"):
+            pieces.append(" ")
+    return "".join(pieces)
 
 
 def _svg_text(data: bytes) -> str:

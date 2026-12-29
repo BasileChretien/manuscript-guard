@@ -141,8 +141,9 @@ BINDS_AT = {
     "custodian-rule-undeclared": INTERNAL_REVIEW,
     "code-block-text-number": DRAFTING,
     "raw-block": DRAFTING,
-    # TeX in the text that the Word writer leaves out. Pandoc is asked for it, and what it
-    # takes is a number as often as not: it binds with the numbers.
+    # TeX in the text that the Word writer leaves out, and words that pandoc takes for HTML.
+    # Pandoc is asked for it, and what it takes is a number as often as not: it binds with
+    # the numbers.
     "tex-in-the-text": DRAFTING,
     "hand-authored-table": DRAFTING,
     "malformed-placeholder": DRAFTING,

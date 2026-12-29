@@ -39,19 +39,27 @@ the text with the bytes it cannot decode replaced; neither says anything of the 
 
 And two that `check` takes from the build, under `BUILD`, without making a document. One is
 the shapes the build would refuse, read from the sources. The other is TeX in the text that
-the Word writer would leave out, `tex-in-the-text`. For that one `check` runs pandoc, once
-for the paper and once for its supplement, on the text the build would hand it, and reports
-what the build refuses, in the build's sentence, at the file and the line. It fails from
-`drafting` on, and the build's warning of a layout command, `tex-does-nothing`, comes with
-it. Like the reading of a PDF, this finding depends on a program outside the package, and
-on its version, as the build does: a pandoc that reads a line otherwise than the one CI
-pins reports otherwise, in `check` and in the build alike. Where pandoc is not on PATH,
-`check` does not judge TeX in the text. Its exit code is that of a pass, and it says so
-once, in a note: `tex-not-judged`, whose severity is `info` and whose code is its own, with
-the count `documents_read_for_tex` at 0. Every other gate runs as usual. `check` gives
-pandoc ten seconds for each document and then stops it: a document pandoc has not read by
-then, one it cannot read, and a pandoc that cannot be run are each that same note, for that
-document.
+the Word writer would leave out, and words taken for HTML, `tex-in-the-text`. For that one
+`check` runs pandoc, once for the paper and once for its supplement, on the text the build
+would hand it, and reports what the build refuses, in the build's sentence, at the file and the
+line. It fails from `drafting` on, and the build's warning of a layout command,
+`tex-does-nothing`, comes with it. Like the reading of a PDF, this finding depends on a program
+outside the package, and on its version, as the build does: a pandoc that reads a line
+otherwise than the one CI pins reports otherwise, in `check` and in the build alike.
+
+The same finding names words that pandoc reads as HTML, which the Word writer leaves out too:
+"where a<b and c>d" was printed "where ad", since `<` right before a letter opens a tag wherever a
+`>` comes after it. So is a name to be filled in, `<name>`, a whole `<pre>` with its words, and a
+block marked `{=html}`. A tag that is one and nothing more, `<sub>`, holds no word and passes, and
+so do a remark, a style sheet and a script (`text/raw_html.py`). It is pandoc that says what is
+HTML, and a name or an attribute that is not on that module's list is taken for a word.
+
+Where pandoc is not on PATH, `check` does not judge TeX in the text. Its exit code is that of a
+pass, and it says so once, in a note: `tex-not-judged`, whose severity is `info` and whose code
+is its own, with the count `documents_read_for_tex` at 0. Every other gate runs as usual.
+`check` gives pandoc ten seconds for each document and then stops it: a document pandoc has not
+read by then, one it cannot read, and a pandoc that cannot be run are each that same note, for
+that document.
 
 **Tables and figures are generated from results, never hand-authored.** Tables are emitted
 by code from `results.json`; figure scripts may read `results.json` and nothing else. This

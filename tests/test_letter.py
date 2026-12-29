@@ -531,6 +531,18 @@ def test_a_number_that_is_a_part_s_and_a_point_s_says_so() -> None:
     assert not any(one.doubts for one in divide(text).pieces)
 
 
+def test_a_part_s_name_with_the_next_number_right_below_it_says_so() -> None:
+    """"2. Minor errors" is the second part after "1. General comments", or the second of a list
+    that "3. State the dose." goes on with. Where the points above count to that 3, it is not."""
+    start = "Reviewer 1\n\n1. General comments\n\nThe paper is of interest.\n\n2. Minor errors\n\n"
+    said = {one.text.strip(): [doubt.code for doubt in one.doubts]
+            for one in divide(start + "3. State the dose.\n").pieces}
+    assert said["2. Minor errors"] == ["part-or-point"]
+    for more in ("The legend is cut.\n", "1. State the dose.\n", "3. Other issues\n\nThe title.\n"):
+        (part,) = [one for one in divide(start + more).pieces if "Minor errors" in one.text]
+        assert (part.why, part.doubts) == ("heading", ()), more
+
+
 def test_a_line_drawn_under_a_part_s_name_is_the_heading_s() -> None:
     text = "Reviewer 1\n1. Major comments\n--------------\n1. State the dose.\n"
     assert points(text) == [("reviewer-1/1.1", "State the dose.")]
@@ -545,6 +557,11 @@ def test_a_last_point_that_names_a_part_is_kept_over_a_line_drawn_under_it(gap: 
     assert points(text)[:2] == [("reviewer-2/2.1", "State the dose."), ("reviewer-2/2.2", "Typos")]
     (last,) = [one for one in divide(text).pieces if "highlights" in one.text]
     assert "after-rule" in [doubt.code for doubt in last.doubts]
+
+
+def test_a_blank_line_under_a_drawn_one_hides_no_doubt() -> None:
+    text = "Reviewer 1\n1. State the dose.\n----------\n\n1. Submit the highlights.\n"
+    assert doubts(text)["reviewer-1/1.1-2"] == ["after-rule"]
 
 
 @pytest.mark.parametrize("name", ["Minor comments", "Minor issues", "Minor", "Weaknesses"])
@@ -570,10 +587,34 @@ def test_a_name_with_points_of_its_own_below_it_is_a_heading(text: str) -> None:
         "State the dose.", "The legend is cut."]  # fmt: skip
 
 
+@pytest.mark.parametrize(("heading", "whose"), [
+    ("Comments to the Authors (Editor):", "editor/E1"),
+    ("Comments to the Author (from the Associate Editor)", "associate-editor/AE1"),
+    ("Comments to the Authors (Reviewer 2):", "reviewer-2/2.1"),
+    ("Comments to the Authors (Reviewer 2): 1. Shorten the title.", "reviewer-2/2.1"),
+    # What is in the brackets names nobody who writes: the remarks stay the reviewer's above.
+    ("Comments to the Authors (required):", "reviewer-1/1.1-2"),
+    ("Comments to the Authors (to the Editor):", "reviewer-1/1.1-2"),
+    ("Comments to the Authors (and the Editor):", "reviewer-1/1.1-2"),
+    ("Comments to the Authors (Major comments):", "reviewer-1/1.1-2"),
+    ("For the Editor (confidential comments):", "reviewer-1/1.1-2"),
+])  # fmt: skip
+def test_brackets_after_a_heading_may_say_whose_the_remarks_are(heading: str, whose: str) -> None:
+    more = "" if heading.endswith("title.") else "\n1. Shorten the title."
+    text = f"Reviewer 1\n1. State the dose.\n\n{heading}{more}\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose."), (whose, "Shorten the title.")]
+
+
 def test_remarks_of_editors_and_reviewers_together_are_nobody_s_in_particular() -> None:
     text = "Comments from the editors and reviewers:\nReviewer 1\n1. State the dose.\n"
     assert points(text) == [("reviewer-1/1.1", "State the dose.")]
     assert left_out(text)[0] == ("heading", "Comments from the editors and reviewers:")
+
+
+def test_a_review_team_s_comments_are_taken_as_the_editor_s() -> None:
+    """A known gap: a journal may mean its reviewers by it."""
+    text = "Reviewer 1\n1. State the dose.\n\nComments from the review team:\n1. Cut it.\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose."), ("editor/E1", "Cut it.")]
 
 
 def test_a_closing_after_the_last_point_is_left_out() -> None:
@@ -597,6 +638,12 @@ def test_a_closing_right_under_words_with_no_stop_is_left_out(last: str) -> None
     text = f"Reviewer 1\n1. State the dose\n{last}\nAda Fictional\n"
     assert points(text) == [("reviewer-1/1.1", "State the dose")]
     assert left_out(text)[-1] == ("closing", f"{last} Ada Fictional")
+
+
+def test_a_closing_that_reads_as_the_rest_of_a_line_stays_in_it() -> None:
+    """A known gap: with a capital, a comma or a blank line above, it is a closing."""
+    text = "Reviewer 1\n1. State the dose\nkind regards\nAda Fictional\n"
+    assert points(text) == [("reviewer-1/1.1", "State the dose kind regards Ada Fictional")]
 
 
 def test_a_rule_between_two_parts_is_left_out() -> None:

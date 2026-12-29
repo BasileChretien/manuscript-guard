@@ -8,11 +8,14 @@ provider is called, and the key is made up.
 # ruff: noqa: F811 - the fixtures come from `test_serve_assistant`
 from __future__ import annotations
 
+import asyncio
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -36,7 +39,7 @@ from test_serve_assistant import (  # noqa: E402, F401
 from test_serve_text import MAIN, holding  # noqa: E402
 
 from manuscript_guard import ai_use_record, hold  # noqa: E402
-from manuscript_guard.serve import texts  # noqa: E402
+from manuscript_guard.serve import assistant_writes, texts  # noqa: E402
 from manuscript_guard.serve.proposals import NOT_TAKEN  # noqa: E402
 
 LINE = "A signal was defined by the classical criterion"
@@ -306,6 +309,42 @@ def test_a_change_waits_for_a_job_that_writes_the_text(paper: Path, lab: Lab, tm
     finally:
         mark.unlink(missing_ok=True)
         server.end()
+
+
+class Noted:
+    """Stands for the proposals: notes what it is asked to do, and does nothing."""
+
+    def __init__(self, noted: list[object], root: Path) -> None:
+        self.held = {"one": SimpleNamespace(folder=root)}
+        self._noted = noted
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        return lambda *_given, **_more: self._noted.append(name)
+
+
+@pytest.mark.parametrize(("asked", "given"), [
+    ("accept", {"proposal": "one", "text": "", "digest": ""}), ("unfinished", {}),
+    ("settle", {"change": "x", "is_in": True}),
+])  # fmt: skip
+def test_what_writes_is_done_while_nothing_else_may_write(
+    paper: Path, monkeypatch: pytest.MonkeyPatch, asked: str, given: dict[str, Any]
+) -> None:
+    """The test before this one waits half a second, and where the computer is busy a change that
+    waits for nothing takes longer. This one has no clock."""
+    noted: list[object] = []
+
+    @asynccontextmanager
+    async def alone(root: Path) -> AsyncIterator[None]:
+        noted.append(root)
+        yield
+        noted.append("let go")
+
+    monkeypatch.setattr(assistant_writes, "Proposals", lambda: Noted(noted, paper))
+    written = assistant_writes.Written(alone)
+    asyncio.run(getattr(written, asked)({"folder": str(paper), **given}))
+    root, *rest = noted
+    assert isinstance(root, Path) and root.samefile(paper)
+    assert rest == [asked, "let go"]
 
 
 def test_a_change_being_written_is_written_though_serve_is_told_to_end(

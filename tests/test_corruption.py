@@ -11848,6 +11848,43 @@ def test_what_must_not_reach_a_journal_in_a_reply_fails(
     assert _said(_g13(project), code) == [(code, "fail")]
 
 
+@pytest.mark.parametrize("field", ["response", "rebutted", "note", "quote"])
+@pytest.mark.parametrize(("binding", "typed"), [
+    ("{{figure.forest}}", True), ("{{ table.baseline }}", True), ("{{ref.table.nowhere}}", True),
+    ("{{ref.figure.forest}}", False),
+    ("{{num.table.baseline}}", False), ("{{results.ror.point}}", False),
+    # An anchor prints nothing, in the letter as in the paper.
+    ("{{method.primary_model}}", False),
+])  # fmt: skip
+def test_a_binding_the_letter_prints_as_it_is_typed_fails(
+    project: Path, field: str, binding: str, typed: bool
+) -> None:
+    """The letter fills in values and the numbers of tables and figures. An answer that named
+    `{{figure.forest}}` passed as complete, and the journal read the braces."""
+    from manuscript_guard.build.submission import response_letter
+
+    said = f"We now show it in {binding}."
+    entry = {"kind": "text", "quote": said if field == "quote" else "A new sentence."}
+    if field == "note":
+        entry["note"] = said
+    point = _point(response="We now say so.", changed=[entry])
+    if field in ("response", "rebutted"):
+        point[field] = said
+    _round_with(project, [point])
+    letter = response_letter(load_project(project)[0])
+    assert ("{{" in letter) is typed
+    assert _said(_g13(project), "response-leak") == ([("response-leak", "fail")] if typed else [])
+
+
+@pytest.mark.parametrize("binding", ["{{results.gone}}", "{{statement.ai_use}}"])
+def test_a_value_the_letter_cannot_fill_in_is_found_by_g2(project: Path, binding: str) -> None:
+    """The other bindings a letter would print as typed, which G13 leaves to G2."""
+    _round_with(project, [_point(response=f"We now give {binding}.")])
+    assert _said(_g13(project), "response-leak") == []
+    assert [f.path.name for f in gate_report(project).findings
+            if f.code == "unresolved-binding"] == ["round-1.yaml"]  # fmt: skip
+
+
 def test_a_note_on_a_change_is_read_as_the_reply_is(project: Path) -> None:
     """Round 1 of #266: a changed entry's `note` is printed in the letter after the change,
     and neither G13's reply checks nor G2 read it."""

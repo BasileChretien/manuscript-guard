@@ -33655,6 +33655,119 @@ def oracle_means(draw: st.DrawFn) -> dict[str, list[dict[str, Any]]]:
         "debit": [{"kind": kind, **_oracle_debit(draw, kind)}
                   for kind in draw(st.permutations(ORACLE_DEBIT))],
     }  # fmt: skip
+#: What a point of a round holds, as authors and journals write it: what YAML reads as something
+#: else unless it is quoted, a value's binding, and words over several lines.
+SAID_OF_A_POINT = (
+    "We did it.", 'Yes: we agree, and "so" it is.', "Two lines\nof words", "One.\n\nAnother.\n",
+    "  opens on spaces", "ends on a space ", "# not a comment", "- a dash", "At α ≥ 3 – yes",
+    "a: b # c", "a tab\tin it", "{{results.a}} rose", "no", "1.1", "'q'", "long " * 40,
+    "a\n  b\n c",
+)  # fmt: skip
+#: The ways a point's words are laid out in its file.
+LAID_OUT = ("plain", "in quotation marks", "as a block", "as a folded block")
+
+
+def _as_yaml(words: str, column: int, laid: str) -> str:
+    """`words` as the value of a key whose text goes on at `column`, laid out as asked where
+    YAML can hold them so."""
+    space = "\n" + " " * column
+    lines = words.rstrip("\n").split("\n")
+    kept = all(line == line.strip() and "\t" not in line for line in lines) and lines != [""]
+    if laid == "as a block" and kept and not words.endswith("\n\n"):
+        keep = "|" if words.endswith("\n") else "|-"
+        return keep + "".join(f"{space}  {line}" if line else "\n" for line in lines)
+    if laid == "as a folded block" and kept and len(lines) == 1 and "  " not in words:
+        first, *rest = words.split(" ")
+        return f">-{space}  {first}" + (f"{space}  {' '.join(rest)}" if rest else "")
+    if laid == "plain":
+        dumped = yaml.safe_dump(words, allow_unicode=True, width=60).removesuffix("\n...\n")
+        return dumped.rstrip("\n").replace("\n", space)
+    return yaml.safe_dump(words, default_style='"', allow_unicode=True, width=10**6).rstrip("\n")
+
+
+@st.composite
+def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
+    """A round's file as authors leave one, with comments of theirs between its points and in
+    them, its keys in any order and its words laid out in any way, and one of each kind of edit
+    of a point of it. The first point opens on what an edit may take out, with a remark after it,
+    and the second on a `-` alone above a remark. `lines` gives each line with whose it is: a
+    reviewer's and a point's, or nobody's."""
+    lines: list[tuple[tuple[str, ...], str]] = []
+    count = 0
+
+    def put(whose: tuple[str, ...], text: str) -> None:
+        lines.extend((whose, line) for line in text.split("\n"))
+
+    def remark(whose: tuple[str, ...], column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(whose, " " * column + f"# remark {count} - of the authors")
+
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    put((), "schema: manuscript-guard/revision/1\nround: 1   # the first\njournal: a journal\n"
+            "received_on: '2026-03-04'\nsubmitted_files: {}\nreviewers:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    named: list[tuple[str, str]] = []
+    for by in range(1, draw(st.integers(2, 3)) + 1):
+        who = f"reviewer-{by}"
+        remark((), margin)
+        put((who,), f"{' ' * margin}- id: {who}\n{' ' * margin}  points:")
+        column = margin + 2 + draw(st.sampled_from((0, 2)))
+        for number in range(1, draw(st.integers(1, 3)) + 1):
+            of = (who, f"{by}.{number}")
+            named.append(of)
+            remark((who,), column)
+            keys = ["id", "comment", "response", "changed", "rebutted"][: draw(st.integers(3, 5))]
+            if draw(st.booleans()):
+                keys = draw(st.permutations(keys))
+            if len(named) == 1:
+                first = draw(st.sampled_from(("changed", "rebutted")))
+                keys = [first, *(key for key in keys if key != first)]
+            alone = len(named) == 2
+            if alone:
+                put(of, " " * column + "-")
+                remark(of, column + 2, True)
+            for at, key in enumerate(keys):
+                if at:
+                    remark(of, column + 2, len(named) == 1 and at == 1)
+                opens = " " * column + ("  " if at or alone else "- ") + f"{key}:"
+                if key == "id":
+                    put(of, f"{opens} '{of[1]}'")
+                elif key == "changed":
+                    put(of, opens)
+                    inner = column + 2 + draw(st.sampled_from((0, 2)))
+                    for _ in range(2):
+                        remark(of, inner)
+                        put(of, " " * inner + "- kind: text\n" + " " * (inner + 2) + "quote: "
+                            + _as_yaml(draw(said), inner + 2, draw(laid)))  # fmt: skip
+                else:
+                    put(of, f"{opens} {_as_yaml(draw(said), column + 2, draw(laid))}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for _whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.fixed_dictionaries({}, optional={
+        "comment": said, "response": st.one_of(st.just(""), said),
+        "rebutted": st.one_of(st.just(""), said)})  # fmt: skip
+    claim = {"kind": "text", "quote": draw(said)}
+    edits = []
+    which = st.sampled_from(([1], [2], [1, 2]))
+    for kind in ("words", "claim", "without", "all", "first out", "remove", "remove the second",
+                 "new point", "new reviewer"):  # fmt: skip
+        who, point = draw(st.sampled_from(named))
+        if kind in ("first out", "remove the second"):
+            who, point = named[kind == "remove the second"]
+        edits.append({
+            "kind": kind, "reviewer": "editor" if kind == "new reviewer" else who,
+            "point": "9.9" if kind.startswith("new") else point,
+            "words": {"comment": draw(said), **draw(words)} if kind.startswith("new")
+            else draw(words) if kind in ("words", "all")
+            else {"rebutted": ""} if kind == "first out" else {},
+            "claims": [claim] if kind in ("claim", "all", "new point") else [],
+            "without": draw(which) if kind in ("without", "all")
+            else [1, 2] if kind == "first out" else [],
+        })  # fmt: skip
+    return {"text": text, "lines": lines, "edits": edits}
 
 
 # ------------------------------------------------------------------- a journal's letter

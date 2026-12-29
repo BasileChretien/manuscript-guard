@@ -1392,7 +1392,9 @@ features:
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
       it claims against a copy, held fast, of the paper as it was sent. A program that shows
-      the round is given each point with what is found of it.
+      the round is given each point with what is found of it. One point is added or changed at
+      a time, the rest of the round's file as its authors left it, and a claim of new words is
+      written from the text: the whole sentences they are in, and the section.
     status: works
     commands: [respond]
     gates: [G13]
@@ -1402,6 +1404,9 @@ features:
       - tests/test_revision.py
       - tests/test_seed_revision.py
       - tests/test_respond_json.py
+      - tests/test_respond_point.py
+      - tests/test_properties.py::test_one_point_of_a_round_changes_and_every_other_line_stays
+      - tests/test_properties.py::test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole
       - tests/test_sent_copy.py
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_corruption.py::test_a_quoted_revision_that_is_part_of_a_sentence_fails

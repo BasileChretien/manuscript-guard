@@ -1,0 +1,458 @@
+"""`respond --point`: one point of a round added, changed or taken out, and nothing else of the
+round's file touched. What a claim says of the text is G13's to judge (`test_corruption.py`);
+here is what is written, and what is refused before anything is."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from manuscript_guard.answering.points import Edit, PointRefusedError, edited
+from manuscript_guard.cli import main
+
+TWIN = Path(__file__).parent / "data" / "latex" / "manuscript"
+ROUND = """\
+schema: manuscript-guard/revision/1
+round: 1
+journal: a journal   # as it signs itself
+received_on: '2026-03-04'
+submitted_files: {}
+# The letter came on a Tuesday.
+reviewers:
+  - id: reviewer-1
+    points:
+      # The long one.
+      - id: '1.1'
+        comment: >-
+          The first sentence
+          is vague.
+        response: ''   # to write
+        # Charles has the numbers.
+        changed:
+          - kind: results
+            name: case.n_cases
+          # and the figure
+          - {kind: figure, name: forest.svg}
+
+      - id: '1.2'
+        comment: "Which \\"model\\"?"
+        response: |
+          The one planned.
+
+          See the plan.
+  - id: reviewer-2
+    points:
+    - id: '2.1'
+      comment: Thank you.
+      response: We thank them.
+"""
+
+
+#: A round whose claims are remarked on, under words laid out as a block.
+REMARKED = """\
+schema: manuscript-guard/revision/1
+round: 1
+journal: a journal
+received_on: '2026-03-04'
+submitted_files: {}
+reviewers:
+  - id: reviewer-1
+    points:
+      - id: '1.1'
+        comment: Which model?
+        response: |-
+          The one planned.
+          See the plan.
+        changed:
+          - kind: results
+            name: case.n_cases
+          # and the figure
+          - kind: figure
+            name: forest.svg
+        # still to be read again
+        rebutted: It was planned.
+"""
+
+
+def _lines(text: str) -> list[str]:
+    return text.splitlines()
+
+
+def _points(text: str) -> dict[str, dict]:
+    return {f"{by['id']} {point['id']}": point for by in yaml.safe_load(text)["reviewers"]
+            for point in by["points"]}  # fmt: skip
+
+
+# --------------------------------------------------------------------------- the file's text
+
+
+def test_an_answer_is_written_and_every_other_line_stays() -> None:
+    said = edited(ROUND, Edit("1.1", words={"response": "How often: in one in ten."}))
+    was, now = _lines(ROUND), _lines(said)
+    assert len(was) == len(now)
+    changed = [(old, new) for old, new in zip(was, now, strict=True) if old != new]
+    assert changed == [("        response: ''   # to write",
+                        "        response: 'How often: in one in ten.'   # to write")]  # fmt: skip
+
+
+def test_an_answer_of_two_paragraphs_keeps_the_comment_that_stood_after_the_old_one() -> None:
+    said = edited(ROUND, Edit("1.1", words={"response": "We agree.\n\nIt is one in ten."}))
+    assert "# to write" in said and "# Charles has the numbers." in said
+    assert _points(said)["reviewer-1 1.1"]["response"] == "We agree.\n\nIt is one in ten."
+
+
+def test_a_claim_goes_after_those_the_point_makes() -> None:
+    claim = {"kind": "text", "quote": "It is one in ten.", "section": "Abstract"}
+    said = edited(ROUND, Edit("1.1", claims=(claim,)))
+    assert _points(said)["reviewer-1 1.1"]["changed"][2] == claim
+    assert [line for line in _lines(ROUND) if line not in _lines(said)] == []
+    back = edited(said, Edit("1.1", without=(3,)))
+    assert back == ROUND
+
+
+def test_a_claim_taken_out_leaves_the_others_and_the_comments_between_them() -> None:
+    said = edited(ROUND, Edit("1.1", without=(1,)))
+    assert _points(said)["reviewer-1 1.1"]["changed"] == [{"kind": "figure", "name": "forest.svg"}]
+    assert "          # and the figure" in _lines(said)
+    none = edited(ROUND, Edit("1.1", without=(1, 2)))
+    assert "changed" not in _points(none)["reviewer-1 1.1"]
+
+
+def test_the_last_claim_is_taken_out_and_another_added_in_one_go() -> None:
+    """Both are written at the end of one line: where lines end in CRLF they ran together."""
+    claim = {"kind": "text", "quote": "It is one in ten."}
+    edit = Edit("1.1", claims=(claim,), without=(2,))
+    said = edited(ROUND, edit)
+    assert _points(said)["reviewer-1 1.1"]["changed"] == [
+        {"kind": "results", "name": "case.n_cases"}, claim]  # fmt: skip
+    assert edited(ROUND.replace("\n", "\r\n"), edit) == said.replace("\n", "\r\n")
+
+
+def test_a_new_point_goes_after_its_reviewer_s_others_and_a_new_reviewer_after_them_all() -> None:
+    more = edited(ROUND, Edit("1.3", "reviewer-1", {"comment": "And the dose?"}))
+    assert list(_points(more)) == [
+        "reviewer-1 1.1", "reviewer-1 1.2", "reviewer-1 1.3", "reviewer-2 2.1"]  # fmt: skip
+    assert [line for line in _lines(ROUND) if line not in _lines(more)] == []
+    editor = edited(ROUND, Edit("E.1", "editor", {"comment": "Shorten it."}))
+    assert list(_points(editor))[-1] == "editor E.1"
+    assert editor.startswith(ROUND)
+
+
+def test_the_point_a_round_opens_with_gives_its_place_to_the_first_one_written() -> None:
+    opened = ROUND[: ROUND.index("  - id: reviewer-1")] + (
+        "- id: reviewer-1\n  points:\n  - id: '1.1'\n"
+        "    comment: Quote the reviewer here, in their words.\n    response: ''\n"
+    )
+    said = edited(opened, Edit("E.1", "editor", {"comment": "Shorten it."}))
+    assert list(_points(said)) == ["editor E.1"]
+
+
+def test_a_point_taken_out_takes_its_reviewer_when_it_was_their_only_one() -> None:
+    assert list(_points(edited(ROUND, Edit("1.1", remove=True)))) == [
+        "reviewer-1 1.2", "reviewer-2 2.1"]  # fmt: skip
+    one = edited(ROUND, Edit("2.1", remove=True))
+    assert list(_points(one)) == ["reviewer-1 1.1", "reviewer-1 1.2"]
+    with pytest.raises(PointRefusedError, match="only point"):
+        edited(edited(one, Edit("1.1", remove=True)), Edit("1.2", remove=True))
+
+
+def test_windows_line_ends_stay_and_so_does_a_file_with_none_after_its_last_line() -> None:
+    windows = ROUND.replace("\n", "\r\n")
+    edit = Edit("2.1", words={"response": "We thank them.\nWe do."})
+    assert edited(windows, edit) == edited(ROUND, edit).replace("\n", "\r\n")
+    # One line ends otherwise, as two editors leave a file: the others keep theirs.
+    mixed = windows.replace("a journal   # as it signs itself\r\n", "a journal\n")
+    said = edited(mixed, Edit("2.1", words={"response": "We do."}))
+    assert said == mixed.replace("We thank them.", "We do.")
+    bare = edited(ROUND.rstrip("\n"), Edit("2.2", "reviewer-2", {"comment": "More."}))
+    assert _points(bare)["reviewer-2 2.1"] == _points(ROUND)["reviewer-2 2.1"]
+
+
+@pytest.mark.parametrize(("edit", "why"), [
+    (Edit("9.9"), "no point 9.9"),
+    (Edit("9.9", words={"comment": "What they wrote."}), "--reviewer"),
+    (Edit("9.9", "reviewer-1", {"response": "An answer."}), "the comment"),
+    (Edit("9.9", "Reviewer 1", {"comment": "What they wrote."}), "small letters"),
+    (Edit("1.1", words={"comment": " "}), "not empty"),
+    (Edit("1.1", without=(3,)), "claims 2 changes"),
+    (Edit("2.1", without=(1,)), "claims 0 changes"),
+])  # fmt: skip
+def test_what_a_point_cannot_be_is_refused(edit: Edit, why: str) -> None:
+    with pytest.raises(PointRefusedError, match=why):
+        edited(ROUND, edit)
+
+
+@pytest.mark.parametrize(("was", "now", "why"), [
+    ("      response: We thank them.", "      response: &thanks We thank them.", "an anchor"),
+    ("      response: We thank them.",
+     "      response: We thank them.\n      response: Again.", "written twice"),
+    ("    - id: '2.1'\n      comment: Thank you.\n      response: We thank them.",
+     "    - {id: '2.1', comment: Thank you., response: We thank them.}", "between braces"),
+])  # fmt: skip
+def test_a_file_an_edit_could_change_elsewhere_is_refused(was: str, now: str, why: str) -> None:
+    assert ROUND.count(was) == 1
+    with pytest.raises(PointRefusedError, match=why):
+        edited(ROUND.replace(was, now), Edit("2.1", words={"response": "We do."}))
+
+
+def test_two_points_of_one_name_are_told_apart_by_their_reviewer() -> None:
+    twice = ROUND.replace("'2.1'", "'1.1'")
+    with pytest.raises(PointRefusedError, match="reviewer-1, reviewer-2"):
+        edited(twice, Edit("1.1", words={"response": "We do."}))
+    said = edited(twice, Edit("1.1", "reviewer-2", {"response": "We do."}))
+    assert said == twice.replace("We thank them.", "We do.")
+
+
+# ------------------------------------------------------------------------------- the command
+
+
+@pytest.fixture
+def opened(project: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    """The example with a round open and its first sentence revised since."""
+    assert main(["respond", str(project), "--open"]) == 0
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    assert text.count("a common reason") == 1
+    path.write_text(text.replace("a common reason", "a frequent reason"), encoding="utf-8")
+    capsys.readouterr()
+    return project
+
+
+def _note(project: Path) -> Path:
+    return project / "revision" / "round-1.yaml"
+
+
+def _asked(project: Path, *given: str) -> int:
+    return main(["respond", str(project), "--point", *given])
+
+
+ANSWERED = ("1.1", "--reviewer", "reviewer-1", "--comment", "Say how often.",
+            "--response", "We now do.")  # fmt: skip
+
+
+def test_a_point_is_answered_with_what_the_text_now_reads(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _note(opened).read_text(encoding="utf-8")
+    assert _asked(opened, *ANSWERED, "--reads", "a frequent reason") == 0
+    point = _points(_note(opened).read_text(encoding="utf-8"))["reviewer-1 1.1"]
+    assert point["changed"] == [{
+        "kind": "text",
+        "quote": "Drug-induced hepatic injury is a frequent reason for regulatory action.",
+        "section": "Abstract",
+    }]  # fmt: skip
+    kept = before[: before.index("reviewers:")]
+    assert _note(opened).read_text(encoding="utf-8").startswith(kept)
+    capsys.readouterr()
+    assert main(["respond", str(opened), "--submission"]) == 0
+
+
+def test_json_gives_the_rounds_as_they_then_stand(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _asked(opened, *ANSWERED, "--reads", "a frequent reason", "--json") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["ok"] and said["counts"]["answered"] == 1
+    assert said["rounds"][0]["digest"] == hashlib.sha256(_note(opened).read_bytes()).hexdigest()
+
+
+def test_a_claim_that_does_not_hold_is_written_and_said_to_be_refused(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The command decides nothing: G13 says that these words were sent already."""
+    assert _asked(opened, *ANSWERED, "--reads", "Disproportionality analysis of") == 0
+    assert "already read it" in capsys.readouterr().out
+    assert main(["respond", str(opened), "--submission"]) == 1
+
+
+@pytest.mark.parametrize(("text", "words", "quoted"), [
+    # An abbreviation or an initial may end a sentence for G13, which then refuses no honest
+    # quote. What is written to be sent is not cut there.
+    ("It was read by J. Smith and us. It rose.", "read by", ["It was read by J. Smith and us."]),
+    ("As we feared: the rate rose. It fell.", "rate rose", ["As we feared: the rate rose."]),
+    ("We gave vitamin D. The rate rose. It fell.", "gave", ["We gave vitamin D. The rate rose."]),
+    # What is typed before the words and does not print with them.
+    ("**Results:** The rate rose. It fell.", "rate rose", ["The rate rose."]),
+    ("Table: Rates by group.\n\nText.", "Rates", ["Rates by group."]),
+    ("## The model {#model}\nWe fitted it.\n", "model", ["The model"]),
+    ('---\ntitle: "A rate that rose"\nlang: en\n---\n\nText.\n', "rate that", ["A rate that rose"]),
+    # The marks round a value are YAML's, also where only its first or its last sentence is
+    # quoted; a mark a value has of its own stays.
+    ('---\nabstract: "**Aim** One rose. Two fell."\n---\n\nText.\n', "One rose", ["One rose."]),
+    ("---\nabstract: 'One rose. Two fell.' # kept\n---\n\nText.\n", "Two", ["Two fell."]),
+    ("---\nabstract: >\n  **Aim** One rose.\n---\n\nText.\n", "One", ["One rose."]),
+    ("---\ntitle: The rate of the wards'\n---\n\nText.\n", "rate", ["The rate of the wards'"]),
+    ("**Methods**\\\nWe used one model. It ran.\n", "one model", ["We used one model."]),
+    ("![Flow of patients.](flow.png){width=80%}\n", "patients", ["Flow of patients."]),
+    ("It rose.^[See the supplement.] It fell.", "supplement", ["See the supplement."]),
+    ("It rose.^[See the supplement] It fell.", "fell", ["It fell."]),
+    # A note in the midst of its sentence parts nothing of it, whatever stops the note holds.
+    ("The rate^[Of them all.] rose here. It fell.", "rose here",
+     ["The rate^[Of them all.] rose here."]),
+    ("The rate rose^[See S1] in all. It fell.", "The rate", ["The rate rose^[See S1] in all."]),
+    ("The rate^[Of them all.] rose here. It fell.", "them all", ["Of them all."]),
+    # A label in bold is not said with its sentence; words in italics may be a name's.
+    ("It fell. **Methods** We used one model.", "one model", ["We used one model."]),
+    ("*Escherichia coli* K12 was not found.", "was not",
+     ["Escherichia coli K12 was not found."]),
+    # A citation is a part of its sentence.
+    ("This agrees with @smith2020. It fell.", "agrees", ["This agrees with @smith2020."]),
+    ("This agrees [@smith2020]. It fell.", "agrees", ["This agrees [@smith2020]."]),
+    # A paragraph, an item and a cell each by itself, and all of what a cell holds.
+    ("It rose. It fell.\n\nIt rose again. End.", "fell. It rose", ["It fell.", "It rose again."]),
+    ("- first item\n- second item\n", "first", ["first item"]),
+    ("| Cases (%) | 12 |\n|---|---|\n| Few | 13 |\n", "Cases", ["Cases (%)"]),
+])  # fmt: skip
+def test_words_are_quoted_with_the_whole_they_stand_in(
+    text: str, words: str, quoted: list[str]
+) -> None:
+    from manuscript_guard.gates.revision import as_quoted, part_of, places_of
+    from manuscript_guard.gates.whole import laid, wholes
+
+    view = laid(text)
+    start, end = next(places_of(as_quoted(words), view.text))
+    found = [quote for _at, quote in wholes(text, view.places[start], view.places[end - 1] + 1)]
+    assert found == quoted
+    assert all(part_of(quote, [text]) is None for quote in found)
+
+
+def test_a_value_is_quoted_as_its_binding_whether_its_words_are_given_typed_or_printed(
+    opened: Path,
+) -> None:
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.revision import displays
+
+    cases = displays(load_project(opened)[0])["results.case.n_cases"]
+    for reads in (f"{cases} described", "{{results.case.n_cases}} described"):
+        assert _asked(opened, *ANSWERED, "--reads", reads) == 0
+    claims = _points(_note(opened).read_text(encoding="utf-8"))["reviewer-1 1.1"]["changed"]
+    assert len(claims) == 2 and claims[0] == claims[1]
+    assert "{{results.case.n_cases}} described" in claims[0]["quote"]
+
+
+def test_words_in_two_places_are_refused_until_one_is_named(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _note(opened).read_bytes()
+    words = ("--reads", "reports of hepatic injury")
+    assert _asked(opened, *ANSWERED, *words) == 2
+    said = capsys.readouterr().err
+    assert "2 places" in said and _note(opened).read_bytes() == before
+    where = said.split("--at ")[1].split("`")[0]
+    assert _asked(opened, *ANSWERED, *words, "--at", where) == 0
+    line = int(where.rpartition(":")[2])
+    text = (opened / "manuscript" / "main.md").read_text(encoding="utf-8").splitlines()
+    assert "reports of hepatic injury" in " ".join(text[line - 1 : line + 1])
+
+
+def test_words_the_text_does_not_read_are_refused(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _note(opened).read_bytes()
+    assert _asked(opened, *ANSWERED, "--reads", "a common reason") == 2
+    assert "does not read these words now" in capsys.readouterr().err
+    assert _asked(opened, *ANSWERED, "--reads", "...") == 2
+    assert _note(opened).read_bytes() == before
+
+
+def test_a_file_changed_since_it_was_read_is_left_as_it_is(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    digest = hashlib.sha256(_note(opened).read_bytes()).hexdigest()
+    assert _asked(opened, *ANSWERED, "--digest", digest) == 0
+    before = _note(opened).read_bytes()
+    assert _asked(opened, "1.1", "--response", "Later words.", "--digest", digest) == 2
+    assert "has changed since it was read" in capsys.readouterr().err
+    assert _note(opened).read_bytes() == before
+
+
+def test_the_round_is_the_last_one_unless_another_is_named(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["respond", str(opened), "--open"]) == 0
+    first = _note(opened).read_bytes()
+    assert _asked(opened, *ANSWERED) == 0
+    second = opened / "revision" / "round-2.yaml"
+    assert "We now do." in second.read_text(encoding="utf-8")
+    assert _note(opened).read_bytes() == first
+    assert _asked(opened, *ANSWERED, "--round", "1") == 0
+    assert _note(opened).read_bytes() != first
+    assert _asked(opened, *ANSWERED, "--round", "7") == 2
+    assert "no round 7" in capsys.readouterr().err
+
+
+def test_a_note_saved_with_a_byte_order_mark_keeps_it(opened: Path) -> None:
+    mark = b"\xef\xbb\xbf"
+    _note(opened).write_bytes(mark + _note(opened).read_bytes())
+    assert _asked(opened, *ANSWERED) == 0
+    assert _note(opened).read_bytes().startswith(mark + b"schema:")
+
+
+def test_a_file_that_is_no_round_is_not_written(
+    opened: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for text in ("reviewers: [", "schema: manuscript-guard/revision/1\n"):
+        _note(opened).write_text(text, encoding="utf-8")
+        assert _asked(opened, *ANSWERED) == 2
+        assert "round-1.yaml" in capsys.readouterr().err
+        assert _note(opened).read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize(("given", "why"), [
+    (("--response", "Words."), "goes with --point"),
+    (("--point", "1.1"), "say what to do with it"),
+    (("--point", "1.1", "--open", "--response", "Words."), "does not go with --open"),
+    (("--point", "1.1", "--remove", "--response", "Words."), "goes with none"),
+    (("--point", "1.1", "--note", "Words."), "--reads or --changed"),
+    (("--point", "1.1", "--at", "main.md:3", "--response", "Words."), "--reads"),
+    (("--point", "1.1", "--reads", "Words.", "--at", "main.md"), "a file and a line"),
+])  # fmt: skip
+def test_options_that_do_not_go_together_are_refused(
+    tmp_path: Path, given: tuple[str, ...], why: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["respond", str(tmp_path), *given]) == 2
+    assert why in capsys.readouterr().err
+
+
+def test_a_latex_paper_s_words_are_taken_as_typed_or_as_printed(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = project / "manuscript"
+    shutil.rmtree(folder)
+    shutil.copytree(TWIN, folder)
+    assert main(["respond", str(project), "--open"]) == 0
+    path = folder / "main.tex"
+    text = path.read_text(encoding="utf-8")
+    new = "The rate was \\emph{twice} that of others~\\cite{fictionalClassSignal2019}, as planned."
+    at = text.index("\\section{Discussion}") + len("\\section{Discussion}")
+    path.write_text(text[:at] + f"\n{new}\n\n" + text[at:], encoding="utf-8")
+    line = path.read_text(encoding="utf-8")[: at + 1].count("\n") + 1
+    capsys.readouterr()
+    quotes = []
+    for number, reads in enumerate(("\\emph{twice} that of others", "twice that of"), 1):
+        assert _asked(project, f"1.{number}", "--reviewer", "reviewer-1", "--comment", "Say it.",
+                      "--response", "We do.", "--reads", reads,
+                      "--at", f"manuscript/main.tex:{line}") == 0  # fmt: skip
+        claim, = _points(_note(project).read_text(encoding="utf-8"))[
+            f"reviewer-1 1.{number}"]["changed"]  # fmt: skip
+        assert claim["section"] == "Discussion"
+        quotes.append(claim["quote"])
+    assert quotes[0] == quotes[1] and "as planned." in quotes[0] and "\\" not in quotes[0]
+    assert main(["respond", str(project), "--submission"]) == 0
+
+
+@pytest.mark.parametrize("edits", ([(2,), (1,)], [(1,), (1,)], [(1, 2)]))
+def test_a_remark_among_the_claims_goes_with_the_last_of_them(edits: list[tuple]) -> None:
+    """One claim taken out leaves the remark above it. Once the last goes too, a remark left
+    where it was would be read as a line of the response, which ends on a block of words."""
+    text = REMARKED
+    for without in edits:
+        text = edited(text, Edit("1.1", without=without))
+    point = yaml.safe_load(text)["reviewers"][0]["points"][0]
+    assert "changed" not in point and point["response"] == "The one planned.\nSee the plan."
+    assert "# and the figure" not in text and "        # still to be read again\n" in text

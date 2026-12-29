@@ -168,6 +168,9 @@ sentence as the paper prints it and, where the response says where, the section:
             section: Abstract                # as its heading names it
 ```
 
+`respond --point 1.1 --reads "some of the new words"` writes that entry from the text, and
+`--response "..."` the answer; the rest of the file stays as it is.
+
 **Numbers in a reply are held to the results.** `response` and `rebutted` are printed in the
 letter word for word, so G2 reads them as it reads the paper: bind a result with
 `{{results.<key>}}` or `{{lit.<key>}}`, which the letter fills in, and do not type it. A
@@ -222,7 +225,7 @@ manuscript-guard respond --submission    # the same findings, as failures
 | `quoted-text-in-part` | the quote is less than a whole sentence, heading or table cell: the hint gives the whole |
 | `response-placeholder` | an `[AUTHOR: ...]` marker, or the template's text in a `comment` |
 | `response-artefact` | a model's markup or a placeholder (`TODO`, `[insert ...]`) in a reply |
-| `response-leak` | the tool's name, a gate with its finding code, or a place in the source files (`main.md:120`), none of which the journal should read |
+| `response-leak` | the tool's name, a gate with its finding code, or a place in the source files (`main.md:120`), or a binding the letter prints as typed (`{{figure.forest}}`; name it with `{{ref.figure.forest}}`), none of which the journal should read |
 | `reply-unbound-number` | G2: a result typed into `response` or `rebutted`; bind it |
 
 All of these warn during the revision and fail at submission, but `claimed-change-unchecked`,

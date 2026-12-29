@@ -143,7 +143,7 @@ def _read_round(
             answer, claims, answered = _check_point(
                 project, number, reviewer["id"], point, document, current, severity, seen
             )
-            written = _reply(path, number, reviewer["id"], point, severity)
+            written = _reply(project, path, number, reviewer["id"], point, severity, seen)
             points.append(
                 PointRead(reviewer["id"], point, answer, claims, written, answered)
             )
@@ -511,10 +511,10 @@ _REF_SHAPED = re.compile(
 
 def quoted_in(quote: str, text: str) -> bool:
     """Whether `text` holds `quote`, both as `as_quoted` gives them."""
-    return next(_places(quote, text), None) is not None
+    return next(places_of(quote, text), None) is not None
 
 
-def _places(quote: str, text: str) -> Iterator[tuple[int, int]]:
+def places_of(quote: str, text: str) -> Iterator[tuple[int, int]]:
     """Each place `text` holds `quote`, its start and its end, both as `as_quoted` gives them.
     Where the text holds a cross-reference (`printed.POINTER`), a number in the quote, with
     the word before it, may stand for it, as the compiled paper printed it (round 1 of G13 in
@@ -570,7 +570,7 @@ def part_of(quote: str, texts: Iterable[str]) -> str | None:
 
     wholes = []
     for text in texts:
-        places = list(_places(quote, as_quoted(text)))
+        places = list(places_of(quote, as_quoted(text)))
         if places:
             whole = left_out(text, places)
             if whole is None:
@@ -714,9 +714,13 @@ _SOURCE_PLACE = re.compile(
 )
 
 
-def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -> Report:
+def _reply(
+    project: Project, path: Path, number: int, reviewer: str, point: dict, severity: str,
+    seen: dict,
+) -> Report:  # fmt: skip
     """What the authors wrote in this point, read as text that goes to the journal."""
     from manuscript_guard.gates.writing import load_rules
+    from manuscript_guard.text.placeholders import parse
 
     where = _point(number, reviewer, point)
     report = Report()
@@ -743,7 +747,14 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
         for at, entry in enumerate(point.get("changed") or [])
         if isinstance(entry, dict)
     ]
-    for field, text in written:
+    # What a claim quotes is printed too. The text it stands in is the manuscript's, whose own
+    # gates read it, but for a binding the letter leaves as it is typed.
+    quoted = [
+        (f"changed[{at}].quote", str(entry.get("quote") or ""))
+        for at, entry in enumerate(point.get("changed") or [])
+        if isinstance(entry, dict)
+    ]
+    for field, text in written + quoted:
 
         def unfit(code: str, shown: str, why: str) -> Finding:
             return Finding(
@@ -763,6 +774,13 @@ def _reply(path: Path, number: int, reviewer: str, point: dict, severity: str) -
                 "write what it stands for",
             )
 
+        report = report.with_findings(
+            *(unfit("response-leak", one.raw, say("a binding the letter prints as it is typed"))
+              for one in parse(text)[0]
+              if not (one.is_value or one.is_anchor) and one.ref not in _displays(project, seen))
+        )  # fmt: skip
+        if field.endswith(".quote"):
+            continue
         unwritten = say("a place the author still has to write")
         report = report.with_findings(
             *(unfit("response-placeholder", m.group(0), unwritten) for m in MARKER.finditer(text))

@@ -2263,6 +2263,7 @@
 "the cell carries a footnote marker, and a note may give it another n",
 "the cell's shading",
 "the check of the paper: {fail} failing, {warn} warnings",
+"the check of the paper: {fail} failing, {warn} warnings, {count} of what it found not sent",
 "the check ran without --lookup",
 "the checklist may have been revised; re-retrieve it",
 "the chi-squared test",

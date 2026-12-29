@@ -1081,16 +1081,16 @@ features:
       check a paper, say what to do next, trace its numbers, read its text, its results, its
       references and its analysis scripts, audit or compare papers, build its document, gather
       its sources and record a value or a passage of one, in the one folder the person names. The
-      scripts it gives are the analysis's alone, never a data file, with the keys it recognises
-      taken out.
+      scripts it gives are the analysis's and the figures', never a data file, with the keys it
+      recognises taken out.
     status: partial
     commands: [mcp, read]
     tests: [tests/test_mcp_server.py, tests/test_read.py, tests/test_tools_give.py]
     docs: docs/mcp.md
     limits: >-
-      It needs Python 3.11; an agent's other tools are not held by it; explaining, comparing or
-      auditing a file quotes it, a data file too, when an agent asks for one; a password with no
-      name beside it, or data typed into a script, goes with the script (Known gaps).
+      It needs Python 3.11; an agent's other tools are not held by it; comparing or auditing a file
+      quotes it, a data file too, when an agent asks for one; a password with no name beside it, or
+      data typed into a script, goes with the script (Known gaps).
 
   - id: journal-rules
     stage: check

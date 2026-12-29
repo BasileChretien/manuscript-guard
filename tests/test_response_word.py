@@ -204,6 +204,7 @@ def test_the_reviewer_s_words_are_read_as_nothing_but_words(project: Path) -> No
         ("Values <LOD and >ULOQ were kept.", "Values <LOD and >ULOQ were kept."),
         ("The pairs where a<b and c>d are left out.", "The pairs where a<b and c>d are left out."),
         ("So p<q and s>u, not i<var or u>v.", "So p<q and s>u, not i<var or u>v."),
+        ("Pairs where a<br and c>d are left out.", "Pairs where a<br and c>d are left out."),
         ("<pre>one two three</pre>", "<pre>one two three</pre>"),
         ("```{=html}\n<p>one <b>two</b></p>\n```", "<p>one <b>two</b></p>"),
         ("```{=rst}\none *two*\n```", "one *two*"),
@@ -238,12 +239,12 @@ def test_a_page_break_of_word_s_own_is_kept_in_an_answer(project: Path) -> None:
 @needs_pandoc
 @pytest.mark.parametrize("tag", [
     '<span class="x">', "<a href='http://example.org/a?b=c'>", "<td colspan=2>", "</p>", "<hr />",
-    "<details open>", "<br>",
+    "<details open>", "<br>", "<BR />", '<br clear="all">',
 ])  # fmt: skip
 def test_a_tag_of_a_text_is_not_printed(tag: str) -> None:
     """Each is a tag and nothing more, and an answer that has one prints no sign of it."""
     kept = response._Answers(frozenset()).kept([{"t": "RawInline", "c": ["html", tag]}])
-    assert kept == ([{"t": "LineBreak"}] if tag == "<br>" else [])
+    assert kept == ([{"t": "LineBreak"}] if tag[:3].lower() == "<br" else [])
 
 
 @needs_pandoc
@@ -366,6 +367,31 @@ def test_a_letter_is_held_to_what_a_built_paper_is(
 
 
 @needs_pandoc
+@pytest.mark.parametrize("comment", [
+    "The work of Ada Example (2020) should be cited.",
+    "The work of Ada\nExample (2020) should be cited.",
+    f"The work of Ada Exa{INVISIBLE}mple (2020) should be cited.",
+])  # fmt: skip
+def test_a_reviewer_who_names_an_author_does_not_stop_the_letter(
+    project: Path, capsys, comment: str
+) -> None:
+    """Reviewers do ask for the authors' own work, and their words are not the authors' to change:
+    the letter is written, and the command says where the name is. In an answer it stops it."""
+    _reviewed_blind(project)
+    _round(project, _held("1.1", "Done."), _held("1.2", "It is cited now.", comment))
+    capsys.readouterr()
+    assert _word(project, "--submission") == 0
+    said = capsys.readouterr().out
+    assert "'Ada Example' is in the text of" in said and "only a reviewer's comment has it" in said
+    assert "take it out of the manuscript" not in said
+    assert " ".join(comment.replace(INVISIBLE, "").split()) in _text(_letter(project))
+
+    _round(project, _held("1.1", "Done."), _held("1.2", "Ada Example is cited.", comment))
+    assert _word(project, "--submission") == 1
+    assert not _letter(project).exists()
+
+
+@needs_pandoc
 def test_a_work_of_the_authors_own_is_cited_in_a_blind_letter(project: Path, capsys) -> None:
     """The works at the end are a reference list, which the check of the paper passes over too."""
     _reviewed_blind(project)
@@ -479,6 +505,26 @@ def test_an_answer_that_prints_nothing_is_no_answer(project: Path, answer: str, 
     said = capsys.readouterr().out
     assert "was not written: 1 answer prints nothing" in said
     assert "wrote build/response-to-reviewers.docx" not in said
+    assert not _letter(project).exists()
+
+
+@needs_pandoc
+@pytest.mark.parametrize("reason", [BLANK[0], BLANK[1], "&nbsp;", "<p></p>"])
+def test_a_reason_that_prints_nothing_is_no_sentence_with_no_end(
+    project: Path, reason: str, capsys
+) -> None:
+    """The letter said "We have not made this change: " and stopped."""
+    _round(project, _point("1.1", "We disagree.", rebutted=reason),
+           _point("1.2", "Nor here.", rebutted=f"It is out of scope.{reason}"))  # fmt: skip
+    capsys.readouterr()
+    assert _word(project) == 0
+    assert "Draft, not to be sent: 1 answer prints nothing." in capsys.readouterr().out
+    said = [one.text for one in _paragraphs(_letter(project))]
+    at = said.index("We disagree.")
+    assert said[at + 1] == "Not answered yet."
+    assert [one.strip() for one in said if "We have not made" in one] == [
+        "We have not made this change: It is out of scope."]  # fmt: skip
+    assert _word(project, "--submission") == 1
     assert not _letter(project).exists()
 
 

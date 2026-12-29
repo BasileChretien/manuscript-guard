@@ -312,9 +312,10 @@ def names_in(text: str, wanted: list[Sought]) -> list[tuple[str, int]]:
     return sorted(found, key=lambda item: (item[1], item[0]))
 
 
-def check_blinded(project: Project, document: Path) -> Report:
+def check_blinded(project: Project, document: Path, *, beside: str = "") -> Report:
     """What names an author in `document`, where the journal's profile says its review is
-    blind. An empty report where it does not, or where `authors.yaml` names nobody."""
+    blind. An empty report where it does not, or where `authors.yaml` names nobody.
+    `beside` is the identifier of a paragraph's style that is passed over."""
     from manuscript_guard.gates.journal import blinding
 
     kind = blinding(project)
@@ -322,7 +323,7 @@ def check_blinded(project: Project, document: Path) -> Report:
     if kind not in BLIND or not wanted:
         return Report()
     try:
-        places = _places(document) + _figures(project)
+        places = _places(document, beside=beside) + _figures(project)
         # An address holds many words that are no name: a family name alone is not read there.
         printed = [place for place in places if place[0] not in _UNPRINTED]
     except UnsafeDocument as exc:
@@ -528,7 +529,7 @@ _HINTS = {
 }  # fmt: skip
 
 
-def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
+def _places(document: Path, *, body: bool = True, beside: str = "") -> list[tuple[str, str]]:
     """Where in `document` a name can be, each with the text it holds there; with `body`
     False, not the paragraphs of its body (`docx_places`)."""
     places: list[tuple[str, str]] = []
@@ -541,7 +542,7 @@ def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
             if _TEXT_PART.fullmatch(name):
                 root = read_part(archive, name)
                 if body or name != "word/document.xml":
-                    places.append((_THE_TEXT, "\n".join(_paragraphs(root, listed))))
+                    places.append((_THE_TEXT, "\n".join(_paragraphs(root, listed | {beside}))))
                 authors = {node.get(f"{_W}author") for node in root.iter()} - {None}
                 changed = say("the author of a tracked change or a comment")
                 places += [(changed, a) for a in authors]

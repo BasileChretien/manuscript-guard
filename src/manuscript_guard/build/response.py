@@ -25,14 +25,15 @@ import tempfile
 import zipfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import Report
+from manuscript_guard.findings import WARN, Report
+from manuscript_guard.said import say
 
 NAME = "response-to-reviewers"
 DOCUMENT = f"{NAME}.docx"
@@ -47,6 +48,8 @@ UNANSWERED, REFUSED = "Not answered yet.", "The check refuses this answer."
 ROUND, OPENING, REVIEWER, COMMENT, ANSWER, NONE, CLAIM, MARK = (
     "round", "opening", "reviewer", "comment", "answer", "none", "claim", "mark",
 )  # fmt: skip
+
+NOT_MADE = "We have not made this change:"
 
 
 @dataclass(frozen=True)
@@ -101,7 +104,7 @@ def _of_a_point(point: dict, filled: Callable[[object], str]) -> Iterator[Part]:
     yield Part(ANSWER, response) if response else Part(NONE, "")
     rebutted = filled(str(point.get("rebutted", "")).strip())
     if rebutted:
-        yield Part(ANSWER, f"We have not made this change: {rebutted}")
+        yield Part(ANSWER, f"{NOT_MADE} {rebutted}")
     for entry in point.get("changed") or []:
         # Filled in as the reply is, since G2 holds its numbers to the results (round 1 of
         # #349: a binding went to the journal as typed).
@@ -207,7 +210,6 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     `BuildError` where pandoc is not here or refuses, where an answer places a picture that would
     be fetched, and where Word holds the file open."""
     from manuscript_guard.build import document, kept, offline, pandoc_run
-    from manuscript_guard.build.blinding import check_blinded
     from manuscript_guard.build.hidden_text import check_hidden_text
     from manuscript_guard.gates.citations import bib_keys
 
@@ -219,7 +221,8 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     answers = _Answers(bib_keys(project))
     read = _read(said, program, root)
     # A remark of the authors' to themselves is text in the round's file, and no reply in a letter.
-    blank = {at for at, blocks in read.items() if not _says(answers.kept(blocks))}
+    ours = {at: len(NOT_MADE.split()) * said[at].text.startswith(NOT_MADE) for at in read}
+    blank = {at for at, blocks in read.items() if _says(answers.kept(blocks)) <= ours[at]}
     said = [Part(NONE, "") if at in blank else part for at, part in enumerate(said)]
     prints = f"{_many(len(blank), 'answer')} {'prints' if len(blank) == 1 else 'print'} nothing"
     why = ", and ".join(one for one in (unfinished(told), prints if blank else "") if one)
@@ -253,9 +256,21 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     if done.returncode != 0:
         raise document._pandoc_failed(done.stderr, output)
     kept.written(project, output)
-    found = (document.pandoc_warned(done.stderr, output).merge(check_blinded(project, output))
+    found = (document.pandoc_warned(done.stderr, output).merge(_blinded(project, output))
              .merge(check_hidden_text(output)))  # fmt: skip
     return Made(output, found, tuple(sorted(answers.unknown)), why)
+
+
+def _blinded(project: Project, output: Path) -> Report:
+    """What names an author in the letter, where the review is blind; a warning where the reviewers
+    alone do, whose words are not the authors' to change."""
+    from manuscript_guard.build.blinding import check_blinded
+
+    ours = check_blinded(project, output, beside=COMMENT_ID).findings
+    hint = say("only a reviewer's comment has it, and is printed as it was written; an answer that "
+               "says whose work it is would name the author")  # fmt: skip
+    return Report(tuple(one if one in ours else replace(one, severity=WARN, hint=hint)
+                        for one in check_blinded(project, output).findings))  # fmt: skip
 
 
 def _reference(program: str, folder: Path) -> Path:
@@ -457,7 +472,7 @@ class _Answers:
         """What pandoc would leave out of a Word file, printed as it was typed. A tag and a remark
         are left out."""
         if form == "html":
-            if _BREAK.fullmatch(text.strip()):
+            if _BREAK.fullmatch(text.strip()) and _TAG.fullmatch(text.strip()):
                 return [{"t": "LineBreak"}]
             if _TAG.fullmatch(text.strip()) or _REMARKS.fullmatch(text.strip()):
                 return []
@@ -469,10 +484,10 @@ class _Answers:
 _HOLDS_TEXT = ("Code", "CodeBlock", "Math", "RawInline", "RawBlock")
 
 
-def _says(node: Any) -> bool:
-    """Whether what is kept of an answer prints anything: a word, a formula, code or a picture."""
+def _says(node: Any) -> int:
+    """How many words, formulas, pieces of code and pictures what is kept of an answer prints."""
     if isinstance(node, list):
-        return any(_says(one) for one in node)
+        return sum(_says(one) for one in node)
     if not isinstance(node, dict):
         return False
     kind = node.get("t")
@@ -481,4 +496,4 @@ def _says(node: Any) -> bool:
     if kind in _HOLDS_TEXT:
         text = node["c"][-1]
         return bool((re.sub(r"<[^>]*>", "", text) if kind.startswith("Raw") else text).strip())
-    return kind == "Image" or any(_says(one) for one in node.values())
+    return (kind == "Image") + sum(_says(one) for one in node.values())

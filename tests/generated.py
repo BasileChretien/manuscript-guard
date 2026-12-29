@@ -33800,6 +33800,7 @@ ANSWERS = {
     "lines of hyphens": ("We say.\n\n---\nstage: {w}\n---\n\nSo.", "We say. stage: {w} So."),
     "words between two signs": ("<LOD and >ULOQ of {w}.", "<LOD and >ULOQ of {w}."),
     "pairs between two signs": ("Where a<b and c>d of {w}.", "Where a<b and c>d of {w}."),
+    "a line's break that is none": ("Where a<br and c>d of {w}.", "Where a<br and c>d of {w}."),
     "a piece of HTML with its words": ("<pre>one {w}</pre>", "<pre>one {w}</pre>"),
     "a block of another format": ("```{{=rst}}\none *{w}*\n```", "one *{w}*"),
     "a LaTeX command before a word": ("The \\LaTeX {w}.", "The \\LaTeX {w}."),

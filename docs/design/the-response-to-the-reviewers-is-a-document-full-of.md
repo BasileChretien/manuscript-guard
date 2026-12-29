@@ -155,6 +155,8 @@ one in its pack beside the Markdown, written as the pack is made; one that is no
 made with `--skip-checks`, is left out and the command says why. It goes to the reviewers, so it is
 held to what a built paper is: where the review is blind it names none of the authors, and it holds
 nothing its reader does not see. What a comment pasted from a browser holds of that is taken out.
+A reviewer who names an author, to ask for a work of theirs, does not stop it: the words are not the
+authors' to change, and the command says that only a comment has the name.
 
 The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
 formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A
@@ -164,6 +166,7 @@ take in the next comment. pandoc drops from a Word file what it takes for its ow
 or "<LOD and >", with no word said; there it is printed as it was typed. Only a tag that is one and
 nothing more goes, and a remark, `<!-- ask Ann -->`. An answer that is such a remark alone prints
 nothing, though the check reads its file and finds an answer: it gets the mark of a point with none.
+So does a reason for not making a change, which is judged without the words the letter opens it with.
 
 A citation prints its authors and its year whatever the journal's style, and the works cited are
 listed at the end. Under a numbered style the letter would count from 1, and give a work another

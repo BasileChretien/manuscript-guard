@@ -21,7 +21,6 @@ edited by hand answers for nothing.
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import re
 import unicodedata
@@ -30,6 +29,7 @@ from typing import Any
 
 import yaml
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.communicate import GATE, folder
 from manuscript_guard.communicate.status import OUT, publication
 from manuscript_guard.contracts import ContractError
@@ -85,7 +85,7 @@ def write_record(project, record: dict[str, Any]) -> Path:
 def fold_title(title: str) -> str:
     """A title as two are compared: its markup and entities off, its letters in one case and
     decomposed with their accents off, and every run of marks and spaces one space."""
-    plain = html.unescape(_TAG.sub("", title))
+    plain = unescaped(_TAG.sub("", title))
     plain = "".join(char for char in unicodedata.normalize("NFKD", plain)
                     if not unicodedata.combining(char))  # fmt: skip
     return " ".join(re.sub(r"[\W_]+", " ", plain.casefold()).split())

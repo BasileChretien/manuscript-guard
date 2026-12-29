@@ -65,7 +65,6 @@ DOI is said to be found, with whether OpenAlex marks it retracted.
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import re
 import unicodedata
@@ -81,6 +80,7 @@ from manuscript_guard.auditing import (
     volume_colon,
     volume_year,
 )
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.said import say
 
 ARTICLE = "article"
@@ -1318,7 +1318,7 @@ def fold(text: str) -> str:
     from manuscript_guard.gates.authors import LETTERS
     from manuscript_guard.gates.lookups import _TAGS
 
-    text = html.unescape(_TAGS.sub(" ", text))
+    text = unescaped(_TAGS.sub(" ", text))
     text = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text).casefold())
     text = "".join(c for c in text.translate(LETTERS) if not unicodedata.combining(c))
     return " ".join(re.findall(r"[^\W_]+", text))

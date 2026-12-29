@@ -16,13 +16,13 @@ An entry is a function of its record: `expected` gives the block the records wri
 from __future__ import annotations
 
 import functools
-import html
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.identifier_keys import looked_up, normal
 from manuscript_guard.literature.bibfile import entry_spans
@@ -542,7 +542,7 @@ _STOPS = ":?!.—"
 
 def _text(value: str) -> str:
     """A value as LaTeX reads it back: markup taken out, entities read, specials escaped."""
-    plain = html.unescape(_TAG.sub("", value))
+    plain = unescaped(_TAG.sub("", value))
     return _SPECIAL.sub(lambda found: _ESCAPES[found.group()], " ".join(plain.split()))
 
 
@@ -552,7 +552,7 @@ def _segments(value: str) -> list[tuple[str, str]]:
     styles: list[str] = []
     at = 0
     for tag in _TAG.finditer(value):
-        runs.append((html.unescape(value[at : tag.start()]), styles[-1] if styles else ""))
+        runs.append((unescaped(value[at : tag.start()]), styles[-1] if styles else ""))
         closing, name = tag.group(1), tag.group(2).lower()
         if name in _STYLES:
             if closing and styles:
@@ -560,7 +560,7 @@ def _segments(value: str) -> list[tuple[str, str]]:
             elif not closing:
                 styles.append(_STYLES[name])
         at = tag.end()
-    runs.append((html.unescape(value[at:]), styles[-1] if styles else ""))
+    runs.append((unescaped(value[at:]), styles[-1] if styles else ""))
     return [(text, style) for text, style in runs if text]
 
 

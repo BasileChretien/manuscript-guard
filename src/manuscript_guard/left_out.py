@@ -171,6 +171,8 @@ def line(counted: dict[str, dict[str, int]]) -> str:
 
 def add_to(parser: argparse.ArgumentParser) -> None:
     """The two options, for `check` and for `next`."""
+    from manuscript_guard.cli import Whole
+
     parser.add_argument(
         "--leave-out", action="append", choices=KINDS,
         help="for a reader who may not be shown it: leave out the findings that quote the "
@@ -178,7 +180,7 @@ def add_to(parser: argparse.ArgumentParser) -> None:
         "(code), and say how many. What fails still fails",
     )  # fmt: skip
     parser.add_argument(
-        "--keep-round", action="append", type=int, metavar="N",
+        "--keep-round", action="append", type=Whole(1), metavar="N",
         help="with `--leave-out letter`, a round whose letter may be shown all the same",
     )  # fmt: skip
 

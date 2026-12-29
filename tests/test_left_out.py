@@ -329,6 +329,20 @@ def test_next_alone_says_it_too(paper: Path, capsys) -> None:
     assert code == 0 and "Left out, as asked" in shown and "not shown: it quotes" in shown
 
 
+@pytest.mark.parametrize("command", ["check", "next"])
+def test_a_front_end_gives_a_round_by_its_number(command: str) -> None:
+    """`serve` takes a whole number for each, and a round of 0 is none."""
+    from manuscript_guard.cli import build_parser
+    from manuscript_guard.serve.arguments import schema_of
+
+    [commands] = build_parser()._subparsers._group_actions
+    asked = schema_of(commands.choices[command])["properties"]
+    assert asked["keep_round"]["items"] == {"type": "integer", "minimum": 1}
+    assert asked["leave_out"]["items"] == {"type": "string", "enum": [LETTER, CODE]}
+    with pytest.raises(SystemExit):
+        build_parser().parse_args([command, "--leave-out", "letter", "--keep-round", "0"])
+
+
 def test_next_where_there_is_no_paper_leaves_nothing_out(tmp_path: Path, capsys) -> None:
     code, shown = said(capsys, "next", tmp_path / "gone", "--json", *without(LETTER))
     assert code == 0 and "left_out" not in json.loads(shown)

@@ -86,6 +86,8 @@ joined by `&&` or `;`; then the tool by one of its names (`manuscript-guard`, `m
 `.exe`, `python -m manuscript_guard.cli`, each with a plain folder before it); `set`, the key,
 plain values and at most one `--path`; then nothing but `>` or `>>` after any descriptor's
 number to a plain file, or `2>&1`, and never to a file named `paper.yaml` or `authors.yaml`.
+The shell's own `set`, with options alone, is not that word where the command opens with it, alone
+or after steps into a folder: `set -e; manuscript-guard check --stage drafting` is not asked.
 A plain word holds letters, digits and `. _ / : + -`, and no quotation mark, no backslash and
 no sign a shell expands; a folder, of a `cd` or of `--path`, may hold a backslash on Windows,
 never one before a space, and never begins with `-` or `+`, so `cd -` and `pushd +1` are

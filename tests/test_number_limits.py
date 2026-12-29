@@ -12,9 +12,10 @@ from manuscript_guard.serve import capabilities
 
 
 def _numbers() -> dict[tuple[str, str], dict]:
-    """Each argument the document says is a number, by its command and its name."""
+    """Each argument the document says is a number, or a list of them, whose limits are each
+    one's, by its command and its name."""
     return {
-        (command["name"], name): said
+        (command["name"], name): {**said, **said.get("items", {})}
         for command in capabilities.document()["commands"]
         for name, said in command["arguments"]["properties"].items()
         if "integer" in (said["type"], said.get("items", {}).get("type"))
@@ -26,7 +27,8 @@ def _parsed(command: str, name: str, value: int) -> object:
     said = _numbers()[command, name]
     positional = {"harvest": ["out.csv"], "record": ["search"], "search": ["words"]}
     line = [command, f"{said['x-argv']['option']}={value}", *positional.get(command, ())]
-    return getattr(build_parser().parse_args(line), name)
+    given = getattr(build_parser().parse_args(line), name)
+    return given[0] if isinstance(given, list) else given
 
 
 def test_only_the_options_named_here_leave_a_limit_to_their_command() -> None:
@@ -45,7 +47,9 @@ def test_each_number_says_its_limits() -> None:
             for key, said in _numbers().items()} == {
         ("audit", "minimum_cell_count"): (1, None),
         ("build", "round"): (1, None),
+        ("check", "keep_round"): (1, None),
         ("harvest", "digits"): (0, 12),
+        ("next", "keep_round"): (1, None),
         ("palettes", "colours"): (1, None),
         ("record", "records"): (0, None),
         ("references", "replaces"): (1, None),

@@ -19,12 +19,16 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_emit_code_step import ADAPTER, edit, git, run  # noqa: E402
+from test_steps import CODE_METHODS, code_study, needs_git  # noqa: E402
 from test_tools_give import MODEL, WORDS, marked  # noqa: E402, F401
 
 from manuscript_guard import left_out, running  # noqa: E402
 from manuscript_guard.agent_tools.kinds import CODE, LETTER  # noqa: E402
 from manuscript_guard.cli import main  # noqa: E402
+from manuscript_guard.contracts import load_project  # noqa: E402
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report  # noqa: E402
+from manuscript_guard.gates import reconcile  # noqa: E402
 from manuscript_guard.left_out import ABOUT_THE_FILE, READS, LeaveOut  # noqa: E402
 from manuscript_guard.said import ours, say  # noqa: E402
 
@@ -142,8 +146,44 @@ def test_what_is_said_of_a_file_and_not_of_its_words_stays(paper: Path, capsys) 
     """That a script names a path is no line of it."""
     shown = {one["code"] for one in told(capsys, paper, *without(LETTER, CODE))["findings"]}
     assert {"submitted-copy-altered", "absolute-path-in-script"} <= shown
+    assert "methods-drift" in shown  # At methods.lock, which is no script.
     assert not {"plan-package-unnamed", "figure-source-text-number", "point-unanswered",
                 "reply-unbound-number"} & shown  # fmt: skip
+
+
+@needs_git
+def test_a_step_s_code_is_named_by_its_file_and_not_by_its_function(tmp_path, capsys) -> None:
+    """What `em.code_step` marks is a function of a script: its name is a word of it."""
+    anchor = " {{method.model.stacked}}"
+    root = code_study(tmp_path, CODE_METHODS.replace(anchor, ""))
+    main_text = root / "manuscript" / "main.md"
+    reconcile(load_project(root)[0])
+    main_text.write_text(CODE_METHODS, encoding="utf-8")
+
+    def holds(code: str) -> None:
+        for words in (["check", "--next", "--json"], ["check"], ["next", "--json"]):
+            shown = []
+            for leaves in ([], without(CODE)):
+                main([words[0], str(root), "--stage", "submission", *words[1:], *leaves])
+                shown.append(capsys.readouterr().out)
+            whole, part = shown
+            assert "fit_stacked" not in part
+            assert "--json" not in words or (code in whole and code in part)
+            if words[0] == "check":
+                assert "code/analysis.py:8-11 (fit_stacked at results-" in whole
+                assert "code/analysis.py:8-11 (at results-" in part
+
+    holds("method-pair-unread")
+    reconcile(load_project(root)[0])
+    said = main_text.read_text(encoding="utf-8")
+    main_text.write_text(said.replace("every row alike", "each row alike"), encoding="utf-8")
+    holds("method-claim-changed")
+    reconcile(load_project(root)[0])
+    edit(root, "return sum(r * x", "return max(r * x")
+    git(root, "commit", "-qam", "the second run")
+    git(root, "tag", "results-v2")
+    run(root, ADAPTER.replace("results-v1", "results-v2"))
+    holds("method-step-changed")
 
 
 @pytest.fixture

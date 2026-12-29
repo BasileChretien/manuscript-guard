@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.agent_tools.kinds import CODE, LETTER
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
-from manuscript_guard.said import Said, say
+from manuscript_guard.said import Said, revalued, say
 
 if TYPE_CHECKING:
     from manuscript_guard.guide.model import State
@@ -40,6 +40,9 @@ ABOUT_THE_FILE = frozenset({
     "absolute-path-in-script", "analysis-newer", "figure-script-ignores-results",
     "figure-source-unread", "key-in-script", "script-newer", "submitted-copy-altered",
 })  # fmt: skip
+#: The codes whose hint says where a step's code is, which can name its function.
+AT_A_STEP = frozenset({"method-claim-changed", "method-pair-unread", "method-step-changed"})
+_FUNCTION = re.compile(r" \(\S+ at (.+)\)$")
 #: A gate that could not run, and the gates that open a file of each kind.
 STOPPED = "gate-errored"
 READS = {LETTER: frozenset({"G2", "G13"}), CODE: frozenset({"G1", "G3", "G9", "G12"})}
@@ -91,7 +94,16 @@ class LeaveOut:
 
     def shown(self, report: Report) -> Report:
         """`report` without what is left out, for its text: its counts are the gates' own."""
-        return replace(report, findings=tuple(f for f in report.findings if self.kind(f) is None))
+        return replace(report, findings=tuple(
+            self.given(f) for f in report.findings if self.kind(f) is None))  # fmt: skip
+
+    def given(self, finding: Finding) -> Finding:
+        """`finding` as it is shown: a step's code by its file and lines, not by its function."""
+        if CODE not in self.kinds or finding.code not in AT_A_STEP \
+                or not isinstance(finding.hint, Said):  # fmt: skip
+            return finding
+        return replace(finding, hint=revalued(
+            finding.hint, lambda one: _FUNCTION.sub(r" (at \1)", one)))  # fmt: skip
 
     def counted(self, findings: Iterable[Finding]) -> dict[str, dict[str, int]]:
         """How many of `findings` are left out, by kind and by severity: what `--json` gives as
@@ -113,7 +125,7 @@ class LeaveOut:
 
         def hidden(finding: Finding) -> Finding:
             kind = self.kind(finding)
-            return finding if kind is None else replace(
+            return self.given(finding) if kind is None else replace(
                 finding, message=say("not shown: it quotes the journal's letter or an answer to it")
                 if kind == LETTER else say("not shown: it quotes a script"),
                 context=None, hint=None, subject=None, sentence=None, keyed_on=None)  # fmt: skip
@@ -123,11 +135,12 @@ class LeaveOut:
 
 
 def _of_the_code(finding: Finding) -> bool:
+    from manuscript_guard.gates.methods import LOCK
     from manuscript_guard.sent.paths import is_script
 
     if finding.code == STOPPED:
         return finding.gate in READS[CODE]
-    return (finding.path is not None and is_script(finding.path.name)
+    return (finding.path is not None and finding.path.name != LOCK and is_script(finding.path.name)
             and finding.code not in ABOUT_THE_FILE)  # fmt: skip
 
 

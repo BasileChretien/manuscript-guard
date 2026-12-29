@@ -351,7 +351,8 @@ class Report:
         # Read here, since it is written over this module's findings.
         from manuscript_guard import columns
 
-        given = keyed_json([f.keyed() for f in found], columns.as_json(found, columns.on_disk))
+        shown = found if left_out is None else [left_out.given(f) for f in found]
+        given = keyed_json([f.keyed() for f in found], columns.as_json(shown, columns.on_disk))
         if left_out is not None:
             said["left_out"] = left_out.counted(found)
             given = [one for one, f in zip(given, found, strict=True) if left_out.kind(f) is None]

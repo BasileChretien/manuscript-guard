@@ -8,8 +8,8 @@ two signatures for a provider (Basile, 2026-12-28):
 
 - `G11/custodian/send-to/<provider>`, for the paper and its results. It is the panel's own, for
   the same provider at the same address, so that nobody signs again for what they signed.
-- `G11/custodian/send-code-to/<provider>`, for the analysis code. Without it the assistant
-  works, and never sees the code.
+- `G11/custodian/send-code-to/<provider>`, for the analysis code, with the scripts that draw the
+  figures. Without it the assistant works, and never sees the code.
 """
 
 from __future__ import annotations
@@ -40,20 +40,27 @@ from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 PAPER, ANALYSIS_CODE = "send-to", "send-code-to"
 _BEFORE = f"{GATE}/custodian/"
+#: What `read_code` gives beside the analysis's own scripts. A signature for "the analysis code"
+#: that was given before it did is for less, and is asked for again (the round of #1333).
+_FIGURES = "figures' scripts"
 
 
 def _signable(
     project: Project, provider: Provider, what: str, passed: bool | list[str], host: str
 ) -> Signable:
     finding = Finding(GATE, CODE, _message(what, host), path=project.root / "paper.yaml")
-    digest = digest_of(what, provider.name, provider.base_url, passed)
-    return Signable(ROLE, f"{_BEFORE}{what}/{provider.name}", digest, (finding,))
+    key = f"{_BEFORE}{what}/{provider.name}"
+    signed = (what, provider.name, provider.base_url, passed)
+    if what != ANALYSIS_CODE:
+        return Signable(ROLE, key, digest_of(*signed), (finding,))
+    earlier = ((digest_of(*signed), _FIGURES),)
+    return Signable(ROLE, key, digest_of(*signed, _FIGURES), (finding,), earlier)
 
 
 def _message(what: str, host: str) -> Said:
     if what == ANALYSIS_CODE:
-        return say("the data custodian restricts what may be sent, and the analysis code would "
-                   "go to {host}", host=host)  # fmt: skip
+        return say("the data custodian restricts what may be sent, and the analysis code, with "
+                   "the scripts that draw the figures, would go to {host}", host=host)  # fmt: skip
     return say("the data custodian restricts where the manuscript and its results may be sent, "
                "and the assistant would send them to {host}", host=host)  # fmt: skip
 

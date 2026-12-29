@@ -70,8 +70,11 @@ several values, so that `--lookup` among them would send the paper's references 
 **Code by a list of names, never by a path.** An agent may read the analysis scripts, to check the
 Methods against them, and never the data (Basile, 2026-12-26, "Also the analysis code"). A script
 goes to a model's provider, so what is not known to be one stays: `read code` walks the analysis
-folder `paper.yaml` names, lists what ends as a script does, in the folder still once its links are
-followed, and gives a script by its name there. A name that is not on the list is refused in the
+folder and the figures folder `paper.yaml` names, lists what ends as a script does, in one of the two
+still once its links are followed, and gives a script by its name there. The figures' scripts were
+added (Basile, 2026-12-28, "Continue as recommended"), since `check` quoted their lines already and
+one can estimate what it draws. A figures folder that leads out of the paper is named as left out,
+and closes nothing of the analysis. A name that is not on the list is refused in the
 same words whether something stands at it or not. A database query, a configuration and a lock file
 are on no list. A notebook gives its code cells and its notes: what it printed, a table of patients
 for one, its attachments and the pictures in its notes are left out, and one not in the form read
@@ -110,11 +113,14 @@ not hold its number where it is, while a person's own `trace` quotes the row. `e
 `compare` quote whatever file they are handed, and `explain data/reports.csv` prints its rows; so an
 argument whose file is quoted is marked, and a caller that sends the answer on asks `values` for
 `of_the_text`: the file is then one of the paper's text, or of the copy a round records the journal
-received, and no other. **Rejected: holding `mcp` to it too**, unasked: its tools are used today as
-they are, `audit_paper` has to read the outputs it is handed, and the agent that calls them has the
-folder open by its own means as a rule. Known gaps has the limit. **Rejected: calling the kinds of
-an answer after it is made**, from what stands in it, since it would then be known only once the
-command had read the letter.
+received, and no other. `explain_file` is held to that for every agent (Basile, 2026-12-28,
+"Continue as recommended"): it says how the paper's own numbers are read, so no other file is its
+business, and an agent of `mcp` was shown the rows of whatever table it named. It is a changed
+answer for those who use `mcp`, and the refusal says why; the terminal's `explain` is as it was.
+**Rejected: holding `mcp`'s other two to it**: `audit_paper` has to read the outputs it is handed,
+and `compare_versions` a version that stands anywhere in the folder. Known gaps has the limit.
+**Rejected: calling the kinds of an answer after it is made**, from what stands in it, since it
+would then be known only once the command had read the letter.
 
 **The person's command first.** A tool waits while `serve` runs a command in the same paper, and
 goes after any the person has started meanwhile ("One hold on a paper, for `serve` and `mcp` alike",

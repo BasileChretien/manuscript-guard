@@ -1014,6 +1014,18 @@ features:
     tests: [tests/test_assurance.py, tests/test_corruption.py, tests/test_robustness.py]
     docs: docs/gates.md
 
+  - id: left-out
+    stage: check
+    title: A report with parts left out
+    says: >-
+      Leaves out of what check and next say the findings that quote the journal's letter, for each
+      round that may not be shown, or a script of the analysis, and says how many; what fails still
+      fails.
+    status: works
+    commands: [check, next]
+    tests: [tests/test_left_out.py]
+    docs: docs/design/a-report-says-how-much-it-leaves-out.md
+
   - id: editor
     stage: check
     title: Findings in the editor
@@ -1081,16 +1093,16 @@ features:
       check a paper, say what to do next, trace its numbers, read its text, its results, its
       references and its analysis scripts, audit or compare papers, build its document, gather
       its sources and record a value or a passage of one, in the one folder the person names. The
-      scripts it gives are the analysis's alone, never a data file, with the keys it recognises
-      taken out.
+      scripts it gives are the analysis's and the figures', never a data file, with the keys it
+      recognises taken out.
     status: partial
     commands: [mcp, read]
     tests: [tests/test_mcp_server.py, tests/test_read.py, tests/test_tools_give.py]
     docs: docs/mcp.md
     limits: >-
-      It needs Python 3.11; an agent's other tools are not held by it; explaining, comparing or
-      auditing a file quotes it, a data file too, when an agent asks for one; a password with no
-      name beside it, or data typed into a script, goes with the script (Known gaps).
+      It needs Python 3.11; an agent's other tools are not held by it; comparing or auditing a file
+      quotes it, a data file too, when an agent asks for one; a password with no name beside it, or
+      data typed into a script, goes with the script (Known gaps).
 
   - id: journal-rules
     stage: check
@@ -1391,10 +1403,12 @@ features:
     title: Answer the reviewers
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
-      it claims against a copy, held fast, of the paper as it was sent. A program that shows
-      the round is given each point with what is found of it. One point is added or changed at
-      a time, the rest of the round's file as its authors left it, and a claim of new words is
-      written from the text: the whole sentences they are in, and the section.
+      it claims against a copy, held fast, of the paper as it was sent. The letter comes in
+      Markdown and as a Word document, which says in itself what is not ready, and both go in
+      the submission pack. A program that shows the round is given each point with what is
+      found of it. One point is added or changed at a time, the rest of the round's file as its
+      authors left it, and a claim of new words is written from the text: the whole sentences
+      they are in, and the section.
     status: works
     commands: [respond]
     gates: [G13]
@@ -1407,6 +1421,8 @@ features:
       - tests/test_respond_point.py
       - tests/test_properties.py::test_one_point_of_a_round_changes_and_every_other_line_stays
       - tests/test_properties.py::test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole
+      - tests/test_response_word.py
+      - tests/test_properties.py::test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole
       - tests/test_sent_copy.py
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_corruption.py::test_a_quoted_revision_that_is_part_of_a_sentence_fails

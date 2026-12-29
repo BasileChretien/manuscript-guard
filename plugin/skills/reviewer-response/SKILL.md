@@ -247,8 +247,10 @@ elsewhere keeps it reading as unrevised.
 The letter is `build/response-to-reviewers.md`, regenerated every time and covering every
 round. Do not edit it; the wording lives in the round file, and where the hooks run the
 write guard refuses writes to `build/`. The `Changed:` lines print internal names such as
-`main.md`, so a good `note` matters. There is no Word version of the letter. Paste it into
-the journal's form or the author's letter template.
+`main.md`, so a good `note` matters. `respond --word` writes `response-to-reviewers.docx` beside
+it, to upload or send to a co-author. While a point is not ready it says so in red at its head and
+under the point, and with `--submission` it is not written. Its look is that of the author's own
+pandoc `reference.docx`, where they have one.
 
 ## 5. The rest of the resubmission
 

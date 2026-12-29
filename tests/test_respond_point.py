@@ -498,6 +498,7 @@ def test_a_file_that_is_no_round_is_not_written(
     (("--response", "Words."), "goes with --point"),
     (("--point", "1.1"), "say what to do with it"),
     (("--point", "1.1", "--open", "--response", "Words."), "does not go with --open"),
+    (("--point", "1.1", "--word", "--response", "Words."), "or --word"),
     (("--point", "1.1", "--remove", "--response", "Words."), "goes with none"),
     (("--point", "1.1", "--note", "Words."), "--reads or --changed"),
     (("--point", "1.1", "--at", "main.md:3", "--response", "Words."), "--reads"),

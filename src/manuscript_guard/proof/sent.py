@@ -68,8 +68,11 @@ def document_for(project: Project, against: Path | None, supplementary: bool) ->
         if not against.is_file():
             raise NotSent(f"{against} does not exist")
         return against
+    from manuscript_guard.build.response import DOCUMENT as RESPONSE
+
     pack = project.path("build") / PACK
-    found = sorted(path for path in pack.glob("*.docx") if path.is_file())
+    found = sorted(path for path in pack.glob("*.docx")
+                   if path.is_file() and path.name != RESPONSE)  # fmt: skip
     if supplementary:
         found = [path for path in found if path.name == SUPPLEMENTARY]
     else:

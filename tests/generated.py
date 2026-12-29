@@ -33872,9 +33872,10 @@ def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
     )
 
 
-def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -> dict[str, Any]:
-    numbered = at_letter % 3 == 0
-    parted, going_on = numbered or draw(st.booleans()), draw(st.booleans())
+def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int,
+                    runs_on: bool = False) -> dict[str, Any]:  # fmt: skip
+    numbered = runs_on or at_letter % 3 == 0
+    parted, going_on = numbered or draw(st.booleans()), runs_on or draw(st.booleans())
     gap = draw(st.sampled_from(("", "\n")))
     lines, planned, aside = [], [], []
 
@@ -33907,6 +33908,8 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -
                 n = n if going_on else 0
             # One point under "1. Major comments" would make "2." the number of a point too.
             count = draw(st.integers(2 if numbered and going_on else 1, 3))
+            if runs_on and of_parts == 1:
+                count = 2
             for at in range(count):
                 n += 1
                 said = _letter_wrapped(draw, _letter_remark(draw))
@@ -33938,10 +33941,12 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
     (`LETTER_LAST`), and a second paragraph stands in any point that is not the last of its list,
     which may be some words that name a part (`LETTER_NAMED`). One letter in three has the
     editor's remarks first, and one in three has them last; the third kind numbers its parts,
-    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`)."""
+    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`). One
+    more has "2. Minor comments" between points 2 and 3, a number that could be a point's."""
     headings = draw(st.permutations(LETTER_HEADINGS))
-    return [_planned_letter(draw, label, headings[at % len(headings)], at)
-            for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    letters = [_planned_letter(draw, label, headings[at % len(headings)], at)
+               for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    return [*letters, _planned_letter(draw, "{n}. ", headings[0], 0, runs_on=True)]
 
 
 #: A word that is in no filler, so that the piece it stands in can be found.
@@ -34022,3 +34027,68 @@ def doubted_letters(draw: st.DrawFn) -> list[tuple[str, str]]:
     assert {kind.partition(" of ")[0] for kind in letters} == set(LETTER_DOUBTS)
     return [(kind.partition(" of ")[0], letters[kind])
             for kind in draw(st.permutations(sorted(letters)))]  # fmt: skip
+
+
+#: What a reviewer types that Markdown, HTML or a formula would read as its own, each a line of
+#: a comment; the last has a space that is not broken at.
+TYPED_BY_A_REVIEWER = (
+    "- *one* of {w}", "# {w} first", "> {w} said", "    {w} set in", "```", "---", "::: {w}",
+    "[^1]: {w}", "[{w}](https://example.org/a.png)", "![{w}](b.png)", "| {w} | b |", "1\\. {w}",
+    "<LOD {w} >ULOQ", "<!-- {w} -->", "\\textbf{{{w}}}", "$x_1$ of {w}", "@{w}2020", "~~{w}~~",
+    "a_{w}_c", "{{{{results.{w}}}}}", "5 < 6 & {w}", "&amp; {w}", "<br>{w}", "10\u00a0{w}",
+)  # fmt: skip
+#: Answers to a comment, each as it is typed and as it is printed, by what it holds: what pandoc
+#: reads as its own and leaves out of a Word file, and what it prints another way.
+ANSWERS = {
+    "a percentage first": ("% of {w} is given.", "% of {w} is given."),
+    "lines of hyphens": ("We say.\n\n---\nstage: {w}\n---\n\nSo.", "We say. stage: {w} So."),
+    "words between two signs": ("<LOD and >ULOQ of {w}.", "<LOD and >ULOQ of {w}."),
+    "pairs between two signs": ("Where a<b and c>d of {w}.", "Where a<b and c>d of {w}."),
+    "a line's break that is none": ("Where a<br and c>d of {w}.", "Where a<br and c>d of {w}."),
+    "a piece of HTML with its words": ("<pre>one {w}</pre>", "<pre>one {w}</pre>"),
+    "a block of another format": ("```{{=rst}}\none *{w}*\n```", "one *{w}*"),
+    "a LaTeX command before a word": ("The \\LaTeX {w}.", "The \\LaTeX {w}."),
+    "a LaTeX command": ("The macro \\textbf{{{w}}} went.", "The macro \\textbf{{{w}}} went."),
+    "a LaTeX table": ("\\begin{{table}}\n{w}\n\\end{{table}}",
+                      "\\begin{{table}} {w} \\end{{table}}"),
+    "tags, and a comment of ours": ("H<sub>2</sub>O of {w}.<!-- ask -->", "H2O of {w}."),
+    "a line broken by a tag": ("One {w}<br>and more.", "One {w} and more."),
+    "a list": ("- an item of {w}\n\n    of a list", "an item of {w} of a list"),
+    "a table": ("| a | {w} |\n|---|---|\n| 1 | 2 |", "a {w} 1 2"),
+    "a note": ("So.[^1]\n\n[^1]: The first {w}.", "So. The first {w}."),
+    "a note of the same name": ("So.[^1]\n\n[^1]: The second {w}.", "So. The second {w}."),
+    "a work the library holds": ("As in [@held2020], {w}.", "As in [@held2020], {w}."),
+    "a work it does not hold": ("As in [@none1999], {w}.", "As in [@none1999], {w}."),
+    "a heading": ("# On {w}\n\nText.", "On {w} Text."),
+    "a space that is not broken at": ("At 10\u00a0{w}.", "At 10\u00a0{w}."),
+}  # fmt: skip
+#: Answers that leave something open, which the next one's words could close or be taken into.
+OPEN_ANSWERS = {
+    "a listing": ("```\n{w}", "``` {w}"),
+    "a listing with its end": ("```\n{w}\n```", "{w}"),
+    "a division": ("<div>\nmore {w}", "more {w}"),
+    "a division of Markdown": ("::: note\napart {w}", "apart {w}"),
+    "a LaTeX table": ("\\begin{{table}}\n{w}", "\\begin{{table}} {w}"),
+    "nothing": ("Of {w}.", "Of {w}."),
+}  # fmt: skip
+
+
+@st.composite
+def answered_letters(draw: st.DrawFn) -> list[list[tuple[str, str, str]]]:
+    """Two letters, each the comment, its answer and what the answer prints, point by point: one
+    with an answer of every kind of `ANSWERS`, one with every kind of `OPEN_ANSWERS`, in an order
+    drawn. The comments hold every line of `TYPED_BY_A_REVIEWER` between them, in each letter."""
+    letters = []
+    for kinds in (ANSWERS, OPEN_ANSWERS):
+        order = draw(st.permutations(sorted(kinds)))
+        typed: list[list[str]] = [[] for _kind in order]
+        for at, line in enumerate(draw(st.permutations(TYPED_BY_A_REVIEWER))):
+            said = line.format(w=draw(st.sampled_from(FILLER)))
+            typed[at % len(typed)] += [said, *([""] if draw(st.booleans()) else [])]
+        letter = []
+        for kind, lines in zip(order, typed, strict=True):
+            word = draw(st.sampled_from(FILLER))
+            answer, printed = (one.format(w=word) for one in kinds[kind])
+            letter.append(("\n".join(["Of this:", *lines]).strip(), answer, printed))
+        letters.append(letter)
+    return letters

@@ -16,7 +16,7 @@ from manuscript_guard.letters.source import Letter, LetterUnreadable, of_file
 
 #: What `respond` does with a round, none of which goes with reading a letter.
 _OTHERS = {"open": "--open", "source": "--from", "sent": "--sent", "submission": "--submission",
-           "force": "--force", "point": "--point"}  # fmt: skip
+           "force": "--force", "word": "--word", "point": "--point"}  # fmt: skip
 #: How much of a piece's first line is shown.
 _SHOWN = 72
 #: How many of the things a screening found are said.

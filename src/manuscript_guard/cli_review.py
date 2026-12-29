@@ -1649,6 +1649,10 @@ def cmd_respond(args: argparse.Namespace) -> int:
         from manuscript_guard.letters.commands import cmd_letter
 
         return cmd_letter(args)
+    if args.word:
+        from manuscript_guard.cli_respond_word import cmd_word
+
+        return cmd_word(args, _respond)
     run = _change_point if args.point is not None else _respond
     if not args.json:
         return run(args)
@@ -1677,8 +1681,9 @@ def _point_misused(args: argparse.Namespace) -> str | None:
     given = [f"--{name}" for name in _OF_A_POINT if getattr(args, name) not in (None, [], False)]
     if args.point is None:
         return f"{given[0]} goes with --point, which names the point" if given else None
-    if args.open or args.sent is not None or args.source is not None:
-        return "--point changes a round that is open: it does not go with --open, --sent or --from"
+    if args.open or args.sent is not None or args.source is not None or args.word:
+        return ("--point changes a round that is open: it does not go with --open, --sent, --from "
+                "or --word")  # fmt: skip
     if args.remove and set(given) - {"--remove", "--reviewer", "--round", "--digest"}:
         return "--remove takes the point out whole, and goes with none of what a point holds"
     claims = args.reads is not None or args.changed is not None
@@ -2586,6 +2591,11 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "round records",
     )
     respond.add_argument("--submission", action="store_true")
+    respond.add_argument(
+        "--word", action="store_true",
+        help="write the letter as a Word document too; one that is not ready says so in itself, "
+        "and with --submission is not written",
+    )  # fmt: skip
     respond.add_argument(
         "--force", action="store_true", help="seed even from an out-of-date document"
     )

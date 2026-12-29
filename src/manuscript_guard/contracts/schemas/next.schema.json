@@ -161,6 +161,13 @@
         }
       }
     },
+    "left_out": {
+      "description": "With `--leave-out`: how many of the findings counted above have no words here, because they quote the journal's letter or an answer to it (`letter`), or a script (`code`). They are in `counts` and in `actions`, and what to do is decided on them all. Absent without that option.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": { "letter": { "$ref": "#/$defs/levels" }, "code": { "$ref": "#/$defs/levels" } }
+    },
     "checker": {
       "oneOf": [
         { "type": "null" },

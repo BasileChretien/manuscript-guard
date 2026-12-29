@@ -384,7 +384,7 @@ def test_what_is_found_is_in_what_was_sent(runner: tools.Runner, prints) -> None
     ("list_results", {}, {"results": [1]}, "1 result"),
     ("list_references", {}, {"references": [1, 2]}, "2 references"),
     ("list_passages", {}, {"statements": [1, 2]}, "2 sentences that cite a work"),
-    ("read_code", {}, {"scripts": ["a.R"]}, "the names of the analysis scripts"),
+    ("read_code", {}, {"scripts": ["a.R"]}, "the names of the scripts"),
     ("read_code", {"file": "analysis/a.R"}, {"text": ""}, "analysis/a.R"),
     ("trace_numbers", {}, [1, 2, 3], "3 numbers the paper prints"),
     ("explain_file", {"file": "manuscript/main.md"}, "x", "the numbers of manuscript/main.md"),

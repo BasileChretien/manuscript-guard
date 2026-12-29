@@ -38,8 +38,9 @@ from manuscript_guard.sent.keys import WITHHELD
 #: How long what a pattern looks beyond may be: a script can have a table of 400,000 characters on
 #: one line, and a pattern that looked to its end from each of its letters would take hours.
 _LONG = 500
-_SURE = (r"(?:pwd|passw(?:or)?[dt]|passphrase|mot[ _-]?de[ _-]?passe|kennwort|contrase[nñ]a|secret"
-         r"|(?:api|access|account|secret|private)[_-]?key"
+#: `secret` alone comes after `secret.key`, which it would end at the dot.
+_SURE = (r"(?:pwd|passw(?:or)?[dt]|passphrase|mot[ _-]?de[ _-]?passe|kennwort|contrase[nñ]a"
+         r"|(?:api|access|account|auth|secret|private)[_.-]?key|secret"
          r"|(?:auth|access|api|bearer|redcap|refresh)[_-]?token)s?")  # fmt: skip
 #: What is called so and may be something else. `bypass` is an operation.
 _UNSURE = r"(?<!by)(?<!com)pass|pw"

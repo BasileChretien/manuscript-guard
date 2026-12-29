@@ -821,14 +821,15 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
     read = sub.add_parser(
         "read",
         help="give a part of the paper as an agent is given it: the text by section, the "
-        "results, the references, or a script of the analysis without its keys",
+        "results, the references, or a script of the analysis or a figure without its keys",
         description="Gives one part of the paper, as the tools of `mcp` give it to an agent. "
         "`text` lists the files of the text and their sections, or gives the section or the "
         "file it is asked for, as saved. `results` lists what the text can bind, and "
-        "`references` the works it can cite. `code` lists the scripts of the analysis folder "
-        "paper.yaml names, or gives the one it is asked for: never a data file, an output or a "
-        "log; of a notebook, its code and its notes and nothing it printed; and with each key "
-        "and password the tool recognises taken out. It gives no code where paper.yaml says "
+        "`references` the works it can cite. `code` lists the scripts of the analysis and the "
+        "figures folders paper.yaml names, or gives the one it is asked for: never a data file, a "
+        "database query, an output or a log; of a notebook, its code and its notes and nothing it "
+        "printed; and with each key and password the tool recognises taken out. It gives no code "
+        "where paper.yaml says "
         "that the data custodian restricts sending, unless they signed for the provider that "
         "--to names. Writes nothing.",
     )

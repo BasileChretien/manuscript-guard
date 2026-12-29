@@ -17645,7 +17645,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
 - **The analysis code an agent is given holds what its author typed in it.** `read code`, and
-  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `mcp`'s `read_code`, give a script of the analysis or of a figure without the keys and passwords
   `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
   password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
   `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the
@@ -17653,8 +17653,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where it is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
   - What follows a password's name goes to the end of its line, so a line that says something else
-    after it, `secret = {"mailto": contact}` for one, is given without that; so is a variable whose
-    name holds a digit, `password = pw1`. Accepted.
+    after it, `secret = {"mailto": contact}` for one, is given without that; so is what is put in a
+    column called `account.key`, and a variable whose name holds a digit, `password = pw1`. Accepted.
   - Some forms of a password with its name beside it are given as typed: for instance on the line
     after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
     a text, and one that ends as a password's name does and holds no digit, alone on a line of a text
@@ -17672,12 +17672,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
   `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned
   by `tests/test_read.py::test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in`.
-- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
-  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
-  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
-  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
-  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
-  answers they had. Pinned by
+- **An agent of `mcp` that names a data file to `compare_versions` or `audit_paper` is shown what it
+  holds.** The two quote the file they are handed, as their commands do, and any file of the paper's
+  folder may be named, since the papers they are asked about stand anywhere in it.
+  `values(..., of_the_text=True)` refuses such a file, for a caller that sends the answer to a
+  model's provider; `mcp` does not ask for it. `explain_file` takes the paper's text alone, whoever
+  asks. Pinned by
   `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the

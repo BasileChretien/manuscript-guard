@@ -524,7 +524,9 @@ schemas, which are under `output_schemas`.
 
 **First, the question.** `assistant/ask` answers a document of `assistant-sending.schema.json`: the
 provider, where what is sent goes, its terms, the kinds of things that may go, those left out and
-why, and those the person can leave out. Show it, and ask. Its `fingerprint` is what a yes is given
+why, and those the person can leave out. Show it, and ask. `holds`, beside a kind, says what it holds
+that its name does not: the paper's holds the authors' names, the records of its reviews and the
+co-authors' comments. Show that with the kind. Its `fingerprint` is what a yes is given
 as, for that model and with that `leave_out`. It is null where `stops` says that nothing may be sent.
 Nothing is sent by asking, but an Ollama on this computer is asked which models it has.
 
@@ -542,8 +544,8 @@ Nothing is sent by asking, but an Ollama on this computer is asked which models 
   `waits`.
 - `agreed` is the fingerprint the person said yes to, given with every turn. The engine works out
   again what the turn would send and holds the yes to it: where the provider, its address or its
-  terms, the model or the kinds changed since, nothing is sent, and the turn ends `refused` with the
-  kind `not-agreed`. Ask again then.
+  terms, the model, the kinds or what is said of them changed since, nothing is sent, and the turn
+  ends `refused` with the kind `not-agreed`. Ask again then.
 - `letters` holds `{"round", "agreed"}` for each round whose letter the person agreed to send, with
   the fingerprint of `assistant/ask-letter`. Give them with every turn too, since what was read is
   sent again. `check` and `next` quote the letter, so in a paper with a round they run only where

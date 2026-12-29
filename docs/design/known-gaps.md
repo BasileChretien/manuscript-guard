@@ -4416,14 +4416,18 @@ Open, recorded as each change landed:
   Pinned by `tests/test_changes.py::test_a_work_given_by_its_address_is_named_and_not_refused`
   and `tests/test_changes.py::test_a_work_given_by_its_authors_alone_is_not_seen`.
 - **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
-  a gene, a drug or a unit put for another is seen by the person alone, and so is what stands after the
-  figure and is no letter, HER2+ made HER2-, and a name that a space parts from its figure before the edit
-  and after it, COVID 19 made MERS 19 or 5 mg made 5 g.
-  Pinned by `tests/test_changes.py::test_a_name_with_no_figure_and_a_sign_after_one_are_words`.
-- **An edit of the assistant's may put a name with a figure for another that could be the same.** Nothing
-  here says that IL-6 is interleukin-6 and not galectin-6, so a word put for letters, a letter gone from
-  the end and another word after HER2- are named above the change and not refused. The person sees which.
+  a gene, a drug or a unit put for another is seen by the person alone. So is a name that a space parts
+  from its figure before the edit and after it, COVID 19 made MERS 19 or 10 mM made 10 mm. In Japanese,
+  what stands before a figure, and what is written after it in Chinese characters, are such words too.
+  Pinned by `tests/test_changes.py::test_what_is_no_name_with_a_figure_is_words`.
+- **An edit of the assistant's may put a name with a figure for another that could be the same.** Only
+  what is certain is refused, so galectin-3 put for glypican-3, PD-L1 for PD-1 or 5mg/dL for 5mg/L are
+  named above the change. The person sees which.
   Pinned by `tests/test_changes.py::test_a_name_that_may_be_written_otherwise_is_said_and_not_refused`.
+- **What is said of a name or an address above a change is not always the whole of it.** A name written
+  otherwise is said to stand nowhere now, COVID-19 made Covid 19 for instance. An address typed as it is
+  that ends in its own bracket is said without that bracket.
+  Pinned by `tests/test_changes.py::test_what_is_said_of_a_name_or_an_address_may_be_less_than_it_is`.
 - **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
   a number there cannot be told, and it is refused.
   Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.

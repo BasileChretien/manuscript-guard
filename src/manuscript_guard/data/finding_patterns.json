@@ -2471,6 +2471,7 @@
 "the measures of discrimination, calibration and others, and how the model would be updated",
 "the metadata of a Zenodo record of the plan",
 "the models the analysis fitted",
+"the name '{what}' stood where '{other}' stands now",
 "the name of the tool that checked it",
 "the names of the analysis scripts",
 "the non-character {code}",

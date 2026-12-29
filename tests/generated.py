@@ -33720,13 +33720,15 @@ LETTER_HEADINGS = (
     "Reviewer {r}", "Reviewer #{r}:", "REVIEWER {r}", "**Reviewer {r}**", "## Reviewer {r}",
     "--- Reviewer {r} ---", "Reviewer {r} (Remarks to the Author):", "Referee {r}",
     "Comments from Reviewer {r}", "Reviewer {r} Comments:", "Relecteur {r}", "Gutachter {r}",
-    "Comentarios del revisor {r}:", "\N{CJK UNIFIED IDEOGRAPH-5BE9}\N{CJK UNIFIED IDEOGRAPH-67FB}"
+    "Comments to the Authors (Reviewer {r}):", "Comentarios del revisor {r}:",
+    "\N{CJK UNIFIED IDEOGRAPH-5BE9}\N{CJK UNIFIED IDEOGRAPH-67FB}"
     "\N{CJK UNIFIED IDEOGRAPH-54E1}{r}",
 )  # fmt: skip
 LETTER_PARTS = ("Major comments", "Minor comments:")
 #: The ways a planned letter names the editor, before the reviewers or after them.
 LETTER_EDITORS = ("Editorial comments:", "Editors' comments:", "Comments from the editors:",
-                  "Editor's comments", "Comments from the editorial office:", "Academic Editor:")
+                  "Editor's comments", "Comments from the editorial office:", "Academic Editor:",
+                  "Comments to the Authors (Editor):")
 #: The names of a reviewer's remarks, by whom they are written to: the editor is no writer.
 LETTER_TO = ("Comments to the Author", "Comments to the authors and editors:",
              "Comments to the editor:", "Comments for the Associate Editor",
@@ -33845,6 +33847,7 @@ def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
         "no-number": f"{head}{said()}\n\n{here}\n\n{tail}",
         "before-numbers": f"{head}{here}\n\n{one}{two}{tail}",
         "after-rule": f"{head}{one}{two}\n----------\n\n{here}\n",
+        "after-rule of a count": f"{head}{one}----------\n\n1. {here}\n",
         "after-last": f"{head}{one}2. {here}\n\n{said()}\n{tail}",
         "number-start": f"{head}{n}. {here}\n{n + 1}. {said()}\n{tail}",
         "number-skipped": f"{head}{one}{n}. {here}\n{tail}",
@@ -33864,6 +33867,8 @@ def _doubted_letters(draw: st.DrawFn) -> dict[str, str]:
         "title-guessed": f"{head}{LETTER_MARK}\n{one}{two}{tail}",
         "part-or-point of a point": f"{head}1. Major comments\n{one}2. {LETTER_NAME}\n{tail}",
         "part-or-point of a part": f"{head}1. Major comments\n{one}2. {LETTER_NAME}\n{rest}{tail}",
+        "part-or-point of a list": f"{head}1. General comments\n{rest}2. {LETTER_NAME}\n"
+                                   f"3. {said()}\n{tail}",
         "form-guessed": f"{head}{said()}\n\nReviewer 2\n{said()}\n\n----------\n\n{here}\n\n"
                         f"Reviewer 1\n{said()}\n\nReviewer 2\n{said()}\n",
         "editor-guessed": f"{one}2. {here}\n\n{tail}",

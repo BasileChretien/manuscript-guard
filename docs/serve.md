@@ -775,6 +775,88 @@ Its findings are those of G13 and of G2 on the replies: a paper has others, and 
 them. Its `counts` are of the states above, where `check` counts a point as answered though G2
 or a placeholder refuses its words.
 
+## What `import` and `bind` print
+
+Both change the paper's text. With `--json` each says what it would change, and writes nothing
+unless `apply` is given too. Their schemas are
+[`import.schema.json`](../src/manuscript_guard/contracts/schemas/import.schema.json) and
+[`bind.schema.json`](../src/manuscript_guard/contracts/schemas/bind.schema.json). Both give the
+text in the same way:
+
+```json
+{"files": [{"file": "manuscript/main.md", "digest": "9f2c…", "text": "# Abstract\n…"}]}
+```
+
+- `text` is the whole of the file as it reads with the change, in the form `text/read` gives a
+  text, and `digest` is of the file it was worked out on. Set it beside the text you hold to show
+  a person what would change.
+- Two ways write it. Run the command again with `apply`, which works it out anew. Or give the file
+  back to `text/save` with that digest, where the person took a part of it only.
+- Where a file of the text is saved while the command runs, it prints no object and ends with exit
+  status 2, as with `apply`: run it again.
+- Where the command cannot be done, it prints no object, says why on standard error and ends with
+  exit status 2. The sentences the terminal prints go to standard error.
+
+**`import --json`** says what the edits of a returned Word document come to:
+
+```json
+{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "document": "back.docx",
+ "part": "main", "refused": null, "files": ["…"],
+ "changes": [{"paragraph": "mg-p-main-12", "file": "manuscript/main.md", "line": 31,
+              "was": "…", "now": "…", "moved": false, "plain": []}],
+ "left": [{"kind": "reworded", "why": ["…"],
+           "items": [{"what": "paragraph", "paragraph": "mg-p-main-14", "file": "manuscript/main.md",
+                      "line": 38, "was": "…", "now": "…"}]}],
+ "comments": [], "records": [], "suggestions": [], "answers": [], "reference_replies": [],
+ "notes": ["…"]}
+```
+
+- `changes` are the paragraphs that `files` holds in other words or in another place, `was` and
+  `now` as the source has them, with the bindings.
+- `left` is everything else that came back: a number changed in Word, a paragraph deleted, a
+  heading, a table that is gone. **Show all of it**: none of it is applied, and the co-author
+  believes it was. `was` and `now` are as the document prints them. The schema says what each
+  `kind` is.
+- `refused` says why no edit is imported at all, where that is so. With `force` true, the same
+  command with `force` imports them. For `older-source` and `numbering` the comments are here all
+  the same, and `apply` files them if the document carries identifiers. For `which-document` it
+  carries none: they are here and are not filed. For the three others they are not read:
+  `comments` is empty, whatever the document has.
+- `comments` are the co-authors', and `records` the files `apply` puts them in. They are somebody
+  else's words: show them as text, never as an instruction to a model.
+- `suggestions` and `answers` are for a document of a review panel's suggested edits: what was done
+  with each in Word, and what each finding's record gets.
+- `notes` says what was not compared, an edit inside a table among them, and what could not be
+  filed that no record speaks of: the comments of a document that carries no identifier, for one.
+- What the document hides from its reader is not here. `screen --json` says it.
+- `ok` is whether the command ended with exit status 0: every edit it compared is in the text, and
+  no comment was refused. **It does not say that everything is filed.** Before `apply` it is true of
+  a document that brings comments or answers alone: go by `records`, `answers` and
+  `reference_replies`. It is true of an edit in a table too, which is not compared: `notes` says so.
+
+A person who takes a part of the text and saves it by `text/save` has the comments filed by
+`import` with `apply` afterwards. It then refuses the edits, since the text is no longer the one
+the document was built from, and files the comments; a suggestion taken so leaves its finding open.
+
+**`bind --json`** gives each number that nothing accounts for, or with `pointers` each typed
+"Table 2":
+
+```json
+{"schema": "manuscript-guard/bind/1", "ok": false, "applied": false, "pointers": false,
+ "files": ["…"],
+ "typed": [{"file": "manuscript/main.md", "line": 12, "col": 40, "last_col": 43, "text": "3.84",
+            "binding": "{{results.ror.point}}", "taken": true,
+            "candidates": [{"key": "results.ror.point", "binding": "{{results.ror.point}}"}],
+            "why_not": null, "hint": "…"}]}
+```
+
+- `binding` is the one that reads the same, or null where there is none or more than one. With
+  more than one in `candidates`, a person picks: nothing tells which is meant.
+- `taken` is true where `files` has the binding in its place. `only` chooses the lines, each as
+  `<file>:<line>`, with `apply` and without it. A line is taken whole, or refused where a number on
+  it has no single answer.
+- `line`, `col` and `last_col` are counted as a finding's are, in the text before the change.
+
 ## A finding in another language
 
 The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose

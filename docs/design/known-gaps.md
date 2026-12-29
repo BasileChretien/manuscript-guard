@@ -1475,6 +1475,11 @@ a fix".
     `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
     `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - A character written as an escape is read in a JSON file and as a character reference in
+    HTML and XML. In a text file of any other kind it is read as written: in a YAML string
+    in double quotes, the words after a `\n` touch its `n`, and words to a model there are
+    not found.
+    Pinned by `tests/test_screen.py::test_the_escapes_of_a_yaml_string_are_not_read`.
   - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
     and comments on them and its defined names (`hidden.workbook`). A format a condition
     applies (conditional formatting), a fill of a pattern or a gradient, a number format
@@ -4412,11 +4417,13 @@ Open, recorded as each change landed:
   and `tests/test_changes.py::test_a_work_given_by_its_authors_alone_is_not_seen`.
 - **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
   a gene, a drug or a unit put for another is seen by the person alone, and so is what stands after the
-  figure and is no letter, HER2+ made HER2-.
+  figure and is no letter, HER2+ made HER2-, and a name that a space parts from its figure before the edit
+  and after it, COVID 19 made MERS 19 or 5 mg made 5 g.
   Pinned by `tests/test_changes.py::test_a_name_with_no_figure_and_a_sign_after_one_are_words`.
-- **An edit of the assistant's that writes out a name with a figure in it is refused.** Nothing here says that
-  IL-6 is interleukin 6, so the one is a name lost. The person writes it out in the text themself.
-  Pinned by `tests/test_changes.py::test_an_edit_that_writes_out_a_name_with_a_figure_is_refused`.
+- **An edit of the assistant's may put a name with a figure for another that could be the same.** Nothing
+  here says that IL-6 is interleukin-6 and not galectin-6, so a word put for letters, a letter gone from
+  the end and another word after HER2- are named above the change and not refused. The person sees which.
+  Pinned by `tests/test_changes.py::test_a_name_that_may_be_written_otherwise_is_said_and_not_refused`.
 - **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
   a number there cannot be told, and it is refused.
   Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.
@@ -17394,6 +17401,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     before the command does. Accepted.
   - A code made as the engine runs is listed by its start, `design-`, and a front end's map
     names the start, not each code. Accepted.
+  - `import --json` gives every change that can be merged, and no option takes a part of them, as
+    `bind --only` does: a front end saves the part through `text/save`. The import then refuses the
+    document's edits as made against another text, and files its comments. A review panel's
+    suggestion taken so leaves its finding open. Pinned by
+    `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
+  - `import --json` says nothing of what the document hides from its reader, which goes to standard
+    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:

@@ -10,8 +10,9 @@ to the letter. A passage that is there twice says nothing of which is meant.
 
 **What it may do to the numbers.** Other words for a passage, or a translation of it, leave each
 number and citation as it is (`reworded`), and to the letter what is no word: code, an address, a
-label, a note's mark, and a name with a figure in it, the I21 of a diagnosis; in a translation such
-a name is named above the change, since HIV-1 is VIH-1 in French. A new sentence may use a result
+label, a note's mark, and a name with a figure in it, the I21 of a diagnosis (`verbatim`). Where it
+cannot be told whether such a name is another, it is named above the change, and so it is in a
+translation, since HIV-1 is VIH-1 in French. A new sentence may use a result
 and a work there is, and may leave one out: each of those is named above the change. It may use none
 that is nowhere: not a result, a table or a citation that the paper has not, and not a number typed
 by hand that G2 would hold it to. G2 lets some through, the 95 of an interval or the 19 of COVID-19,
@@ -40,10 +41,10 @@ from pygls.exceptions import JsonRpcInvalidParams
 
 from manuscript_guard import guard
 from manuscript_guard.ai_use_record import CHANGED, IN_PART, PURPOSES, WHOLE
-from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut
+from manuscript_guard.findings import FAIL, WARN, Report
 from manuscript_guard.guard import ALLOWED, REFUSED, Answer
-from manuscript_guard.said import say
 from manuscript_guard.serve import proposed
+from manuscript_guard.serve.verbatim import to_the_letter
 
 DRAFTING, EDITING, TRANSLATION = PURPOSES
 #: The characters a passage has at most, and what comes in its place: some ten printed pages.
@@ -196,7 +197,7 @@ def _compared(folder: Path, path: Path, edit: Edit, before: str, after: str) -> 
     if loose:
         raise NotMade(MADE_UP, "; ".join(f"{raw} is no binding" for raw in loose))
     report = report.with_findings(
-        *_to_the_letter(path, before, after, translated=edit.purpose == TRANSLATION))  # fmt: skip
+        *to_the_letter(path, before, after, translated=edit.purpose == TRANSLATION))  # fmt: skip
     if edit.purpose == DRAFTING:
         new = _from_nowhere(folder, path, before, after)
         if new:
@@ -216,107 +217,6 @@ def _no_bindings(text: str) -> Counter[str]:
     from manuscript_guard.text.placeholders import parse
 
     return Counter(raw for raw, *_place in parse(text)[1])
-
-
-#: What is no word and is held to the letter, by the name `masked_spans` finds it under. A comment
-#: is not among them: it is not printed.
-_NO_WORDS = {
-    "fenced-code": "the listing", "link-address": "the address", "autolink": "the address",
-    "url": "the address", "link-target": "the address", "footnote": "the note's mark",
-    "pandoc-attr": "the label",
-}  # fmt: skip
-_LETTERS = r"A-Za-z\u0370-\u03ff"
-#: What joins the parts of a name, and what may stand there in its place.
-_JOINS, _OR_A_SPACE = r"[-~^\u2010\u2011]|\\?\*", r"[-~^ \u2010\u2011]|\\?\*"
-_REST = rf"[0-9][{_LETTERS}0-9~^]*(?:[.:][0-9][{_LETTERS}0-9]*)*"
-#: A word of the language joined to a number, mid-2019 or the type-2 of a diabetes. A short one with
-#: a capital is a name, Bcl-2, but for these.
-_WORD = r"(?:[a-z]{3,}|[A-Z][a-z]{3,}|Age|Day|Mid|Pre|Top)[-\u2010\u2011][0-9]"
-#: A name with a figure in it: I21, S72.001A, CYP2D6, COVID-19, CO~2~, HLA-B*57:01; and one that
-#: begins with its figure, 5-FU. In Japanese it may stand against the letter before it. A word
-#: joined to a number is none: an edit parts them, and the number is held as every number is.
-_NAMED = (
-    re.compile(rf"(?<![{_LETTERS}])(?!{_WORD})"
-               rf"[{_LETTERS}]+(?:{_JOINS})?{_REST}"),
-    re.compile(r"(?<![A-Za-z0-9.,\u2010\u2011-])[0-9]+[-\u2010\u2011]?[A-Z]{2,}[A-Za-z0-9]*"),
-)  # fmt: skip
-#: The same however it is written, COVID 19 or Figure 1: what such a name is counted by.
-_WRITTEN = (
-    re.compile(rf"(?<![{_LETTERS}])[{_LETTERS}]+(?:{_OR_A_SPACE})?{_REST}"),
-    re.compile(r"(?<![A-Za-z0-9.,\u2010\u2011-])[0-9]+[- \u2010\u2011]?[A-Z]{2,}[A-Za-z0-9]*"),
-)
-#: What stands beside an address and is none of it: before it, and after it.
-_OPENS, _CLOSES = " ](<\"'\u2018\u201c", " )>.,;:]\"'\u2019\u201d"
-#: Where Japanese or Chinese goes on after an address, with no space.
-_GOES_ON = re.compile(r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef].*", re.DOTALL)
-#: How many characters of a thing are said.
-_SAID = 80
-
-
-def _no_words(text: str) -> tuple[list[tuple[str, str]], str]:
-    """The code, the addresses, the labels and the notes' marks of a text, each by what it is
-    called and as it is typed; and what is left of the text without them."""
-    from manuscript_guard.text.masking import _code_spans, blank, blank_comments, masked_spans
-
-    printed = blank_comments(text)
-    spans = [(called, start, end) for name, called in _NO_WORDS.items()
-             for start, end in masked_spans(printed).get(name, ())]  # fmt: skip
-    spans += [("the code", start, end) for start, end in _code_spans(printed)]
-    held = []
-    for called, start, end in spans:
-        said = printed[start:end]
-        if called == "the address":
-            said = said.lstrip(_OPENS).rstrip(_CLOSES)
-        held.append((called, said))
-    return held, blank(printed, [(start, end) for _called, start, end in spans])
-
-
-def _ended(held: list[tuple[str, str]], other: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """`held`, with each address that is one of `other` but for the Japanese or Chinese that goes
-    on after it cut to that one. An address can hold such letters too, so no other is cut."""
-    there = set(other)
-    ended = [(called, _GOES_ON.sub("", said).rstrip(_CLOSES)) if called == "the address" else
-             (called, said) for called, said in held]  # fmt: skip
-    return [one if one in there or short not in there else short
-            for one, short in zip(held, ended, strict=True)]  # fmt: skip
-
-
-def _found(patterns: tuple[re.Pattern[str], ...], text: str) -> list[str]:
-    return [name for pattern in patterns for name in pattern.findall(text)]
-
-
-def _known_as(name: str) -> str:
-    """A name with a figure in it by its letters and figures: the same with other capitals, however
-    its parts are joined, with a figure set low or high, and with an s that makes it more than
-    one."""
-    plain = re.sub(r"[-~^*\\ \u2010\u2011]", "", name).casefold()
-    return re.sub(r"(?<=[0-9])s$", "", plain)
-
-
-def _to_the_letter(path: Path, before: str, after: str, *, translated: bool) -> list[Finding]:
-    """What is no word and stands more or fewer times than it did. In a translation a name with a
-    figure in it is said and not refused: HIV-1 is VIH-1 in French, and its figure is held."""
-    from manuscript_guard.reworded import _times
-
-    (was, words_was), (now, words_now) = _no_words(before), _no_words(after)
-    stood, stands = Counter(_ended(was, now)), Counter(_ended(now, was))
-    typed = {one: one[1] for one in (*stood, *stands)}
-    wrote_was, wrote_now = (Counter(map(_known_as, _found(_WRITTEN, words)))
-                            for words in (words_was, words_now))  # fmt: skip
-    for name in _found(_NAMED, words_now) + _found(_NAMED, words_was):
-        one = ("the name", _known_as(name))
-        typed[one] = name.rstrip("~^")
-        stood[one], stands[one] = wrote_was[one[1]], wrote_now[one[1]]
-    return [
-        Finding("REWORDED", code, say(
-            "{called} '{what}' stood {before} before the edit, and stands {now} now",
-            called=one[0], what=cut(typed[one], _SAID),
-            before=_times(stood[one]) if stood[one] else "nowhere",
-            now=_times(stands[one]) if stands[one] else "nowhere",
-        ), WARN if translated and one[0] == "the name" else FAIL, path)
-        for code, more in (("verbatim-lost", stood - stands), ("verbatim-new", stands - stood))
-        for one in more
-    ]  # fmt: skip
 
 
 def _from_nowhere(folder: Path, path: Path, before: str, after: str) -> list[str]:

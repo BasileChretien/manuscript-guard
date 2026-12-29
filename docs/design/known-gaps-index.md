@@ -352,7 +352,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A number written as a word is not seen in what the assistant proposes.
 - A work that the assistant names without citing it is not refused.
 - An edit of the assistant's is held to a code by the figure in it.
-- An edit of the assistant's that writes out a name with a figure in it is refused.
+- An edit of the assistant's may put a name with a figure for another that could be the same.
 - The assistant changes no text in LaTeX.
 - A passage that stands twice in a file needs more of what is around it.
 - A change that was being written when the engine stopped is proposed again once.

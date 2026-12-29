@@ -1645,6 +1645,10 @@ def cmd_respond(args: argparse.Namespace) -> int:
         from manuscript_guard.letters.commands import cmd_letter
 
         return cmd_letter(args)
+    if args.word:
+        from manuscript_guard.cli_respond_word import cmd_word
+
+        return cmd_word(args, _respond)
     if not args.json:
         return _respond(args)
     from manuscript_guard.answering import told
@@ -2458,6 +2462,11 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "round records",
     )
     respond.add_argument("--submission", action="store_true")
+    respond.add_argument(
+        "--word", action="store_true",
+        help="write the letter as a Word document too; one that is not ready says so in itself, "
+        "and with --submission is not written",
+    )  # fmt: skip
     respond.add_argument(
         "--force", action="store_true", help="seed even from an out-of-date document"
     )

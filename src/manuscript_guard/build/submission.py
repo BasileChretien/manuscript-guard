@@ -176,55 +176,36 @@ def response_letter(project: Project) -> str | None:
     Methods" — and G13 checks each of them against the baseline the round recorded. Sending a
     stale letter would mean a checked set of claims and an unchecked document making them.
     """
-    from manuscript_guard.gates.revision import rounds
+    from manuscript_guard.build import response
 
-    found = rounds(project)
-    if not found:
-        return None
+    said = response.parts(project)
+    return None if said is None else response.markdown(said)
 
-    from manuscript_guard.gates.revision import displays
-    from manuscript_guard.text.placeholders import substitute
 
-    # The authors' words with every binding filled in, as the manuscript prints them.
-    rendered = displays(project)
+def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[str]]:
+    """The response letter as a Word document in `directory`, with what it lacks, or why there is
+    none: one that is not ready says so in itself, and is not for a journal, nor is one that fails
+    what a built paper is held to. Neither, where no round is open."""
+    from manuscript_guard.answering import told
+    from manuscript_guard.build import response
+    from manuscript_guard.build.document import BuildError
 
-    def filled(text: str) -> str:
-        return substitute(text, rendered)
-
-    lines = ["# Response to reviewers", ""]
-    for number, path in found:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        if not isinstance(document, dict):
-            continue
-        lines += [f"## Round {number} — {document.get('journal', '')}".rstrip(), ""]
-        lines += [
-            "We thank the reviewers for their comments. Each point is answered below, with "
-            "what changed in the manuscript.",
-            "",
-        ]
-        for reviewer in document.get("reviewers", []):
-            lines += [f"### {reviewer['id'].replace('-', ' ').title()}", ""]
-            for point in reviewer.get("points", []):
-                lines += [f"**{point['id']}.** {point['comment'].strip()}", ""]
-                response = filled(str(point.get("response", "")).strip())
-                lines += [response or "_No response recorded._", ""]
-                rebutted = filled(str(point.get("rebutted", "")).strip())
-                if rebutted:
-                    lines += [f"We have not made this change: {rebutted}", ""]
-                for entry in point.get("changed") or []:
-                    # Filled in as the reply is, since G2 holds its numbers to the results
-                    # (round 1 of #349: a binding went to the journal as typed).
-                    note = f" — {filled(str(entry['note']))}" if entry.get("note") else ""
-                    if entry["kind"] == "text":
-                        place = f" ({entry['section']})" if entry.get("section") else ""
-                        quote = filled(str(entry["quote"]))
-                        lines += [f"- The text now reads{place}: “{quote}”{note}"]
-                        continue
-                    lines += [f"- Changed: {entry['kind']} `{entry['name']}`{note}"]
-                if point.get("changed"):
-                    lines.append("")
-
-    return "\n".join(lines).rstrip() + "\n"
+    said = told.document(project, submission=True)
+    if not said["rounds"]:
+        return [], []
+    why = response.unfinished(said)
+    if not why:
+        try:
+            made = response.word(project, said)
+        except BuildError as exc:
+            why = str(exc)
+        else:
+            why = made.why or "; ".join(str(finding.message) for finding in made.report.failures)
+            if not why:
+                lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
+                return ([Path(shutil.copy2(made.path, directory))],
+                        [f"{response.DOCUMENT}: {one}" for one in lacks if one])  # fmt: skip
+    return [], [f"{response.DOCUMENT} is not packed, and {response.NAME}.md is: {why}"]
 
 
 def _counts(project: Project):
@@ -868,6 +849,8 @@ def assemble_pack(
         target = directory / name
         target.write_text(text, encoding="utf-8", newline="\n")
         files.append(target)
+    letters, of_the_letter = _word_letter(project, directory)
+    files += letters
 
     # The supplement, as its own file. Welded into the manuscript it counted against the
     # word limit and could not be uploaded to the "supplementary material" slot every
@@ -926,7 +909,7 @@ def assemble_pack(
 
     manifest = _write_manifest(project, directory, files, checked=checked,
                                main_document=main_document)  # fmt: skip
-    notes = tuple(note for note in (left_out, wrong_format) if note)
+    notes = tuple(note for note in (left_out, wrong_format, *of_the_letter) if note)
     return Pack(directory=directory, files=tuple(files), manifest=manifest, notes=notes)
 
 

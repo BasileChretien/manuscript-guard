@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 pytest.importorskip("pygls")
 
@@ -695,7 +696,8 @@ def test_only_these_modules_have_pandoc_fetch_what_a_paper_names() -> None:
     }  # fmt: skip
     formats = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
                if '"--citeproc"' in path.read_text(encoding="utf-8")}  # fmt: skip
-    assert formats == {"build/document.py", "build/latex_out.py", "checking/reading.py"}
+    assert formats == {"build/document.py", "build/latex_out.py", "build/response.py",
+                       "checking/reading.py"}  # fmt: skip
     asking = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
               if "fetches=True" in path.read_text(encoding="utf-8")}  # fmt: skip
     assert asking == {"cli_review.py"}
@@ -841,6 +843,34 @@ def test_a_style_whose_parent_is_gone_is_fetched_by_import_alone(
     main(_argv(line, paper))
     assert set(web.asked) == ({asked} if asked else set()), capsys.readouterr()
     assert declared.SENDS in _kinds(commands, _argv(line, paper)) or not asked
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+@pytest.mark.parametrize("kept_from_it", [True, False])
+def test_the_response_in_word_fetches_nothing(
+    kept_from_it: bool, commands: dict, web: ThreadingHTTPServer, tmp_path: Path, monkeypatch,
+    capsys,
+) -> None:  # fmt: skip
+    """Not the image a reviewer names, and not the one in the entry of a work an answer cites,
+    which nothing reads before pandoc does: a pandoc not kept from it asks for that one."""
+    from manuscript_guard.build import offline
+
+    paper = _small_paper(tmp_path)
+    assert main(["respond", str(paper), "--open"]) == 0
+    note = paper / "revision" / "round-1.yaml"
+    held = yaml.safe_load(note.read_text(encoding="utf-8"))
+    point = {"id": "1.1", "comment": f"See ![a plot]({web.at}/comment).", "response": "As [@a]."}
+    held["reviewers"] = [{"id": "reviewer-1", "points": [point]}]
+    note.write_text(yaml.safe_dump(held), encoding="utf-8")
+    (paper / "literature" / "references.bib").write_text(
+        f"@article{{a, author={{Example, Ada}}, year={{2020}},"
+        f" title={{A plot \\includegraphics{{{web.at}/image}}}}}}\n", encoding="utf-8")  # fmt: skip
+    if not kept_from_it:
+        monkeypatch.setattr(offline, "environment", lambda: None)
+    line = ["respond", str(paper), "--word"]
+    main(line)
+    assert set(web.asked) == (set() if kept_from_it else {"/image"}), capsys.readouterr()
+    assert declared.SENDS not in _kinds(commands, line)
 
 
 @pytest.mark.parametrize("name", TOOLS)

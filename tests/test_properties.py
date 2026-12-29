@@ -39899,6 +39899,79 @@ def _letter_drafts_without(why: str) -> Callable[[Any], Any]:
         draft for draft in real(parts, by_line) if draft.why != why]  # fmt: skip
 
 
+from generated import answered_letters  # noqa: E402
+
+from manuscript_guard.build import response as _response  # noqa: E402
+
+
+def _printed_words(node: Any) -> str:
+    """The words a Word file prints of pandoc's reading, a break or the end of a paragraph as a
+    space. What is raw prints nothing there."""
+    if isinstance(node, list):
+        return "".join(map(_printed_words, node))
+    if not isinstance(node, dict):
+        return ""
+    kind, content = node.get("t"), node.get("c")
+    if kind == "Str":
+        return content
+    if kind in ("Space", "SoftBreak", "LineBreak"):
+        return " "
+    if kind in ("Code", "CodeBlock", "Math"):
+        return content[1] if kind != "CodeBlock" else f" {content[1]} "
+    said = "" if kind in ("RawInline", "RawBlock") else _printed_words(content)
+    return f" {said} " if kind in ("Para", "Plain", "Header", "Note") else said
+
+
+@holds(8, answered_letters())
+def test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole(
+    letters: list[list[tuple[str, str, str]]],
+) -> None:
+    """Point by point, in order: the reviewer's words, every sign of them, and all the answer
+    prints, whatever the answer above it left open. A space may be a line's end, and one that is
+    not broken at stays."""
+    program = shutil.which("pandoc")
+    if program is None:
+        pytest.skip("pandoc is not installed, and the answers are read by it")
+
+    def words(text: str) -> list[str]:
+        return [word for word in re.split(r"[ \t\n]+", text) if word]
+
+    for letter in letters:
+        said = [part for at, (comment, answer, _printed) in enumerate(letter, 1)
+                for part in (_response.Part(_response.COMMENT, comment, f"1.{at}"),
+                             _response.Part(_response.ANSWER, answer))]  # fmt: skip
+        answers = _response._Answers(frozenset({"held2020"}))
+        read = _response._read(said, program, Path.cwd())
+        assert all(_response._says(answers.kept(one)) for one in read.values())
+        blocks = _response._blocks(said, read, answers)
+        found: list[list[dict]] = []
+        for block in blocks:
+            if block["t"] == "Div" and block["c"][0] == _response._styled(_response.COMMENT_STYLE):
+                found += [[block], []]
+            else:
+                found[-1].append(block)
+        expected = [words(text) for at, (comment, _answer, printed) in enumerate(letter, 1)
+                    for text in (f"1.{at}. {comment}", printed)]  # fmt: skip
+        assert [words(_printed_words(one)) for one in found] == expected
+        cites = any("held2020" in answer for _comment, answer, _printed in letter)
+        assert (answers.cited, answers.unknown) == (
+            ({"held2020"}, {"none1999"}) if cites else (set(), set()))  # fmt: skip
+
+
+def _comment_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(_response, "set_as_typed", lambda comment: [
+        block["c"] for block in _response._asked(shutil.which("pandoc"), comment)["blocks"]
+        if block["t"] in ("Para", "Plain")] or [[]])  # fmt: skip
+
+
+def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
+    def taken(read: dict[int, list[dict]], asked: set[int], _mark: str) -> bool:
+        read.update({at: read.get(at, []) for at in asked})
+        return True
+
+    patch.setattr(_response, "_each_whole", taken)
+
+
 BROKEN = {
     **{case: (_of_letters(module, name, broken),
               test_no_line_of_a_letter_is_lost_whatever_its_shape)
@@ -39968,6 +40041,42 @@ BROKEN = {
            ("a reviewer is named in a sentence in silence", "division", "_turned",
             lambda real: lambda parts, label: real(parts, label) and False),
        )},
+    "a reviewer's words are read as Markdown": (
+        _comment_read_as_markdown,
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "an answer left open takes in the next": (
+        _answers_read_as_one_text,
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    **{case: (lambda patch, name=name, broken=broken: patch.setattr(_response, name, broken),
+              test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole)
+       for case, name, broken in (
+           ("two answers' notes of one name are one", "_DEFINES", "\0"),
+           ("lines of hyphens in an answer are its settings", "_READ_AS", "markdown"),
+           ("words between two signs are a tag", "_TAG", re.compile(r"</?[a-z]+\b[^<>]*>", re.I)),
+           ("a piece of HTML that opens with a tag is one", "_TAG",
+            re.compile(f"{_response._TAG.pattern}.*", re.IGNORECASE | re.DOTALL)),
+           ("a tag of a text is printed", "_TAG", re.compile("(?!)")),
+           ("an answer says nothing", "_says", lambda node: False),
+           ("a line's break by a tag joins its words", "_BREAK", re.compile("(?!)")),
+           ("a space that is not broken at is any space", "_plain", lambda text: [
+               part for word in text.split()
+               for part in ({"t": "Str", "c": word}, {"t": "Space"})][:-1]))},
+    "a LaTeX command in an answer is left out": (
+        lambda patch: patch.setattr(
+            _response._Answers, "_raw",
+            lambda self, form, text, real=_response._Answers._raw:
+                [] if form == "tex" else real(self, form, text)),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a LaTeX command is joined to the next word": (
+        lambda patch: patch.setattr(
+            _response._Answers, "_raw",
+            lambda self, form, text, real=_response._Answers._raw: real(self, form, text.rstrip())),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a work the library does not hold is cited": (
+        lambda patch: patch.setattr(
+            _response._Answers, "__init__",
+            lambda self, held, real=_response._Answers.__init__: real(self, held | {"none1999"})),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
     **{f"{case}{where}": (
            _layout_with(name, lambda layout, broken=broken, name=name:
                         broken(getattr(layout, name))), held)

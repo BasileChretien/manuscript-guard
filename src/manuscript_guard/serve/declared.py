@@ -340,7 +340,7 @@ COMMANDS: dict[str, Declared] = {
                "its address. Nothing of the paper is sent."),
         document=READ, path=FOLDER, csl=READ,
     ),  # fmt: skip
-    "respond": _row("open submission force json", path=FOLDER, source=READ, sent=FOLDER,
+    "respond": _row("open submission word force json", path=FOLDER, source=READ, sent=FOLDER,
                     letter=READ),  # fmt: skip
     "approve": _row(
         "as_ note",

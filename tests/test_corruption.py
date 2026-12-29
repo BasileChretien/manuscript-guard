@@ -36143,11 +36143,11 @@ def test_a_blind_build_whose_own_document_cannot_be_read_for_names_exits_1(
 
     places = blinding._places
 
-    def unreadable(document: Path) -> list:
+    def unreadable(document: Path, **given: str) -> list:
         # The build's own document only: the supplement's was already said to be unsendable.
         if document.name == "manuscript.docx":
             raise UnsafeDocument("a part could not be read")
-        return places(document)
+        return places(document, **given)
 
     monkeypatch.setattr(blinding, "_places", unreadable)
     capsys.readouterr()

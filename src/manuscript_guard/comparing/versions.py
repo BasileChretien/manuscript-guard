@@ -300,6 +300,29 @@ _INPUT = re.compile(r"\\(?:input|include|subfile|import|subimport)(?![A-Za-z@])"
 _COMMAND = re.compile(r"\\[A-Za-z@]+\*?(?:\s*\[[^\]]*\])?|[{}~]")
 
 
+def latex_text(path: Path) -> tuple[str, list[str], list[str]]:
+    """The text of a LaTeX entry and the files it inputs, as its document prints it, the items
+    of a list apart; the inputs that are not there, and what else of it could not be read, each
+    in a sentence."""
+    from manuscript_guard.auditing.latex import read_latex
+    from manuscript_guard.text.latex.printed import printed
+
+    if not path.is_file():
+        raise Unreadable(f"{path} does not exist")
+    read = read_latex([path])
+    if not read.trees:
+        raise Unreadable(f"{path} starts no document: it has no \\documentclass")
+    tree = read.trees[0]
+    sources = [source for _path, source in tree.files
+               if not source.path.lower().endswith(".sty")]  # fmt: skip
+    absent = [str(refusal.message) for _where, refusal in tree.document.refusals
+              if refusal.kind == "input-not-followed"]  # fmt: skip
+    text = printed(sources, quoting=True, items=True).text
+    if not re.search(r"[^\W\d_]", text):
+        raise Unreadable(f"{path} holds no text to compare")
+    return text, absent, [str(one) for one in read.unreadable]
+
+
 def _latex(path: Path) -> Version:
     """A LaTeX entry and the files it inputs, as the Markdown its document prints."""
     from manuscript_guard.auditing.latex import read_latex

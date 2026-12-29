@@ -40,11 +40,14 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from manuscript_guard.contracts._schema import read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, WARN, Finding, Report, cut, merge_all
+from manuscript_guard.gates.as_sent import NEW, OLD, UNSURE, Newness
 from manuscript_guard.gates.review import file_digests
+from manuscript_guard.gates.sent_files import Unsure, held_to_files, settled
 from manuscript_guard.gates.whole import laid, left_out
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.roundtrip import _INLINE_HTML
@@ -55,6 +58,7 @@ from manuscript_guard.sent_copy import (
     differences,
     file_as_sent,
     file_texts,
+    opened_from,
     quoted_from,
 )
 
@@ -98,6 +102,8 @@ class PointRead:
     written: Report
     #: Whether it is answered, and by a claim or a reason that holds.
     answered: bool
+    #: For each change it claims, what an author has to say of it, or None.
+    unsure: tuple[Unsure | None, ...] = ()
 
     @property
     def report(self) -> Report:
@@ -117,11 +123,19 @@ class RoundRead:
     points: tuple[PointRead, ...] = ()
 
 
-def read_rounds(project: Project, severity: str) -> list[RoundRead]:
+def signables(project: Project) -> list[Any]:
+    """What `manuscript-guard sign` may sign of the rounds: each sentence a claim says is new
+    and the file the journal received leaves in doubt."""
+    seen: dict = {}
+    read_rounds(project, FAIL, seen)
+    return list({one.id: one for one in seen.get("signables", ())}.values())
+
+
+def read_rounds(project: Project, severity: str, seen: dict | None = None) -> list[RoundRead]:
     """Each round of the project, read, its findings at `severity`."""
     current = file_digests(project)
     # What `_anchor_unchanged` reads the manuscript for, read once for every point.
-    seen: dict = {}
+    seen = {} if seen is None else seen
     return [_read_round(project, number, path, severity, current, seen)
             for number, path in rounds(project)]  # fmt: skip
 
@@ -134,18 +148,18 @@ def _read_round(
     if not report.ok or not isinstance(document, dict):
         return RoundRead(number, path, None, report)
     report = report.with_findings(
-        *(_altered(project, number, where, why, severity)
+        *(_altered(project, number, where, why, severity, opened_from(document))
           for where, why in differences(project, number, path, document))
     )  # fmt: skip
     points = []
     for reviewer in document["reviewers"]:
         for point in reviewer["points"]:
-            answer, claims, answered = _check_point(
+            answer, claims, answered, unsure = _check_point(
                 project, number, reviewer["id"], point, document, current, severity, seen
             )
             written = _reply(project, path, number, reviewer["id"], point, severity, seen)
             points.append(
-                PointRead(reviewer["id"], point, answer, claims, written, answered)
+                PointRead(reviewer["id"], point, answer, claims, written, answered, unsure)
             )
     return RoundRead(number, path, document, report, tuple(points))
 
@@ -173,7 +187,9 @@ _GIVE_IT = say(
 )
 
 
-def _altered(project: Project, number: int, path: Path, why: str, severity: str) -> Finding:
+def _altered(
+    project: Project, number: int, path: Path, why: str, severity: str, files: list[dict]
+) -> Finding:
     """The note of round `number` and its copy no longer agree on what the journal received."""
     shown = path.relative_to(project.root).as_posix()
     if why == RECORD:
@@ -203,6 +219,11 @@ def _altered(project: Project, number: int, path: Path, why: str, severity: str)
         path=path,
         hint=say(
             "every claimed change is checked against it. Put the file back as it was, from "
+            "version control, or open the round again with `manuscript-guard respond --open "
+            "--sent {sent}`",
+            sent=" --sent ".join(one["file"] for one in files),
+        ) if files else say(
+            "every claimed change is checked against it. Put the file back as it was, from "
             "version control, or give it again: {how}",
             how=_GIVE_IT,
         ),
@@ -228,9 +249,9 @@ def _check_point(
     current: dict,
     severity: str,
     seen: dict,
-) -> tuple[Report, tuple[Report, ...], bool]:
-    """What is found of a point's answer, what is found of each change it claims, and whether
-    it is answered."""
+) -> tuple[Report, tuple[Report, ...], bool, tuple[Unsure | None, ...]]:
+    """What is found of a point's answer, what is found of each change it claims, whether it is
+    answered, and what an author has to say of each change."""
     where = _point(number, reviewer, point)
     response = str(point.get("response", "")).strip()
     rebutted = str(point.get("rebutted", "")).strip()
@@ -248,7 +269,7 @@ def _check_point(
                 hint="every point gets an answer; a reasoned disagreement is one, and "
                 "belongs in `rebutted`",
             ),
-        )), (), False  # fmt: skip
+        )), (), False, ()  # fmt: skip
 
     if not changed and not rebutted:
         return Report((
@@ -263,7 +284,7 @@ def _check_point(
                 hint="list what changed in `changed`, or say in `rebutted` why nothing "
                 "did; a response that does neither cannot be checked against the paper",
             ),
-        )), (), False  # fmt: skip
+        )), (), False, ()  # fmt: skip
 
     report, ok = Report(), True
     anchor = point.get("where")
@@ -305,14 +326,15 @@ def _check_point(
             )
         )
 
-    claims = []
+    claims, unsure = [], []
     for entry in changed:
-        found, holds = _check_claim(
+        found, holds, doubt = _check_claim(
             project, number, where, entry, response, document, current, severity, seen
         )
         claims.append(found)
+        unsure.append(doubt)
         ok = ok and holds
-    return report, tuple(claims), ok
+    return report, tuple(claims), ok, tuple(unsure)
 
 
 def _check_claim(
@@ -325,14 +347,17 @@ def _check_claim(
     current: dict,
     severity: str,
     seen: dict,
-) -> tuple[Report, bool]:
-    """What is found of one change a point claims, and whether the claim holds."""
+) -> tuple[Report, bool, Unsure | None]:
+    """What is found of one change a point claims, whether the claim holds, and what an author
+    has to say of it."""
     if entry["kind"] == "text":
         return _quoted(Report(), project, number, where, entry, severity, seen, document)
+    if entry["kind"] == "manuscript" and (files := opened_from(document)):
+        return Report((_of_a_file(where, entry["name"], files, response),)), True, None
     if entry["kind"] == "manuscript":
         problem, checked = _unrevised(project, number, entry["name"], document, current, seen)
         if not checked:
-            return Report((_unchecked(where, number, entry["name"], response),)), True
+            return Report((_unchecked(where, number, entry["name"], response),)), True, None
         hint = say(
             "the response tells a journal this changed. Make the change, or say in "
             "`rebutted` that it was not made and why. A table or a figure that changed is "
@@ -347,7 +372,7 @@ def _check_claim(
             "`rebutted` that it was not made and why"
         )
     if problem is None:
-        return Report(), True
+        return Report(), True, None
     return Report((
         Finding(
             gate=GATE,
@@ -357,7 +382,28 @@ def _check_claim(
             context=cut(response, 140),
             hint=hint,
         ),
-    )), False  # fmt: skip
+    )), False, None  # fmt: skip
+
+
+def _of_a_file(where: Said, name: str, files: list[dict], response: str) -> Finding:
+    """A claim that a file of the manuscript changed, in a round opened from the document the
+    journal received, which does not say which file its words were in. It does not block, as
+    in a round with no copy: that a sentence was taken out can be claimed in no other way."""
+    return Finding(
+        gate=GATE,
+        code="claimed-change-unchecked",
+        severity=WARN,
+        message=say(
+            "{point}: whether {file} was revised, as the response says, cannot be told: the round "
+            "was opened from {sent}, which does not say which file its words came from",
+            point=where,
+            file=name,
+            sent=", ".join(one["file"] for one in files),
+        ),
+        context=cut(response, 140),
+        hint="where the revision is new words, claim them: `kind: text`, with the new sentence "
+        "as its `quote`",
+    )
 
 
 def _anchor_unchanged(
@@ -466,12 +512,14 @@ def displays(project: Project) -> dict[str, str]:
     return printed | display_numbers(project).bindings()
 
 
-def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None) -> str:
+def rendered_manuscript(
+    project: Project, rendered: dict[str, str] | None = None, *, main_text_only: bool = False
+) -> str:
     """The manuscript's files, joined in order, with every binding filled in: the text a
     quote of it is looked for in, and what `respond --open` keeps as submitted. A LaTeX
     manuscript is its main text's document and then its supplement's, each as Markdown would
     print it (`text/latex/printed.py`), its headings `#` lines and its escapes the
-    characters they stand for (step 8)."""
+    characters they stand for (step 8). `main_text_only` leaves the supplement out."""
     from manuscript_guard.gates.numbers import source_files
     from manuscript_guard.text.placeholders import substitute
     from manuscript_guard.text.reader import LATEX, manuscript_format
@@ -482,9 +530,9 @@ def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None
         from manuscript_guard.text.latex.printed import printed_document
 
         texts = [printed_document(folder, supplementary=part, quoting=True, items=True)
-                 for part in (False, True)]  # fmt: skip
+                 for part in ((False,) if main_text_only else (False, True))]  # fmt: skip
     else:
-        texts = [read_text(path) for path in source_files(folder)]
+        texts = [read_text(path) for path in source_files(folder, main_text_only=main_text_only)]
     return "\n\n".join(substitute(text, rendered) for text in texts)
 
 
@@ -589,16 +637,18 @@ def _quoted(
     severity: str,
     seen: dict,
     document: dict,
-) -> tuple[Report, bool]:
+) -> tuple[Report, bool, Unsure | None]:
     """A claim that the text now reads a quote: in the manuscript now, in the section the
-    response names, not in what the journal received, and a whole sentence of it."""
+    response names, not in what the journal received, and a whole sentence of it. Where the
+    round was opened from the files the journal received, whether it is new is not always sure,
+    and an author says so (`gates/sent_files.py`)."""
     from manuscript_guard.text.placeholders import substitute
 
     if "rendered" not in seen:
         seen["rendered"] = rendered_manuscript(project, _displays(project, seen))
     # A quote may hold a binding, as the sentence it quotes does: it is read filled in.
-    quote = as_quoted(substitute(str(entry.get("quote", "")), _displays(project, seen)))
-    now = seen["rendered"]
+    filled = substitute(str(entry.get("quote", "")), _displays(project, seen))
+    quote, now = as_quoted(filled), seen["rendered"]
     # Where the response says the sentence stands: in each section of that name, or anywhere.
     named = list(_sections(now, str(entry["section"]))) if entry.get("section") else [now]
     code = None
@@ -629,6 +679,7 @@ def _quoted(
                 )
             ),
             False,
+            None,
         )
     before = quoted_from(project, number, document)
     if before is None:
@@ -649,8 +700,18 @@ def _quoted(
                 )
             ),
             True,
+            None,
         )
-    if quoted_in(quote, as_quoted(before)):
+    files = opened_from(document)
+    if files:
+        if "main" not in seen:
+            main = rendered_manuscript(project, _displays(project, seen), main_text_only=True)
+            seen["main"] = as_quoted(main)
+        held = held_to_files(project, number, document, filled,
+                             in_main=quoted_in(quote, seen["main"]))  # fmt: skip
+    else:
+        held = Newness(OLD if quoted_in(quote, as_quoted(before)) else NEW)
+    if held.answer == OLD:
         return (
             report.with_findings(
                 Finding(
@@ -663,7 +724,8 @@ def _quoted(
                         point=where,
                     ),
                     context=cut(quote, 140),
-                    hint=say(
+                    hint="make the change, or say in `rebutted` that the text already said "
+                    "this, and where" if files else say(
                         "make the change, or say in `rebutted` that the text already said "
                         "this, and where. Where the round was opened after revising began, its "
                         "copy is of the revised text: {how}",
@@ -672,6 +734,7 @@ def _quoted(
                 )
             ),
             False,
+            None,
         )
     whole = part_of(quote, named)
     if whole is not None:
@@ -691,8 +754,13 @@ def _quoted(
                 )
             ),
             False,
+            None,
         )
-    return report, True
+    if held.answer == UNSURE:
+        said, unsure, signable = settled(project, number, document, where, filled, held, severity)
+        seen.setdefault("signables", []).append(signable)
+        return report.with_findings(*said), unsure.signed is not None, unsure
+    return report, True, None
 
 
 #: What must never reach a journal in a letter: the tool's name, a gate with a finding code

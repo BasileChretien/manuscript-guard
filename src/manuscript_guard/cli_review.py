@@ -17,6 +17,7 @@ import argparse
 import contextlib
 import hashlib
 import re
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -1775,7 +1776,7 @@ def _respond(args: argparse.Namespace) -> int:
     import yaml
 
     from manuscript_guard.gates.review import file_digests
-    from manuscript_guard.gates.revision import check_revision, rounds
+    from manuscript_guard.gates.revision import check_revision
     from manuscript_guard.sent_copy import (
         NotWhatWasSent,
         fills_its_values,
@@ -1786,17 +1787,25 @@ def _respond(args: argparse.Namespace) -> int:
 
     project, _ = load_project(args.path)
     sent = project
-    if args.sent is not None:
+    if args.sent and not all(one.is_dir() for one in args.sent):
+        return _open_from_files(args, project)
+    if args.sent:
+        if len(args.sent) > 1:
+            print("manuscript-guard: --sent takes one folder, the project as it was sent",
+                  file=sys.stderr)  # fmt: skip
+            return 2
         # Asked of the folder itself: a project is looked for upwards, and a folder inside
         # this paper would be read as this paper.
-        if not (args.sent / "paper.yaml").is_file():
+        folder = args.sent[0]
+        if not (folder / "paper.yaml").is_file():
             print(
-                f"manuscript-guard: {args.sent} holds no paper.yaml: --sent takes the whole "
-                f"project as it was sent, such as a checkout of that commit",
+                f"manuscript-guard: {folder} holds no paper.yaml: --sent takes the whole "
+                f"project as it was sent, such as a checkout of that commit, or the file the "
+                f"journal received",
                 file=sys.stderr,
             )
             return 2
-        sent, _ = load_project(args.sent)
+        sent, _ = load_project(folder)
         if not args.open:
             return _give_sent(project, sent)
         try:
@@ -1868,28 +1877,11 @@ def _respond(args: argparse.Namespace) -> int:
                 )
                 return 1
 
-        number = max((n for n, _p in rounds(project)), default=0) + 1
+        number, document = _new_round(project, file_digests(sent))
         path = project.root / "revision" / f"round-{number}.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
-        document = {
-            "schema": "manuscript-guard/revision/1",
-            "round": number,
-            "journal": project.paper.get("target_journal", "the journal"),
-            "received_on": date.today().isoformat(),
-            "submitted_files": file_digests(sent),
-            "reviewers": _seeded(args.source, trusted, numbered.followed) if args.source else [
-                {
-                    "id": "reviewer-1",
-                    "points": [
-                        {
-                            "id": "1.1",
-                            "comment": "Quote the reviewer here, in their words.",
-                            "response": "",
-                        }
-                    ],
-                }
-            ],
-        }
+        if args.source:
+            document["reviewers"] = _seeded(args.source, trusted, numbered.followed)
         if args.source:
             # The paragraphs as they stood when the comments were made, so a point anchored
             # to one can be checked against that paragraph and not merely its file.
@@ -1953,8 +1945,9 @@ def _respond(args: argparse.Namespace) -> int:
             print(
                 "  submitted_files records the manuscript as it stands now, which is what a\n"
                 "  claimed revision is checked against. Open the round *before* you start\n"
-                "  revising. If revising has begun, open it from the version you sent, with\n"
-                "  `respond --open --sent <folder>`: a checkout of that commit."
+                "  revising. If revising has begun, open it from what you sent, with\n"
+                "  `respond --open --sent <file>`, the document the journal received, or\n"
+                "  `--sent <folder>`, a checkout of that commit."
             )
         return 0
 
@@ -1975,6 +1968,87 @@ def _respond(args: argparse.Namespace) -> int:
     report = check_revision(project, submission=args.submission)
     print(report.render(project.root))
     return 0 if report.ok else 1
+
+
+def _new_round(project, submitted: dict[str, str]) -> tuple[int, dict]:
+    """The number of the round to open, and its note with one point to fill in."""
+    from manuscript_guard.gates.revision import TEMPLATE_COMMENT, rounds
+
+    number = max((n for n, _p in rounds(project)), default=0) + 1
+    return number, {
+        "schema": "manuscript-guard/revision/1",
+        "round": number,
+        "journal": project.paper.get("target_journal", "the journal"),
+        "received_on": date.today().isoformat(),
+        "submitted_files": submitted,
+        "reviewers": [{"id": "reviewer-1", "points": [
+            {"id": "1.1", "comment": TEMPLATE_COMMENT, "response": ""}]}],
+    }  # fmt: skip
+
+
+def _open_from_files(args: argparse.Namespace, project) -> int:
+    """`respond --open --sent <file>`: a round held to the document the journal received, and
+    not to the text as it is that day. The round keeps the text of each file, and of a Word
+    document the document too, for the marked-up copy."""
+    import yaml
+
+    from manuscript_guard.markedup.rounds import PAPER, SUPPLEMENT
+    from manuscript_guard.sent_copy import (
+        FILES,
+        WORD,
+        NotWhatWasSent,
+        copy_of_files,
+        folder_of,
+        read_sent,
+        sealed,
+    )
+
+    refused = (
+        "--sent <file> opens a round from that file: add --open" if not args.open else
+        "--from reads the comments of a document this project built, and --sent <file> takes one "
+        "from anywhere: with --from, give --sent the project as it was sent"
+        if args.source else
+        "--sent takes the paper, and once more its supplement where that was a file of its own"
+        if len(args.sent) > 2 else
+        "--sent takes one folder, or the files the journal received, and not both"
+        if any(one.is_dir() for one in args.sent) else None
+    )  # fmt: skip
+    if refused:
+        print(f"manuscript-guard: {refused}", file=sys.stderr)
+        return 2
+    for path in args.sent:
+        if path.is_file() and path.suffix.lower() == ".docx":
+            _cli()._screened_first(path)
+    try:
+        files = [read_sent(path) for path in args.sent]
+    except NotWhatWasSent as exc:
+        print(f"no round was opened: {exc}.\n  {exc.way}")
+        return 1
+    number, document = _new_round(project, {})
+    path = project.root / "revision" / f"round-{number}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    folder = folder_of(project, number)
+    kept = copy_of_files(files).write(folder)
+    document[FILES] = [one.record for one in files]
+    path.write_text(yaml.safe_dump(sealed(document, kept), sort_keys=False, allow_unicode=True),
+                    encoding="utf-8", newline="\n")  # fmt: skip
+    names = " and ".join(one.record["file"] for one in files)
+    print(f"opened {path.relative_to(project.root).as_posix()}")
+    print(f"  {folder.relative_to(project.root).as_posix()}/ keeps the text of {names}, which "
+          f"every claim of new words is held to as it is printed. The round's note holds a digest "
+          f"of it, so leave both as they are.")  # fmt: skip
+    for one, source, name in zip(files, args.sent, (PAPER, SUPPLEMENT), strict=False):
+        if one.record["format"] == WORD:
+            shutil.copy2(source, folder / name)
+            print(f"  {(folder / name).relative_to(project.root).as_posix()} is a copy of "
+                  f"{one.record['file']}, which `build --marked-up` shows the revision's changes "
+                  f"against")  # fmt: skip
+        for said in one.unread:
+            print(f"  not read: {said}")
+        if one.unread:
+            print(f"  An author is asked about each new sentence that {one.record['file']} may "
+                  "have held there.")  # fmt: skip
+    return 0
 
 
 def _give_sent(project, sent) -> int:
@@ -2053,6 +2127,11 @@ def cmd_sign(args: argparse.Namespace) -> int:
     # An identifier key's, only where one is asked for: its work is read from its record.
     if args.finding.startswith("G7/identifier/"):
         standing += identifier_signables(project)
+    # A revision round's, only where one is asked for: the manuscript is read for them.
+    if args.finding.startswith("G13/"):
+        from manuscript_guard.gates.revision import signables as round_signables
+
+        standing += round_signables(project)
     # What the app's assistant may send, only where it is asked for: its provider is chosen in the
     # app, so `review.models` need not name it.
     if args.finding.startswith("G11/custodian/"):
@@ -2610,11 +2689,13 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     respond.add_argument(
         "--sent",
         type=Path,
-        metavar="FOLDER",
-        help="the project as it was sent, its results too, such as a checkout of that commit: "
-        "with --open the round is opened from it, and alone it gives a round that has no copy "
-        "of what was sent, or the wrong one, its copy, if the files there are the ones the "
-        "round records",
+        action="append",
+        metavar="PATH",
+        help="what the journal received. With --open, the file that was sent, a .docx or the .tex "
+        "that starts the paper, and once more for a supplement sent as a file of its own; or the "
+        "project as it was sent, its results too, such as a checkout of that commit. Alone, that "
+        "folder gives a round that has no copy of what was sent, or the wrong one, its copy, if "
+        "the files there are the ones the round records",
     )
     respond.add_argument("--submission", action="store_true")
     respond.add_argument(
@@ -2666,7 +2747,7 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     sign_.add_argument(
         "--as", dest="as_", required=True,
         help="the person authors.yaml names for the role, or any author for an identifier "
-        "key's finding: ORCID iD, e-mail address or name",
+        "key's finding or a revised sentence's: ORCID iD, e-mail address or name",
     )  # fmt: skip
     sign_.add_argument(
         "--finding", required=True, help="the id the finding's hint names, such as "

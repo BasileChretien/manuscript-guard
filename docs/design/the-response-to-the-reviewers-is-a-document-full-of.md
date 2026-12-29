@@ -114,6 +114,36 @@ places are refused until one is named, and words the text does not read are refu
 claim is to be of a change still to be made. It does not say whether the words are new: the
 claim is written, and G13 refuses it, as it would one typed by hand.
 
+**A round can be opened from the file that was sent** (2026-12-29). An author who opens the
+round after revising needs the version sent, and the folder it was made from is often gone or
+was never under version control, while the document the journal received is in an email.
+`respond --open --sent <file>` takes it, a Word document or a LaTeX paper with the files it
+inputs, and a second one for a supplement. The round keeps its text, as `compare` reads it, in
+the same folder and under the same digests, and names the files (`submitted_from`).
+
+A file holds what the paper printed and the manuscript holds its source, so a quote cannot be
+looked for word for word: a citation is `[@smith2020]` in one and "(4)" in the other. The two
+are compared by their words and numbers (`gates/as_sent.py`), and there are three answers. The
+sentence was there: `quoted-text-not-new`. A word or a number of it was not: it is new. Or all
+that differs may be print, a citation, a formula, the number of a table, a sign or a space, and
+then nothing in the two texts can settle it: a citation's number moves when a work is added
+before it. To call it new would let a false claim through, and to call it old would refuse a
+true one. So it is `quoted-text-unsure`, which shows the sentence that comes nearest, and an
+author says that theirs is new. The same is said of a sentence of the supplement where the paper
+was given alone, and of any where some of a LaTeX file could not be read. A paper that inputs a
+file that is not beside it is refused, since each sentence of that file would be taken for new.
+
+The author's word is a sign-off, `manuscript-guard sign`, as for the identifier of a work cited
+(Basile, 2026-12-29). It could have been a field of the round's file, and an agent writes that
+file: a word that settles a finding would then be one an agent could type. A sign-off names a
+person and a day, any author may give it, the hook puts an agent's attempt to the person, and
+it is of that sentence against that copy, so it lapses where either changes. `respond --json`
+gives who signed, for a page to print beside the claim that it rests on their word.
+
+A claim that a *file* of the manuscript was revised cannot be checked there, since a document
+does not say which file its words were in. It warns and does not block, as in a round with no
+copy: that a sentence was taken out can be claimed in no other way.
+
 **The letter is checked like the manuscript.** It goes to the journal with the paper, and
 `response` and `rebutted` were printed in it word for word: "the adjusted OR is now 2.31
 (95% CI 1.40 to 3.80)" typed into a reply went out unchecked, the core rule with a hole in a

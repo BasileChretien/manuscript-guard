@@ -1411,7 +1411,9 @@ features:
     title: Answer the reviewers
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
-      it claims against a copy, held fast, of the paper as it was sent. The letter comes in
+      it claims against a copy, held fast, of the paper as it was sent: the project as it was
+      then, or the Word document or LaTeX paper the journal received. Where that file cannot
+      say for sure that a sentence is new, an author says so and signs. The letter comes in
       Markdown and as a Word document, which says in itself what is not ready, and both go in
       the submission pack. A program that shows the round is given each point with what is
       found of it. One point is added or changed at a time, the rest of the round's file as its
@@ -1432,6 +1434,9 @@ features:
       - tests/test_response_word.py
       - tests/test_properties.py::test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole
       - tests/test_sent_copy.py
+      - tests/test_sent_file.py
+      - tests/test_properties.py::test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is
+      - tests/test_corruption.py::test_a_sentence_the_file_that_was_sent_reads_already_fails
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_corruption.py::test_a_quoted_revision_that_is_part_of_a_sentence_fails
       - tests/test_hooks.py::test_what_a_round_records_of_the_version_sent_is_not_an_agent_s_to_write

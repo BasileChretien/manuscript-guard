@@ -11818,6 +11818,37 @@ def test_a_copy_of_what_was_sent_edited_or_lost_is_caught(project: Path) -> None
     assert ("submitted-copy-altered", "fail") in _said(_g13(project), *_OF_THE_FILE)
 
 
+def test_a_sentence_the_file_that_was_sent_reads_already_fails(
+    project: Path, tmp_path: Path
+) -> None:
+    """A round opened from the Word file the journal received: a sentence that file prints is
+    said to be new, once as it was typed there and once with its result bound since; one more
+    differs from print by its citation alone, which no comparison settles."""
+    from test_audit import make_docx, para
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.contracts import load_namespace
+
+    ratio = load_namespace(load_project(project)[0])[0]["results.ror.point"].display
+    bound = "The ratio in the last quarter was {{results.ror.point}}."
+    cited = "The class is known for it [@fictionalClassSignal2019]."
+    new = "A third reader settled the last quarter."
+    for sentence in (bound, cited, new):
+        _in_the_discussion(project, sentence)
+    sent = make_docx(tmp_path / "sent.docx", "".join(para(text) for text in (
+        f"The ratio in the last quarter was {ratio}.", "The class is known for it (4).")))
+    assert main(["respond", str(project), "--open", "--sent", str(sent)]) == 0
+    note = project / "revision" / "round-1.yaml"
+    codes = ("quoted-text-not-new", "quoted-text-unsure", "quoted-text-absent")
+    for quote, found in ((bound, "quoted-text-not-new"), (cited, "quoted-text-unsure"),
+                         (new, None)):  # fmt: skip
+        document = yaml.safe_load(note.read_text(encoding="utf-8"))
+        document["reviewers"] = [{"id": "reviewer-1", "points": [_point(
+            response="We now say so.", changed=[{"kind": "text", "quote": quote}])]}]
+        note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        assert _said(_g13(project), *codes) == ([(found, "fail")] if found else []), quote
+
+
 def test_a_quoted_revision_in_an_older_round_without_a_copy_warns(project: Path) -> None:
     """A round opened before the copy was kept: nobody can say whether the quote is new, and
     a paper already under revision is not blocked for it (Basile, 2026-12-26)."""

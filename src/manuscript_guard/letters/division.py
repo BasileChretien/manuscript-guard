@@ -416,7 +416,9 @@ def _item(parts: _Parts, heading: Heading, text: str, waiting: list[_Line]) -> t
     if any(set(label.value) == {1} for label in numbers):
         return ruled and counted and not either and heading.id == _TYPOS, ""
     if either:
-        return False, either if counted else ""
+        # "3." right below is the next of a list, unless the points above count up to it.
+        listed = under is None and _next_to(own, numbers) and not _next_to(parts.count, numbers)
+        return False, either if counted or listed else ""
     return counted or (under is None and _next_to(own, numbers)), ""
 
 
@@ -606,7 +608,7 @@ def _of_part(part: _Part, numbers: numbering.Numbers, by_line: bool) -> list[_Dr
         more = ["after-closing"]
     out = _unnumbered(part, lines[: cuts[0]], numbers, by_line)
     section, slug = part.section, part.slug
-    ruled = part.after_rule and not out
+    ruled = part.after_rule and all(blank(line.text) for line in lines[: cuts[0]])
     for at, end in zip(cuts, cuts[1:], strict=False):
         if at in numbers.titles:
             section = lines[at].text.strip().strip("*_#=~ ").rstrip(":： ")

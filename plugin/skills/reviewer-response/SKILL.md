@@ -241,7 +241,7 @@ manuscript-guard respond --submission    # the same findings, as failures
 | `anchor-unrecorded` | the point names a paragraph (`where`) the round's baseline does not hold, which only a round written by hand or by an older version has. Check the paragraph yourself, then delete `where` |
 | `quoted-text-absent` | a `text` entry quotes what the manuscript does not now read |
 | `quoted-text-not-new` | the manuscript the journal received already read the quote, so nothing changed |
-| `quoted-text-unsure` | the round was opened from a file, and it differs from the quote only in what print can move, such as a citation's number: an author says whether it is new, and signs |
+| `quoted-text-unsure` | the round was opened from a file, and it has the quote but for what print can move, such as a citation's number, or within a longer sentence: an author says whether it is new, and signs |
 | `quoted-text-elsewhere` | the quote is in the manuscript, and not in the section named |
 | `quoted-text-in-part` | the quote is less than a whole sentence, heading or table cell: the hint gives the whole |
 | `response-placeholder` | an `[AUTHOR: ...]` marker, or the template's text in a `comment` |

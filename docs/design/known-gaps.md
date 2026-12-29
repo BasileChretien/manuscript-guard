@@ -7886,14 +7886,17 @@ Open, recorded as each change landed:
     Pinned by `tests/test_sent_copy.py::test_a_latex_round_opened_before_says_the_claim_was_not_checked`.
   - *The Word document in the round's folder is not held*, since an author may put it there.
     Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
-  - *In a round opened from the file that was sent, a sentence cut short is said to be the old
-    one*, since every word of it stands there in a row; so it is in a round opened from the
-    project. That a sentence was shortened is claimed by the file it is in.
-    Pinned by `tests/test_sent_file.py::test_a_sentence_cut_short_is_said_to_be_the_old_one`.
-  - *There, a word or a number beside a citation, a formula or a year that is no part of what
-    is printed for it* may leave the sentence unsure where it is new, for instance one from
-    which a clause with a year in it was taken out. A person is asked, and nothing passes.
+  - *In a round opened from the file that was sent, a clause with a year in it that was taken
+    out* leaves the sentence unsure though it is new, since a citation by name prints words and a
+    year. A person is asked, and nothing passes.
     Pinned by `tests/test_sent_file.py::test_a_clause_with_a_year_taken_out_is_put_to_a_person`.
+  - *There, a number taken out* leaves it unsure too, with no citation near it, since a citation
+    may print a number; and the number of something no name here counts, "Supplementary Data 3",
+    makes a sentence new where only that number moved.
+    Pinned by `tests/test_sent_file.py::test_what_the_comparison_does_not_tell`.
+  - *There, what a command of a LaTeX file takes that prints nowhere in its text*, a list of
+    keywords for instance, is not found, and is said to be new.
+    Pinned by `tests/test_sent_file.py::test_a_sentence_is_found_wherever_a_latex_file_has_it`.
   - *There, what a Word document keeps out of its text, a formula or a picture's words, is not
     compared*, so a sentence in which only a formula changed is unsure.
     Pinned by `tests/test_sent_file.py::test_a_quote_is_new_against_what_was_printed`.

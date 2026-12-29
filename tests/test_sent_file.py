@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -19,8 +20,10 @@ from test_audit import make_docx, para
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.findings import FAIL, INFO, WARN
-from manuscript_guard.gates.as_sent import NEW, OLD, UNSURE, newness
+from manuscript_guard.gates.as_sent import NEW, OLD, TYPED, UNSURE, newness
 from manuscript_guard.gates.revision import check_revision
+from manuscript_guard.sent_copy import read_sent
+from manuscript_guard.text.latex.printed import POINTER
 
 OLD_SENTENCE = "Each record was read twice by hand."
 CITED = "The class is known for it [@fictionalClassSignal2019]."
@@ -226,6 +229,94 @@ def test_a_sentence_a_file_read_in_part_does_not_hold_is_not_told_to_be_new(
     assert [one["code"] for one in old["findings"]] == ["quoted-text-not-new"]
 
 
+#: A sentence, and places of a LaTeX file where it stands: what the file prints there is read, or
+#: the sentence is found in the file as it is typed, and an author is asked.
+SAID = "Every scan was read twice by two of the authors."
+
+
+@pytest.mark.parametrize("typed, says", [
+    ("{}", OLD), ("\\section*{{{}}}", OLD), ("\\title{{{}}}", OLD), ("\\footnote{{{}}}", OLD),
+    ("\\begin{{itemize}}\\item {}\\item b\\end{{itemize}}", OLD),
+    ("\\begin{{figure}}\\caption[Short]{{{}}}\\end{{figure}}", OLD),
+    ("\\begin{{tabular}}{{ll}}a & {}\\\\\\end{{tabular}}", OLD),
+    ("\\begin{{longtable}}{{ll}}\\caption{{{}}}\\\\a & b\\\\\\end{{longtable}}", OLD),
+    ("\\begin{{table}}\\begin{{tabular}}{{l}}a\\\\\\end{{tabular}}\\\\ \\small {}\\end{{table}}",
+     UNSURE),
+    ("\\captionof{{figure}}{{{}}}", UNSURE),
+    ("\\begin{{table*}}\\begin{{tabular}}{{l}}a\\\\\\end{{tabular}} {}\\end{{table*}}", UNSURE),
+    # Known gaps: what a command takes and nothing prints in the text; and a remark is no text.
+    ("\\keywords{{{}}}", NEW), ("% {}", NEW),
+])  # fmt: skip
+def test_a_sentence_is_found_wherever_a_latex_file_has_it(
+    tmp_path: Path, typed: str, says: str
+) -> None:
+    wrapped = SAID.replace(" ", "\n") if "%" not in typed else SAID
+    text = read_sent(_tex(tmp_path, f"Before it.\n\n{typed.format(wrapped)}\n\nAfter it.")).text
+    said = newness(SAID, text, source=True)
+    assert said.answer == says, said
+    assert says != UNSURE or said.why == "unread" and SAID in said.nearest
+
+
+@pytest.mark.parametrize("typed, quote", [
+    ("\\newcommand{\\drug}{metformin}\n\nWe gave \\drug\\ to each.", "We gave metformin to each."),
+    ("We gave \\SI{5}{\\milli\\gram} to each.", "We gave 5 mg to each."),
+    ("It is at \\url{https://example.org/a_b} for all.",
+     "It is at https://example.org/a_b for all."),
+    ("The doses are in \\cref{tab:a,tab:b} here.", "The doses are in Tables 3 and 4 here."),
+])
+def test_what_a_command_prints_and_nothing_says_is_put_to_a_person(
+    tmp_path: Path, typed: str, quote: str
+) -> None:
+    text = read_sent(_tex(tmp_path, typed)).text
+    assert newness(quote, text, source=True).answer == UNSURE
+    assert newness(quote.replace(".", " on Mondays."), text, source=True).answer == NEW
+
+
+#: Sentences the journal had, whose source types what does not print, and a cell.
+LINKED = "Details are in [the registry entry](https://example.org/a_b 'Its \"page\"'){.x}, for all."
+ADDRESS = "The protocol is kept at <https://example.org/registry/view?id=12_3> for all readers."
+CELL = "Treated at home with a nurse"
+
+
+@pytest.mark.parametrize("form", ["docx", "tex"])
+def test_what_the_journal_had_already_does_not_pass_as_new(
+    project: Path, tmp_path: Path, form: str
+) -> None:
+    """The first round of review: each passed at submission with nothing said."""
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not on PATH")
+    words = [OLD_SENTENCE, LINKED, ADDRESS, f"| Group | Cases |\n|---|---|\n| {CELL} | none |"]
+    _write(project, *words)
+    (tmp_path / "s.md").write_text("\n\n".join(words), encoding="utf-8")
+    file = tmp_path / f"sent.{form}"
+    subprocess.run(["pandoc", str(tmp_path / "s.md"), "-s", "-o", str(file)], check=True)
+    assert _opened(project, file) == 0
+    for quote in (OLD_SENTENCE, LINKED, ADDRESS, CELL):
+        _claims(project, *_quotes(quote))
+        assert set(_found(project, submission=True)) & {
+            "quoted-text-not-new", "quoted-text-unsure"}, quote  # fmt: skip
+
+
+def test_a_round_opened_again_from_the_document_it_kept(project: Path, tmp_path: Path) -> None:
+    """The note was lost, and the document the round kept is the only one there is."""
+    _write(project, OLD_SENTENCE)
+    assert _opened(project, _word(tmp_path, OLD_SENTENCE)) == 0
+    _note(project).unlink()
+    kept = project / "revision" / "round-1" / "submitted" / "manuscript.docx"
+    before = kept.read_bytes()
+    assert _opened(project, kept) == 0
+    assert _note(project).is_file() and kept.read_bytes() == before
+
+
+def test_a_note_with_its_record_taken_out_is_not_believed(sent: Path) -> None:
+    """The kept text could then be edited, and a false claim passed with nothing said."""
+    note = yaml.safe_load(_note(sent).read_text(encoding="utf-8"))
+    for field in ("submitted_copy", "submitted_sha256"):
+        del note[field]
+    _note(sent).write_text(yaml.safe_dump(note, sort_keys=False), encoding="utf-8")
+    assert "submitted-copy-altered" in _found(sent)
+
+
 def test_a_file_says_nothing_of_which_source_file_changed(sent: Path, capsys) -> None:
     """The words claimed are what can be checked: that a file was revised cannot. It does not
     block, since that a sentence was taken out can be claimed in no other way."""
@@ -308,15 +399,73 @@ Age (years)
     ('See Figure 1 and "quoted" words -- a dash.', NEW, None),
     ("As shown by @b2019, it rose. We enrolled many adults.", NEW, None),
     ("Nobody wrote this.", NEW, None),
+    # The words of a heading that was there, and of one that stood in a sentence.
+    ("Methods", OLD, None),
+    ("methods", UNSURE, "signs"),
+    ("The data set", UNSURE, "within"),
+    ("Data set", UNSURE, "within"),
+    # A sentence cut short of what was sent, at its end or its start.
+    ("We enrolled 1,234 adults.", OLD, None),
+    ("The rate rose in 12% of cases.", UNSURE, "within"),
+    ("It rose.", UNSURE, "within"),
 ])  # fmt: skip
 def test_a_quote_is_new_against_what_was_printed(quote: str, says: str, why: str | None) -> None:
     said = newness(quote, IN_PRINT)
     assert (said.answer, said.why) == (says, why), said
 
 
-def test_a_sentence_cut_short_is_said_to_be_the_old_one() -> None:
-    """Known gaps: every word of it stands in the file, in a row."""
-    assert newness("The rate rose in 12% of cases.", IN_PRINT).answer == OLD
+@pytest.mark.parametrize("quote, sent, says", [
+    # What a source types and does not print.
+    ("It is at [GitHub](https://example.org/a_(b) \"It's ours\"){target=\"_blank\"} now.",
+     "It is at GitHub now.", OLD),
+    ("It is at [GitHub](my file.pdf) now.", "It is at GitHub now.", OLD),
+    ("It is at [GitHub][gh] now.", "It is at GitHub now.", UNSURE),
+    ("It is at <https://example.org/a_b>.", "It is at https://example.org/a_b.", OLD),
+    ("It is at <https://example.org/new>.", "It is at https://example.org/old.", NEW),
+    ("It is at [GitHub](https://example.org).", "It is given on request.", NEW),
+    ("We gave 5&nbsp;mg &amp; more, &lt; 6 in all.", "We gave 5 mg & more, < 6 in all.", OLD),
+    ("AT&T gave 5&nbsp;mg.", "AT&T gave 6 mg.", NEW),
+    ("The rate rose^[See [@a2020].] in men.", "The rate rose in men.", UNSURE),
+    ("As @a2020 [p. 12] and @b2019 said, it rose.", "As1 and2 said, it rose.", UNSURE),
+    # A number that counts what the paper holds moves with it, and the words beside it do not.
+    ("They are in Additional file 3.", "They are in Additional file 2.", UNSURE),
+    ("They are in S3 Table.", "They are in S2 Table.", UNSURE),
+    ("They are in S3 Table for women.", "They are in S2 Table for men.", NEW),
+    ("They are in Additional file 3.", "They are given on request.", NEW),
+    # What stands before a sentence may be the number of the citation the last one ends with.
+    ("The dose was kept.", "The rate rose in men.4 The dose was kept.", OLD),
+    ("The dose was kept.", "The rate rose, and the dose was kept.", UNSURE),
+    # Two sentences are two where the stop is inside a bracket or a quotation.
+    ("The rate rose (p < 0.05).", "The rate rose (p < 0.05), as expected.", UNSURE),
+    ('They said "yes."', "They said \N{LEFT DOUBLE QUOTATION MARK}yes."
+     "\N{RIGHT DOUBLE QUOTATION MARK}", OLD),
+    # A character that stands for a citation here, typed by somebody.
+    ("The &#1048576; rate rose.", f"The {chr(0x100000)} rate rose.", OLD),
+])  # fmt: skip
+def test_a_quote_is_new_whatever_its_source_types(quote: str, sent: str, says: str) -> None:
+    said = newness(quote, sent)
+    assert said.answer == says, said
+
+
+@pytest.mark.parametrize("quote, sent, says", [
+    ("They are in Tables 3 and 4.", f"They are in {POINTER}.", UNSURE),
+    ("They are in Fig. 3 for women.", f"They are in {POINTER} for men.", NEW),
+    ("They are in Table 3 and the supplement.", f"They are in {POINTER}.", NEW),
+    # Only what the file prints says that a sentence is an old one, and either that it is new.
+    ("Notes stand here.", f"Text.{TYPED}a b Notes stand here.", UNSURE),
+    ("Notes stand there.", f"Text.{TYPED}a b Notes stand here.", NEW),
+    ("We gave metformin weekly.", f"We gave daily.{TYPED}We gave \\drug daily.", NEW),
+])  # fmt: skip
+def test_a_quote_is_new_against_a_latex_file(quote: str, sent: str, says: str) -> None:
+    said = newness(quote, sent, source=True)
+    assert said.answer == says, said
+
+
+def test_what_the_comparison_does_not_tell() -> None:
+    """Known gaps: a number that counts what no name here does; and a number with no citation
+    near it that was taken out."""
+    assert newness("See Supplementary Data 3.", "See Supplementary Data 2.").answer == NEW
+    assert newness("We enrolled adults.", "We enrolled 40 adults.").answer == UNSURE
 
 
 def test_a_clause_with_a_year_taken_out_is_put_to_a_person() -> None:

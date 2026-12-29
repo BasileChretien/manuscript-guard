@@ -11849,6 +11849,36 @@ def test_a_sentence_the_file_that_was_sent_reads_already_fails(
         assert _said(_g13(project), *codes) == ([(found, "fail")] if found else []), quote
 
 
+def test_a_sentence_a_latex_file_has_out_of_its_text_does_not_pass_as_new(
+    project: Path, tmp_path: Path
+) -> None:
+    """A round opened from a LaTeX file, its lines broken anywhere: a caption and a cell are
+    old, and a note under the table, which is not read as text, is put to an author. Each was
+    said to be new and passed at submission with nothing said (first round of review)."""
+    from manuscript_guard.cli import main
+
+    caption = "Every rate in the last quarter is given for each group."
+    cell = "Treated at home with a nurse"
+    note = "Every row counts one report and no more."
+    for sentence in (caption, cell, note):
+        _in_the_discussion(project, sentence)
+    sent = tmp_path / "sent.tex"
+    sent.write_text(
+        "\\documentclass{article}\n\\begin{document}\nA text.\n\\begin{table}\n\\caption{"
+        + caption.replace(" ", "\n") + "}\n\\begin{tabular}{ll}\n" + cell
+        + " & 12\\\\\n\\end{tabular}\n\\footnotesize " + note.replace(" ", "\n")
+        + "\n\\end{table}\n\\end{document}\n", encoding="utf-8")  # fmt: skip
+    assert main(["respond", str(project), "--open", "--sent", str(sent)]) == 0
+    round_1 = project / "revision" / "round-1.yaml"
+    for quote, found in ((caption, "quoted-text-not-new"), (cell, "quoted-text-not-new"),
+                         (note, "quoted-text-unsure")):  # fmt: skip
+        document = yaml.safe_load(round_1.read_text(encoding="utf-8"))
+        document["reviewers"] = [{"id": "reviewer-1", "points": [_point(
+            response="We now say so.", changed=[{"kind": "text", "quote": quote}])]}]
+        round_1.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        assert _said(_g13(project), found) == [(found, "fail")], quote
+
+
 def test_a_quoted_revision_in_an_older_round_without_a_copy_warns(project: Path) -> None:
     """A round opened before the copy was kept: nobody can say whether the quote is new, and
     a paper already under revision is not blocked for it (Basile, 2026-12-26)."""

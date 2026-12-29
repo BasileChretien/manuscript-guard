@@ -6988,12 +6988,14 @@ CITED_IN_PRINT = tuple(one for _cited, prints in CITED_AS for one in prints if l
 TYPED_AS = (
     ("*{}*", "{}"), ("**{}**", "{}"), ("`{}`", "{}"), ('"{}"', "\N{LEFT DOUBLE QUOTATION MARK}{}"
      "\N{RIGHT DOUBLE QUOTATION MARK}"), ("{} -- so", "{} \N{EN DASH} so"),
-    ("{}, and 1,234", "{}, and 1234"), ("{}\\*", "{}*"),
+    ("{}, and 1,234", "{}, and 1234"), ("{}\\*", "{}*"), ("{}&nbsp;&lt; 5", "{} < 5"),
+    ("[{}](https://example.org/a_b)", "{}"), ("[{}](my file.pdf \"It's\"){{.x}}", "{}"),
 )  # fmt: skip
 #: What is done to a sentence the journal received, by the answer a claim that it is new gets.
 SENT_SENTENCES = {
     "as it was": "old", "typed otherwise": "old",
     "cited": "unsure", "cited since": "unsure", "cited no more": "unsure", "a table's": "unsure",
+    "cut short": "unsure", "a heading's": "unsure", "a heading's, opening": "unsure",
     "a word since": "new", "a word since, cited": "new", "a word gone": "new",
     "a number since": "new", "a number since, cited": "new", "another": "new",
 }  # fmt: skip
@@ -7010,15 +7012,17 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
         # A word of its own, so that no other sentence is taken for it.
         words[0:1] = [words[0].capitalize(), f"tell{'abcdefghijklmnop'[at]}"]
         old, new = list(words), list(words)
-        # What is gone was inside it: a sentence cut short is one the journal received.
+        # What is gone was inside it: at an end, it is a sentence cut short.
         gone = kind in ("a word gone", "cited no more")
         place = draw(st.integers(2, len(words) - gone))
         cited, prints = draw(st.sampled_from(CITED_AS))
         number = draw(st.integers(3, 8))
         if kind == "typed otherwise":
-            source, print_ = draw(st.sampled_from(TYPED_AS))
-            new[place - 1], old[place - 1] = source.format(new[place - 1]), print_.format(
-                old[place - 1])  # fmt: skip
+            # Each way once, on a word to itself.
+            for source, print_ in draw(st.permutations(TYPED_AS)):
+                word = draw(st.sampled_from(FILLER))
+                new.append(source.format(word))
+                old.append(print_.format(word))
         if kind.startswith("a word since"):
             new.insert(place, "nowhere")
         if kind == "a word gone":
@@ -7040,10 +7044,18 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
             new.insert(beside, cited)
         if kind == "cited no more":
             old.insert(beside, draw(st.sampled_from(CITED_IN_PRINT)))
-        said = " ".join(one for one in old if one) + "."
+        # A sentence that went on, or whose words are a heading's since.
+        if kind == "cut short":
+            old += [draw(st.sampled_from((", as said", "(nobody knew)", "and more")))]
+        heading = kind.startswith("a heading's")
+        if heading:
+            old += ["was", "told"]
+        if kind == "a heading's":
+            old[0:1] = ["We", "ran", old[0].lower()]
+        said = " ".join(one for one in old if one).replace(" ,", ",") + "."
         if kind != "another":
             printed[kind] = said
-        now[kind] = (" ".join(new) + ".", answer, said)
+        now[kind] = (" ".join(new) + ("" if heading else "."), answer, said)
     lines, line = [], []
     for kind in draw(st.permutations(list(printed))):
         line.append(printed[kind])

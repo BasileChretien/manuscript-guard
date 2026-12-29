@@ -218,11 +218,14 @@ def read_sent(path: Path) -> SentFile:
             "Give the .docx the journal received, or the .tex that starts the paper, beside the "
             "files it inputs; of a PDF, the document it was made from.",
         )
+    from manuscript_guard.gates.as_sent import TYPED
+
     absent: list[str] = []
     unread: list[str] = []
     try:
         if form == LATEX_FILE:
-            text, absent, unread = latex_text(path)
+            text, typed, absent, unread = latex_text(path)
+            text = f"{text.replace(TYPED, ' ')}\n{TYPED}\n{typed}"
         else:
             text = read_version(path).text
     except Unreadable as exc:
@@ -300,7 +303,7 @@ def differences(
     """Where the note of round `number` and the copy it keeps no longer agree: the file, and
     which of `RECORD`, `MISSING` and `CHANGED` it is. Nothing for a round an older version
     opened, which records no copy."""
-    if not is_sealed(document):
+    if not is_sealed(document) and not opened_from(document):
         return []
     found = []
     if COPY not in document or document.get(SEAL) != seal_of(document):

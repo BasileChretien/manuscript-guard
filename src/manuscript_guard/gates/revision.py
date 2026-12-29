@@ -218,10 +218,8 @@ def _altered(
         message=message,
         path=path,
         hint=say(
-            "every claimed change is checked against it. Put the file back as it was, from "
-            "version control, or open the round again with `manuscript-guard respond --open "
-            "--sent {sent}`",
-            sent=" --sent ".join(one["file"] for one in files),
+            "every claimed change is checked against it. Put the note of the round and its folder "
+            "back as they were, from version control",
         ) if files else say(
             "every claimed change is checked against it. Put the file back as it was, from "
             "version control, or give it again: {how}",

@@ -11,7 +11,14 @@ by word, and there are three answers.
   the quote lacks, at a place where nothing stands whose print is not known.
 - `UNSURE`: all that differs may be print. A citation's number moves when a work is added before
   it, a table's when one is, and a sign or a space is read differently from one format to
-  another. A person who can see both says whether the sentence is new, and that is signed.
+  another. Or the words stand there within a longer sentence, as a heading's may and those of
+  one cut short do. A person who can see both says whether the sentence is new, and that is
+  signed.
+
+Of a LaTeX file two texts are kept, parted by `TYPED`: what it prints, as far as it is read, and
+the file as it is typed, its commands taken out. The second holds what the first leaves out, a
+note under a table or a macro of the authors' own, and is asked only of a sentence the first does
+not hold: where it does, the sentence is `UNSURE`.
 
 What is not told for sure is `UNSURE` in both directions: to call an old sentence new would let
 a false claim through to a journal, and to call a new one old would refuse a true one.
@@ -19,6 +26,7 @@ a false claim through to a journal, and to call a new one old would refuse a tru
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from collections import Counter
@@ -35,8 +43,12 @@ from manuscript_guard.text.once import read_once
 
 OLD, NEW, UNSURE = "old", "new", "unsure"
 #: Why a sentence is `UNSURE`: a citation, a formula or a number that counts tables alone
-#: differs; or signs and spaces alone; or each sentence was there, and not side by side.
-PRINTED, SIGNS, APART = "printed", "signs", "apart"
+#: differs; or signs, spaces and capitals alone; or its words stand within a longer sentence; or
+#: each sentence was there, and not side by side; or it is where the file is not read in full.
+PRINTED, SIGNS, WITHIN, APART = "printed", "signs", "within", "apart"
+UNREAD = "unread"
+#: What parts the two texts kept of a LaTeX file.
+TYPED = "\f"
 
 # ------------------------------------------------------------------------- a text in tokens
 
@@ -48,20 +60,36 @@ _WORDED = (_WORD, _NUMBER)
 #: What parts two sentences of the file that are read together.
 _END = "end"
 #: What a source holds for something that prints otherwise: a citation, in brackets or in the
-#: text, or typed by its number, in square brackets or raised; a formula; a note, and a note's
-#: mark; a cross-reference; and a command of LaTeX left in the text.
+#: text, with the page after it; an address between angle brackets, which a LaTeX file's text
+#: leaves out; a citation typed by its number, in square brackets or raised; a formula; a
+#: note, and a note's mark; the name after a link's words that says where its address is; a
+#: cross-reference; and a command of LaTeX left in the text.
 _UNKNOWN = re.compile(
     r"\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\]"
-    r"|(?<![\w`@])-?@\w(?:[\w:./#$%&+?~-]*\w)?"
+    r"|(?<![\w`@])-?@\w(?:[\w:./#$%&+?~-]*\w)?(?:\s?\[[^\[\]]*\])?"
+    r"|<(?:[A-Za-z][\w+.-]*:[^<>\s]+|[^<>\s@]+@[^<>\s]+)>"
     r"|\$\$.+?\$\$|\$(?=\S)[^$\n]+?(?<=\S)\$(?!\d)"
-    r"|\^\[[^\[\]]*\]|\[\^[^\]\s]+\]"
+    r"|\^\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\[\^[^\]\s]+\]"
     r"|\[\d[\d,;\s\N{EN DASH}-]*\]|\^\d[\d,;\s\N{EN DASH}-]*\^"
     r"|[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
     r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]+"
+    r"|(?<=\])\[[^\[\]]+\]"
     rf"|{POINTER}|\\[A-Za-z]+\*?",
     re.DOTALL,
 )
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+#: A link, a picture or words with attributes, which print the words alone. An address may hold
+#: spaces, and a title after it is passed over with it.
+_LINK = re.compile(
+    r"!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]"
+    r"(?:\((?:[^()\n]|\([^()\n]*\))*\)(?:\{[^{}\n]*\})?|\{[^{}\n]*\})"
+)
+#: An address between angle brackets, which a Word document prints.
+_ADDRESS = re.compile(r"<([A-Za-z][\w+.-]*:[^<>\s]+|[^<>\s@]+@[^<>\s]+)>")
+#: A character typed by its name or its number.
+_ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);")
+#: A line a LaTeX file breaks inside a paragraph.
+_WRAPPED = re.compile(r"(?<=\S)[ \t]*\n[ \t]*(?=\S)")
 #: What is typed and does not print: a tag, an attribute, and a mark of emphasis.
 _UNPRINTED = re.compile(
     r"</?[A-Za-z][^<>\n]*>|(?<=[\])\s])\{[^{}\n]*\}|(?<!\w)_|_(?!\w)"
@@ -86,7 +114,9 @@ _COUNTED = frozenset((
     "table", "tables", "figure", "figures", "fig", "figs", "section", "sections", "sec", "secs",
     "equation", "equations", "eq", "eqs", "appendix", "appendices", "box", "boxes",
     "supplementary", "supplement", "panel", "panels", "chapter", "chapters", "reference",
-    "references", "ref", "refs",
+    "references", "ref", "refs", "file", "files", "algorithm", "algorithms", "listing",
+    "listings", "scheme", "schemes", "video", "videos", "movie", "movies", "textbox", "textboxes",
+    "supplemental", "material", "materials", "resource", "resources",
 ))  # fmt: skip
 #: What parts two such numbers: "Tables 2 and 3".
 _BETWEEN = frozenset(("and", "or", "to"))
@@ -96,8 +126,10 @@ _YEAR = re.compile(r"(?:1[89]|20)\d\d")
 #: most words with it, and how many in a row are read as one, where a stop inside a sentence was
 #: taken for its end.
 _LOOKED_AT, _TOGETHER = 6, 3
-#: The most words a citation by name prints for each year in it.
+#: The most words a citation by name prints for each year in it, and a command of LaTeX's.
 _NAMED = 8
+#: What a sentence ends with.
+_STOPS = frozenset(".?!\N{IDEOGRAPHIC FULL STOP}")
 
 
 #: What a sentence holds one of: a letter or a figure.
@@ -136,13 +168,24 @@ def _as_source(text: str) -> _Text:
         held.append(" ".join(found.group().split()))
         return f" {chr(_FIRST + min(len(held) - 1, 0xFFFD))} "
 
-    text = _UNKNOWN.sub(mark, _COMMENT.sub("", text))
-    return _Text(_UNPRINTED.sub("", text), tuple(held))
+    text = _UNKNOWN.sub(mark, _LINK.sub(r"\1", _COMMENT.sub("", _unmarked(text))))
+    text = _ENTITY.sub(lambda found: _unmarked(html.unescape(found.group())),
+                       _UNPRINTED.sub("", text))  # fmt: skip
+    return _Text(text, tuple(held))
 
 
-def _tokens(text: str, printed: tuple[str, ...] = ()) -> tuple[Token, ...]:
-    """The words, the numbers and the signs of `text`, in order, as they are compared."""
-    text = unicodedata.normalize("NFKC", text.translate(_UNSEEN)).translate(_ALIKE).casefold()
+def _unmarked(text: str) -> str:
+    """`text` without the characters that stand for something here, which no paper prints."""
+    return re.sub(_MARK, "", text)
+
+
+def _tokens(
+    text: str, printed: tuple[str, ...] = (), *, cased: bool = False
+) -> tuple[Token, ...]:
+    """The words, the numbers and the signs of `text`, in order, as they are compared: small and
+    capital letters alike, but where they are `cased`."""
+    text = unicodedata.normalize("NFKC", text.translate(_UNSEEN)).translate(_ALIKE)
+    text = text if cased else text.casefold()
     found = []
     for one in _TOKEN.findall(text):
         if ord(one[0]) >= _FIRST:
@@ -182,6 +225,15 @@ def _bare(tokens: tuple[Token, ...]) -> tuple[Token, ...]:
     return tokens[held[0] : held[-1] + 1] if held else ()
 
 
+def _to_its_stop(tokens: tuple[Token, ...]) -> tuple[Token, ...]:
+    """The tokens from the first that is no sign to the stop the sentence ends with, or none
+    where it ends on no stop."""
+    held = [at for at, one in enumerate(tokens) if one.kind not in (_SIGN, _PRINTED)]
+    ends = held[-1] if held else len(tokens)
+    stop = next((at for at in range(ends, len(tokens)) if tokens[at].text in _STOPS), None)
+    return () if stop is None else tokens[held[0] : stop + 1]
+
+
 # ---------------------------------------------------------------------- the file's sentences
 
 
@@ -195,7 +247,12 @@ class _Piece(NamedTuple):
 
 
 class _Sent(NamedTuple):
+    """The file's text as it is compared, and with its capitals; each of its sentences by
+    itself, as it is compared, with the capitals it has there; and its pieces."""
+
     tokens: tuple[Token, ...]
+    cased: tuple[Token, ...]
+    alone: dict[tuple[Token, ...], set[tuple[Token, ...]]]
     pieces: tuple[_Piece, ...]
 
 
@@ -203,7 +260,7 @@ class _Sent(NamedTuple):
 def _sent(text: str, source: bool) -> _Sent:
     """The file's text as it is compared, and its sentences, each and with those after it, the
     shortest first."""
-    read = _as_source(text) if source else _Text(text)
+    read = _as_source(_WRAPPED.sub(" ", text)) if source else _Text(_unmarked(text))
     lone, pieces = _lone(read.text), []
     words = [_worded(_tokens(one, read.printed)) for one in lone]
     for at in range(len(lone)):
@@ -214,7 +271,12 @@ def _sent(text: str, source: bool) -> _Sent:
                 shown = _shown(" ".join(lone[at:until]), read.printed)
                 pieces.append(_Piece(shown, worded, Counter(worded)))
     pieces.sort(key=lambda piece: len(piece.worded))
-    return _Sent(_tokens(read.text, read.printed), tuple(pieces))
+    alone: dict[tuple[Token, ...], set[tuple[Token, ...]]] = {}
+    for one in lone:
+        cased = _bare(_tokens(one, read.printed, cased=True))
+        alone.setdefault(_bare(_tokens(one, read.printed)), set()).add(cased)
+    return _Sent(_tokens(read.text, read.printed),
+                 _tokens(read.text, read.printed, cased=True), alone, tuple(pieces))  # fmt: skip
 
 
 def _shown(text: str, printed: tuple[str, ...]) -> str:
@@ -237,21 +299,53 @@ def newness(quote: str, sent: str, *, source: bool = False) -> Newness:
     """Whether `quote`, words of the manuscript as its source writes them with its values filled
     in, is new against `sent`, the text of the file the journal received: `source` where that is
     a source too, a LaTeX file's, and not what a Word document prints."""
+    # A quote is one sentence or more, however its lines are wrapped.
+    quote = " ".join(quote.split())
+    if not source:
+        return _against(_ADDRESS.sub(r"\1", quote), sent, False)
+    printed, _part, typed = sent.partition(TYPED)
+    said = _against(quote, printed, True)
+    if said.answer != NEW or not typed:
+        return said
+    there = _against(quote, typed, True)
+    return said if there.answer == NEW else Newness(UNSURE, UNREAD, there.nearest)
+
+
+def _against(quote: str, sent: str, source: bool) -> Newness:
+    """`newness` against one text of the file."""
     held, mine = _sent(sent, source), _as_source(quote)
     whole = _bare(_tokens(*mine))
     if not whole:
         return Newness(NEW)
-    # A quote is one sentence or more, however its lines are wrapped.
-    parts = (_bare(_tokens(one, mine.printed)) for one in _lone(" ".join(mine.text.split())))
-    found = [_of_one(part, held) for part in parts if part]
+    lone = [one for one in _lone(mine.text) if _bare(_tokens(one, mine.printed))]
+    found = [_of_one(_bare(_tokens(one, mine.printed)), held) for one in lone]
     if any(one.answer == NEW for one in found):
         return Newness(NEW)
     unsure = next((one for one in found if one.answer == UNSURE), None)
     if unsure is not None:
         return unsure
-    if _holds(held.tokens, whole):
-        return Newness(OLD)
-    return Newness(UNSURE, APART, " ... ".join(one.nearest or "" for one in found))
+    nearest = " ... ".join(one.nearest or "" for one in found)
+    if not _holds(held.tokens, whole):
+        return Newness(UNSURE, APART, nearest)
+    why = _but_for_its_place(lone, mine.printed, held)
+    return Newness(OLD if why is None else UNSURE, why, nearest)
+
+
+def _but_for_its_place(lone: list[str], printed: tuple[str, ...], sent: _Sent) -> str | None:
+    """Why sentences whose words the file has in a row may be new all the same: those of one cut
+    short stood in a longer one, and so may a heading's, or in small letters. None where each
+    stands there by itself, or from its capital to its stop: what stands before it may be the
+    number of a citation."""
+    why = None
+    for one in lone:
+        cased, bare = _tokens(one, printed, cased=True), _bare(_tokens(one, printed))
+        whole = _to_its_stop(cased)
+        if _bare(cased) in sent.alone.get(bare, ()) or whole and _holds(sent.cased, whole):
+            continue
+        if bare not in sent.alone:
+            return WITHIN
+        why = SIGNS
+    return why
 
 
 def _of_one(quote: tuple[Token, ...], sent: _Sent) -> Newness:
@@ -309,8 +403,14 @@ def _alike(
     printed = any(one.kind == _PRINTED for one in quote[max(0, begins - 1) : ends + 1])
     if _joined(mine) == _joined(other):
         return PRINTED if printed else SIGNS  # "data set" and "dataset", "1 234" and "1234"
-    counting = _counts(quote[:begins])
+    counting = _counts(quote[:begins]) or _numbers_what_follows(quote, begins, ends)
     own = [one for one in _uncounted(mine, counting) if one.kind in _WORDED]
+    # A command of LaTeX's may print the name with the number: "Tables 3 and 4".
+    if any(one.text == POINTER for one in other):
+        own = [one for one in own if one.text not in _COUNTED | _BETWEEN]
+    # Or words that nothing here says, a unit's or those of a macro of the authors' own.
+    if other and len(own) <= _NAMED and all(one.text.startswith("\\") for one in other):
+        return PRINTED
     if own:
         # A citation's raised number is read with the number before it: "12.3" and "12.34".
         glued = printed and len(own) == 1 and own[0].kind == _NUMBER and any(
@@ -355,6 +455,12 @@ def _counts(before: tuple[Token, ...]) -> bool:
         if one.kind not in (_NUMBER, _LETTER) and one.text not in _BETWEEN:
             return one.text in _COUNTED
     return False
+
+
+def _numbers_what_follows(quote: tuple[Token, ...], begins: int, ends: int) -> bool:
+    """Whether `quote[begins:ends]` is the number of a display named after it: "S2 Table"."""
+    return (begins > 0 and ends < len(quote) and quote[begins - 1].text == "s"
+            and quote[ends].text in _COUNTED)  # fmt: skip
 
 
 def _uncounted(tokens: tuple[Token, ...], counting: bool) -> Iterator[Token]:

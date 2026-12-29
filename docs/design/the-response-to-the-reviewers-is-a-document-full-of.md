@@ -129,9 +129,18 @@ that differs may be print, a citation, a formula, the number of a table, a sign 
 then nothing in the two texts can settle it: a citation's number moves when a work is added
 before it. To call it new would let a false claim through, and to call it old would refuse a
 true one. So it is `quoted-text-unsure`, which shows the sentence that comes nearest, and an
-author says that theirs is new. The same is said of a sentence of the supplement where the paper
-was given alone, and of any where some of a LaTeX file could not be read. A paper that inputs a
+author says that theirs is new. The same is said of words that stood within a longer sentence, a
+new heading's or those of a sentence cut short; of a sentence of the supplement where the paper
+was given alone; and of any where some of a LaTeX file could not be read. A paper that inputs a
 file that is not beside it is refused, since each sentence of that file would be taken for new.
+
+Of a LaTeX file the round keeps two texts, a page break between them: what it prints, and the
+file as it is typed with its commands taken out. What prints is read, its captions and cells
+among it, and still leaves out a note under a table, a unit, or a macro of the authors' own,
+with nothing to say so: an old sentence with one in it passed as new (first round of review).
+The second text is asked only of a sentence the first does not hold. Where it has the words, or
+a command in the place of some, the sentence is unsure, and never told to be old, since what a
+command prints is not known.
 
 The author's word is a sign-off, `manuscript-guard sign`, as for the identifier of a work cited
 (Basile, 2026-12-29). It could have been a field of the round's file, and an agent writes that

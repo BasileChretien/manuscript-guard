@@ -19,9 +19,10 @@ not at all.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from manuscript_guard.said import say
 
@@ -300,10 +301,10 @@ _INPUT = re.compile(r"\\(?:input|include|subfile|import|subimport)(?![A-Za-z@])"
 _COMMAND = re.compile(r"\\[A-Za-z@]+\*?(?:\s*\[[^\]]*\])?|[{}~]")
 
 
-def latex_text(path: Path) -> tuple[str, list[str], list[str]]:
+def latex_text(path: Path) -> tuple[str, str, list[str], list[str]]:
     """The text of a LaTeX entry and the files it inputs, as its document prints it, the items
-    of a list apart; the inputs that are not there, and what else of it could not be read, each
-    in a sentence."""
+    of a list, the captions and the cells apart; the same as it is typed (`_typed`); the inputs
+    that are not there, and what else of it could not be read, each in a sentence."""
     from manuscript_guard.auditing.latex import read_latex
     from manuscript_guard.text.latex.printed import printed
 
@@ -318,9 +319,62 @@ def latex_text(path: Path) -> tuple[str, list[str], list[str]]:
     absent = [str(refusal.message) for _where, refusal in tree.document.refusals
               if refusal.kind == "input-not-followed"]  # fmt: skip
     text = printed(sources, quoting=True, items=True).text
+    # `printed` leaves out what stands in a table and a caption.
+    text = "\n\n".join((text, *_displayed(sources)))
     if not re.search(r"[^\W\d_]", text):
         raise Unreadable(f"{path} holds no text to compare")
-    return text, absent, [str(one) for one in read.unreadable]
+    return text, _typed(sources), absent, [str(one) for one in read.unreadable]
+
+
+#: What the reader of LaTeX leaves out: commands, their options, and what they take that is not
+#: read. A name in it, a whole argument in it, and a macro the authors define.
+_LEFT_OUT = re.compile("\0+")
+_NAME = re.compile(r"\\(?!(?:begin|end|label)(?![A-Za-z@]))([A-Za-z@]+)")
+_ARGUMENT = re.compile(r"(?<!\\begin)(?<!\\end)(?<!\\label)\{[^{}]*\}")
+_DEFINED = re.compile(
+    r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand|NewDocumentCommand|def)\*?"
+    r"\s*\{?\s*\\([A-Za-z@]+)"
+)
+
+
+def _typed(sources: list) -> str:
+    """The sources as they are typed, their commands taken out, for what `printed` leaves out:
+    a note under a table. Where a command prints what nothing here says, a unit, an address or
+    a macro of the authors' own, its name stands there, and a cross-reference or a citation is
+    `POINTER`."""
+    from manuscript_guard.text.latex.printed import POINTER
+
+    own = {name for source in sources for name in _DEFINED.findall(source.text)}
+
+    def written(source: Any) -> str:
+        def shown(found: re.Match[str]) -> str:
+            typed = source.text[found.start() : found.end()]
+            names = _NAME.findall(typed)
+            # One that ends on an open brace prints what stands after it.
+            if not names or typed.endswith("{") or typed.startswith("%") or not (
+                own.intersection(names) or _ARGUMENT.search(typed)
+            ):
+                return " " if "}{" in typed else ""  # Two arguments are not one word.
+            return f" {POINTER if re.search('ref|cite', names[0]) else chr(92) + names[0]} "
+
+        return _LEFT_OUT.sub(shown, source.reading.masked)
+
+    return "\n\n".join(written(source) for source in sources)
+
+
+def _displayed(sources: list) -> Iterator[str]:
+    """Each caption and each table cell of the sources, as it is printed."""
+    from manuscript_guard.text.latex.mask import NUL
+    from manuscript_guard.text.latex.printed import caption_spans
+    from manuscript_guard.text.latex.tables import latex_tables
+    from manuscript_guard.text.latex.views import bindings, markdown_view
+
+    for source in sources:
+        view = markdown_view(source, bindings(source)[0], blank=NUL)
+        for start, end in caption_spans(source):
+            yield " ".join(view[start:end].replace(NUL, "").split())
+        for table in latex_tables(source):
+            yield from (cell.text for row in table for cell in row if cell.text)
 
 
 def _latex(path: Path) -> Version:

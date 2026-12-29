@@ -2039,7 +2039,9 @@ def _open_from_files(args: argparse.Namespace, project) -> int:
           f"of it, so leave both as they are.")  # fmt: skip
     for one, source, name in zip(files, args.sent, (PAPER, SUPPLEMENT), strict=False):
         if one.record["format"] == WORD:
-            shutil.copy2(source, folder / name)
+            # The one it kept may be all there is, once its note is lost.
+            if not (folder / name).exists() or not source.samefile(folder / name):
+                shutil.copy2(source, folder / name)
             print(f"  {(folder / name).relative_to(project.root).as_posix()} is a copy of "
                   f"{one.record['file']}, which `build --marked-up` shows the revision's changes "
                   f"against")  # fmt: skip

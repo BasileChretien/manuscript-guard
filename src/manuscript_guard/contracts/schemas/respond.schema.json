@@ -14,8 +14,8 @@
       "additionalProperties": false,
       "properties": {
         "why": {
-          "description": "What leaves it in doubt. `printed`: the two differ only in what a change elsewhere can move, such as the number of a citation or a table, or in a formula. `signs`: in signs or spaces alone. `apart`: each sentence was there, not one after the other. `supplement`: it stands in the supplement, and one file was given. `unread`: some of a file could not be read.",
-          "enum": ["printed", "signs", "apart", "supplement", "unread"]
+          "description": "What leaves it in doubt. `printed`: the two differ only in what a change elsewhere can move, such as the number of a citation or a table, or in a formula. `signs`: in signs, spaces or capitals alone. `within`: its words stand within a longer sentence, as those of one cut short do. `apart`: each sentence was there, not one after the other. `supplement`: it stands in the supplement, and one file was given. `unread`: some of a file could not be read.",
+          "enum": ["printed", "signs", "within", "apart", "supplement", "unread"]
         },
         "nearest": { "description": "The words of the file the journal received that come nearest, or null where none do.", "type": ["string", "null"] },
         "finding": { "description": "What `manuscript-guard sign --finding` takes, for an author to say that the quote is new.", "type": "string" },

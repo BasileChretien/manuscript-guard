@@ -6838,18 +6838,25 @@ def test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is(
     """G13 holds a claim of new words to the paper a journal received, as it was printed. A
     sentence that was there is not new, whatever marks it is typed with, and one with a word
     or a number more, less or other is, whatever its citation prints. Where a citation or a
-    table's number is all that differs, that is said to be unsure, and never told either way."""
+    table's number is all that differs, or its words stood within a longer sentence, that is
+    said to be unsure, and never told either way. A LaTeX file breaks its lines anywhere, and
+    what is found only in it as it is typed is never told to be old."""
     from manuscript_guard.gates.as_sent import newness
     from manuscript_guard.text.once import texts_once
 
     text, now = drawn
     assert set(now) == set(SENT_SENTENCES)
+    broken = "\n\n".join("\n".join(line.split()) for line in text.split("\n"))
     with texts_once():
         for kind, (quote, answer, said) in now.items():
             told = newness(quote, text)
             assert told.answer == answer, (kind, quote, told, text)
             if answer == "unsure":
                 assert said in told.nearest, (kind, quote, told, text)
+            told = newness(quote, broken, source=True)
+            assert told.answer == answer, (kind, quote, told, broken)
+            told = newness(quote, f"Nothing else.\n\f\n{broken}", source=True)
+            assert told.answer == ("new" if answer == "new" else "unsure"), (kind, quote, told)
 
 
 @holds(60, relaid())
@@ -40374,6 +40381,14 @@ BROKEN = {
            ("a word beside a citation is print too", "_alike",
             lambda as_sent: _all_is_print_beside_a_citation(as_sent)),
            ("a paper is one sentence", "_lone", lambda as_sent: lambda text: [text]),
+           ("a sentence ends where a line of a LaTeX file does", "_WRAPPED",
+            lambda as_sent: re.compile("(?!)")),
+           ("a link's address is words of its sentence", "_LINK",
+            lambda as_sent: re.compile("(?!)()")),
+           ("a space typed by its name is a word", "_ENTITY",
+            lambda as_sent: re.compile("(?!)")),
+           ("words are old wherever they stand", "_but_for_its_place",
+            lambda as_sent: lambda *_given: None),
        )},
     "a word is widened to its first sentence's own words alone": (
         _whole_with("_said", lambda whole: lambda parts, begins, first, last, until, front:

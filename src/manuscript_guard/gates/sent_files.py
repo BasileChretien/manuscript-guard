@@ -18,7 +18,17 @@ from typing import Any
 from manuscript_guard.contracts._schema import read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, Finding, cut
-from manuscript_guard.gates.as_sent import APART, NEW, OLD, SIGNS, UNSURE, Newness, newness
+from manuscript_guard.gates.as_sent import (
+    APART,
+    NEW,
+    OLD,
+    SIGNS,
+    UNREAD,
+    UNSURE,
+    WITHIN,
+    Newness,
+    newness,
+)
 from manuscript_guard.said import Said, say
 from manuscript_guard.sent_copy import COPY, IN_PART, LATEX_FILE, as_files
 
@@ -26,9 +36,9 @@ GATE = "G13"
 CODE = "quoted-text-unsure"
 #: The id a sign-off of a sentence is filed under: the round, and the sentence's digest.
 PREFIX = "G13/"
-#: Why a sentence the files do not hold may not be new all the same: it stands in the
-#: supplement and one file is kept, or some of a file could not be read.
-SUPPLEMENT, UNREAD = "supplement", "unread"
+#: Why a sentence the files do not hold may not be new all the same, beside `UNREAD`: it stands
+#: in the supplement and one file is kept.
+SUPPLEMENT = "supplement"
 #: How much of the sentence that comes nearest a finding shows.
 _SHOWN = 300
 
@@ -72,11 +82,22 @@ def _why(where: Said, found: Newness, names: str) -> Said:
         return say(
             "{point}: whether the quoted text is new cannot be told: it is in the supplement, and "
             "the round was opened from {files} alone", point=where, files=names)  # fmt: skip
-    if found.why == UNREAD:
+    if found.why == UNREAD and found.nearest is None:
         return say(
             "{point}: whether the quoted text is new cannot be told: some of {files} could not be "
             "read, and the rest does not hold it", point=where, files=names)  # fmt: skip
     nearest = repr(cut(found.nearest or "", _SHOWN))
+    if found.why == UNREAD:
+        return say(
+            "{point}: whether the quoted text is new cannot be told for sure: {files} has these "
+            "words where it is not read in full, so what the journal saw there is not known: "
+            "{nearest}",
+            point=where, files=names, nearest=nearest)  # fmt: skip
+    if found.why == WITHIN:
+        return say(
+            "{point}: whether the quoted text is new cannot be told for sure: the journal received "
+            "the same words within a longer sentence: {nearest}",
+            point=where, nearest=nearest)  # fmt: skip
     if found.why == APART:
         return say(
             "{point}: whether the quoted text is new cannot be told for sure: the journal received "
@@ -85,7 +106,7 @@ def _why(where: Said, found: Newness, names: str) -> Said:
     if found.why == SIGNS:
         return say(
             "{point}: whether the quoted text is new cannot be told for sure: the journal received "
-            "the same words, with other signs or spaces: {nearest}",
+            "the same words, with other signs, spaces or capitals: {nearest}",
             point=where, nearest=nearest)  # fmt: skip
     return say(
         "{point}: whether the quoted text is new cannot be told for sure: what the journal "

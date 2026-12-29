@@ -4382,12 +4382,6 @@ Open, recorded as each change landed:
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.
   Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
-- **The assistant checks no paper with a round whose letter was not agreed to.** `check` and `next`
-  can quote a reviewer's comment in what a gate says of it, and nothing says beforehand of which
-  round. So they run where the person said yes to every round, or where there is none. They are not
-  run either where the code was left out, since a gate can quote a line of a script.
-  Pinned by `tests/test_assistant_tools.py::test_what_quotes_the_letter_waits_for_the_yes_to_each_round_there_is`
-  and `tests/test_serve_assistant.py::test_the_code_left_out_is_not_read`.
 - **A folder that is neither the paper's nor the person's own is sent by its name.** What a tool
   answers loses the paper's folder, the home folder, the temporary one and Python's. A path on
   another drive, an analysis input there for instance, goes as it is written: which of its parts

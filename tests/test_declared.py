@@ -674,6 +674,7 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "panel/assistant/streaming.py",  # a turn of the app's assistant, which `serve` takes
         "zotero/client.py",  # this computer's Zotero, which is asked on this computer
         "serve/jobs.py",  # a pair of sockets in place of a pipe to its own job, no address
+        "hold.py",  # this computer's own name, asked of its system
     }  # fmt: skip
     assert _doors("input", ".stdin", "getpass") == {
         "cli_editor.py", "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",

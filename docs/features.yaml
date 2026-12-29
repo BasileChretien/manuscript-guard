@@ -658,8 +658,8 @@ features:
     docs: docs/design/what-the-assistant-may-send-is-agreed-to-once.md
     limits: >-
       The engine's part is built: what the person says yes to, with the data custodian's rule for
-      it, the turn with a provider, the tools it reads with and the requests a front end talks
-      through. No released app shows a conversation yet, and it changes nothing in the paper.
+      it, the turn with a provider, the tools it reads with, the changes it may propose and the
+      requests a front end talks through. No released app shows a conversation yet.
 
   # ------------------------------------------------------------------------------- cite
   - id: citations

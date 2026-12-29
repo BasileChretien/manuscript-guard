@@ -92,6 +92,16 @@ def _unquoted(said: str) -> str:
     return file + stopped[:-2] + (f" at line {lines[-1]}" if lines else "")
 
 
+def writable(text: str) -> None:
+    """Whether a file can hold `text`: a `ContractError` where a part of it is no character."""
+    from manuscript_guard.contracts import ContractError
+
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ContractError("what it writes holds half of a character") from None
+
+
 def placed(near: Path) -> None:
     """Whether the settings of the paper `near` is in say where its folders are: a `ContractError`
     where they do not, with the setting and not with the folder it names."""
@@ -182,6 +192,7 @@ def _known(event: dict) -> dict[str, Any]:
     file, text = _written(event)
     if file is None or text is None:
         raise ContractError("it does not say which file it writes and all that the file would hold")
+    writable(text)
     path = Path(file)
     if not path.is_absolute():
         raise ContractError(f"{file} is not a whole path")

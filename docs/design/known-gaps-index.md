@@ -350,6 +350,16 @@ hand: run it after adding an entry, closing one or changing a title.
 - A long answer of a tool is cut, at some 25,000 tokens.
 - The last round is the open one, for as long as there is no other.
 - An answer is told from the rest of a round's note by its lines.
+- A number written as a word is not seen in what the assistant proposes.
+- A work that the assistant names without citing it is not refused.
+- An edit of the assistant's is held to a code by the figure in it.
+- An edit of the assistant's may put a name with a figure for another that could be the same.
+- What is said of a name or an address above a change is not always the whole of it.
+- An address that an edit of the assistant's writes otherwise is refused.
+- The assistant changes no text in LaTeX.
+- A passage that stands twice in a file needs more of what is around it.
+- A change that was being written when the engine stopped is proposed again once.
+- A mark left by a computer that never opens the paper again stays.
 - The size of a request is an estimate and no price is shown.
 - `--yes` is whoever typed it, where no hook reads the command.
 - `--design` given to a `review` from outside it is not read.

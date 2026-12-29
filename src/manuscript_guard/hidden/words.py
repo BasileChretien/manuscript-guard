@@ -117,6 +117,12 @@ def _word_around(text: str, start: int, end: int) -> tuple[int, int]:
     return start, end
 
 
+def prints_nothing(character: str) -> bool:
+    """Whether nothing is seen of it: a control or a format character, or one that Unicode says to
+    pass over where it cannot be shown. A space of any kind is seen as one."""
+    return character in _IGNORABLE or not (character.isprintable() or character.isspace())
+
+
 def zero_width_in(text: str) -> list[Spot]:
     """Each word of `text` a zero-width character is inside, once, and each run of tag
     characters that is no flag's."""

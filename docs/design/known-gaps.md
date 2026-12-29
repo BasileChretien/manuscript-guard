@@ -4411,6 +4411,46 @@ Open, recorded as each change landed:
   instance, is taken for a part of the answer, which a proposal may take out.
   Pinned by `tests/test_proposed.py::test_a_point_between_braces_is_given_no_new_answer`
   and `tests/test_proposed.py::test_a_comment_in_the_middle_of_an_answer_goes_with_it`.
+- **A number written as a word is not seen in what the assistant proposes.** No gate reads "twelve men"
+  for a number, in any language, so a new sentence that says it is neither refused nor named above the
+  change. The person reads the sentence.
+  Pinned by `tests/test_changes.py::test_a_number_written_as_a_word_is_not_seen`.
+- **A work that the assistant names without citing it is not refused.** Given by its address, a DOI for
+  instance, it is named above the change, since a link to the paper's own data is written the same way.
+  Given by its authors alone, "as Park and colleagues found", nothing says that it is a work.
+  Pinned by `tests/test_changes.py::test_a_work_given_by_its_address_is_named_and_not_refused`
+  and `tests/test_changes.py::test_a_work_given_by_its_authors_alone_is_not_seen`.
+- **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
+  a gene, a drug or a unit put for another is seen by the person alone. So is a name that a space parts
+  from its figure or its sign before the edit and after it, COVID 19 made MERS 19, 10 mM made 10 mm or
+  HER2 (+) made HER2 (-). An s after a figure is read as a plural, so C1s made C1 is not said. A
+  bracket that opens with a figure set high, `[^18^F]FDG`, is read as a note's mark, which leaves FDG a
+  word. In Japanese, what stands before a figure, what is written after it in Chinese characters, and a
+  unit whose katakana are one sign, ㌘, are such words too.
+  Pinned by `tests/test_changes.py::test_what_is_no_name_with_a_figure_is_words`.
+- **An edit of the assistant's may put a name with a figure for another that could be the same.** Only
+  what is certain is refused, so galectin-3 put for glypican-3, PD-L1 for PD-1 or 5mg/dL for 5mg/L are
+  named above the change. The person sees which.
+  Pinned by `tests/test_changes.py::test_a_name_that_may_be_written_otherwise_is_said_and_not_refused`.
+- **What is said of a name or an address above a change is not always the whole of it.** A name written
+  otherwise is said to stand nowhere now, COVID-19 made Covid 19 for instance. An address typed as it is
+  that ends in its own bracket is said without that bracket.
+  Pinned by `tests/test_changes.py::test_what_is_said_of_a_name_or_an_address_may_be_less_than_it_is`.
+- **An address that an edit of the assistant's writes otherwise is refused.** `doi:10.1000/x1` made
+  `https://doi.org/10.1000/x1` leads to the same place, and is compared by its letters.
+  Pinned by `tests/test_changes.py::test_an_address_written_otherwise_is_refused`.
+- **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
+  a number there cannot be told, and it is refused.
+  Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.
+- **A passage that stands twice in a file needs more of what is around it.** A line said twice, with the
+  same lines before and after it, cannot be named, and the person edits it themself.
+  Pinned by `tests/test_changes.py::test_a_passage_that_is_not_there_once_is_refused`.
+- **A change that was being written when the engine stopped is proposed again once.** It is taken out of
+  the record as it is offered, so a window closed without an answer loses it, as it does any proposal.
+  Pinned by `tests/test_proposals.py::test_killed_before_the_text_was_written_the_change_is_offered_again`.
+- **A mark left by a computer that never opens the paper again stays.** Another computer cannot tell it
+  from one whose text is on its way. `check` counts the change as accepted, as it does any with a mark.
+  Pinned by `tests/test_proposals.py::test_a_mark_of_another_computer_is_left_to_it`.
 - **The size of a request is an estimate and no price is shown.** The statement before a
   run counts the calls and gives the bytes of the largest request at four characters a
   token. Tokenisers differ by model and prices change, so neither is built in; a model that

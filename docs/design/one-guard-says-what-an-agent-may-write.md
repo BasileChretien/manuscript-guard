@@ -51,7 +51,11 @@ none of these. So before the guard is asked, a proposal is held to a short list
 (`serve/proposed.py`):
 
 - **the paper's text**: the files `text/files` lists for an editor, by the names it lists them
-  under, and in the paper's own folder. A table the analysis wrote is not one;
+  under, and in the paper's own folder. A table the analysis wrote is not one. Nor is a file an agent
+  is told what to do in (`AGENTS.md`, `CLAUDE.md`), which would let a model write its own orders for the
+  next one; nor a file in the folder of the results, the literature or the figures, where a paper keeps
+  one inside its text's; nor, where the text is kept in the project's own folder, any file but the main
+  text and the supplement, since each Markdown file of the project is then listed as text;
 - **the answers of the open round**: in the note of the last round, a point's `response`,
   `changed` and `rebutted`. The rest of the note stays as it is, but for blank lines: the
   reviewers' words, what was sent and the authors' own comments are the same to the letter, and
@@ -62,5 +66,6 @@ list taken out, a change to `paper.yaml` would pass the guard; with the guard ta
 that keeps its text in the project's own folder would have the copy of what the journal received
 among its texts. `tests/test_proposed.py` holds both.
 
-Nothing proposes yet: this says where a proposal may go, and making one and accepting it come next.
-The answer is asked for again when a proposal is accepted, since the paper may have changed.
+What a proposal may say there, and how it gets into the file, is in [The person takes a change the
+assistant proposes](the-person-takes-a-change-the-assistant-proposes.md). The answer is asked for again
+when a proposal is accepted, since the paper may have changed.

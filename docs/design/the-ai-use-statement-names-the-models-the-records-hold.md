@@ -347,10 +347,11 @@ change's text. A file outside the project is given by its name alone, and the co
 change by a digest.
 
 **It is written before the text.** The accepted change is recorded with a mark, `unfinished`, that
-holds the digests of the file before and after it; the text is written; the mark is taken off. Whenever
-the engine stops, no accepted change is without its record. What a mark still there means is settled
-when the project is next opened, by the part that writes the text. A change whose text was not written
-is taken out while it has its mark, and no other ever is.
+holds the digests of the file before and after it, and what the person took in the place of which
+passage; the text is written; the mark is taken off. Whenever the engine stops, no accepted change is
+without its record. What a mark still there means is settled when the project is next opened ([The
+person takes a change the assistant proposes](the-person-takes-a-change-the-assistant-proposes.md)). A
+change whose text was not written is taken out while it has its mark, and no other ever is.
 
 **A file is replaced whole, under a lock**, so that two writers lose nothing of each other's and a crash
 leaves the record as it was. Each conversation has a file of its own, whose name holds no number: two

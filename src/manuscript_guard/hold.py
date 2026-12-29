@@ -21,6 +21,10 @@ other files are: an application installed as a package, as Claude Desktop is, is
 AppData of its own, and the two would lock two files. Nor, on Linux, under `XDG_STATE_HOME`, which
 one in a sandbox is given of its own.
 
+**Two smaller things are kept there.** `alone` does one short piece of work at a time in a paper,
+such as writing a change with its record: it is no command, and neither waits for one nor holds one
+up. `computer` tells this computer from another that has the same folder, by a number made once.
+
 What it cannot do: a command typed at the terminal takes no hold, another computer or another
 account that works in the same folder is not seen, and where the system gives no lock at all, or
 names no home folder to keep one in, the command runs, as it did before there was one.
@@ -35,7 +39,7 @@ import json
 import os
 import sys
 import time
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,16 +87,74 @@ def folder(environ: Mapping[str, str] | None = None) -> Path:
     return Path.home() / ".local" / "state" / "manuscript-guard" / "holds"
 
 
-def _locks(paper: str) -> tuple[_Lock, _Lock] | None:
-    """The two locks of `paper`, or None where there is no folder to keep them in: the home
-    folder cannot be written in, or none is known, as under a container's user with no entry."""
+def _kept() -> Path | None:
+    """The folder of the locks, there to be written in; None where there is none: the home folder
+    cannot be written in, or none is known, as under a container's user with no entry."""
     try:
         where = folder()
         where.mkdir(parents=True, exist_ok=True)
     except (OSError, RuntimeError, KeyError):
         return None
+    return where
+
+
+def _lock(where: Path, paper: str, what: str) -> _Lock:
     name = hashlib.sha256(paper.encode("utf-8", "surrogatepass")).hexdigest()[:32]
-    return _Lock(where / f"{name}.hold"), _Lock(where / f"{name}.next")
+    return _Lock(where / f"{name}.{what}")
+
+
+def _locks(paper: str) -> tuple[_Lock, _Lock] | None:
+    """The two locks of `paper`, or None where there is nowhere to keep them."""
+    where = _kept()
+    return where and (_lock(where, paper, "hold"), _lock(where, paper, "next"))
+
+
+@contextlib.contextmanager
+def alone(paper: str, what: str, limit: float = 30) -> Iterator[None]:
+    """Does what is inside while no other program does the same `what` in `paper`. `Held` where
+    another still does after `limit` seconds. Where the system gives no lock, it is done without."""
+    where = _kept()
+    lock = _lock(where, paper, what) if where else None
+    until = time.monotonic() + limit
+    while lock is not None:
+        try:
+            if lock.take(Holder(what, PERSON)):
+                break
+        except OSError:
+            lock = None
+            break
+        if time.monotonic() >= until:
+            raise Held(lock.holder())
+        time.sleep(LOOK)
+    try:
+        yield
+    finally:
+        if lock is not None:
+            lock.free()
+
+
+def computer() -> str:
+    """This computer, by a digest, for what a shared folder can carry to another: of a number made
+    once and kept beside the locks, since a computer's name is often its owner's, two can have one,
+    and it can change with the network. Of the name where the number cannot be kept."""
+    import secrets
+    import socket
+
+    where = _kept()
+    said = ""
+    if where is not None:
+        file = where / "computer"
+        with contextlib.suppress(OSError, ValueError, Held):
+            if not file.is_file():
+                # Alone, since two programs that began together would each keep a number of its own.
+                with alone("", "computer"):
+                    if not file.is_file():
+                        made = where / f"computer.{secrets.token_hex(4)}"
+                        made.write_text(secrets.token_hex(16), encoding="ascii")
+                        os.replace(made, file)
+            said = file.read_text(encoding="ascii").strip()
+    # `platform.node` says the same, and on Windows asks a service that can take a minute.
+    return hashlib.sha256((said or socket.gethostname()).encode("utf-8")).hexdigest()[:32]
 
 
 class _Lock:

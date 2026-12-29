@@ -348,7 +348,7 @@ def _start(why: str) -> str:
     """`why`, or the start of it where it is too long to go."""
     if len(why) <= MOST:
         return why
-    return f"{cut(why, MOST - _ROOM)}\n[The rest was too long to go.]"
+    return cut(why, MOST - _ROOM) + "\n[The rest was too long to go.]"
 
 
 def _written(value: Any) -> str:

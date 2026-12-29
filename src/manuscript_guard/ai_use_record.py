@@ -131,6 +131,12 @@ def begin(root: Path, *, provider: str, model: str, today: date | None = None) -
     return record
 
 
+def still(record: Path) -> None:
+    """Raises where `record` is not there any more, or can no longer be gone by. Asked before each
+    further message goes out, for the reason `begin` gives."""
+    _sound(record)
+
+
 def answered(record: Path, model: str | None) -> None:
     """A model answered under this name, or under none (None): then it is the one asked for, as far
     as anybody knows. Written once for each name, and called at an answer's first words: a

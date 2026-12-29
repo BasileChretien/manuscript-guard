@@ -51,6 +51,10 @@ it is.
 | `assistant/turn` | `{"conversation", "model", "said", "agreed", "leave_out", "letters", "keys"}` | how the turn ended, once it has |
 | `assistant/stop` | `{"conversation"}` | `null`; the turn under way is then answered |
 | `assistant/end` | `{"conversation"}` | `null` once its turn has ended and it is forgotten |
+| `assistant/accept` | `{"proposal", "text", "digest", "words", "purpose"}` | `{"file", "digest", "text", "taken"}` once a change it proposed is in the text, [below](#a-change-the-assistant-proposes-assistantaccept-and-the-rest) |
+| `assistant/refuse` | `{"proposal"}` | `null`; the change is not made |
+| `assistant/unfinished` | `{"folder"}` | what became of each change that was being written when an engine stopped, below |
+| `assistant/settle` | `{"folder", "change", "is_in"}` | `null`; the person's word on one of these |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
 | `exit` (a notification) | none | the process ends: with 0 after `shutdown`, with 1 without |
 
@@ -535,10 +539,10 @@ agreement of its own. Show the day and the pages with them.
 
 ## The assistant: `assistant/ask`, `assistant/turn` and the rest
 
-A conversation about one paper with one model, which reads the paper through tools and changes
-nothing in it. The capabilities document has it under `assistant`: its requests, its tools with
-their titles and what each can give, and the names of its four schemas, which are under
-`output_schemas`.
+A conversation about one paper with one model, which reads the paper through tools and writes
+nothing in it: a change it proposes is the person's to take. The capabilities document has it under
+`assistant`: its requests, its tools with their titles and what each can give, and the names of its
+schemas, which are under `output_schemas`.
 
 **First, the question.** `assistant/ask` answers a document of `assistant-sending.schema.json`: the
 provider, where what is sent goes, its terms, the kinds of things that may go, those left out and
@@ -576,9 +580,10 @@ Nothing is sent by asking, but an Ollama on this computer is asked which models 
 The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` in words, the
 `steps` begun, the tokens `sent` and `received` as the provider counts them, and whether something
 `waits` for an answer. A step that was stopped before its request went is counted too. A turn the
-provider refused, or that the person stopped, is an answer too. Its error is -32602 for a request or
-a paper that cannot be read, and -32001 while another turn of the same conversation is under way,
-with that one's `id` in `data`.
+provider refused, or that the person stopped, is an answer too. One is `failed` with the kind
+`record` where the record of the conversation cannot be written: then nothing goes out, and `why`
+says what to put right. Its error is -32602 for a request or a paper that cannot be read, and -32001
+while another turn of the same conversation is under way, with that one's `id` in `data`.
 
 **Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
 an `event`, described in `assistant-event.schema.json`:
@@ -589,7 +594,7 @@ an `event`, described in `assistant-event.schema.json`:
 | `tool-asked` | the model asks for a `tool`, with what it is `given`; `call` names this call in the events below |
 | `tool-waits` | the tool waits for the `command` that runs in the paper |
 | `tool-begins` | it waits no more |
-| `tool-answered` | `line`, what was read in a few words; `text`, all that the model is given of it; `failed`; and `found`, what `screen` found in words somebody else wrote |
+| `tool-answered` | `line`, what was read in a few words; `text`, all that the model is given of it; `failed`; `found`, what `screen` found in words somebody else wrote; and `proposal`, the change it proposes, or null |
 | `counted` | the tokens of one request |
 
 Show the words as plain text: a picture or a link in them could carry what the model read to another
@@ -598,7 +603,52 @@ address. Show `text` where the person opens a tool's line, since it is what left
 `assistant/stop` ends the turn: no more is read of the answer, a tool that runs is stopped, and the
 turn is answered `stopped`. `$/cancelRequest` of the turn does the same, with the error -32800 as its
 answer. The conversation can go on after either. `assistant/end` stops a turn too, and forgets the
-conversation. A conversation is held in memory alone, and ends with the process.
+conversation. A conversation is held in memory alone, and ends with the process. That it took place
+is written in the paper, in a file of `ai-use/`: the provider, the model asked for, those that
+answered, and each change taken. Tell the person so before the first turn.
+
+## A change the assistant proposes: `assistant/accept` and the rest
+
+The assistant's tool `propose_edit` writes nothing. Its `tool-answered` event has the change as
+`proposal`, a document of `assistant-proposal.schema.json`: the `file`, its `section`, the `passage` as
+the file has it, the `words` to put there, `why` in the model's words, what it is for (`purpose`), and
+`report`, what it changes besides the wording, which is `check`'s shape. Show the change in the text,
+with each finding of the report above it. No tool answers one: `accept` is for the person's hand
+alone, and the capabilities document lists it as an `act`.
+
+`assistant/accept` puts it in the text and saves the file:
+
+- `text` is the text in the editor and `digest` the one the file was read with, as for `text/save`. What
+  the person typed and has not saved is saved with the change: say so on the button where there is any.
+- `words` is the passage as it is to read, whole, and null for the change as it was proposed. To take it
+  in part, join for each of its `parts` the side `now` where it is taken and `was` where it is not.
+- `purpose` puts right what the change is for, and null leaves it.
+
+It answers `assistant-accepted.schema.json`: the text and the digest to go on with, and whether the
+change was taken as proposed, in part or in other words, which the engine works out and records. It
+waits as a save does. Its errors:
+
+| Code | What happened | What to do |
+|---|---|---|
+| -32003 | the file changed since it was read | as for a save |
+| -32004 | the text or the record could not be written; neither was | show the message |
+| -32005 | the change may not be made: `data.why` says which rule in a word, and `data.report` has the comparison where there is one | show the message; the proposal can still be answered |
+| -32005, `data.why` is `gone` | it was answered already, or its conversation has ended | take it off the screen |
+| -32001 | another window is writing a change in this paper | try again |
+
+`assistant/refuse` leaves it out, and the record counts it and holds none of its words. A proposal is
+held in memory until it is answered or its conversation ends.
+
+**What was left.** A change is in the record before it is in the text, so an engine that is killed in
+between leaves a mark. Ask `assistant/unfinished` when a paper is opened, before anything of the
+assistant's is shown. It answers `assistant-unfinished.schema.json`:
+
+- `settled`: how many had been written after all. Nothing to say.
+- `offered`: those that had not, as proposals again, in the words the person had taken and with no
+  `why`. Say that the engine stopped before they were written.
+- `asks`: those whose file is neither what it was nor what it was to be. Ask of each whether it is in the
+  text, and give the answer with `assistant/settle` and its `change`.
+- `unread`: the files of those that could not be looked at, which wait for the next opening.
 
 ## How AI was used: `review` and `declare`
 

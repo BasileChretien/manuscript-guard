@@ -417,6 +417,7 @@
 "a brace",
 "a case report, an editorial, a letter or a comment can say that something was seen, not that one thing affects or causes another: say what the work shows (\"a case of ... after ... was reported\"), hedge the claim (\"may cause\"), or cite a study that can show the effect. The words are read from a list: where the sentence claims no effect, nothing needs doing",
 "a cell this tool reads as a count, failing closed, and cannot hold to",
+"a change to {file}",
 "a chapter of a book",
 "a character past U+FFFF is itself in YAML, or one `\\U` escape of eight digits; two `\\u` escapes, as JSON writes it, are read as two halves",
 "a citation command the reader does not know, whose keys G7 would not see; cite with \\cite or one of the natbib and biblatex commands it reads",

@@ -8,7 +8,7 @@ assistant's does it, and nothing the assistant says does.
 
 Where a proposal may go is in [One guard says what an agent may
 write](one-guard-says-what-an-agent-may-write.md). This page is about what it may say, and how it gets
-into the file. The requests of `serve` that carry it come in the next piece.
+into the file. The requests that carry it are in `serve/assistant_writes.py`.
 
 ## The passage names its own place
 
@@ -115,6 +115,11 @@ while the first one writes it. The lock is one the system frees when a program e
 computer minutes before the text. There the mark is left alone. A computer is known by a digest of a
 number made once and kept in the person's own folder (`hold.computer`), and not by its name: that is
 often its owner's, two computers can have the same one, and on some networks it changes.
+
+**A change is written as a save is.** `assistant/accept` waits for the save under way in the paper, and
+for a command that writes its text, by the same lock as `text/save`, and is written to its end though
+the request is cancelled. `assistant/unfinished` and `assistant/settle` wait for the same: what a file
+holds while `bind` rewrites it settles nothing.
 
 ## What the assistant is told
 

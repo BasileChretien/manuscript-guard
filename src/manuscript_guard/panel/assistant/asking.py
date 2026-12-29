@@ -45,7 +45,9 @@ _A_SCHEMA = re.compile(r"schema|parameter|propert", re.IGNORECASE)
 
 class Failed(Exception):
     """A request that gave no whole reply: `kind` says why in a word a caller can branch on, one of
-    `auth`, `busy`, `network`, `no-tools`, `rejected`, `timeout` or `unreadable`."""
+    `auth`, `busy`, `network`, `no-tools`, `rejected`, `timeout` or `unreadable`. What a turn is
+    given to call can raise one of its own, which ends it the same way: `serve` does, with
+    `record`."""
 
     def __init__(self, kind: str, why: str) -> None:
         super().__init__(why)
@@ -68,6 +70,14 @@ def _event(data: str) -> dict[str, Any]:
     return event
 
 
+def _who(event: dict[str, Any]) -> str:
+    """The model that answers, as its provider names it: beside the words in the chat API, and in
+    the message or the response an event tells of in the two others. Empty where it does not."""
+    named = [event, event.get("message"), event.get("response")]
+    return next((one["model"] for one in named
+                 if isinstance(one, dict) and isinstance(one.get("model"), str)), "")  # fmt: skip
+
+
 def says_no_tools(said: str) -> bool:
     return bool(_OF_TOOLS.search(said) and _CANNOT.search(said) and not _A_SCHEMA.search(said))
 
@@ -75,6 +85,7 @@ def says_no_tools(said: str) -> bool:
 @dataclass(frozen=True)
 class Asking:
     """What every request of a turn has in common. `told` is given the model's words as they come,
+    and `answered`, once an answer and before any word of it, the model that gives it. Both are
     already without the key."""
 
     model: Model
@@ -82,6 +93,7 @@ class Asking:
     system: str
     tools: Sequence[Tool]
     told: Callable[[str], None]
+    answered: Callable[[str], None]
     stop: threading.Event
     transport: StreamTransport
     timeout: float
@@ -91,12 +103,20 @@ class Asking:
         """Raises `Failed`, and `Stopped` where the person stopped it."""
         body = self.shape.body(self.model, self.system, self.tools, history)
         reader, words = self.shape.reader(), WithoutKey(self.key)
+        who, known = "", False
         try:
             # Closed whatever happens to what is told of it, and the connection with it.
             with closing(self._events(self._opened(body))) as events_:
                 for event in events_:
-                    self._tell(words.take(reader.take(event)))
-            return reader.reply()
+                    who, said = who or _who(event), reader.take(event)
+                    if said and not known:
+                        known = True
+                        self.answered(words.out_of(who))
+                    self._tell(words.take(said))
+            reply = reader.reply()
+            if not known:
+                self.answered(words.out_of(who))
+            return reply
         except TransportError as failed:
             raise self._unreached(failed) from None
         except NotAsDocumented as why:

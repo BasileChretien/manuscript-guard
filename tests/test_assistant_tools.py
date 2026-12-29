@@ -55,9 +55,13 @@ def loop() -> Iterator[asyncio.AbstractEventLoop]:
         yield made
 
 
+def proposes_none(_given: Any) -> Any:
+    raise AssertionError("no change was proposed")
+
+
 @pytest.fixture
 def runner(project: Path, loop: asyncio.AbstractEventLoop) -> tools.Runner:
-    return tools.Runner(project, loop, MODEL)
+    return tools.Runner(project, loop, MODEL, proposes=proposes_none)
 
 
 @pytest.fixture
@@ -104,14 +108,14 @@ def a_round(root: Path, number: int = 1) -> None:
 # ---------------------------------------------------------------------------- the list
 
 
-def test_the_assistant_has_the_tools_that_read_and_no_other() -> None:
+def test_the_assistant_has_the_tools_that_read_one_that_proposes_and_no_other() -> None:
     """The design of 0.2: what writes is offered to the person, who runs it. A tool added to the
     list fails here until somebody says whether the assistant is to have it."""
     given = {one.name: one for one in tools.offered()}
     assert set(given) == {
         "check", "next_step", "trace_numbers", "explain_file", "impact", "list_passages",
         "suggest_bindings", "compare_versions", "read_text", "list_results", "list_references",
-        "read_code", "read_guide",
+        "read_code", "read_guide", "propose_edit",
     }  # fmt: skip
     assert not any(TOOLS[name].writes or TOOLS[name].asks_the_web for name in given
                    if name in TOOLS)  # fmt: skip
@@ -120,7 +124,9 @@ def test_the_assistant_has_the_tools_that_read_and_no_other() -> None:
 def test_each_says_what_it_gives_in_the_words_a_person_is_asked_in() -> None:
     assert {*KINDS, LETTER} - {"messages"} == kinds.KINDS
     for one in tools.offered():
-        assert set(one.gives) == set(TOOLS[one.name].gives if one.name in TOOLS else ())
+        own = {"read_guide": set(), "propose_edit": {kinds.PAPER}}
+        gives = TOOLS[one.name].gives if one.name in TOOLS else own[one.name]
+        assert set(one.gives) == set(gives)
         assert one.description and one.schema["additionalProperties"] is False
         # `check` and `next` can be asked for the rest without these. A tool that comes to quote
         # the letter and cannot leave a round of it out would send what nobody agreed to.
@@ -186,7 +192,7 @@ def test_the_check_is_asked_for_without_what_was_not_agreed_to(
 def test_no_word_of_the_letter_or_the_code_goes_without_its_yes(
     marked: Path, loop: asyncio.AbstractEventLoop,  # noqa: F811
 ) -> None:
-    runner = tools.Runner(marked, loop, MODEL)
+    runner = tools.Runner(marked, loop, MODEL, proposes=proposes_none)
 
     def said(may: frozenset[Any], name: str = "check") -> str:
         answer = call(runner, name, may, stage="submission")
@@ -475,7 +481,8 @@ def test_a_tool_waits_for_the_person_s_command_and_says_so(
     ran = prints({"references": []})
     persons_command = asyncio.run_coroutine_threadsafe(persons(), loop)
     assert held.wait(30)
-    runner = tools.Runner(project, loop, MODEL, waits=waits, begins=lambda: told.append("begins"))
+    runner = tools.Runner(project, loop, MODEL, proposes=proposes_none, waits=waits,
+                          begins=lambda: told.append("begins"))  # fmt: skip
     assert not call(runner, "list_references").failed
     assert told == ["build", "begins"] and len(ran) == 1
     persons_command.result(30)
@@ -502,7 +509,7 @@ def test_a_stop_ends_the_tool_that_waits(
     held = threading.Event()
     persons_command = asyncio.run_coroutine_threadsafe(persons(), loop)
     assert held.wait(30)
-    runner = tools.Runner(project, loop, MODEL, waits=waits)
+    runner = tools.Runner(project, loop, MODEL, proposes=proposes_none, waits=waits)
     answer = call(runner, "list_references", stop=stop)
     assert answer.failed and "stopped" in answer.text and not ran
     ends.set()
@@ -526,7 +533,7 @@ def test_a_tool_is_told_whose_command_never_ended(
 
     persons_command = asyncio.run_coroutine_threadsafe(persons(), loop)
     assert held.wait(30)
-    answer = call(tools.Runner(project, loop, MODEL), "list_references")
+    answer = call(tools.Runner(project, loop, MODEL, proposes=proposes_none), "list_references")
     assert answer.failed and "`verify` was still running" in answer.text and not ran
     ends.set()
     persons_command.result(30)

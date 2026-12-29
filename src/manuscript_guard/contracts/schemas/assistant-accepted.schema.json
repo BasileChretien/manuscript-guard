@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-accepted/1",
+  "title": "A change of the assistant's that is in the text",
+  "description": "What `manuscript-guard serve` answers to `assistant/accept` once the file is written. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "file",
+    "digest",
+    "text",
+    "taken"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "file": {
+      "type": "string",
+      "description": "The file, as `text/files` names it."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The SHA-256 of the file as it is now, for the next save."
+    },
+    "text": {
+      "type": "string",
+      "description": "What the file says now, for the editor: the text that was given, with the change in it."
+    },
+    "taken": {
+      "enum": [
+        "as proposed",
+        "in part",
+        "changed"
+      ],
+      "description": "How the person took the change, as the engine works it out from their words, and as the record of the conversation says it."
+    }
+  }
+}

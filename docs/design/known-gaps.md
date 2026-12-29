@@ -6705,6 +6705,22 @@ Open, recorded as each change landed:
     and 125" do, so the 41 of "Reviewer 2 and 41 cases were excluded" passes G2 unbound. A
     number after another word, the 12 of "…, 12 of them late", is read.
     Pinned by `tests/test_corruption.py::test_a_count_joined_by_and_to_a_place_is_read_as_a_place_in_a_reply`.
+  - *A quote is held to the whole of its sentence by rule.* What may part two sentences parts
+    them, so that an honest quote is not refused, and some that are only a part pass. A few words
+    with a colon at a line's start are read as a label, as "Results:" is, so "the rate rose in
+    both groups" passes for "As we feared: the rate rose in both groups"; and so are a few words
+    where a sentence starts, before what is not in lower case, where they are in another face, as
+    "**Methods**" is, or a colon or a dash follows them: "K12 was not found" passes for
+    "*Escherichia coli* K12 was not found", "12 in each arm" for "Deaths did not differ: 12 in
+    each arm", and "65 years were not included" after "Women aged 18 –". A sentence may begin
+    with a capital after an abbreviation or an initial, so "read by J." passes for "read by J.
+    Smith", and after a number, so "We followed section 2." does for "We followed section 2.A of
+    the protocol". And what a quote leaves out counts where it holds a letter or a figure, so
+    "Cases" passes for a cell that reads "Cases (%)". Two honest quotes are still refused, and
+    pass with their label: after a label inside a paragraph, a sentence that begins with a small
+    letter or a sign, as in "Results: mRNA levels rose"; and one after a label in bold that holds
+    a note, "**Methods[^1]**".
+    Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding

@@ -137,6 +137,47 @@
         "refused": { "type": "integer", "minimum": 0 }
       }
     },
-    "rounds": { "type": "array", "items": { "$ref": "#/$defs/round" } }
+    "rounds": { "type": "array", "items": { "$ref": "#/$defs/round" } },
+    "letter": {
+      "description": "What became of the response letter in Word. It is there with --word, whatever became of it, and without --word it is not.",
+      "type": "object",
+      "required": ["path", "written", "why", "draft", "unknown", "kept", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The whole path the letter has, as the system writes it. Where `written` is false, what stands there, if anything does, is an earlier letter.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "written": { "description": "Whether this command wrote it.", "type": "boolean" },
+        "why": {
+          "description": "Why it was not written, or null where it was: there is no round, or one cannot be read; pandoc is missing or refuses, or Word holds the letter open; or, at a submission, it is not ready or fails on one of `findings`.",
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" }
+          ]
+        },
+        "draft": {
+          "description": "Why the letter that was written is a draft, as its first line says, or null. An answer that prints nothing makes it one, which `complete` does not know of.",
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" }
+          ]
+        },
+        "unknown": {
+          "description": "The keys its answers cite that references.bib has no entry for: the letter prints each as it was typed.",
+          "type": "array",
+          "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" }
+        },
+        "kept": {
+          "description": "The copy made of an earlier letter that somebody had changed, before this command wrote over it or took it away. It can be there where no letter was written.",
+          "type": "array",
+          "items": { "$ref": "https://manuscript-guard.org/schemas/build/1#/$defs/kept" }
+        },
+        "findings": {
+          "description": "What is found of the document itself: an author named where the review is blind, text its reader does not see, a picture that is not there. One that fails ends the command with exit status 1, and at a submission the letter is not written.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    }
   }
 }

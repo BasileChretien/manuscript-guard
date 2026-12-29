@@ -517,6 +517,81 @@ def test_two_reviewers_of_one_id_say_each_finding_once(by_hand: Path, capsys) ->
     assert len(said["rounds"][0]["reviewers"]) == 2 and len(_readings(said)) == 2
 
 
+@pytest.mark.parametrize("one_who_never_came", ["panel-09.yaml", "panel-9.yaml"])
+def test_two_panel_files_of_one_number_are_two_rounds(
+    by_hand: Path, capsys, one_who_never_came: str
+) -> None:
+    """Round 1 of the review of #1349: `panel-09.yaml` and `panel-9.yaml` are both round 9, and
+    the last stood for both, so that a review nobody filed in the first was said no more, and
+    `review --submission` passed. Which of the two has the reviewer more is each way round."""
+    record = next((by_hand / "review" / "round-9").glob("fresh-reader*.yaml"))
+    _edit(record, lambda held: held.update(findings=[]))
+    folder = by_hand / "review"
+    shutil.copy(folder / "panel-9.yaml", folder / "panel-09.yaml")
+    _edit(folder / one_who_never_came,
+          lambda held: held["reviewers"].append({"id": "nobody", "remit": "what no one read"}))
+    for options in ([], ["--submission"]):
+        said = _holds_every_finding(by_hand, capsys, *options)
+        assert "review-missing" in [one["code"] for one in _found(said)]
+    assert said["ok"] is False
+    assert [(one["round"], one["file"]) for one in said["rounds"]] == [
+        (9, "review/panel-09.yaml"), (9, "review/panel-9.yaml")]
+    for one in said["rounds"]:
+        lacks = one["file"].endswith(one_who_never_came)
+        assert one["complete"] is not lacks and ("review-missing" in _codes(one)) is lacks
+        assert len(one["reviewers"]) == (2 if lacks else 1)
+
+
+def test_two_rounds_of_one_number_each_say_what_is_wrong_with_the_record_they_share(
+    by_hand: Path, capsys
+) -> None:
+    """The check says it once for each round. Both beside the first would leave the second with
+    an open major finding that looks settled."""
+    folder = by_hand / "review"
+    _edit(next((folder / "round-9").glob("fresh-reader*.yaml")),
+          lambda held: held.update(verdict="pass"))  # changed after it was sealed
+    shutil.copy(folder / "panel-9.yaml", folder / "panel-09.yaml")
+    first, second = _readings(_holds_every_finding(by_hand, capsys))
+    assert first["file"] == second["file"]
+    assert _codes(first) == _codes(second) and "reading-altered" in _codes(first)
+    beside = [[_codes(one) for one in reading["raised"]] for reading in (first, second)]
+    assert beside[0] == beside[1] and beside[0][0] == ["open-major-finding"]
+
+
+@pytest.mark.parametrize("number", ["0", "-1"])
+def test_a_round_has_the_number_its_file_has(by_hand: Path, capsys, number: str) -> None:
+    folder = by_hand / "review"
+    (folder / "panel-9.yaml").rename(folder / f"panel-{number}.yaml")
+    (folder / "round-9").rename(folder / f"round-{number}")
+    (one,) = _holds_every_finding(by_hand, capsys)["rounds"]
+    assert one["round"] == int(number) and len(one["reviewers"][0]["readings"]) == 1
+
+
+def test_an_open_major_finding_is_beside_itself_and_not_another_of_its_id(
+    by_hand: Path, capsys
+) -> None:
+    path = next((by_hand / "review" / "round-9").glob("fresh-reader*.yaml"))
+    _edit(path, lambda held: held["findings"][4].update(id="h2"))
+    (reading,) = _readings(_holds_every_finding(by_hand, capsys))
+    second, fifth = reading["raised"][1], reading["raised"][4]
+    assert (second["id"], second["severity"]) == ("h2", "minor") and _codes(second) == []
+    assert (fifth["id"], fifth["severity"]) == ("h2", "major")
+    assert _codes(fifth) == ["open-major-finding"]
+
+
+def test_two_readers_filed_under_one_name_are_answered_by_one_reading_once(
+    project: Path, capsys
+) -> None:
+    shutil.rmtree(project / "review")
+    file_by_hand(project, hand_findings(project), "--reading", "Dr. Tanaka")
+    _edit(project / "review" / "panel-9.yaml",
+          lambda held: held["reviewers"][0]["readers"].append("Dr Tanaka"))
+    (one,) = _holds_every_finding(project, capsys)["rounds"]
+    assert not one["complete"] and "duplicate-reader" in _codes(one)
+    assert one["reviewers"][0]["asked"] == [
+        {"reader": "Dr. Tanaka", "filed": True}, {"reader": "Dr Tanaka", "filed": False}]
+
+
 def test_it_writes_nothing_and_sends_nothing(
     by_two_models: Path, providers: Providers, capsys  # noqa: F811
 ) -> None:

@@ -98,35 +98,36 @@ class _Said:
 
     def __init__(self, read: ReviewRead) -> None:
         keyed = _keyed(read.report)
-        self._rounds: dict[int, list[dict[str, Any]]] = {one.number: [] for one in read.rounds}
-        self._readings: dict[Path, list[dict[str, Any]]] = {}
-        self._raised: dict[tuple[Path, str], list[dict[str, Any]]] = {}
+        # By the panel's file: two of them may have one number.
+        self._rounds: dict[Path, list[dict[str, Any]]] = {one.path: [] for one in read.rounds}
+        self._readings: dict[tuple[Path, Path], list[dict[str, Any]]] = {}
+        self._raised: dict[tuple[Path, int], list[dict[str, Any]]] = {}
         self.rest: list[dict[str, Any]] = []
         for one in read.rounds:
-            self._rounds[one.number] += _taken(one.of_panel, keyed)
+            self._rounds[one.path] += _taken(one.of_panel, keyed)
         for one in read.rounds:
             filed = {reading.path for _at, reading in one.filed}
             for finding in one.of_readings.findings:
                 if finding.path in filed:
-                    self._readings.setdefault(finding.path, []).append(next(keyed))
+                    self._readings.setdefault((one.path, finding.path), []).append(next(keyed))
                 else:
-                    self._rounds[one.number].append(next(keyed))
-        panels = {one.path: one.number for one in read.rounds}
+                    self._rounds[one.path].append(next(keyed))
         for finding in read.of_rounds.findings:
-            of = panels.get(finding.path) if finding.path is not None else None
-            (self.rest if of is None else self._rounds[of]).append(next(keyed))
+            self._rounds.get(finding.path, self.rest).append(next(keyed))
         for one in read.unanswered:
-            self._raised.setdefault((one.path, one.finding_id), []).append(next(keyed))
+            self._raised.setdefault((one.path, one.place), []).append(next(keyed))
         self.rest += _taken(read.comments, keyed)
 
-    def of_round(self, number: int) -> list[dict[str, Any]]:
-        return self._rounds.pop(number, [])
+    def of_round(self, panel: Path) -> list[dict[str, Any]]:
+        return self._rounds.pop(panel, [])
 
-    def of_reading(self, path: Path) -> list[dict[str, Any]]:
-        return self._readings.pop(path, [])
+    def of_reading(self, panel: Path, path: Path) -> list[dict[str, Any]]:
+        return self._readings.pop((panel, path), [])
 
-    def of_raised(self, path: Path, ident: str) -> list[dict[str, Any]]:
-        return self._raised.pop((path, ident), [])
+    def of_raised(self, path: Path, place: int) -> list[dict[str, Any]]:
+        """One for each time the reading is given: two panels of one number share it."""
+        left = self._raised.get((path, place), [])
+        return [left.pop(0)] if left else []
 
 
 def _keyed(report: Report) -> Iterator[dict[str, Any]]:
@@ -239,7 +240,7 @@ def _round(
             for place, one in enumerate(reviewers)
         ],
         "shared": _shared(summaries),
-        "findings": found.of_round(read.number),
+        "findings": found.of_round(read.path),
     }
 
 
@@ -256,13 +257,18 @@ def _strictest(read: RoundRead, summaries: list[ReadingSummary]) -> dict[str, An
 
 def _asked(reviewer: dict[str, Any], filed: Iterable[_Filed]) -> list[dict[str, Any]]:
     """Who is asked to read a remit, and whether a reading of theirs counts: each reader the
-    panel lists, or, where it lists none, whoever files the reviewer's own record."""
+    panel lists, or, where it lists none, whoever files the reviewer's own record. Of two
+    readers whose names are filed as one, one reading answers for the first."""
     have = {None if one.reader is None else reading_slug(one.reader) for one in filed}
     listed = [str(one) for one in reviewer.get("readers") or ()]
     if not listed:
         return [{"reader": None, "filed": None in have}]
-    return [{"reader": one, "filed": bool(reading_slug(one)) and reading_slug(one) in have}
-            for one in listed]  # fmt: skip
+    asked = []
+    for one in listed:
+        slug = reading_slug(one)
+        asked.append({"reader": one, "filed": bool(slug) and slug in have})
+        have.discard(slug)
+    return asked
 
 
 def _shared(summaries: list[ReadingSummary]) -> dict[str, Any]:
@@ -304,7 +310,7 @@ def _reading(
                      for label, count in sections(summary.places or ())],
         "raised": [_raised(reading, at, one, summary, found, today)
                    for at, one in enumerate(held.get("findings", []))],
-        "findings": found.of_reading(reading.path),
+        "findings": found.of_reading(read.path, reading.path),
     }  # fmt: skip
 
 
@@ -327,5 +333,5 @@ def _raised(
         "today": today[reading.path, at],
         "answered": _answered(finding),
         "answer": {name: finding.get(name) for name in _ANSWER} if _answered(finding) else None,
-        "findings": found.of_raised(reading.path, finding["id"]),
+        "findings": found.of_raised(reading.path, at),
     }  # fmt: skip

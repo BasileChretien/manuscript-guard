@@ -257,7 +257,10 @@
         },
         "digest": {
           "description": "The SHA-256 of the record's bytes, taken before it was read, or null where it could not be taken. A record saved since has another.",
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^[0-9a-f]{64}$"
         },
         "reader": {
@@ -481,8 +484,8 @@
       "additionalProperties": false,
       "properties": {
         "round": {
-          "type": "integer",
-          "minimum": 1
+          "description": "As the panel's file names it: `panel-3.yaml` and `panel-03.yaml` are two rounds of number 3, so tell rounds apart by `file`.",
+          "type": "integer"
         },
         "file": {
           "description": "The panel's file, from the project's folder.",
@@ -522,8 +525,7 @@
           "type": [
             "integer",
             "null"
-          ],
-          "minimum": 1
+          ]
         },
         "strictest": {
           "description": "The strictest verdict and whose it is, or null with no reading. It decides nothing.",

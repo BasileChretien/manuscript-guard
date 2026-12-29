@@ -848,7 +848,9 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
 - `filed` and `today` say what was found of the words a finding quotes: when the reading was
   filed or sealed, and in the text as it is now. `not-found` in `filed` is a finding whose words
   were not in what its reader read. `found` in `filed` and `not-found` in `today` is a sentence
-  that was changed since, which does not say that the change answers the finding. `not-checked`
+  that was changed since, which does not say that the change answers the finding. Where
+  `not_printed` is set, do not say so: the text could not be made as the build prints it, and a
+  quote that holds a printed number is not found in the files as they are written. `not-checked`
   is not `not-found`: nobody looked, or the record was changed after it was sealed. `too-short`
   is fewer than four words that are no heading's title; the title of a heading that is gone may
   be that in `today`. No line is given: the words are looked for in the text as the build prints it.
@@ -856,8 +858,11 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
   the record the person was shown.
 - `answer` has the four fields of the record. `overridden_by` is who decided to leave the text as
   it is, and null where the record names nobody. A record does not keep who wrote a `resolution`.
-- `asked` is who is to read each remit. One with `filed` false did not answer, and the round's
-  `findings` say `reading-missing`, or what is wrong with the file that is there.
+- `round` is the number in the name of the panel's file. `panel-3.yaml` and `panel-03.yaml` are
+  both 3, so tell rounds apart by `file`.
+- `asked` is who is to read each remit. One with `filed` false did not answer, or not in a file
+  that counts, and the round's `findings` say which: `reading-missing` for a reader the panel
+  lists, `review-missing` for a remit that lists none, or what is wrong with the file.
 - `shared.places` are the sentences that two readers or more quote, as they stood when they were
   read. They group places, and say nothing of who is right. A `verdict` decides nothing either.
 - `round-one-provider` in a round's `findings` says that every reader was a model of one company,
@@ -865,7 +870,8 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
 - `outdated`: the text has changed since the round read it. `superseded_by` is the later round that
   read it as it is; the major findings of the earlier one still ask for an answer.
 - `ok`: whether the exit status is 0, which is that of `review` without `json`. A panel or a
-  reviewer's record that is no YAML ends the command with exit status 2 and no object.
+  reviewer's own record that is no YAML ends the command with exit status 2 and no object. A
+  named reader's gives an object, with `reading-unreadable` in the round's `findings`.
 
 What the readers wrote is about an unpublished paper: show it, and send it nowhere.
 

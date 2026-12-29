@@ -322,8 +322,9 @@ class Open:
     reviewer: str
     finding_id: str
     text: str
-    #: The file of the reading.
+    #: The file of the reading, and the finding's place in it: no rule says that ids differ.
     path: Path
+    place: int
     #: What the finding asks the authors to do, where the reader said.
     ask: str | None = None
     #: Whether its quote was found in none of what its reader read, or a model gave none.
@@ -657,7 +658,8 @@ class OpenFinding:
     """A major finding of a reading that nobody has answered, and what is said of it."""
 
     path: Path
-    finding_id: str
+    #: Its place in the reading.
+    place: int
     said: Finding
 
 
@@ -837,11 +839,12 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
     complete_rounds = 0
     readings = anchored = unanchored = 0
     open_major: list[Open] = []
-    by_number = {round_.number: round_ for round_ in checked}
+    # In their order, not by number: `panel-3.yaml` and `panel-03.yaml` are both round 3.
+    left = iter(checked)
     for at, one in enumerate(read):
-        round_ = by_number.get(one.number)
-        if one.panel is None or round_ is None:
+        if one.panel is None:
             continue
+        round_ = next(left)
         superseded = round_.outdated and round_.number < latest
         read[at] = replace(
             one, of_readings=_superseded(round_, latest) if superseded else round_.report,
@@ -881,7 +884,7 @@ def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
         if item.ask in _ASKS:
             raised = say("{finding} (asks for {ask})", finding=raised, ask=_ASKS[item.ask])
         unanswered.append(OpenFinding(
-            item.path, item.finding_id, Finding(
+            item.path, item.place, Finding(
                 gate=GATE,
                 code="open-major-finding",
                 severity=severity,
@@ -1045,10 +1048,10 @@ def _check_round(
 
             # Every reading's major findings bind, whoever else read the remit: another
             # reader's clean reading does not answer them, and nor does a quote not found.
-            for finding in document.get("findings", []):
+            for at, finding in enumerate(document.get("findings", [])):
                 if finding["severity"] == "major" and not _answered(finding):
                     unresolved.append(
-                        Open(who, finding["id"], finding["finding"], reading.path,
+                        Open(who, finding["id"], finding["finding"], reading.path, at,
                              finding.get("ask"), finding["id"] in missed)  # fmt: skip
                     )
 

@@ -2237,6 +2237,7 @@ def test_an_edit_of_the_package_doi_is_put_to_the_author(in_claude_code: Path, c
 #: A round's note as `respond --open` leaves it, digests and all.
 _ROUND_NOTE = (
     "schema: manuscript-guard/revision/1\nround: 1\njournal: demo\nreceived_on: '2026-08-04'\n"
+    f"submitted_from:\n- file: sent.docx\n  format: word\n  sha256: {'e' * 64}\n"
     f"submitted_files:\n  main.md: {'a' * 64}\n"
     f"submitted_copy:\n  main.md: {'b' * 64}\nsubmitted_sha256: {'c' * 64}\n"
     "reviewers:\n- id: reviewer-1\n  points:\n  - id: '1.1'\n    comment: State it.\n"
@@ -2271,6 +2272,9 @@ def _swapped(project: Path, tool: str, old: str, new: str) -> dict:
         (f"  main.md: {'a' * 64}", f"  main.md: {'d' * 64}"),
         (f"  main.md: {'b' * 64}", f"  main.md: {'d' * 64}"),
         (f"submitted_sha256: {'c' * 64}", f"submitted_sha256: {'d' * 64}"),
+        # The file it was opened from, and the format it is read as.
+        (f"  sha256: {'e' * 64}", f"  sha256: {'d' * 64}"),
+        ("- file: sent.docx", "- file: revised.docx"),
         # Taken out, so that the round reads as one an older version opened.
         (f"submitted_copy:\n  main.md: {'b' * 64}\nsubmitted_sha256: {'c' * 64}\nreviewers:",
          "reviewers:"),
@@ -2313,7 +2317,7 @@ def test_a_round_is_not_written_by_hand_with_a_baseline(in_claude_code: Path, ca
     payload = _writes(in_claude_code, file_path=str(path), content=_ROUND_NOTE)
     assert decision(run("guard-write", payload, capsys)) == "deny"
     # One that says it has none is the documented case, and G13 warns of each claim there.
-    bare = _ROUND_NOTE[: _ROUND_NOTE.index("submitted_files")] + "submitted_files: {}\n" + \
+    bare = _ROUND_NOTE[: _ROUND_NOTE.index("submitted_from")] + "submitted_files: {}\n" + \
         _ROUND_NOTE[_ROUND_NOTE.index("reviewers:"):]  # fmt: skip
     payload = _writes(in_claude_code, file_path=str(path), content=bare)
     assert run("guard-write", payload, capsys) is None

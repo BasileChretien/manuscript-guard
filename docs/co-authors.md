@@ -70,8 +70,13 @@ agent runs it.
 
 A revision round opened with `respond --open` keeps the document the journal received, and
 the text of the paper as it was sent, which each revision the letter claims is checked
-against. Open it before you revise. Where revising has begun, or a round opened by an older
-version kept no copy, `respond --sent <folder>` takes the version sent from a folder that
+against. Open it before you revise. Where revising has begun, `respond --open --sent <file>`
+opens it from the file the journal received, a Word document or the `.tex` that starts the
+paper, given once more for a supplement sent as a file of its own. What a file prints does not
+always say whether a sentence is new, as where only its citation's number differs: then an
+author reads the two and signs that it is (`manuscript-guard sign`). Where the project as it
+was then is still at hand, or a round opened by an older version kept no copy,
+`respond --sent <folder>` takes the version sent from a folder that
 holds the project as it was then, such as a checkout of that commit: with `--open` for a new
 round, alone for one already open. The folder needs its `results/` and `literature/` as they
 were too, which a checkout has only if they were committed: where a number the text prints is

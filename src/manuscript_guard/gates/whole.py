@@ -436,16 +436,24 @@ _CAPTION = re.compile(r"(?im)^[ \t]*table:(?=\s)")
 _BOLD = re.compile(r"(?:\*\*|__|<(?:b|strong)>).*?[^\W\d_]")
 
 
+def stops(words: str) -> Iterator[int]:
+    """Where a stop that no abbreviation has, nor a title before a name, ends a sentence of
+    `words`."""
+    for stop in _STOP.finditer(words):
+        before = (max(0, stop.start() - _BACK), stop.start())
+        if stop["stop"] != "." or not (
+            _ABBREVIATED.search(words, *before) or _BEFORE_A_NAME.search(words, *before)
+        ):
+            yield stop.end()
+
+
 def _sentences(text: str, words: str, blocks: Iterable[int]) -> Iterator[int]:
     """Where a sentence certainly ends: at a stop that no abbreviation has and no small letter
     follows, and after a label set in bold, a caption's "Table:" or a key of the front matter. A
     few words in italics may be a name, "*Escherichia coli* K12"."""
-    stops = [stop.end() for stop in _STOP.finditer(words)
-             if not _GOES_ON.match(words, stop.end()) and (stop["stop"] != "." or not any(
-                 short.search(words, max(0, stop.start() - _BACK), stop.start())
-                 for short in (_ABBREVIATED, _BEFORE_A_NAME)))]  # fmt: skip
-    yield from stops
-    yield from (label.end() for label in _labelled(text, words, sorted({0, *blocks, *stops}))
+    ends = [end for end in stops(words) if not _GOES_ON.match(words, end)]
+    yield from ends
+    yield from (label.end() for label in _labelled(text, words, sorted({0, *blocks, *ends}))
                 if _BOLD.match(text, *label.span()))  # fmt: skip
     yield from (found.end() for found in _CAPTION.finditer(text))
     yield from (key.end() for key in _KEY.finditer(text, 0, front_matter_end(text)))

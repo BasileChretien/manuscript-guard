@@ -54,6 +54,7 @@ from generated import (
     BROKEN_AT_A_LINE_END,
     CAUSAL_PARTS,
     CLAIMED,
+    COMMANDED,
     CREDITING,
     DATA_IDENTIFIERS,
     DECLARED_TERMS,
@@ -87,6 +88,7 @@ from generated import (
     RESIDUE,
     RESIDUE_LOOKALIKES,
     RESULTS_BY_ANOTHER_NAME,
+    SENT_SENTENCES,
     SHARES_ASKED,
     SHARES_UNFIT,
     SHORT_QUOTATION,
@@ -118,6 +120,7 @@ from generated import (
     claim_edits,
     claim_pairs,
     collection_plans,
+    commanded,
     commented,
     commented_abstract_papers,
     commented_numbered_citations,
@@ -236,6 +239,7 @@ from generated import (
     search_exports,
     sectioned_plans,
     self_said_pictures,
+    sent_sentences,
     set_hazards,
     share_tables,
     signed_ticks,
@@ -6827,6 +6831,60 @@ def test_a_quote_is_whole_where_it_is_all_of_a_sentence_and_not_where_a_word_is_
                 given = part_of(as_quoted(part), [text])
                 assert given is not None and as_quoted(whole) in given, (place, part, given, text)
                 assert part_of(given, [text]) is None, (place, part, given, text)
+
+
+@holds(60, sent_sentences())
+def test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is(
+    drawn: tuple[str, dict[str, tuple[str, str, str]]],
+) -> None:
+    """G13 holds a claim of new words to the paper a journal received, as it was printed. A
+    sentence that was there is not new, whatever marks it is typed with, and one with a word
+    or a number more, less or other is, whatever its citation prints. Where a citation or a
+    table's number is all that differs, or its words stood within a longer sentence, that is
+    said to be unsure, and never told either way. A LaTeX file breaks its lines anywhere, and
+    what is found only in it as it is typed is never told to be old."""
+    from manuscript_guard.gates.as_sent import newness
+    from manuscript_guard.text.once import texts_once
+
+    text, now = drawn
+    assert set(now) == set(SENT_SENTENCES)
+    broken = "\n\n".join("\n".join(line.split()) for line in text.split("\n"))
+    with texts_once():
+        for kind, (quote, answer, said) in now.items():
+            told = newness(quote, text)
+            assert told.answer == answer, (kind, quote, told, text)
+            if answer == "unsure":
+                assert said in told.nearest, (kind, quote, told, text)
+            told = newness(quote, broken, source=True)
+            assert told.answer == answer, (kind, quote, told, broken)
+            told = newness(quote, f"Nothing else.\n\f\n{broken}", source=True)
+            assert told.answer == ("new" if answer == "new" else "unsure"), (kind, quote, told)
+
+
+@holds(40, commanded())
+def test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print(
+    drawn: tuple[str, str, dict[str, tuple[str, str]]],
+) -> None:
+    """Nothing here prints a unit, a range or a macro of the authors' own. A sentence with one is
+    never told to be new where it is as it was sent, wherever it stands; with another value, or a
+    word more, it is."""
+    from manuscript_guard.gates.as_sent import newness
+    from manuscript_guard.sent_copy import read_sent
+    from manuscript_guard.text.once import texts_once
+
+    paper, package, now = drawn
+    assert set(now) == set(COMMANDED)
+    with tempfile.TemporaryDirectory(prefix="mg-commands-") as folder:
+        (Path(folder) / "macros.sty").write_text(package, encoding="utf-8")
+        file = Path(folder) / "paper.tex"
+        file.write_text(paper, encoding="utf-8")
+        text = read_sent(file).text
+    with texts_once():
+        for kind, (same, changed) in now.items():
+            told = newness(same, text, source=True)
+            assert told.answer != "new", (kind, same, told, text)
+            told = newness(changed, text, source=True)
+            assert told.answer == "new", (kind, changed, told, text)
 
 
 @holds(60, relaid())
@@ -39946,6 +40004,41 @@ def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _as_sent_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`gates/as_sent.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.gates import as_sent
+
+        patch.setattr(as_sent, name, broken(as_sent))
+
+    return break_it
+
+
+def _versions_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`comparing/versions.py` with one of its patterns replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.comparing import versions
+
+        patch.setattr(versions, name, broken)
+
+    return break_it
+
+
+def _all_is_print_beside_a_citation(as_sent: Any) -> Any:
+    """`_alike`, a word or a number beside what is printed otherwise read as part of it."""
+    kept = as_sent._alike
+
+    def broken(quote: Any, begins: int, ends: int, other: Any) -> Any:
+        beside = quote[max(0, begins - 2) : ends + 2]
+        if any(one.kind == as_sent._PRINTED for one in beside):
+            return as_sent.PRINTED
+        return kept(quote, begins, ends, other)
+
+    return broken
+
+
 def _by_the_library(text: str, edit: Any) -> str:
     """The round's file loaded, changed and dumped, which drops what the authors remarked."""
     from manuscript_guard.answering import points
@@ -40313,6 +40406,45 @@ BROKEN = {
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
        )},
+    **{case: (_as_sent_with(name, broken),
+              test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is)
+       for case, name, broken in (
+           ("a citation's key is a word of its sentence", "_UNKNOWN",
+            lambda as_sent: re.compile("(?!)")),
+           ("the number of a table makes a sentence new", "_COUNTED",
+            lambda as_sent: frozenset()),
+           ("a number is print wherever it stands", "_WORDED",
+            lambda as_sent: (as_sent._WORD,)),
+           ("a dash or a quotation mark is another where it is typed otherwise", "_ALIKE",
+            lambda as_sent: {}),
+           ("a word beside a citation is print too", "_alike",
+            lambda as_sent: _all_is_print_beside_a_citation(as_sent)),
+           ("a paper is one sentence", "_lone", lambda as_sent: lambda text: [text]),
+           ("a sentence ends where a line of a LaTeX file does", "_WRAPPED",
+            lambda as_sent: re.compile("(?!)")),
+           ("a link's address is words of its sentence", "_LINK",
+            lambda as_sent: re.compile("(?!)()")),
+           ("a space typed by its name is a word", "_ENTITY",
+            lambda as_sent: re.compile("(?!)")),
+           ("words are old wherever they stand", "_but_for_its_place",
+            lambda as_sent: lambda *_given: None),
+           ("a citation's number close to a stop is of the next sentence", "_CLOSE",
+            lambda as_sent: re.compile("(?!)")),
+           ("the citation before a sentence is words of it", "_past_citations",
+            lambda as_sent: lambda tokens: 0),
+       )},
+    **{case: (_versions_with(name, broken),
+              test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print)
+       for case, name, broken in (
+           ("a macro of the authors' own prints nothing", "_DEFINED", re.compile("(?!)()")),
+           ("nothing prints between two values of a command", "_PRINTS", ""),
+           ("an address prints as a word nobody knows", "_ADDRESS", re.compile("(?!)()")),
+           ("a caption and a file as it is typed are not read", "_LEFT_OUT",
+            re.compile("(?s).+()")),
+       )},
+    "a command stands for any word beside it": (
+        _as_sent_with("_alike", lambda as_sent: lambda *_given: as_sent.PRINTED),
+        test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print),
     "a word is widened to its first sentence's own words alone": (
         _whole_with("_said", lambda whole: lambda parts, begins, first, last, until, front:
                     whole.laid(parts.text[first : last - 1]).text),

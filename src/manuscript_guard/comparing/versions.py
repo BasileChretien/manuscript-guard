@@ -19,9 +19,10 @@ not at all.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from manuscript_guard.said import say
 
@@ -298,6 +299,99 @@ def _word(path: Path) -> Version:
 #: A file input, whose text a float holding it prints.
 _INPUT = re.compile(r"\\(?:input|include|subfile|import|subimport)(?![A-Za-z@])")
 _COMMAND = re.compile(r"\\[A-Za-z@]+\*?(?:\s*\[[^\]]*\])?|[{}~]")
+
+
+def latex_text(path: Path) -> tuple[str, str, list[str], list[str]]:
+    """The text of a LaTeX entry and the files it inputs, as its document prints it, the items
+    of a list, the captions and the cells apart; the same as it is typed (`_typed`); the inputs
+    that are not there, and what else of it could not be read, each in a sentence."""
+    from manuscript_guard.auditing.latex import read_latex
+    from manuscript_guard.text.latex.printed import printed
+
+    if not path.is_file():
+        raise Unreadable(f"{path} does not exist")
+    read = read_latex([path])
+    if not read.trees:
+        raise Unreadable(f"{path} starts no document: it has no \\documentclass")
+    tree = read.trees[0]
+    sources = [source for _path, source in tree.files
+               if not source.path.lower().endswith(".sty")]  # fmt: skip
+    absent = [str(refusal.message) for _where, refusal in tree.document.refusals
+              if refusal.kind == "input-not-followed"]  # fmt: skip
+    text = printed(sources, quoting=True, items=True).text
+    # `printed` leaves out what stands in a table and a caption.
+    text = "\n\n".join((text, *_displayed(sources)))
+    if not re.search(r"[^\W\d_]", text):
+        raise Unreadable(f"{path} holds no text to compare")
+    own = {name for _path, source in tree.files for name in _DEFINED.findall(source.text)}
+    return text, _typed(sources, own), absent, [str(one) for one in read.unreadable]
+
+
+#: What the reader of LaTeX leaves out: commands, their options, and what they take that is not
+#: read, with the end of the line. A name in it, a whole argument in it, and a macro the authors
+#: define.
+_LEFT_OUT = re.compile("\0+(\n?)")
+_NAME = re.compile(r"\\(?!(?:begin|end|label)(?![A-Za-z@]))([A-Za-z@]+)")
+_ARGUMENT = re.compile(r"(?<!\\begin)(?<!\\end)(?<!\\label)\{[^{}]*\}")
+_DEFINED = re.compile(
+    r"\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand|NewDocumentCommand|def)\*?"
+    r"\s*\{?\s*\\([A-Za-z@]+)"
+)
+#: An address, which prints as it is typed.
+_ADDRESS = re.compile(r"\\(?:url|nolinkurl)\s*\{([^{}]*)\}")
+#: What stands for words a command prints that nothing here says, where it is not named.
+_PRINTS = " \\command "
+
+
+def _typed(sources: list, own: set[str]) -> str:
+    """The sources as they are typed, their commands taken out, for what `printed` leaves out:
+    a note under a table. Where a command prints what nothing here says, a unit or one of `own`,
+    the authors' macros, its name stands there, and a cross-reference or a citation is `POINTER`.
+    So does `_PRINTS` between two arguments, "1 to 2", and after a number with its unit."""
+    from manuscript_guard.text.latex.printed import POINTER
+
+    def written(source: Any) -> str:
+        def shown(found: re.Match[str]) -> str:
+            typed = source.text[found.start() : found.start(1)]
+            if not typed.startswith("%"):
+                return instead(typed) + found[1]
+            # A line of remarks alone goes whole, since an empty one would end the paragraph.
+            before = source.text[source.text.rfind("\n", 0, found.start()) + 1 : found.start()]
+            return found[1] if before.strip() else ""
+
+        def instead(typed: str) -> str:
+            names = _NAME.findall(typed)
+            if _DEFINED.match(typed):
+                return ""  # It prints where the command it defines stands.
+            if address := _ADDRESS.search(typed):
+                return f" {address[1].replace(chr(92), '')} "
+            if not names:
+                return _PRINTS if typed.startswith("}") and "}{" in typed else ""
+            # Another's that ends on an open brace prints what stands after it.
+            if not own.intersection(names) and (
+                typed.endswith("{") or not _ARGUMENT.search(typed)
+            ):
+                return " " if "}{" in typed else ""  # Two arguments are not one word.
+            return f" {POINTER if re.search('ref|cite', names[0]) else chr(92) + names[0]} "
+
+        return _LEFT_OUT.sub(shown, source.reading.masked)
+
+    return "\n\n".join(written(source) for source in sources)
+
+
+def _displayed(sources: list) -> Iterator[str]:
+    """Each caption and each table cell of the sources, as it is printed."""
+    from manuscript_guard.text.latex.mask import NUL
+    from manuscript_guard.text.latex.printed import caption_spans
+    from manuscript_guard.text.latex.tables import latex_tables
+    from manuscript_guard.text.latex.views import bindings, markdown_view
+
+    for source in sources:
+        view = markdown_view(source, bindings(source)[0], blank=NUL)
+        for start, end in caption_spans(source):
+            yield " ".join(view[start:end].replace(NUL, "").split())
+        for table in latex_tables(source):
+            yield from (cell.text for row in table for cell in row if cell.text)
 
 
 def _latex(path: Path) -> Version:

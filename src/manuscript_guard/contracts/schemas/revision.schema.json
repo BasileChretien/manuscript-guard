@@ -33,10 +33,26 @@
       "propertyNames": { "pattern": "^(?!/)(?!.*\\.\\.)[^\\\\:]+\\.(?:md|tex)$" },
       "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
     },
+    "submitted_from": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The files the journal received, where the round was opened from them and not from the project as it was sent: the paper, then its supplement where that was a file of its own. Their text is the copy kept, and a claimed revision is held to it as printed. Written by `respond --open --sent <file>`, never by hand; the round then records no submitted_files.",
+      "items": {
+        "type": "object",
+        "required": ["file", "format", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "file": { "type": "string", "minLength": 1, "description": "The file's name, without its folder." },
+          "format": { "enum": ["word", "latex"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file, of a LaTeX paper that of the file that starts it." },
+          "in_part": { "const": true, "description": "Some of the file could not be read, so that a sentence its text does not hold is not told to be new." }
+        }
+      }
+    },
     "submitted_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
-      "description": "The SHA-256 of submitted_files, submitted_paragraphs and submitted_copy together, so that a digest edited by hand is seen. Written with submitted_copy."
+      "description": "The SHA-256 of submitted_files, submitted_paragraphs, submitted_from and submitted_copy together, so that a digest edited by hand is seen. Written with submitted_copy."
     },
     "reviewers": {
       "type": "array",

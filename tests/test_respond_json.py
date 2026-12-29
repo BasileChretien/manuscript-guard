@@ -258,7 +258,7 @@ def test_opening_a_round_says_the_round_and_leaves_its_sentences_aside(
     assert one["file"] == "revision/round-1.yaml" and one["readable"]
     assert one["digest"] == hashlib.sha256(_note(project).read_bytes()).hexdigest()
     assert one["sent"] == {"folder": "revision/round-1/submitted", "kept": True,
-                           "document": None}  # fmt: skip
+                           "document": None, "files": []}  # fmt: skip
 
 
 def test_a_round_that_cannot_be_opened_is_not_ok(project: Path, tmp_path: Path, capsys) -> None:

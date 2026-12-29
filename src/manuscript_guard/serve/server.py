@@ -23,6 +23,8 @@ cancel does, before the process ends.
 (`texts`). A save waits for the job running in its folder where that job writes the text, and one
 save is done at a time in a folder: two against one digest are never both written.
 `letter/divide` divides a journal's letter that a person pasted (`letters`), and takes no folder.
+
+`assistant/...` is a conversation with a model about a paper (`assistant`).
 """
 
 from __future__ import annotations
@@ -103,7 +105,7 @@ class Server(JsonRPCServer):
 def build() -> Server:
     """The server, with a handler for each request it answers."""
     from manuscript_guard import hold
-    from manuscript_guard.serve import capabilities, jobs, letters, parity, texts
+    from manuscript_guard.serve import assistant, capabilities, jobs, letters, parity, texts
 
     server = Server()
 
@@ -191,6 +193,8 @@ def build() -> Server:
     @server.feature(letters.DIVIDE)
     async def _divide(_server: Server, params: Any) -> dict[str, Any]:
         return await texts.away(letters.divide, letters.asked(params))
+
+    assistant.answer(server)
 
     @server.feature(SHUTDOWN)
     def _shutdown(ls: Server, _params: Any) -> None:

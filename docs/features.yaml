@@ -657,8 +657,9 @@ features:
     status: planned
     docs: docs/design/what-the-assistant-may-send-is-agreed-to-once.md
     limits: >-
-      What the person says yes to is built, with the data custodian's rule for it, and so is a
-      turn with a provider; no conversation is offered yet.
+      The engine's part is built: what the person says yes to, with the data custodian's rule for
+      it, the turn with a provider, the tools it reads with and the requests a front end talks
+      through. No released app shows a conversation yet, and it changes nothing in the paper.
 
   # ------------------------------------------------------------------------------- cite
   - id: citations

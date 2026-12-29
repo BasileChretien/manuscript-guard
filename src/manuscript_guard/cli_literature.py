@@ -51,7 +51,7 @@ def cmd_passages(args: argparse.Namespace) -> int:
 
 
 #: What `read` gives, and the options each takes.
-_READ = {"text": ("file", "section"), "results": (), "references": (), "code": ("file",)}
+_READ = {"text": ("file", "section"), "results": (), "references": (), "code": ("file", "to")}
 
 
 def cmd_read(args: argparse.Namespace) -> int:
@@ -62,14 +62,15 @@ def cmd_read(args: argparse.Namespace) -> int:
     from manuscript_guard.agent_tools import code, text
 
     allowed = _READ[args.what]
-    for name in ("file", "section"):
+    for name in ("file", "section", "to"):
         if getattr(args, name) is not None and name not in allowed:
             print(f"manuscript-guard read: {args.what} takes no --{name}", file=sys.stderr)
             return 2
     project, _ = load_project(args.path)
     try:
         if args.what == "code":
-            said = code.listing(project) if args.file is None else code.given(project, args.file)
+            said = code.listing(project, args.to) if args.file is None else \
+                code.given(project, args.file, args.to)  # fmt: skip
         elif args.what == "text":
             whole = args.file is None and args.section is None
             said = text.outline(project) if whole else \
@@ -828,7 +829,8 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
         "paper.yaml names, or gives the one it is asked for: never a data file, an output or a "
         "log; of a notebook, its code and its notes and nothing it printed; and with each key "
         "and password the tool recognises taken out. It gives no code where paper.yaml says "
-        "that the data custodian restricts sending. Writes nothing.",
+        "that the data custodian restricts sending, unless they signed for the provider that "
+        "--to names. Writes nothing.",
     )
     read.add_argument("what", choices=list(_READ), help="what to give")
     read.add_argument("path", nargs="?", type=Path, default=Path.cwd())
@@ -837,6 +839,11 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
         help="text, code: one file, by the name the list gives it",
     )  # fmt: skip
     read.add_argument("--section", metavar="TITLE", help="text: the section of that title, whole")
+    read.add_argument(
+        "--to", metavar="PROVIDER/MODEL",
+        help="code: the model it goes to, where the data custodian restricts sending: it is given "
+        "if they signed for that provider (`sign --finding G11/custodian/send-code-to/PROVIDER`)",
+    )  # fmt: skip
     read.add_argument("--json", action="store_true", help="the same as JSON")
     read.set_defaults(func=_cli().cmd_read)
 

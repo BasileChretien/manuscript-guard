@@ -6687,6 +6687,15 @@ Open, recorded as each change landed:
     letter or a sign, as in "Results: mRNA levels rose"; and one after a label in bold that holds
     a note, "**Methods[^1]**".
     Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
+  - *`respond --point` knows a comment of the authors by its place, and not what it is of.* A
+    claim is added right after the last one, so a comment typed on a line under that one then
+    stands under the new claim; and a comment on the line of a claim that is taken out goes with
+    it. An answer of two paragraphs is refused where a comment stands deeper than an empty
+    `response: ''` above it, and the file is left as it is (review of #1338).
+    Pinned by `tests/test_respond_point.py::test_a_comment_is_of_the_line_it_stands_on`.
+  - *`respond --point --reads` knows the front matter of the main text alone.* Words of a
+    supplement's title are quoted with their key, `title: "Extra tables"`.
+    Pinned by `tests/test_respond_point.py::test_the_title_of_a_supplement_is_quoted_with_its_key`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -200,6 +201,59 @@ def test_a_file_an_edit_could_change_elsewhere_is_refused(was: str, now: str, wh
         edited(ROUND.replace(was, now), Edit("2.1", words={"response": "We do."}))
 
 
+@pytest.mark.parametrize("laid", [
+    "      response: |  # Charles to check\n        We thank them.",
+    "      response: >-   # Charles to check\n        We thank\n        them.",
+    "      response:  # Charles to check\n        We thank them.",
+    "      response:\n        # Charles to check\n        We thank them.",
+    "      response:\n        # Charles to check\n        |\n        We thank them.",
+])  # fmt: skip
+def test_a_comment_among_the_words_to_replace_is_not_dropped_with_them(laid: str) -> None:
+    text = ROUND.replace("      response: We thank them.", laid)
+    assert _points(text)["reviewer-2 2.1"]["response"].strip() == "We thank them."
+    line = text[: text.index("# Charles to check")].count("\n") + 1
+    with pytest.raises(PointRefusedError, match=f"comment on line {line} "):
+        edited(text, Edit("2.1", words={"response": "We do."}))
+
+
+def test_a_comment_in_a_list_between_brackets_is_not_dropped_with_it() -> None:
+    claim = {"kind": "text", "quote": "It is one in ten."}
+    listed = ("      changed: [{kind: figure, name: 'a#1.svg'},  # the new one\n"
+              "                {kind: figure, name: b.svg}]\n")  # fmt: skip
+    text = ROUND + listed
+    with pytest.raises(PointRefusedError, match="comment on line"):
+        edited(text, Edit("2.1", claims=(claim,)))
+    # A `#` of the words' own is no comment.
+    said = edited(text.replace("  # the new one", ""), Edit("2.1", claims=(claim,)))
+    assert _points(said)["reviewer-2 2.1"]["changed"][2] == claim
+    own = ROUND.replace("We thank them.", "'We thank them #1.'  # to read again")
+    kept = edited(own, Edit("2.1", words={"response": "We do."}))
+    assert kept == ROUND.replace("We thank them.", "We do.  # to read again")
+
+
+def test_a_comment_is_of_the_line_it_stands_on() -> None:
+    claim = {"kind": "text", "quote": "It is one in ten."}
+    last = "            name: forest.svg"
+    under = edited(REMARKED.replace(last, last + "\n            # in colour"),
+                   Edit("1.1", claims=(claim,)))  # fmt: skip
+    assert "            quote: It is one in ten.\n            # in colour\n" in under
+    beside = REMARKED.replace(last, last + "  # in colour")
+    assert "# in colour" not in edited(beside, Edit("1.1", without=(2,)))
+    deeper = ROUND.replace("''   # to write\n        # Charles", "''\n          # Charles")
+    assert "''\n          # Charles" in deeper
+    with pytest.raises(PointRefusedError, match="by hand"):
+        edited(deeper, Edit("1.1", words={"response": "We agree.\n\nIt is one in ten."}))
+
+
+def test_a_comment_in_the_point_a_round_opens_with_is_not_dropped_with_it() -> None:
+    opened = ROUND[: ROUND.index("  - id: reviewer-1")] + (
+        "- id: reviewer-1\n  points:\n  - id: '1.1'\n    # Charles has the letter.\n"
+        "    comment: Quote the reviewer here, in their words.\n    response: ''\n"
+    )
+    with pytest.raises(PointRefusedError, match="comment on line"):
+        edited(opened, Edit("E.1", "editor", {"comment": "Shorten it."}))
+
+
 def test_two_points_of_one_name_are_told_apart_by_their_reviewer() -> None:
     twice = ROUND.replace("'2.1'", "'1.1'")
     with pytest.raises(PointRefusedError, match="reviewer-1, reviewer-2"):
@@ -307,6 +361,34 @@ def test_a_claim_that_does_not_hold_is_written_and_said_to_be_refused(
     ("It rose. It fell.\n\nIt rose again. End.", "fell. It rose", ["It fell.", "It rose again."]),
     ("- first item\n- second item\n", "first", ["first item"]),
     ("| Cases (%) | 12 |\n|---|---|\n| Few | 13 |\n", "Cases", ["Cases (%)"]),
+    # What is typed as no word and prints with its sentence, where the sentence opens or ends on
+    # it: a value, a unit, an isotope, a citation, a link's address. A marker of a step prints
+    # nothing, and a raised number after a stop is a citation of the sentence before.
+    ("The ratio was {{results.a}} (95% CI {{results.b}} to {{results.c}}). It fell.", "ratio",
+     ["The ratio was {{results.a}} (95% CI {{results.b}} to {{results.c}})."]),
+    ("It fell. {{results.n}} patients were included.", "included",
+     ["{{results.n}} patients were included."]),
+    ("**Results** {{results.n}} women fell. It rose.", "women", ["{{results.n}} women fell."]),
+    ("**{{results.a}}** (95% CI 1.2 to 1.9) was the ratio.", "ratio",
+     ["{{results.a}} (95% CI 1.2 to 1.9) was the ratio."]),
+    ("We fitted it.{{method.fit}} The rate rose. It fell.", "rose", ["The rate rose."]),
+    ("The index was 25 kg/m^2^. It fell.", "index", ["The index was 25 kg/m^2^."]),
+    ("The area was {{results.a}}^2^. It fell.", "area", ["The area was {{results.a}}^2^."]),
+    ("| BMI, kg/m\N{SUPERSCRIPT TWO} | 25 |\n|---|---|\n| Few | 13 |\n", "BMI",
+     ["BMI, kg/m\N{SUPERSCRIPT TWO}"]),
+    ("It fell.^1,2^ ^18^F-FDG uptake rose.", "uptake", ["^18^F-FDG uptake rose."]),
+    ("It fell.^1,2^ The rate rose.", "rose", ["The rate rose."]),
+    ("This agrees with [1]. It fell.", "agrees", ["This agrees with [1]."]),
+    ("It fell. @smith2020 found that rates rose.", "rates", ["@smith2020 found that rates rose."]),
+    ("It fell.[see @smith2020, p. 3] The rate rose.", "rose", ["The rate rose."]),
+    ("![Adapted from @smith2020.](flow.png)\n", "Adapted", ["Adapted from @smith2020."]),
+    ("The data are at [the site](https://example.org/a). It fell.", "data",
+     ["The data are at [the site](https://example.org/a)."]),
+    # The stop of a title, of a place's name or of a month.
+    ("Patients at St. Mary's Hospital were enrolled. It fell.", "enrolled",
+     ["Patients at St. Mary's Hospital were enrolled."]),
+    ("We asked Dr. Smith and Prof. Lee. It fell.", "asked", ["We asked Dr. Smith and Prof. Lee."]),
+    ("It ran to Dec. 2021 here. It fell.", "ran", ["It ran to Dec. 2021 here."]),
 ])  # fmt: skip
 def test_words_are_quoted_with_the_whole_they_stand_in(
     text: str, words: str, quoted: list[str]
@@ -318,7 +400,16 @@ def test_words_are_quoted_with_the_whole_they_stand_in(
     start, end = next(places_of(as_quoted(words), view.text))
     found = [quote for _at, quote in wholes(text, view.places[start], view.places[end - 1] + 1)]
     assert found == quoted
-    assert all(part_of(quote, [text]) is None for quote in found)
+    filled = [re.sub(r"\{\{results\.\w+\}\}", "12", one) for one in (text, *found)]
+    assert all(part_of(quote, filled[:1]) is None for quote in filled[1:])
+
+
+def test_the_title_of_a_supplement_is_quoted_with_its_key() -> None:
+    from manuscript_guard.gates.whole import wholes
+
+    text = '# Results\n\nIt rose.\n\n---\ntitle: "Extra tables"\n---\n\n# More\n\nIt fell.\n'
+    ((_at, quote),) = wholes(text, text.index("Extra"), text.index("Extra") + 5)
+    assert quote == 'title: "Extra tables"'
 
 
 def test_a_value_is_quoted_as_its_binding_whether_its_words_are_given_typed_or_printed(
@@ -411,6 +502,8 @@ def test_a_file_that_is_no_round_is_not_written(
     (("--point", "1.1", "--note", "Words."), "--reads or --changed"),
     (("--point", "1.1", "--at", "main.md:3", "--response", "Words."), "--reads"),
     (("--point", "1.1", "--reads", "Words.", "--at", "main.md"), "a file and a line"),
+    (("--letter", "letter.txt", "--point", "1.1", "--response", "Words."), "without --point"),
+    (("--letter", "letter.txt", "--response", "Words."), "goes with --point"),
 ])  # fmt: skip
 def test_options_that_do_not_go_together_are_refused(
     tmp_path: Path, given: tuple[str, ...], why: str, capsys: pytest.CaptureFixture[str]
@@ -443,6 +536,30 @@ def test_a_latex_paper_s_words_are_taken_as_typed_or_as_printed(
         assert claim["section"] == "Discussion"
         quotes.append(claim["quote"])
     assert quotes[0] == quotes[1] and "as planned." in quotes[0] and "\\" not in quotes[0]
+    assert main(["respond", str(project), "--submission"]) == 0
+
+
+def test_a_sentence_with_a_cross_reference_is_claimed_with_its_number_as_printed(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only the compiled paper has the number. A character that prints as nothing stood for it in
+    the claim, and went to the journal."""
+    folder = project / "manuscript"
+    shutil.rmtree(folder)
+    shutil.copytree(TWIN, folder)
+    assert main(["respond", str(project), "--open"]) == 0
+    path = folder / "main.tex"
+    head, mark, rest = path.read_text(encoding="utf-8").partition("\\section{Discussion}")
+    new = "\n\nThe new rates are all in Table~\\ref{tab:new}, by year.\n\n"
+    path.write_text(head + mark + new + rest, encoding="utf-8")
+    before = _note(project).read_bytes()
+    capsys.readouterr()
+    assert _asked(project, *ANSWERED, "--reads", "The new rates are") == 2
+    assert "cross-reference" in capsys.readouterr().err and _note(project).read_bytes() == before
+    whole = "The new rates are all in Table 3, by year."
+    assert _asked(project, *ANSWERED, "--reads", whole) == 0
+    claim, = _points(_note(project).read_text(encoding="utf-8"))["reviewer-1 1.1"]["changed"]
+    assert claim == {"kind": "text", "quote": whole, "section": "Discussion"}
     assert main(["respond", str(project), "--submission"]) == 0
 
 

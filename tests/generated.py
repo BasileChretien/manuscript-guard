@@ -6907,20 +6907,34 @@ _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in 
             "under its heading", "after a label")  # fmt: skip
 
 
+#: What a sentence opens on, and what it ends on, that prints with it and is typed as no word: a
+#: value, a formula, a raised number, a work named, a link.
+OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)")
+ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
+           "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
+           "[the site](https://example.org/b)")  # fmt: skip
+
+
 @st.composite
-def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
+def quotable(draw: st.DrawFn, edged: bool = False) -> tuple[str, dict[str, tuple[str, list[str]]]]:
     """A page with each place of `QUOTABLE` once, in an order drawn, with its title and its
     abstract in the front matter; and for each what stands there whole, as a response quotes
     it, with the parts of it a response may quote instead: less its first word, less its
-    last, and up to an abbreviation in it."""
+    last, and up to an abbreviation in it. With `edged`, each opens on one of `OPENS_ON` and ends
+    on one of `ENDS_ON`, each of which some place of the page has."""
     pages, quotes = {}, {}
     names = [*QUOTABLE_ABOVE, *QUOTABLE]
+    turn = draw(st.integers(0, len(OPENS_ON) * len(ENDS_ON) - 1)) if edged else 0
     for at, name in enumerate(names):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
         inside, ends = draw(st.sampled_from(_INSIDE))
         # A word of its own, so that no part of it stands anywhere else.
         words[2:2] = [f"told{at}", *inside.split()]
         words[0] = words[0].capitalize()
+        if edged:
+            # A note printed after its sentence, "age.See", follows a word or a number alone.
+            last = ENDS_ON[:1] if name == "against the next sentence" else ENDS_ON
+            words = [OPENS_ON[(at + turn) % len(OPENS_ON)], *words, last[(at + turn) % len(last)]]
         said = " ".join(words)
         parts = [" ".join(words[1:]), " ".join(words[:-1])]
         if ends:

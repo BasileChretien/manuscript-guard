@@ -174,9 +174,10 @@ def test_a_section_a_quote_is_not_in_is_a_value(project: Path) -> None:
     assert _values(finding.message)["section"] == "Methods"
 
 
-def test_what_must_not_reach_the_journal_gives_the_field_and_the_words() -> None:
+def test_what_must_not_reach_the_journal_gives_the_field_and_the_words(project: Path) -> None:
     point = {"id": 3, "comment": "Why?", "response": "[AUTHOR: say why] See main.md:34."}
-    placeholder, leak = revision._reply(Path("r.yaml"), 1, "Reviewer 2", point, "warn").findings
+    placeholder, leak = revision._reply(
+        load_project(project)[0], Path("r.yaml"), 1, "Reviewer 2", point, "warn", {}).findings
     assert _pattern(placeholder.message) == "{point}, `{field}`: {text} - {why}"
     values = _values(placeholder.message)
     assert (values["field"], values["text"]) == ("response", "'[AUTHOR: say why]'")

@@ -16,11 +16,12 @@ from __future__ import annotations
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from manuscript_guard.text.masking import front_matter_end, mask
 from manuscript_guard.text.once import read_once
+from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
 
 NUL = "\x00"
 #: What a quote is compared without: comments, and the marks of emphasis and code.
@@ -314,16 +315,19 @@ def left_out(text: str, found: Iterable[tuple[int, int]]) -> str | None:
                 or _WORD.search(parts.words, last, closed)):  # fmt: skip
             return None
         if whole is None:
-            whole = _shown(parts, opened, first, last, closed)
+            whole = _shown(parts, parts.text, opened, first, last, closed)
     return whole
 
 
-def _shown(parts: Parts, opened: int, first: int, last: int, closed: int) -> str:
+def _shown(
+    parts: Parts, spaced: str, opened: int, first: int, last: int, closed: int
+) -> str:
     """The part between `opened` and `closed` that the quote at `first` to `last` stands in,
-    from its first word to its last and the marks typed against them."""
+    from its first word to its last and the marks typed against them, up to a space of
+    `spaced`: the text as written, or its words, where what is typed for a space is one."""
 
     def against(at: int) -> bool:
-        return not (parts.words[at].isspace() or parts.words[at] in (NUL, "|"))
+        return not (spaced[at].isspace() or parts.words[at] in (NUL, "|"))
 
     before = _WORD.search(parts.words, opened, first)
     start = first if before is None else before.start()
@@ -342,13 +346,16 @@ def wholes(text: str, start: int, end: int) -> list[tuple[int, str]]:
 
     What is written for an author to send is cut only where a sentence does end. `left_out`
     cuts wherever one may, "read by J." before "Smith" too, so as to refuse no honest quote."""
-    parts = parts_of(text)
+    values = [(one.start, one.end) for one in parse(text)[0] if one.namespace in INLINE_NAMESPACES]
+    known = _filled(text, values)
+    parts = replace(parts_of(_filled(known, _in_print(known))), text=text)
     first, last = parts.worded(start, end)
     # A note in the midst of a sentence parts nothing of it but its own words.
     asides = [note.span() for note in _NOTE.finditer(text) if _in_a_sentence(text, note.start())
               and not (note.start() <= first and last <= note.end())]  # fmt: skip
     blocks = _outside(asides, _blocks(text))
-    ends = [0, *_outside(asides, _sentences(text, parts.words, blocks)), *blocks, len(text)]
+    sentences = _sentences(known, parts.words, blocks)
+    ends = [0, *_outside(asides, sentences), *blocks, len(text)]
     ends = sorted(set(ends))
     opened, closed = ends[bisect_right(ends, first) - 1], ends[bisect_left(ends, last)]
     edges = [opened, *(at for at in blocks if opened < at < closed), closed]
@@ -362,6 +369,46 @@ def wholes(text: str, start: int, end: int) -> list[tuple[int, str]]:
     return found
 
 
+#: What prints with the words beside it, and which `parts_of` blanks: a raised number typed
+#: against a word, "kg/m^2^" or "^18^F", and not one after a stop, which is a citation of the
+#: sentence before; a lowered one; a link's address, after the words that hold it; an address in
+#: angle brackets; and a work named in the text, "@smith2020 found", and not one in brackets.
+#: A picture's words and a note's stand in brackets too, and may name one.
+_RAISED = (
+    r"(?:\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
+    r"|[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
+    r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]+)"
+)
+_IN_PRINT = re.compile(
+    r"(?P<cited>(?<![!^])\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\])"
+    rf"|(?<=[^\W_]){_RAISED}|(?<![.,;:!?)\]}}]){_RAISED}(?=[^\W_])|<sub>[^<>]*</sub>"
+    r"|(?<!!)\[[^\[\]\n]*\](?P<address>\([^()\n]*\))|<(?:https?://|mailto:)[^<>\s]+>"
+    r"|(?<![\w`@])@\w(?:[\w:./#$%&+?~-]*[\w/])?"
+)
+
+
+def _in_print(text: str) -> Iterator[tuple[int, int]]:
+    """Where what `_IN_PRINT` names stands in `text`, outside its comments."""
+    said = COMMENT.sub(lambda found: NUL * len(found.group()), text)
+    for found in _IN_PRINT.finditer(said):
+        if not found["cited"]:
+            yield found.span("address" if found["address"] else 0)
+
+
+def _filled(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    """`text` with a figure for each character of `spans`: a word of its sentence like another."""
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = "0" * (end - start)
+    return "".join(chars)
+
+
+#: The titles, the names of places and the months a capital or a figure follows, "Dr. Smith",
+#: "St. Mary's", "Dec. 2021". They are no abbreviation for `left_out`: "They had MS. 12 women".
+_BEFORE_A_NAME = re.compile(
+    r"(?<![^\W_])(?:Drs?|Profs?|Pr|Mrs?|Ms|Mx|Mme|Mlle|Hr|Fr|Rev|Hon|Gen|Col|Capt|Lt|Sgt|Gov|Sen"
+    r"|Jr|Sr|Ste?|Sta|Mt|Ft|Univ|Assoc|Bros|Co|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\Z"
+)
 #: What is typed before a caption or a value and does not print with it.
 _CAPTION = re.compile(r"(?im)^[ \t]*table:(?=\s)")
 
@@ -371,10 +418,11 @@ def _sentences(text: str, words: str, blocks: Iterable[int]) -> Iterator[int]:
     set in bold, a caption's "Table:" or a key of the front matter. A few words in italics may
     be a name, "*Escherichia coli* K12"."""
     stops = [stop.end() for stop in _STOP.finditer(words) if stop["stop"] != "."
-             or not _ABBREVIATED.search(words, max(0, stop.start() - _BACK), stop.start())]
+             or not any(short.search(words, max(0, stop.start() - _BACK), stop.start())
+                        for short in (_ABBREVIATED, _BEFORE_A_NAME))]  # fmt: skip
     yield from stops
     yield from (label.end() for label in _labelled(text, words, sorted({0, *blocks, *stops}))
-                if label.group().startswith(("**", "__")))  # fmt: skip
+                if re.match(r"(?:\*\*|__).*?[^\W\d_]", label.group()))  # fmt: skip
     yield from (found.end() for found in _CAPTION.finditer(text))
     yield from (key.end() for key in _KEY.finditer(text, 0, front_matter_end(text)))
 
@@ -392,9 +440,9 @@ def _outside(spans: list[tuple[int, int]], cuts: Iterable[int]) -> list[int]:
             if not (before := bisect_right(starts, at)) or spans[before - 1][1] < at]
 
 
-#: A citation, which is a part of its sentence where one is quoted to be sent: "as in
-#: @smith2020." says nothing without it. A stop typed after a key is the sentence's.
-_CITED = re.compile(r"\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\]|@\w(?:[\w:./#$%&+?~-]*[\w/])?")
+#: A citation in brackets, which is a part of its sentence where one is quoted to be sent: "as in
+#: [1]." says nothing without it.
+_CITED = re.compile(r"\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\]|\[\d[\d,;\s\N{EN DASH}-]*\]")
 
 
 def _said(parts: Parts, begins: int, first: int, last: int, until: int, front: bool) -> str:
@@ -409,7 +457,7 @@ def _said(parts: Parts, begins: int, first: int, last: int, until: int, front: b
             break
         end = end + 1 if cited is None else cited.end()
     end = last + len(parts.text[last:end].rstrip())
-    said = _shown(parts, begins, first, end, end)
+    said = _shown(parts, parts.words, begins, first, end, end)
     if said.count("]") > said.count("["):
         said = said.removesuffix("]")
     if front and said[-1:] == _opened_by(parts.text, first) and _VALUE_ENDS.match(parts.text, end):

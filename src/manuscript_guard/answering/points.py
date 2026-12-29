@@ -211,6 +211,7 @@ def _added(text: str, reviewers: yaml.SequenceNode, wanted: dict, edit: Edit) ->
     if _template(wanted):
         wanted["reviewers"] = [{"id": edit.reviewer, "points": [new]}]
         first = reviewers.value[0]
+        _holds_no_remark(text, _dash(text, first), first)
         new = _item(wanted["reviewers"][0], reviewers.start_mark.column)
         return _Splice(_dash(text, first), _end(text, first), new)
     for by, reviewer in enumerate(wanted["reviewers"]):
@@ -351,6 +352,7 @@ def _written(text: str, node: yaml.MappingNode, pairs: dict, key: str, value: An
     if key in pairs:
         name, held = pairs[key]
         end = _end(text, held)
+        _holds_no_remark(text, name.end_mark.index, held)
         rest = text[end : _line_end(text, end)].strip()
         lines = _lines({key: value})
         if rest and len(lines) > 1 and isinstance(value, str):
@@ -360,6 +362,30 @@ def _written(text: str, node: yaml.MappingNode, pairs: dict, key: str, value: An
     before = [name for name in KEYS[: KEYS.index(key)] if name in pairs]
     end = _line_end(text, _end(text, pairs[before[-1]][1]))
     return _Splice(end, end, "\n" + " " * column + _indented(_lines({key: value}), column))
+
+
+def _holds_no_remark(text: str, start: int, node: yaml.Node) -> None:
+    """Refuses where a comment stands from `start` to the end of `node`, which is about to be
+    replaced: it would go with the old words, and nothing would say so."""
+    at, nodes = start, [node]
+    scalars: list[yaml.ScalarNode] = []
+    while nodes:
+        one = nodes.pop()
+        if isinstance(one, yaml.ScalarNode):
+            scalars.append(one)
+        else:
+            nodes += [held for pair in one.value for held in (
+                pair if isinstance(pair, tuple) else (pair,))]  # fmt: skip
+    spans = [(_line_end(text, one.start_mark.index) if one.style in ("|", ">")
+              else one.start_mark.index, one.end_mark.index) for one in scalars]  # fmt: skip
+    for begins, until in [*sorted(spans), (_end(text, node), 0)]:
+        found = text.find("#", at, begins)
+        if found >= 0:
+            raise PointRefusedError(say(
+                "a comment on line {line} of the round's file stands among the words to replace, "
+                "and would go with them; move it above them first",
+                line=text.count("\n", 0, found) + 1))  # fmt: skip
+        at = max(at, until)
 
 
 def _whole_lines(text: str, start: int, end: int) -> _Splice:

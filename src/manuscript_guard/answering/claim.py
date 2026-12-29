@@ -22,6 +22,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.revision import as_quoted, displays, places_of
 from manuscript_guard.gates.whole import laid, wholes
 from manuscript_guard.said import say
+from manuscript_guard.text.latex.printed import POINTER
 from manuscript_guard.text.placeholders import parse, substitute
 
 #: What a heading holds beside its title: a citation, a note's mark, its attributes.
@@ -105,7 +106,7 @@ def claims(
                 line=at[1], file=at[0]))  # fmt: skip
     held: list[tuple[dict[str, str], ...]] = []
     for start, end in found:
-        claim = tuple(_claim(view.text, begins, quote, section, rendered)
+        claim = tuple(_claim(view.text, begins, _numbered(quote, words), section, rendered)
                       for begins, quote in wholes(view.text, start, end))  # fmt: skip
         if claim not in held:
             held.append(claim)
@@ -196,6 +197,22 @@ def _as_typed(
                 yield span
 
 
+def _numbered(quote: str, words: str) -> str:
+    """`quote` with the numbers its cross-references print, which only the compiled paper has:
+    the words given, where they are all of it. Left as it is, the claim would hold a character
+    that prints as nothing in the place of each number."""
+    if POINTER not in quote:
+        return quote
+    whole, given = as_quoted(quote), as_quoted(words)
+    if POINTER in given or all(re.search(r"[^\W_]", whole[:start] + whole[end:])
+                               for start, end in places_of(given, whole)):  # fmt: skip
+        raise NotFoundError(say(
+            "the sentence these words stand in holds a cross-reference, whose number only the "
+            "compiled paper has. Give the whole sentence, with the number as it prints"
+        ))  # fmt: skip
+    return " ".join(words.split())
+
+
 def _claim(
     text: str, at: int, quote: str, section: str | None, rendered: dict[str, str]
 ) -> dict[str, str]:
@@ -221,4 +238,4 @@ def _under(text: str, at: int, rendered: dict[str, str]) -> str:
             return ""
         under = above[-1]
     title = " ".join(as_quoted(_NOT_TITLE.sub(" ", substitute(under.title, rendered))).split())
-    return title if re.search(r"\w", title) else ""
+    return title if re.search(r"\w", title) and POINTER not in title else ""

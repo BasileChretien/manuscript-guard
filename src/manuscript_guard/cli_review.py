@@ -1641,14 +1641,14 @@ def cmd_respond(args: argparse.Namespace) -> int:
     """`respond`, or with `--json` where the rounds stand once it has ended, as one object. The
     sentences then go to standard error, so that standard output holds the object alone; and
     with nothing else asked, the rounds are read and the letter is not written."""
-    if args.letter is not None:
-        from manuscript_guard.letters.commands import cmd_letter
-
-        return cmd_letter(args)
     misused = _point_misused(args)
     if misused:
         print(f"manuscript-guard: {misused}", file=sys.stderr)
         return 2
+    if args.letter is not None:
+        from manuscript_guard.letters.commands import cmd_letter
+
+        return cmd_letter(args)
     run = _change_point if args.point is not None else _respond
     if not args.json:
         return run(args)

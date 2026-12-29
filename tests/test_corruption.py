@@ -11717,7 +11717,11 @@ def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
     ("**Results** \\\nmRNA levels rose.", "mRNA levels rose.", "Results \\ mRNA levels rose."),
     ("**Results**\\\nmRNA levels rose.", "mRNA levels rose.", "Results\\ mRNA levels rose."),
     ("**Results**  \nmRNA levels rose.", "mRNA levels rose.", "Results mRNA levels rose."),
+    ('---\ntitle: "Falls in old age"\n---\n', "in old age", '"Falls in old age"'),
     ("Results: mRNA levels rose.", "mRNA levels rose.", None),
+    # Two that are a title's too: a claim made by `respond` is not cut after "Ms." or "Dr.".
+    ("They had MS. 12 women fell.", "12 women fell.", None),
+    ("Some had DR. 12 women fell.", "12 women fell.", None),
     ("It rose. Results: mRNA levels rose.", "mRNA levels rose.", "Results: mRNA levels rose."),
 ])  # fmt: skip
 def test_where_a_quoted_sentence_ends_is_told_by_rule(

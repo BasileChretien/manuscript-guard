@@ -39856,6 +39856,31 @@ def test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole(
                 place, quote, text)  # fmt: skip
 
 
+@holds(40, quotable(edged=True))
+def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
+    drawn: tuple[str, dict[str, tuple[str, list[str]]]],
+) -> None:
+    """A value, a formula, a raised number, a work named or a link is typed as no word, and
+    prints with the words beside it: `respond --reads` cuts none of them off."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.gates.whole import wholes
+    from manuscript_guard.text.once import texts_once
+
+    text, quotes = drawn
+    printed = re.sub(r"\{\{results\.\w+\}\}", "12", text)
+    with texts_once():
+        for at, (place, (whole, _parts)) in enumerate(quotes.items()):
+            told = re.search(rf"\btold{at}\b", text)
+            assert told is not None
+            ((_first, quote),) = wholes(text, *told.span())
+            assert as_quoted(whole) in quote, (place, quote, text)
+            assert not re.search(rf"told(?!{at}\b)\d|\bstands here|One item|Group", quote), (
+                place, quote, text)  # fmt: skip
+            quote = re.sub(r"\{\{results\.\w+\}\}", "12", quote)
+            assert quoted_in(quote, as_quoted(printed)), (place, quote, text)
+            assert part_of(quote, [printed]) is None, (place, quote, text)
+
+
 def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/points.py` with one of its rules replaced."""
 
@@ -40070,6 +40095,16 @@ BROKEN = {
         _whole_with("_said", lambda whole: lambda parts, begins, first, last, until, front:
                     whole.laid(parts.text[first : last - 1]).text),
         test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole),
+    **{case: (_whole_with(name, broken),
+              test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on)
+       for case, name, broken in (
+           ("a value a sentence opens or ends on is cut off it", "INLINE_NAMESPACES",
+            lambda whole: ()),
+           ("a unit, a work or a link a sentence opens or ends on is cut off it", "_in_print",
+            lambda whole: lambda text: ()),
+           ("a citation in brackets that ends a sentence is cut off it", "_CITED",
+            lambda whole: re.compile(r"(?!)")),
+       )},
     **{case: (_of_letters(module, name, broken),
               test_no_line_of_a_letter_is_lost_whatever_its_shape)
        for case, module, name, broken in (

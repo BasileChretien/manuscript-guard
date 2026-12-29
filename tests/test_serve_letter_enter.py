@@ -70,6 +70,25 @@ def test_a_letter_longer_than_a_command_line_goes_in(served: Serve, opened: Path
     assert said["result"]["added"] == 57
 
 
+@pytest.mark.parametrize("typed", [
+    "comment: Please state: {}", "comment: [{}]", "comment: '{}", "comment: {{{}: 1}}",
+    "{}: words\n        comment: a",
+])  # fmt: skip
+def test_a_round_that_cannot_be_read_says_no_word_of_it(opened: Path, typed: str) -> None:
+    """PyYAML and the schema both quote what stands there, and the server writes an error to
+    its log (review of #1342)."""
+    words, server = "the dose nobody else may read", Serve()
+    head = _file(opened).read_text(encoding="utf-8").partition("reviewers:")[0]
+    _file(opened).write_text(
+        f"{head}reviewers:\n  - id: reviewer-2\n    points:\n      - id: '2.3'\n"
+        f"        {typed.format(words)}\n        response: ''\n", encoding="utf-8")  # fmt: skip
+    said = _asked(server, opened)["error"]
+    server.end()
+    assert said["code"] == WRONG and "round-1.yaml does not have the form of a round" in said[
+        "message"]  # fmt: skip
+    assert words not in json.dumps(said) and words.encode() not in b"".join(server.said)
+
+
 def test_a_round_saved_since_it_was_read_is_refused(served: Serve, opened: Path) -> None:
     before = _file(opened).read_bytes()
     said = _asked(served, opened, digest="0" * 64)["error"]

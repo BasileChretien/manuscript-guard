@@ -98,6 +98,49 @@ def test_a_comment_in_the_point_a_round_opens_with_is_not_dropped_with_it(
     assert _note(opened).read_text(encoding="utf-8") == typed
 
 
+@pytest.mark.parametrize("written_in", ["utf-8", "utf-8-sig", "utf-16", "utf-16-le"])
+def test_the_divided_letter_is_read_as_a_terminal_wrote_it(
+    opened: Path, division: dict, written_in: str, tmp_path: Path
+) -> None:
+    """`> divided.json` in the PowerShell that Windows has writes UTF-16 (review of #1342)."""
+    given = tmp_path / "divided.json"
+    given.write_text(json.dumps(division, ensure_ascii=False), encoding=written_in)
+    assert main(["respond", str(opened), "--divided", str(given)]) == 0
+    assert _held(opened) == POINTS
+
+
+def test_a_round_that_is_none_is_said_by_its_place(
+    opened: Path, division: dict, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = _note(opened).read_text(encoding="utf-8")
+    for old, new, said in (
+        ("comment:", "comment: a: b #", "cannot be read as YAML"),
+        ("comment:", "comment: [a] #", "reviewers/0/points/0/comment is not what a round holds"),
+        ("comment:", "remark:", "'comment' is a required property"),
+        ("received_on:", "received_on: 2026-02-31 #", "it cannot be read as YAML"),
+    ):
+        assert text.count(old) == 1, old
+        _note(opened).write_text(text.replace(old, new), encoding="utf-8")
+        assert _put(opened, division) == 2
+        assert said in capsys.readouterr().err
+
+
+def test_what_a_divided_letter_does_not_tell(
+    opened: Path, division: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A piece somebody split before "2.5 mg" and left its label with, and a point renamed in
+    the round after it went in."""
+    piece = {"kind": "point", "reviewer": "reviewer-1", "id": "1.9", "label": "2. ",
+             "text": "2.5 mg was given."}  # fmt: skip
+    assert _put(opened, {**division, "pieces": [piece]}) == 0
+    assert _held(opened) == {"reviewer-1": {"1.9": "5 mg was given."}}
+    text = _note(opened).read_text(encoding="utf-8")
+    assert text.count("1.9") == 1
+    _note(opened).write_text(text.replace("1.9", "1.8"), encoding="utf-8")
+    assert _put(opened, {**division, "pieces": [piece]}) == 0
+    assert _held(opened) == {"reviewer-1": dict.fromkeys(("1.8", "1.9"), "5 mg was given.")}
+
+
 def test_a_point_that_is_there_keeps_its_answer(
     opened: Path, division: dict, capsys: pytest.CaptureFixture[str]
 ) -> None:

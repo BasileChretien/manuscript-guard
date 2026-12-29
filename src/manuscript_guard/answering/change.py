@@ -16,7 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.answering.points import Edit, PointRefusedError, edited
-from manuscript_guard.contracts._schema import decoded, structured, validate
+from manuscript_guard.contracts._schema import (
+    ContractError,
+    decoded,
+    structured,
+    validate,
+)
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.revision import rounds
 from manuscript_guard.said import say
@@ -90,9 +95,21 @@ def _round(project: Project, number: int | None) -> Path:
 
 
 def _unlike_a_round(text: str, path: Path) -> str | None:
-    """The first thing in `text` that no round's file holds, or None."""
-    report = validate(structured(path, text), "revision", path)
-    return None if report.ok else report.findings[0].message
+    """The first thing in `text` that no round's file holds, or None. What stands there may be
+    a reviewer's words, which go into no error (`letter/enter`): the place alone is said, or
+    what is missing."""
+    try:
+        report = validate(structured(path, text), "revision", path)
+    except ContractError as error:
+        mark = getattr(error.__cause__, "problem_mark", None)
+        return say("it cannot be read as YAML") if mark is None else say(
+            "line {line} cannot be read as YAML", line=mark.line + 1)  # fmt: skip
+    if report.ok:
+        return None
+    message = report.findings[0].message
+    where, _, said = message.partition(": ")
+    return message if said.endswith("is a required property") else say(
+        "{where} is not what a round holds there", where=where)  # fmt: skip
 
 
 __all__ = ["Edit", "PointRefusedError", "Written", "change", "changed_by"]

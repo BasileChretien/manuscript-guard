@@ -17923,6 +17923,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_letter.py::test_a_closing_that_reads_as_the_rest_of_a_line_stays_in_it`.
   - A letter saved as an e-mail is refused: its text is to be pasted. Pinned by
     `tests/test_letter.py::test_a_letter_that_cannot_be_read_is_refused_and_not_guessed_at`.
+- **`respond --divided` and `letter/enter` take the divided letter as it was put right.** Pinned by
+  `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
+  - A piece somebody split before "2.5 mg was given" and left its label "2. " with goes in as "5 mg
+    was given": the label is taken off the words, and whether it was their number is not asked. A
+    front end leaves the label empty there ([serve.md](../serve.md)). Pinned by
+    `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
+  - A point renamed in the round after it went in goes in a second time under its first name when
+    the letter is given again, with nothing said. Pinned by
+    `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

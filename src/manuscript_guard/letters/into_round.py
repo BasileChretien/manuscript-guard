@@ -42,7 +42,8 @@ class PutIn:
 def of_file(path: Path) -> dict[str, Any]:
     """The divided letter a file holds, as JSON."""
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        # As bytes: `>` in the PowerShell of Windows writes UTF-16, and `json` tells which.
+        return json.loads(path.read_bytes())
     except OSError as error:
         raise PointRefusedError(say("{file} could not be read: {why}", file=path.name,
                                     why=error.strerror or str(error))) from None  # fmt: skip

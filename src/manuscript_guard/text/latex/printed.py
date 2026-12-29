@@ -178,19 +178,26 @@ _DEFINED = re.compile(
 )
 #: What starts an item of a list.
 _ITEM = re.compile(r"\\item(?![A-Za-z@])")
+#: A space of any width, and the end of a line, typed after a label.
+_SPACED = (
+    r"(?:[\s~]|\\\\\*?(?:\[[^\[\]\n]*\])?|\\[ ,;:!>]|\\hspace\*?\{[^{}\n]*\}"
+    r"|\\(?:newline|linebreak|par|enspace|q?quad)(?![A-Za-z@])(?:\{\})?)"
+)
 #: A label with no colon: an item's own; or a few words in another face that open a paragraph, an
 #: item or a sentence, what follows not being in lower case.
 _LABELLED = re.compile(
     r"\\item\s*\[[^\[\]\n]*\]"
-    r"|(?:\A|\n[ \t]*\n[ \t]*|[.!?:;]\s*|\}\s+|\\begin\{[\w*]+\}\s*"
+    r"|(?:\A|\n[ \t]*\n[ \t]*|[.!?:;]\s*|\}\s+"
+    r"|\\begin\{[\w*]+\}\s*(?:\[[^\[\]\n]*\]\s*)?"
+    r"|\\(?:[Aa]bstract|footnote)\s*(?:\[[^\[\]\n]*\]\s*)?\{(?:\s|%[^\n]*\n)*"
     r"|\\(?:item|noindent|indent|par|newline|linebreak|(?:small|med|big)skip|\\)(?![A-Za-z@])\s*)"
     r"(?:\\(?:text(?:bf|it|sc|sf|sl)|emph|underline)\{"
     r"(?:[^{}\n]|\\[A-Za-z]+\{[^{}\n]*\}){1,60}\}"
     r"|\{\\(?:bf|it|sc|sf|sl|em|bfseries|itshape|scshape|sffamily|slshape)(?![A-Za-z])"
-    r"[^{}\n]{1,60}\})(?=[\s~]+[^\sa-z~])"
+    rf"[^{{}}\n]{{1,60}}\}})(?={_SPACED}+(?!{_SPACED})[^a-z])"
 )
 #: A footnote after a stop, which prints against its sentence and is none of it.
-_FOOTED = re.compile(r"(?<=[.!?])\s*\\footnote(?![A-Za-z@])\s*(?:\[[^\]\n]*\]\s*)?\{")
+_FOOTED = re.compile(r"(?<=[.!?])\s*\\footnote(?![A-Za-z@])\s*(?:\[[^\[\]\n]*\]\s*)?\{")
 #: How far before a `\\title` its definer is looked for.
 _DEFINER_REACH = 40
 

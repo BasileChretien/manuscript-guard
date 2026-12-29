@@ -47,6 +47,10 @@ _ADDRESS = re.compile(
     r"(?<!\]\()(?<!\]\(<)\b(?:https?://|www\.|doi:[ \t]*|10\.\d{4,}/)[^\s<>]+", re.IGNORECASE
 )
 
+#: What is typed for a space: the mark of a line that ends where it is typed, "**Background**\",
+#: and a space that is not to break.
+_TYPED_SPACE = re.compile(r"\\(?=[ \n])|&nbsp;")
+
 # ------------------------------------------------------------------ what parts two sentences
 
 _CLOSING = "[)\\]\"'*_`\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*"
@@ -124,18 +128,22 @@ _LABELS = tuple(re.compile(pattern) for pattern in (
     r"[\N{RIGHT BLACK LENTICULAR BRACKET}\N{RIGHT TORTOISE SHELL BRACKET}"
     r"\N{FULLWIDTH RIGHT SQUARE BRACKET}\N{FULLWIDTH GREATER-THAN SIGN}][*_\x00]*",
 ))  # fmt: skip
-#: What stands before one: a space, and a citation before it, but not a tag against its word.
-_GAP = re.compile(r"(?:[\s\x00]*\s)?")
+#: What stands before one: a space, the mark of a block quote, and a citation before it, but not a
+#: tag against its word.
+_GAP = re.compile(r"(?:[\s\x00>]*\s)?")
+_BLANKED = re.compile(r"\x00*")
 #: The marks and the tags a sentence opens on.
 _OPENING = re.compile(
-    r"(?:[\s\"'*_(\[\N{LEFT DOUBLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}"
+    r"(?:[\s\"'*_(\[>\N{LEFT DOUBLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}"
     r"\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}\N{INVERTED QUESTION MARK}]"
-    r"|<[A-Za-z][^<>\n]*>)*"
+    rf"|<[A-Za-z][^<>\n]*>|{_TYPED_SPACE.pattern})*"
 )
 #: A note written in its place, whole: what follows it is no word of it.
 _NOTE = re.compile(r"\^\[(?:[^\[\]]|\[[^\[\]]*\])*\]")
-#: Where a key of the front matter starts, and what the one above it holds ends.
+#: Where a key of the front matter starts, and what the one above it holds ends; and what opens
+#: the text of one and is no part of it: a quotation mark, or the sign of a text over more lines.
 _KEY = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?[\w-]+:(?=\s|$)")
+_KEY_OPENS = re.compile(r"(?<=[:-])\s+(?:[\"']|[>|][-+0-9]*(?:[ \t]+#[^\n]*)?(?=[ \t]*\n))")
 
 
 @dataclass(frozen=True)
@@ -227,8 +235,12 @@ def _opens(text: str, at: int) -> bool:
 
 def _labelled(text: str, words: str, starts: Iterable[int]) -> Iterator[int]:
     """Where a label ends that stands at one of `starts`, in order, or after another label."""
-    reached = -1
+    reached = blanked = -1
     for start in starts:
+        # Many can stand in one comment, which is all blank here and is read once.
+        if start < blanked:
+            continue
+        blanked = _BLANKED.match(words, start).end()
         at: int | None = start
         while at is not None and at > reached:
             reached = _GAP.match(words, at).end()
@@ -256,7 +268,8 @@ def _blocks_and_stops(text: str, words: str) -> Iterator[int]:
     for line in _LINE.finditer(text):
         bars = [at for bar in _BAR.finditer(text, *line.span()) for at in bar.span()]
         yield from (line.start(), *bars, line.end()) if bars else ()
-    yield from (key.start() for key in _KEY.finditer(text, 0, front_matter_end(text)))
+    for key in _KEY.finditer(text, 0, front_matter_end(text)):
+        yield from key.span()
 
 
 @read_once
@@ -267,6 +280,8 @@ def parts_of(text: str) -> Parts:
     chars[:front] = text[:front]
     for found in _ADDRESS.finditer(text):
         chars[found.start() : found.end()] = found.group()
+    for found in (*_TYPED_SPACE.finditer(text), *_KEY_OPENS.finditer(text, 0, front)):
+        chars[found.start() : found.end()] = " " * len(found.group())
     for pattern in (COMMENT, _NO_WORDS):
         for found in pattern.finditer(text):
             # A stop typed after a key, "as in @smith2020.", is the sentence's.

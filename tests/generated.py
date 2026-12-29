@@ -6885,12 +6885,16 @@ QUOTABLE = {
     "after a note typed there": "The first one stands here.^[See the note] {}.",
     "before a broken line": "{}.\\\nThe next one stands here.",
     "after a broken line": "The first one stands here.\\\n{}.",
+    # And those its third did: a label with a line ended after it.
+    "after a label on its own line": "The first one stands here. **Methods**\\\n{}.",
 }
 #: And in the front matter, in `{}`.
 QUOTABLE_ABOVE = {
     "title": 'title: "{}"',
     "summary in quotation marks": 'summary: "{}. The next one stands here."',
     "abstract": "abstract: |\n  The first one stands here. {}.",
+    "folded after a label": "folded: >\n  **Aim** {}.",
+    "after a label in quotation marks": 'marked: "**Aim** {}. The next one stands here."',
 }
 #: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
 #: or after an abbreviation's stop.

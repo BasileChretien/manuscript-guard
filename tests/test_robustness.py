@@ -502,9 +502,26 @@ def test_where_a_sentence_may_end_is_found_in_the_time_of_one_reading(
     assert_linear(lambda count: piece * count, lambda text: list(_cuts(text, text)), 500, piece)
 
 
+@pytest.mark.parametrize(("before", "piece", "after"), [
+    ("<!--\n", "| a | b |\n", "-->"), ("<!--\n", "| a | b |\n", "--> <b>a</b> B"),
+    ("", "<p>", ""), ("", "[@a]\\ ", ""), ("", "&nbsp;", "a"), ("", "**A**\\\n", ""),
+    ("---\na: x\nb:", " \n - \"", "\n---\n"), ("---\n", "a: >\n", "---\n"),
+])  # fmt: skip
+def test_the_parts_of_a_text_are_found_in_the_time_of_one_reading(
+    before: str, piece: str, after: str, assert_linear
+) -> None:
+    """A place where a label may stand is found in a comment too, whose rows of a table each
+    read all of it again: 400 took three seconds (third review of #1312)."""
+    from manuscript_guard.gates.whole import parts_of
+
+    assert_linear(lambda count: f"It rose.\n\n{before}{piece * count}{after}" if before[:3] != "---"
+                  else f"{before}{piece * count}{after}", parts_of, 200, piece)  # fmt: skip
+
+
 @pytest.mark.parametrize("piece", [
     "\n", "\n \n", ". \\textbf{", ". \\textbf{a\\emph{b}", "\\item [a ", ".\\footnote{", "} ",
-    ". {\\bf ~",
+    ". {\\bf ~", ". \\textbf{a}~", "~", "\\\\[", "\\abstract{%\n", "\\begin{a}[b", "\\hspace{",
+    ". \\textbf{a}\\\\[b", "\\abstract[b", ".\\footnote[b", ". \\textbf{a}\\hspace{b",
 ])  # fmt: skip
 def test_a_label_in_latex_is_found_in_the_time_of_one_reading(piece: str, assert_linear) -> None:
     from manuscript_guard.text.latex.printed import _FOOTED, _LABELLED

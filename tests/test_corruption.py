@@ -11566,7 +11566,18 @@ _LAID_OUT = (
         "**Background** \N{EN DASH} Falls are common. **Methods** \N{EN DASH} We used one model.\n",
         "Falls are common.[1] Methods: We used one model.\n",
         "Falls are common.^1^ **Methods** We used one model.\n",
+        # And with a line ended, or a key opened, between the two (its third review).
+        "**Methods**\\\nWe used one model.\n", "It rose. Methods:\\\nWe used one model.\n",
+        "[Methods]{.smallcaps}\\\nWe used one model.\n", "**Methods**&nbsp;We used one model.\n",
+        "> **Methods**\\\n> We used one model.\n",
+        "---\nabstract: >\n  **Methods** We used one model.\n---\n",
+        "---\nabstract: |-2 # kept\n  <b>Methods</b> We used one model.\n---\n",
+        '---\nabstract: "**Methods** We used one model."\n---\n',
+        "---\nabstract:\n  - '**Methods** We used one model.'\n---\n",
     )),
+    ("**Not**\\\nfalls are common. We saw **not**\\\nFalls that rose.\n", (),
+     ("falls are common.", "Falls that rose.")),
+    ('---\ntitle: "not adjusted for age"\n---\n', ("not adjusted for age",), ("adjusted for age",)),
     ("Methods: We counted. Results: 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
     ("**Methods** We counted. **Results** 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
     ("\u041c\u0435\u0442\u043e\u0434\u044b: \u041c\u044b "
@@ -11639,11 +11650,20 @@ _IN_LATEX = tuple(
         "\\textbf{Methods} --- We used one model.",
         "Falls are common.\\footnote{See the supplement} We used one model.",
         "Falls are common. \\footnote[2]{See the supplement} We used one model.",
+        "\\textbf{Methods}\\\\ We used one model.",
+        "\\textbf{Methods} \\\\[2pt]\nWe used one model.",
+        "\\textbf{Methods}\\newline We used one model.", "\\textbf{Methods}\\ We used one model.",
+        "\\textbf{Methods}\\hspace{1em}We used one model.",
+        "\\abstract{\\textbf{Methods} We used one model.}",
+        "\\abstract{%\n{\\bf Methods}\\quad We used one model.}",
+        "\\begin{abstract}[Summary]\\textbf{Methods} We used one model.\\end{abstract}",
     )
 ) + (
     ("\\textsc{Results} 12 women fell.", "12 women fell.", "women fell."),
     ("We counted in 2019.\\footnote{See the supplement.}", "We counted in 2019.", "in 2019."),
     ("We lost 12\\%.\\footnote{See the supplement.} It fell.", "We lost 12%.", "lost 12%."),
+    ("\\textbf{Results} \\textit{S. aureus} grew.", "S. aureus grew.", "S. aureus"),
+    ("\\textbf{Not}\\\\ falls are common.", "Not falls are common.", "falls are common."),
     ("We counted (n = 12).\\footnote{A note.} It fell.", "It fell.", "counted (n = 12)."),
     ("% \\textbf{Methods} We\nThe ratio was not \\textbf{adjusted} for age.",
      "The ratio was not adjusted for age.", "adjusted for age."),
@@ -11675,6 +11695,13 @@ def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
     ("As we feared: the rate rose in both groups.", "the rate rose in both groups", None),
     ("The slides were read by J. Smith.", "The slides were read by J.", None),
     ("The slides were read by J. Smith.", "The slides", "The slides were read by J."),
+    ("Women aged 18 \N{EN DASH} 65 years were not included.", "65 years were not included.", None),
+    ("Deaths did not differ: 12 in each arm.", "12 in each arm.", None),
+    ("It is not in Fig.\\ S2.", "It is not in Fig.", "It is not in Fig.\\ S2."),
+    ("We followed section 2.A of the protocol.", "We followed section 2.", None),
+    ("**Methods[^1]** We used one model.", "We used one model.", "Methods[^1] We used one model."),
+    ("Results: mRNA levels rose.", "mRNA levels rose.", None),
+    ("It rose. Results: mRNA levels rose.", "mRNA levels rose.", "Results: mRNA levels rose."),
 ])  # fmt: skip
 def test_where_a_quoted_sentence_ends_is_told_by_rule(
     text: str, quote: str, whole: str | None

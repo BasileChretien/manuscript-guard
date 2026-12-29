@@ -765,15 +765,19 @@ says how the rounds stand once the command has ended, and the sentences go to st
   `findings` says why.
 - `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim
   about the text can be checked. `sent.document` is the Word file the journal received, or null.
-- `digest`: of the note's bytes, taken before it was read, or null where they could not be.
+- `digest`: of the note's bytes, taken before it was read. A note whose bytes cannot be read
+  ends the command with exit status 2 and no object.
 - `complete`: whether there is a point, every point is answered, and nothing found stops a
   resubmission.
 - `ok`: whether the command ended with exit status 0. Given alone, it does not where there is no
   round or a finding here fails.
 
 Its findings are those of G13 and of G2 on the replies: a paper has others, and `check` gives
-them. Its `counts` are of the states above, where `check` counts a point as answered though G2
-or a placeholder refuses its words.
+them. Of a note that is no round it gives that alone, where `check` still reads the numbers of
+its replies. It holds the rounds to the paper's stage, as `check` does: at `stage: submission` it
+ends with exit status 1 on what `respond` without `json`, which writes the letter, only warns of
+unless `submission` is given. Its `counts` are of the states above, where `check` counts a point
+as answered though G2 or a placeholder refuses its words.
 
 ## What `import` and `bind` print
 

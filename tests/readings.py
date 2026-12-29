@@ -4606,6 +4606,21 @@ def _as_quoted() -> Reading:
     return as_quoted
 
 
+@reading("quoted in part")
+def _quoted_in_part() -> Reading:
+    """What each quote is a part of in a text, or None where it is a whole sentence, heading
+    or cell of it (G13)."""
+    from manuscript_guard.gates.revision import as_quoted, part_of
+    from manuscript_guard.text.once import texts_once
+
+    def read(given: dict[str, Any]) -> list[str | None]:
+        # A run of the gates reads each text once, whatever the number of its quotes.
+        with texts_once():
+            return [part_of(as_quoted(quote), [given["text"]]) for quote in given["quotes"]]
+
+    return read
+
+
 @reading("layout")
 def _layout() -> Reading:
     """Whether two versions of a manuscript file print the same (G13)."""

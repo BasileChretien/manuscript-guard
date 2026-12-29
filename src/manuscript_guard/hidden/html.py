@@ -25,12 +25,12 @@ and so an element's class, are not read (DESIGN.md, Known gaps).
 
 from __future__ import annotations
 
-import html
 import re
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.colour import RGB, contrast, hex_of, parse
 from manuscript_guard.hidden.styles import WHITE
 from manuscript_guard.hidden.word import (
@@ -92,8 +92,6 @@ _POINTS = {"px": 0.75, "pt": 1.0, "mm": 72 / 25.4, "cm": 72 / 2.54, "in": 72.0, 
 #: read: a declaration of one written to slip past an earlier one is passed over.
 _COLOURED = ("color", "-webkit-text-fill-color")
 _SPACE = " \t\n\r\f"
-#: A character reference by a number of more digits than any character's takes.
-_LONG_REFERENCE = re.compile(r"&#([0-9]{100,})")
 
 
 @dataclass(frozen=True)
@@ -107,15 +105,6 @@ class _Look:
     #: None where a picture or a gradient is behind the text, whose colour is not known.
     behind: RGB | None = WHITE
     points: float = _BASE_POINTS
-
-
-def unescaped(text: str) -> str:
-    """`text` with each character reference read as `html.unescape` reads it, whatever its length.
-    That asks Python for the number, and Python refuses one of more than 4,300 digits with a bare
-    ValueError: so a long one is given without the zeros it begins with, and by its first digits
-    alone, which are past the last character as the whole is (the review of #1310)."""
-    return html.unescape(_LONG_REFERENCE.sub(
-        lambda found: "&#" + (found.group(1).lstrip("0")[:8] or "0"), text))  # fmt: skip
 
 
 def _without_comments(style: str) -> str:

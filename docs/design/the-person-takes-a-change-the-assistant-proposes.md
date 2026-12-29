@@ -25,19 +25,24 @@ is written over it.
 number three sentences on.
 
 - **Editing and translation** keep each result, number and citation as it is, and what is no word to the
-  letter (`serve/verbatim.py`): code, an address, a label, a note's mark, and a name with a figure in it,
-  the I21 of a diagnosis or the CYP2D6 of an enzyme. Letters and figures with no space between them are
-  such a name, and no list says which are words. It is the same with other capitals, however its parts
-  are joined, parted by a space, with its figure set low, and as one or several: "a 6-month follow-up" is
-  "a follow-up of 6 months".
-- **What is certain is refused, and what cannot be told is named above the change.** Other letters beside
-  the same figures are another thing, I21 made J21 or 5mg made 5g, and the model is told which. IL-6 made
-  interleukin-6, SGLT2i made SGLT2 inhibitor or HIV-1-infected made HIV-1-positive may be the same or
-  not, and so may an address that Japanese goes on after with no space. Rejected: a list of the words that
-  are no names, mid and type and day. Two were tried, and each refused ordinary edits and let a 17q21
-  become a 17p21 with nothing said.
-- **In a translation a name with a figure in it is named above the change and not refused**, since HIV-1 is
-  VIH-1 in French. Its figure is held as every number is. So I21 made J21 there is for the person to see.
+  letter (`serve/verbatim.py`): code, an address, a label and a note's mark. Any of these altered is
+  refused.
+- **A name with a figure in it is held too**, the I21 of a diagnosis, the CYP2D6 of an enzyme, 10mM.
+  Letters and figures with no space between them are such a name, and no list says which are words. It is
+  read whole: ¹⁸F, Ca²⁺, 5mg/L, HER2-positive. It is the same however its parts are joined, parted by a
+  space, and as one or several: "a 6-month follow-up" is "a follow-up of 6 months".
+- **What changed in a name is said above the change, and is refused only where it is certain.** Certain is
+  a short list. The same figures with one other letter beside them, I21 made J21 or let-7a made let-7b, or
+  with other capitals, as many, CO2 made NO2. The same letters with other figures, IL-6 made IL-8.
+  Another unit of time or of mass, 12-month made 12-week or 5mg made 5g. All else is for the person to
+  see: IL-6 made interleukin-6 or galectin-6, 2-sided made 2-tailed, 10mM made 10mm, PD-1 made PD-L1. So
+  is one name that stands where another with its figure stood, ACE2 and SGLT2 changed about.
+- **Rejected: to tell a name written otherwise from another name.** Three rules tried it: a list of the
+  words that are no names, a list of what may be written out, and the shape of the letters. Each refused
+  ordinary edits, and let a 17q21 become a 17p21, or a 10mM a 10mm, with nothing said. A line above the
+  change that was not needed costs a glance, and an edit refused for nothing costs the edit.
+- **In a translation a name is never refused**, since HIV-1 is VIH-1 in French. Its figure is held as every
+  number is. So I21 made J21 there is for the person to see.
 - **Drafting** may use a result and a work the paper has, and may leave one out. It may use none that is
   nowhere: no result, table or citation the paper has not, and no number typed by hand that G2 would hold
   to a source. All of these that went or came are named above the change, and so is each thing above that

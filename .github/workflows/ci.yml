@@ -10,7 +10,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# A push to a pull request makes the run for its last head moot, and each run is thirty-nine
+# A push to a pull request makes the run for its last head moot, and each run is thirty-seven
 # jobs: with a dozen pull requests open, runs for heads already replaced held the runners
 # for hours while the current ones and the release waited. A pull request's runs share a
 # group and the newer cancels the older; a push to main is grouped by its own commit, so
@@ -40,8 +40,9 @@ env:
 jobs:
   first:
     # The suite runs once on each of seven systems, an operating system and a Python, and each
-    # system's run is cut into parts, side by side (`--part` in tests/conftest.py). Three jobs
-    # hold them, this one, `test` and `test-macos`, and they share one list of steps, written
+    # system's run is cut into parts, side by side (`--part` in tests/conftest.py). A pull
+    # request runs it on six of them (`test-macos-main` below). Four jobs hold them, this one,
+    # `test`, `test-macos` and `test-macos-main`, and they share one list of steps, written
     # here and named there (`&suite`, `*suite`). tests/test_parts.py holds that the parts of
     # each system are all there. As whole suites, the runs of 26 to 28 December 2026 took a
     # median of 143 minutes, 124 of them before the jobs a merge waits for had passed.
@@ -268,16 +269,36 @@ jobs:
     steps: *suite
 
   test-macos:
-    # In halves, and after `first`: the account may hold five macOS runners at once, and these
-    # four with the wheel's are five.
+    # In halves, and after `first`: the account may hold five macOS runners at once. These two
+    # with the wheel's are three, all that a pull request takes; on main the two below make five.
     name: test (${{ matrix.system.os }}, ${{ matrix.system.python }}, part ${{ matrix.part }} of ${{ matrix.parts }})
     needs: first
     strategy:
       fail-fast: false
       matrix:
         system:
-          - {os: macos-latest, python: "3.10"}
           - {os: macos-latest, python: "3.13"}
+        part: [1, 2]
+        parts: [2]
+    runs-on: ${{ matrix.system.os }}
+    env: *suite-env
+    # Twice the slowest healthy run, as in `first`.
+    timeout-minutes: 120
+    steps: *suite
+
+  test-macos-main:
+    # The older Python on macOS, on main alone. A macOS runner is the one a run waits for, and
+    # a pull request has this Python on Ubuntu and Windows, and macOS under the other. So what
+    # fails on macOS with 3.10 and nowhere else is seen once it is merged, and holds the
+    # release, which main's run gives (publish.yml), until it is put right.
+    name: test (${{ matrix.system.os }}, ${{ matrix.system.python }}, part ${{ matrix.part }} of ${{ matrix.parts }})
+    needs: first
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - {os: macos-latest, python: "3.10"}
         part: [1, 2]
         parts: [2]
     runs-on: ${{ matrix.system.os }}

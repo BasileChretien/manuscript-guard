@@ -359,3 +359,7 @@ macOS, of which the account may run five jobs at once. `--part 2/4`, after eithe
 runs the second of four: a test's part comes from its name, and the four together are every
 test once (`tests/test_parts.py`). So a test may not read what another test left behind: the
 two may stand in different parts.
+
+A pull request runs macOS with Python 3.13 alone, and `main` with 3.10 too. What fails there and
+nowhere else is seen after the merge: nothing is released until `main` passes, so put it right
+first.

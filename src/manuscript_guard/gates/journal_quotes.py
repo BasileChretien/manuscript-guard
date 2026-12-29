@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
+from manuscript_guard.character_references import shortened
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
@@ -817,7 +818,7 @@ def page_text(path: Path) -> str:
     suffix = path.suffix.lower()
     if suffix in HTML_SUFFIXES:
         shown = _Shown()
-        shown.feed(_decoded(path.read_bytes()))
+        shown.feed(shortened(_decoded(path.read_bytes())))
         shown.close()
         folded = (" ".join(line.split()) for line in "".join(shown.parts).splitlines())
         kept = [line for line in folded if line]

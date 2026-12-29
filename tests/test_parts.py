@@ -97,8 +97,8 @@ def test_a_part_that_cannot_be_read_stops_the_run() -> None:
     assert "not a part K of N" in done.stdout + done.stderr
 
 
-#: The operating systems and Pythons the suite runs on, each once in a run of CI. One taken
-#: away or added is a decision, and is made here too.
+#: The operating systems and Pythons the suite runs on, each once in a run of CI on main. One
+#: taken away or added is a decision, and is made here too.
 SYSTEMS = {
     ("ubuntu-latest", "3.10"),
     ("ubuntu-latest", "3.13"),
@@ -108,6 +108,8 @@ SYSTEMS = {
     ("macos-latest", "3.10"),
     ("macos-latest", "3.13"),
 }
+#: Those a pull request does not wait for, which main alone runs.
+MAIN_ALONE = {("macos-latest", "3.10")}
 #: The two steps that are the suite: on parallel workers, then the tests that read a clock.
 #: Each step is its command, word for word, and nothing more, so that nothing added to one
 #: (`-k`, `--deselect`, `|| true`, an `env`, a `shell`) leaves a test out or lets one fail
@@ -127,6 +129,7 @@ LINT = "ruff check src tests"
 #: its tests would skip: the workflow's own, and the job's (tests/conftest.py).
 REQUIRED = {"MANUSCRIPT_GUARD_REQUIRE_PANDOC"}, {"MANUSCRIPT_GUARD_REQUIRE_POPPLER"}
 NOT_A_DRAFT = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
+ON_MAIN = "github.event_name != 'pull_request'"
 
 
 def suite_steps(job: dict) -> list[dict]:
@@ -137,12 +140,13 @@ def suite_steps(job: dict) -> list[dict]:
 
 
 def held(workflow: dict) -> None:
-    """CI runs every part of the suite, once, on each of `SYSTEMS`, and says which it ran.
+    """CI runs every part of the suite, once, on each of `SYSTEMS`, and says which it ran: all
+    of them on main, and all but `MAIN_ALONE` on a pull request.
 
     A matrix with an `exclude` or an `include` is refused, whatever it takes out or puts in:
     with neither, the jobs are each system with each part, which is what is read here. The
     macOS jobs alone wait, and for `first` alone (Basile, 2026-12-28)."""
-    found = []
+    on_main, on_a_pull_request = [], []
     assert set(workflow["env"]) == REQUIRED[0] and all(workflow["env"].values())
     assert "defaults" not in workflow, "a shell for every step may pass over a failure"
     assert "PYTEST_ADDOPTS" not in str(workflow), "options no step here shows"
@@ -167,12 +171,16 @@ def held(workflow: dict) -> None:
         (count,) = matrix["parts"]
         assert count > 1 and matrix["part"] == list(range(1, count + 1)), f"{name}: {matrix}"
         systems = [(system["os"], system["python"]) for system in matrix["system"]]
-        found += systems
+        on_main += systems
+        if job.get("if") != ON_MAIN:
+            on_a_pull_request += systems
         if any(runner.startswith("macos") for runner, _ in systems):
-            assert job.get("needs") == "first" and "if" not in job, name
+            assert job.get("needs") == "first" and job.get("if", ON_MAIN) == ON_MAIN, name
         else:
             assert "needs" not in job and job.get("if") == NOT_A_DRAFT, name
-    assert sorted(found) == sorted(SYSTEMS), "each system once, and none besides"
+    once = "each system once, and none besides"
+    assert sorted(on_main) == sorted(SYSTEMS), f"on main: {once}"
+    assert sorted(on_a_pull_request) == sorted(SYSTEMS - MAIN_ALONE), f"on a pull request: {once}"
 
 
 def test_ci_runs_every_part_of_the_suite_on_each_system() -> None:
@@ -202,7 +210,18 @@ BROKEN = {
     "a system run twice": lambda w: _matrix(w, "test")["system"].append(
         {"os": "ubuntu-latest", "python": "3.13"}
     ),
-    "a job left out": lambda w: w["jobs"].pop("test-macos"),
+    "a job left out": lambda w: w["jobs"].pop("test"),
+    "main without macOS on 3.13": lambda w: w["jobs"].pop("test-macos"),
+    "main without macOS on 3.10": lambda w: w["jobs"].pop("test-macos-main"),
+    "one Python twice on macOS": lambda w: _matrix(w, "test-macos-main").update(
+        system=[{"os": "macos-latest", "python": "3.13"}]
+    ),
+    "a pull request without macOS": lambda w: w["jobs"]["test-macos"].update({"if": ON_MAIN}),
+    "a pull request that waits for both": lambda w: w["jobs"]["test-macos-main"].pop("if"),
+    "macOS on another condition": lambda w: w["jobs"]["test-macos-main"].update(
+        {"if": "github.event_name == 'pull_request'"}
+    ),
+    "a part left out on main alone": lambda w: _matrix(w, "test-macos-main").update(part=[2]),
     "a step that runs the whole suite": lambda w: _suite(w, "test", 0).update(
         run=SUITE[0].replace(f" {THIS_PART}", "")
     ),

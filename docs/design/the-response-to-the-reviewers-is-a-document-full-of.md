@@ -108,6 +108,30 @@ deep, and a round may be opened from a tree with changes not yet committed. A qu
 compared as a sentence, not as Markdown: comments, the marks of emphasis and code, and the
 wrapping of lines are left out on both sides, and a binding in the quote is filled in.
 
+It is held to the whole of a sentence, a title, a heading or a table cell (2026-12-28,
+`quoted-text-in-part`). Three words of a new sentence are in the paper and not in what the
+journal received, as the sentence is, and passed; and "adjusted for age" was taken as what
+the paper reads where it reads "not adjusted for age". The stop, a citation at either end and
+a note's mark may be left out: they are no words of the sentence. The finding's hint gives the
+whole to quote. Where a round has no copy of what was sent, a quote is not held to this either:
+nothing about it blocks.
+
+The rule asks what stands against the quote, not where each sentence of the paper ends
+(`gates/whole.py`). The first version cut the text where `claims.sentences` does, and refused a
+whole sentence in more than fifteen ordinary layouts: under a heading with no blank line, after
+"**Results:**", in a picture's caption with a width, after "@smith2020.", beside a note typed in
+the text, in a table with no outer bars, in Japanese (review of #1312). Each layout nobody had
+thought of was one more honest quote refused, and a refusal stops a resubmission. So a quote is
+in part only where another word stands against it with nothing between them that may part two
+sentences: a stop, a label, the end of a heading's line, a cell's edge, a block's. A label is
+looked for wherever a sentence may start, "Methods: " in the middle of an abstract's one
+paragraph too, by the shape of it and not by a list of names. A note written in its place parts
+what stands before it from what stands after. An abbreviation's stop parts nothing before what is
+no capital ("5 mg i.v. or placebo"), nor one before its number ("Fig. S2"). What this cannot
+place passes, and Known gaps says what does. A
+LaTeX list's items are set apart in the view a quote is looked for in, since an item often ends
+on no stop.
+
 What else must not reach a journal in a reply: G6's artefacts (all but the assistant's
 register, since "Certainly, we have revised the Methods" opens many a reply); the tool's
 name; a gate with one of its finding codes; a place in the source files, `main.md:120`,

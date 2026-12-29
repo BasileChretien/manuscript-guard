@@ -322,6 +322,8 @@ class Open:
     reviewer: str
     finding_id: str
     text: str
+    #: The file of the reading.
+    path: Path
     #: What the finding asks the authors to do, where the reader said.
     ask: str | None = None
     #: Whether its quote was found in none of what its reader read, or a model gave none.
@@ -640,10 +642,70 @@ class _Round:
     #: was not, as the readings' `quotes` say.
     anchored: int = 0
     unanchored: int = 0
+    #: The readings that count, each with its reviewer's place in the panel.
+    filed: tuple[tuple[int, _Filed], ...] = ()
+    #: Of those, the files of the ones that read an earlier manuscript.
+    behind: frozenset[Path] = frozenset()
 
     @property
     def current(self) -> bool:
         return not self.unfinished and not self.outdated
+
+
+@dataclass(frozen=True)
+class OpenFinding:
+    """A major finding of a reading that nobody has answered, and what is said of it."""
+
+    path: Path
+    finding_id: str
+    said: Finding
+
+
+@dataclass(frozen=True)
+class RoundRead:
+    """One round as `check_review` reads it, for what says it otherwise than in one report
+    (`review_told.py`)."""
+
+    number: int
+    path: Path
+    #: The panel, or None where it fits no panel's schema: then nothing of the round is read.
+    panel: dict | None
+    #: What is said of the panel's file, and what is said of the readings and of the round.
+    of_panel: Report
+    of_readings: Report = Report()
+    #: The readings that count, each with its reviewer's place in the panel: by place, since
+    #: two reviewers of one id are answered by the same files.
+    filed: tuple[tuple[int, _Filed], ...] = ()
+    behind: frozenset[Path] = frozenset()
+    unfinished: bool = False
+    outdated: bool = False
+    #: The later round that read the manuscript as it stands, where this one is history.
+    superseded_by: int | None = None
+
+
+@dataclass(frozen=True)
+class ReviewRead:
+    """What G11 finds, by what each part is about; `report` is all of it, in G11's order."""
+
+    rounds: tuple[RoundRead, ...]
+    required: int
+    complete: int
+    of_rounds: Report
+    unanswered: tuple[OpenFinding, ...]
+    #: The comments co-authors left in Word.
+    comments: Report
+    counts: dict[str, int]
+
+    @property
+    def report(self) -> Report:
+        report = Report()
+        for one in self.rounds:
+            report = report.merge(one.of_panel)
+        for one in self.rounds:
+            report = report.merge(one.of_readings)
+        report = report.merge(self.of_rounds)
+        report = report.with_findings(*(one.said for one in self.unanswered))
+        return report.merge(self.comments).with_counts(**self.counts)
 
 
 def _superseded(round_: _Round, latest: int) -> Report:
@@ -699,6 +761,12 @@ def rounds_required(project: Project) -> int:
 def check_review(project: Project, *, submission: bool = False) -> Report:
     """`submission` raises every warning here to a failure. The comments co-authors left in
     Word, which `import` files, are counted here too, panel or none (`gates/comments.py`)."""
+    return read_review(project, submission=submission).report
+
+
+def read_review(project: Project, *, submission: bool = False) -> ReviewRead:
+    """What `check_review` finds, each part beside the round, the reading or the finding it is
+    about."""
     from manuscript_guard.gates.comments import check_comments
 
     severity = FAIL if submission else WARN
@@ -707,7 +775,7 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
     comments = check_comments(project, submission=submission)
 
     if not found:
-        return Report(
+        nobody = Report(
             (
                 Finding(
                     gate=GATE,
@@ -720,19 +788,19 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                     hint="the review-panel skill assembles a panel and records it; "
                     "see the panel schema; `manuscript-guard review` shows where the review stands",
                 ),
-            ),
-            {"review_rounds": 0},
-        ).merge(comments)
+            )
+        )
+        return ReviewRead((), required, 0, nobody, (), comments, {"review_rounds": 0})
 
-    report = Report()
     current = manuscript_digest(project)
     checked: list[_Round] = []
+    read: list[RoundRead] = []
 
     for number, path in found:
         document = read_structured(path)
-        schema_report = validate(document, "panel", path, gate=GATE)
-        report = report.merge(schema_report)
-        if not schema_report.ok or not isinstance(document, dict):
+        report = validate(document, "panel", path, gate=GATE)
+        if not report.ok or not isinstance(document, dict):
+            read.append(RoundRead(number, path, None, report))
             continue
 
         ids = [reviewer["id"] for reviewer in document["reviewers"]]
@@ -760,6 +828,7 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
             )
 
         checked.append(_check_round(project, number, document, current, severity))
+        read.append(RoundRead(number, path, document, report))
 
     # The latest round that describes the manuscript as it stands supersedes every outdated
     # round before it. A round that never finished is not rescued: a missing record is a
@@ -768,15 +837,24 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
     complete_rounds = 0
     readings = anchored = unanchored = 0
     open_major: list[Open] = []
-    for round_ in checked:
+    by_number = {round_.number: round_ for round_ in checked}
+    for at, one in enumerate(read):
+        round_ = by_number.get(one.number)
+        if one.panel is None or round_ is None:
+            continue
         superseded = round_.outdated and round_.number < latest
-        report = report.merge(_superseded(round_, latest) if superseded else round_.report)
+        read[at] = replace(
+            one, of_readings=_superseded(round_, latest) if superseded else round_.report,
+            filed=round_.filed, behind=round_.behind, unfinished=round_.unfinished,
+            outdated=round_.outdated, superseded_by=latest if superseded else None,
+        )  # fmt: skip
         complete_rounds += int(round_.current or (superseded and not round_.unfinished))
         open_major.extend(round_.unresolved)
         readings += round_.readings
         anchored += round_.anchored
         unanchored += round_.unanchored
 
+    report = Report()
     if complete_rounds < required:
         report = report.with_findings(
             Finding(
@@ -795,14 +873,15 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
     if len(found) > 1:
         report = report.merge(_check_blinding(project, found, severity))
 
+    unanswered: list[OpenFinding] = []
     for item in open_major:
         raised = f"{item.reviewer} {item.finding_id}"
         if item.unanchored:
             raised = say("{finding} [unanchored]", finding=raised)
         if item.ask in _ASKS:
             raised = say("{finding} (asks for {ask})", finding=raised, ask=_ASKS[item.ask])
-        report = report.with_findings(
-            Finding(
+        unanswered.append(OpenFinding(
+            item.path, item.finding_id, Finding(
                 gate=GATE,
                 code="open-major-finding",
                 severity=severity,
@@ -815,16 +894,16 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                     else "record what was done in `resolution`, or why it was not in `overridden`"
                 ),
             )
-        )
+        ))  # fmt: skip
 
-    return report.merge(comments).with_counts(
-        review_rounds=len(found),
-        review_rounds_complete=complete_rounds,
-        review_open_major=len(open_major),
-        review_readings=readings,
-        review_findings_anchored=anchored,
-        review_findings_unanchored=unanchored,
-    )
+    return ReviewRead(tuple(read), required, complete_rounds, report, tuple(unanswered), comments, {
+        "review_rounds": len(found),
+        "review_rounds_complete": complete_rounds,
+        "review_open_major": len(open_major),
+        "review_readings": readings,
+        "review_findings_anchored": anchored,
+        "review_findings_unanchored": unanchored,
+    })  # fmt: skip
 
 
 #: The vendors a model's family is named by, where one has several names: OpenRouter's name
@@ -902,8 +981,10 @@ def _check_round(
     # Who made each reading: a model's family and provider from its provenance, or None for
     # a person.
     families: list[tuple[str, str] | None] = []
+    counted: list[tuple[int, _Filed]] = []
+    earlier: set[Path] = set()
 
-    for reviewer in panel["reviewers"]:
+    for place, reviewer in enumerate(panel["reviewers"]):
         name = reviewer["id"]
         filed, problems, incomplete = _readings(project, number, reviewer, severity)
         report = report.merge(problems)
@@ -912,6 +993,7 @@ def _check_round(
         for reading in filed:
             document = reading.document
             who = reading.who(name)
+            counted.append((place, reading))
             # Per file when the record says which files it read, whole-manuscript otherwise.
             # Hashing every byte of every file meant one comma in the Discussion voided both
             # completed rounds — and `review-stale` is a hard failure at submission, so the
@@ -928,6 +1010,7 @@ def _check_round(
                 read_everything = True
             if outdated:
                 behind = True
+                earlier.add(reading.path)
                 report = report.with_findings(
                     Finding(
                         gate=GATE,
@@ -965,8 +1048,8 @@ def _check_round(
             for finding in document.get("findings", []):
                 if finding["severity"] == "major" and not _answered(finding):
                     unresolved.append(
-                        Open(who, finding["id"], finding["finding"], finding.get("ask"),
-                             finding["id"] in missed)  # fmt: skip
+                        Open(who, finding["id"], finding["finding"], reading.path,
+                             finding.get("ask"), finding["id"] in missed)  # fmt: skip
                     )
 
     # What makes per-file scoping honest. A record listing the files it read is judged on
@@ -1020,7 +1103,8 @@ def _check_round(
             )
         )
     return _Round(
-        number, report, unfinished, behind, tuple(unresolved), records, anchored, unanchored
+        number, report, unfinished, behind, tuple(unresolved), records, anchored, unanchored,
+        tuple(counted), frozenset(earlier),
     )
 
 
@@ -1241,8 +1325,6 @@ def round_summaries(project: Project) -> list[RoundSummary]:
     Only readings the gate counts: one that fails its schema or is misfiled is in the gate's
     report, not here.
     """
-    from manuscript_guard.quote_places import places_of
-
     summaries = []
     for number, path in panels(project):
         document = read_structured(path)
@@ -1251,32 +1333,31 @@ def round_summaries(project: Project) -> list[RoundSummary]:
         readings = []
         for reviewer in document["reviewers"]:
             filed, _problems, _incomplete = _readings(project, number, reviewer, WARN)
-            for reading in filed:
-                majors = [
-                    finding
-                    for finding in reading.document.get("findings", [])
-                    if finding["severity"] == "major"
-                ]
-                quotes = quotes_of(reading.document)
-                readings.append(
-                    ReadingSummary(
-                        reviewer=reviewer["id"],
-                        reader=reading.reader,
-                        verdict=reading.document["verdict"],
-                        findings=len(reading.document.get("findings", [])),
-                        major=len(majors),
-                        open_major=sum(1 for finding in majors if not _answered(finding)),
-                        anchored=None if quotes is None else len(quotes[0]),
-                        unanchored=None if quotes is None else len(quotes[1]),
-                        # A named reading's reader, as the panel lists them; a plain record's
-                        # `reviewed_by`.
-                        who=str(reading.reader or reading.document.get("reviewed_by")
-                                or reviewer["id"]),
-                        places=places_of(reading.document),
-                    )
-                )
+            readings += [summary_of(reviewer["id"], reading) for reading in filed]
         summaries.append(RoundSummary(number, path, tuple(readings)))
     return summaries
+
+
+def summary_of(reviewer: str, reading: _Filed) -> ReadingSummary:
+    """What `manuscript-guard review` says of one reading that counts."""
+    from manuscript_guard.quote_places import places_of
+
+    document = reading.document
+    majors = [one for one in document.get("findings", []) if one["severity"] == "major"]
+    quotes = quotes_of(document)
+    return ReadingSummary(
+        reviewer=reviewer,
+        reader=reading.reader,
+        verdict=document["verdict"],
+        findings=len(document.get("findings", [])),
+        major=len(majors),
+        open_major=sum(1 for finding in majors if not _answered(finding)),
+        anchored=None if quotes is None else len(quotes[0]),
+        unanchored=None if quotes is None else len(quotes[1]),
+        # A named reading's reader, as the panel lists them; a plain record's `reviewed_by`.
+        who=str(reading.reader or document.get("reviewed_by") or reviewer),
+        places=places_of(document),
+    )
 
 
 def filed_readings(

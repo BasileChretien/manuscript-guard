@@ -405,8 +405,9 @@ def _line(tool: Command, given: dict[str, Any], told: Any) -> str:
                 without.update(levels)
             fail, warn = (found[level] + without[level] for level in ("fail", "warn"))
             if count := without.total():
-                return say("the check of the paper: {fail} failing, {warn} warnings, {count} of "
-                           "what it found not sent", fail=fail, warn=warn, count=count)  # fmt: skip
+                return say("the check of the paper: {fail} failing, {warn} warnings, {count} left "
+                           "out for quoting the letter or a script",
+                           fail=fail, warn=warn, count=count)  # fmt: skip
             return say("the check of the paper: {fail} failing, {warn} warnings",
                        fail=fail, warn=warn)  # fmt: skip
     return tool.title

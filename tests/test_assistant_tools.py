@@ -322,7 +322,8 @@ def test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list(
     long = "x" * 1000
     found = [{"severity": severity, "message": f"{n} {long}"}
              for n in range(100) for severity in ("info", "fail")]  # fmt: skip
-    prints({"findings": found, "ok": False}, code=1)
+    without = {"code": {"fail": 0, "warn": 9, "info": 0}}
+    prints({"findings": found, "ok": False, "left_out": without}, code=1)
     answer = call(runner, "check")
     assert len(answer.text) <= tools.MOST
     said = json.loads(answer.text)
@@ -330,7 +331,9 @@ def test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list(
     # What fails comes first, and what is left out is said.
     assert [one["severity"] for one in kept[:95]] == ["fail"] * 95
     assert f"the last {200 - len(kept)} of 200 findings" in said["left_out"]
-    assert str(answer.line) == "the check of the paper: 100 failing, 0 warnings"
+    # More than those nine did not go, so the line says why these did not, and not how many went.
+    assert str(answer.line) == ("the check of the paper: 100 failing, 9 warnings, "
+                                "9 left out for quoting the letter or a script")  # fmt: skip
 
 
 def test_a_text_too_long_to_go_is_asked_for_in_parts(runner: tools.Runner, prints) -> None:
@@ -438,7 +441,8 @@ FOUND = [{"severity": severity} for severity in ("fail", "fail", "warn", "info")
      "the check of the paper: 2 failing, 1 warnings"),
     ("check", {}, {"findings": FOUND, "left_out": {"letter": {"fail": 3, "warn": 1, "info": 1},
                                                    "code": {"fail": 0, "warn": 4, "info": 0}}},
-     "the check of the paper: 5 failing, 6 warnings, 9 of what it found not sent"),
+     "the check of the paper: 5 failing, 6 warnings, 9 left out for quoting the letter or a "
+     "script"),
 ])  # fmt: skip
 def test_the_person_is_told_in_a_few_words_what_was_read(
     runner: tools.Runner, prints, name: str, given: dict[str, Any], out: Any, line: str

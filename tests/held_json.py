@@ -265,13 +265,15 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     write_check = findings.Report.to_json
 
     def checked(report: Any, *, stage: str | None = None, assurance: list[str] | None = None,
-                decided: dict | None = None) -> str:  # fmt: skip
+                decided: dict | None = None, left_out: Any = None) -> str:  # fmt: skip
         # `check` always says both, which other callers leave out: the rest is `check`'s.
         said = held("check", write_check(report, stage=stage or "design",
-                                         assurance=assurance or [], decided=decided))  # fmt: skip
+                                         assurance=assurance or [], decided=decided,
+                                         left_out=left_out))  # fmt: skip
         if decided is not None:
             Draft202012Validator(load_schema("next")).validate(said["next"])
-        return write_check(report, stage=stage, assurance=assurance, decided=decided)
+        return write_check(report, stage=stage, assurance=assurance, decided=decided,
+                           left_out=left_out)  # fmt: skip
 
     patch.setattr(findings.Report, "to_json", checked)
     recording = build_told.recording

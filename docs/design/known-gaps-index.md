@@ -335,6 +335,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The provider presets are a snapshot.
 - Plain http is taken for this machine only.
 - Where a model on this machine runs is what the Ollama there says.
+- What `--leave-out` leaves out is told by the file it comes from.
 - The yes for the assistant is to kinds of things, not to the parts that go.
 - Another key of the same provider is not another question.
 - Whether a model can use tools is said beforehand for Ollama's alone.
@@ -965,11 +966,12 @@ hand: run it after adding an entry, closing one or changing a title.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
 - The analysis code an agent is given holds what its author typed in it.
 - A section of a LaTeX paper is given without the files it takes in.
-- An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper` is shown what it holds.
+- An agent of `mcp` that names a data file to `compare_versions` or `audit_paper` is shown what it holds.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
 - The searches a paper keeps are held to themselves, and not to the database
 - TeX opens a file on another computer whose name it puts together.
 - A command that writes the text can still miss a save made at the instant it writes.
+- A response letter older than its round is not reported.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.

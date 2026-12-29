@@ -78,6 +78,8 @@ from generated import (
     PROOF_CORRECTIONS,
     PROOF_EDIT,
     PROOF_TYPOGRAPHY,
+    QUOTABLE,
+    QUOTABLE_ABOVE,
     RELAID,
     RELAID_IN_LATEX,
     REPRINTED,
@@ -218,6 +220,7 @@ from generated import (
     profile_tables,
     proofs,
     published_texts,
+    quotable,
     quotations,
     quoted_references,
     reference_titled,
@@ -6799,6 +6802,29 @@ def test_a_quote_of_a_latex_sentence_holds_a_number_where_its_reference_stands(
     view, quote, changed = drawn
     assert quoted_in(as_quoted(quote), as_quoted(view)), (quote, view)
     assert not quoted_in(as_quoted(changed), as_quoted(view)), (changed, view)
+
+
+@holds(60, quotable())
+def test_a_quote_is_whole_where_it_is_all_of_a_sentence_and_not_where_a_word_is_left_out(
+    drawn: tuple[str, dict[str, tuple[str, list[str]]]],
+) -> None:
+    """G13 takes a quote for what the text now reads where it is the whole of a sentence, a
+    title, a heading or a cell, with its stop and its citation or without them. One with its
+    first or its last word left out is not, and what G13 then gives to quote instead is."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.text.once import texts_once
+
+    text, quotes = drawn
+    assert set(quotes) == {*QUOTABLE_ABOVE, *QUOTABLE}
+    # Read once, as a run of `check` reads it.
+    with texts_once():
+        for place, (whole, parts) in quotes.items():
+            assert quoted_in(as_quoted(whole), as_quoted(text)), (place, whole, text)
+            assert part_of(as_quoted(whole), [text]) is None, (place, whole, text)
+            for part in parts:
+                given = part_of(as_quoted(part), [text])
+                assert given is not None and as_quoted(whole) in given, (place, part, given, text)
+                assert part_of(given, [text]) is None, (place, part, given, text)
 
 
 @holds(60, relaid())
@@ -29562,10 +29588,10 @@ def _a_reply_is_read_unmasked(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_quote_keeps_its_line_breaks(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard.gates import revision
+    from manuscript_guard.gates import revision, whole
 
     def kept(text: str) -> str:
-        return revision._COMMENT.sub(" ", text).replace("*", "").replace("`", "")
+        return whole.COMMENT.sub(" ", text).replace("*", "").replace("`", "")
 
     patch.setattr(revision, "as_quoted", kept)
 
@@ -39722,6 +39748,17 @@ def _layout_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _whole_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`gates/whole.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.gates import whole
+
+        patch.setattr(whole, name, broken(whole))
+
+    return break_it
+
+
 def _pieces_run_together(kept: Any) -> Any:
     return lambda *given: [" ".join(kept(*given))]
 
@@ -39905,6 +39942,79 @@ def _letter_drafts_without(why: str) -> Callable[[Any], Any]:
         draft for draft in real(parts, by_line) if draft.why != why]  # fmt: skip
 
 
+from generated import answered_letters  # noqa: E402
+
+from manuscript_guard.build import response as _response  # noqa: E402
+
+
+def _printed_words(node: Any) -> str:
+    """The words a Word file prints of pandoc's reading, a break or the end of a paragraph as a
+    space. What is raw prints nothing there."""
+    if isinstance(node, list):
+        return "".join(map(_printed_words, node))
+    if not isinstance(node, dict):
+        return ""
+    kind, content = node.get("t"), node.get("c")
+    if kind == "Str":
+        return content
+    if kind in ("Space", "SoftBreak", "LineBreak"):
+        return " "
+    if kind in ("Code", "CodeBlock", "Math"):
+        return content[1] if kind != "CodeBlock" else f" {content[1]} "
+    said = "" if kind in ("RawInline", "RawBlock") else _printed_words(content)
+    return f" {said} " if kind in ("Para", "Plain", "Header", "Note") else said
+
+
+@holds(8, answered_letters())
+def test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole(
+    letters: list[list[tuple[str, str, str]]],
+) -> None:
+    """Point by point, in order: the reviewer's words, every sign of them, and all the answer
+    prints, whatever the answer above it left open. A space may be a line's end, and one that is
+    not broken at stays."""
+    program = shutil.which("pandoc")
+    if program is None:
+        pytest.skip("pandoc is not installed, and the answers are read by it")
+
+    def words(text: str) -> list[str]:
+        return [word for word in re.split(r"[ \t\n]+", text) if word]
+
+    for letter in letters:
+        said = [part for at, (comment, answer, _printed) in enumerate(letter, 1)
+                for part in (_response.Part(_response.COMMENT, comment, f"1.{at}"),
+                             _response.Part(_response.ANSWER, answer))]  # fmt: skip
+        answers = _response._Answers(frozenset({"held2020"}))
+        read = _response._read(said, program, Path.cwd())
+        assert all(_response._says(answers.kept(one)) for one in read.values())
+        blocks = _response._blocks(said, read, answers)
+        found: list[list[dict]] = []
+        for block in blocks:
+            if block["t"] == "Div" and block["c"][0] == _response._styled(_response.COMMENT_STYLE):
+                found += [[block], []]
+            else:
+                found[-1].append(block)
+        expected = [words(text) for at, (comment, _answer, printed) in enumerate(letter, 1)
+                    for text in (f"1.{at}. {comment}", printed)]  # fmt: skip
+        assert [words(_printed_words(one)) for one in found] == expected
+        cites = any("held2020" in answer for _comment, answer, _printed in letter)
+        assert (answers.cited, answers.unknown) == (
+            ({"held2020"}, {"none1999"}) if cites else (set(), set()))  # fmt: skip
+
+
+def _comment_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(_response, "set_as_typed", lambda comment: [
+        block["c"] for block in _response._asked(shutil.which("pandoc"), comment)["blocks"]
+        if block["t"] in ("Para", "Plain")] or [[]])  # fmt: skip
+
+
+def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
+    def taken(read: dict[int, list[dict]], asked: set[int], _mark: str) -> bool:
+        read.update({at: read.get(at, []) for at in asked})
+        return True
+
+    patch.setattr(_response, "_each_whole", taken)
+
+
 BROKEN = {
     **{case: (_of_letters(module, name, broken),
               test_no_line_of_a_letter_is_lost_whatever_its_shape)
@@ -39974,6 +40084,42 @@ BROKEN = {
            ("a reviewer is named in a sentence in silence", "division", "_turned",
             lambda real: lambda parts, label: real(parts, label) and False),
        )},
+    "a reviewer's words are read as Markdown": (
+        _comment_read_as_markdown,
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "an answer left open takes in the next": (
+        _answers_read_as_one_text,
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    **{case: (lambda patch, name=name, broken=broken: patch.setattr(_response, name, broken),
+              test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole)
+       for case, name, broken in (
+           ("two answers' notes of one name are one", "_DEFINES", "\0"),
+           ("lines of hyphens in an answer are its settings", "_READ_AS", "markdown"),
+           ("words between two signs are a tag", "_TAG", re.compile(r"</?[a-z]+\b[^<>]*>", re.I)),
+           ("a piece of HTML that opens with a tag is one", "_TAG",
+            re.compile(f"{_response._TAG.pattern}.*", re.IGNORECASE | re.DOTALL)),
+           ("a tag of a text is printed", "_TAG", re.compile("(?!)")),
+           ("an answer says nothing", "_says", lambda node: False),
+           ("a line's break by a tag joins its words", "_BREAK", re.compile("(?!)")),
+           ("a space that is not broken at is any space", "_plain", lambda text: [
+               part for word in text.split()
+               for part in ({"t": "Str", "c": word}, {"t": "Space"})][:-1]))},
+    "a LaTeX command in an answer is left out": (
+        lambda patch: patch.setattr(
+            _response._Answers, "_raw",
+            lambda self, form, text, real=_response._Answers._raw:
+                [] if form == "tex" else real(self, form, text)),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a LaTeX command is joined to the next word": (
+        lambda patch: patch.setattr(
+            _response._Answers, "_raw",
+            lambda self, form, text, real=_response._Answers._raw: real(self, form, text.rstrip())),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a work the library does not hold is cited": (
+        lambda patch: patch.setattr(
+            _response._Answers, "__init__",
+            lambda self, held, real=_response._Answers.__init__: real(self, held | {"none1999"})),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
     **{f"{case}{where}": (
            _layout_with(name, lambda layout, broken=broken, name=name:
                         broken(getattr(layout, name))), held)
@@ -40007,6 +40153,34 @@ BROKEN = {
             lambda layout: lambda text, real=layout.html_comments: [
                 (low, high) for low, high in real(text) if "```" not in text[low:high]]),
            ("a cell's padding prints", "_row", lambda layout: lambda line: line))},
+    **{case: (_whole_with(name, broken),
+              test_a_quote_is_whole_where_it_is_all_of_a_sentence_and_not_where_a_word_is_left_out)
+       for case, name, broken in (
+           ("a row of a table is one cell", "_BAR", lambda whole: re.compile("(?!)")),
+           ("an abbreviation's stop ends the sentence quoted", "_ABBREVIATED",
+            lambda whole: re.compile("(?!)")),
+           ("a citation's page is a word of the sentence quoted", "_NO_WORDS",
+            lambda whole: re.compile("(?!)")),
+           ("a stop ends no sentence", "_STOP", lambda whole: re.compile("(?!)")),
+           ("an address at a sentence's end runs it into the next", "_ADDRESS",
+            lambda whole: re.compile("(?!)")),
+           ("a block runs into the next", "_PARTED", lambda whole: re.compile("(?!)")),
+           ("a heading runs into the line under it", "_HEADING",
+            lambda whole: re.compile("(?!)")),
+           ("a label is a part of the sentence after it", "_LABELS", lambda whole: ()),
+           ("a note's words run into the sentence after it", "_NOTE",
+            lambda whole: re.compile("(?!)")),
+           ("a key of the front matter is a word of what is above it", "_KEY",
+            lambda whole: re.compile("(?!)")),
+           ("a line ended after a label is a word of what follows", "_TYPED_SPACE",
+            lambda whole: re.compile("(?!)")),
+           ("what opens a key's text hides the label after it", "_KEY_OPENS",
+            lambda whole: re.compile("(?!)")),
+           ("a table's number ends the sentence after its name", "_LABEL",
+            lambda whole: re.compile("(?!)")),
+           ("where a picture is, is a part of its caption", "mask",
+            lambda whole: lambda text: text),
+           ("a quote is whole wherever it stands", "_WORD", lambda whole: re.compile("(?!)")))},
     **{case: (_layout_with(name, broken),
               test_a_latex_file_laid_out_otherwise_prints_the_same_and_one_reworded_does_not)
        for case, name, broken in (

@@ -124,6 +124,11 @@ def test_the_question_is_in_the_words_that_were_agreed_on(project: Path) -> None
     assert [one["says"] for one in document["sends"]] == [
         "your messages", "the paper", "its results", "its references",
         "the passages kept from cited works", "the analysis code"]  # fmt: skip
+    assert {one["kind"]: one["holds"] for one in document["sends"] if one["holds"]} == {
+        "paper": "The paper holds its authors' names, the records of its reviews and its "
+                 "co-authors' comments too, since the checks quote them.",
+        "code": "The scripts that draw the figures are part of the code.",
+    }  # fmt: skip
     assert document["never"] == ["your data files"]
     assert document["mind"] == (
         "Code can hold things nobody meant to send: a password with no name beside it, a "
@@ -209,6 +214,31 @@ def test_the_same_terms_read_again_on_another_day_ask_nobody(project: Path, monk
 def test_a_yes_with_the_code_left_out_does_not_stand_for_the_code(project: Path) -> None:
     without = asked(project, leave_out=["code"]).fingerprint
     assert "not what was agreed to" in str(agreeing.refusal(asked(project), without))
+
+
+def test_a_yes_from_before_the_question_said_what_the_paper_holds_is_none(project: Path) -> None:
+    """It was held by the names of the kinds alone, which are the same."""
+    now = asked(project)
+    before = agreeing._fingerprint("assistant", now.root, now.model, now.terms, now.model.name,
+                                   None, list(now.kinds))  # fmt: skip
+    assert "what is said of them changed since" in agreeing.refusal(now, before)
+
+
+@pytest.mark.parametrize("words", ["KINDS", "HOLDS"])
+@pytest.mark.parametrize("kind", ["paper", "code"])
+def test_a_yes_is_to_the_words_it_was_asked_in(
+    project: Path, monkeypatch, words: str, kind: str
+) -> None:
+    agreed = asked(project).fingerprint
+    said = {**getattr(agreeing, words), kind: "something else"}
+    monkeypatch.setattr(agreeing, words, said)
+    assert agreeing.refusal(asked(project), agreed) is not None
+    # What is said of a kind that does not go is no part of the yes.
+    monkeypatch.undo()
+    without = asked(project, leave_out=["code"]).fingerprint
+    monkeypatch.setattr(agreeing, words, said)
+    refused = agreeing.refusal(asked(project, leave_out=["code"]), without) is not None
+    assert refused == (kind != "code")
 
 
 def test_a_yes_for_one_paper_is_not_one_for_another(project: Path, tmp_path: Path) -> None:

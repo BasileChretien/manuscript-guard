@@ -4342,6 +4342,11 @@ Open, recorded as each change landed:
   what it receives; where the custodian restricts sending, it needs their word whatever its
   address. A model of Ollama's whose own name ends in `-cloud` is said to leave, though it may
   run here. Accepted.
+- **What `--leave-out` leaves out is told by the file it comes from.** A sentence a person copied from
+  the journal's letter into the plan, or into a topic's reason, is of that file, and is shown. So is a
+  comment that `import` filed from a Word file the journal sent back, for whoever wrote it, and the
+  name of a script or of a model's variable that the results hold. A finding placed at a script is left
+  out where it quotes no more than the package the script loads. Accepted.
 - **The yes for the assistant is to kinds of things, not to the parts that go.** What the model will
   ask for is not known when the person says yes, so the question names the paper, its results and so
   on, and what was read is said after each answer. A provider can also give the same name to another
@@ -6692,6 +6697,22 @@ Open, recorded as each change landed:
     and 125" do, so the 41 of "Reviewer 2 and 41 cases were excluded" passes G2 unbound. A
     number after another word, the 12 of "…, 12 of them late", is read.
     Pinned by `tests/test_corruption.py::test_a_count_joined_by_and_to_a_place_is_read_as_a_place_in_a_reply`.
+  - *A quote is held to the whole of its sentence by rule.* What may part two sentences parts
+    them, so that an honest quote is not refused, and some that are only a part pass. A few words
+    with a colon at a line's start are read as a label, as "Results:" is, so "the rate rose in
+    both groups" passes for "As we feared: the rate rose in both groups"; and so are a few words
+    where a sentence starts, before what is not in lower case, where they are in another face, as
+    "**Methods**" is, or a colon or a dash follows them: "K12 was not found" passes for
+    "*Escherichia coli* K12 was not found", "12 in each arm" for "Deaths did not differ: 12 in
+    each arm", and "65 years were not included" after "Women aged 18 –". A sentence may begin
+    with a capital after an abbreviation or an initial, so "read by J." passes for "read by J.
+    Smith", and after a number, so "We followed section 2." does for "We followed section 2.A of
+    the protocol". And what a quote leaves out counts where it holds a letter or a figure, so
+    "Cases" passes for a cell that reads "Cases (%)". Two honest quotes are still refused, and
+    pass with their label: after a label inside a paragraph, a sentence that begins with a small
+    letter or a sign, as in "Results: mRNA levels rose"; and one after a label in bold that holds
+    a note, "**Methods[^1]**".
+    Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding
@@ -17616,7 +17637,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
 - **The analysis code an agent is given holds what its author typed in it.** `read code`, and
-  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `mcp`'s `read_code`, give a script of the analysis or of a figure without the keys and passwords
   `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
   password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
   `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the
@@ -17624,8 +17645,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where it is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
   - What follows a password's name goes to the end of its line, so a line that says something else
-    after it, `secret = {"mailto": contact}` for one, is given without that; so is a variable whose
-    name holds a digit, `password = pw1`. Accepted.
+    after it, `secret = {"mailto": contact}` for one, is given without that; so is what is put in a
+    column called `account.key`, and a variable whose name holds a digit, `password = pw1`. Accepted.
   - Some forms of a password with its name beside it are given as typed: for instance on the line
     after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
     a text, and one that ends as a password's name does and holds no digit, alone on a line of a text
@@ -17643,12 +17664,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `mcp`'s `read_text`, give the lines of the file that stand under the heading: where those are
   `\input{methods}`, that line and no word of `methods.tex`, which the list of the files names. Pinned
   by `tests/test_read.py::test_a_section_of_a_latex_paper_is_given_without_the_files_it_takes_in`.
-- **An agent of `mcp` that names a data file to `explain_file`, `compare_versions` or `audit_paper`
-  is shown what it holds.** The three quote the file they are handed, as their commands do, and any
-  file of the paper's folder may be named: `explain_file` prints the rows of a table of patients as
-  numbers bound to no source. `values(..., of_the_text=True)` refuses such a file, for a caller that
-  sends the answer to a model's provider; `mcp` does not ask for it, since its tools keep the
-  answers they had. Pinned by
+- **An agent of `mcp` that names a data file to `compare_versions` or `audit_paper` is shown what it
+  holds.** The two quote the file they are handed, as their commands do, and any file of the paper's
+  folder may be named, since the papers they are asked about stand anywhere in it.
+  `values(..., of_the_text=True)` refuses such a file, for a caller that sends the answer to a
+  model's provider; `mcp` does not ask for it. `explain_file` takes the paper's text alone, whoever
+  asks. Pinned by
   `tests/test_tools_give.py::test_a_tool_that_quotes_a_file_is_held_to_the_text`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
@@ -17814,6 +17835,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     whole. Accepted.
   - `references.bib`, where `lookup` writes its entries, and `paper.yaml`, which `set` writes, are
     read right before they are written, and not compared again. Accepted.
+- **A response letter older than its round is not reported.** `respond` writes the letter from the
+  round's note, in Markdown and with `--word` for Word, and a note changed since leaves both as they
+  were until it is run again. `check` says nothing of them; `submit` writes both afresh.
+  Pinned by `tests/test_response_word.py::test_a_letter_older_than_its_round_is_not_reported`.
 
 - **A journal's letter is divided by what its lines begin with, and some letters begin theirs
   otherwise.** The person who reads the points splits and renames them; the first four below carry

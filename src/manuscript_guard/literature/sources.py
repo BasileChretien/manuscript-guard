@@ -12,7 +12,6 @@ abstract — into text that check can run against.
 
 from __future__ import annotations
 
-import html
 import itertools
 import re
 import subprocess
@@ -20,6 +19,7 @@ import unicodedata
 from pathlib import Path
 
 from manuscript_guard import pdf_program
+from manuscript_guard.character_references import shortened, unescaped
 from manuscript_guard.literature.jats import is_jats, jats_text
 from manuscript_guard.safexml import UnsafeDocument
 
@@ -141,7 +141,7 @@ def read_in_reading_order(path: Path) -> str:
         def kept(found: re.Match[str]) -> str:
             return " " + "\n" * found.group().count("\n")
 
-        return html.unescape(_TAG.sub(kept, _SCRIPT.sub(kept, raw)))
+        return unescaped(_TAG.sub(kept, _SCRIPT.sub(kept, raw)))
     if suffix in PDF_SUFFIXES:
         return _read_pdf(path, layout=False)
     raise UnreadableSource(
@@ -207,7 +207,7 @@ def _page_shown(path: Path) -> str:
     from manuscript_guard.gates.journal_quotes import _decoded, _Shown
 
     shown = _Shown(_UNREAD, edged=_APART, edge=_EDGE, seam=_SEAM)
-    shown.feed(_MARKS.sub("", _decoded(path.read_bytes())))
+    shown.feed(shortened(_MARKS.sub("", _decoded(path.read_bytes()))))
     shown.close()
     return _parted("".join(shown.parts))
 

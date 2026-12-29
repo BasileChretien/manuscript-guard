@@ -71,3 +71,5 @@ paper and its results, for the panel and the assistant alike, so that nobody sig
 second the assistant works and never sees the code. Rejected: one signature for the assistant that
 covers all of it, since a custodian who refuses the code would refuse the assistant; and the code never
 sent where sending is restricted, since the Methods of those papers could not be checked against it.
+The scripts that draw the figures go with the code, and its signature says so. One given before they
+did was for less: it is asked for again, with the reason.

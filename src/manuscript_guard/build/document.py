@@ -135,14 +135,17 @@ _NOT_WRITTEN = re.compile(r"permission denied|resource busy|locked", re.IGNORECA
 
 def held_open(output: Path) -> str:
     """What the author is told where `output` cannot be written: to close it, or to build to
-    another name, but for the annotated copy and the supplement, which the build writes under
-    their one names whatever `-o` says: `-o` names the paper's document only."""
+    another name, but for the annotated copy, the supplement and the response to the reviewers,
+    which are written under their one names whatever `-o` says: `-o` names the paper's document
+    only."""
+    from manuscript_guard.build.response import DOCUMENT as RESPONSE
     from manuscript_guard.gates.numbers import SUPPLEMENTARY
 
-    fixed = (ANNOTATED, f"{SUPPLEMENTARY}.docx")
+    fixed = (ANNOTATED, f"{SUPPLEMENTARY}.docx", RESPONSE)
     elsewhere = "" if output.name in fixed else ", or build to another name with `-o`"
+    again = "run `respond --word` again" if output.name == RESPONSE else "build again"
     return (f"{output} cannot be written: it is probably open in Word or another program. "
-            f"Close it and build again{elsewhere}.")  # fmt: skip
+            f"Close it and {again}{elsewhere}.")  # fmt: skip
 
 
 def refuse_held_open(output: Path) -> None:

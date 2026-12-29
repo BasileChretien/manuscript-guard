@@ -273,7 +273,7 @@ def _editor(line: str, found: list[_Word], at: int, kinds: list[str],
     first = at - len(kinds) if kinds and found[at - 1].said in words.EDITOR_KIND else at
     named = line[found[first].start : found[past - 1].end].strip()
     prefix = "".join(part[0] for part in parts).upper()
-    if _written_to(found, at):
+    if _written_to(found[:rest], at):
         return Heading(REMARKS, line[found[0].start : found[past - 1].end], end, inline=inline)
     said_more = any(word.said in words.COMMENT | words.REPORT for word in found[:rest])
     bare = not said_more and rest == len(found)
@@ -283,14 +283,29 @@ def _editor(line: str, found: list[_Word], at: int, kinds: list[str],
 
 
 def _written_to(found: list[_Word], at: int) -> bool:
-    """Whether the editor named at word `at` is one the remarks are written to, "Comments to the
-    authors and the editor", and not who writes them, "Comments from an editor"."""
+    """Whether the editor named at word `at` of a heading's words is one the remarks are written
+    to, "Comments to the authors and the editor", and not who writes them: "Comments from an
+    editor", "Comments to the Author Associate Editor"."""
+    joined = False
     for n in range(at - 1, -1, -1):
-        if found[n].said in words.FROM:
+        said = found[n].said
+        if said in words.FROM or (said in words.AUTHOR and not joined):
             return False
-        if found[n].said in words.TO:
-            return not n or found[n - 1].said not in words.FROM
+        joined = joined or said in words.AND
+        if said in words.TO:
+            return found[n - 1].said not in words.FROM if n else not _english(found, at)
     return False
+
+
+def _english(found: list[_Word], at: int) -> bool:
+    """Whether a heading that opens on "an", which is German for "to", is English: "An Associate
+    Editor's comments", with an English editor at word `at` and what that one wrote after it."""
+    return (
+        found[0].said in words.TO_OR_ENGLISH
+        and found[at].said in ("editor", "editors")
+        and all(word.said in words.EDITOR_KIND for word in found[1:at])
+        and any(word.said in words.COMMENT | words.REPORT for word in found[at + 1 :])
+    )
 
 
 def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
@@ -303,7 +318,7 @@ def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
         if word in words.REVIEWERS or word in words.REVIEWER or word in words.AUTHOR:
             named = True
         elif not (word in words.EDITORS or word in words.EDITOR or word in words.OFFICE
-                  or word in words.PLAIN or word in ("and", "&", "et", "und", "y", "e", "и")
+                  or word in words.PLAIN or word in words.AND
                   or _plain(found, at) > at):  # fmt: skip
             break
         at += 1
@@ -318,7 +333,7 @@ def _remarks(line: str, found: list[_Word], starts: bool) -> Heading | None:
     named_as, who = line[found[0].start : found[at - 1].end], [word.said for word in found[:at]]
     editor = next((n for n, word in enumerate(who) if word in words.EDITORS or word in words.EDITOR
                    or word in words.OFFICE), None)  # fmt: skip
-    if editor is not None and not _written_to(found, editor) and not any(
+    if editor is not None and not _written_to(found[:at], editor) and not any(
         word in words.REVIEWERS or word in words.REVIEWER for word in who
     ):  # fmt: skip
         return Heading(WHO, named_as, end, "editor", "E", editor=True, inline=inline)

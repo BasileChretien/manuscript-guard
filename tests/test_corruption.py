@@ -11478,6 +11478,278 @@ def test_a_quoted_revision_the_journal_already_read_fails(project: Path) -> None
     assert _said(_g13(project), "quoted-text-not-new") == [("quoted-text-not-new", "fail")]
 
 
+@pytest.mark.parametrize(("quote", "whole"), [
+    ("was not adjusted for age", False), ("The ratio was not adjusted for", False),
+    ("The ratio was not adjusted for age", True), ("It rose twofold.", True),
+    ("Deaths", False), ("Deaths by region", True), ("Excess seen", True), ("Excess", False),
+    ("What is new in the methods", True), ("What is new", False),
+])  # fmt: skip
+def test_a_quoted_revision_that_is_part_of_a_sentence_fails(
+    project: Path, quote: str, whole: bool
+) -> None:
+    """Three words of a new sentence are new too, and "adjusted for age" is in "was not
+    adjusted for age": a quote that leaves out some of its sentence, its heading or its cell
+    says less than the paper does (E21 of the app's design)."""
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": quote, "section": "Discussion"}],
+    )])  # fmt: skip
+    _in_the_discussion(project, "## What is new in the methods\n\nThe ratio was not adjusted for "
+                       "age [@smith2019]. It rose twofold.\n\n"
+                       "| Deaths by region | Excess seen |\n|---|---|\n"
+                       "| North | 12 |")  # fmt: skip
+    said = [("quoted-text-in-part", "fail")]
+    codes = (*_QUOTE_CODES, "quoted-text-in-part")
+    assert _said(_g13(project), *codes) == ([] if whole else said)
+    found = [f for f in _g13(project, submission=False).findings if f.code == "quoted-text-in-part"]
+    assert [f.severity for f in found] == ([] if whole else ["warn"])
+    if quote == "was not adjusted for age":
+        assert "The ratio was not adjusted for age" in found[0].hint, found
+
+
+#: A layout an honest quote was refused in (review of #1312), the quotes of it that are whole,
+#: and those that leave out some of its sentence.
+_LAID_OUT = (
+    ("## Statistical analysis\nWe used logistic regression.\n",
+     ("We used logistic regression.", "Statistical analysis"), ("We used logistic", "analysis")),
+    ("**Results:** The rate rose in both groups.\n",
+     ("The rate rose in both groups.", "Results: The rate rose in both groups."),
+     ("The rate rose",)),
+    ("**Results** The rate rose in both groups.\n", ("The rate rose in both groups.",),
+     ("rose in both groups",)),
+    ("![Flow of patients.](figures/flow.png){width=80%}\n", ("Flow of patients.",), ("Flow of",)),
+    ("This agrees with @smith2020. We then adjusted for age.\n",
+     ("This agrees with @smith2020.", "We then adjusted for age."), ("adjusted for age",)),
+    ("The rate rose.^[See the supplement.] It then fell.\n",
+     ("The rate rose.", "It then fell.", "See the supplement."), ("rate rose", "then fell")),
+    ("Region | n\n--- | ---\nNorth | 12\nSouth east | 13\n", ("North", "South east"), ("South",)),
+    ("<table><tr><td>North</td><td>12 cases</td></tr></table>\n", ("North", "12 cases"),
+     ("cases",)),
+    ("\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002\u305d\u306e\u5f8c\u4f4e\u4e0b\u3057\u305f\u3002\n",
+     ("\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002",
+      "\u305d\u306e\u5f8c\u4f4e\u4e0b\u3057\u305f\u3002"),
+     ("\u4e0a\u6607\u3057\u305f\u3002",)),
+    ("The data are at www.example.org. We then wrote.\n", ("We then wrote.",), ("then wrote",)),
+    ("The rate rose.<!-- why --> It then fell [2].\n", ("The rate rose.", "It then fell"),
+     ("then fell",)),
+    ("The rate rose.[1] It then fell.\n", ("The rate rose.", "It then fell."), ("rate rose",)),
+    ("It rose. p-Tau was high. von Willebrand factor too.\n",
+     ("It rose.", "p-Tau was high.", "von Willebrand factor too."), ("Tau was high",)),
+    ("We gave vitamin D. p53 rose.\n", ("We gave vitamin D.", "p53 rose."), ("gave vitamin D.",)),
+    ("(1) The rate rose.\n\n2.1 The rate fell.\n", ("The rate rose.", "The rate fell."),
+     ("rate rose",)),
+    ("Table: Women after treatment\n", ("Women after treatment",), ("Women after",)),
+    ('::: {custom-style="Note"}\nThe rate rose.\n:::\n', ("The rate rose.",), ("rate rose",)),
+    ('---\nabstract: "The rate rose\n  in both groups. It then fell."\n---\n',
+     ("The rate rose in both groups.", "It then fell."), ("The rate rose", "in both groups")),
+    ("Patients received 5 mg i.v. (n = 12) or placebo.\n",
+     ("Patients received 5 mg i.v. (n = 12) or placebo.",), ("Patients received 5 mg i.v.",)),
+    ("See Fig. S2 for the rest.\n", ("See Fig. S2 for the rest.",), ("See Fig.",)),
+    ("In women, the rate rose.\n", ("In women, the rate rose.",), ("the rate rose", "In women")),
+    ("  Sex       Cases\n  --------  -----\n  Older men    12\n  Women        14\n",
+     ("Older men", "Women", "12", "Sex"), ("Older",)),
+    ("The rate rose\N{SUPERSCRIPT ONE}. It fell.\n", ("The rate rose", "It fell."), ("rate rose",)),
+    # A label where a sentence starts, however it is marked (second review of #1312).
+    *((text, ("We used one model.",), ("used one model.", "We used one")) for text in (
+        "**Background:** Falls are common. **Methods:** We used one model.\n",
+        "Background: Falls are common. Methods: We used one model.\n",
+        "---\nabstract: |\n  Background: Falls are common. Methods: We used one model.\n---\n",
+        '---\nabstract: "Background: Falls are common. Methods: We used one model."\n---\n',
+        "**Background** Falls are common.\n**Methods** We used one model.\n",
+        "---\nabstract: |\n  **Background** Falls are common.\n  **Methods** We used one model.\n"
+        "---\n",
+        "*Methods* We used one model.\n", "***Methods*** We used one model.\n",
+        "<strong>Aim</strong> We count. <strong>Methods</strong> We used one model.\n",
+        "<b>Background:</b> Falls are common. <b>Methods:</b> We used one model.\n",
+        "[Methods]{.smallcaps} We used one model.\n",
+        "Background\N{EM DASH}Falls are common. Methods\N{EM DASH}We used one model.\n",
+        "**Background** \N{EN DASH} Falls are common. **Methods** \N{EN DASH} We used one model.\n",
+        "Falls are common.[1] Methods: We used one model.\n",
+        "Falls are common.^1^ **Methods** We used one model.\n",
+        # And with a line ended, or a key opened, between the two (its third review).
+        "**Methods**\\\nWe used one model.\n", "It rose. Methods:\\\nWe used one model.\n",
+        "[Methods]{.smallcaps}\\\nWe used one model.\n", "**Methods**&nbsp;We used one model.\n",
+        "> **Methods**\\\n> We used one model.\n",
+        "---\nabstract: >\n  **Methods** We used one model.\n---\n",
+        "---\nabstract: |-2 # kept\n  <b>Methods</b> We used one model.\n---\n",
+        '---\nabstract: "**Methods** We used one model."\n---\n',
+        "---\nabstract:\n  - '**Methods** We used one model.'\n---\n",
+    )),
+    ("**Not**\\\nfalls are common. We saw **not**\\\nFalls that rose.\n", (),
+     ("falls are common.", "Falls that rose.")),
+    ('---\ntitle: "not adjusted for age"\n---\n', ("not adjusted for age",), ("adjusted for age",)),
+    # A sign after a few words in another face compares them (its fourth review).
+    ("It rose. *P* > 0.05 was not significant.\n", (), ("0.05 was not significant.",)),
+    ("*P* > 0.05 was not significant.\n", (), ("0.05 was not significant.",)),
+    ("*P* < 0.05 was not significant.\n", (), ("0.05 was not significant.",)),
+    ("*P* = 0.05 was not significant.\n", (), ("0.05 was not significant.",)),
+    ("**Age** > 65 years was not a risk.\n", (), ("65 years was not a risk.",)),
+    ("> The rate rose in both groups\n> and then fell.\n", (), ("and then fell.",)),
+    ("> **Results** We saw a fall.\n", ("We saw a fall.",), ("saw a fall.",)),
+    ("Methods: We counted. Results: 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
+    ("**Methods** We counted. **Results** 12 women fell.\n", ("12 women fell.",), ("women fell.",)),
+    ("\u041c\u0435\u0442\u043e\u0434\u044b: \u041c\u044b "
+     "\u0441\u0447\u0438\u0442\u0430\u043b\u0438. "
+     "\u0418\u0442\u043e\u0433: \u041e\u043d\u0438 \u043f\u0430\u043b\u0438.\n",
+     ("\u041e\u043d\u0438 \u043f\u0430\u043b\u0438.",), ("\u043f\u0430\u043b\u0438.",)),
+    ("\u3010\u76ee\u7684\u3011\u8ee2\u5012\u306f\u591a\u3044\u3002"
+     "\u3010\u65b9\u6cd5\u3011\u6211\u3005\u306f\u6570\u3048\u305f\u3002\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\u3002", "\u6211\u3005\u306f\u6570\u3048\u305f\u3002"),
+     ("\u6570\u3048\u305f\u3002",)),
+    ("\u76ee\u7684\uff1a\u8ee2\u5012\u306f\u591a\u3044\u3002"
+     "**\u65b9\u6cd5\uff1a**\u6211\u3005\u306f\u6570\u3048\u305f\u3002\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\u3002", "\u6211\u3005\u306f\u6570\u3048\u305f\u3002"),
+     ("\u6570\u3048\u305f\u3002",)),
+    ("\u8ee2\u5012\u306f\u591a\u3044\uff0e\u6211\u3005\u306f\u6570\u3048\u305f\uff0e\n",
+     ("\u8ee2\u5012\u306f\u591a\u3044\uff0e", "\u6211\u3005\u306f\u6570\u3048\u305f\uff0e"),
+     ("\u6570\u3048\u305f\uff0e",)),
+    ("The rate rose.^[See [Table S1](x.md)] It then fell.\n", ("The rate rose.", "It then fell."),
+     ("then fell.", "rate rose")),
+    ("The rate rose.\\\nIt then fell.\\\nIt rose.\n",
+     ("The rate rose.", "It then fell.", "It rose."), ("then fell.",)),
+    ("We found no support for one idea: Statins lower the risk.\n", (),
+     ("Statins lower the risk.",)),
+    ("It rose. The *raw* Rate was not adjusted for age.\n", (),
+     ("Rate was not adjusted for age.",)),
+)
+
+
+@pytest.mark.parametrize(("text", "wholes", "parts"), _LAID_OUT)
+def test_a_whole_quote_passes_in_any_layout_and_a_part_of_it_in_none(
+    text: str, wholes: tuple[str, ...], parts: tuple[str, ...]
+) -> None:
+    """A refusal stops a resubmission, so what may part two sentences parts them."""
+    from manuscript_guard.gates.revision import as_quoted, part_of
+
+    assert [quote for quote in wholes if part_of(as_quoted(quote), [text])] == []
+    assert [quote for quote in parts if not part_of(as_quoted(quote), [text])] == []
+
+
+def test_an_item_of_a_latex_list_is_quoted_by_itself(tmp_path: Path) -> None:
+    """An item with no stop was run into the next, where LaTeX prints each on its own line; and
+    a footnote's words, against the stop before them, into their sentence."""
+    from manuscript_guard.gates.revision import as_quoted, part_of
+    from manuscript_guard.text.latex.printed import printed_document
+
+    (tmp_path / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\nWe adjusted for age.\\footnote{See the "
+        "supplement.} It then fell:\n\\begin{itemize}\n\\item one case\n% \\item none\n"
+        "\\item two cases\n  of it\n\\end{itemize}\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    text = printed_document(tmp_path, supplementary=False, quoting=True, items=True)
+    for quote in ("one case", "two cases of it", "We adjusted for age.", "See the supplement."):
+        assert part_of(as_quoted(quote), [text]) is None, (quote, text)
+    for quote in ("two cases", "adjusted for age", "the supplement"):
+        assert part_of(as_quoted(quote), [text]) is not None, (quote, text)
+
+
+_IN_LATEX = tuple(
+    (text, "We used one model.", "used one model.") for text in (
+        "\\textbf{Methods} We used one model.",
+        "Falls are common. \\textbf{Methods:} We used one model.",
+        "Falls are common.\\cite{a}\n\\textbf{Methods} We used one model.",
+        "\\begin{description}\\item[Methods] We used one model.\\end{description}",
+        "\\begin{abstract}\n\\textbf{Aim} We count.\n\\textbf{Methods} We used one model.\n"
+        "\\end{abstract}",
+        "\\noindent\\textbf{Methods} We used one model.",
+        "Falls are common.\\\\\n\\textbf{\\emph{Methods}} We used one model.",
+        "{\\bf Aim} We count. {\\bfseries Methods} We used one model.",
+        "\\textbf{Methods} --- We used one model.",
+        "Falls are common.\\footnote{See the supplement} We used one model.",
+        "Falls are common. \\footnote[2]{See the supplement} We used one model.",
+        "\\textbf{Methods}\\\\ We used one model.",
+        "\\textbf{Methods} \\\\[2pt]\nWe used one model.",
+        "\\textbf{Methods}\\newline We used one model.", "\\textbf{Methods}\\ We used one model.",
+        "\\textbf{Methods}\\hspace{1em}We used one model.",
+        "\\abstract{\\textbf{Methods} We used one model.}",
+        "\\abstract{%\n{\\bf Methods}\\quad We used one model.}",
+        "\\begin{abstract}[Summary]\\textbf{Methods} We used one model.\\end{abstract}",
+    )
+) + (
+    ("\\textsc{Results} 12 women fell.", "12 women fell.", "women fell."),
+    ("We counted in 2019.\\footnote{See the supplement.}", "We counted in 2019.", "in 2019."),
+    ("We lost 12\\%.\\footnote{See the supplement.} It fell.", "We lost 12%.", "lost 12%."),
+    ("\\textbf{Results} \\textit{S. aureus} grew.", "S. aureus grew.", "S. aureus"),
+    *((f"It rose. \\textbf{{Not}}{gap} falls are common.", "Not falls are common.",
+       "falls are common.")
+      for gap in ("\\\\", "\\\\[2pt]", "\\\\*", "\\\\*[2pt]", "\\quad{}")),
+    ("\\textbf{12}\\,\\% of women did not fall.", "12 % of women did not fall.",
+     "of women did not fall."),
+    ("\\textit{P}\\,$<$\\,0.05 was not significant.", "P < 0.05 was not significant.",
+     "0.05 was not significant."),
+    ("We counted (n = 12).\\footnote{A note.} It fell.", "It fell.", "counted (n = 12)."),
+    ("% \\textbf{Methods} We\nThe ratio was not \\textbf{adjusted} for age.",
+     "The ratio was not adjusted for age.", "adjusted for age."),
+)
+
+
+@pytest.mark.parametrize(("body", "whole", "part"), _IN_LATEX)
+def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
+    tmp_path: Path, body: str, whole: str, part: str
+) -> None:
+    """LaTeX's view had neither a bold label's marks nor where a note ends, so the sentence
+    after either was refused (second review of #1312)."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.text.latex.printed import printed_document
+
+    (tmp_path / "main.tex").write_text(
+        f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n",
+        encoding="utf-8",
+    )
+    text = printed_document(tmp_path, supplementary=False, quoting=True, items=True)
+    assert quoted_in(as_quoted(whole), as_quoted(text)), text
+    assert part_of(as_quoted(whole), [text]) is None, text
+    assert part_of(as_quoted(part), [text]) is not None, text
+
+
+@pytest.mark.parametrize(("text", "quote", "whole"), [
+    ("*Escherichia coli* K12 was not found.", "K12 was not found.", None),
+    ("| Cases (%) | Deaths |\n|---|---|\n| 12 (4.5) | 3 |", "Cases", None),
+    ("As we feared: the rate rose in both groups.", "the rate rose in both groups", None),
+    ("The slides were read by J. Smith.", "The slides were read by J.", None),
+    ("The slides were read by J. Smith.", "The slides", "The slides were read by J."),
+    ("Women aged 18 \N{EN DASH} 65 years were not included.", "65 years were not included.", None),
+    ("Deaths did not differ: 12 in each arm.", "12 in each arm.", None),
+    ("It is not in Fig.\\ S2.", "It is not in Fig.", "It is not in Fig.\\ S2."),
+    ("We followed section 2.A of the protocol.", "We followed section 2.", None),
+    ("**Methods[^1]** We used one model.", "We used one model.", "Methods[^1] We used one model."),
+    ("**Results** \\\nmRNA levels rose.", "mRNA levels rose.", "Results \\ mRNA levels rose."),
+    ("**Results**\\\nmRNA levels rose.", "mRNA levels rose.", "Results\\ mRNA levels rose."),
+    ("**Results**  \nmRNA levels rose.", "mRNA levels rose.", "Results mRNA levels rose."),
+    ("Results: mRNA levels rose.", "mRNA levels rose.", None),
+    ("It rose. Results: mRNA levels rose.", "mRNA levels rose.", "Results: mRNA levels rose."),
+])  # fmt: skip
+def test_where_a_quoted_sentence_ends_is_told_by_rule(
+    text: str, quote: str, whole: str | None
+) -> None:
+    """Known gaps, "A reply is checked for what it holds, not for what it claims in prose."."""
+    from manuscript_guard.gates.revision import part_of
+
+    assert part_of(quote, [text]) == whole
+
+
+def test_a_quote_whole_in_one_place_and_a_part_in_another_passes(project: Path) -> None:
+    """A sentence may open a longer one too: whole once in the section named is whole."""
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": "The rate rose", "section": "Discussion"}],
+    )])  # fmt: skip
+    _in_the_discussion(project, "The rate rose in both groups. The rate rose.")
+    assert _said(_g13(project), *_QUOTE_CODES, "quoted-text-in-part") == []
+
+
+def test_a_part_the_journal_already_read_is_said_not_to_be_new(project: Path) -> None:
+    """Both are so, and that nothing changed is the graver."""
+    _in_the_discussion(project, "A sentence the journal has read.")
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": "the journal has read"}],
+    )])  # fmt: skip
+    assert _said(_g13(project), *_QUOTE_CODES, "quoted-text-in-part") == [
+        ("quoted-text-not-new", "fail")]  # fmt: skip
+
+
 def test_a_quote_of_the_printed_sentence_against_its_markup_is_pinned() -> None:
     """Known gaps (round 1 of #266): a quote is compared with the Markdown less its `*`,
     backticks and comments, so emphasis written with underscores, or a citation, keeps a
@@ -35871,11 +36143,11 @@ def test_a_blind_build_whose_own_document_cannot_be_read_for_names_exits_1(
 
     places = blinding._places
 
-    def unreadable(document: Path) -> list:
+    def unreadable(document: Path, **given: str) -> list:
         # The build's own document only: the supplement's was already said to be unsendable.
         if document.name == "manuscript.docx":
             raise UnsafeDocument("a part could not be read")
-        return places(document)
+        return places(document, **given)
 
     monkeypatch.setattr(blinding, "_places", unreadable)
     capsys.readouterr()

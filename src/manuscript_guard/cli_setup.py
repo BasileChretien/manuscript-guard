@@ -20,7 +20,7 @@ from datetime import date
 from pathlib import Path
 from types import ModuleType
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, left_out
 from manuscript_guard.contracts import ContractError, load_project
 from manuscript_guard.paper_edit import KEYS as PAPER_KEYS
 from manuscript_guard.policy import DESCRIPTIONS, INTERNAL_REVIEW, STAGES, stage_index
@@ -275,7 +275,14 @@ def cmd_next(args: argparse.Namespace) -> int:
     from manuscript_guard import guide
     from manuscript_guard.guide.reading import with_programs
 
+    why = left_out.refused(args.leave_out, args.keep_round)
+    if why:
+        print(f"manuscript-guard next: {why}", file=sys.stderr)
+        return 2
     state = with_programs(guide.inspect(args.path, stage=args.stage))
+    if state.kind == guide.PROJECT:
+        without = left_out.asked(state.root, args.leave_out, args.keep_round)
+        state = state if without is None else without.of_state(state)
     actions = guide.decide(state)
     if args.json:
         print(guide.to_json(state, actions))
@@ -991,6 +998,7 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
                        help="show every action in full, not the first three")
     next_.add_argument("--stage", choices=STAGES,
                        help="decide as at this stage; overrides `stage` in paper.yaml")
+    left_out.add_to(next_)
     next_.set_defaults(func=_cli().cmd_next)
 
     setup = sub.add_parser(

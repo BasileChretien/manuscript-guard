@@ -1,16 +1,17 @@
-"""The scripts of the paper's analysis, for an agent that checks the Methods against them.
+"""The scripts of the paper's analysis and of its figures, for an agent that checks the Methods
+against them.
 
 The person may let an agent read the analysis code, and never the data files (Basile, 2026-12-26,
 "Also the analysis code"). What is given goes to a model's provider, so what is not known to be a
 script is not given:
 
-- **A closed list.** `scripts` walks the folder `paper.yaml` names for the analysis and lists what
-  ends as a script does, and a script is given by its name in that list. A name that is not there is
-  refused before anything of it is looked at, and nothing is said of what stands at it. A query of
-  a database, a configuration and a lock file are on no list: they name servers and accounts more
-  often than they say what was done.
-- **Where it leads.** Once its links are followed, a script is a script still, and in the analysis
-  folder, which is in the paper's: a link called `model.R` that leads to a table is left out.
+- **A closed list.** `scripts` walks the folders `paper.yaml` names for the analysis and for the
+  figures (Basile, 2026-12-28) and lists what ends as a script does, and a script is given by its
+  name in that list. A name that is not there is refused before anything of it is looked at, and
+  nothing is said of what stands at it. A query of a database, a configuration and a lock file are
+  on no list: they name servers and accounts more often than they say what was done.
+- **Where it leads.** Once its links are followed, a script is a script still, and in one of the two
+  folders, which are in the paper's: a link called `model.R` that leads to a table is left out.
 - **What a notebook printed.** Its code and its notes are given and nothing else of it: no output,
   no attachment, no raw cell, no picture written into a note.
 - **Keys.** Each key and password the engine recognises (`sent.keys`, `passwords`) is taken out. A
@@ -28,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -48,7 +50,10 @@ LARGEST, LARGEST_NOTEBOOK = 400_000, 50_000_000
 #: Files and folders looked through for the scripts.
 MOST = 50_000
 #: Why a file that ends as a script does is not given.
-ELSEWHERE, NOT_A_SCRIPT = "a link out of the analysis", "a link to what is no script"
+ELSEWHERE = "a link out of the analysis and the figures"
+NOT_A_SCRIPT = "a link to what is no script"
+#: And why no script of the figures is.
+FOLDER_ELSEWHERE = "the figures folder leads out of the paper's own"
 LARGE, UNREADABLE = "too large to be a script", "it cannot be read as text"
 OLD = "a notebook of before 2015: save it again in Jupyter"
 
@@ -69,7 +74,7 @@ class NotGiven(Exception):
 
 @dataclass(frozen=True)
 class Script:
-    """A script of the analysis by its path from the paper's folder, or why it is left out."""
+    """A script by its path from the paper's folder, or why it is left out."""
 
     name: str
     path: Path
@@ -108,19 +113,36 @@ def _held(project: Project, to: str | None) -> None:
 
 
 def scripts(project: Project, to: str | None = None) -> list[Script]:
-    """Each script of the analysis, by name, and those left out, each with why. A folder that is
-    hidden or holds installed packages is not entered. `NotGiven` where the custodian restricts
-    sending and has not signed for the model `to` they go to, and `ContractError` where the folder
-    holds too much to look through."""
-    from manuscript_guard.gates.software import LIBRARIES
+    """Each script of the analysis and of the figures, by name, and those left out, each with why.
+    A folder that is hidden or holds installed packages is not entered. `NotGiven` where the
+    custodian restricts sending and has not signed for the model `to` they go to, and
+    `ContractError` where a folder holds too much to look through."""
     from manuscript_guard.usable import named
 
     _held(project, to)
-    base = project.path("analysis")
-    root, real = _real(project.root), _real(base)
+    analysis, figures = project.path("analysis"), project.path("figures")
+    root, real = _real(project.root), _real(analysis)
     if not real.is_relative_to(root):
         raise NotGiven(f"the analysis folder leads to {real}, out of the paper's own")
-    found, seen = [], 0
+    within, found = [real], {}
+    if _real(figures).is_relative_to(root):
+        within.append(_real(figures))
+    else:
+        # Not by its path, which may be a whole one and name whose computer this is.
+        found[figures] = Script("figures", figures, FOLDER_ELSEWHERE)
+    # One folder may stand in the other, or be the other.
+    for base in (analysis, figures)[: len(within)]:
+        for path in _walked(base):
+            found.setdefault(_real(path.parent) / path.name,
+                             Script(named(project, path), path, _left_out(path, within)))
+    return sorted(found.values(), key=lambda one: one.name)
+
+
+def _walked(base: Path) -> Iterator[Path]:
+    """Each file under `base` that ends as a script does."""
+    from manuscript_guard.gates.software import LIBRARIES
+
+    real, seen = _real(base), 0
     for here, folders, files in os.walk(base):
         folders[:] = sorted(name for name in folders
                             if not name.startswith(".") and name not in LIBRARIES
@@ -132,8 +154,7 @@ def scripts(project: Project, to: str | None = None) -> list[Script]:
         for file in sorted(files):
             path = Path(here, file)
             if not file.startswith(".") and _is_script(path):
-                found.append(Script(named(project, path), path, _left_out(path, real)))
-    return sorted(found, key=lambda one: one.name)
+                yield path
 
 
 def _real(path: Path) -> Path:
@@ -144,15 +165,18 @@ def _is_script(path: Path) -> bool:
     return path.suffix.lower() in SCRIPTS or path.suffix.lower() == NOTEBOOK
 
 
-def _left_out(path: Path, analysis: Path) -> str | None:
+def _left_out(path: Path, within: list[Path]) -> str | None:
+    """Why the script at `path` is not given, or None. `within` are the folders it may lead to."""
     from manuscript_guard.gates.software import LIBRARIES
 
     leads = _real(path)
-    if not leads.is_relative_to(analysis):
+    inside = [leads.relative_to(one).parts for one in within if leads.is_relative_to(one)]
+    if not inside:
         return ELSEWHERE
-    inside = leads.relative_to(analysis).parts
-    if not _is_script(leads) or leads.suffix.lower() != path.suffix.lower() \
-            or any(part.startswith(".") or part in LIBRARIES for part in inside):  # fmt: skip
+    # One folder may be a part the other does not enter, and be named all the same.
+    if not _is_script(leads) or leads.suffix.lower() != path.suffix.lower() or all(
+            any(part.startswith(".") or part in LIBRARIES for part in parts)
+            for parts in inside):  # fmt: skip
         return NOT_A_SCRIPT
     try:
         if not leads.is_file():  # A pipe, or a device, has no end.
@@ -175,14 +199,16 @@ def listing(project: Project, to: str | None = None) -> dict[str, Any]:
 
 def given(project: Project, name: str, to: str | None = None) -> dict[str, Any]:
     """The script called `name` as an agent is given it, how many keys were taken out of it, and
-    how many of its letters could not be read. `NotGiven` where it is none of the analysis, or is
-    left out."""
+    how many of its letters could not be read. `NotGiven` where it is none of theirs, or is left
+    out."""
     from manuscript_guard.agent_tools.passwords import without_passwords
     from manuscript_guard.sent.keys import WITHHELD, is_code, withheld
 
     one = next((one for one in scripts(project, to) if one.name == name), None)
     if one is None:
-        raise NotGiven(f"{name} is no script of the paper's analysis; `read code` lists them")
+        raise NotGiven(
+            f"{name} is no script of the paper's analysis or figures; `read code` lists them"
+        )
     if one.why:
         raise NotGiven(f"{name} is left out: {one.why}")
     text, unread = _text(one)

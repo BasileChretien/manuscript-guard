@@ -199,11 +199,11 @@ def small(tmp_path: Path) -> Path:
     return root.resolve()
 
 
-def _refused(root: Path, name: str, given: dict) -> bool:
+def _refused(root: Path, name: str, given: dict, *, of_the_text: bool = True) -> bool:
     try:
-        values(TOOLS[name], Folder(root), given, of_the_text=True)
+        values(TOOLS[name], Folder(root), given, of_the_text=of_the_text)
     except Outside as said:
-        assert "no file of the paper's text" in str(said)
+        assert "file of the paper's text" in str(said)
         return True
     return False
 
@@ -213,14 +213,24 @@ def test_a_tool_that_quotes_a_file_is_held_to_the_text(small: Path, name: str, g
     for asked in (*PATIENTS, "revision/letter.md", "analysis"):
         call = {key: [one.format(asked) for one in value] if isinstance(value, list)
                 else value.format(asked) for key, value in given.items()}  # fmt: skip
-        values(TOOLS[name], Folder(small), call)  # As a client of `mcp` has it today.
         assert _refused(small, name, call), asked
+        # A client of `mcp` may compare and audit any file of the folder, and explain the text.
+        explains = name == "explain_file"
+        assert _refused(small, name, call, of_the_text=False) == explains, asked
 
 
 def test_the_text_and_the_copy_that_was_sent_are_given(small: Path) -> None:
     assert not _refused(small, "compare_versions", {"old": SENT, "new": MAIN})
-    assert not _refused(small, "explain_file", {"file": MAIN})
+    for name in (MAIN, SENT):
+        assert not _refused(small, "explain_file", {"file": name})
+        assert not _refused(small, "explain_file", {"file": name}, of_the_text=False)
     assert not _refused(small, "impact", {"files": ["data/patients.csv"]})
+
+
+def test_a_person_s_own_explain_takes_any_file(small: Path, capsys) -> None:
+    """The rule is of what an agent is given. At the terminal the rows are the person's."""
+    assert main(["explain", str(small / "data" / "notes.md")]) == 0
+    assert "1951" in capsys.readouterr().out
 
 
 def test_a_note_cannot_call_the_data_a_copy_of_what_was_sent(small: Path) -> None:
@@ -234,8 +244,10 @@ def test_a_note_cannot_call_the_data_a_copy_of_what_was_sent(small: Path) -> Non
 
 
 def test_where_no_paper_can_be_read_nothing_is_its_text(small: Path) -> None:
+    """And the agent is told what stands in the way, not that main.md is none of the text."""
     (small / "paper.yaml").write_text("[", encoding="utf-8")
-    assert _refused(small, "explain_file", {"file": MAIN})
+    with pytest.raises(Outside, match=r"not known to be a file of the paper's text.*paper\.yaml"):
+        values(TOOLS["explain_file"], Folder(small), {"file": MAIN})
 
 
 def test_a_file_whose_words_an_answer_shows_is_marked_as_quoted() -> None:

@@ -6821,6 +6821,120 @@ def quoted_references(draw: st.DrawFn) -> tuple[str, str, str]:
     return " ".join(view) + ".", " ".join(quote) + ".", " ".join(changed) + "."
 
 
+#: Where a page of Markdown holds a sentence, a title, a heading or a cell, `{}`, with what
+#: is typed round it that is none of its words: a stop, a citation, a note's mark, an
+#: attribute, a list's marker, a table's bars.
+QUOTABLE = {
+    "paragraph": "{}. The next one stands here.",
+    "last of a paragraph": "The first one stands here. {}.",
+    "no stop": "The first one stands here. {}",
+    "heading": "## {} {{#sec:one}}",
+    "underlined heading": "{}\n=====",
+    "list item": "- One item.\n- {}",
+    "numbered item": "1. One item.\n2. {}",
+    "cell": "| Group | Cases |\n|---|---|\n| {} | 12 (4.5) |",
+    "last cell": "| Group | Cases |\n|---|---|\n| Second group | {} |",
+    "table's caption": ": {}. {{#tbl:one}}",
+    "figure's caption": "![{}. A second sentence.](figures/one.png){{#fig:one width=50%}}",
+    "note": "A sentence with a note.[^n]\n\n[^n]: {}.",
+    "bold lead": "**{}.** The next one stands here.",
+    "cited": "{} [@key2020]. The next one stands here.",
+    "cited with a page": "{} [see @key2020, p. 3]. The next one stands here.",
+    "after a raised number": "The first one stands here.^1,2^ {}.",
+    "after a citation": "The first one stands here.[@key2020, p. 3] {}.",
+    "after a note's mark": "The first one stands here.[^m] {}.",
+    "after an address": "The data are at https://example.org/one. {}.",
+    "after a comment": "The first one stands here. <!-- Why. --> {}.",
+    "in a tag": "<div class=\"box\">{}.</div>",
+    # The layouts the review of #1312 found a whole sentence refused in.
+    "under its heading": "## Under it\n{}. The next one stands here.",
+    "after a label": "**Results:** {}. The next one stands here.",
+    "after a label with no colon": "**Results** {}. The next one stands here.",
+    "picture with its width": "![{}](figures/two.png){{width=50%}}",
+    "after a work named": "This agrees with @key2020. {}.",
+    "before a note typed there": "{}.^[A note stands here.] The next one stands here.",
+    "in a note typed there": "The first one stands here.^[{}.] The next one stands here.",
+    "cell of a row with no outer bars": "Group | Cases\n--- | ---\n{} | 12\nSecond group | 13",
+    "last cell of a row with no outer bars": "Group | Cases\n--- | ---\n12 | {}\n13 | Few",
+    "cell typed in HTML": "<table><tr><td>Group</td><td>{}</td></tr></table>",
+    "after a site": "The data are at www.example.org. {}.",
+    "after a number in brackets": "The first one stands here.[1] {}.",
+    "against a comment": "The first one stands here.<!-- Why. -->\n{}.",
+    "before a name in lower case": "{}. p-Tau was high.",
+    "before a family name in lower case": "{}. von Willebrand factor was high.",
+    "after a number": "(1) {}.",
+    "numbered heading": "## 2.1 {}",
+    "caption named": "Table: {}.",
+    "in a div with a style": "::: {{custom-style=\"Note\"}}\n{}.\n:::",
+    "after a Japanese sentence": "\u7387\u306f\u4e0a\u6607\u3057\u305f\u3002{}.",
+    "against the next sentence": "{}.See the supplement.",
+    "cell of a table typed with spaces": "  Group       Cases\n  ----------  -----\n  {}      12\n"
+                                         "  Few      13",
+    "after a raised figure": "The first one stands here.\N{SUPERSCRIPT ONE} {}.",
+    "before a raised figure": "{}\N{SUPERSCRIPT TWO}. The next one stands here.",
+    # And those its second review did: a label where a sentence starts, however it is marked, a
+    # note written in its place, and a line broken by a backslash.
+    "after a label in its line": "Background: The first one stands here. Methods: {}.",
+    "after a bold label in its line": "**Background:** The first one stands here. **Methods:** {}.",
+    "after a bold label with no colon in its line": "The first one stands here. **Methods** {}.",
+    "after a label in italics": "*Methods* {}. The next one stands here.",
+    "after a label in HTML": "The first one stands here. <b>Methods</b> {}.",
+    "after a label in small capitals": "The first one stands here. [Methods]{{.smallcaps}} {}.",
+    "after a label and a dash": "The first one stands here. Methods\N{EM DASH}{}.",
+    "after a citation and a label": "The first one stands here.[@key2020] Methods: {}.",
+    "after a note typed there": "The first one stands here.^[See the note] {}.",
+    "before a broken line": "{}.\\\nThe next one stands here.",
+    "after a broken line": "The first one stands here.\\\n{}.",
+    # And those its third did: a label with a line ended after it.
+    "after a label on its own line": "The first one stands here. **Methods**\\\n{}.",
+}
+#: And in the front matter, in `{}`.
+QUOTABLE_ABOVE = {
+    "title": 'title: "{}"',
+    "summary in quotation marks": 'summary: "{}. The next one stands here."',
+    "abstract": "abstract: |\n  The first one stands here. {}.",
+    "folded after a label": "folded: >\n  **Aim** {}.",
+    "after a label in quotation marks": 'marked: "**Aim** {}. The next one stands here."',
+}
+#: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
+#: or after an abbreviation's stop.
+_INSIDE = (
+    ("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."),
+    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."),
+)  # fmt: skip
+#: The places that hold more than one line.
+_WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in quotation marks",
+            "under its heading", "after a label")  # fmt: skip
+
+
+@st.composite
+def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
+    """A page with each place of `QUOTABLE` once, in an order drawn, with its title and its
+    abstract in the front matter; and for each what stands there whole, as a response quotes
+    it, with the parts of it a response may quote instead: less its first word, less its
+    last, and up to an abbreviation in it."""
+    pages, quotes = {}, {}
+    names = [*QUOTABLE_ABOVE, *QUOTABLE]
+    for at, name in enumerate(names):
+        words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
+        inside, ends = draw(st.sampled_from(_INSIDE))
+        # A word of its own, so that no part of it stands anywhere else.
+        words[2:2] = [f"told{at}", *inside.split()]
+        words[0] = words[0].capitalize()
+        said = " ".join(words)
+        parts = [" ".join(words[1:]), " ".join(words[:-1])]
+        if ends:
+            parts.append(" ".join(words[: words.index(next(w for w in words if ends in w)) + 1]))
+        quotes[name] = (said, parts)
+        # Wrapped as an editor wraps a line, where the place holds more than one line.
+        wraps = name in _WRAPPED and draw(st.booleans())
+        pages[name] = f"{' '.join(words[:3])}\n  {' '.join(words[3:])}" if wraps else said
+    order = draw(st.permutations(list(QUOTABLE)))
+    above = "\n".join(typed.format(pages[name]) for name, typed in QUOTABLE_ABOVE.items())
+    header = f"---\n{above}\n---\n\n"
+    return header + "\n\n".join(QUOTABLE[name].format(pages[name]) for name in order) + "\n", quotes
+
+
 #: What a LaTeX document's Methods hold, as G9 reads them (`gates/methods.py`, step 8): each
 #: `{}` holds a word, its kind says what G9 makes of the paragraph it is in, and a claim's
 #: words are what G9 reads it as saying. A paragraph that points at no step is open where its
@@ -32653,6 +32767,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
     "quoted": texts(),
+    "quoted in part": quotable().map(lambda drawn: {
+        "text": drawn[0],
+        "quotes": [quote for whole, parts in drawn[1].values() for quote in (whole, *parts)]}),
     "layout": st.booleans().flatmap(lambda latex: relaid(latex).flatmap(
         lambda drawn: st.sampled_from([*drawn[1].values(), *drawn[2].values()]).map(
             lambda other: {"one": drawn[0], "other": other, "latex": latex}))),
@@ -33628,9 +33745,10 @@ def _letter_wrapped(draw: st.DrawFn, said: str) -> str:
     )
 
 
-def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -> dict[str, Any]:
-    numbered = at_letter % 3 == 0
-    parted, going_on = numbered or draw(st.booleans()), draw(st.booleans())
+def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int,
+                    runs_on: bool = False) -> dict[str, Any]:  # fmt: skip
+    numbered = runs_on or at_letter % 3 == 0
+    parted, going_on = numbered or draw(st.booleans()), runs_on or draw(st.booleans())
     gap = draw(st.sampled_from(("", "\n")))
     lines, planned, aside = [], [], []
 
@@ -33663,6 +33781,8 @@ def _planned_letter(draw: st.DrawFn, label: str, heading: str, at_letter: int) -
                 n = n if going_on else 0
             # One point under "1. Major comments" would make "2." the number of a point too.
             count = draw(st.integers(2 if numbered and going_on else 1, 3))
+            if runs_on and of_parts == 1:
+                count = 2
             for at in range(count):
                 n += 1
                 said = _letter_wrapped(draw, _letter_remark(draw))
@@ -33694,10 +33814,12 @@ def planned_letters(draw: st.DrawFn) -> list[dict[str, Any]]:
     (`LETTER_LAST`), and a second paragraph stands in any point that is not the last of its list,
     which may be some words that name a part (`LETTER_NAMED`). One letter in three has the
     editor's remarks first, and one in three has them last; the third kind numbers its parts,
-    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`)."""
+    "1. Major comments". One in two says whom the first reviewer writes to (`LETTER_TO`). One
+    more has "2. Minor comments" between points 2 and 3, a number that could be a point's."""
     headings = draw(st.permutations(LETTER_HEADINGS))
-    return [_planned_letter(draw, label, headings[at % len(headings)], at)
-            for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    letters = [_planned_letter(draw, label, headings[at % len(headings)], at)
+               for at, label in enumerate(draw(st.permutations(LETTER_LABELS)))]  # fmt: skip
+    return [*letters, _planned_letter(draw, "{n}. ", headings[0], 0, runs_on=True)]
 
 
 #: A word that is in no filler, so that the piece it stands in can be found.
@@ -33778,6 +33900,71 @@ def doubted_letters(draw: st.DrawFn) -> list[tuple[str, str]]:
     assert {kind.partition(" of ")[0] for kind in letters} == set(LETTER_DOUBTS)
     return [(kind.partition(" of ")[0], letters[kind])
             for kind in draw(st.permutations(sorted(letters)))]  # fmt: skip
+
+
+#: What a reviewer types that Markdown, HTML or a formula would read as its own, each a line of
+#: a comment; the last has a space that is not broken at.
+TYPED_BY_A_REVIEWER = (
+    "- *one* of {w}", "# {w} first", "> {w} said", "    {w} set in", "```", "---", "::: {w}",
+    "[^1]: {w}", "[{w}](https://example.org/a.png)", "![{w}](b.png)", "| {w} | b |", "1\\. {w}",
+    "<LOD {w} >ULOQ", "<!-- {w} -->", "\\textbf{{{w}}}", "$x_1$ of {w}", "@{w}2020", "~~{w}~~",
+    "a_{w}_c", "{{{{results.{w}}}}}", "5 < 6 & {w}", "&amp; {w}", "<br>{w}", "10\u00a0{w}",
+)  # fmt: skip
+#: Answers to a comment, each as it is typed and as it is printed, by what it holds: what pandoc
+#: reads as its own and leaves out of a Word file, and what it prints another way.
+ANSWERS = {
+    "a percentage first": ("% of {w} is given.", "% of {w} is given."),
+    "lines of hyphens": ("We say.\n\n---\nstage: {w}\n---\n\nSo.", "We say. stage: {w} So."),
+    "words between two signs": ("<LOD and >ULOQ of {w}.", "<LOD and >ULOQ of {w}."),
+    "pairs between two signs": ("Where a<b and c>d of {w}.", "Where a<b and c>d of {w}."),
+    "a line's break that is none": ("Where a<br and c>d of {w}.", "Where a<br and c>d of {w}."),
+    "a piece of HTML with its words": ("<pre>one {w}</pre>", "<pre>one {w}</pre>"),
+    "a block of another format": ("```{{=rst}}\none *{w}*\n```", "one *{w}*"),
+    "a LaTeX command before a word": ("The \\LaTeX {w}.", "The \\LaTeX {w}."),
+    "a LaTeX command": ("The macro \\textbf{{{w}}} went.", "The macro \\textbf{{{w}}} went."),
+    "a LaTeX table": ("\\begin{{table}}\n{w}\n\\end{{table}}",
+                      "\\begin{{table}} {w} \\end{{table}}"),
+    "tags, and a comment of ours": ("H<sub>2</sub>O of {w}.<!-- ask -->", "H2O of {w}."),
+    "a line broken by a tag": ("One {w}<br>and more.", "One {w} and more."),
+    "a list": ("- an item of {w}\n\n    of a list", "an item of {w} of a list"),
+    "a table": ("| a | {w} |\n|---|---|\n| 1 | 2 |", "a {w} 1 2"),
+    "a note": ("So.[^1]\n\n[^1]: The first {w}.", "So. The first {w}."),
+    "a note of the same name": ("So.[^1]\n\n[^1]: The second {w}.", "So. The second {w}."),
+    "a work the library holds": ("As in [@held2020], {w}.", "As in [@held2020], {w}."),
+    "a work it does not hold": ("As in [@none1999], {w}.", "As in [@none1999], {w}."),
+    "a heading": ("# On {w}\n\nText.", "On {w} Text."),
+    "a space that is not broken at": ("At 10\u00a0{w}.", "At 10\u00a0{w}."),
+}  # fmt: skip
+#: Answers that leave something open, which the next one's words could close or be taken into.
+OPEN_ANSWERS = {
+    "a listing": ("```\n{w}", "``` {w}"),
+    "a listing with its end": ("```\n{w}\n```", "{w}"),
+    "a division": ("<div>\nmore {w}", "more {w}"),
+    "a division of Markdown": ("::: note\napart {w}", "apart {w}"),
+    "a LaTeX table": ("\\begin{{table}}\n{w}", "\\begin{{table}} {w}"),
+    "nothing": ("Of {w}.", "Of {w}."),
+}  # fmt: skip
+
+
+@st.composite
+def answered_letters(draw: st.DrawFn) -> list[list[tuple[str, str, str]]]:
+    """Two letters, each the comment, its answer and what the answer prints, point by point: one
+    with an answer of every kind of `ANSWERS`, one with every kind of `OPEN_ANSWERS`, in an order
+    drawn. The comments hold every line of `TYPED_BY_A_REVIEWER` between them, in each letter."""
+    letters = []
+    for kinds in (ANSWERS, OPEN_ANSWERS):
+        order = draw(st.permutations(sorted(kinds)))
+        typed: list[list[str]] = [[] for _kind in order]
+        for at, line in enumerate(draw(st.permutations(TYPED_BY_A_REVIEWER))):
+            said = line.format(w=draw(st.sampled_from(FILLER)))
+            typed[at % len(typed)] += [said, *([""] if draw(st.booleans()) else [])]
+        letter = []
+        for kind, lines in zip(order, typed, strict=True):
+            word = draw(st.sampled_from(FILLER))
+            answer, printed = (one.format(w=word) for one in kinds[kind])
+            letter.append(("\n".join(["Of this:", *lines]).strip(), answer, printed))
+        letters.append(letter)
+    return letters
 
 
 #: Text that holds a sign before a letter, markup or a remark: what is written, what of it is

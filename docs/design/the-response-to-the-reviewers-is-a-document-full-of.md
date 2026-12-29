@@ -108,6 +108,30 @@ deep, and a round may be opened from a tree with changes not yet committed. A qu
 compared as a sentence, not as Markdown: comments, the marks of emphasis and code, and the
 wrapping of lines are left out on both sides, and a binding in the quote is filled in.
 
+It is held to the whole of a sentence, a title, a heading or a table cell (2026-12-28,
+`quoted-text-in-part`). Three words of a new sentence are in the paper and not in what the
+journal received, as the sentence is, and passed; and "adjusted for age" was taken as what
+the paper reads where it reads "not adjusted for age". The stop, a citation at either end and
+a note's mark may be left out: they are no words of the sentence. The finding's hint gives the
+whole to quote. Where a round has no copy of what was sent, a quote is not held to this either:
+nothing about it blocks.
+
+The rule asks what stands against the quote, not where each sentence of the paper ends
+(`gates/whole.py`). The first version cut the text where `claims.sentences` does, and refused a
+whole sentence in more than fifteen ordinary layouts: under a heading with no blank line, after
+"**Results:**", in a picture's caption with a width, after "@smith2020.", beside a note typed in
+the text, in a table with no outer bars, in Japanese (review of #1312). Each layout nobody had
+thought of was one more honest quote refused, and a refusal stops a resubmission. So a quote is
+in part only where another word stands against it with nothing between them that may part two
+sentences: a stop, a label, the end of a heading's line, a cell's edge, a block's. A label is
+looked for wherever a sentence may start, "Methods: " in the middle of an abstract's one
+paragraph too, by the shape of it and not by a list of names. A note written in its place parts
+what stands before it from what stands after. An abbreviation's stop parts nothing before what is
+no capital ("5 mg i.v. or placebo"), nor one before its number ("Fig. S2"). What this cannot
+place passes, and Known gaps says what does. A
+LaTeX list's items are set apart in the view a quote is looked for in, since an item often ends
+on no stop.
+
 What else must not reach a journal in a reply: G6's artefacts (all but the assistant's
 register, since "Certainly, we have revised the Methods" opens many a reply); the tool's
 name; a gate with one of its finding codes; a place in the source files, `main.md:120`,
@@ -144,3 +168,30 @@ another, the letter's points are given to one reviewer, with the doubt that says
 
 An id is one a person finds again in the letter: `2.3`, or the number as the journal wrote it where
 it names the reviewer (`R2.3`), and `2.minor.1` where two lists of one reviewer have a 1.
+
+**The Word letter says in itself that it is not ready (2026-12-29).** Journals take the response as
+a file, and co-authors read it before that, so `respond --word` writes the letter as a Word
+document from the same parts as the one in Markdown (`build/response.py`). Such a file is sent on
+by people who never saw what the command printed. So one with a point unanswered, or an answer the
+check refuses, opens with "Draft, not to be sent" and the count, and has a mark at each such point,
+in red. With `--submission` it is not written, and one written earlier is taken away. `submit` puts
+one in its pack beside the Markdown, written as the pack is made; one that is not ready, in a pack
+made with `--skip-checks`, is left out and the command says why. It goes to the reviewers, so it is
+held to what a built paper is: where the review is blind it names none of the authors, and it holds
+nothing its reader does not see. What a comment pasted from a browser holds of that is taken out.
+A reviewer who names an author, to ask for a work of theirs, does not stop it: the words are not the
+authors' to change, and the command says that only a comment has the name.
+
+The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
+formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A
+line the letter wrapped goes on, and an item of a list keeps its own line. The answers are the
+authors' Markdown, read each on its own, so that a listing or a division one leaves open does not
+take in the next comment. pandoc drops from a Word file what it takes for its own, a LaTeX command
+or "<LOD and >", with no word said; there it is printed as it was typed. Only a tag that is one and
+nothing more goes, and a remark, `<!-- ask Ann -->`. An answer that is such a remark alone prints
+nothing, though the check reads its file and finds an answer: it gets the mark of a point with none.
+So does a reason for not making a change, which is judged without the words the letter opens it with.
+
+A citation prints its authors and its year whatever the journal's style, and the works cited are
+listed at the end. Under a numbered style the letter would count from 1, and give a work another
+number than the paper does.

@@ -90,6 +90,48 @@ def edited(typed: str, edit: Edit) -> str:
     return typed
 
 
+def added(typed: str, reviewers: list[dict[str, Any]]) -> str:
+    """`typed`, a round's file, with the points of `reviewers` after those each has there, and
+    a reviewer it does not have after the others; or in the place of the point `respond --open`
+    writes to be filled. They are put in at once: the file is read again for each `edited`."""
+    ends = "\r\n" if "\r\n" in typed else "\n"
+    if not typed.endswith("\n"):
+        typed += ends
+    text = typed.replace("\r\n", "\n")
+    root, before = _read(text)
+    wanted, node, splices = copy.deepcopy(before), _value(root, "reviewers"), []
+    if only_opened(before):
+        wanted["reviewers"], first = copy.deepcopy(reviewers), node.value[0]
+        column = node.start_mark.column
+        _holds_no_remark(text, _dash(text, first), first)
+        said = ("\n" + " " * column).join(_item(one, column) for one in reviewers)
+        splices.append(_Splice(_dash(text, first), _end(text, first), said))
+    else:
+        held = {one["id"]: at for at, one in enumerate(before["reviewers"])}
+        new = [one for one in reviewers if one["id"] not in held]
+        if new:
+            splices.append(_after(text, node, *new))
+            wanted["reviewers"] += copy.deepcopy(new)
+        # What stands last goes in first, so that no place moves before it is used, and a new
+        # reviewer before the points of the one it comes after.
+        for one in sorted(reviewers, key=lambda one: held.get(one["id"], -1), reverse=True):
+            if one["id"] in held:
+                at = held[one["id"]]
+                splices.append(_after(text, _value(node.value[at], "points"), *one["points"]))
+                wanted["reviewers"][at]["points"] += copy.deepcopy(one["points"])
+    for splice in splices:
+        typed = _spliced(typed, splice, ends)
+    try:
+        after = yaml.safe_load(typed)
+    except yaml.YAMLError:
+        after = None
+    if after != wanted:
+        raise PointRefusedError(say(
+            "the round's file is laid out in a way these points cannot be added to without "
+            "changing more; add them by hand"))  # fmt: skip
+    return typed
+
+
 def _steps(document: dict, edit: Edit) -> Iterator[Edit]:
     """`edit` as changes that each touch one place of the file. The claims it adds come first,
     after those the point makes, so that the numbers of those that go still say which; those go
@@ -208,7 +250,7 @@ def _added(text: str, reviewers: yaml.SequenceNode, wanted: dict, edit: Edit) ->
     if edit.claims:
         held["changed"] = list(edit.claims)
     new = {key: held[key] for key in KEYS if key in held}
-    if _template(wanted):
+    if only_opened(wanted):
         wanted["reviewers"] = [{"id": edit.reviewer, "points": [new]}]
         first = reviewers.value[0]
         _holds_no_remark(text, _dash(text, first), first)
@@ -222,7 +264,7 @@ def _added(text: str, reviewers: yaml.SequenceNode, wanted: dict, edit: Edit) ->
     return _after(text, reviewers, wanted["reviewers"][-1])
 
 
-def _template(document: dict) -> bool:
+def only_opened(document: dict) -> bool:
     """Whether the round holds nothing but the point `respond --open` writes to be filled."""
     points = [point for by in document["reviewers"] for point in by["points"]]
     return len(points) == 1 and points[0]["comment"].strip() == TEMPLATE_COMMENT and not any(

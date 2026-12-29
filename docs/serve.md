@@ -43,7 +43,8 @@ it is.
 | `text/read` | `{"folder", "file"}` | `{"file", "text", "digest"}`, what one says, below |
 | `text/reworded` | `{"folder", "file", "text", "digest"}` | `{"file", "report"}`, what a text not saved yet changed besides the wording, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
-| `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide) |
+| `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide-letterenter) |
+| `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -408,14 +409,14 @@ one, to give at the next save.
 
 The text of a request is in no log and in no message of an error.
 
-## A journal's letter: `letter/divide`
+## A journal's letter: `letter/divide`, `letter/enter`
 
 **`letter/divide`** takes the text of a letter a person pasted, with no folder, and answers with
 its division into points. `respond` with `letter` and `json` prints the same of a Word document, a
 PDF or a text file. The schema of both is
 [`letter.schema.json`](../src/manuscript_guard/contracts/schemas/letter.schema.json). Neither
 writes anything: a front end shows the division, the person joins, splits or renames the points,
-and only then does a round begin.
+and only then do they go into the round, by `letter/enter`.
 
 ```json
 {"schema": "manuscript-guard/letter/1", "source": {"file": null, "format": "pasted"},
@@ -447,6 +448,27 @@ and only then does a round begin.
 - A letter past 4 MB or 50,000 lines is refused (-32602).
 
 The text of a request is in no log and in no message of an error, and it is not kept.
+
+**`letter/enter`** puts the points of a divided letter in a round, once the person has put the
+division right, and answers with how many it added:
+
+```json
+{"file": "revision/round-1.yaml", "digest": "9f2c…", "added": 12, "kept": 0}
+```
+
+- `divided` is the object above with its `pieces` joined, split and renamed, and `text` the letter
+  as it was given to be divided, or the `text`s of its first division one after the other. Pieces
+  that are not the whole of it are refused, so that no line is lost on the way. Of `divided`, only
+  `schema` and `pieces` are read, and of a point its `text`, `reviewer`, `id` and `label`, which
+  is empty where the piece does not open on its number.
+- `round` is the number of the round, or left out for the last one, which `respond` with `open`
+  began. `digest` is the one `respond` with `json` gave of it: a round saved since is refused with
+  -32003, as by `text/save`, and one the system does not let be written with -32004.
+- A point the round has with the same words stays with its answer, and is counted in `kept`. One it
+  has with other words is refused, and nothing is written.
+- It is no job, since the values of one are a command line: other programs can read those, and
+  Windows takes no line of more than 32,767 characters. The text of the letter is in no log and in
+  no message of an error.
 
 ## Asking before an install: `doctor`
 

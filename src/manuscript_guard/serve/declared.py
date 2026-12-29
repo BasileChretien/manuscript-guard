@@ -342,7 +342,8 @@ COMMANDS: dict[str, Declared] = {
     ),  # fmt: skip
     "respond": _row("open submission word force json point reviewer round comment response "
                     "rebutted reads section at changed note without remove digest",
-                    path=FOLDER, source=READ, sent=FOLDER, letter=READ),  # fmt: skip
+                    path=FOLDER, source=READ, sent=FOLDER, letter=READ,
+                    divided=READ),  # fmt: skip
     "approve": _row(
         "as_ note",
         Effect(ACT, "Records that an author read the manuscript as it stands and approves it. "

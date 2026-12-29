@@ -184,6 +184,14 @@ No model reads the letter, which is confidential and written by others. It is sc
 what it hides and for words to a model, and what is found comes before the points. Nothing is
 written either: a round begins once a person has seen the points, joined, split and renamed them.
 
+What they made of it then goes into the round at once, with `respond --divided`, or `letter/enter`
+from a front end, which keeps the letter off the command line of a job. The pieces are
+given back and not the comments, so that nobody types a reviewer's words: a comment is its piece
+without the number, and with the letter given as well the pieces together have to be it. A point
+the round has with the same words stays with its answer, so a letter may be given again when a
+second one comes or a piece was missed; with other words it is refused, since the answer there may
+be to those.
+
 What marks a point is what a letter's reader goes by: a line that names a reviewer or an editor, a
 line that names a part of the remarks ("Minor comments"), and a number that follows the one before
 it. A number is read among the others and not alone, since a line may wrap at "12." or hold a list

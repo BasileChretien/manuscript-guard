@@ -1391,13 +1391,17 @@ features:
     says: >-
       Divides a journal's letter, pasted or in a Word document, a PDF or a text file, into the
       points its reviewers make. No line of the letter is lost, and what it is not sure of it
-      says.
+      says. Once a person has put the division right, its points go into the round, in the
+      letter's words.
     status: works
     commands: [respond]
     skills: [reviewer-response]
     tests:
       - tests/test_letter.py
       - tests/test_serve_letter.py
+      - tests/test_letter_into_round.py
+      - tests/test_serve_letter_enter.py
+      - tests/test_properties.py::test_a_letter_s_points_go_into_a_round_and_every_line_there_stays
       - tests/test_properties.py::test_no_line_of_a_letter_is_lost_whatever_its_shape
       - tests/test_properties.py::test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned
       - tests/test_properties.py::test_what_a_letter_leaves_in_doubt_is_said_where_it_stands

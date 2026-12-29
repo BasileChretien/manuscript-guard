@@ -1,4 +1,5 @@
-"""`respond --point`: one point of a revision round added, changed or taken out.
+"""`respond --point`: one point of a revision round added, changed or taken out; and, for
+`respond --divided`, any other edit of a round's file (`changed_by`).
 
 It writes the round's file and no other, and only where the file is the one that was read
 (`text_files.TextFiles`). The rest of the file stays as it was typed (`points.edited`), what the
@@ -10,37 +11,55 @@ from __future__ import annotations
 
 import codecs
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.answering.points import Edit, PointRefusedError, edited
-from manuscript_guard.contracts._schema import decoded, structured, validate
+from manuscript_guard.contracts._schema import (
+    ContractError,
+    decoded,
+    structured,
+    validate,
+)
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.revision import rounds
 from manuscript_guard.said import say
-from manuscript_guard.text_files import TextFiles
+from manuscript_guard.text_files import TextChangedError, TextFiles
 
 
 @dataclass(frozen=True)
 class Written:
-    """What was written: in which file, and whether it is another text than was there."""
+    """What was written: in which file, whether it is another text than was there, and the
+    SHA-256 of what the file then holds."""
 
     path: Path
     changed: bool
+    digest: str
 
 
 def change(
     project: Project, edit: Edit, *, number: int | None = None, digest: str | None = None
 ) -> Written:
-    """Do `edit` to round `number`, the last where none is given. With `digest`, the SHA-256 of
-    the file as whoever asks read it, nothing is written to another."""
+    """Do `edit` to round `number`, the last where none is given."""
+    return changed_by(project, lambda text: edited(text, edit), number=number, digest=digest)
+
+
+def changed_by(
+    project: Project, new_text: Callable[[str], str], *, number: int | None = None,
+    digest: str | None = None,
+) -> Written:  # fmt: skip
+    """What `new_text` makes of the file of round `number`, the last where none is given, in
+    its place. With `digest`, the SHA-256 of the file as whoever asks read it, nothing is
+    written to another."""
     path = _round(project, number)
     files = TextFiles.at([path], project.root)
     data = files.held[path]
     if data is None:
         raise PointRefusedError(say("{file} could not be read", file=path.name))
-    if digest is not None and hashlib.sha256(data).hexdigest() != digest.strip().lower():
-        raise PointRefusedError(say(
+    found = hashlib.sha256(data).hexdigest()
+    if digest is not None and found != digest.strip().lower():
+        raise TextChangedError(say(
             "{file} has changed since it was read, so nothing was written. Read it again.",
             file=path.name))  # fmt: skip
     mark = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
@@ -50,15 +69,16 @@ def change(
         raise PointRefusedError(say(
             "{file} does not have the form of a round: {why}. Put that right first",
             file=path.name, why=said))  # fmt: skip
-    new = edited(text, edit)
+    new = new_text(text)
     said = _unlike_a_round(new, path)
     if said:
         raise PointRefusedError(say("nothing was written, since the round would no longer have "
                                     "its form: {why}", why=said))  # fmt: skip
     if new == text:
-        return Written(path, False)
-    files.write({path: mark + new.encode("utf-8")})
-    return Written(path, True)
+        return Written(path, False, found)
+    data = mark + new.encode("utf-8")
+    files.write({path: data})
+    return Written(path, True, hashlib.sha256(data).hexdigest())
 
 
 def _round(project: Project, number: int | None) -> Path:
@@ -75,9 +95,21 @@ def _round(project: Project, number: int | None) -> Path:
 
 
 def _unlike_a_round(text: str, path: Path) -> str | None:
-    """The first thing in `text` that no round's file holds, or None."""
-    report = validate(structured(path, text), "revision", path)
-    return None if report.ok else report.findings[0].message
+    """The first thing in `text` that no round's file holds, or None. What stands there may be
+    a reviewer's words, which go into no error (`letter/enter`): the place alone is said, or
+    what is missing."""
+    try:
+        report = validate(structured(path, text), "revision", path)
+    except ContractError as error:
+        mark = getattr(error.__cause__, "problem_mark", None)
+        return say("it cannot be read as YAML") if mark is None else say(
+            "line {line} cannot be read as YAML", line=mark.line + 1)  # fmt: skip
+    if report.ok:
+        return None
+    message = report.findings[0].message
+    where, _, said = message.partition(": ")
+    return message if said.endswith("is a required property") else say(
+        "{where} is not what a round holds there", where=where)  # fmt: skip
 
 
-__all__ = ["Edit", "PointRefusedError", "Written", "change"]
+__all__ = ["Edit", "PointRefusedError", "Written", "change", "changed_by"]

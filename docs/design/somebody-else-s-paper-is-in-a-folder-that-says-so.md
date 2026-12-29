@@ -45,9 +45,11 @@ where everything passes, and each place is tested with the others taken away.
    path it is given. The engine knows which arguments are paths (`serve.arguments`). A short list
    names the commands that go on in a marked folder. A command that is not on it is refused, so a
    new one is refused until somebody puts it there.
-2. **A watch on every file that is opened**, in a process that reads for a model: the one of a
-   tool of `mcp` or of the assistant, and `review --run`. A file in a marked folder is not opened,
-   whichever line of code asks for it, and the command ends with exit 2 and the reason. It is
+2. **A watch on every file that is opened and every folder that is listed**, in a process that
+   reads for a model: the one of a tool of `mcp` or of the assistant, and `review --run`. A file in
+   a marked folder is not opened, and the folder is not listed, whichever line of code asks for it,
+   and the command ends with exit 2 and the reason. A file's name is often the paper's title or its
+   authors', so a list of names alone would give it away. It is
    Python's own audit hook, and what it raises is no `Exception`, so that no handler on the way
    takes it for a file that cannot be read. This is what holds where a command is given a folder
    above the marked one, or where a setting of `paper.yaml` leads into it.
@@ -55,12 +57,17 @@ where everything passes, and each place is tested with the others taken away.
    a provider. Each looks again, just before it sends: the mark may have been made since.
 4. **The hooks**, for what is no command of ours: `cat`, `pdftotext`, a script.
 
+**No refusal names a file of the folder.** It names the marked folder, as it was given.
+
 Tried on 2026-12-30 with a short watch: `audit` of a Word, Markdown, LaTeX and PDF file and of the
 folder, `compare` and `screen` each stopped at the first file, and the invented word was in nothing
 they printed. What a program we start opens by itself, the watch does not see. `pdftotext` is one,
 and the PDF was stopped because our own code opens it first. So the watch also reads what each
 program is given (on Windows one line, to be taken apart as the system does), and a test holds
-that no reading rests on the program alone.
+that no reading rests on the program alone. A library that opens files in C is not seen either:
+`lxml.etree.parse` raises nothing. The engine has none today, since `pypdf`, the one reader of
+documents that is not ours, opens them in Python. The same test holds this, on the list of the
+packages the engine imports: a new one that reads files has to be looked at first.
 
 **Who reads what a command prints.** `mcp` and the assistant say to the command they start that a
 model does (`MANUSCRIPT_GUARD_READ_BY=model`), and `serve` says that a person does, for a job
@@ -169,6 +176,10 @@ deleted.
 - A copy made by hand somewhere else. It has no mark.
 - An agent tool that has neither our hooks nor the rule, or a Claude Code session that starts
   elsewhere and opens the file with its own tool.
+- A shell command that reads a whole folder above the marked one, `grep -r` or `ls -R`. The hook
+  looks upwards from each path a command names, and does not search what is below it.
+- The name of the folder itself, which is in every path to it. `start` and `show` say so, and to
+  give it one that says nothing of the paper.
 - A program that indexes or copies the folder: an editor, a cloud drive. The app says so for
   OneDrive.
 - A person who pastes the text. And somebody who sets out to get past it: like the vault's guard,
@@ -177,12 +188,14 @@ deleted.
 ## How it is tested
 
 - **Every command of the parser and every tool of an agent**, from their own lists, run for a model
-  on a paper with an invented word: in the marked folder, given a file of it, a link into it, and the
-  folder above it. The word is in no answer. A command the table does not have fails the test.
+  on a paper with an invented word, which is also in the name of a file and of a folder below the
+  marked one: in the marked folder, given a file of it, a link into it, and the folder above it. The
+  word is in no answer, a refusal included. A command the table does not have fails the test.
 - **Each of the four places alone**, the other three taken away, still stops what is its own to stop.
 - **The watch on each kind of file**, a PDF among them, with each of the two `pdftotext` programs.
 - **The ways out are counted.** A stand-in takes the place of the provider, for each way of starting
   a run or a turn, with the mark made before it and between the yes and the sending: no request.
+  With the mark made in the middle of a run of several calls: no further one.
 - **Each form of the mark** named above, and a folder whose mark cannot be looked at.
 - **Deletion** on a folder with a link, a Windows junction, an open file, and a list that changed
   after it was shown.

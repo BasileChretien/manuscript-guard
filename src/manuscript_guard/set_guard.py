@@ -21,6 +21,9 @@ adds guidelines, or sets a first journal or the same journal. Everything else is
 another shell started with the command (`bash -c`, `powershell -Command`), `xargs`, `eval`, a
 subshell, an alias, a substitution, a quotation mark, `--`, a variable, a backslash outside a
 folder, any value it cannot read.
+
+The shell has a `set` of its own, and `set -e` opens many a script. It is no `set` of the tool's
+where a command opens with it, alone or after steps into a folder, and it has options alone.
 """
 
 from __future__ import annotations
@@ -63,6 +66,19 @@ _READ_BY_THE_TOOL = ("paper.yaml", "authors.yaml")
 #: How the steps before the invocation are joined; `||` runs the next only where one fails.
 _JOINED = re.compile(r"[ \t]*(&&|;)[ \t]*")
 
+#: The shell's own `set` with nothing but options, by letter or by name: `set -euo pipefail`.
+#: No other word, since `set -- stage` leaves one for the command that follows.
+_LETTERS = "[abefhkmnptuvxBCEHPT]"
+_OWN_SET = re.compile(
+    rf"[ \t]*set(?:[ \t]+[-+](?:{_LETTERS}*o[ \t]+(?:allexport|errexit|errtrace|functrace|"
+    rf"noclobber|noglob|nounset|pipefail|posix|verbose|xtrace)|{_LETTERS}+))+"
+)
+#: A step into a folder between quotation marks, in which no shell reads anything but a name.
+_CD_QUOTED = re.compile(
+    r"""[ \t]*(?:cd|pushd|Set-Location)[ \t]+(["'])[\w ./:+()~\\-]*[\w./()]\1"""
+)
+_ENDED = re.compile(r"[ \t]*(?:&&|;|\r?\n)[ \t\r\n]*")
+
 _DECIDES = (
     "Whether the paper is back at that stage, without that guideline or for another journal "
     "is the author's decision."
@@ -94,9 +110,25 @@ def _names_all(text: str) -> bool:
     return bool(_NAMES_TOOL.search(text) and _NAMES_SET.search(text) and _NAMES_KEY.search(text))
 
 
+def _without_the_shell_s_own(command: str) -> str:
+    """`command` without each `set` of the shell's that it opens with, alone or after steps into
+    a folder. Further in, a `set` can be a word another command is given."""
+    kept: list[str] = []
+    at = len(command) - len(command.lstrip(" \t\r\n"))
+    while True:
+        own = _OWN_SET.match(command, at)
+        step = own or _CD.match(command, at) or _CD_QUOTED.match(command, at)
+        ended = _ENDED.match(command, step.end()) if step else None
+        if ended is None:
+            return "".join(kept) + command[at:]
+        if not own:
+            kept.append(command[at : ended.end()])
+        at = ended.end()
+
+
 def _looked_at(command: str) -> bool:
-    """Whether some reading of the command names the tool, `set` and a watched key."""
-    return any(_names_all(reading) for reading in _readings(command))
+    """Whether some reading of the command names the tool, its `set` and a watched key."""
+    return any(_names_all(reading) for reading in _readings(_without_the_shell_s_own(command)))
 
 
 def _read(

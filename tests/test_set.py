@@ -910,3 +910,86 @@ def test_words_the_shell_puts_together_are_read_together(
     quotation marks out; the raw text names no watched key or no tool."""
     _project(tmp_path)
     assert _decision(_hook(tmp_path, command, monkeypatch, capsys)) == "ask", command
+
+
+# ------------------------------------------------ the shell's own `set`, which sets no setting
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "set -e; manuscript-guard check --stage drafting",
+        "set -euo pipefail\nmanuscript-guard check --stage submission | tail -5",
+        "\n  set -e -o pipefail && manuscript-guard check --stage drafting",
+        "set -eu\r\nset +x\r\nmanuscript-guard check --stage drafting",
+        "cd papers/a && set -e; manuscript-guard check --stage drafting",
+        "cd 'my papers/a (2)'; set -eu; manuscript-guard check --stage drafting",
+        'set -x; cd "C:/R/thèse" && set -e\nmanuscript-guard check --stage drafting',
+    ],
+)
+def test_the_shell_s_own_set_is_not_taken_for_the_tool_s(
+    tmp_path: Path, command: str, monkeypatch, capsys
+) -> None:
+    """Left by the round on #1294: each was put to the author as a setting changed."""
+    _project(tmp_path)
+    assert _hook(tmp_path, command, monkeypatch, capsys) is None, command
+
+
+def test_a_question_is_put_without_one_of_a_set_there_is_not(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    _project(tmp_path)
+    command = "set -e; manuscript-guard check --stage drafting; manuscript-guard approve --as Ada"
+    result = _hook(tmp_path, command, monkeypatch, capsys)
+    assert _decision(result) == "ask"
+    reason = result["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "approve" in reason and "manuscript-guard set" not in reason
+
+
+def _asked(test) -> list[str]:
+    """The commands that `test` holds to be asked."""
+    return [command for mark in test.pytestmark for command in mark.args[1]]
+
+
+@pytest.mark.parametrize("opening", ["set -e; ", "cd . && set -euo pipefail\n", "set +x && "])
+def test_each_set_that_is_asked_is_asked_after_the_shell_s_own(
+    tmp_path: Path, opening: str
+) -> None:
+    from manuscript_guard.set_guard import asks
+
+    commands = [
+        *_asked(test_a_set_the_guard_does_not_read_exactly_is_asked),
+        *_asked(test_what_the_guard_cannot_read_is_asked),
+        *_asked(test_words_the_shell_puts_together_are_read_together),
+    ]
+    assert len(commands) > 30
+    for command in commands:
+        assert asks(opening + command, tmp_path), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # The words a `set` leaves for the command that follows.
+        "set -- set stage drafting; manuscript-guard \"$@\"",
+        "set -e set stage drafting; manuscript-guard \"$@\"",
+        "set -e -- set stage drafting; manuscript-guard \"$@\"",
+        "set -o stage; manuscript-guard s''et $_ drafting",
+        # `set -e` where it is a word like another, and no command.
+        "for v in set -e; do manuscript-guard $v stage drafting; done",
+        "a=(set -e); manuscript-guard ${a[0]} stage drafting",
+        "a=(\nset -e\n); manuscript-guard ${a[0]} stage drafting",
+        "cd . `# `; v='\nset -e;'; manuscript-guard ${v:1:3} stage drafting",
+        "manuscript-guard \\\nset stage drafting",
+        # Known gaps: further in, the shell's own `set` is still taken for the tool's, and a
+        # stage moved on after one is asked.
+        "git status; set -e; manuscript-guard check --stage drafting",
+        "(set -e; manuscript-guard check --stage drafting)",
+        "set -e; manuscript-guard set stage submission",
+    ],
+)
+def test_a_set_that_may_be_the_tool_s_is_asked(
+    tmp_path: Path, command: str, monkeypatch, capsys
+) -> None:
+    _project(tmp_path)
+    assert _decision(_hook(tmp_path, command, monkeypatch, capsys)) == "ask", command

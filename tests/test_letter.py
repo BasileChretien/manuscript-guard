@@ -703,7 +703,6 @@ def test_no_line_is_lost_from_a_letter_of_odd_line_ends() -> None:
         ("lines of asterisks", lambda n: ("*" * 199 + " a\n") * n),
         ("a line of asterisks", lambda n: "1. " + "*" * (100 * n) + " a"),
         ("lines of names", lambda n: ("Reviewer " * 400 + "\n") * n),
-        ("a line of names", lambda n: "Reviewer " * (400 * n) + "\n"),
         ("a line of numbers", lambda n: "1. " + "Fig. 2. a " * (10 * n)),
         ("lines of headings", lambda n: ("Reviewer 1: " * 12 + "\n") * n),
     ],

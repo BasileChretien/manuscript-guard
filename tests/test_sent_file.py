@@ -289,6 +289,11 @@ MACROS = r"""\usepackage{macros}
      "We gave no person metformin."),
     (r"We gave \textbf{\medicine} to each.", "We gave aspirin to each.",
      "We gave aspirin to none."),
+    # Without the package beside the paper, nothing says that this one prints.
+    (r"We gave \medicine\ to each.", "We gave aspirin to each.", "We gave aspirin to none."),
+    # A heading of a macro and one word, which no blank line parts from the text.
+    ("We did it.\n\\section{\\drug{} analysis}\nWe did this.",
+     "Oral metformin analysis", "Oral metformin analysis of men"),
     (r"The odds ratio was 1.5 (\ci{1.2}{3.4}).", "The odds ratio was 1.5 (95% CI 1.2 to 3.4).",
      "The odds ratio was 1.5 (95% CI 1.2 to 3.9)."),
     (r"The ratio was \est[90]{1.5}{1.2}{1.9} in men.",
@@ -331,16 +336,18 @@ def test_what_a_command_prints_that_is_read_is_told(tmp_path: Path) -> None:
 
 def test_what_of_a_latex_file_the_comparison_does_not_tell(tmp_path: Path) -> None:
     """Known gaps: a macro with a note on it, a list of numbers in one command, a theorem's
-    number and its name from one command, and an interval read as a link; and a line of remarks
-    inside a sentence, which is then put to a person."""
+    number and its name from one command, a cell of a macro of several words and one more, and an
+    interval read as a link; and a line of remarks inside a sentence, which is then put to a
+    person."""
     text = read_sent(_tex(tmp_path, "\\newcommand{\\drug}{metformin}\n\n" + "\n\n".join((
         "We gave \\drug\\footnote{Twice a day.} to each person.",
         "The doses were \\qtylist{1;2;3}{mg} for all.",
         "It follows from \\cref{thm:a} here.",
         "It was wide [1.2, 3.4](n = 30) in all.",
+        "\\begin{tabular}{ll}\n\\drug{} group & 12\\\\\n\\end{tabular}",
         "The rate rose\n% as we said\nin all of the men.")))).text  # fmt: skip
     for quote in ("We gave metformin to each person.", "The doses were 1, 2 and 3 mg for all.",
-                  "It follows from Theorem 3 here."):  # fmt: skip
+                  "It follows from Theorem 3 here.", "Oral metformin group"):  # fmt: skip
         assert newness(quote, text, source=True).answer == NEW, quote
     other = "It was wide [1.2, 3.4](n = 40) in all."
     assert newness(other, text, source=True).answer == OLD
@@ -512,10 +519,17 @@ def test_a_quote_is_new_against_what_was_printed(quote: str, says: str, why: str
     ("The dose was kept.", "The rate rose in men.4 The dose was kept.", OLD),
     ("The dose was kept.", "It rose (p < 0.05).4,5 The dose was kept.", OLD),
     ("The dose was kept.", "It rose.\N{SUPERSCRIPT FOUR} The dose was kept.", OLD),
+    ("The dose was kept.", "It rose in men \N{SUPERSCRIPT TWO}. The dose was kept.", OLD),
     ("The dose was kept.", "It rose in men. [4] The dose was kept.", OLD),
     ("The dose was kept.", "It rose in men. (Smith et al. 2019) The dose was kept.", OLD),
     ("The rate rose in men.", "The rate rose in men.4 The dose was kept.", OLD),
     ("40 adults were seen.", "The rate rose in men.4 40 adults were seen.", OLD),
+    ("40 adults were seen.", "The rate rose in men. [4] 40 adults were seen.", OLD),
+    ("40 adults were seen.", "The rate rose in men. [4,5] (6) 40 adults were seen.", OLD),
+    ("We included adults.", "1) We included adults.", OLD),
+    # A number that no bracket sets apart is the sentence's own.
+    ("HIV patients were enrolled.", "40 HIV patients were enrolled.", UNSURE),
+    ("HIV patients were enrolled.", "It rose in men. 40 HIV patients were enrolled.", UNSURE),
     ("The dose was kept.", "(a) The dose was kept.", OLD),
     # One cut at its start stood in a longer one, whatever its first word begins with.
     ("The dose was kept.", "The rate rose, and the dose was kept.", UNSURE),
@@ -546,6 +560,18 @@ def test_a_quote_is_new_whatever_its_source_types(quote: str, sent: str, says: s
     ("Notes stand here.", f"Text.{TYPED}a b Notes stand here.", UNSURE),
     ("Notes stand there.", f"Text.{TYPED}a b Notes stand here.", NEW),
     ("We gave metformin weekly.", f"We gave daily.{TYPED}We gave \\drug daily.", NEW),
+    # A citation after the stop is the sentence's, on both sides, whatever comes after it.
+    ("The rate rose in men.[@a]", "The rate rose in men.[@a]", OLD),
+    ("The rate rose in men.[@a]", "The rate rose in men.[@a] It fell in women.", OLD),
+    ("The rate rose in men. [@a]", "It fell. The rate rose in men. [@a] It fell in women.", OLD),
+    ("The rate rose in men.^4^", "The rate rose in men.^4^ It fell in women.", OLD),
+    ("The rate rose in men.", "The rate rose in men.[@a] It fell in women.", OLD),
+    ("It fell in women.", "The rate rose in men.[@a] It fell in women.", OLD),
+    ("40 women were seen.", "The rate rose in men.[@a] 40 women were seen.", OLD),
+    ("The rate rose in men.[@b]", "The rate rose in men.[@a] It fell in women.", UNSURE),
+    ("The rate rose in dogs.[@a]", "The rate rose in men.[@a] It fell in women.", NEW),
+    ("HIV was tested twice.[@a]", "In all, HIV was tested twice.[@a] It fell.", UNSURE),
+    ("HIV patients were seen.", "The rate rose. $n = 40$ HIV patients were seen.", UNSURE),
 ])  # fmt: skip
 def test_a_quote_is_new_against_a_latex_file(quote: str, sent: str, says: str) -> None:
     said = newness(quote, sent, source=True)
@@ -555,14 +581,17 @@ def test_a_quote_is_new_against_a_latex_file(quote: str, sent: str, says: str) -
 def test_what_the_comparison_does_not_tell() -> None:
     """Known gaps: a number that counts what no name here does; and, put to a person, a number
     with no citation near it that was taken out, one after a word that also counts displays, and
-    a sentence after one that ends on a letter alone, on a month cut short, or on a number with a
-    citation's."""
+    a sentence after one that ends on a letter alone, on a month, a unit or a company's form cut
+    short, or on a number with a citation's."""
     assert newness("See Supplementary Data 3.", "See Supplementary Data 2.").answer == NEW
     for quote, sent in (
         ("We enrolled adults.", "We enrolled 40 adults."),
         ("We showed the videos to 40 patients.", "We showed the videos to 30 patients."),
         ("The dose was kept.", "It rose in group A. The dose was kept."),
         ("The dose was kept.", "It rose in Dec. The dose was kept."),
+        ("The dose was kept.", "It lasted 30 min. The dose was kept."),
+        ("The dose was kept.", "It was made by Pfizer Inc. The dose was kept."),
+        ("The dose was kept.", "It was made by Merck & Co. The dose was kept."),
         ("The dose was kept.", "It rose in 2019.4 The dose was kept."),
     ):
         assert newness(quote, sent).answer == UNSURE, quote

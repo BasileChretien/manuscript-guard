@@ -7000,6 +7000,7 @@ SENT_SENTENCES = {
     "as it was": "old", "typed otherwise": "old",
     "cited": "unsure", "cited since": "unsure", "cited no more": "unsure", "a table's": "unsure",
     "cut short": "unsure", "cut at its start": "unsure", "after a citation": "old",
+    "a number, after a citation": "old", "a number gone from its start": "unsure",
     "a heading's": "unsure", "a heading's, opening": "unsure",
     "a word since": "new", "a word since, cited": "new", "a word gone": "new",
     "a number since": "new", "a number since, cited": "new", "another": "new",
@@ -7043,7 +7044,10 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
         # A citation stands where another word does, or at the end.
         beside = draw(st.integers(2, len(words) - gone))
         if kind == "cited" or kind.endswith(", cited"):
-            old.insert(beside, draw(st.sampled_from(prints)))
+            shown = draw(st.sampled_from(prints))
+            # A letter alone before a stop is taken for an initial (Known gaps, "in group A.").
+            beside = min(beside, len(words) - 1) if shown.isalpha() else beside
+            old.insert(beside, shown)
             new.insert(beside, cited)
         if kind == "cited since":
             new.insert(beside, cited)
@@ -7054,6 +7058,10 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
             old += [draw(st.sampled_from((", as said", "(nobody knew)", "and more")))]
         if kind == "cut at its start":
             old[0:0] = draw(st.sampled_from((["In", "all", "centres,"], ["In", "2019,"], ["Dr."])))
+        if kind.startswith("a number, ") or kind.startswith("a number gone"):
+            old.insert(0, f"{number}0")
+        if kind.startswith("a number, "):
+            new.insert(0, f"{number}0")
         heading = kind.startswith("a heading's")
         if heading:
             old += ["was", "told"]
@@ -7061,7 +7069,7 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
             old[0:1] = ["We", "ran", old[0].lower()]
         said = " ".join(one for one in old if one).replace(" ,", ",") + "."
         if kind != "another":
-            before = draw(st.sampled_from(CLOSED_BY)) if kind == "after a citation" else ""
+            before = draw(st.sampled_from(CLOSED_BY)) if kind.endswith("after a citation") else ""
             printed[kind] = f"{before}{said}"
         now[kind] = (" ".join(new) + ("" if heading else "."), answer, said)
     lines, line = [], []
@@ -7076,6 +7084,38 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
     return text, now
 
 
+#: A citation or a note as a source types it after its sentence's stop, and another there.
+CLOSED_IN_SOURCE = (
+    ("[@one2020]", "[@two2019]"), (" [@one2020; @two2019]", " [@one2020]"), ("^7^", "^8^"),
+    (" [3]", " [4]"), ("^3,4^", "^3^"), ("[^aim]", "[^plan]"),
+)  # fmt: skip
+
+
+@st.composite
+def closed_in_source(draw: st.DrawFn) -> tuple[str, list[dict[str, str]]]:
+    """A source of two paragraphs, each of a sentence for every pair of `CLOSED_IN_SOURCE`, in an
+    order drawn, with its citation after its stop, one in two opening on a number; and of each
+    sentence what a response quotes: it as it is, without its citation, with another one, and
+    with a word more."""
+    pages, told = [], []
+    for page in "ab":
+        line = []
+        for at, (cited, other) in enumerate(draw(st.permutations(CLOSED_IN_SOURCE))):
+            words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
+            words[0:1] = [words[0].capitalize(), f"tell{page}{string.ascii_lowercase[at]}"]
+            if at % 2:
+                words.insert(0, f"{draw(st.integers(2, 90))}")
+            said = " ".join(words) + "."
+            more = " ".join([*words, "nowhere"]) + "."
+            line.append(said + cited)
+            told.append({
+                "as it is": said + cited, "without it": said, "with another": said + other,
+                "with a word more": more + cited,
+            })  # fmt: skip
+        pages.append(" ".join(line))
+    return "\n\n".join(pages), told
+
+
 #: What a LaTeX file types with a command, what its document prints for it, and what it would
 #: with another value: `{0}` and `{1}` are numbers, `{2}` is another.
 COMMANDED = {
@@ -7086,6 +7126,7 @@ COMMANDED = {
                               "{2} h to {1} h"),
     "a macro": (r"\drug{{}}", "metformin", None),
     "a macro of a package": (r"\textbf{{\medicine}}", "aspirin", None),
+    "a macro of a package, by itself": (r"\medicine{{}}", "aspirin", None),
     "a macro with values": (r"(\ci{{{0}}}{{{1}}})", "(95% CI {0} to {1})", "(95% CI {0} to {2})"),
     "an address": (r"\url{{https://example.org/a_{0}/b}}", "https://example.org/a_{0}/b",
                    "https://example.org/a_{2}/b"),

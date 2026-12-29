@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: new to a sent file
+    why: >-
+      a citation after a sentence's stop, "in men.[@a]", is taken off the quote as it is off the
+      file's sentence, so an unchanged one that another follows is old, where the base puts it to
+      an author; a number the next sentence opens on, "[4] 40 adults", is not taken for that
+      citation, so an unchanged one is old there too, and one whose first number was taken out is
+      put to an author, where the base calls it old; and "in men ²." is a figure and not an
+      initial, so the sentence after it is old (third round of review of #1343)
   - reading: quoted in part
     why: >-
       a remark behind a value of the front matter, `title: "The rate rose" # to be read again`,

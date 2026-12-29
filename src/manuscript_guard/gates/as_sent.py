@@ -138,6 +138,10 @@ _CLOSE = re.compile(
     r"(?:(?<=[^\W\d][.!?])|(?<=[)\]%][.!?])|(?<=[.!?][\"')\]\N{RIGHT DOUBLE QUOTATION MARK}]))"
     rf"{_FIGURE}+(?:[,;\N{{EN DASH}}-]{_FIGURE}+)*(?=\s|$)"
 )
+#: A raised figure as the figure it is: a pattern takes one for a letter, and the stop after it, in
+#: "the rate \N{SUPERSCRIPT TWO}.", for that of an initial.
+_RAISED = {one: unicodedata.normalize("NFKC", chr(one))
+           for one in (0xB2, 0xB3, 0xB9, 0x2070, *range(0x2074, 0x207A))}  # fmt: skip
 #: What opens and what closes a citation by name.
 _OPENS, _CLOSES = frozenset("(["), frozenset(")]")
 
@@ -227,7 +231,8 @@ def _lone(text: str) -> list[str]:
 
 def _ends(line: str) -> Iterator[int]:
     """Where a sentence of `line` ends, the number of a citation close to its stop with it."""
-    for end in stops(_CLOSE.sub(lambda found: " " * len(found.group()), line)):
+    words = _CLOSE.sub(lambda found: " " * len(found.group()), line).translate(_RAISED)
+    for end in stops(words):
         close = _CLOSE.match(line, end)
         yield close.end() if close else end
 
@@ -247,30 +252,44 @@ def _bare(tokens: tuple[Token, ...]) -> tuple[Token, ...]:
     return tokens[held[0] : held[-1] + 1] if held else ()
 
 
+#: What closes a list's number typed by hand: "1) We included adults."
+_LISTED = (Token(_SIGN, ")"),)
+
+
 def _but_for_citations(tokens: tuple[Token, ...]) -> Iterator[tuple[Token, ...]]:
-    """A sentence as it stands, and without the citation of the one before it, "[4] The dose was
+    """A sentence as it stands, and without the citations of the one before it, "[4] The dose was
     kept.", and its own after its stop, "It rose in men.4"."""
     stop = max((at for at, one in enumerate(tokens) if one.text in _STOPS), default=len(tokens))
     ends = {len(tokens)}
-    if all(one.kind in (_NUMBER, _SIGN) for one in tokens[stop:]):
+    if all(one.kind in (_NUMBER, _SIGN) or _cites(one) for one in tokens[stop:]):
         ends.add(stop)
-    for start in {0, _past_citations(tokens)}:
-        yield from (_bare(tokens[start:end]) for end in ends)
+    for start in (0, *_past_citations(tokens)):
+        yield from filter(None, (_bare(tokens[start:end]) for end in ends))
 
 
-def _past_citations(tokens: tuple[Token, ...]) -> int:
-    """How many of the tokens a sentence opens with are a citation's: numbers, signs, and what
-    is between brackets with a number in it, or with a letter alone."""
+def _past_citations(tokens: tuple[Token, ...]) -> Iterator[int]:
+    """Where each citation, sign or list's number a sentence opens with ends: a citation's mark,
+    and what is between brackets with a number in it, or with a letter alone. A number no bracket
+    sets apart is the sentence's own, "40 patients were seen."."""
     at = 0
-    while at < len(tokens) and tokens[at].kind in (_NUMBER, _SIGN, _PRINTED):
+    while at < len(tokens) and (
+        tokens[at].kind == _SIGN or _cites(tokens[at])
+        or tokens[at].kind == _NUMBER and tokens[at + 1 : at + 2] == _LISTED
+    ):  # fmt: skip
         if tokens[at].text in _OPENS:
             closes = next((to for to in range(at, len(tokens)) if tokens[to].text in _CLOSES), at)
             kinds = {one.kind for one in tokens[at:closes]}
             if _WORD in kinds and _NUMBER not in kinds:
-                break
+                return
             at = closes
         at += 1
-    return at
+        yield at
+
+
+def _cites(token: Token) -> bool:
+    """Whether it stands for a citation or a note's mark, and not for a formula, an address or
+    a command, which are words of the sentence."""
+    return token.kind == _PRINTED and (token.text[0] in "[@-^" or token.text[0].isdigit())
 
 
 # ---------------------------------------------------------------------- the file's sentences
@@ -374,11 +393,11 @@ def _but_for_its_place(lone: list[str], printed: tuple[str, ...], sent: _Sent) -
     stands there by itself, the citations about it apart."""
     why = None
     for one in lone:
-        cased = _bare(_tokens(one, printed, cased=True))
-        there = sent.alone.get(_uncased(cased))
-        if there is None:
+        there = {cased: sent.alone.get(_uncased(cased), frozenset())
+                 for cased in _but_for_citations(_tokens(one, printed, cased=True))}  # fmt: skip
+        if not any(there.values()):
             return WITHIN
-        if cased not in there:
+        if not any(cased in alike for cased, alike in there.items()):
             why = SIGNS
     return why
 
@@ -426,9 +445,11 @@ def _but_for_print(quote: tuple[Token, ...], sent: tuple[Token, ...]) -> str | N
     edges.append((ends, len(quote), stop, min(len(sent), stop + len(quote) - ends)))
     reasons = {_alike(quote, low, high, sent[start:until])
                for low, high, start, until in edges if low != high or start != until}  # fmt: skip
-    # One word in common is not enough to take what a command prints for the rest of a sentence.
+    # One word in common is not enough to take what a command prints for the rest of a sentence,
+    # but where the two are all there is, a heading's "\drug{} analysis".
     unread = sum(high - low for low, high, start, until in edges if _commands(sent[start:until]))
-    if None in reasons or unread > 1 == sum(one.size for one in held):
+    in_full = edges[0][2] == 0 and edges[-1][3] == len(sent)
+    if None in reasons or unread > 1 == sum(one.size for one in held) and not in_full:
         return None
     return PRINTED if PRINTED in reasons else SIGNS
 

@@ -66,7 +66,10 @@ be that of the paragraph there, since the record is sealed again. Neither is put
 guess: the command says what is missing or differs, and writes nothing, for any round. With
 `--open` it opens a round from that folder, which is what the skill says now to do once
 revising has begun; there nothing says that the folder is the version sent, and the author's
-word is taken, as it is for the manuscript as it stands.
+word is taken, as it is for the manuscript as it stands. It is not taken for the project itself
+(2026-12-30): who gives a folder says that the paper has moved on since, and by another name of
+it, a link or a drive of the network, a person gave the paper as it was that day. The system says
+whether two names are of one folder, and no program that calls this one can.
 
 **A reasoned rebuttal is a complete answer.** Disagreeing with a reviewer is often the right
 thing to do and is not the same as ignoring them — the same bargain as `overridden` on an
@@ -100,19 +103,20 @@ in, the title, the heading or the cell, with the heading above as the section
 (`answering/claim.py`). It cuts only where a sentence does end, and G13 wherever one may: an
 initial's stop, in "read by J. Smith", ends none for a sentence written to be sent, and may end
 one for a rule that is to refuse no honest quote. So may the stop of a title or a month, "Dr.
-Smith", "Dec. 2021", which is on a list of `--reads` alone: on G13's, "They had MS. 12 women
-fell." would be one sentence. And a stop before a plain word in small letters ends none, "(age,
-sex, etc.) were adjusted for": a quote with a sentence too many is honest, and one cut short is
-not. A value is quoted as its binding, so that the letter follows a result that changes later;
-and a sentence that opens or ends on a value, a unit such as "kg/m^2^", a citation, a work named
-or a link is quoted with it, though G13 reads no word there (review of #1338). Its end is told
-by what does not print, a note's mark, an attribute, a comment or a picture, since a list of
-what does was never whole (two reviews of #1338 each found signs it lacked). The number of a
-LaTeX cross-reference is in the compiled paper alone: its sentence is refused until it is given
-whole, as it prints, and is then shown with dots where the numbers go. Words that stand in two
-places are refused until one is named, and words the text does not read are refused, since no
-claim is to be of a change still to be made. It does not say whether the words are new: the
-claim is written, and G13 refuses it, as it would one typed by hand.
+Smith", "Dec. 2021": their list is read by `--reads`, and by the comparison with a file that was
+sent (below), and not by that rule, for which "They had MS. 12 women fell." would be one
+sentence. And a stop before a plain word in small letters ends none, "(age, sex, etc.) were
+adjusted for": a quote with a sentence too many is honest, and one cut short is not. A value is
+quoted as its binding, so that the letter follows a result that changes later; and a sentence
+that opens or ends on a value, a unit such as "kg/m^2^", a citation, a work named or a link is
+quoted with it, though G13 reads no word there (review of #1338). Its end is told by what does
+not print, a note's mark, an attribute, a comment or a picture, since a list of what does was
+never whole (two reviews of #1338 each found signs it lacked). The number of a LaTeX
+cross-reference is in the compiled paper alone: its sentence is refused until it is given whole,
+as it prints, and is then shown with dots where the numbers go. Words that stand in two places
+are refused until one is named, and words the text does not read are refused, since no claim is
+to be of a change still to be made. It does not say whether the words are new: the claim is
+written, and G13 refuses it, as it would one typed by hand.
 
 **A round can be opened from the file that was sent** (2026-12-29). An author who opens the
 round after revising needs the version sent, and the folder it was made from is often gone or
@@ -130,9 +134,10 @@ then nothing in the two texts can settle it: a citation's number moves when a wo
 before it. To call it new would let a false claim through, and to call it old would refuse a
 true one. So it is `quoted-text-unsure`, which shows the sentence that comes nearest, and an
 author says that theirs is new. The same is said of words that stood within a longer sentence, a
-new heading's or those of a sentence cut short; of a sentence of the supplement where the paper
-was given alone; and of any where some of a LaTeX file could not be read. A paper that inputs a
-file that is not beside it is refused, since each sentence of that file would be taken for new.
+new heading's or those of a sentence cut short, its first number among them; of a sentence of
+the supplement where the paper was given alone; and of any where some of a LaTeX file could not
+be read. A paper that inputs a file that is not beside it is refused, since each sentence of
+that file would be taken for new.
 
 Of a LaTeX file the round keeps two texts, a page break between them: what it prints, and the
 file as it is typed with its commands taken out. What prints is read, its captions and cells
@@ -142,6 +147,10 @@ The second text is asked only of a sentence the first does not hold. Where it ha
 a command in the place of some, the sentence is unsure, and never told to be old, since what a
 command prints is not known. A command stands there by its name, and one mark stands between two
 values of a command, "1 to 2", and after a value, for its unit; an address stands as it is typed.
+A citation is of the sentence it stands after, before its stop or behind it, "in men.[4] The", and
+no word of the next one: it is taken off both, the quote and the file's sentence. A number that
+no bracket sets apart, "40 patients were seen", is the sentence's own.
+
 On 52 real papers in LaTeX, of 1,040 sentences unchanged none is new, and of as many with one
 word changed 20 are unsure, nearly all for their formulas, and none is old.
 

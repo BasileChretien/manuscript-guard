@@ -39901,6 +39901,7 @@ def _letter_drafts_without(why: str) -> Callable[[Any], Any]:
 
 from generated import answered_letters  # noqa: E402
 
+from manuscript_guard.build import blinding as _blinding  # noqa: E402
 from manuscript_guard.build import response as _response  # noqa: E402
 
 
@@ -39956,6 +39957,35 @@ def test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole(
         cites = any("held2020" in answer for _comment, answer, _printed in letter)
         assert (answers.cited, answers.unknown) == (
             ({"held2020"}, {"none1999"}) if cites else (set(), set()))  # fmt: skip
+
+
+@holds(4, answered_letters())
+def test_a_reviewer_s_comment_is_known_in_a_word_file_by_its_words(
+    letters: list[list[tuple[str, str, str]]],
+) -> None:
+    """Whatever the reviewer typed, each paragraph of a comment is the reviewer's in the file; and
+    one in the same look with a word more, as an author may write it, is not."""
+    program = shutil.which("pandoc")
+    if program is None:
+        pytest.skip("pandoc is not installed, and it writes the letter")
+    comments = [_response.Part(_response.COMMENT, comment, f"{of}.{at}")
+                for of, letter in enumerate(letters, 1)
+                for at, (comment, _answer, _printed) in enumerate(letter, 1)]  # fmt: skip
+    theirs = _blinding.Quoted(
+        _response.COMMENT_ID, [one for part in comments for one in _response._typed(part)])
+    document, expected = _response._asked(program, ""), []
+    for part in comments:
+        longer = dataclasses.replace(part, text=f"{part.text} moreover")
+        document["blocks"] += [_response._comment(part), _response._comment(longer)]
+        count = len(_response._typed(part))
+        expected += [*[True] * (2 * count - 1), False]
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        written = Path(folder) / "letter.docx"
+        subprocess.run([program, "-f", "json", "-o", str(written)], timeout=120, check=True,
+                       input=json.dumps(document).encode())  # fmt: skip
+        with _blinding.open_archive(written) as held:
+            body = _blinding.read_part(held, "word/document.xml")
+    assert [theirs.holds(one) for one in body.iter(f"{_blinding._W}p")] == expected
 
 
 def _comment_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
@@ -40044,6 +40074,14 @@ BROKEN = {
     "a reviewer's words are read as Markdown": (
         _comment_read_as_markdown,
         test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a comment is known by its look": (
+        lambda patch: patch.setattr(
+            _blinding.Quoted, "holds",
+            lambda self, paragraph: _blinding._style_of(paragraph) == self._style),
+        test_a_reviewer_s_comment_is_known_in_a_word_file_by_its_words),
+    "a comment is known by each of its signs": (
+        lambda patch: patch.setattr(_blinding, "_letters", lambda text: text),
+        test_a_reviewer_s_comment_is_known_in_a_word_file_by_its_words),
     "an answer left open takes in the next": (
         _answers_read_as_one_text,
         test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),

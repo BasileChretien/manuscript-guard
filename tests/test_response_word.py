@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -376,19 +377,74 @@ def test_a_reviewer_who_names_an_author_does_not_stop_the_letter(
     project: Path, capsys, comment: str
 ) -> None:
     """Reviewers do ask for the authors' own work, and their words are not the authors' to change:
-    the letter is written, and the command says where the name is. In an answer it stops it."""
+    the letter is written, and the command says where the name is."""
     _reviewed_blind(project)
     _round(project, _held("1.1", "Done."), _held("1.2", "It is cited now.", comment))
     capsys.readouterr()
     assert _word(project, "--submission") == 0
     said = capsys.readouterr().out
-    assert "'Ada Example' is in the text of" in said and "only a reviewer's comment has it" in said
-    assert "take it out of the manuscript" not in said
+    assert "'Ada Example' is in a reviewer's comment of response-to-reviewers.docx" in said
+    assert "is in the text of" not in said and "take it out of the manuscript" not in said
     assert " ".join(comment.replace(INVISIBLE, "").split()) in _text(_letter(project))
 
-    _round(project, _held("1.1", "Done."), _held("1.2", "Ada Example is cited.", comment))
+
+ASKED = "The work of Ada Example (2020) should be cited."
+
+
+@needs_pandoc
+@pytest.mark.parametrize("answer", [
+    "Ada Example is cited.",
+    # In the look of a comment, which is the look and not whose words they are.
+    '::: {custom-style="Reviewer Comment"}\nAda Example is cited.\n:::',
+    '::: {custom-style="reviewer comment"}\nAda Example is cited.\n:::',
+    '```{=openxml}\n<w:p><w:pPr><w:pStyle w:val="ReviewerComment"/></w:pPr>'
+    "<w:r><w:t>Ada Example is cited.</w:t></w:r></w:p>\n```",
+])  # fmt: skip
+def test_an_author_named_in_an_answer_stops_the_letter(
+    project: Path, capsys, answer: str
+) -> None:
+    """Also where a comment has the name, and says which of the two is the authors' to change."""
+    _reviewed_blind(project)
+    _round(project, _held("1.1", "Done."), _held("1.2", answer, ASKED))
+    capsys.readouterr()
     assert _word(project, "--submission") == 1
+    said = capsys.readouterr().out
+    assert "'Ada Example' is in the text of response-to-reviewers.docx" in said
+    assert "'Ada Example' is in a reviewer's comment of response-to-reviewers.docx" in said
     assert not _letter(project).exists()
+
+
+@needs_pandoc
+@pytest.mark.parametrize("comment", [
+    "State it for Ada\n\nExample two is not given.",
+    "The re\N{SOFT HYPHEN}port of Ada Exam\N{SOFT HYPHEN}ple, of non\N{NON-BREAKING HYPHEN}cases.",
+    "The work of:\n- Ada Example\n- others",
+])  # fmt: skip
+def test_a_comment_is_known_whatever_its_lines_and_hyphens(
+    project: Path, capsys, comment: str
+) -> None:
+    """pandoc makes a mark of Word's own of a hyphen that a page's text brings."""
+    _reviewed_blind(project)
+    _round(project, _held("1.1", "Done.", comment))
+    capsys.readouterr()
+    assert _word(project, "--submission") == 0, capsys.readouterr()
+    said = capsys.readouterr().out
+    assert "'Ada Example' is in a reviewer's comment of" in said and "is in the text" not in said
+
+
+@needs_pandoc
+def test_no_name_is_made_of_an_answer_and_the_words_beside_it(project: Path, capsys) -> None:
+    """A comment that ends on "group A." before an answer that opens on "Example" names nobody,
+    nor do two answers with a comment between them."""
+    _reviewed_blind(project)
+    ends = [{"kind": "text", "quote": NEW, "note": "as in group A."}]
+    _round(project, _point("1.1", "Example one is given.", "Show it for group A.", changed=ends),
+           _held("1.2", "Example two is given."))  # fmt: skip
+    capsys.readouterr()
+    assert _word(project, "--submission") == 0, capsys.readouterr()
+    said = capsys.readouterr().out
+    assert "'Ada Example'" not in said
+    assert "'Example', an author's family name, stands alone in the text of" in said
 
 
 @needs_pandoc
@@ -526,6 +582,14 @@ def test_a_reason_that_prints_nothing_is_no_sentence_with_no_end(
         "We have not made this change: It is out of scope."]  # fmt: skip
     assert _word(project, "--submission") == 1
     assert not _letter(project).exists()
+
+
+@needs_pandoc
+def test_an_answer_that_begins_as_the_letter_s_own_words_do_is_an_answer(project: Path) -> None:
+    """Its first words are the author's own, one of them joined to the reason."""
+    _round(project, _held("1.1", "We have not made this change:impossible."))
+    assert _word(project, "--submission") == 0
+    assert "We have not made this change:impossible." in _text(_letter(project))
 
 
 @needs_pandoc
@@ -722,6 +786,37 @@ def test_what_a_packed_letter_lacks_is_said(project: Path, answer: str, says: st
     assert response.DOCUMENT in {path.name for path in pack.files}
     (said,) = [one for one in pack.notes if response.DOCUMENT in one]
     assert says in said and "not packed" not in said
+
+
+@needs_pandoc
+def test_the_pack_says_that_a_name_is_in_a_reviewer_s_comment(project: Path) -> None:
+    """Its note is the one line that is read, and "in the text" sends an author to the paper."""
+    from manuscript_guard.build import assemble_pack
+
+    _reviewed_blind(project)
+    _round(project, _held("1.1", "It is cited now.", ASKED))
+    paper = project / "build" / "manuscript.docx"
+    paper.parent.mkdir(exist_ok=True)
+    paper.write_bytes(b"PK\x03\x04 placeholder")
+    pack = assemble_pack(load_project(project)[0], paper)
+    assert response.DOCUMENT in {path.name for path in pack.files}
+    (said,) = [one for one in pack.notes if response.DOCUMENT in one]
+    assert "'Ada Example' is in a reviewer's comment of" in said and "is in the text" not in said
+
+
+@needs_pandoc
+def test_a_paragraph_whose_style_has_no_name_is_read_for_the_authors(project: Path) -> None:
+    from manuscript_guard.build.blinding import check_blinded
+
+    _reviewed_blind(project)
+    paper = project / "build" / "unnamed.docx"
+    paper.parent.mkdir(exist_ok=True)
+    words = ('```{=openxml}\n<w:p><w:pPr><w:pStyle w:val=""/></w:pPr>'
+             "<w:r><w:t>Ada Example wrote it.</w:t></w:r></w:p>\n```\n")  # fmt: skip
+    subprocess.run([shutil.which("pandoc"), "-f", "markdown", "-o", str(paper)],
+                   input=words.encode(), check=True, timeout=60)  # fmt: skip
+    (found,) = check_blinded(load_project(project)[0], paper).findings
+    assert "'Ada Example' is in the text of unnamed.docx" in str(found.message)
 
 
 @needs_pandoc

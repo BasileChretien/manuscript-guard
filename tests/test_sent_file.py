@@ -257,19 +257,95 @@ def test_a_sentence_is_found_wherever_a_latex_file_has_it(
     assert says != UNSURE or said.why == "unread" and SAID in said.nearest
 
 
-@pytest.mark.parametrize("typed, quote", [
-    ("\\newcommand{\\drug}{metformin}\n\nWe gave \\drug\\ to each.", "We gave metformin to each."),
-    ("We gave \\SI{5}{\\milli\\gram} to each.", "We gave 5 mg to each."),
-    ("It is at \\url{https://example.org/a_b} for all.",
-     "It is at https://example.org/a_b for all."),
-    ("The doses are in \\cref{tab:a,tab:b} here.", "The doses are in Tables 3 and 4 here."),
-])
+#: Macros of the authors' own, in the paper; `\medicine` is in a package beside it.
+MACROS = r"""\usepackage{macros}
+\newcommand{\drug}{metformin\xspace}
+\newcommand{\ci}[2]{95\% CI #1 to #2}
+\newcommand{\est}[4][95]{#2 (#1\% CI #3 to #4)}
+\newcommand\msd[2]{#1 $\pm$ #2}
+\def\centre{Caen}
+"""
+
+
+@pytest.mark.parametrize("typed, quote, other", [
+    # A unit, typed in letters or named, a range, an address.
+    (r"We gave \SI{5}{mg} to each.", "We gave 5 mg to each.", "We gave 6 mg to each."),
+    (r"We gave \SI[per-mode=symbol]{5}{mg} and \qty{6}{mg} to each.",
+     "We gave 5 mg and 6 mg to each.", "We gave 5 mg and 7 mg to each."),
+    (r"We gave \SI{5}{\milli\gram} to each.", "We gave 5 mg to each.", "We gave 5 mg to none."),
+    (r"It took \numrange{1}{2} hours for all.", "It took 1 to 2 hours for all.",
+     "It took 1 to 3 hours for all."),
+    (r"It took \SIrange{1}{2}{\hour} for all.", "It took 1 h to 2 h for all.",
+     "It took 1 h to 3 h for all."),
+    (r"It is at \url{https://example.org/lab-one/tool_name/releases/tag/v1.2.3/files} for all.",
+     "It is at https://example.org/lab-one/tool_name/releases/tag/v1.2.3/files for all.",
+     "It is at https://example.org/lab-one/other_name/releases/tag/v1.2.3/files for all."),
+    (r"The doses are in \cref{tab:a,tab:b} here.", "The doses are in Tables 3 and 4 here.",
+     "The doses are in the supplement here."),
+    # A macro of the authors' own, with arguments and without, and in a table.
+    (r"We gave \drug\ to each.", "We gave metformin to each.", "We gave metformin to none."),
+    (r"\drug was given.", "Metformin was given.", "Metformin was not given."),
+    (r"We gave each person \drug.", "We gave each person metformin.",
+     "We gave no person metformin."),
+    (r"We gave \textbf{\medicine} to each.", "We gave aspirin to each.",
+     "We gave aspirin to none."),
+    (r"The odds ratio was 1.5 (\ci{1.2}{3.4}).", "The odds ratio was 1.5 (95% CI 1.2 to 3.4).",
+     "The odds ratio was 1.5 (95% CI 1.2 to 3.9)."),
+    (r"The ratio was \est[90]{1.5}{1.2}{1.9} in men.",
+     "The ratio was 1.5 (90% CI 1.2 to 1.9) in men.",
+     "The ratio was 1.6 (90% CI 1.2 to 1.9) in men."),
+    (r"The age was \msd{54}{12} years.", "The age was 54 \N{PLUS-MINUS SIGN} 12 years.",
+     "The age was 54 \N{PLUS-MINUS SIGN} 13 years."),
+    (r"\begin{table}\caption{A.}\begin{tabular}{l}Dose of \drug{} at home\\\end{tabular}"
+     r"\end{table}", "Dose of metformin at home", "Dose of metformin at work"),
+    # Lines of remarks inside a sentence end no paragraph.
+    ("The rate\n% one\nrose in\n  % two\nall of\n% three\nthe men \\cite{a}.",
+     "The rate rose in all of the men [@b].", "The rate fell in all of the men [@b]."),
+    ("The rate rose % one\nin all of the men \\cite{a}.",
+     "The rate rose in all of the men [@b].", "The rate fell in all of the men [@b]."),
+    # What prints nothing in its place is no word of a sentence.
+    ("We wrote it.\n\\section{Methods}\n\\input{more}\n\\section{Results}\n\\input{more}",
+     None, "Our methods changed."),
+    (r"We saw \textcolor{red}{all} men.", None, "We saw no men."),
+])  # fmt: skip
 def test_what_a_command_prints_and_nothing_says_is_put_to_a_person(
-    tmp_path: Path, typed: str, quote: str
+    tmp_path: Path, typed: str, quote: str | None, other: str
 ) -> None:
-    text = read_sent(_tex(tmp_path, typed)).text
-    assert newness(quote, text, source=True).answer == UNSURE
-    assert newness(quote.replace(".", " on Mondays."), text, source=True).answer == NEW
+    """The second round of review: a unit in letters, a range and a macro with arguments passed
+    as new, and so did one that a package beside the paper defines."""
+    (tmp_path / "macros.sty").write_text("\\newcommand{\\medicine}{aspirin}\n", encoding="utf-8")
+    (tmp_path / "more.tex").write_text("We did this.\n", encoding="utf-8")
+    file = _tex(tmp_path, typed)
+    file.write_text(file.read_text(encoding="utf-8").replace("\n", f"\n{MACROS}", 1),
+                    encoding="utf-8")  # fmt: skip
+    text = read_sent(file).text
+    assert quote is None or newness(quote, text, source=True).answer == UNSURE
+    assert newness(other, text, source=True).answer == NEW
+
+
+def test_what_a_command_prints_that_is_read_is_told(tmp_path: Path) -> None:
+    text = read_sent(_tex(tmp_path, r"We gave \ce{H2O} to \emph{each} man.")).text
+    assert newness("We gave H2O to each man.", text, source=True).answer == OLD
+    assert newness("We gave milk to each man.", text, source=True).answer == NEW
+
+
+def test_what_of_a_latex_file_the_comparison_does_not_tell(tmp_path: Path) -> None:
+    """Known gaps: a macro with a note on it, a list of numbers in one command, a theorem's
+    number and its name from one command, and an interval read as a link; and a line of remarks
+    inside a sentence, which is then put to a person."""
+    text = read_sent(_tex(tmp_path, "\\newcommand{\\drug}{metformin}\n\n" + "\n\n".join((
+        "We gave \\drug\\footnote{Twice a day.} to each person.",
+        "The doses were \\qtylist{1;2;3}{mg} for all.",
+        "It follows from \\cref{thm:a} here.",
+        "It was wide [1.2, 3.4](n = 30) in all.",
+        "The rate rose\n% as we said\nin all of the men.")))).text  # fmt: skip
+    for quote in ("We gave metformin to each person.", "The doses were 1, 2 and 3 mg for all.",
+                  "It follows from Theorem 3 here."):  # fmt: skip
+        assert newness(quote, text, source=True).answer == NEW, quote
+    other = "It was wide [1.2, 3.4](n = 40) in all."
+    assert newness(other, text, source=True).answer == OLD
+    said = newness("The rate rose in all of the men.", text, source=True)
+    assert (said.answer, said.why) == (UNSURE, "within")
 
 
 #: Sentences the journal had, whose source types what does not print, and a cell.
@@ -432,9 +508,24 @@ def test_a_quote_is_new_against_what_was_printed(quote: str, says: str, why: str
     ("They are in S3 Table.", "They are in S2 Table.", UNSURE),
     ("They are in S3 Table for women.", "They are in S2 Table for men.", NEW),
     ("They are in Additional file 3.", "They are given on request.", NEW),
-    # What stands before a sentence may be the number of the citation the last one ends with.
+    # What stands before a sentence may be the citation the last one ends with.
     ("The dose was kept.", "The rate rose in men.4 The dose was kept.", OLD),
+    ("The dose was kept.", "It rose (p < 0.05).4,5 The dose was kept.", OLD),
+    ("The dose was kept.", "It rose.\N{SUPERSCRIPT FOUR} The dose was kept.", OLD),
+    ("The dose was kept.", "It rose in men. [4] The dose was kept.", OLD),
+    ("The dose was kept.", "It rose in men. (Smith et al. 2019) The dose was kept.", OLD),
+    ("The rate rose in men.", "The rate rose in men.4 The dose was kept.", OLD),
+    ("40 adults were seen.", "The rate rose in men.4 40 adults were seen.", OLD),
+    ("The dose was kept.", "(a) The dose was kept.", OLD),
+    # One cut at its start stood in a longer one, whatever its first word begins with.
     ("The dose was kept.", "The rate rose, and the dose was kept.", UNSURE),
+    ("HIV was tested twice.", "In all centres, HIV was tested twice.", UNSURE),
+    ("40 adults were seen.", "In 2019, 40 adults were seen.", UNSURE),
+    ("Lee was seen twice.", "We said that Dr. Lee was seen twice.", UNSURE),
+    ("HIV was tested twice.", "As in Fig. 3 HIV was tested twice.", UNSURE),
+    ("HIV was tested twice.", "As shown by Smith et al. (2019) HIV was tested twice.", UNSURE),
+    ("HIV was tested twice.", "As shown by Smith et al. [4] HIV was tested twice.", UNSURE),
+    ("HIV was tested twice.", "It rose (in men) HIV was tested twice.", UNSURE),
     # Two sentences are two where the stop is inside a bracket or a quotation.
     ("The rate rose (p < 0.05).", "The rate rose (p < 0.05), as expected.", UNSURE),
     ('They said "yes."', "They said \N{LEFT DOUBLE QUOTATION MARK}yes."
@@ -462,10 +553,40 @@ def test_a_quote_is_new_against_a_latex_file(quote: str, sent: str, says: str) -
 
 
 def test_what_the_comparison_does_not_tell() -> None:
-    """Known gaps: a number that counts what no name here does; and a number with no citation
-    near it that was taken out."""
+    """Known gaps: a number that counts what no name here does; and, put to a person, a number
+    with no citation near it that was taken out, one after a word that also counts displays, and
+    a sentence after one that ends on a letter alone, on a month cut short, or on a number with a
+    citation's."""
     assert newness("See Supplementary Data 3.", "See Supplementary Data 2.").answer == NEW
-    assert newness("We enrolled adults.", "We enrolled 40 adults.").answer == UNSURE
+    for quote, sent in (
+        ("We enrolled adults.", "We enrolled 40 adults."),
+        ("We showed the videos to 40 patients.", "We showed the videos to 30 patients."),
+        ("The dose was kept.", "It rose in group A. The dose was kept."),
+        ("The dose was kept.", "It rose in Dec. The dose was kept."),
+        ("The dose was kept.", "It rose in 2019.4 The dose was kept."),
+    ):
+        assert newness(quote, sent).answer == UNSURE, quote
+
+
+def test_the_file_is_read_once_for_all_the_claims_of_a_round(
+    sent: Path, capsys, monkeypatch
+) -> None:
+    """The second round of review: each claim read the file again, 15 seconds for 20 claims of
+    a long paper, each time the app opened its page."""
+    from manuscript_guard.gates import as_sent
+
+    read, real = [], as_sent._Sent
+    monkeypatch.setattr(as_sent, "_Sent", lambda *given: read.append(1) or real(*given))
+    _claims(sent, *_quotes(FRESH, OLD_SENTENCE, CITED))
+    _said(sent, capsys)
+    assert len(read) == 1
+
+
+def test_a_character_typed_by_a_very_long_number_stops_nothing() -> None:
+    """Python refuses to read a number of more than 4,300 digits."""
+    typed = f"The rate rose&#{'0' * 5000}32;in men."
+    assert newness(typed, "The rate rose in men.").answer == OLD
+    assert newness(typed, "The rate rose in women.").answer == NEW
 
 
 def test_a_clause_with_a_year_taken_out_is_put_to_a_person() -> None:

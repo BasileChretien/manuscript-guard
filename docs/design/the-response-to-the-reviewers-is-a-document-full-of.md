@@ -140,7 +140,10 @@ among it, and still leaves out a note under a table, a unit, or a macro of the a
 with nothing to say so: an old sentence with one in it passed as new (first round of review).
 The second text is asked only of a sentence the first does not hold. Where it has the words, or
 a command in the place of some, the sentence is unsure, and never told to be old, since what a
-command prints is not known.
+command prints is not known. A command stands there by its name, and one mark stands between two
+values of a command, "1 to 2", and after a value, for its unit; an address stands as it is typed.
+On 52 real papers in LaTeX, of 1,040 sentences unchanged none is new, and of as many with one
+word changed 20 are unsure, nearly all for their formulas, and none is old.
 
 The author's word is a sign-off, `manuscript-guard sign`, as for the identifier of a work cited
 (Basile, 2026-12-29). It could have been a field of the round's file, and an agent writes that

@@ -43,6 +43,7 @@ import math
 import os
 import random
 import re
+import string
 import textwrap
 import unicodedata
 from collections.abc import Callable, Iterable
@@ -6991,11 +6992,15 @@ TYPED_AS = (
     ("{}, and 1,234", "{}, and 1234"), ("{}\\*", "{}*"), ("{}&nbsp;&lt; 5", "{} < 5"),
     ("[{}](https://example.org/a_b)", "{}"), ("[{}](my file.pdf \"It's\"){{.x}}", "{}"),
 )  # fmt: skip
+#: What a journal's styles print between the stop of one sentence and the next.
+CLOSED_BY = tuple(f"It rose{close} " for close in (
+    ".4", ".4,5", ".4\N{EN DASH}6", ".\N{SUPERSCRIPT FOUR}", ". [4]", ". (Smith et al. 2019)"))
 #: What is done to a sentence the journal received, by the answer a claim that it is new gets.
 SENT_SENTENCES = {
     "as it was": "old", "typed otherwise": "old",
     "cited": "unsure", "cited since": "unsure", "cited no more": "unsure", "a table's": "unsure",
-    "cut short": "unsure", "a heading's": "unsure", "a heading's, opening": "unsure",
+    "cut short": "unsure", "cut at its start": "unsure", "after a citation": "old",
+    "a heading's": "unsure", "a heading's, opening": "unsure",
     "a word since": "new", "a word since, cited": "new", "a word gone": "new",
     "a number since": "new", "a number since, cited": "new", "another": "new",
 }  # fmt: skip
@@ -7010,7 +7015,7 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
     for at, (kind, answer) in enumerate(SENT_SENTENCES.items()):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=5, max_size=9))
         # A word of its own, so that no other sentence is taken for it.
-        words[0:1] = [words[0].capitalize(), f"tell{'abcdefghijklmnop'[at]}"]
+        words[0:1] = [words[0].capitalize(), f"tell{string.ascii_lowercase[at]}"]
         old, new = list(words), list(words)
         # What is gone was inside it: at an end, it is a sentence cut short.
         gone = kind in ("a word gone", "cited no more")
@@ -7047,6 +7052,8 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
         # A sentence that went on, or whose words are a heading's since.
         if kind == "cut short":
             old += [draw(st.sampled_from((", as said", "(nobody knew)", "and more")))]
+        if kind == "cut at its start":
+            old[0:0] = draw(st.sampled_from((["In", "all", "centres,"], ["In", "2019,"], ["Dr."])))
         heading = kind.startswith("a heading's")
         if heading:
             old += ["was", "told"]
@@ -7054,7 +7061,8 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
             old[0:1] = ["We", "ran", old[0].lower()]
         said = " ".join(one for one in old if one).replace(" ,", ",") + "."
         if kind != "another":
-            printed[kind] = said
+            before = draw(st.sampled_from(CLOSED_BY)) if kind == "after a citation" else ""
+            printed[kind] = f"{before}{said}"
         now[kind] = (" ".join(new) + ("" if heading else "."), answer, said)
     lines, line = [], []
     for kind in draw(st.permutations(list(printed))):
@@ -7066,6 +7074,61 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
     between = [draw(st.sampled_from(("Methods", "Age (years)", "54.2", ""))) for _ in lines]
     text = "\n".join(one for pair in zip(between, lines, strict=True) for one in pair)
     return text, now
+
+
+#: What a LaTeX file types with a command, what its document prints for it, and what it would
+#: with another value: `{0}` and `{1}` are numbers, `{2}` is another.
+COMMANDED = {
+    "a unit": (r"\SI{{{0}}}{{mg}}", "{0} mg", "{2} mg"),
+    "a unit by its names": (r"\qty{{{0}}}{{\milli\gram}}", "{0} mg", "{2} mg"),
+    "a range": (r"\numrange{{{0}}}{{{1}}}", "{0} to {1}", "{0} to {2}"),
+    "a range with its unit": (r"\SIrange{{{0}}}{{{1}}}{{\hour}}", "{0} h to {1} h",
+                              "{2} h to {1} h"),
+    "a macro": (r"\drug{{}}", "metformin", None),
+    "a macro of a package": (r"\textbf{{\medicine}}", "aspirin", None),
+    "a macro with values": (r"(\ci{{{0}}}{{{1}}})", "(95% CI {0} to {1})", "(95% CI {0} to {2})"),
+    "an address": (r"\url{{https://example.org/a_{0}/b}}", "https://example.org/a_{0}/b",
+                   "https://example.org/a_{2}/b"),
+}  # fmt: skip
+#: Where such a sentence stands: in the text, or where a table's notes and its caption do.
+COMMANDED_IN = (
+    "{}\n\n",
+    "\\begin{{table}}\\begin{{tabular}}{{l}}a\\\\\\end{{tabular}}\n\\small {}\\end{{table}}\n\n",
+    "\\begin{{table}}\\caption{{{}}}\\begin{{tabular}}{{l}}a\\\\\\end{{tabular}}\\end{{table}}\n\n",
+)
+
+
+@st.composite
+def commanded(draw: st.DrawFn) -> tuple[str, str, dict[str, tuple[str, str]]]:
+    """A LaTeX paper with one sentence for each kind of `COMMANDED`, its lines broken anywhere
+    with a remark between them, and the package beside it; and for each kind the sentence as its
+    document prints it, and with another value, or where a macro holds none with a word more,
+    away from it."""
+    pages, now = [], {}
+    for at, (kind, (typed, prints, other)) in enumerate(COMMANDED.items()):
+        words = draw(st.lists(st.sampled_from(FILLER), min_size=5, max_size=9))
+        words[0:1] = [words[0].capitalize(), f"tell{string.ascii_lowercase[at]}"]
+        place = draw(st.integers(2, len(words)))
+        low = draw(st.integers(10, 40))
+        values = (low, low + draw(st.integers(1, 9)), low + draw(st.integers(20, 40)))
+        more = () if other else ("nowhere",)
+        source, same, changed = (
+            " ".join([words[0], *more, *words[1:place], one.format(*values), *words[place:]]) + "."
+            for one, more in ((typed, ()), (prints, ()), (other or prints, more)))  # fmt: skip
+        breaks = draw(st.integers(1, 6))
+        # A remark on a line of its own ends no paragraph.
+        remark = draw(st.sampled_from(("", "% said\n", "  % said twice\n")))
+        *before, last = source.split()
+        source = " ".join([*(f"{word}\n{remark}" if here % breaks == 0 else word
+                             for here, word in enumerate(before, 1)), last])  # fmt: skip
+        pages.append(draw(st.sampled_from(COMMANDED_IN)).format(source))
+        now[kind] = (same, changed)
+    paper = (
+        "\\documentclass{article}\n\\usepackage{siunitx}\n\\usepackage{macros}\n"
+        "\\newcommand{\\drug}{metformin}\n\\newcommand{\\ci}[2]{95\\% CI #1 to #2}\n"
+        f"\\begin{{document}}\n{''.join(draw(st.permutations(pages)))}\\end{{document}}\n"
+    )
+    return paper, "\\newcommand{\\medicine}{aspirin}\n", now
 
 
 #: What a LaTeX document's Methods hold, as G9 reads them (`gates/methods.py`, step 8): each

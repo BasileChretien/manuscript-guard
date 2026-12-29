@@ -61,6 +61,7 @@ from manuscript_guard.sent_copy import (
     opened_from,
     quoted_from,
 )
+from manuscript_guard.text.once import texts_once
 
 GATE = "G13"
 REVISION_DIR = "revision"
@@ -131,6 +132,7 @@ def signables(project: Project) -> list[Any]:
     return list({one.id: one for one in seen.get("signables", ())}.values())
 
 
+@texts_once()
 def read_rounds(project: Project, severity: str, seen: dict | None = None) -> list[RoundRead]:
     """Each round of the project, read, its findings at `severity`."""
     current = file_digests(project)

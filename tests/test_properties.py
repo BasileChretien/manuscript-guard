@@ -54,6 +54,7 @@ from generated import (
     BROKEN_AT_A_LINE_END,
     CAUSAL_PARTS,
     CLAIMED,
+    COMMANDED,
     CREDITING,
     DATA_IDENTIFIERS,
     DECLARED_TERMS,
@@ -119,6 +120,7 @@ from generated import (
     claim_edits,
     claim_pairs,
     collection_plans,
+    commanded,
     commented,
     commented_abstract_papers,
     commented_numbered_citations,
@@ -6857,6 +6859,32 @@ def test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is(
             assert told.answer == answer, (kind, quote, told, broken)
             told = newness(quote, f"Nothing else.\n\f\n{broken}", source=True)
             assert told.answer == ("new" if answer == "new" else "unsure"), (kind, quote, told)
+
+
+@holds(40, commanded())
+def test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print(
+    drawn: tuple[str, str, dict[str, tuple[str, str]]],
+) -> None:
+    """Nothing here prints a unit, a range or a macro of the authors' own. A sentence with one is
+    never told to be new where it is as it was sent, wherever it stands; with another value, or a
+    word more, it is."""
+    from manuscript_guard.gates.as_sent import newness
+    from manuscript_guard.sent_copy import read_sent
+    from manuscript_guard.text.once import texts_once
+
+    paper, package, now = drawn
+    assert set(now) == set(COMMANDED)
+    with tempfile.TemporaryDirectory(prefix="mg-commands-") as folder:
+        (Path(folder) / "macros.sty").write_text(package, encoding="utf-8")
+        file = Path(folder) / "paper.tex"
+        file.write_text(paper, encoding="utf-8")
+        text = read_sent(file).text
+    with texts_once():
+        for kind, (same, changed) in now.items():
+            told = newness(same, text, source=True)
+            assert told.answer != "new", (kind, same, told, text)
+            told = newness(changed, text, source=True)
+            assert told.answer == "new", (kind, changed, told, text)
 
 
 @holds(60, relaid())
@@ -39987,6 +40015,17 @@ def _as_sent_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None
     return break_it
 
 
+def _versions_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`comparing/versions.py` with one of its patterns replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.comparing import versions
+
+        patch.setattr(versions, name, broken)
+
+    return break_it
+
+
 def _all_is_print_beside_a_citation(as_sent: Any) -> Any:
     """`_alike`, a word or a number beside what is printed otherwise read as part of it."""
     kept = as_sent._alike
@@ -40389,7 +40428,23 @@ BROKEN = {
             lambda as_sent: re.compile("(?!)")),
            ("words are old wherever they stand", "_but_for_its_place",
             lambda as_sent: lambda *_given: None),
+           ("a citation's number close to a stop is of the next sentence", "_CLOSE",
+            lambda as_sent: re.compile("(?!)")),
+           ("the citation before a sentence is words of it", "_past_citations",
+            lambda as_sent: lambda tokens: 0),
        )},
+    **{case: (_versions_with(name, broken),
+              test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print)
+       for case, name, broken in (
+           ("a macro of the authors' own prints nothing", "_DEFINED", re.compile("(?!)()")),
+           ("nothing prints between two values of a command", "_PRINTS", ""),
+           ("an address prints as a word nobody knows", "_ADDRESS", re.compile("(?!)()")),
+           ("a caption and a file as it is typed are not read", "_LEFT_OUT",
+            re.compile("(?s).+()")),
+       )},
+    "a command stands for any word beside it": (
+        _as_sent_with("_alike", lambda as_sent: lambda *_given: as_sent.PRINTED),
+        test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print),
     "a word is widened to its first sentence's own words alone": (
         _whole_with("_said", lambda whole: lambda parts, begins, first, last, until, front:
                     whole.laid(parts.text[first : last - 1]).text),

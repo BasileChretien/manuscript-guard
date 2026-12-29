@@ -22,29 +22,28 @@ If the person is the paper's editor or one of its referees, the journal sent it 
 confidence: stop before you open it. Journals forbid putting a submitted manuscript into an
 AI tool that does not keep it confidential, and whatever you read reaches your model's
 provider: the paper, and `audit`'s report of it, which quotes its lines. Do not open the
-file, run the audit on it, or ask for it to be pasted. Say so, and give the person the
-commands to run themselves, in a terminal you cannot read:
+file, run the audit on it, or ask for it to be pasted. Say so, and offer the first command
+below, which you may run: it makes a folder no model is given anything of, marked by the file
+`confidential-paper.yaml`. Where you meet that file, open, list and search nothing beside it.
+The others are for the person to run, in a terminal you cannot read:
 
 ```bash
+manuscript-guard confidential start reviews/2027-a paper.docx
 manuscript-guard audit paper.docx --journal journal.yaml
 manuscript-guard audit paper.docx --journal journal.yaml --authors authors.yaml
 manuscript-guard audit paper.docx --lookup
 manuscript-guard compare paper-v1.docx paper-v2.docx --response letter.docx
 ```
 
-The first is the editor's: the paper held to the journal's profile, which the editor keeps.
-The second also looks for the authors' names where the journal reviews blind. The third is
-a referee's: everything else this skill describes, and the registries asked about each
-reference, which sends their DOIs and PMIDs, the title, first author and year of each that
-gives neither (to Crossref, and its title's words to OpenAlex, as below), and each ClinicalTrials.gov or ISRCTN number the text names to that
-registry, but no sentence of the paper. The fourth sets a
-revision beside the version before it, with the authors' letter. A panel on such a paper is read
-by local models or by the person, never by you; the review-panel skill says how the report is
-drafted, and what its own lookups send. Where the hooks run, they ask
-the person before an agent runs `audit` with `--journal`, `--authors`, `--design` or
-`--cited`, or `compare`; that question is theirs to answer, not yours. The project's
-documentation, "For editors and reviewers", says what
-each option checks.
+The second is the editor's: the paper held to the journal's profile. The third also looks for
+the authors' names where the journal reviews blind. The fourth is a referee's: everything else
+this skill describes, and the registries asked about each reference (section 2 says what
+that sends). The last sets a revision beside the version before it,
+with the authors' letter. A panel on such a paper is read by local models or by the person,
+never by you, and in a marked folder by none; the review-panel skill says how the report is
+drafted. Where the hooks run, they refuse a command that names a marked folder, and ask the
+person about `audit` with an option for a referee, and `compare`, elsewhere; that question is
+theirs to answer. "For editors and reviewers" in the documentation has each option.
 
 ## 1. Choose what to check against
 

@@ -1771,6 +1771,24 @@ features:
     tests: [tests/test_compare.py]
     docs: docs/refereeing.md
 
+  - id: confidential-paper
+    stage: others
+    title: Somebody else's paper
+    says: >-
+      Keeps a paper a journal sent in a folder of its own, of which no agent, no assistant and no
+      review panel is given anything, whatever a setting says.
+    status: works
+    commands: [confidential]
+    tests:
+      - tests/test_confidential.py
+      - tests/test_confidential_agents.py
+      - tests/test_confidential_hooks.py
+    docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
+    limits: >-
+      An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
+      sessions that start in the folder. A copy made elsewhere has no mark. The next versions of a
+      paper are put in the folder by hand, and the folder is deleted by hand.
+
   - id: referee-report
     stage: others
     title: Start a referee's report

@@ -39,6 +39,7 @@ from typing import Any
 from pygls.exceptions import JsonRpcInvalidParams
 from pygls.server import JsonRPCServer
 
+from manuscript_guard import confidential
 from manuscript_guard.contracts import ContractError, load_project
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.job_keys import Keys
@@ -176,6 +177,14 @@ async def _away(work: Callable[[], Any], stop: Callable[[], None] | None = None)
 
 
 def _project(root: Path) -> Project:
+    """The paper a request is about. Each request that could end in something being sent comes
+    here, and none goes on where the folder is somebody else's paper, or could not be looked at
+    for its mark."""
+    theirs = confidential.marked(root)
+    if theirs is not None:
+        raise jobs.Refused(f"{theirs}. No assistant reads it, whatever model is named",
+                           jobs.CONFIDENTIAL, {"why": "confidential",
+                                               "folder": str(theirs.folder)})  # fmt: skip
     project, _report = load_project(root)
     return project
 

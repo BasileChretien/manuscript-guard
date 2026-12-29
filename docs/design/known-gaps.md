@@ -18,6 +18,33 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A folder marked as somebody else's paper keeps it from what passes this package**
+  (`confidential.py`, `hooks_confidential.py`, docs/refereeing.md, "A folder of its own, that no
+  model is given"; 2026-12-30). It is against an agent's ordinary commands, as the vault's guard is,
+  and not against somebody who sets out to get past it. A copy made elsewhere has no mark, and the
+  folder's own name stands in every path to it. Accepted.
+  - An agent's own tool for reading files is not ours. In a session of Claude Code that starts in the
+    folder, a rule written there refuses it. One that starts elsewhere reads the file, unless the
+    person added the rule that `confidential start` prints. A hook on it would start Python at each
+    read, for everybody. Accepted.
+  - The hook looks upwards from each path a shell command names. A command that reads a whole folder
+    above the marked one (`grep -r x ..`, `ls -R`), or names it with a `*`, goes.
+    Pinned by `tests/test_confidential_hooks.py::test_a_folder_above_it_is_not_searched`.
+  - The hook does not look at a path of another computer, `//host/share/x`, unless the session stands
+    there: an address without its `https:` reads as one on Windows, and to look is to ask that
+    computer. Pinned by
+    `tests/test_confidential_hooks.py::test_an_address_is_never_looked_at_as_a_path`.
+  - A disk that does not answer the hook within three seconds stops no command, and neither does a
+    folder it is not let look at: the guard fires on every shell command of everybody. The commands
+    of this package stop there where a model reads what they print. Pinned by
+    `tests/test_confidential_hooks.py::test_a_disk_that_does_not_answer_stops_nobody` and
+    `tests/test_confidential_hooks.py::test_a_folder_that_cannot_be_looked_at_is_let_through`.
+  - A library whose code in C opens a file says nothing to Python, so the watch does not see it:
+    `lxml.etree.parse` is one. The package imports none that reads a paper so. Pinned by
+    `tests/test_confidential_agents.py::test_no_package_opens_a_file_that_the_watch_does_not_see`.
+  - A person's own `check` of a project that a marked folder was moved into reads what is there, as it
+    reads the rest of the folder. Pinned by
+    `tests/test_confidential.py::test_a_person_s_check_reads_a_marked_folder_in_their_project`.
 - **An audit reads what a paper's statements say only as far as Basile chose to**
   (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
   a choice he made, and the notes say nothing past it. Accepted.

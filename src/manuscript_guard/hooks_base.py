@@ -17,6 +17,8 @@ import re
 import sys
 from pathlib import Path
 
+from manuscript_guard import confidential
+
 # Paths that no editor should write, relative to the project root. Each is generated, and
 # editing one desynchronises it from whatever generates it.
 FORBIDDEN = (
@@ -469,7 +471,11 @@ def _project_root(payload: dict) -> Path | None:
     turn in every folder. `tests/test_hooks.py` holds the two to one answer.
     """
     try:
-        here = Path(payload.get("cwd") or Path.cwd()).resolve()
+        here = Path(payload.get("cwd") or Path.cwd())
+        theirs = confidential.marked(here)
+        if theirs is not None and not theirs.why:
+            return None
+        here = here.resolve()
         return next((up for up in (here, *here.parents) if (up / "paper.yaml").exists()), None)
     except (OSError, RuntimeError, ValueError):  # a loop of links, a NUL in the name
         return None

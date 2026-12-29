@@ -472,6 +472,7 @@ def ask(name: str, transport, **kwargs):
     reply = client.call(
         found,
         client.build_body(found, "s", "u"),
+        of=[],
         key=KEY,
         transport=transport,
         sleep=naps.append,
@@ -834,8 +835,9 @@ def test_a_key_that_cannot_be_a_header_never_reaches_the_transport() -> None:
     found = model("openai/m")
     with pytest.raises(CallFailed) as failed:
         client.call(
-            found, client.build_body(found, "s", "u"), key="sk-A\nB-SECRETHALF", transport=transport
-        )
+            found, client.build_body(found, "s", "u"), of=[], key="sk-A\nB-SECRETHALF",
+            transport=transport,
+        )  # fmt: skip
     assert failed.value.kind == "auth"
     assert "SECRETHALF" not in str(failed.value)
     assert transport.requests == []
@@ -846,7 +848,9 @@ def test_a_provider_that_needs_a_key_is_not_called_without_one() -> None:
     transport = Answers(openai_answer())
     found = model("openai/m")
     with pytest.raises(CallFailed) as failed:
-        client.call(found, client.build_body(found, "s", "u"), key=None, transport=transport)
+        client.call(
+            found, client.build_body(found, "s", "u"), of=[], key=None, transport=transport
+        )
     assert failed.value.kind == "auth" and "OPENAI_API_KEY" in str(failed.value)
     assert transport.requests == []
 

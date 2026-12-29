@@ -34,7 +34,7 @@ SCHEMA = "capabilities"
 #: that of `check` for their findings, so a front end is given both.
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "audit": ("audit",), "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
-    "communicate": (), "compare": ("compare",),
+    "communicate": (), "compare": ("compare",), "confidential": ("confidential",),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
     "palettes": (), "passages": (),
     "proof": (), "read": (), "references": (), "related": (),

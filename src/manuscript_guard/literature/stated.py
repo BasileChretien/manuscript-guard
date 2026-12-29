@@ -13,10 +13,10 @@ recorded a wrong number.
 
 from __future__ import annotations
 
-import html
 import re
 import unicodedata
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.dates import Dated, dates_in, readings
 from manuscript_guard.literature.sources import UNSPACED, _printed_forms, normalise
 
@@ -115,7 +115,7 @@ def states_number(quote: str, forms: list[str], *, cells: bool) -> bool:
     may mean 14 200, and a minus may follow a number."""
     # An em dash with its spaces is no minus. A minus sign after a word is one, or the hyphen of
     # "IL-6": neither 6 nor -6. A full-width comma has no space of its own after it.
-    text = re.sub(r"(?<=\s)\N{EM DASH}(?=\s)", ";", html.unescape(quote))
+    text = re.sub(r"(?<=\s)\N{EM DASH}(?=\s)", ";", unescaped(quote))
     text = re.sub(r"(?<=[A-Za-z\u00c0-\u04ff])\N{MINUS SIGN}", "\N{REPLACEMENT CHARACTER}", text)
     text = re.sub(r"(?<!\d)\uff0c|\uff0c(?!\d)", ", ", text.replace("\N{WAVE DASH}", "~"))
     text = normalise(text)

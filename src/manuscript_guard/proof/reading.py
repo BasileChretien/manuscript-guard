@@ -30,6 +30,7 @@ from pathlib import Path
 
 from manuscript_guard import pdf_program
 from manuscript_guard.audit import UnreadableText, read_text
+from manuscript_guard.character_references import unescaped
 
 PDF_SUFFIXES = frozenset({".pdf"})
 XML_SUFFIXES = frozenset({".xml", ".nxml"})
@@ -423,4 +424,4 @@ def _untagged(markup: str) -> str:
     is fetched."""
     text = _CDATA.sub(lambda m: html.escape(m.group(1)), _DROPPED.sub(" ", markup))
     text = _BLOCK_TAG.sub("\n", text)
-    return html.unescape(_TAG.sub("", text))
+    return unescaped(_TAG.sub("", text))

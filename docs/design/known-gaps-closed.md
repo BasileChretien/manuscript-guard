@@ -3,6 +3,10 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The assistant checked no paper with a round whose letter was not agreed to (2026-12-29).** `check`
+  and `next` quote a reviewer's comment and a line of a script, so they were not run at all before the
+  person said yes to every round, nor where the code was left out. They leave those findings out now,
+  and say how many.
 - **The language server read a LaTeX file on save only (2026-12-28).** Under "The language server
   shows `check`'s findings, and reads only G2's pass as the author types". A number typed in a LaTeX
   paper was said nothing of until the file was saved and the whole check had run. It is read as it

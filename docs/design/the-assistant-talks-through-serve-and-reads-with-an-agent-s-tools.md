@@ -82,12 +82,16 @@ as it went to the provider, to the letter.
 
 ## The letter, and the code
 
-The gates quote a reviewer's comment, of any round, and which they will quote is not known before
-they ran. So a tool that can quote the letter runs only where the person said yes to every round
-there is, and it is looked at again once the command has ended, for a round that came meanwhile. A
-paper that no journal has answered has no round, and is checked like any other. Rejected: running
-`check` and taking out what looks like a comment, since a message can quote one in any words. To
-leave those findings out is for `check` itself, by where each comes from.
+The gates quote a reviewer's comment, of any round, and a line of a script, and which they will quote
+is not known before they ran. So `check` and `next` are always asked to leave the letter out, but for
+the rounds the person said yes to, and the code where it was not agreed to
+([A report says how much it leaves out](a-report-says-how-much-it-leaves-out.md)). They leave out
+those findings themselves, by where each comes from, and say how many. The rounds given are those
+that may be shown, so one that is filed while the check runs is left out. The model is told to say
+how many there are, and the line the person is shown counts them. No other tool of the assistant's
+quotes the letter, and a test holds that. Rejected: **not running them** until all was agreed to, as
+it was at first, which shut the check to the assistant for the whole of a revision; and running them
+and taking out what looks like a comment, since a message can quote one in any words.
 
 Where the data's custodian restricts what is sent, `read code` gives nothing, since at a terminal
 nobody knows to which provider an agent sends it. Here it is known. `--to provider/model` names it,

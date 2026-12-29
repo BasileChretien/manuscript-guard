@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -23,9 +24,12 @@ pytest.importorskip("pygls")
 from manuscript_guard import hold, skillcopy
 from manuscript_guard.agent_tools import kinds
 from manuscript_guard.agent_tools.tools import TOOLS
-from manuscript_guard.panel.assistant.agreement import KINDS, LETTER
+from manuscript_guard.panel.assistant.agreement import CODE, KINDS, LETTER
 from manuscript_guard.serve import assistant_tools as tools
 from manuscript_guard.serve import jobs
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_tools_give import WORDS, marked  # noqa: E402, F401
 
 #: What a person agrees to who leaves nothing out, before any letter.
 ALL = frozenset(KINDS)
@@ -91,6 +95,10 @@ def report(answer: tools.Given) -> Any:
     return json.loads(answer.text)["report"]
 
 
+#: A round that is no YAML: the error shows the line it stopped at.
+UNREADABLE = "reviewers:\n  - Zletterish: [\n    Zletterish : : }\n"
+
+
 def a_round(root: Path, number: int = 1) -> None:
     path = root / "revision" / f"round-{number}.yaml"
     path.parent.mkdir(exist_ok=True)
@@ -120,8 +128,10 @@ def test_each_says_what_it_gives_in_the_words_a_person_is_asked_in() -> None:
         gives = TOOLS[one.name].gives if one.name in TOOLS else own[one.name]
         assert set(one.gives) == set(gives)
         assert one.description and one.schema["additionalProperties"] is False
-        # The letter is held to each round there is as the tool runs, and nothing else is left out.
-        assert set(one.can_leave_out) == set(one.gives) & {LETTER}
+        # `check` and `next` can be asked for the rest without these. A tool that comes to quote
+        # the letter and cannot leave a round of it out would send what nobody agreed to.
+        leaves = {LETTER, CODE} if one.name in ("check", "next_step") else set()
+        assert set(one.can_leave_out) == leaves and (LETTER not in one.gives or leaves)
 
 
 def test_the_guide_is_the_engine_s_own_skills(runner: tools.Runner) -> None:
@@ -164,30 +174,60 @@ def test_a_call_the_tool_does_not_describe_is_refused(
     assert str(runner.folder.root) not in refused.text
 
 
-def test_what_quotes_the_letter_waits_for_the_yes_to_each_round_there_is(
-    runner: tools.Runner, project: Path, prints
+@pytest.mark.parametrize(("may", "asked"), [
+    (ALL, "--leave-out letter"),
+    (ALL | {2, 1}, "--leave-out letter --keep-round 1 --keep-round 2"),
+    (ALL - {CODE} | {1}, "--leave-out letter --leave-out code --keep-round 1"),
+], ids=["no letter", "two rounds", "no code"])  # fmt: skip
+@pytest.mark.parametrize("name", ["check", "next_step"])
+def test_the_check_is_asked_for_without_what_was_not_agreed_to(
+    runner: tools.Runner, prints, name: str, may: frozenset[Any], asked: str
 ) -> None:
-    """The gates quote a comment of any round, and which they will quote is not known before."""
+    """The rounds are named that may be shown: one that comes while the check runs may not."""
     ran = prints({"ok": True, "findings": []})
-    assert not call(runner, "check").failed  # A paper no journal has answered has no letter.
-    a_round(project, 1)
-    refused = call(runner, "check")
-    assert refused.failed and "round 1" in refused.text and len(ran) == 1
-    assert not call(runner, "check", ALL | {1}).failed
-    a_round(project, 2)
-    refused = call(runner, "next_step", ALL | {1})
-    assert refused.failed and "round 2" in refused.text and "round 1" not in refused.text
-    # A tool that quotes none of it is not held up by it.
-    prints({"files": [], "left_out": []})
-    assert not call(runner, "read_text").failed
+    assert not call(runner, name, may).failed
+    assert asked in " ".join(ran[-1].line).replace("=", " ")
 
 
-def test_a_letter_that_comes_while_the_check_runs_is_not_sent(
-    runner: tools.Runner, project: Path, prints
+def test_no_word_of_the_letter_or_the_code_goes_without_its_yes(
+    marked: Path, loop: asyncio.AbstractEventLoop,  # noqa: F811
 ) -> None:
-    prints({"ok": True, "findings": [{"message": "Zletterish"}]}, first=lambda: a_round(project))
-    refused = call(runner, "check")
-    assert refused.failed and "Zletterish" not in refused.text
+    runner = tools.Runner(marked, loop, MODEL, proposes=proposes_none)
+
+    def said(may: frozenset[Any], name: str = "check") -> str:
+        answer = call(runner, name, may, stage="submission")
+        assert not answer.failed
+        return answer.text
+
+    letter, code = WORDS[LETTER], WORDS[CODE]
+    whole = said(ALL | {1})
+    assert letter in whole and code in whole
+    part = said(ALL - {CODE})
+    assert letter not in part and code not in part
+    left = json.loads(part)["report"]["left_out"]
+    assert left["letter"]["fail"] and sum(left["code"].values()) and json.loads(part)["exit"] == 1
+    for name in ("check", "next_step"):
+        shown = said(ALL, name)
+        assert letter not in shown and "left_out" in shown
+
+
+def test_a_round_that_comes_while_the_check_runs_is_not_sent(
+    project: Path, runner: tools.Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The person said yes to round 1, and round 2 is filed once the check has begun."""
+    a_round(project)
+    run = jobs.run
+
+    async def comes_meanwhile(job: jobs.Asked, say: Any) -> dict[str, Any]:
+        path = project / "revision" / "round-2.yaml"
+        path.write_text(UNREADABLE, encoding="utf-8")
+        return await run(job, say)
+
+    monkeypatch.setattr(jobs, "run", comes_meanwhile)
+    answer = call(runner, "check", ALL | {1})
+    assert not answer.failed and "Zletterish" not in answer.text
+    assert report(answer)["left_out"]["letter"]["fail"]
+    assert "Zletterish" in call(runner, "check", ALL | {1, 2}).text
 
 
 def test_a_command_that_could_not_do_it_says_why(runner: tools.Runner, prints) -> None:
@@ -288,7 +328,8 @@ def test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list(
     long = "x" * 1000
     found = [{"severity": severity, "message": f"{n} {long}"}
              for n in range(100) for severity in ("info", "fail")]  # fmt: skip
-    prints({"findings": found, "ok": False}, code=1)
+    without = {"code": {"fail": 0, "warn": 9, "info": 0}}
+    prints({"findings": found, "ok": False, "left_out": without}, code=1)
     answer = call(runner, "check")
     assert len(answer.text) <= tools.MOST
     said = json.loads(answer.text)
@@ -296,7 +337,9 @@ def test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list(
     # What fails comes first, and what is left out is said.
     assert [one["severity"] for one in kept[:95]] == ["fail"] * 95
     assert f"the last {200 - len(kept)} of 200 findings" in said["left_out"]
-    assert str(answer.line) == "the check of the paper: 100 failing, 0 warnings"
+    # More than those nine did not go, so the line says why these did not, and not how many went.
+    assert str(answer.line) == ("the check of the paper: 100 failing, 9 warnings, "
+                                "9 left out for quoting the letter or a script")  # fmt: skip
 
 
 def test_a_text_too_long_to_go_is_asked_for_in_parts(runner: tools.Runner, prints) -> None:
@@ -381,6 +424,8 @@ def test_what_is_found_is_in_what_was_sent(runner: tools.Runner, prints) -> None
 
 # --------------------------------------------------------------- what the person is shown
 
+FOUND = [{"severity": severity} for severity in ("fail", "fail", "warn", "info")]
+
 
 @pytest.mark.parametrize(("name", "given", "out", "line"), [
     ("read_text", {}, {"files": []}, "the list of the paper's sections"),
@@ -397,6 +442,13 @@ def test_what_is_found_is_in_what_was_sent(runner: tools.Runner, prints) -> None
     ("compare_versions", {"old": "manuscript/main.md", "new": "manuscript/main.md"},
      {}, "manuscript/main.md compared with manuscript/main.md"),
     ("impact", {"files": ["data/reports.csv"]}, {}, "What a changed file touches"),
+    ("check", {}, {"findings": FOUND}, "the check of the paper: 2 failing, 1 warnings"),
+    ("check", {}, {"findings": FOUND, "left_out": {"letter": {"fail": 0, "warn": 0, "info": 0}}},
+     "the check of the paper: 2 failing, 1 warnings"),
+    ("check", {}, {"findings": FOUND, "left_out": {"letter": {"fail": 3, "warn": 1, "info": 1},
+                                                   "code": {"fail": 0, "warn": 4, "info": 0}}},
+     "the check of the paper: 5 failing, 6 warnings, 9 left out for quoting the letter or a "
+     "script"),
 ])  # fmt: skip
 def test_the_person_is_told_in_a_few_words_what_was_read(
     runner: tools.Runner, prints, name: str, given: dict[str, Any], out: Any, line: str

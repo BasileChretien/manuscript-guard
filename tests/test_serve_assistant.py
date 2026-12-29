@@ -276,11 +276,14 @@ def test_a_provider_pointed_elsewhere_is_sent_nothing(served: Serve, paper: Path
 
 
 def test_the_code_left_out_is_not_read(served: Serve, paper: Path, lab: Lab) -> None:
-    lab.answers(Says(calls=[("read_code", {}), ("read_text", {})]), Says(["Fine."]))
+    calls = [("read_code", {}), ("read_text", {}), ("check", {})]
+    lab.answers(Says(calls=calls), Says(["Fine."]))
     app = App(served, paper, leave_out=["code"])
     assert app.says()["how"] == "answered"
-    code, text = lab.tools_said()
+    code, text, check = lab.tools_said()
     assert "not agreed" in code and "00_simulate" not in code and "manuscript/main.md" in text
+    # The check is made all the same, and counts what quotes a script.
+    assert set(json.loads(check)["report"]["left_out"]) == {"code", "letter"}
 
 
 def test_the_code_is_read_where_the_custodian_signed_for_it(
@@ -301,16 +304,19 @@ def test_the_code_is_read_where_the_custodian_signed_for_it(
 
 def test_the_letter_waits_for_a_yes_of_its_own(served: Serve, paper: Path, lab: Lab) -> None:
     a_round(paper)
+    broken = "reviewers:\n  - Zletterish: [\n    Zletterish : : }\n"  # The error shows its line.
+    (paper / "revision" / "round-1.yaml").write_text(broken, encoding="utf-8")
     check = Says(calls=[("check", {})])
     lab.answers(check, Says(["No."]), check, Says(["Yes."]))
     app = App(served, paper)
     app.says()
-    assert "letter of round 1" in lab.tools_said()[0]
+    without = lab.tools_said()[0]
+    assert "Zletterish" not in without and json.loads(without)["report"]["left_out"]["letter"]
     letter = result(served.ask("assistant/ask-letter", folder=str(paper), model=MODEL, round=1))
     assert letter["schema"] == "manuscript-guard/assistant-letter/1" and letter["round"] == 1
     yes = [{"round": 1, "agreed": letter["fingerprint"]}]
     app.says("And now?", letters=yes)
-    assert "findings" in lab.tools_said()[-1]
+    assert "Zletterish" in lab.tools_said()[-1]
     # What was read is sent again with each message, so the yes goes with each.
     assert app.says("More?")["kind"] == "read-before"
 

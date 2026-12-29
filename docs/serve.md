@@ -548,8 +548,9 @@ Nothing is sent by asking, but an Ollama on this computer is asked which models 
   ends `refused` with the kind `not-agreed`. Ask again then.
 - `letters` holds `{"round", "agreed"}` for each round whose letter the person agreed to send, with
   the fingerprint of `assistant/ask-letter`. Give them with every turn too, since what was read is
-  sent again. `check` and `next` quote the letter, so in a paper with a round they run only where
-  each round is agreed to.
+  sent again. `check` and `next` quote the letter of each round given here, and leave out the findings
+  that quote another's; their answer counts those in `left_out`, as it does those that quote a script
+  where the code was left out.
 - `keys` is as [for `run`](#a-key-for-one-job-keys): the variable and the address are `to.key.variable`
   and `to.base_url` of the question. It is used for this turn and let go. The environment's own is
   not used.

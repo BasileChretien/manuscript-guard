@@ -4238,6 +4238,27 @@ def _hidden_page() -> Reading:
     return found
 
 
+#: What a JSON file writes as an escape, or can: each stands before words to a model in a string of
+#: a generated file (`generated.hidden_json`), which the escape as written would touch.
+JSON_ESCAPED = ("\n", "\r\n", "\t", "\f", "\b", '"', "\\", "/", "\u2028", "\u00e9 ", "\U0001f600")
+
+
+@reading("hidden json")
+def _hidden_json() -> Reading:
+    """What `screen` finds in a generated JSON file of these `strings`, a line for each, written
+    with the characters past ASCII as escapes and then as they are: each place, its line, its words
+    and the rule they match."""
+    from manuscript_guard.hidden.screen import screen_text
+
+    def found(described: dict[str, Any]) -> list[list[list[Any]]]:
+        files = [json.dumps(described["strings"], ensure_ascii=ascii_alone, indent=1)
+                 for ascii_alone in (True, False)]  # fmt: skip
+        read = [screen_text(file, "a.json", ".json").found for file in files]
+        return [[[item.kind, item.where, item.text, item.model] for item in one] for one in read]
+
+    return found
+
+
 # ----------------------------------------------- what an Excel workbook hides from its reader
 
 _SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"

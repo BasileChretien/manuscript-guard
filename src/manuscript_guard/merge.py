@@ -2627,6 +2627,16 @@ def _identified(known: dict, plan: Plan, came_back: dict[str, str]) -> Plan:
     )
 
 
+def rewritten(known: dict, plan: Plan) -> dict[Path, str]:
+    """Each file the moves and the rewordings change, as it reads with them."""
+    texts = {}
+    for path, occupants in _occupants(known, plan).items():
+        edits = _edits(known, plan, occupants)
+        if edits:
+            texts[path] = _spliced(read_text(path), edits)
+    return texts
+
+
 def apply_plan(known: dict, plan: Plan, found: TextFiles | None = None) -> list[Path]:
     """Write the moves and the rewordings, together, from one snapshot of the offsets.
     `found` is the text's files as they were before that snapshot: where one has changed
@@ -2636,12 +2646,8 @@ def apply_plan(known: dict, plan: Plan, found: TextFiles | None = None) -> list[
     Per section of each file, every slot a paragraph occupied receives the paragraph that now
     belongs there, in its reworded form if it has one. Returns the files that changed.
     """
-    texts: dict[Path, bytes] = {}
     if found is None:
         found = TextFiles.at({path for path, *_ in known.values()}, Path())
-    for path, occupants in _occupants(known, plan).items():
-        edits = _edits(known, plan, occupants)
-        if edits:
-            texts[path] = _spliced(read_text(path), edits).encode("utf-8")
+    texts = {path: text.encode("utf-8") for path, text in rewritten(known, plan).items()}
     found.write(texts)
     return list(texts)

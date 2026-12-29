@@ -3,8 +3,9 @@
 In one turn the person says something, the model asks for what it wants to read, reads it and
 answers. `panel/assistant/turn.py` does this for one provider at a time. It is handed all it needs:
 what was agreed to, the tools and the function that runs one, the key, whom to tell of what comes,
-and an event that stops it. It reads no project and runs nothing by itself. Nothing is wired into
-`serve` yet.
+and an event that stops it. It reads no project and runs nothing by itself: `serve` does ([The
+assistant talks through `serve`, and reads with an agent's
+tools](the-assistant-talks-through-serve-and-reads-with-an-agent-s-tools.md)).
 
 ## The yes comes first
 

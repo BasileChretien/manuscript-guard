@@ -26,6 +26,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 from manuscript_guard.findings import Finding
 
@@ -56,7 +57,17 @@ class Lines:
         return bisect_right(self.starts, offset)
 
 
-def columns(finding: Finding, lines: Lines | None) -> tuple[int | None, int | None]:
+class Place(NamedTuple):
+    """Words no finding is about, a number `bind` lists for one, counted as a finding's are."""
+
+    line: int
+    span: tuple[int, int]
+    at: int | None = None
+    col: int | None = None
+    context: str = ""
+
+
+def columns(finding: Finding | Place, lines: Lines | None) -> tuple[int | None, int | None]:
     """The first column of the finding's words on its line and the last, both from 1 and in
     characters; None for either that is not known."""
     first, last = _counted(finding, lines)
@@ -66,7 +77,7 @@ def columns(finding: Finding, lines: Lines | None) -> tuple[int | None, int | No
     return tuple(None if at is None else max(at - 1, 1) for at in (first, last))
 
 
-def _counted(finding: Finding, lines: Lines | None) -> tuple[int | None, int | None]:
+def _counted(finding: Finding | Place, lines: Lines | None) -> tuple[int | None, int | None]:
     """The same, in the text as the gates read it, a mark at its start being a character."""
     line = lines.at(finding.line) if lines is not None and finding.line is not None else None
     words = _words(finding, lines.text, line) if line is not None else None
@@ -80,7 +91,9 @@ def _counted(finding: Finding, lines: Lines | None) -> tuple[int | None, int | N
     return first - line[0] + 1, first - line[0] + max(len(shown), 1)
 
 
-def _words(finding: Finding, text: str, line: tuple[int, int]) -> tuple[int, int] | None:
+def _words(
+    finding: Finding | Place, text: str, line: tuple[int, int]
+) -> tuple[int, int] | None:
     """Where the finding's words start in `text` and where they end, or None where that is
     not known."""
     start, end = line

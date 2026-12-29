@@ -1475,6 +1475,11 @@ a fix".
     `tests/test_screen.py::test_a_file_no_reader_reads_is_refused`,
     `tests/test_corruption.py::test_an_ole_file_is_named_by_its_streams_and_not_taken_for_a_word_document`
     and `tests/test_screen.py::test_what_one_file_holds_is_said_as_far_as_a_limit`.
+  - A character written as an escape is read in a JSON file and as a character reference in
+    HTML and XML. In a text file of any other kind it is read as written: in a YAML string
+    in double quotes, the words after a `\n` touch its `n`, and words to a model there are
+    not found.
+    Pinned by `tests/test_screen.py::test_the_escapes_of_a_yaml_string_are_not_read`.
   - An Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) is read for its cells, the notes
     and comments on them and its defined names (`hidden.workbook`). A format a condition
     applies (conditional formatting), a fill of a pattern or a gradient, a number format
@@ -4372,6 +4377,26 @@ Open, recorded as each change landed:
 - **A conversation that outgrew the model is not made shorter.** Each step sends all of it, and nothing
   is dropped or summarised. The provider's error is shown, and the person starts another conversation.
   Pinned by `tests/test_assistant_turn.py::test_a_conversation_too_long_for_the_model_is_the_provider_s_error`.
+- **The assistant checks no paper with a round whose letter was not agreed to.** `check` and `next`
+  can quote a reviewer's comment in what a gate says of it, and nothing says beforehand of which
+  round. So they run where the person said yes to every round, or where there is none. They are not
+  run either where the code was left out, since a gate can quote a line of a script.
+  Pinned by `tests/test_assistant_tools.py::test_what_quotes_the_letter_waits_for_the_yes_to_each_round_there_is`
+  and `tests/test_serve_assistant.py::test_the_code_left_out_is_not_read`.
+- **A folder that is neither the paper's nor the person's own is sent by its name.** What a tool
+  answers loses the paper's folder, the home folder, the temporary one and Python's. A path on
+  another drive, an analysis input there for instance, goes as it is written: which of its parts
+  names a person or a hospital is not known.
+  Pinned by `tests/test_assistant_tools.py::test_a_folder_elsewhere_keeps_its_name`.
+- **Words for a model in a source are marked and not held back.** Where `screen` finds them in what
+  the assistant reads, the person is shown them and the model is told that they are content. A model
+  can follow them all the same, in what it says: it can change nothing and send nothing by itself.
+  In the paper's own text, which its authors wrote, they are not looked for.
+  Pinned by `tests/test_assistant_tools.py::test_words_for_a_model_in_a_source_are_said_to_both`.
+- **A long answer of a tool is cut, at some 25,000 tokens.** A list loses its end, and the answer
+  says how many it lost. How much a model takes at once differs, and a small one that runs on the
+  person's computer may take less than one answer: the provider's error says so.
+  Pinned by `tests/test_assistant_tools.py::test_an_answer_too_long_to_go_leaves_out_the_end_of_its_list`.
 - **The last round is the open one, for as long as there is no other.** Nothing in a paper says that a
   journal has decided, so an answer to the last round can be proposed after it has.
   Pinned by `tests/test_proposed.py::test_only_the_last_round_is_open`.
@@ -17376,6 +17401,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     before the command does. Accepted.
   - A code made as the engine runs is listed by its start, `design-`, and a front end's map
     names the start, not each code. Accepted.
+  - `import --json` gives every change that can be merged, and no option takes a part of them, as
+    `bind --only` does: a front end saves the part through `text/save`. The import then refuses the
+    document's edits as made against another text, and files its comments. A review panel's
+    suggestion taken so leaves its finding open. Pinned by
+    `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
+  - `import --json` says nothing of what the document hides from its reader, which goes to standard
+    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:

@@ -121,7 +121,9 @@ class LetterAgreement:
         return _fingerprint(LETTER, self.root, self.model, self.terms, self.round)
 
 
-def _chosen(project: Project, name: str) -> Model:
+def chosen(project: Project, name: str) -> Model:
+    """The model called `name`, `provider/model`, with where it runs. Ollama is asked for its own.
+    Raises `ConfigError` for a name that is none of this paper's."""
     [model] = located([named_model(name, known_providers(project.paper))])
     return model
 
@@ -157,7 +159,7 @@ def agreement(project: Project, name: str, *, leave_out: Collection[str] = ()) -
         if kind not in CAN_BE_LEFT_OUT:
             raise ConfigError(f"{kind!r} cannot be left out of what the assistant may send; "
                               f"what can is: {', '.join(CAN_BE_LEFT_OUT)}")  # fmt: skip
-    model = _chosen(project, name)
+    model = chosen(project, name)
     # Of a model Ollama has said nothing of, that is said and not the custodian's rule, which it
     # may turn out not to need (as `panel.commands` says it).
     unknown = _where_unknown(model)
@@ -174,7 +176,7 @@ def agreement(project: Project, name: str, *, leave_out: Collection[str] = ()) -
 
 def letter_agreement(project: Project, name: str, number: int) -> LetterAgreement:
     """What a conversation with the model `name` may send of the letter of round `number`."""
-    model = _chosen(project, name)
+    model = chosen(project, name)
     missing = None
     if number not in {found for found, _path in rounds(project)}:
         missing = f"There is no round {number} of the journal's comments in this paper."
@@ -210,6 +212,7 @@ __all__ = [
     "LeftOut",
     "LetterAgreement",
     "agreement",
+    "chosen",
     "letter_agreement",
     "no_tools",
     "refusal",

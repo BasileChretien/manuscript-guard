@@ -21,7 +21,9 @@ import sys
 from datetime import date
 from pathlib import Path
 from types import ModuleType
+from typing import NamedTuple
 
+from manuscript_guard import import_told
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.record import FIGURE_VERDICTS
@@ -522,7 +524,7 @@ def _which_document(project, known: dict, returned, name: str) -> bool | None:
     """
     supplementary, refusal = _document_kind(project, known, returned, name)
     if refusal:
-        print(refusal)
+        print(import_told.refused(import_told.WHICH, refusal))
     return supplementary
 
 
@@ -689,6 +691,20 @@ def _style_built_with(
 
 
 def cmd_import(args: argparse.Namespace) -> int:
+    """`import`, or with `--json` what the document changes and what is left of it, as one
+    object. The sentences then go to standard error, so that standard output holds the object
+    alone; and nothing is there where the import could not be made (exit status 2)."""
+    with (
+        import_told.recording(args.document, applied=args.apply) as told,
+        contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext(),
+    ):
+        told.status = _import(args)
+    if args.json and told.status != 2:
+        print(import_told.as_json(told))
+    return told.status
+
+
+def _import(args: argparse.Namespace) -> int:
     """Bring a co-author's edits back from Word, without losing the bindings.
 
     Everything is keyed on the invisible identifier each paragraph carries, so "which
@@ -734,14 +750,16 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
 
-    if _cli()._refused_marked_up(edited, "imported"):
+    if marked_up := _cli()._refused_marked_up(edited, "imported"):
+        import_told.refused(import_told.MARKED_UP, marked_up)
         return 1
     if carried is None:
-        print(
+        print(import_told.refused(
+            import_told.NO_RECORD,
             f"{edited.name} carries no record of the source it was built from, so there is "
             f"no way to tell which text these edits were made against. Only a document this "
-            f"tool built can be imported."
-        )
+            f"tool built can be imported.",
+        ))  # fmt: skip
         return 1
     # A document of a review panel's suggested edits (`review --suggestions`): each is a
     # tracked change, and one still undecided is neither accepted nor refused. Read as
@@ -756,11 +774,12 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     if undecided:
-        print(
+        print(import_told.refused(
+            import_told.UNDECIDED,
             f"{edited.name} still holds {undecided} tracked change(s) the review panel "
             f"suggested. Accept or reject each one in Word first, save, and import it again: "
-            f"an edit nobody decided is neither, and nothing is imported while one is left."
-        )
+            f"an edit nobody decided is neither, and nothing is imported while one is left.",
+        ))  # fmt: skip
         return 1
     # The comments the tool wrote, a panel's and reference currency's, which are not a
     # co-author's; a reply to a currency comment is filed apart, whatever becomes of the edits.
@@ -778,18 +797,21 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     if numbered.refusal:
-        print(numbering_refusal(edited.name, numbered.refusal))
+        print(import_told.refused(
+            import_told.NUMBERING, numbering_refusal(edited.name, numbered.refusal)))  # fmt: skip
         _comments_all_the_same(project, edited, carried, numbered, ours, applying=args.apply)
         return 1
     if stale and not args.force:
-        print(
+        print(import_told.refused(
+            import_told.OLDER,
             f"{edited.name} was built from a different version of the manuscript than the "
             f"one on disk. Merging edits made against text that has since changed is how a "
             f"correction lands on the wrong sentence.\n"
             f"  Resolve it by hand, or re-send the co-author a current build.\n"
             f"  --force imports anyway: an edit is merged only where the paragraph it was "
-            f"made in reads as it did at the build, and every hunk still has to be read."
-        )
+            f"made in reads as it did at the build, and every hunk still has to be read.",
+            force=True,
+        ))  # fmt: skip
         _comments_all_the_same(project, edited, carried, numbered, ours, applying=args.apply)
         return 1
 
@@ -818,11 +840,13 @@ def cmd_import(args: argparse.Namespace) -> int:
         threads = _threads(project, edited, {}, ours) or []
         _report_comments(threads)
         if threads:
-            print(f"\nThe comments are not filed: each is filed with the document it was made "
-                  f"in, and there is no telling which one {edited.name} is. Import the "
-                  f"document the co-author was sent, edited in place, and they are filed "
-                  f"with it.")  # fmt: skip
+            print("\n" + import_told.note(
+                f"The comments are not filed: each is filed with the document it was made "
+                f"in, and there is no telling which one {edited.name} is. Import the "
+                f"document the co-author was sent, edited in place, and they are filed "
+                f"with it."))  # fmt: skip
         return 1
+    import_told.of_part(supplementary)
     try:
         # Its record is the one written for the document it is, the paper or the supplement:
         # both carry the same source stamp, and the supplement's record passed for the
@@ -853,12 +877,12 @@ def cmd_import(args: argparse.Namespace) -> int:
         fields = citations.get("fields")
         narrative = citations.get("names")
         if fields is None:
-            print(
+            print(import_told.note(
                 f"{edited.name} was built with live Zotero citations, and the record of what "
                 f"each one cites is not here: it is written beside the build that made the "
                 f"document. A citation Zotero has refreshed reads as changed, and its "
                 f"paragraph is refused below. Import it where it was built.\n"
-            )
+            ))  # fmt: skip
         else:
             try:
                 returned = read_blocks(edited, fields=recorded_citations(fields))
@@ -873,7 +897,7 @@ def cmd_import(args: argparse.Namespace) -> int:
             print(f"manuscript-guard: {said}", file=sys.stderr)
             return 2
         if said:
-            print(said + "\n")
+            print(import_told.note(said) + "\n")
 
     namespace, results, _literature, _r = load_namespace(project)
     # What the assembly reports is not import's to enforce: a source the build refuses is
@@ -922,12 +946,11 @@ def cmd_import(args: argparse.Namespace) -> int:
         try:
             marked: list | None = read_blocks(tokens)
         except RoundTripError as exc:
-            print(
-                f"manuscript-guard: {exc}. That is the build import reads where each binding "
+            print("manuscript-guard: " + import_told.note(
+                f"{exc}. That is the build import reads where each binding "
                 f"and citation sits from, so no reworded paragraph holding a binding or "
-                f"citation can be merged this time; each is refused below. Please report it.",
-                file=sys.stderr,
-            )
+                f"citation can be merged this time; each is refused below. Please report it."),
+                file=sys.stderr)  # fmt: skip
             marked = None
 
     # Only the identifiers that still name the paragraph they named at the build. The rest
@@ -958,13 +981,13 @@ def cmd_import(args: argparse.Namespace) -> int:
     if printed is None and record is not None:
         build = project.path("build")
         where = f"{build.name}/{record.parent.name}/{record.name}"
-        print(
+        print(import_told.note(
             f"{edited.name} names a record of what it printed when it was built, {where}, "
             f"which is not here or is not this document's: it is written beside the build, on "
             f"the machine that built it, and that build says so where it could not write it. "
             f"The import goes by the rules for a document built before that record, which "
             f"refuse more.\n"
-        )
+        ))  # fmt: skip
     if printed is not None:
         printed = [replace(b, names=tuple(map(now_named, b.names))) for b in printed]
     # Where each bookmark sits goes by the same names: read under the old ones, a block
@@ -1047,8 +1070,16 @@ def cmd_import(args: argparse.Namespace) -> int:
     unaccounted = [n for n in numbered.sent if n not in vouched and n not in present]
     values = sorted(unsure - present)
     said = _not_compared(edited, strangers, unaccounted, values)
+    for part in (unexamined, heading_note):
+        import_told.note(part)
+    came_back = {n: b.text for b in returned if not b.table for n in b.names}
+    import_told.not_compared(
+        {n: came_back[n] for n in strangers},
+        [(unaccounted, said.of_unaccounted), (values, said.of_values)],
+        said.of_strangers,
+    )
     unexamined = "\n  ".join(part for part in (unexamined, *said, heading_note) if part)
-    unaccounted += values
+    unaccounted = [*unaccounted, *values]
 
     # Each comment, anchored where the import vouches for the paragraph it was made on, with
     # the identifier that paragraph has now, as `respond --open` anchors a point.
@@ -1069,6 +1100,8 @@ def cmd_import(args: argparse.Namespace) -> int:
     as_sent |= {b.names[0]: b.text for b in printed or () if b.names and not b.table}
     # Identifiers Word left on a figure or an equation: see `docxtext.Block.stranded`.
     stranded = {n: b.stranded for b in renamed if b.stranded for n in b.names}
+    import_told.planned(project, known, plan, found=found, sent=as_sent,
+                        followed=followed.values(), stranded=stranded)  # fmt: skip
     if args.apply:
         # Before the report, which says what is merged: where the text has changed since it was
         # read, nothing is, and none of these comments is filed. Run again, it does both.
@@ -1083,11 +1116,11 @@ def cmd_import(args: argparse.Namespace) -> int:
         sent=as_sent,
     )
     if not records_moves(edited):
-        print(
+        print(import_told.note(
             f"\n{edited.name} was built before manuscript-guard let Word record moves: its "
             f"settings ask Word not to. A paragraph moved in it comes back as a deletion and new "
             f"text, and is refused. Rebuild and resend the document for moves to come back."
-        )
+        ))  # fmt: skip
 
     if args.apply:
         if plan.moved:
@@ -1143,6 +1176,7 @@ def _currency_replies(project, edited: Path, offered: list[dict], *, applying: b
         print(f"manuscript-guard: the replies to the reference proposals were not filed: {exc}",
               file=sys.stderr)  # fmt: skip
         return False
+    import_told.replied(found)
     print(f"reference proposals in {edited.name}: {len(offered)}, replies: {len(found)}")
     for line in said:
         print(f"  {printable(line)}")
@@ -1168,6 +1202,7 @@ def _answer_suggestions(project, decided, merged, *, applying: bool, named) -> N
     print(f"\nsuggested edits: {len(decided)}")
     for decision in decided:
         entry = decision.offered
+        import_told.decided(decision)
         print(f"  {printable(entry['author'])}, {printable(entry['finding'])}: {decision.state}")
         for reply in decision.replies:
             print(f"    reply by {printable(reply.author or 'an unnamed author')}:")
@@ -1175,52 +1210,63 @@ def _answer_suggestions(project, decided, merged, *, applying: bool, named) -> N
     for answer in answers(project, decided, merged=merged, today=date.today(), named=named):
         where = answer.record.name
         if answer.fields is None:
+            import_told.answered(project, answer, closes=False, says=answer.said)
             print(f"  {where}, {printable(answer.finding)}: left open; {answer.said}")
             continue
         if not applying:
+            import_told.answered(project, answer, closes=True, says=answer.said)
             print(f"  {where}, {printable(answer.finding)}: {answer.said}; --apply records it")
             continue
         try:
             answer_finding(answer.record, answer.finding, answer.fields)
         except RecordError as exc:
+            import_told.answered(project, answer, closes=False, says=str(exc))
             print(f"  {where}, {printable(answer.finding)}: not recorded: {exc}")
             continue
+        import_told.answered(project, answer, closes=True, says=answer.said)
         print(f"  {where}, {printable(answer.finding)}: {answer.said}; recorded")
+
+
+class _NotCompared(NamedTuple):
+    """What `import` says of the paragraphs whose identifier it could not vouch for:
+    those that came back, those it was built with that did not, and the value paragraphs a
+    document that records nothing may never have carried. Empty where there are none."""
+
+    of_strangers: str = ""
+    of_unaccounted: str = ""
+    of_values: str = ""
 
 
 def _not_compared(
     edited: Path, strangers: list[str], unaccounted: list[str], values: list[str]
-) -> list[str]:
-    """What `import` says of the paragraphs whose identifier it could not vouch for:
-    those that came back, those it was built with that did not, and the value paragraphs a
-    document that records nothing may never have carried."""
+) -> _NotCompared:
 
     def shown(names: list[str]) -> str:
         return ", ".join(names[:5]) + (", …" if len(names) > 5 else "")
 
-    said = []
+    said = _NotCompared()
     if strangers:
-        said.append(
+        said = said._replace(of_strangers=(
             f"{len(strangers)} paragraph(s) in {edited.name} were not compared, because their "
             f"identifier no longer names the paragraph it named when the document was built "
             f"({shown(strangers)}): the source changed there since, or this version numbers "
             f"or tags paragraphs differently. Carry any edit in them over by hand. A paragraph "
             f"moved past one of them in Word may not be reported as moved."
-        )
+        ))  # fmt: skip
     if unaccounted:
-        said.append(
+        said = said._replace(of_unaccounted=(
             f"{len(unaccounted)} paragraph(s) {edited.name} was built with did not come back, "
             f"deleted or joined in Word, and were not compared, because their identifier no "
             f"longer names the paragraph it named then ({shown(unaccounted)}). Delete or join "
             f"them in the .md yourself if that was intended."
-        )
+        ))  # fmt: skip
     if values:
-        said.append(
+        said = said._replace(of_values=(
             f"{len(values)} paragraph(s) that are only a value are not in {edited.name} "
             f"({shown(values)}): deleted or joined in Word, or never in it, since the release "
             f"that built it may be one before 0.2.49, which gave them no identifier. Delete or "
             f"join them in the .md yourself if that was intended."
-        )
+        ))  # fmt: skip
     return said
 
 
@@ -1263,9 +1309,12 @@ def _threads(project, edited: Path, vouched: dict[str, str], offered) -> list | 
 
     sources = {name: entry[1] for name, entry in tagged_paragraphs(project).items()}
     try:
-        return threads_of(edited, vouched=vouched, sources=sources, panel=offered)
+        threads = threads_of(edited, vouched=vouched, sources=sources, panel=offered)
+        import_told.commented(project, threads)
+        return threads
     except FilingError as exc:
-        print(f"manuscript-guard: {exc}. Its comments are not filed.", file=sys.stderr)
+        print("manuscript-guard: " + import_told.note(f"{exc}. Its comments are not filed."),
+              file=sys.stderr)  # fmt: skip
         return None
 
 
@@ -1281,7 +1330,7 @@ def _comments_all_the_same(
     try:
         returned = read_blocks(edited)
     except RoundTripError as exc:
-        print(f"\nThe comments in {edited.name} are not filed: {exc}")
+        print("\n" + import_told.note(f"The comments in {edited.name} are not filed: {exc}"))
         return
     present = {n for b in returned if not b.table for n in b.names}
     trusted = numbered.trusted | (numbered.unsure & present)
@@ -1293,8 +1342,9 @@ def _comments_all_the_same(
     )
     if supplementary is None:
         _report_comments(threads)
-        print(f"\nThe comments are not filed: each is filed with the document it was made in, "
-              f"and there is no telling which one {edited.name} is.")  # fmt: skip
+        print("\n" + import_told.note(
+            f"The comments are not filed: each is filed with the document it was made in, "
+            f"and there is no telling which one {edited.name} is."))  # fmt: skip
         return
     if _file_comments(project, edited, threads, stamp=stamp, supplementary=supplementary,
                       applying=applying) and applying:  # fmt: skip
@@ -1320,6 +1370,7 @@ def _file_comments(
     _report_comments(threads)
     threads, answered_there = not_seeded(threads, seeded(project))
     for thread, number in answered_there:
+        import_told.in_a_round(thread.key, number)
         print(f"\n{printable(thread.commenter)}'s comment of {thread.date or 'no date'} is a "
               f"point of revision round {number} already, answered in the response, and is "
               f"not filed again.")  # fmt: skip
@@ -1334,6 +1385,7 @@ def _file_comments(
         where = filing.path.relative_to(project.root).as_posix()
         if filing.refused:
             ok = False
+            import_told.filed(project, filing, filing.refused)
             print(f"not filed in {where}: {filing.refused}.")
             continue
         said = []
@@ -1352,9 +1404,11 @@ def _file_comments(
                 write_filing(filing)
             except (FilingError, OSError) as exc:
                 ok = False
+                import_told.filed(project, filing, str(exc))
                 print(f"not filed in {where}: {exc}")
                 continue
             print(f"filed in {where}: {'; '.join(said)}.")
+        import_told.filed(project, filing, None)
         for identifier in filing.reworded:
             print(f"  {identifier} reads differently in {edited.name}; the record keeps the "
                   f"words it was filed with.")  # fmt: skip
@@ -1387,18 +1441,15 @@ def _report_plan(
     from manuscript_guard.preview import opening as first_words
     from manuscript_guard.roundtrip import AS_SENT
 
+    WHY = import_told.WHY
+
     stranded = stranded or {}
 
     def left_on(name: str) -> None:
         # Said where the paragraph is reported moved or deleted. Read as that paragraph, the
         # figure was said to be deleted, with advice to take its placeholder out of the .md.
         if name in stranded:
-            kind = stranded[name]
-            print(
-                f"    Its identifier came back on the {kind} that stood after it, which has "
-                f"no text: cut or deleted with Track Changes off, a paragraph leaves its "
-                f"identifier on the paragraph after it. The {kind} is not read as a paragraph."
-            )
+            print(f"    {import_told.on_another(stranded[name])}")
 
     def changed(was: str, now: str) -> None:
         # Each changed stretch, what was there and what is there now, with a few words
@@ -1431,31 +1482,12 @@ def _report_plan(
             # heading moved past it there reads the same as a move in Word.
             since = " (the .md changed above it since the build: check before moving it)"
             print(f"    {opening(name)}{since if name in followed else ''}")
-        print(
-            "    Not applied: import only reorders paragraphs within a section, and a heading, "
-            "a table, a figure, a list, a quotation or anything else without an identifier, "
-            "another file, or a paragraph it holds in place ends one. An HTML comment or a "
-            "`\\newpage` ends one too, though Word shows nothing there. It holds a paragraph "
-            "Word shows as an empty line, one with a line such as `\\end{table}` directly "
-            "under it in the .md, one with a `<!--` that never closes, and one Word shows as "
-            "more than one paragraph. Move it in the .md yourself."
-        )
+        print(f"    {WHY[import_told.SECTION]}")
 
-    # Text out of place among texts that all came back, only reordered, is one reorder: named
-    # both here and below it was said twice, each list naming its own share of the items, and
-    # a swapped list item was called a heading. Named first there and never cut: added after
-    # the rest, a heading dragged past a table went unnamed beside a long reversed list. The
-    # rest keeps twelve lines of its own: sharing them, twelve texts out of place cut a
-    # heading the ordering kept.
-    together = bool(plan.reordered)
-    strayed = [(kind, text) for kind, text in plan.strayed if not (together and kind == "text")]
-    folded = [text for kind, text in plan.strayed if (kind, text) not in strayed]
-    rest = [*plan.reordered]
-    for text in folded:
-        if text in rest:
-            rest.remove(text)
-    reordered = folded + rest
-    shown = len(folded) + 12
+    # One named in both lists keeps its line here, and the rest twelve of their own: sharing
+    # them, twelve texts out of place cut a heading the ordering kept.
+    strayed, reordered, first = import_told.out_of_place(plan)
+    shown = first + 12
     if strayed:
         print(
             f"{len(strayed)} heading(s) or other text, table(s), figure(s) or equation(s) came "
@@ -1464,11 +1496,7 @@ def _report_plan(
         for kind, text in strayed:
             article = "an" if kind == "equation" else "a"
             print(f"    '{text[:80]}'" if kind == "text" else f"    {article} {kind}")
-        print(
-            "    Not applied: each goes where the .md puts it. Move the heading or other text, "
-            "the table's or figure's placeholder, or the equation, in the .md yourself; a "
-            "caption goes with its table or figure."
-        )
+        print(f"    {WHY[import_told.ELSEWHERE]}")
 
     if plan.held_back:
         print(
@@ -1479,12 +1507,7 @@ def _report_plan(
             print(f"    {opening(name)}")
             if lost != name:
                 print(f"      (it would leave behind: {opening(lost)})")
-        print(
-            "    Not applied, nor any other move in that section. With what would be around it, "
-            "pandoc would read that paragraph as something other than itself - a definition, a "
-            "heading, part of a comment: no identifier, so a later edit to it could not come "
-            "back. Move them in the .md yourself."
-        )
+        print(f"    {WHY[import_told.UNSAFE]}")
 
     if plan.lost:
         what = " and ".join(f"{plan.lost.count(k)} {k}(s)" for k in sorted(set(plan.lost)))
@@ -1492,11 +1515,7 @@ def _report_plan(
             f"{what} of the document as sent could not be found in the returned one: deleted, "
             f"pasted twice, or changed while others were added or removed."
         )
-        print(
-            "    Nothing about them is applied, and a paragraph moved past one cannot be seen. "
-            "Tables and figures are built from the analysis: change them there, or remove "
-            "the placeholder from the .md. An equation is edited in the .md."
-        )
+        print(f"    {WHY[import_told.NOT_FOUND]}")
 
     if plan.unidentified or plan.vanished or reordered:
         if reordered:
@@ -1520,11 +1539,7 @@ def _report_plan(
             print(f"    ~ {text[:120]}")
         if len(reordered) > shown:
             print(f"    ~ and {len(reordered) - shown} more")
-        print(
-            "    Not applied; make these edits in the .md. They also mark where sections "
-            "begin, so a paragraph moved past one of them may not be reported as moved: "
-            "compare the two documents as text before trusting the rest."
-        )
+        print(f"    {WHY[import_told.OTHER_TEXT]}")
 
     if plan.moved:
         print(f"{len(plan.moved)} paragraph(s) came back in a different place:")
@@ -1535,13 +1550,7 @@ def _report_plan(
         print(f"{len(plan.withheld)} paragraph(s) came back in a different place, not applied:")
         for name in plan.withheld:
             print(f"    {opening(name)}")
-        print(
-            "    Their section also came back with text the document as sent did not have - a "
-            "paragraph split, a new one, a heading or caption edited - with a paragraph "
-            "whose identifier is on other text, or with one among them that was not "
-            "compared, so where each of its paragraphs now stands cannot be read with "
-            "certainty. Move them in the .md yourself if the moves were intended."
-        )
+        print(f"    {WHY[import_told.BESIDE_NEW]}")
         for text in plan.held_by[:3]:
             print(f"    new text: {text.strip()[:110]}")
 
@@ -1569,30 +1578,17 @@ def _report_plan(
         print(f"\n{len(group)} paragraphs came back joined into one, in {where(home)}:")
         for name in group:
             print(f"    {opening(name)}")
-        print(
-            "    Not applied: each of them is left as it was. Join them in the .md yourself "
-            "if that was intended, and make any rewording there."
-        )
+        print(f"    {WHY[import_told.JOINED]}")
 
     for name, text in plan.displaced:
         print(f"\nmoved in Word, left in place here: {known[name][1].strip()[:110]}")
         print(f"    + {text.strip()[:150]}")
-        print(
-            "    Nothing in the returned document says which paragraph the copy above is - "
-            "Word did not record the move, or recorded one that did not take whole "
-            "paragraphs - so it is not applied. Move the paragraph in the .md, and make any "
-            "rewording there. Do not delete it and retype Word's copy: its numbers and "
-            "citations would come back as typed text, not as bindings."
-        )
+        print(f"    {WHY[import_told.COPIED]}")
         left_on(name)
 
     for name in plan.gone:
         print(f"\ndeleted in Word, left in place here: {known[name][1].strip()[:110]}")
-        print(
-            "    delete it in the .md yourself if that was intended. If it was moved instead, "
-            "move it in the .md: retyped from Word's copy, its numbers and citations would "
-            "come back as typed text."
-        )
+        print(f"    {WHY[import_told.DELETED]}")
         left_on(name)
 
 
@@ -2434,6 +2430,11 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         help="the citation style the document was built with, where it is no longer where "
         "the build found it",
     )
+    importer.add_argument(
+        "--json", action="store_true",
+        help="print what the document changes, what is left and why, and its comments, as data; "
+        "with --apply, what was changed",
+    )  # fmt: skip
     importer.set_defaults(func=_cli().cmd_import)
 
     respond = sub.add_parser(

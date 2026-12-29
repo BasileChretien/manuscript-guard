@@ -265,12 +265,11 @@ def _limit(given: Any) -> float:
     return float(given)
 
 
-def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_keys.Keys:
-    """The keys the request gives, each with the address it is for, for a run that uses one. What
-    is wrong with them is said by the variable's name, and where that is no variable's name it is
-    not said either: it may be the key."""
+def keys_of(given: Any) -> job_keys.Keys:
+    """The keys a request gives, each with the address it is for. What is wrong with them is said
+    by the variable's name, and where that is no variable's name it is not said either: it may be
+    the key."""
     from manuscript_guard.panel.providers import KEY_ENV, usable_key
-    from manuscript_guard.serve import declared
 
     if isinstance(given, job_keys.Withheld):
         given = given.given
@@ -297,14 +296,22 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
                                        "too long, or holds a space, a line break or a "
                                        "character outside ASCII")  # fmt: skip
         held[name, address] = key
-    if given and not any(one.get("keys") for one in declared.applying(command, values)):
+    return job_keys.Keys((*place, key) for place, key in held.items())
+
+
+def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_keys.Keys:
+    """The keys the request gives, for a run that uses one."""
+    from manuscript_guard.serve import declared
+
+    keys = keys_of(given)
+    if keys and not any(one.get("keys") for one in declared.applying(command, values)):
         raise JsonRpcInvalidParams(f"keys: this run of {command['name']} uses no key, so it is "
                                    "given none")  # fmt: skip
-    if given and sys.version_info < KEYS_PYTHON:
+    if keys and sys.version_info < KEYS_PYTHON:
         raise JsonRpcInvalidParams("keys: a job is given one from Python 3.11 on, and this engine "
                                    "runs on an older one, where a file in the paper's folder can "
                                    "take the place of a module of its own")  # fmt: skip
-    return job_keys.Keys((*place, key) for place, key in held.items())
+    return keys
 
 
 def asked(params: Any, request: str = "run") -> Asked:

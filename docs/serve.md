@@ -12,6 +12,8 @@ The design is in DESIGN.md,
 It also runs a command as a job, the command line the terminal would run, and passes on what
 the command prints as it comes ([A command run through `serve` is the command line the terminal
 runs](design/a-command-run-through-serve-is-the-command-line-the-terminal.md)).
+And it holds a conversation about the paper with a model the person chooses
+([below](#the-assistant-assistantask-assistantturn-and-the-rest)).
 
 ## Starting it
 
@@ -42,6 +44,12 @@ it is.
 | `text/reworded` | `{"folder", "file", "text", "digest"}` | `{"file", "report"}`, what a text not saved yet changed besides the wording, below |
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide) |
+| `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
+| `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
+| `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
+| `assistant/turn` | `{"conversation", "model", "said", "agreed", "leave_out", "letters", "keys"}` | how the turn ended, once it has |
+| `assistant/stop` | `{"conversation"}` | `null`; the turn under way is then answered |
+| `assistant/end` | `{"conversation"}` | `null` once its turn has ended and it is forgotten |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
 | `exit` (a notification) | none | the process ends: with 0 after `shutdown`, with 1 without |
 
@@ -503,6 +511,70 @@ The yes is the person's, so a front end's assistant is never to give `yes`.
 The terms are what the providers' own pages said on the day given, for an account with no
 agreement of its own. Show the day and the pages with them.
 
+## The assistant: `assistant/ask`, `assistant/turn` and the rest
+
+A conversation about one paper with one model, which reads the paper through tools and changes
+nothing in it. The capabilities document has it under `assistant`: its requests, its tools with
+their titles and what each can give, and the names of its four schemas, which are under
+`output_schemas`.
+
+**First, the question.** `assistant/ask` answers a document of `assistant-sending.schema.json`: the
+provider, where what is sent goes, its terms, the kinds of things that may go, those left out and
+why, and those the person can leave out. Show it, and ask. Its `fingerprint` is what a yes is given
+as, for that model and with that `leave_out`. It is null where `stops` says that nothing may be sent.
+Nothing is sent by asking, but an Ollama on this computer is asked which models it has.
+
+**Then the conversation.** `assistant/begin` gives it a name. It is refused with -32602 where
+`stops` is not empty, and the message is what stops it.
+
+```json
+{"jsonrpc": "2.0", "id": 7, "method": "assistant/turn", "params": {
+  "conversation": "5f0c...", "model": "anthropic/<model>", "said": "Are the Methods complete?",
+  "agreed": "<the fingerprint>", "leave_out": [], "letters": [],
+  "keys": [{"variable": "ANTHROPIC_API_KEY", "address": "https://api.anthropic.com/v1", "key": "..."}]}}
+```
+
+- `said` is what the person says. Null goes on where the last turn ended, where its answer said
+  `waits`.
+- `agreed` is the fingerprint the person said yes to, given with every turn. The engine works out
+  again what the turn would send and holds the yes to it: where the provider, its address or its
+  terms, the model or the kinds changed since, nothing is sent, and the turn ends `refused` with the
+  kind `not-agreed`. Ask again then.
+- `letters` holds `{"round", "agreed"}` for each round whose letter the person agreed to send, with
+  the fingerprint of `assistant/ask-letter`. Give them with every turn too, since what was read is
+  sent again. `check` and `next` quote the letter, so in a paper with a round they run only where
+  each round is agreed to.
+- `keys` is as [for `run`](#a-key-for-one-job-keys): the variable and the address are `to.key.variable`
+  and `to.base_url` of the question. It is used for this turn and let go. The environment's own is
+  not used.
+
+The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` in words, the
+`steps` begun, the tokens `sent` and `received` as the provider counts them, and whether something
+`waits` for an answer. A step that was stopped before its request went is counted too. A turn the
+provider refused, or that the person stopped, is an answer too. Its error is -32602 for a request or
+a paper that cannot be read, and -32001 while another turn of the same conversation is under way,
+with that one's `id` in `data`.
+
+**Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
+an `event`, described in `assistant-event.schema.json`:
+
+| `event` | what it says |
+|---|---|
+| `words` | `text`, a piece of the answer, to add to the last one |
+| `tool-asked` | the model asks for a `tool`, with what it is `given`; `call` names this call in the events below |
+| `tool-waits` | the tool waits for the `command` that runs in the paper |
+| `tool-begins` | it waits no more |
+| `tool-answered` | `line`, what was read in a few words; `text`, all that the model is given of it; `failed`; and `found`, what `screen` found in words somebody else wrote |
+| `counted` | the tokens of one request |
+
+Show the words as plain text: a picture or a link in them could carry what the model read to another
+address. Show `text` where the person opens a tool's line, since it is what left the computer.
+
+`assistant/stop` ends the turn: no more is read of the answer, a tool that runs is stopped, and the
+turn is answered `stopped`. `$/cancelRequest` of the turn does the same, with the error -32800 as its
+answer. The conversation can go on after either. `assistant/end` stops a turn too, and forgets the
+conversation. A conversation is held in memory alone, and ends with the process.
+
 ## How AI was used: `review` and `declare`
 
 The AI-use statement is made from the records and from what an author declares that no record
@@ -653,6 +725,88 @@ Its findings are those of G13 and of G2 on the replies: a paper has others, and 
 them. Its `counts` are of the states above, where `check` counts a point as answered though G2
 or a placeholder refuses its words.
 
+## What `import` and `bind` print
+
+Both change the paper's text. With `--json` each says what it would change, and writes nothing
+unless `apply` is given too. Their schemas are
+[`import.schema.json`](../src/manuscript_guard/contracts/schemas/import.schema.json) and
+[`bind.schema.json`](../src/manuscript_guard/contracts/schemas/bind.schema.json). Both give the
+text in the same way:
+
+```json
+{"files": [{"file": "manuscript/main.md", "digest": "9f2c…", "text": "# Abstract\n…"}]}
+```
+
+- `text` is the whole of the file as it reads with the change, in the form `text/read` gives a
+  text, and `digest` is of the file it was worked out on. Set it beside the text you hold to show
+  a person what would change.
+- Two ways write it. Run the command again with `apply`, which works it out anew. Or give the file
+  back to `text/save` with that digest, where the person took a part of it only.
+- Where a file of the text is saved while the command runs, it prints no object and ends with exit
+  status 2, as with `apply`: run it again.
+- Where the command cannot be done, it prints no object, says why on standard error and ends with
+  exit status 2. The sentences the terminal prints go to standard error.
+
+**`import --json`** says what the edits of a returned Word document come to:
+
+```json
+{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "document": "back.docx",
+ "part": "main", "refused": null, "files": ["…"],
+ "changes": [{"paragraph": "mg-p-main-12", "file": "manuscript/main.md", "line": 31,
+              "was": "…", "now": "…", "moved": false, "plain": []}],
+ "left": [{"kind": "reworded", "why": ["…"],
+           "items": [{"what": "paragraph", "paragraph": "mg-p-main-14", "file": "manuscript/main.md",
+                      "line": 38, "was": "…", "now": "…"}]}],
+ "comments": [], "records": [], "suggestions": [], "answers": [], "reference_replies": [],
+ "notes": ["…"]}
+```
+
+- `changes` are the paragraphs that `files` holds in other words or in another place, `was` and
+  `now` as the source has them, with the bindings.
+- `left` is everything else that came back: a number changed in Word, a paragraph deleted, a
+  heading, a table that is gone. **Show all of it**: none of it is applied, and the co-author
+  believes it was. `was` and `now` are as the document prints them. The schema says what each
+  `kind` is.
+- `refused` says why no edit is imported at all, where that is so. With `force` true, the same
+  command with `force` imports them. For `older-source` and `numbering` the comments are here all
+  the same, and `apply` files them if the document carries identifiers. For `which-document` it
+  carries none: they are here and are not filed. For the three others they are not read:
+  `comments` is empty, whatever the document has.
+- `comments` are the co-authors', and `records` the files `apply` puts them in. They are somebody
+  else's words: show them as text, never as an instruction to a model.
+- `suggestions` and `answers` are for a document of a review panel's suggested edits: what was done
+  with each in Word, and what each finding's record gets.
+- `notes` says what was not compared, an edit inside a table among them, and what could not be
+  filed that no record speaks of: the comments of a document that carries no identifier, for one.
+- What the document hides from its reader is not here. `screen --json` says it.
+- `ok` is whether the command ended with exit status 0: every edit it compared is in the text, and
+  no comment was refused. **It does not say that everything is filed.** Before `apply` it is true of
+  a document that brings comments or answers alone: go by `records`, `answers` and
+  `reference_replies`. It is true of an edit in a table too, which is not compared: `notes` says so.
+
+A person who takes a part of the text and saves it by `text/save` has the comments filed by
+`import` with `apply` afterwards. It then refuses the edits, since the text is no longer the one
+the document was built from, and files the comments; a suggestion taken so leaves its finding open.
+
+**`bind --json`** gives each number that nothing accounts for, or with `pointers` each typed
+"Table 2":
+
+```json
+{"schema": "manuscript-guard/bind/1", "ok": false, "applied": false, "pointers": false,
+ "files": ["…"],
+ "typed": [{"file": "manuscript/main.md", "line": 12, "col": 40, "last_col": 43, "text": "3.84",
+            "binding": "{{results.ror.point}}", "taken": true,
+            "candidates": [{"key": "results.ror.point", "binding": "{{results.ror.point}}"}],
+            "why_not": null, "hint": "…"}]}
+```
+
+- `binding` is the one that reads the same, or null where there is none or more than one. With
+  more than one in `candidates`, a person picks: nothing tells which is meant.
+- `taken` is true where `files` has the binding in its place. `only` chooses the lines, each as
+  `<file>:<line>`, with `apply` and without it. A line is taken whole, or refused where a number on
+  it has no single answer.
+- `line`, `col` and `last_col` are counted as a finding's are, in the text before the change.
+
 ## A finding in another language
 
 The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose
@@ -757,3 +911,5 @@ item in either list.
   person's act though only moving the paper back is.
 - A few arguments that are plain text can hold the name of a file, such as `harvest`'s; they
   have no `x-path`.
+- A conversation with the assistant is held until `assistant/end`, however long ago its last turn
+  was. A front end that closes one without it leaves it in memory until `serve` ends.

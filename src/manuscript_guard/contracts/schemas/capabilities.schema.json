@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/capabilities/1",
   "title": "manuscript-guard serve: capabilities",
-  "description": "What `manuscript-guard serve` answers to `capabilities`: every command `--help` lists with its arguments, every gate, every feature and stage of docs/features.yaml, the stages a paper moves through, every finding code, and the tools an AI agent may be given. `version` is the number of this shape, which `$id` ends with: it is raised only for a change an app that read the old shape would misread. docs/serve.md describes each field.",
+  "description": "What `manuscript-guard serve` answers to `capabilities`: every command `--help` lists with its arguments, every gate, every feature and stage of docs/features.yaml, the stages a paper moves through, every finding code, the tools an AI agent may be given, and the app's own assistant. `version` is the number of this shape, which `$id` ends with: it is raised only for a change an app that read the old shape would misread. docs/serve.md describes each field.",
   "type": "object",
-  "required": ["version", "engine", "groups", "commands", "gates", "work_stages", "features", "paper_stages", "codes", "code_prefixes", "tools", "output_schemas"],
+  "required": ["version", "engine", "groups", "commands", "gates", "work_stages", "features", "paper_stages", "codes", "code_prefixes", "tools", "assistant", "output_schemas"],
   "additionalProperties": false,
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
@@ -204,8 +204,34 @@
         }
       }
     },
+    "assistant": {
+      "description": "The app's own assistant, which talks with a model about a paper: the requests it answers, the notification that says what a turn does (`event`), how many times a model may ask for tools in one turn (`steps`), the tools it is given, what a turn may do, as a command's `effects`, and the schemas of what it answers and says. A tool named here and under `tools` is the same one.",
+      "type": "object",
+      "required": ["requests", "event", "steps", "tools", "effects", "schemas"],
+      "additionalProperties": false,
+      "properties": {
+        "requests": { "$ref": "#/$defs/names" },
+        "event": { "$ref": "#/$defs/text" },
+        "steps": { "type": "integer", "minimum": 1 },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "title", "gives"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z_]*$" },
+              "title": { "$ref": "#/$defs/text" },
+              "gives": { "description": "The kinds of things its answer can hold, by the names `assistant/ask` gives them.", "$ref": "#/$defs/names" }
+            }
+          }
+        },
+        "effects": { "$ref": "#/properties/commands/items/properties/effects" },
+        "schemas": { "description": "The names of its schemas, each under `output_schemas`.", "$ref": "#/$defs/names" }
+      }
+    },
     "output_schemas": {
-      "description": "The JSON Schemas the commands' `output.schemas` name, by file name.",
+      "description": "The JSON Schemas the commands' `output.schemas` and the assistant's `schemas` name, by file name.",
       "type": "object",
       "additionalProperties": { "type": "object" }
     }

@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: hidden json
+    why: >-
+      a new reading, the words to a model and the zero-width characters in the strings of a JSON
+      file: the base reads the escapes of a code alone, so that words after a line break written as
+      a backslash and an "n" touch it and are not found, nor any in tag characters, each written as
+      two halves; the working tree reads each string as the text it stands for (the review of #1310)
   - reading: unreadable identifier keys
     why: >-
       a DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key, `%`, `#`, `~`,

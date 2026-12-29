@@ -14,6 +14,7 @@ so that whoever reads it sees the old text or the new one, whole.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import shutil
 import stat
@@ -31,6 +32,8 @@ from manuscript_guard.said import say
 #: that keeps a folder in step, or looks for viruses, opens each for a moment.
 _ATTEMPTS = 5
 _PAUSE = 0.05
+#: The byte-order mark, which is no character of the text a program is given.
+_MARK = chr(0xFEFF)
 
 
 class TextChangedError(ContractError):
@@ -139,6 +142,20 @@ class TextFiles:
             raise TextChangedError(say(
                 "{files} changed while the command ran, so nothing was written to the text. "
                 "Run it again.", files=changed))  # fmt: skip
+
+    def told(self, texts: Mapping[Path, str]) -> list[dict[str, str | None]]:
+        """Each of `texts` for a program to read, as `import --json` and `bind --json` say what
+        they change: the file, the digest of what it held when the command found it, and what it
+        holds with the change, as `serve`'s `text/read` gives a file's text."""
+        said = []
+        for path, text in texts.items():
+            was = self.held.get(path)
+            said.append({
+                "file": Path(self._name(path)).as_posix(),
+                "digest": None if was is None else hashlib.sha256(was).hexdigest(),
+                "text": text.removeprefix(_MARK),
+            })  # fmt: skip
+        return said
 
     def write(self, texts: Mapping[Path, bytes]) -> None:
         """Write each of `texts` in its file: all of them, or none where a file that was

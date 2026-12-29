@@ -355,6 +355,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An edit of the assistant's is held to a code by the figure in it.
 - An edit of the assistant's may put a name with a figure for another that could be the same.
 - What is said of a name or an address above a change is not always the whole of it.
+- An address that an edit of the assistant's writes otherwise is refused.
 - The assistant changes no text in LaTeX.
 - A passage that stands twice in a file needs more of what is around it.
 - A change that was being written when the engine stopped is proposed again once.

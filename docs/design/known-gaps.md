@@ -4422,8 +4422,11 @@ Open, recorded as each change landed:
   and `tests/test_changes.py::test_a_work_given_by_its_authors_alone_is_not_seen`.
 - **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
   a gene, a drug or a unit put for another is seen by the person alone. So is a name that a space parts
-  from its figure before the edit and after it, COVID 19 made MERS 19 or 10 mM made 10 mm. In Japanese,
-  what stands before a figure, and what is written after it in Chinese characters, are such words too.
+  from its figure or its sign before the edit and after it, COVID 19 made MERS 19, 10 mM made 10 mm or
+  HER2 (+) made HER2 (-). An s after a figure is read as a plural, so C1s made C1 is not said. A
+  bracket that opens with a figure set high, `[^18^F]FDG`, is read as a note's mark, which leaves FDG a
+  word. In Japanese, what stands before a figure, what is written after it in Chinese characters, and a
+  unit whose katakana are one sign, ㌘, are such words too.
   Pinned by `tests/test_changes.py::test_what_is_no_name_with_a_figure_is_words`.
 - **An edit of the assistant's may put a name with a figure for another that could be the same.** Only
   what is certain is refused, so galectin-3 put for glypican-3, PD-L1 for PD-1 or 5mg/dL for 5mg/L are
@@ -4433,6 +4436,9 @@ Open, recorded as each change landed:
   otherwise is said to stand nowhere now, COVID-19 made Covid 19 for instance. An address typed as it is
   that ends in its own bracket is said without that bracket.
   Pinned by `tests/test_changes.py::test_what_is_said_of_a_name_or_an_address_may_be_less_than_it_is`.
+- **An address that an edit of the assistant's writes otherwise is refused.** `doi:10.1000/x1` made
+  `https://doi.org/10.1000/x1` leads to the same place, and is compared by its letters.
+  Pinned by `tests/test_changes.py::test_an_address_written_otherwise_is_refused`.
 - **The assistant changes no text in LaTeX.** `reworded` reads Markdown alone, so what a change would do to
   a number there cannot be told, and it is refused.
   Pinned by `tests/test_changes.py::test_a_text_of_latex_is_not_compared_so_no_change_is_made`.

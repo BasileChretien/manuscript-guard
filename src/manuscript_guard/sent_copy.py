@@ -18,6 +18,11 @@ manuscript file there has the digest the note records, and each paragraph the no
 the digest of; where the folder's own records fill each value its text binds; and where the
 note of every round it is for can be written. Else nothing is.
 
+A round may be opened from the files the journal received instead, a Word document or a LaTeX
+source (`copy_of_files`): the copy is then their text, as `compare` reads one, and the note
+names them under `submitted_from`. Their words are the printed paper's, so a quote is held to
+them as printed (`gates/as_sent.py`), and no claim that a source file changed can be.
+
 The Word documents kept beside the text are not held: an author may put the file they sent
 there by hand (`markedup/rounds.py`), and no claim is checked against one.
 """
@@ -28,7 +33,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import yaml
 
@@ -41,8 +46,15 @@ if TYPE_CHECKING:
 #: The two fields of a round's note that hold its copy: each file's digest, and the digest
 #: of all the note records of what was sent.
 COPY, SEAL = "submitted_copy", "submitted_sha256"
+#: The field that names the files a round was opened from, where it was from files.
+FILES = "submitted_from"
 #: What the seal is of.
-RECORDED = ("submitted_files", "submitted_paragraphs", COPY)
+RECORDED = ("submitted_files", "submitted_paragraphs", FILES, COPY)
+#: The files a round is opened from, by suffix, each as `submitted_from` names its format.
+WORD, LATEX_FILE = "word", "latex"
+FORMATS = {".docx": WORD, ".tex": LATEX_FILE}
+#: What `submitted_from` says of a file some of which could not be read.
+IN_PART = "in_part"
 #: How the two may part: the note was edited, or a file of the copy is gone or was edited.
 RECORD, MISSING, CHANGED = "record", "missing", "changed"
 #: Where the copy keeps each file of a LaTeX manuscript.
@@ -184,6 +196,84 @@ def _documents(sent: Project) -> tuple[tuple[tuple[str, str], ...], str | None]:
         return (), f"the round keeps no copy of the LaTeX sources: {exc}"
 
 
+class SentFile(NamedTuple):
+    """A file the journal received: how the note names it, its text, and what of it could not be
+    read, each in a sentence."""
+
+    record: dict[str, Any]
+    text: str
+    unread: tuple[str, ...] = ()
+
+
+def read_sent(path: Path) -> SentFile:
+    """A Word document or a LaTeX source the journal received. `NotWhatWasSent` where it is
+    neither, cannot be read, or inputs a file that is not there, whose sentences would all be
+    taken for new ones."""
+    from manuscript_guard.comparing.versions import Unreadable, latex_text, read_version
+
+    form = FORMATS.get(path.suffix.lower())
+    if form is None:
+        raise NotWhatWasSent(
+            f"{path.name} is neither a Word document nor a LaTeX source",
+            "Give the .docx the journal received, or the .tex that starts the paper, beside the "
+            "files it inputs; of a PDF, the document it was made from.",
+        )
+    from manuscript_guard.gates.as_sent import TYPED
+
+    absent: list[str] = []
+    unread: list[str] = []
+    try:
+        if form == LATEX_FILE:
+            text, typed, absent, unread = latex_text(path)
+            text = f"{text.replace(TYPED, ' ')}\n{TYPED}\n{typed}"
+        else:
+            text = read_version(path).text
+    except Unreadable as exc:
+        raise NotWhatWasSent(str(exc), "Give the file the journal received.") from None
+    if absent:
+        raise NotWhatWasSent(
+            f"{path.name} is not whole there: {'; '.join(absent)}",
+            "Put the files it inputs beside it, as they were sent, and run this again.",
+        )
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    record = {"file": path.name, "format": form, "sha256": digest}
+    return SentFile({**record, IN_PART: True} if unread else record, text, tuple(unread))
+
+
+def copy_of_files(files: list[SentFile]) -> Copy:
+    """The text of the files the journal received, as a round keeps it: one file each, in the
+    order given."""
+    return Copy({name: one.text.encode("utf-8")
+                 for name, one in zip(_names(len(files)), files, strict=True)})  # fmt: skip
+
+
+def _names(many: int) -> list[str]:
+    """What the text of each file the journal received is kept as."""
+    from manuscript_guard.gates.revision import PRINTED_COPY
+
+    stem, dot, suffix = PRINTED_COPY.rpartition(".")
+    return [PRINTED_COPY, *(f"{stem}-{at}{dot}{suffix}" for at in range(2, many + 1))]
+
+
+def opened_from(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """The files a round was opened from, none where it was from the project."""
+    return list(document.get(FILES) or [])
+
+
+def as_files(
+    project: Project, number: int, document: dict[str, Any]
+) -> list[tuple[dict[str, Any], str]]:
+    """Each file round `number` was opened from, as its note names it, with its text as the
+    round keeps it. One whose text is lost is one that could not be read, as G13 says of it."""
+    files, folder = opened_from(document), folder_of(project, number)
+    found = []
+    for record, name in zip(files, _names(len(files)), strict=True):
+        path = folder / name
+        found.append((record, read_text(path)) if path.is_file()
+                     else ({**record, IN_PART: True}, ""))  # fmt: skip
+    return found
+
+
 # ------------------------------------------------------------------- the note and the copy
 
 
@@ -213,7 +303,7 @@ def differences(
     """Where the note of round `number` and the copy it keeps no longer agree: the file, and
     which of `RECORD`, `MISSING` and `CHANGED` it is. Nothing for a round an older version
     opened, which records no copy."""
-    if not is_sealed(document):
+    if not is_sealed(document) and not opened_from(document):
         return []
     found = []
     if COPY not in document or document.get(SEAL) != seal_of(document):
@@ -382,6 +472,10 @@ def give(project: Project, sent: Project) -> list[tuple[int, Kept]]:
     for number, note in rounds(project):
         document = read_structured(note)
         if not isinstance(document, dict) or "reviewers" not in document:
+            continue
+        if named := opened_from(document):
+            refused = (f"round {number} was opened from {_some([one['file'] for one in named])} "
+                       "and keeps the text of it")  # fmt: skip
             continue
         differ = not_as_recorded(document, sent)
         if differ or not document.get("submitted_files"):

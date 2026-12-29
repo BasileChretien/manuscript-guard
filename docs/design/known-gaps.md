@@ -7886,9 +7886,34 @@ Open, recorded as each change landed:
     Pinned by `tests/test_sent_copy.py::test_a_latex_round_opened_before_says_the_claim_was_not_checked`.
   - *The Word document in the round's folder is not held*, since an author may put it there.
     Pinned by `tests/test_sent_copy.py::test_a_document_put_in_the_round_by_hand_is_left`.
-  - *`respond --open --sent` takes the folder's word for what was sent*, and `respond --sent`
-    its results, where they give each value the text prints: the note records no digest of
-    them, so one computed again there since is not told. Accepted.
+  - *In a round opened from the file that was sent, a clause with a year in it that was taken
+    out* leaves the sentence unsure though it is new, since a citation by name prints words and a
+    year. A person is asked, and nothing passes.
+    Pinned by `tests/test_sent_file.py::test_a_clause_with_a_year_taken_out_is_put_to_a_person`.
+  - *There, a number taken out* leaves it unsure too, with no citation near it, since a citation
+    may print a number. So does another number after a word that also counts displays, "the
+    videos to 30 patients"; and so is an old sentence after one that ends on a letter alone, "in
+    group A.", on a month cut short, "in Dec.", or on a number close to a citation's, "in 2019.4".
+    The number of something no name here counts, "Supplementary Data 3", makes a sentence new
+    where only that number moved.
+    Pinned by `tests/test_sent_file.py::test_what_the_comparison_does_not_tell`.
+  - *Of a LaTeX file, what these commands print is not known, and an old sentence with one is
+    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a list
+    of numbers in one command, `\qtylist{1;2;3}{mg}`; and `\cref` to what no name here counts,
+    "Theorem 3". An interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a
+    link, so another number in that bracket is said to be old. And a sentence with a line of
+    remarks inside it, `% ...`, is put to a person though nothing in it differs.
+    Pinned by `tests/test_sent_file.py::test_what_of_a_latex_file_the_comparison_does_not_tell`.
+  - *There, what a command of a LaTeX file takes that prints nowhere in its text*, a list of
+    keywords for instance, is not found, and is said to be new.
+    Pinned by `tests/test_sent_file.py::test_a_sentence_is_found_wherever_a_latex_file_has_it`.
+  - *There, what a Word document keeps out of its text, a formula or a picture's words, is not
+    compared*, so a sentence in which only a formula changed is unsure.
+    Pinned by `tests/test_sent_file.py::test_a_quote_is_new_against_what_was_printed`.
+  - *`respond --open --sent` takes the author's word that the file or the folder is what was
+    sent*, and `respond --sent` that the folder is, and its results, where they give each value
+    the text prints: the note records no digest of them, so one computed again there since is
+    not told. Accepted.
   - *`respond --open` keeps a binding that nothing fills unfilled*, where the paper itself has
     one, which `check` fails at every stage. It is read with the value it has later, so a claim
     that only that result changed is refused.

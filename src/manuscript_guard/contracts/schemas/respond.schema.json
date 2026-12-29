@@ -8,10 +8,35 @@
       "type": "array",
       "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
     },
+    "unsure": {
+      "type": "object",
+      "required": ["why", "nearest", "finding", "signed"],
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "description": "What leaves it in doubt. `printed`: the two differ only in what a change elsewhere can move, such as the number of a citation or a table, or in a formula. `signs`: in signs, spaces or capitals alone. `within`: its words stand within a longer sentence, as those of one cut short do. `apart`: each sentence was there, not one after the other. `supplement`: it stands in the supplement, and one file was given. `unread`: some of a file could not be read.",
+          "enum": ["printed", "signs", "within", "apart", "supplement", "unread"]
+        },
+        "nearest": { "description": "The words of the file the journal received that come nearest, or null where none do.", "type": ["string", "null"] },
+        "finding": { "description": "What `manuscript-guard sign --finding` takes, for an author to say that the quote is new.", "type": "string" },
+        "signed": {
+          "description": "Who said so, and on what day, or null.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["by", "on"],
+              "additionalProperties": false,
+              "properties": { "by": { "type": "string" }, "on": { "type": "string", "format": "date" } }
+            }
+          ]
+        }
+      }
+    },
     "claim": {
       "description": "One entry of the point's `changed`, in its order: what the answer says was changed. A field the note does not give is null.",
       "type": "object",
-      "required": ["kind", "name", "quote", "section", "note", "findings"],
+      "required": ["kind", "name", "quote", "section", "note", "unsure", "findings"],
       "additionalProperties": false,
       "properties": {
         "kind": { "enum": ["manuscript", "results", "figure", "analysis", "text"] },
@@ -19,6 +44,10 @@
         "quote": { "type": ["string", "null"] },
         "section": { "type": ["string", "null"] },
         "note": { "type": ["string", "null"] },
+        "unsure": {
+          "description": "Where the files the journal received do not say for sure whether the quote is new, what a person needs to say so; null otherwise.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/unsure" }]
+        },
         "findings": {
           "description": "What is found of this claim. None is read of a point with no response.",
           "$ref": "#/$defs/findings"
@@ -75,7 +104,7 @@
         "sent": {
           "description": "What the round keeps of the manuscript as the journal received it, which its claims are held to.",
           "type": "object",
-          "required": ["folder", "kept", "document"],
+          "required": ["folder", "kept", "document", "files"],
           "additionalProperties": false,
           "properties": {
             "folder": { "description": "Its folder, from the project's.", "type": "string" },
@@ -86,6 +115,11 @@
             "document": {
               "description": "The Word document kept beside it, which the marked-up copy is made against, or null.",
               "type": ["string", "null"]
+            },
+            "files": {
+              "description": "The files the journal received, by name, where the round was opened from them: the paper, then its supplement. Claims are then held to what they print, and some are left for an author to settle (`unsure`). Empty where the round was opened from the project.",
+              "type": "array",
+              "items": { "type": "string" }
             }
           }
         },

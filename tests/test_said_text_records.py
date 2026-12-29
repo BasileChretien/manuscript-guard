@@ -130,7 +130,7 @@ def test_an_earlier_output_not_compared_says_why_as_a_sentence() -> None:
 
 
 def _checked(project: Path, seen: dict | None = None, **point: object) -> Finding:
-    answer, claims, ok = revision._check_point(
+    answer, claims, ok, _unsure = revision._check_point(
         load_project(project)[0], 2, "Reviewer 1", {"id": 3, "comment": "Why?", **point},
         {"submitted_files": {"a.md": "1"}, "submitted_paragraphs": {"p1": "old"}}, {"a.md": "1"},
         "warn", seen or {})  # fmt: skip

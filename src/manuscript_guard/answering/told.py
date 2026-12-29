@@ -120,7 +120,7 @@ def _round(
     said: Iterator[dict[str, Any]],
 ) -> dict[str, Any]:  # fmt: skip
     from manuscript_guard.markedup.rounds import sent_copy
-    from manuscript_guard.sent_copy import folder_of, keeps_text
+    from manuscript_guard.sent_copy import folder_of, keeps_text, opened_from
 
     held = read.document or {}
     folder = folder_of(project, read.number)
@@ -139,6 +139,7 @@ def _round(
             "folder": folder.relative_to(project.root).as_posix(),
             "kept": bool(held) and keeps_text(project, read.number, held),
             "document": None if paper is None else paper.relative_to(project.root).as_posix(),
+            "files": [one["file"] for one in opened_from(held)],
         },
         "reviewers": [{"id": name, "points": listed} for name, listed in by.items()],
         "findings": own,
@@ -151,8 +152,11 @@ def _point(read: PointRead, said: Iterator[dict[str, Any]]) -> dict[str, Any]:
     changed = point.get("changed") or []
     # A point with no answer has no claim read, and is given its claims all the same.
     reports = read.claims or tuple(Report() for _entry in changed)
-    claims = [{**{name: entry.get(name) for name in _CLAIM}, "findings": _taken(report, said)}
-              for entry, report in zip(changed, reports, strict=True)]  # fmt: skip
+    unsure = read.unsure or tuple(None for _entry in changed)
+    claims = [{**{name: entry.get(name) for name in _CLAIM},
+               "unsure": None if doubt is None else doubt.as_json(),
+               "findings": _taken(report, said)}
+              for entry, report, doubt in zip(changed, reports, unsure, strict=True)]  # fmt: skip
     response = str(point.get("response") or "")
     if not response.strip():
         state = UNANSWERED

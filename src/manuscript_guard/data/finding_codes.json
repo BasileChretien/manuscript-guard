@@ -621,6 +621,7 @@
 "quoted-text-in-part": ["G13"],
 "quoted-text-not-new": ["G13"],
 "quoted-text-unchecked": ["G13"],
+"quoted-text-unsure": ["G13"],
 "r-emitter-older": ["G1"],
 "r-package-older": ["G1"],
 "ratio-interval-asymmetric": ["G8"],

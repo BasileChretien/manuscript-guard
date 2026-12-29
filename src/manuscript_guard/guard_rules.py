@@ -726,7 +726,7 @@ def _refusal(path: Path, projects: dict[Path, dict[str, str]]) -> str | None:
 
 #: A line of a round's note that says something of the manuscript sent: one of its fields, or
 #: a digest under one.
-_RECORDED_LINE = re.compile(r"\bsubmitted_(?:files|paragraphs|copy|sha256)\b|\b[0-9a-f]{64}\b")
+_RECORDED_LINE = re.compile(r"\bsubmitted_(?:files|paragraphs|from|copy|sha256)\b|\b[0-9a-f]{64}\b")
 
 
 def _records_the_assistant(path: Path, payload: dict) -> str | None:

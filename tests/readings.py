@@ -4621,6 +4621,18 @@ def _quoted_in_part() -> Reading:
     return read
 
 
+@reading("new to a sent file")
+def _new_to_a_sent_file() -> Reading:
+    """Whether each quote is new against the text of the file a journal received, printed or
+    itself a source, why that is not sure where it is not, and what comes nearest (G13)."""
+    from manuscript_guard.gates.as_sent import newness
+
+    return lambda given: [
+        [said.answer, said.why, said.nearest]
+        for quote in given["quotes"] for source in (False, True)
+        for said in (newness(quote, given["text"], source=source),)]  # fmt: skip
+
+
 @reading("layout")
 def _layout() -> Reading:
     """Whether two versions of a manuscript file print the same (G13)."""

@@ -67,6 +67,19 @@ the text's bindings is refused:
 manuscript-guard respond --open --sent ../paper-as-sent
 ```
 
+Where nobody has that version, ask for the file the journal received, a Word document or the
+`.tex` with the files it inputs, and open the round from it; repeat `--sent` for a supplement
+sent as a file of its own:
+
+```bash
+manuscript-guard respond --open --sent "../As sent.docx"
+```
+
+Claims are then held to what that file prints. Quote new words (`kind: text`): that a file of
+the manuscript changed cannot be checked there. Where a claim is `quoted-text-unsure`, show the
+author the two sentences. If theirs is new they sign it themselves, with the command the hint
+gives; never sign for them, and take the claim out where it is not.
+
 For a round already open that has no copy, as one an older version opened, or a copy of text
 already revised, run `respond --sent ../paper-as-sent` without `--open`. It takes the folder
 only if every manuscript file and paragraph there is the one the round records, and leaves
@@ -222,12 +235,13 @@ manuscript-guard respond --submission    # the same findings, as failures
 | `point-unanswered` | the response is blank; a `rebutted` alone does not count |
 | `response-claims-nothing` | a response with neither `changed` nor `rebutted` |
 | `claimed-change-did-not-happen` | the named file still reads as it did when it was sent, or the key or path does not exist |
-| `claimed-change-unchecked` | the round has no copy of that file, so nobody can tell: give it with `respond --sent <folder>` (step 1). A warning that does not block |
+| `claimed-change-unchecked` | the round has no copy of that file, so nobody can tell: give it with `respond --sent <folder>` (step 1); or it was opened from the document sent, and new words are to be quoted. A warning that does not block |
 | `submitted-copy-altered` | the copy of what was sent, or the round's record of it, was edited or lost: put it back from version control, or `respond --sent <folder>` |
 | `claimed-change-missed-the-point` | the paragraph the reviewer commented on is unchanged, though the response says the manuscript was revised. It is found by its text, so moving it or adding paragraphs above it does not count as revising it |
 | `anchor-unrecorded` | the point names a paragraph (`where`) the round's baseline does not hold, which only a round written by hand or by an older version has. Check the paragraph yourself, then delete `where` |
 | `quoted-text-absent` | a `text` entry quotes what the manuscript does not now read |
 | `quoted-text-not-new` | the manuscript the journal received already read the quote, so nothing changed |
+| `quoted-text-unsure` | the round was opened from a file, and it has the quote but for what print can move, such as a citation's number, or within a longer sentence: an author says whether it is new, and signs |
 | `quoted-text-elsewhere` | the quote is in the manuscript, and not in the section named |
 | `quoted-text-in-part` | the quote is less than a whole sentence, heading or table cell: the hint gives the whole |
 | `response-placeholder` | an `[AUTHOR: ...]` marker, or the template's text in a `comment` |

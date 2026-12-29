@@ -49,10 +49,10 @@ where everything passes, and each place is tested with the others taken away.
    reads for a model: the one of a tool of `mcp` or of the assistant, and `review --run`. A file in
    a marked folder is not opened, and the folder is not listed, whichever line of code asks for it,
    and the command ends with exit 2 and the reason. A file's name is often the paper's title or its
-   authors', so a list of names alone would give it away. It is
-   Python's own audit hook, and what it raises is no `Exception`, so that no handler on the way
-   takes it for a file that cannot be read. This is what holds where a command is given a folder
-   above the marked one, or where a setting of `paper.yaml` leads into it.
+   authors', so a list of names alone would give it away. The watch is Python's own audit hook, and
+   what it raises is no `Exception`, so that no handler on the way takes it for a file that cannot
+   be read. The watch is what holds where a command is given a folder above the marked one, or
+   where a setting of `paper.yaml` leads into it.
 3. **The two ways out.** Only `panel.client` and `panel.assistant.streaming` open a connection to
    a provider. Each looks again, just before it sends: the mark may have been made since.
 4. **The hooks**, for what is no command of ours: `cat`, `pdftotext`, a script.

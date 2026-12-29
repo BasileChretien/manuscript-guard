@@ -2655,7 +2655,7 @@
 "the sentence `disclosed_by` gives is not in the manuscript",
 "the sentence claims more than the passage does",
 "the sentence may say the opposite of what the passage says",
-"the sentence these words stand in holds a cross-reference, whose number only the compiled paper has. Give the whole sentence, with the number as it prints",
+"the sentence these words stand in holds a cross-reference, whose number only the compiled paper has. Give the whole sentence, with the number as it prints where the dots are: {sentence}",
 "the share {key} is quoted with neither of its counts",
 "the shortlist gives no ISSN for {journal}, so whether it is indexed for MEDLINE or listed in DOAJ is not known",
 "the shortlist ranks or chooses {journal}, which is not among its candidates",

@@ -24,6 +24,11 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: quoted in part
+    why: >-
+      a remark behind a value of the front matter, `title: "The rate rose" # to be read again`,
+      is no part of the value: the base takes the two for one title, and refuses the honest quote
+      of it as a part (second review of #1338). A part of the title is refused as before
   - reading: hidden json
     why: >-
       a new reading, the words to a model and the zero-width characters in the strings of a JSON

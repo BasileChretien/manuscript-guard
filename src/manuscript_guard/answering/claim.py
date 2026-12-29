@@ -106,8 +106,10 @@ def claims(
                 line=at[1], file=at[0]))  # fmt: skip
     held: list[tuple[dict[str, str], ...]] = []
     for start, end in found:
-        claim = tuple(_claim(view.text, begins, _numbered(quote, words), section, rendered)
-                      for begins, quote in wholes(view.text, start, end))  # fmt: skip
+        claim = tuple(
+            _claim(view.text, begins, _numbered(quote, words, rendered), section, rendered)
+            for begins, quote in wholes(view.text, start, end)
+        )
         if claim not in held:
             held.append(claim)
     if len(held) > 1:
@@ -197,20 +199,25 @@ def _as_typed(
                 yield span
 
 
-def _numbered(quote: str, words: str) -> str:
+def _numbered(quote: str, words: str, rendered: dict[str, str]) -> str:
     """`quote` with the numbers its cross-references print, which only the compiled paper has:
-    the words given, where they are all of it. Left as it is, the claim would hold a character
-    that prints as nothing in the place of each number."""
+    those in the words given, where they are all of it. Left as it is, the claim would hold a
+    character that prints as nothing in the place of each number."""
     if POINTER not in quote:
         return quote
-    whole, given = as_quoted(quote), as_quoted(words)
-    if POINTER in given or all(re.search(r"[^\W_]", whole[:start] + whole[end:])
-                               for start, end in places_of(given, whole)):  # fmt: skip
-        raise NotFoundError(say(
-            "the sentence these words stand in holds a cross-reference, whose number only the "
-            "compiled paper has. Give the whole sentence, with the number as it prints"
-        ))  # fmt: skip
-    return " ".join(words.split())
+    whole, given = (as_quoted(substitute(text, rendered)) for text in (quote, words))
+    for start, end in places_of(given, whole):
+        typed = (re.escape(one) for one in whole[start:end].split(POINTER))
+        numbers = re.fullmatch("(.+?)".join(typed), given)
+        left = whole[:start] + whole[end:]
+        if numbers and POINTER not in given and not re.search(rf"[^\W_]|{POINTER}", left):
+            pieces = zip(quote.split(POINTER), [*numbers.groups(), ""], strict=True)
+            return "".join(piece + number for piece, number in pieces)
+    raise NotFoundError(say(
+        "the sentence these words stand in holds a cross-reference, whose number only the "
+        "compiled paper has. Give the whole sentence, with the number as it prints where the "
+        "dots are: {sentence}", sentence=whole.replace(POINTER, "\N{HORIZONTAL ELLIPSIS}")
+    ))  # fmt: skip
 
 
 def _claim(

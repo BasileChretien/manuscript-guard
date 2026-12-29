@@ -6701,6 +6701,14 @@ Open, recorded as each change landed:
   - *`respond --point --reads` knows the front matter of the main text alone.* Words of a
     supplement's title are quoted with their key, `title: "Extra tables"`.
     Pinned by `tests/test_respond_point.py::test_the_title_of_a_supplement_is_quoted_with_its_key`.
+  - *`respond --point --reads` quotes a sentence too many rather than cut one.* Where a stop may
+    be an abbreviation's, the sentence after it goes into the claim too: after a month or a title
+    that ends its sentence, "ended in Dec. The rate rose", and before one that opens on a plain
+    word in small letters, "tau levels rose". A sign that opens a sentence is left out, the "≥"
+    of "≥ 3 drugs were given"; so is a text between braces that ends one, "the set {a, b}", which
+    is read as an attribute; and the attribute of a link goes into the quote with its address,
+    `{target=_blank}` (second review of #1338).
+    Pinned by `tests/test_respond_point.py::test_what_a_claim_holds_too_much_or_too_little_of`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding

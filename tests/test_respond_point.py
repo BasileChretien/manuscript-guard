@@ -384,6 +384,43 @@ def test_a_claim_that_does_not_hold_is_written_and_said_to_be_refused(
     ("![Adapted from @smith2020.](flow.png)\n", "Adapted", ["Adapted from @smith2020."]),
     ("The data are at [the site](https://example.org/a). It fell.", "data",
      ["The data are at [the site](https://example.org/a)."]),
+    # So do a raised figure with its sign, or after a mark, and an address however it is typed.
+    ("Uptake was 3 mL\N{DOT OPERATOR}kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}. It fell.",
+     "Uptake", ["Uptake was 3 mL\N{DOT OPERATOR}kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}."]),
+    ("We measured it with *I*^2^. It fell.", "measured", ["We measured it with I^2^."]),
+    ("It rose by 3 events (per year)^2^. It fell.", "rose",
+     ["It rose by 3 events (per year)^2^."]),
+    ("The data are at [the\nsite](https://example.org/a). It fell.", "data",
+     ["The data are at [the site](https://example.org/a)."]),
+    ("Write to <jane@example.org>. It fell.", "Write", ["Write to <jane@example.org>."]),
+    ("It fell. <jane@example.org> has the data.", "has", ["<jane@example.org> has the data."]),
+    # Two raised figures after a stop, or a range of them, are a citation as one is.
+    ("It fell.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} The rate rose.", "rose",
+     ["The rate rose."]),
+    ("It fell.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT FOUR} "
+     "The rate rose.", "rose", ["The rate rose."]),
+    # What prints nothing is left: a note's mark, a tag closed that opened before the words, a
+    # remark of the front matter, the marks that close a heading.
+    ("The rate rose[^1]. It fell.\n\n[^1]: Of all.\n", "rose", ["The rate rose"]),
+    ("<span>The rate rose</span>\n\nIt fell.\n", "rose", ["The rate rose"]),
+    ("The rate <b>rose</b>. It fell.", "rate", ["The rate <b>rose</b>."]),
+    ("It fell. <i>The rate</i> rose.", "rose", ["<i>The rate</i> rose."]),
+    ("It fell. <b>Methods</b> The rate rose.", "rose", ["The rate rose."]),
+    ("![The rate rose](flow.png){width=80%}\n", "rose", ["The rate rose"]),
+    ("---\ntitle: The rate rose in C# code # to be read again\n---\n\nText.\n", "rose",
+     ["The rate rose in C# code"]),
+    ('---\ntitle: "The rate rose" # to be read again\n---\n\nText.\n', "rose", ["The rate rose"]),
+    ("## The rate rose ##\n\nIt fell.\n", "rose", ["The rate rose"]),
+    # No plain word in small letters opens a sentence: a quote is one too long, and not cut.
+    ("Covariates (age, sex, etc.) were adjusted for. It fell.", "adjusted",
+     ["Covariates (age, sex, etc.) were adjusted for."]),
+    ("The std. error rose in France. It fell.", "error", ["The std. error rose in France."]),
+    ("They asked \"Why?\" and left. It fell.", "left", ['They asked "Why?" and left.']),
+    ("Les chutes, etc. \N{LATIN SMALL LETTER E WITH ACUTE}taient rares. Il court.", "rares",
+     ["Les chutes, etc. \N{LATIN SMALL LETTER E WITH ACUTE}taient rares."]),
+    ("It fell. *p* was 0.03.", "was", ["p was 0.03."]),
+    ("It fell. mRNA rose.", "rose", ["mRNA rose."]),
+    ("It fell. p-Tau rose.", "rose", ["p-Tau rose."]),
     # The stop of a title, of a place's name or of a month.
     ("Patients at St. Mary's Hospital were enrolled. It fell.", "enrolled",
      ["Patients at St. Mary's Hospital were enrolled."]),
@@ -402,6 +439,25 @@ def test_words_are_quoted_with_the_whole_they_stand_in(
     assert found == quoted
     filled = [re.sub(r"\{\{results\.\w+\}\}", "12", one) for one in (text, *found)]
     assert all(part_of(quote, filled[:1]) is None for quote in filled[1:])
+
+
+@pytest.mark.parametrize(("text", "words", "quoted"), [
+    ("The study ended in Dec. The rate rose. It fell.", "rate",
+     "The study ended in Dec. The rate rose."),
+    ("It fell. tau levels rose.", "tau", "It fell. tau levels rose."),
+    ("It fell. \N{GREATER-THAN OR EQUAL TO} 3 drugs were given.", "drugs", "3 drugs were given."),
+    ("It is the set {a, b}. It fell.", "the set", "It is the set"),
+    ("It is on [the site](https://example.org/a){target=_blank}. It fell.", "It is on",
+     "It is on [the site](https://example.org/a){target=_blank}."),
+])  # fmt: skip
+def test_what_a_claim_holds_too_much_or_too_little_of(text: str, words: str, quoted: str) -> None:
+    from manuscript_guard.gates.revision import as_quoted, places_of
+    from manuscript_guard.gates.whole import laid, wholes
+
+    view = laid(text)
+    start, end = next(places_of(as_quoted(words), view.text))
+    ((_first, quote),) = wholes(text, view.places[start], view.places[end - 1] + 1)
+    assert quote == quoted
 
 
 def test_the_title_of_a_supplement_is_quoted_with_its_key() -> None:
@@ -561,6 +617,48 @@ def test_a_sentence_with_a_cross_reference_is_claimed_with_its_number_as_printed
     assert _asked(project, *ANSWERED, "--reads", whole) == 0
     claim, = _points(_note(project).read_text(encoding="utf-8"))["reviewer-1 1.1"]["changed"]
     assert claim == {"kind": "text", "quote": whole, "section": "Discussion"}
+    assert main(["respond", str(project), "--submission"]) == 0
+
+
+@pytest.mark.parametrize(("typed", "part", "printed", "quoted"), [
+    # The reference at either end of its sentence is a part of it.
+    ("\\autoref{tab:new} shows the new rates.", "shows the new rates.",
+     "Table 3 shows the new rates.", None),
+    ("The new rates are in Table~\\ref{tab:new}.", "The new rates are in Table",
+     "The new rates are in Table 3.", None),
+    ("See (\\ref{eq:a}) and Figures~\\ref{fig:a} and~\\ref{fig:b} here.", "See (2) and Figures",
+     "See (2) and Figures 1 and S2 here.", None),
+    # The sentence is given as it prints, its values too, which stay bound in the claim.
+    ("\\mg{results.case.n_cases} new cases (Table~\\ref{tab:new}).", "new cases",
+     "VALUE new cases (Table 3).", "{{results.case.n_cases}} new cases (Table 3)."),
+])  # fmt: skip
+def test_a_cross_reference_is_never_left_out_of_a_claim(
+    project: Path, capsys: pytest.CaptureFixture[str], typed: str, part: str, printed: str,
+    quoted: str | None,
+) -> None:  # fmt: skip
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.revision import displays
+
+    folder = project / "manuscript"
+    shutil.rmtree(folder)
+    shutil.copytree(TWIN, folder)
+    assert main(["respond", str(project), "--open"]) == 0
+    path = folder / "main.tex"
+    head, mark, rest = path.read_text(encoding="utf-8").partition("\\section{Discussion}")
+    path.write_text(f"{head}{mark}\n\n{typed}\n\n{rest}", encoding="utf-8")
+    before = _note(project).read_bytes()
+    value = displays(load_project(project)[0])["results.case.n_cases"]
+    printed = printed.replace("VALUE", value)
+    capsys.readouterr()
+    assert _asked(project, *ANSWERED, "--reads", part) == 2
+    # What to give is shown, with dots for each number.
+    dots = re.sub(r"(?:(?<=\()|(?<=and )|(?<=Table )|(?<=Figures )|^Table )[1-3S]+(?=\W)",
+                  "\N{HORIZONTAL ELLIPSIS}", printed)  # fmt: skip
+    assert dots in " ".join(capsys.readouterr().err.split())
+    assert _note(project).read_bytes() == before
+    assert _asked(project, *ANSWERED, "--reads", printed) == 0
+    claim, = _points(_note(project).read_text(encoding="utf-8"))["reviewer-1 1.1"]["changed"]
+    assert claim["quote"] == (quoted or printed)
     assert main(["respond", str(project), "--submission"]) == 0
 
 

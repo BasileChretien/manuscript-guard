@@ -39832,6 +39832,17 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         assert blank[1] <= blank[0], (one, said)
 
 
+def _quoted_alone(quote: str, whole: str, place: str, text: str) -> None:
+    """What `respond --reads` writes is what stands in the place and the marks after it: not a
+    figure of the citation before it, nor the address of a picture. A label may stand with it,
+    where G13 takes the two for one sentence."""
+    before, held, after = quote.partition(whole)
+    label = r"\[?(?:(?:Methods|Results|Aim|<b>Methods</b>)\W{1,2}(?:\{\.smallcaps\} )?)?"
+    assert held and re.fullmatch(label, before), (place, quote, text)
+    after = re.sub(r"\[(?:see )?@key2020[^\]]*\]|von Willebrand factor was high", "", after)
+    assert not re.search(r"\w", after.strip("\N{SUPERSCRIPT TWO}")), (place, quote, text)
+
+
 @holds(60, quotable())
 def test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole(
     drawn: tuple[str, dict[str, tuple[str, list[str]]]],
@@ -39849,7 +39860,7 @@ def test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole(
             told = re.search(rf"\btold{at}\b", text)
             assert told is not None
             ((_first, quote),) = wholes(text, *told.span())
-            assert as_quoted(whole) in quote, (place, quote, text)
+            _quoted_alone(quote, as_quoted(whole), place, text)
             assert quoted_in(quote, as_quoted(text)), (place, quote, text)
             assert part_of(quote, [text]) is None, (place, quote, text)
             assert not re.search(rf"told(?!{at}\b)\d|\bstands here|One item|Group", quote), (
@@ -39873,7 +39884,7 @@ def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
             told = re.search(rf"\btold{at}\b", text)
             assert told is not None
             ((_first, quote),) = wholes(text, *told.span())
-            assert as_quoted(whole) in quote, (place, quote, text)
+            _quoted_alone(quote, as_quoted(whole), place, text)
             assert not re.search(rf"told(?!{at}\b)\d|\bstands here|One item|Group", quote), (
                 place, quote, text)  # fmt: skip
             quote = re.sub(r"\{\{results\.\w+\}\}", "12", quote)
@@ -40175,7 +40186,14 @@ BROKEN = {
             lambda whole: ()),
            ("a unit, a work or a link a sentence opens or ends on is cut off it", "_in_print",
             lambda whole: lambda text: ()),
-           ("a citation in brackets that ends a sentence is cut off it", "_CITED",
+           ("a sentence ends at the first sign that is no word", "_NOT_PRINTED",
+            lambda whole: re.compile(r"[^\w\s]")),
+           ("a sentence ends at a stop before a small letter", "_GOES_ON",
+            lambda whole: re.compile(r"(?!)")),
+           ("a citation of two raised figures is cut in two", "_IN_PRINT",
+            lambda whole: re.compile(whole._IN_PRINT.pattern.replace(
+                f"(?<!{whole._FIGURES})", ""))),
+           ("a remark is read with the value it stands behind", "_REMARK",
             lambda whole: re.compile(r"(?!)")),
        )},
     **{case: (_of_letters(module, name, broken),

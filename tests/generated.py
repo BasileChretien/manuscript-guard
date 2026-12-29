@@ -6872,6 +6872,11 @@ QUOTABLE = {
                                          "  Few      13",
     "after a raised figure": "The first one stands here.\N{SUPERSCRIPT ONE} {}.",
     "before a raised figure": "{}\N{SUPERSCRIPT TWO}. The next one stands here.",
+    "after two raised figures":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.",
+    "after a range of raised figures":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE}"
+        "\N{SUPERSCRIPT FOUR} {}.",
     # And those its second review did: a label where a sentence starts, however it is marked, a
     # note written in its place, and a line broken by a backslash.
     "after a label in its line": "Background: The first one stands here. Methods: {}.",
@@ -6895,12 +6900,13 @@ QUOTABLE_ABOVE = {
     "abstract": "abstract: |\n  The first one stands here. {}.",
     "folded after a label": "folded: >\n  **Aim** {}.",
     "after a label in quotation marks": 'marked: "**Aim** {}. The next one stands here."',
+    "before a remark": 'remarked: "{}" # The next one stands here',
 }
 #: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
-#: or after an abbreviation's stop.
+#: or after an abbreviation's stop. G13 may take "etc." for the end of a sentence.
 _INSIDE = (
     ("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."),
-    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."),
+    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."), ("(age, etc.) were", None),
 )  # fmt: skip
 #: The places that hold more than one line.
 _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in quotation marks",
@@ -6909,10 +6915,12 @@ _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in 
 
 #: What a sentence opens on, and what it ends on, that prints with it and is typed as no word: a
 #: value, a formula, a raised number, a work named, a link.
-OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)")
+OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)",
+            "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT EIGHT}F", "<jane@example.org>")  # fmt: skip
 ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
            "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
-           "[the site](https://example.org/b)")  # fmt: skip
+           "[the site](https://example.org/b)", "3 kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}",
+           "(per year)^2^", "<jane@example.org>")  # fmt: skip
 
 
 @st.composite

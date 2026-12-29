@@ -10,8 +10,11 @@
 What a turn does is told as it comes, by the notification `assistant/event`
 (`assistant-event.schema.json`), and its answer says how it ended (`assistant-turn.schema.json`).
 
-**A conversation is held in memory**, here, until it is ended or `serve` ends: nothing of it is
-written, in the paper or elsewhere. **The key** is one the request gives, for the provider's own
+What it writes has requests of its own (`assistant_writes`): the changes a person takes.
+
+**A conversation is held in memory**, here, until it is ended or `serve` ends: no word of it is
+written, in the paper or elsewhere. That it took place is, in the paper, with the models that
+answered (`ai_use_record`). **The key** is one the request gives, for the provider's own
 address, and is let go with the turn. The environment's is not used, since nobody was asked. **The
 yes** is worked out again for each turn, from what `paper.yaml` says then (`panel.assistant`).
 
@@ -39,7 +42,7 @@ from pygls.server import JsonRPCServer
 from manuscript_guard.contracts import ContractError, load_project
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.job_keys import Keys
-from manuscript_guard.panel.assistant import as_data
+from manuscript_guard.panel.assistant import as_data, streaming
 from manuscript_guard.panel.assistant.agreement import agreement, letter_agreement
 from manuscript_guard.panel.assistant.streaming import StreamTransport
 from manuscript_guard.panel.assistant.turn import (
@@ -54,8 +57,9 @@ from manuscript_guard.panel.assistant.turn import (
 )
 from manuscript_guard.panel.providers import ConfigError
 from manuscript_guard.said import made_of
-from manuscript_guard.serve import assistant_tools, jobs
-from manuscript_guard.serve.declared import SENDS, Effect
+from manuscript_guard.serve import assistant_tools, assistant_writes, jobs
+from manuscript_guard.serve.assistant_writes import Recorded, Writes, Written
+from manuscript_guard.serve.declared import ACT, SENDS, Effect
 from manuscript_guard.serve.threads import in_thread
 
 ASK = "assistant/ask"
@@ -64,10 +68,11 @@ BEGIN = "assistant/begin"
 TURN = "assistant/turn"
 STOP = "assistant/stop"
 END = "assistant/end"
-REQUESTS = (ASK, ASK_LETTER, BEGIN, TURN, STOP, END)
+REQUESTS = (ASK, ASK_LETTER, BEGIN, TURN, STOP, END, *assistant_writes.REQUESTS)
 #: The notification that says what a turn does.
 EVENT = "assistant/event"
-SCHEMAS = ("assistant-sending", "assistant-letter", "assistant-event", "assistant-turn")
+SCHEMAS = ("assistant-sending", "assistant-letter", "assistant-event", "assistant-turn",
+           *assistant_writes.SCHEMAS)  # fmt: skip
 
 #: Sends one event of a turn to the front end. It is called on the server's loop.
 Notify = Callable[[dict[str, Any]], None]
@@ -80,13 +85,16 @@ def described() -> dict[str, Any]:
         SENDS, "sends what the person says, and what the model reads of the paper through the "
         "assistant's tools, to the provider of the model they chose, once they have agreed to it "
         f"({ASK})", yes="agreed", keys=True)  # fmt: skip
+    takes = Effect(
+        ACT, "puts a change the model proposed in the paper's text, as the person took it, and "
+        f"records it ({assistant_writes.ACCEPT}). Only that person can take it.")  # fmt: skip
     return {
         "requests": list(REQUESTS),
         "event": EVENT,
         "steps": STEPS,
         "tools": [{"name": tool.name, "title": titles[tool.name], "gives": sorted(tool.gives)}
                   for tool in assistant_tools.offered()],
-        "effects": [sends.as_json()],
+        "effects": [sends.as_json(), takes.as_json()],
         "schemas": [f"{name}.schema.json" for name in SCHEMAS],
     }  # fmt: skip
 
@@ -181,6 +189,7 @@ class _Talk:
     for the conversation, which is its turn's."""
 
     conversation: Conversation
+    record: Recorded
     #: The request of the turn under way, how to stop it, and what is set once it has ended.
     asking: Any = None
     stops: Callable[[], None] | None = None
@@ -192,11 +201,12 @@ class _Talk:
 
 
 class Assistant:
-    """The conversations of one `serve`. `transport` is what reaches a provider: a test gives its
-    own."""
+    """The conversations of one `serve`. `writes` is how it is alone with a paper's text, and
+    `transport` what reaches a provider: a test gives its own."""
 
-    def __init__(self, transport: StreamTransport | None = None) -> None:
+    def __init__(self, writes: Writes, transport: StreamTransport | None = None) -> None:
         self._transport = transport
+        self.written = Written(writes)
         self._talks: dict[str, _Talk] = {}
 
     async def ask(self, params: Any) -> dict[str, Any]:
@@ -219,7 +229,7 @@ class Assistant:
         where = await jobs.found(jobs.folder_of(params.get("folder")))
         conversation = await _away(partial(_begun, where.paper, model))
         name = secrets.token_hex(16)
-        self._talks[name] = _Talk(conversation)
+        self._talks[name] = _Talk(conversation, Recorded(conversation.root))
         return {"conversation": name}
 
     async def turn(self, params: Any, asking: Any, notify: Notify) -> dict[str, Any]:
@@ -230,8 +240,10 @@ class Assistant:
             raise jobs.Refused("a turn is under way in this conversation", jobs.BUSY,
                                {"id": talk.asking, "conversation": name})  # fmt: skip
         stop, turn = threading.Event(), _Turn(asyncio.get_running_loop(), notify)
-        runner = assistant_tools.Runner(talk.conversation.root, turn.loop, asked.model,
-                                        waits=turn.waits, begins=turn.begins)  # fmt: skip
+        root = talk.conversation.root
+        runner = assistant_tools.Runner(root, turn.loop, asked.model, waits=turn.waits,
+                                        begins=turn.begins, proposes=partial(
+                                            self.written.propose, root, talk.record))  # fmt: skip
 
         def stops() -> None:
             stop.set()
@@ -240,15 +252,15 @@ class Assistant:
         talk.asking, talk.stops = asking, stops
         talk.ended.clear()
         try:
-            return await _away(partial(self._take, talk.conversation, asked, runner, turn, stop),
-                               stops)  # fmt: skip
+            return await _away(partial(self._take, talk, asked, runner, turn, stop), stops)
         finally:
             talk.asking = talk.stops = None
             talk.ended.set()
 
-    def _take(self, conversation: Conversation, asked: _Asked, runner: assistant_tools.Runner,
-              turn: _Turn, stop: threading.Event) -> dict[str, Any]:  # fmt: skip
+    def _take(self, talk: _Talk, asked: _Asked, runner: assistant_tools.Runner, turn: _Turn,
+              stop: threading.Event) -> dict[str, Any]:  # fmt: skip
         """The turn, on its thread."""
+        conversation, record = talk.conversation, talk.record
         project = _project(conversation.root)
         now = agreement(project, asked.model, leave_out=asked.leave_out)
         letters = [(letter_agreement(project, asked.model, number), agreed)
@@ -257,7 +269,9 @@ class Assistant:
         key = asked.keys.at(provider.key_env, provider.base_url) if provider.key_env else None
         ended = take_turn(conversation, asked.said, now=now, agreed=asked.agreed, letters=letters,
                           run=runner, key=key, tell=turn.tell, stop=stop,
-                          transport=self._transport)  # fmt: skip
+                          answered=partial(record.answers, now.model),
+                          transport=record.before(self._transport or streaming.default_stream,
+                                                  now.model))  # fmt: skip
         return {**asdict(ended), "waits": conversation.waits}
 
     def stop(self, params: Any) -> None:
@@ -269,6 +283,7 @@ class Assistant:
         if talk.stops is not None:
             talk.stop()
             await talk.ended.wait()
+        self.written.forget(talk.record)
 
     def _of(self, params: Mapping[str, Any], request: str) -> tuple[str, _Talk]:
         name = _text(params, request, "conversation")
@@ -317,16 +332,19 @@ def _as_data(event: Event) -> dict[str, Any]:
                     "given": None if given is None else dict(given)}  # fmt: skip
         case ToolAnswered(call, name, answer):
             line, found = getattr(answer, "line", ""), getattr(answer, "found", ())
+            proposal = getattr(answer, "proposal", None)
             return {"event": "tool-answered", "call": call, "tool": name, "failed": answer.failed,
                     "line": {"text": str(line), "said": made_of(line)} if line else None,
-                    "text": answer.text, "found": list(found)}  # fmt: skip
+                    "text": answer.text, "found": list(found),
+                    "proposal": None if proposal is None else proposal.as_data()}  # fmt: skip
         case Counted(sent, received):
             return {"event": "counted", "sent": sent, "received": received}
 
 
-def answer(server: JsonRPCServer, transport: StreamTransport | None = None) -> None:
+def answer(server: JsonRPCServer, writes: Writes, transport: StreamTransport | None = None
+           ) -> None:  # fmt: skip
     """Has `server` answer the assistant's requests."""
-    assistant = Assistant(transport)
+    assistant = Assistant(writes, transport)
 
     @server.feature(ASK)
     async def _ask(_server: JsonRPCServer, params: Any) -> dict[str, Any]:
@@ -357,6 +375,22 @@ def answer(server: JsonRPCServer, transport: StreamTransport | None = None) -> N
     @server.feature(END)
     async def _end(_server: JsonRPCServer, params: Any) -> None:
         await assistant.end(params)
+
+    @server.feature(assistant_writes.ACCEPT)
+    async def _accept(_server: JsonRPCServer, params: Any) -> dict[str, Any]:
+        return await assistant.written.accept(params)
+
+    @server.feature(assistant_writes.REFUSE)
+    async def _refuse(_server: JsonRPCServer, params: Any) -> None:
+        await assistant.written.refuse(params)
+
+    @server.feature(assistant_writes.UNFINISHED)
+    async def _unfinished(_server: JsonRPCServer, params: Any) -> dict[str, Any]:
+        return await assistant.written.unfinished(params)
+
+    @server.feature(assistant_writes.SETTLE)
+    async def _settle(_server: JsonRPCServer, params: Any) -> None:
+        await assistant.written.settle(params)
 
 
 __all__ = ["EVENT", "REQUESTS", "SCHEMAS", "Assistant", "answer", "described"]

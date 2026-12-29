@@ -5,7 +5,8 @@ everything else is the engine's: what the person is asked ([What the assistant m
 once](what-the-assistant-may-send-is-agreed-to-once.md)), the turn with the provider ([A turn of the
 assistant keeps no key and can go on](a-turn-of-the-assistant-keeps-no-key-and-can-go-on.md)), and
 what is said here: the requests of `serve` (`serve/assistant.py`) and the tools
-(`serve/assistant_tools.py`).
+(`serve/assistant_tools.py`). The changes it proposes have a page of their own ([The person takes a
+change the assistant proposes](the-person-takes-a-change-the-assistant-proposes.md)).
 
 ## A conversation is a few requests
 
@@ -20,13 +21,22 @@ again what the turn would send, from what `paper.yaml` says then, and holds the 
 is let go when the turn ends. A key in the environment is not used: at the terminal the person put
 it there for the command they run, and here nobody asked them. The turn says that none was given.
 
-**A conversation is in memory**, and in no file: what was said is the person's, and a paper's folder
-is often shared. It ends with `serve`. An app that wants to show an old one keeps it on its own.
+**A conversation is in memory**, and no word of it in a file: what was said is the person's, and a
+paper's folder is often shared. It ends with `serve`. An app that wants to show an old one keeps it on
+its own.
+
+**That it took place is in the paper**, since the AI-use statement counts it
+([The AI-use statement names the models the records
+hold](the-ai-use-statement-names-the-models-the-records-hold.md)). The record is begun by the function
+that sends a request, and not by the turn: so it is there before the first byte goes out, and a turn
+that is refused before that leaves none. Where it cannot be begun, or somebody deleted it, nothing is
+sent. The model that answers is recorded before any word of its answer is shown, under the name its
+provider gives it, which is often more exact than the one asked for.
 
 A turn waits for a provider, for minutes at times, so it runs in a thread, and other requests are
 answered meanwhile. A cancel is a stop: the turn ends whole, so that the conversation can go on.
 
-## The tools are those that read
+## The tools are those that read, and one that proposes
 
 The model has the tools that `mcp` gives an agent, in the same words and from the same list, but for
 three kinds. Those that write (`apply_binding`, `lookup_reference`, `build_document`,
@@ -35,6 +45,9 @@ a button, and an assistant that changed the text by itself would change it under
 cursor. `audit_paper` is for a paper that is no project. And nothing that asks the web is there.
 `tests/test_assistant_tools.py` names each, so a tool added to `mcp` is not the assistant's until
 somebody says so.
+
+`propose_edit` gives the person a change to take, and writes nothing. Its answer is an event of the
+turn like any tool's, with the change in it.
 
 One more, `read_guide`, gives the engine's skills. An agent at a terminal has them as files. All of
 them are 360,000 characters, and each request sends the instructions again, so the instructions name

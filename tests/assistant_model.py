@@ -33,6 +33,12 @@ class Says:
     end: str = ""
     sent: int = 100
     received: int = 20
+    #: The model that answers, as the provider names it, where it does.
+    model: str = ""
+
+    @property
+    def by(self) -> dict[str, str]:
+        return {"model": self.model} if self.model else {}
 
 
 def _written(given: Any) -> str:
@@ -46,7 +52,8 @@ def _halves(text: str) -> tuple[str, str]:
 def chat(says: Says, number: int) -> Iterator[Any]:
     def chunk(delta: dict[str, Any], finish: str | None = None, **more: Any) -> dict[str, Any]:
         return {"id": f"cmpl-{number}", "object": "chat.completion.chunk",
-                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}], **more}
+                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                **says.by, **more}  # fmt: skip
 
     yield chunk({"role": "assistant", "content": ""})
     for piece in says.words:
@@ -67,7 +74,8 @@ def responses(says: Says, number: int) -> Iterator[Any]:
     output: list[dict[str, Any]] = [
         {"id": f"rs_{number}", "type": "reasoning", "summary": [], "encrypted_content": "gAAA=="}
     ]
-    yield {"type": "response.created", "response": {"id": f"resp_{number}", "output": []}}
+    yield {"type": "response.created", "response": {"id": f"resp_{number}", "output": [],
+                                                   **says.by}}  # fmt: skip
     if says.words:
         part = {"type": "output_text", "text": "".join(says.words), "annotations": []}
         output.append({"id": f"msg_{number}", "type": "message", "role": "assistant",
@@ -83,6 +91,7 @@ def responses(says: Says, number: int) -> Iterator[Any]:
         yield {"type": "response.output_item.done", "output_index": len(output), "item": item}
         output.append(item)
     response: dict[str, Any] = {"id": f"resp_{number}", "status": "completed", "output": output,
+                                **says.by,
                                 "usage": {"input_tokens": says.sent,
                                           "output_tokens": says.received}}  # fmt: skip
     if says.end == "cut-short":
@@ -94,7 +103,7 @@ def responses(says: Says, number: int) -> Iterator[Any]:
 
 def messages(says: Says, number: int) -> Iterator[Any]:
     yield {"type": "message_start", "message": {
-        "id": f"msg_{number}", "role": "assistant", "content": [],
+        "id": f"msg_{number}", "role": "assistant", "content": [], **says.by,
         "usage": {"input_tokens": says.sent - 40, "cache_read_input_tokens": 30,
                   "cache_creation_input_tokens": 10, "output_tokens": 1}}}  # fmt: skip
     yield {"type": "ping"}

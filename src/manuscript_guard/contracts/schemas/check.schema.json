@@ -11,6 +11,17 @@
       "type": "object",
       "additionalProperties": { "$ref": "#/$defs/count" }
     },
+    "levels": {
+      "description": "How many findings of each severity.",
+      "type": "object",
+      "required": ["fail", "warn", "info"],
+      "additionalProperties": false,
+      "properties": {
+        "fail": { "$ref": "#/$defs/count" },
+        "warn": { "$ref": "#/$defs/count" },
+        "info": { "$ref": "#/$defs/count" }
+      }
+    },
     "severity": {
       "description": "fail, warn, or info for a note and for a question to the author.",
       "enum": ["fail", "warn", "info"]
@@ -183,8 +194,15 @@
       "enum": ["design", "analysis", "drafting", "internal-review", "submission"]
     },
     "counts": { "$ref": "#/$defs/counts" },
+    "left_out": {
+      "description": "With `--leave-out`: how many findings are not given, because they quote the journal's letter or an answer to it (`letter`), or a script (`code`). `ok`, `counts` and the exit status are those of the whole paper. Absent without that option.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": { "letter": { "$ref": "#/$defs/levels" }, "code": { "$ref": "#/$defs/levels" } }
+    },
     "findings": {
-      "description": "Failures first, then warnings, then notes.",
+      "description": "Failures first, then warnings, then notes, without those left out.",
       "type": "array",
       "items": { "$ref": "#/$defs/finding" }
     },

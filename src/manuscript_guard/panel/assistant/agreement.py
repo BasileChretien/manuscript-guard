@@ -2,10 +2,11 @@
 
 They are asked once for each conversation (Basile, 2026-12-26), so the yes covers what is not yet
 known: which parts of the paper the model will ask for. It is to one provider at its address, one
-model, what the provider says it does with what it is sent, and the kinds of things that may go.
-`fingerprint` stands for all of these. Each turn works the agreement out again and holds the yes
-to it (`refusal`), so that a provider pointed elsewhere, a model Ollama now passes on, terms that
-changed or a custodian's signature withdrawn stops a conversation under way.
+model, what the provider says it does with what it is sent, and the kinds of things that may go, in
+the words they were asked in. `fingerprint` stands for all of these. Each turn works the agreement
+out again and holds the yes to it (`refusal`), so that a provider pointed elsewhere, a model Ollama
+now passes on, terms that changed or a custodian's signature withdrawn stops a conversation under
+way.
 
 The journal's letter has a yes of its own, for one round and one provider: many journals treat it
 as confidential, whatever the paper's authors think of the provider.
@@ -51,6 +52,13 @@ KINDS: Mapping[str, str] = {
     PASSAGES: "the passages kept from cited works",
     CODE: "the analysis code",
 }
+#: What a kind holds that its name does not say, in the same question. What the paper holds is said
+#: by Basile's decision of 2026-12-28; the figures' scripts, since `read_code` gives them as code.
+HOLDS: Mapping[str, str] = {
+    PAPER: "The paper holds its authors' names, the records of its reviews and its co-authors' "
+           "comments too, since the checks quote them.",
+    CODE: "The scripts that draw the figures are part of the code.",
+}  # fmt: skip
 #: The kinds a person can leave out and still have an assistant.
 CAN_BE_LEFT_OUT = (CODE,)
 
@@ -95,11 +103,13 @@ class Agreement:
 
     @property
     def fingerprint(self) -> str | None:
-        """What a yes to this is given as, or None where there is nothing to say yes to."""
+        """What a yes to this is given as, or None where there is nothing to say yes to. Each kind
+        is held with what is said of it: a yes given before the question said more is none to it."""
         if self.stops:
             return None
+        said = [[kind, KINDS[kind], HOLDS.get(kind)] for kind in self.kinds]
         return _fingerprint("assistant", self.root, self.model, self.terms, self.model.name,
-                            _there(self.model)[1], list(self.kinds))  # fmt: skip
+                            _there(self.model)[1], said)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -196,8 +206,8 @@ def refusal(now: Agreement | LetterAgreement, agreed: str | None) -> str | None:
     if agreed != now.fingerprint:
         what = ("the round, the provider, its address or its terms"
                 if isinstance(now, LetterAgreement) else
-                "the paper, the provider, its address, the model, its terms or the kinds of things "
-                "that may go")  # fmt: skip
+                "the paper, the provider, its address, the model, its terms, the kinds of things "
+                "that may go or what is said of them")  # fmt: skip
         return (f"nothing was sent. What would go is not what was agreed to: {what} changed since. "
                 "Ask the person again, with what it is now.")  # fmt: skip
     return None
@@ -206,6 +216,7 @@ def refusal(now: Agreement | LetterAgreement, agreed: str | None) -> str | None:
 __all__ = [
     "CAN_BE_LEFT_OUT",
     "CODE",
+    "HOLDS",
     "KINDS",
     "LETTER",
     "Agreement",

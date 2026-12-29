@@ -22,6 +22,7 @@ from manuscript_guard.guide.model import (
     _where,
     shown,
 )
+from manuscript_guard.left_out import line as left_out_line
 from manuscript_guard.policy import DESCRIPTIONS, STAGES, SUBMISSION
 
 
@@ -82,6 +83,7 @@ def to_dict(state: State, actions: list[Action]) -> dict:
                   "declared": state.declared_stage or state.stage,
                   "description": DESCRIPTIONS.get(state.stage or "")},
         "counts": _counts(state),
+        **({} if state.left_out is None else {"left_out": state.left_out}),
         "checker": None if checked is None else {
             "items": checked.items, "outstanding": checked.outstanding,
             "stale": checked.stale, "disagreements": checked.disagreements},
@@ -106,6 +108,8 @@ def _standing(state: State) -> list[str]:
         waiting = sum(counts["deferred"].values())
         lines.append(f"{counts[FAIL]} failing, {counts[WARN]} warnings, {counts[INFO]} notes"
                      + (f"; {waiting} not due yet" if waiting else ""))  # fmt: skip
+        if state.left_out is not None:
+            lines.append(left_out_line(state.left_out))
     elif state.kind == UNREADABLE:
         lines.append(f"the project cannot be read: {state.error}")
     elif state.kind == MISSING:

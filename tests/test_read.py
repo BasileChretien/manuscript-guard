@@ -107,7 +107,7 @@ def test_nothing_is_said_of_what_stands_at_a_name_that_is_refused(paper: Path, c
         exit_code, given, said = asked(capsys, paper, "code", "--file", name)
         assert exit_code == 2 and not given, name
         assert said.strip() == (f"manuscript-guard read: {name} is no script of the paper's "
-                                "analysis; `read code` lists them"), name  # fmt: skip
+                                "analysis or figures; `read code` lists them"), name  # fmt: skip
 
 
 @pytest.mark.parametrize("to", ["analysis/cohort.csv", "analysis/.env", "analysis/.keys/x.R",
@@ -162,12 +162,119 @@ def test_the_scripts_are_those_of_the_folder_the_paper_names(paper: Path, capsys
     assert asked(capsys, paper, "code")[1]["scripts"] == ["scripts/fit.py"]
 
 
-def test_installed_packages_and_hidden_folders_are_not_the_analysis(paper: Path, capsys) -> None:
+@pytest.mark.parametrize("base", ["analysis", "figures"])
+def test_installed_packages_and_hidden_folders_are_not_the_analysis(
+    paper: Path, capsys, base: str
+) -> None:
     for folder in ("renv", ".git", "node_modules", "site-packages"):
-        (paper / "analysis" / folder).mkdir()
-        (paper / "analysis" / folder / "theirs.R").write_text("x\n", encoding="utf-8")
+        (paper / base / folder).mkdir(parents=True)
+        (paper / base / folder / "theirs.R").write_text("x\n", encoding="utf-8")
     listed = asked(capsys, paper, "code")[1]
     assert listed == {"scripts": ["analysis/model.R"], "left_out": []}
+
+
+# ------------------------------------------------------------------ the figures' scripts
+
+
+def _drawn(paper: Path, text: str = "plot(fit)\n") -> None:
+    (paper / "figures").mkdir(exist_ok=True)
+    (paper / "figures" / "forest.R").write_text(text, encoding="utf-8")
+
+
+def test_the_scripts_of_the_figures_are_listed_and_given_too(paper: Path, capsys) -> None:
+    _drawn(paper, f'plot(fit)\npw <- "{PASSWORD}"\n# {KEY}\n')
+    for name in ("forest.png", "forest.render.json", "forest.review.yaml", "points.csv",
+                 "points.sql"):  # fmt: skip
+        (paper / "figures" / name).write_text(ROW, encoding="utf-8")
+    exit_code, listed, said = asked(capsys, paper, "code")
+    assert exit_code == 0 and ROW not in said
+    assert listed == {"scripts": ["analysis/model.R", "figures/forest.R"], "left_out": []}
+    exit_code, given, said = asked(capsys, paper, "code", "--file", "figures/forest.R")
+    assert exit_code == 0 and given["text"].startswith("plot(fit)\n")
+    assert given["keys_withheld"] == 2 and KEY not in said and PASSWORD not in said
+    for name in ("figures/points.csv", "figures/points.sql", "figures/forest.png"):
+        exit_code, given, said = asked(capsys, paper, "code", "--file", name)
+        assert exit_code == 2 and not given and "is no script" in said and ROW not in said
+
+
+@pytest.mark.parametrize("to", ["figures/points.csv", "figures/.keys/x.R", "data/clean.R",
+                                "../secret.R", "figures/renv/lib.R"])  # fmt: skip
+def test_a_link_among_the_figures_to_what_is_no_script_is_not_followed(
+    paper: Path, capsys, to: str
+) -> None:
+    _drawn(paper)
+    target = paper / to
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(ROW, encoding="utf-8")
+    _link(paper / "figures" / "linked.R", target)
+    _, listed, _ = asked(capsys, paper, "code")
+    assert [one["file"] for one in listed["left_out"]] == ["figures/linked.R"]
+    exit_code, given, said = asked(capsys, paper, "code", "--file", "figures/linked.R")
+    assert exit_code == 2 and not given and "is left out: a link" in said and ROW not in said
+
+
+def test_a_link_from_a_figure_to_a_script_of_the_analysis_is_that_script(
+    paper: Path, capsys
+) -> None:
+    _drawn(paper)
+    _link(paper / "figures" / "model.R", paper / "analysis" / "model.R")
+    _, given, _ = asked(capsys, paper, "code", "--file", "figures/model.R")
+    assert given["text"] == "fit <- glm(y ~ x)\n"
+
+
+def test_a_folder_that_links_out_of_the_figures_is_not_entered(paper: Path, capsys) -> None:
+    _drawn(paper)
+    outside = paper.parent / "elsewhere"
+    outside.mkdir()
+    (outside / "theirs.R").write_text(ROW, encoding="utf-8")
+    _folder_link(paper / "figures" / "more", outside)
+    _, listed, _ = asked(capsys, paper, "code")
+    assert listed == {"scripts": ["analysis/model.R", "figures/forest.R"], "left_out": []}
+    exit_code, _, said = asked(capsys, paper, "code", "--file", "figures/more/theirs.R")
+    assert exit_code == 2 and ROW not in said
+
+
+@pytest.mark.parametrize("how", ["named", "whole path", "linked"])
+def test_a_figures_folder_that_stands_elsewhere_is_named_and_closes_nothing_else(
+    paper: Path, capsys, how: str
+) -> None:
+    """The analysis was read before the figures were, in such a paper too."""
+    outside = paper.parent / "elsewhere"
+    outside.mkdir()
+    (outside / "theirs.R").write_text(ROW, encoding="utf-8")
+    if how != "linked":
+        where = "../elsewhere" if how == "named" else outside.as_posix()
+        _settings(paper, f"paths: {{figures: '{where}'}}")
+    else:
+        _folder_link(paper / "figures", outside)
+    exit_code, listed, said = asked(capsys, paper, "code")
+    assert exit_code == 0 and listed["scripts"] == ["analysis/model.R"] and ROW not in said
+    assert listed["left_out"] == [{"file": "figures", "why": code.FOLDER_ELSEWHERE}]
+    assert "elsewhere" not in said
+    for name in ("../elsewhere/theirs.R", "figures/theirs.R", f"{outside.as_posix()}/theirs.R",
+                 "figures"):  # fmt: skip
+        exit_code, given, said = asked(capsys, paper, "code", "--file", name)
+        assert exit_code == 2 and not given and ROW not in said
+
+
+@pytest.mark.parametrize("paths", ["{figures: analysis}", "{figures: analysis/plots}",
+                                   "{analysis: figures/code, figures: figures}"])  # fmt: skip
+def test_a_script_in_both_folders_is_listed_once(paper: Path, capsys, paths: str) -> None:
+    _settings(paper, f"paths: {paths}")
+    for folder in ("analysis/plots", "figures/code"):
+        (paper / folder).mkdir(parents=True)
+        (paper / folder / "forest.R").write_text("plot(fit)\n", encoding="utf-8")
+    listed = asked(capsys, paper, "code")[1]["scripts"]
+    assert len(listed) == len(set(listed)) and [one for one in listed if "forest.R" in one]
+    name = next(one for one in listed if "forest.R" in one)
+    assert asked(capsys, paper, "code", "--file", name)[1]["text"] == "plot(fit)\n"
+
+
+def test_a_paper_with_no_analysis_gives_the_scripts_of_its_figures(paper: Path, capsys) -> None:
+    _drawn(paper)
+    (paper / "analysis" / "model.R").unlink()
+    (paper / "analysis").rmdir()
+    assert asked(capsys, paper, "code")[1]["scripts"] == ["figures/forest.R"]
 
 
 def test_the_keys_of_a_script_are_taken_out_and_its_code_is_left(paper: Path, capsys) -> None:
@@ -238,6 +345,9 @@ TYPED_IN = [
     'add_headers(Authorization = "@")', "password(@) clear",
     "odbc load, exec(q) dsn(cohort) user(ada) password(@)",
     'odbc load, exec(q) dsn(cohort) user("ada") password("@")',
+    "# auth_key: @", "auth_key: @", "It is asked with the auth_key: @", "auth_key = @",
+    "# api.key: @", "api.key: @", "It is asked with the api.key: @", "api.key = @",
+    "# secret.key: @",
 ]
 
 
@@ -457,6 +567,9 @@ def test_no_part_of_a_password_is_left(paper: Path, capsys, line: str, secret: s
     '"uid=ada;pwd=;db=x"', 'cols = ["a", "password"]\nq(default="mean2")',
     'p.add_argument("--password", help="a password")\nq(default="mean2")', "# don't: password = pw",
     "#' @param password as pw\n#' connect(password = pw)", "pw <- f(\n  type = \"response2\")",
+    "auth_key = os.environ['K']", "f(auth_key=auth_key, n=2)", 'auth_key <- Sys.getenv("K")',
+    "api.key = opts$key", "f(api.key = api.key, n = 2)", 'api.key <- Sys.getenv("K")',
+    'api.key.file <- "a.txt"', "GET(u, query = list(key = api.key, n = 2))",
 ])  # fmt: skip
 def test_code_that_names_a_password_and_holds_none_is_left(paper: Path, capsys, line: str) -> None:
     (paper / "analysis" / "db.R").write_text(line + "\n", encoding="utf-8")
@@ -563,7 +676,9 @@ def test_no_code_is_given_where_the_custodian_restricts_sending(
     paper: Path, capsys, custodian: str, held: bool
 ) -> None:
     _settings(paper, f"custodian: {custodian}")
-    for line in (("code",), ("code", "--file", "analysis/model.R")):
+    _drawn(paper)
+    for line in (("code",), ("code", "--file", "analysis/model.R"),
+                 ("code", "--file", "figures/forest.R")):  # fmt: skip
         exit_code, given, said = asked(capsys, paper, *line)
         assert (exit_code == 2 and not given and "custodian" in said) == held
     # The rest of the paper is read as it was.

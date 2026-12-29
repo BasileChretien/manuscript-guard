@@ -948,7 +948,7 @@ def test_a_letter_that_cannot_be_read_is_refused_and_not_guessed_at(
 
 
 @pytest.mark.parametrize("with_it", [["--open"], ["--submission"], ["--from", "x.docx"],
-                                     ["--sent", "x"], ["--force"]])  # fmt: skip
+                                     ["--sent", "x"], ["--force"], ["--word"]])  # fmt: skip
 def test_the_letter_is_asked_for_alone(tmp_path: Path, capsys, with_it: list[str]) -> None:
     letter = tmp_path / "letter.txt"
     letter.write_text(LETTER, encoding="utf-8")

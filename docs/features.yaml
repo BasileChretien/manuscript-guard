@@ -1403,8 +1403,10 @@ features:
     title: Answer the reviewers
     says: >-
       Writes the point-by-point response to the journal's reviewers, and checks each revision
-      it claims against a copy, held fast, of the paper as it was sent. A program that shows
-      the round is given each point with what is found of it.
+      it claims against a copy, held fast, of the paper as it was sent. The letter comes in
+      Markdown and as a Word document, which says in itself what is not ready, and both go in
+      the submission pack. A program that shows the round is given each point with what is
+      found of it.
     status: works
     commands: [respond]
     gates: [G13]
@@ -1414,6 +1416,8 @@ features:
       - tests/test_revision.py
       - tests/test_seed_revision.py
       - tests/test_respond_json.py
+      - tests/test_response_word.py
+      - tests/test_properties.py::test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole
       - tests/test_sent_copy.py
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_corruption.py::test_a_quoted_revision_that_is_part_of_a_sentence_fails

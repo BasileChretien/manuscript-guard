@@ -17814,6 +17814,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     whole. Accepted.
   - `references.bib`, where `lookup` writes its entries, and `paper.yaml`, which `set` writes, are
     read right before they are written, and not compared again. Accepted.
+- **A response letter older than its round is not reported.** `respond` writes the letter from the
+  round's note, in Markdown and with `--word` for Word, and a note changed since leaves both as they
+  were until it is run again. `check` says nothing of them; `submit` writes both afresh.
+  Pinned by `tests/test_response_word.py::test_a_letter_older_than_its_round_is_not_reported`.
 
 - **A journal's letter is divided by what its lines begin with, and some letters begin theirs
   otherwise.** The person who reads the points splits and renames them; the first four below carry

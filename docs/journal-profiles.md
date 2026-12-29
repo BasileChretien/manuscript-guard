@@ -143,7 +143,8 @@ manuscript built as a Word document gives `build/<id>.docx` (`build/highlights.d
 manuscript, or a Markdown one built with `--latex`, gives `build/<id>.pdf`, and the pack's
 `latex/` folder holds its source, `<id>.tex`: the manuscript's preamble and the box. A
 co-author's copy does not hold it: it is edited in the source. Such a box holds text only, and
-the build stops on one that places a table, a figure or a picture, or cites a work; in LaTeX,
+the build stops on one that places a table, a figure or a picture, or cites a work, and, for a
+Word document, on one that uses a macro of TeX defined outside it; in LaTeX,
 also on one that holds a cross-reference or a reference list, or an environment it opens
 without closing or closes without opening.
 

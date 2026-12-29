@@ -52,12 +52,14 @@ def _refused(source: str) -> str | None:
 
 @dataclass(frozen=True)
 class Apart:
-    """A box cut from the manuscript: whose it is, the file it was written in, and its
-    text as built, its heading first."""
+    """A box cut from the manuscript: whose it is, the file it was written in, its text as
+    built, its heading first, and the file as it is written with nothing in it but the box, each
+    line at its number."""
 
     id: str
     path: Path
     text: str
+    read: str
 
 
 class SetApartError(Exception):
@@ -144,7 +146,8 @@ def set_apart(project, ordered: list) -> tuple[list, list[Apart]]:
                     "(`file: separate` in the journal's profile) and cites a work, whose "
                     "reference the box's file would not print; take the citation out of the box"
                 )
-            boxes.append(Apart(rule.id, one.path, one.text[start:end].strip() + "\n"))
+            alone = "\n" * written.count("\n", 0, from_) + written[from_:to]
+            boxes.append(Apart(rule.id, one.path, one.text[start:end].strip() + "\n", alone))
         kept.append(replace(one, text=_without(one.text, built), read=_without(written, typed)))
     return kept, boxes
 
@@ -152,6 +155,42 @@ def set_apart(project, ordered: list) -> tuple[list, list[Apart]]:
 def box_path(document: Path, box_id: str) -> Path:
     """Where the box `box_id` of the manuscript `document` is written: beside it."""
     return document.with_name(f"{box_id}.docx")
+
+
+def _header(language: str) -> str:
+    """What stands above a box's text in the file pandoc makes its document of."""
+    return f"---\nlang: {language}\n---\n\n"
+
+
+def _by_id(boxes: list[Apart]) -> dict[str, list[Apart]]:
+    """The sections of each box, which go to one file."""
+    found: dict[str, list[Apart]] = {}
+    for box in boxes:
+        found.setdefault(box.id, []).append(box)
+    return found
+
+
+def misread(boxes: list[Apart], language: str, pandoc: str, root: Path) -> str | None:
+    """What the build says where pandoc reads a box's file otherwise than the gates read the box,
+    or None: what it asks of the paper (`reading.misreading`), whose text the box is no longer in.
+    It was not asked, and `highlights.docx` was written without the words between two signs."""
+    from manuscript_guard.build.reading import TexLeftOut, misreading
+
+    for box_id, sections in _by_id(boxes).items():
+        header, texts = _header(language), [box.text for box in sections]
+        differs = misreading(header + "\n".join(texts), header,
+                             [(box.path.name, box.read) for box in sections], pandoc, root,
+                             built=texts)  # fmt: skip
+        if differs is None:
+            continue
+        macro = isinstance(differs, TexLeftOut) and differs.startswith("as TeX")
+        return (
+            f"in the box {box_id!r}, which goes to a file of its own (`file: separate` in the "
+            f"journal's profile), pandoc reads {differs}. "
+            + ("A macro is applied in that file only where the box defines it. " if macro else "")
+            + "The gates judged the box as they read it, so no document is built."
+        )
+    return None
 
 
 def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pandoc: str,
@@ -168,13 +207,10 @@ def write_boxes(project, boxes: list[Apart], output: Path, reference: Path, pand
 
     written: list[Path] = []
     warned = Report()
-    by_id: dict[str, list[str]] = {}
-    for box in boxes:
-        by_id.setdefault(box.id, []).append(box.text)
-    for box_id, texts in by_id.items():
+    for box_id, sections in _by_id(boxes).items():
         target = box_path(output, box_id)
         source = target.with_suffix(".md")
-        made = f"---\nlang: {language}\n---\n\n" + "\n".join(texts)
+        made = _header(language) + "\n".join(box.text for box in sections)
         refuse_elsewhere(made, project.root.resolve(), pandoc, offline=not fetches)
         source.write_text(made, encoding="utf-8", newline="\n")
         command = [pandoc, "--standalone", str(source.resolve()), "-o", str(target.resolve()),

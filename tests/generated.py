@@ -34142,6 +34142,10 @@ SIGNED_TEXTS = {
     "tags round a word": ("So <{n}>{a}</{n}> {b}.", "So {a} {b}", False),
     "a tag that says something": ('So <{n} class="{c}">{a}</{n}> {b}.', "So {a} {b}", False),
     "a line's break": ("So {a}<br>and<br />{b}.", "So {a}and{b}", False),
+    "a tag with a mark on it": ('So <input class="{c}" checked>{a}.', "So {a}", False),
+    "the word of a mark": ("So x<{n} checked>{c}.", "So x{n} checked{c}", True),
+    "an address with a query": (
+        "So <a href=https://example.org/?{a}={b}>{c}</a>.", "So {c}", False),
     "a remark": ("So {a}.<!-- {b}, x<{n} and {c}>z --> And {c}.", "So {a} And {c}", False),
 }  # fmt: skip
 

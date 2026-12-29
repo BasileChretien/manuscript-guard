@@ -6,7 +6,7 @@ can do"). This module writes that description: every command `--help` lists, wit
 arguments as a JSON Schema and what it may do beyond the paper's folder (`declared`); every
 gate; every feature and stage of `docs/features.yaml`; the stages a paper moves through;
 every finding code with its gates, the stage from which it fails and the route `next` gives it;
-and the tools an AI agent may be given (`agent_tools`).
+the tools an AI agent may be given (`agent_tools`); and the app's own assistant (`assistant`).
 Each part is read from where the engine keeps it. `parity` holds an app's map to it.
 """
 
@@ -164,12 +164,15 @@ def document() -> dict[str, Any]:
     from manuscript_guard import __version__, cli
     from manuscript_guard.contracts._schema import load_schema
     from manuscript_guard.policy import DESCRIPTIONS, STAGES
+    from manuscript_guard.serve import assistant
 
     listed = yaml.safe_load(features_file().read_text(encoding="utf-8"))
     features = listed["features"]
     commands = _commands(features)
     codes, prefixes = _codes()
-    named = sorted({one for command in commands for one in command["output"]["schemas"]})
+    helper = assistant.described()
+    named = sorted({one for command in commands for one in command["output"]["schemas"]}
+                   | set(helper["schemas"]))  # fmt: skip
     return {
         "version": VERSION,
         "engine": __version__,
@@ -182,5 +185,6 @@ def document() -> dict[str, Any]:
         "codes": codes,
         "code_prefixes": prefixes,
         "tools": _tools(),
+        "assistant": helper,
         "output_schemas": {name: load_schema(name.removesuffix(".schema.json")) for name in named},
     }

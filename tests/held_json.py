@@ -1,9 +1,9 @@
-"""What `check`, `audit`, `compare`, `build` and `respond` print with `--json`, held to the
-schema a front end is given for it (`capabilities.OUTPUTS`): in every test that has one
+"""What `check`, `audit`, `compare`, `build`, `respond`, `import` and `bind` print with `--json`,
+held to the schema a front end is given for it (`capabilities.OUTPUTS`): in every test that has one
 written, whatever the test is about, so that a field added is one the schema names; and each
 finding's code to those the capabilities document lists, so that none is printed that a front
-end has no word of. A build is held to it whether or not it was asked for `--json`, and to the
-sentences it printed (`tells_the_same`)."""
+end has no word of. A build and an import are held to it whether or not they were asked for
+`--json`, and to the sentences they printed (`tells_the_same`, `import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import io
 import json
 import re
 from collections.abc import Callable, Iterator
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +142,83 @@ def tells_the_same(said: Any, printed: str) -> None:
         assert path.name in told or gone, f"made, and not told: {path}"
 
 
+#: How an import says that a paragraph is not applied, each line one of them.
+_LEFT = {
+    "reworded": re.compile(r"^NOT merged into ", re.MULTILINE),
+    "deleted": re.compile(r"^deleted in Word, left in place here: ", re.MULTILINE),
+    "moved-and-reworded": re.compile(r"^moved in Word, left in place here: ", re.MULTILINE),
+    "joined": re.compile(r"^\d+ paragraphs came back joined into one, ", re.MULTILINE),
+    "moved-to-another-section": re.compile(
+        r"^(\d+) paragraph\(s\) were moved into a different section", re.MULTILINE),
+    "moved-where-lost": re.compile(
+        r"^(\d+) paragraph\(s\) were moved where a paragraph would reach", re.MULTILINE),
+}  # fmt: skip
+_MERGED = re.compile(r"^(?:merging|would merge) into ", re.MULTILINE)
+_MOVED = re.compile(r"^(\d+) paragraph\(s\) came back in a different place:", re.MULTILINE)
+
+
+def _counted(line: re.Pattern[str], printed: str) -> int:
+    """How many an import printed: one for each line, or as many as its lines say."""
+    return sum(int(found.group(1)) if line.groups else 1 for found in line.finditer(printed))
+
+
+def import_tells_the_same(said: Any, printed: str) -> None:
+    """The JSON of an import repeats what the import printed: as many paragraphs merged, moved
+    and left as it printed, each reason in its words, and everything applied where it ended well."""
+    from manuscript_guard.import_told import WHY
+
+    folded = " ".join(printed.split())
+    sentences = [*(why for one in said["left"] for why in one["why"]), *said["notes"],
+                 *([said["refused"]["says"]] if said["refused"] else ())]  # fmt: skip
+    # The sentence of one that moved is printed in brackets after it, and its last stop is not.
+    unsaid = [one for one in sentences
+              if one not in folded and not one.startswith("The .md changed above it")]  # fmt: skip
+    assert unsaid == [], (unsaid, printed)
+    kinds = [one["kind"] for one in said["left"]]
+    for kind, line in _LEFT.items():
+        assert kinds.count(kind) == _counted(line, printed), (kind, printed)
+    for kind, why in WHY.items():
+        assert (kind in kinds) == (" ".join(why.split()) in folded), (kind, printed)
+    merged = [one for one in said["changes"] if one["now"] != one["was"]]
+    assert len(merged) == _counted(_MERGED, printed), (said["changes"], printed)
+    assert sum(one["moved"] for one in said["changes"]) == _counted(_MOVED, printed), printed
+    assert len(said["comments"]) == printed.count("\ncomment from "), printed
+    assert bool(said["changes"]) == bool(said["files"]), said
+    unfiled = any(one["refused"] for one in said["records"])
+    left = bool(said["refused"] or said["left"] or unfiled)
+    # What is not filed is in a record that says so, in a revision round, or in a note.
+    noted = any("not filed" in one for one in said["notes"])
+    to_file = [one for one in said["comments"] if one["round"] is None]
+    assert not to_file or said["records"] or noted, (said["comments"], printed)
+    if said["ok"]:
+        assert not left and (said["applied"] or not said["changes"]), said
+    else:
+        assert left or said["changes"] or noted, (said, printed)
+
+
+@contextlib.contextmanager
+def _import_as_printed(recording: Callable[..., Any], *args: Any, **kwargs: Any) -> Iterator[Any]:
+    """`import_told.recording`, whose import is held to its schema and to what it printed."""
+    from manuscript_guard import import_told
+
+    with _kept() as kept, recording(*args, **kwargs) as told:
+        yield told
+    if told.status not in (None, 2):
+        import_tells_the_same(held("import", import_told.as_json(told)), kept.getvalue())
+
+
+@contextlib.contextmanager
+def _kept() -> Iterator[io.StringIO]:
+    """What is printed inside, on either stream, which it still reaches."""
+    import sys
+
+    kept = io.StringIO()
+    out = sys.stdout and _Twice(sys.stdout, kept)
+    err = sys.stderr and _Twice(sys.stderr, kept)
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        yield kept
+
+
 class _Twice(io.TextIOBase):
     """A stream that also keeps what is written to it."""
 
@@ -159,14 +236,9 @@ class _Twice(io.TextIOBase):
 @contextlib.contextmanager
 def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
     """`build_told.recording`, whose build is held to its schema and to what it printed."""
-    import sys
-
     from manuscript_guard import build_told
 
-    kept = io.StringIO()
-    out = sys.stdout and _Twice(sys.stdout, kept)
-    err = sys.stderr and _Twice(sys.stderr, kept)
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), recording() as told:
+    with _kept() as kept, recording() as told:
         try:
             yield told
         finally:
@@ -176,7 +248,7 @@ def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
 
 def hold(patch: pytest.MonkeyPatch) -> None:
     """Hold each report written from here on to its schema."""
-    from manuscript_guard import build_told, findings
+    from manuscript_guard import bind_told, build_told, findings, import_told
     from manuscript_guard.answering import told as answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
@@ -206,6 +278,8 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(findings.Report, "to_json", checked)
     recording = build_told.recording
     patch.setattr(build_told, "recording", lambda: _told_as_printed(recording))
+    patch.setattr(import_told, "recording", partial(_import_as_printed, import_told.recording))
+    patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))

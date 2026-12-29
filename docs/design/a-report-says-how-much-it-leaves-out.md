@@ -27,6 +27,10 @@ out, and what may be shown is a list: seven codes that name a script or a file o
 nothing of what stands in it, `script-newer` for one (`left_out.ABOUT_THE_FILE`). **Rejected: a mark on
 each finding, set where it is made**: a finding added without one would be shown.
 
+G9 places what it says of the whole analysis at `methods.lock`, which is no script, so that is shown.
+A step marked with `code_step()` is named there by its file and lines, without its function, whose name
+is a word of the script.
+
 The round is that of the file, or the number the sentence was made with (`said`), never one read in
 its words. Where neither tells, the finding is shown only if every round may be.
 

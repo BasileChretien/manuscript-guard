@@ -54,9 +54,9 @@ ALSO = frozenset({"_note", "_skip_block", "_unresolved"})
 #: The class of the audit's notes on what it read, which become its report's findings: the
 #: sentence is what it is given first, and what the note is about, its subject, is no part of it.
 NOTES: dict[str, dict[str, int | None]] = {"Notice": {"said": 0}}
-#: What hands back the sentence it is given with its values reworded alone (`said.reworded`), or
-#: as an audit says it, whose patterns `package` lists.
-REWORDS = frozenset({"reworded", "spell", "said_for_an_audit"})
+#: What hands back the sentence it is given with its values reworded alone (`said.reworded`,
+#: `said.revalued`), or as an audit says it, whose patterns `package` lists.
+REWORDS = frozenset({"reworded", "revalued", "spell", "said_for_an_audit"})
 #: How many functions that hand on a word given to `say` are gone through to find it.
 HOPS = 2
 #: What `dataclasses.replace` takes, by name alone: a finding made again with other words.

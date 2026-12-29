@@ -4342,6 +4342,11 @@ Open, recorded as each change landed:
   what it receives; where the custodian restricts sending, it needs their word whatever its
   address. A model of Ollama's whose own name ends in `-cloud` is said to leave, though it may
   run here. Accepted.
+- **What `--leave-out` leaves out is told by the file it comes from.** A sentence a person copied from
+  the journal's letter into the plan, or into a topic's reason, is of that file, and is shown. So is a
+  comment that `import` filed from a Word file the journal sent back, for whoever wrote it, and the
+  name of a script or of a model's variable that the results hold. A finding placed at a script is left
+  out where it quotes no more than the package the script loads. Accepted.
 - **The yes for the assistant is to kinds of things, not to the parts that go.** What the model will
   ask for is not known when the person says yes, so the question names the paper, its results and so
   on, and what was read is said after each answer. A provider can also give the same name to another

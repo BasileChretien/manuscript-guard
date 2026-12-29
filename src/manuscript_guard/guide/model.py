@@ -105,6 +105,8 @@ class State:
     rounds_read: int = 0
     #: Whether paper.yaml opts into `communicate` (`communication: {enabled: true}`).
     communication: bool = False
+    #: With `--leave-out`, how many findings have no words here, by kind and by severity.
+    left_out: Mapping[str, Mapping[str, int]] | None = None
 
 
 @dataclass(frozen=True)

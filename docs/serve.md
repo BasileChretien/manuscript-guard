@@ -520,7 +520,9 @@ their titles and what each can give, and the names of its four schemas, which ar
 
 **First, the question.** `assistant/ask` answers a document of `assistant-sending.schema.json`: the
 provider, where what is sent goes, its terms, the kinds of things that may go, those left out and
-why, and those the person can leave out. Show it, and ask. Its `fingerprint` is what a yes is given
+why, and those the person can leave out. Show it, and ask. `holds`, beside a kind, says what it holds
+that its name does not: the paper's holds the authors' names, the records of its reviews and the
+co-authors' comments. Show that with the kind. Its `fingerprint` is what a yes is given
 as, for that model and with that `leave_out`. It is null where `stops` says that nothing may be sent.
 Nothing is sent by asking, but an Ollama on this computer is asked which models it has.
 
@@ -538,8 +540,8 @@ Nothing is sent by asking, but an Ollama on this computer is asked which models 
   `waits`.
 - `agreed` is the fingerprint the person said yes to, given with every turn. The engine works out
   again what the turn would send and holds the yes to it: where the provider, its address or its
-  terms, the model or the kinds changed since, nothing is sent, and the turn ends `refused` with the
-  kind `not-agreed`. Ask again then.
+  terms, the model, the kinds or what is said of them changed since, nothing is sent, and the turn
+  ends `refused` with the kind `not-agreed`. Ask again then.
 - `letters` holds `{"round", "agreed"}` for each round whose letter the person agreed to send, with
   the fingerprint of `assistant/ask-letter`. Give them with every turn too, since what was read is
   sent again. `check` and `next` quote the letter of each round given here, and leave out the findings
@@ -716,15 +718,19 @@ says how the rounds stand once the command has ended, and the sentences go to st
   `findings` says why.
 - `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim
   about the text can be checked. `sent.document` is the Word file the journal received, or null.
-- `digest`: of the note's bytes, taken before it was read, or null where they could not be.
+- `digest`: of the note's bytes, taken before it was read. A note whose bytes cannot be read
+  ends the command with exit status 2 and no object.
 - `complete`: whether there is a point, every point is answered, and nothing found stops a
   resubmission.
 - `ok`: whether the command ended with exit status 0. Given alone, it does not where there is no
   round or a finding here fails.
 
 Its findings are those of G13 and of G2 on the replies: a paper has others, and `check` gives
-them. Its `counts` are of the states above, where `check` counts a point as answered though G2
-or a placeholder refuses its words.
+them. Of a note that is no round it gives that alone, where `check` still reads the numbers of
+its replies. It holds the rounds to the paper's stage, as `check` does: at `stage: submission` it
+ends with exit status 1 on what `respond` without `json`, which writes the letter, only warns of
+unless `submission` is given. Its `counts` are of the states above, where `check` counts a point
+as answered though G2 or a placeholder refuses its words.
 
 ## What `import` and `bind` print
 

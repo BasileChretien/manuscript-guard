@@ -380,7 +380,7 @@ def _line(tool: Command, given: dict[str, Any], told: Any) -> str:
             named = given.get("section") or given.get("file")
             return named or say("the list of the paper's sections")
         case "read_code":
-            return given.get("file") or say("the names of the analysis scripts")
+            return given.get("file") or say("the names of the scripts")
         case "list_results":
             count = len(told["results"])
             return say("{count} result" if count == 1 else "{count} results", count=count)

@@ -196,6 +196,9 @@ def _refused(paper: Path) -> list[str]:
     """The tools a call of is refused for where they would write."""
     stopped = []
     for name, tool in TOOLS.items():
+        if any(one.of_the_text for one in tool.arguments):
+            assert not tool.written  # And it takes files of a text, which this folder has none of.
+            continue
         needed = {one.name: ["a.md"] if one.kind is list else "a.md"
                   for one in tool.arguments if one.needed}  # fmt: skip
         try:
@@ -444,6 +447,20 @@ def test_a_value_is_recorded_once_its_copy_holds_it(paper) -> None:
     assert wrong.is_error and "nothing was recorded" in wrong.content[0].text
     assert "{{lit.cohort.incidence}}" in json.loads(right.content[0].text)["text"]
     assert ledger.read_bytes().startswith(before) and ledger.read_bytes() != before
+
+
+def test_an_agent_that_asks_to_explain_the_data_is_not_shown_them(paper) -> None:
+    async def talk(client):
+        return [await client.call_tool("explain_file", {"file": name})
+                for name in ("data/reports.csv", "results/01_disproportionality.json",
+                             "manuscript/main.md")]  # fmt: skip
+
+    data, results, text = _talk(paper, talk)
+    for refused, name in ((data, "data/reports.csv"), (results, "results/01")):
+        assert refused.is_error
+        said = refused.content[0].text
+        assert name in said and "no file of the paper's text" in said
+    assert json.loads(text.content[0].text)["text"]
 
 
 def test_a_refused_call_says_why_and_the_server_goes_on(paper) -> None:

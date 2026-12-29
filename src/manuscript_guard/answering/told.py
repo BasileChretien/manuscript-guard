@@ -5,11 +5,13 @@ point and the claim each finding is about, which a finding of `check --json` say
 sentence alone. `respond.schema.json` describes it.
 
 A finding is the one `check` gives at the paper's stage, or at a submission: before one, G13
-warns of what it will then stop, and a number typed in a reply is not yet due, while a note that
-is no round and a value of a reply that does not exist fail already (`policy.py`). A point is
-`unanswered` with no response, `refused` where something found of it fails at submission, and
-`answered` otherwise, whatever the stage. A claim nobody can check, in a round that keeps no
-copy of what was sent, does not refuse the point, as it does not block (G13).
+warns of what it will then stop, a number typed in a reply is not yet due, and a value of a
+reply that does not exist is told until the draft, and fails from then on. A note that is no
+round fails at every stage (`policy.py`).
+
+A point is `unanswered` with no response, `refused` where something found of it fails at
+submission, and `answered` otherwise, whatever the stage. A claim nobody can check, in a round
+that keeps no copy of what was sent, does not refuse the point, as it does not block (G13).
 """
 
 from __future__ import annotations

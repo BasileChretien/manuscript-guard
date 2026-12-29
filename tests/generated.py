@@ -6930,7 +6930,7 @@ OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https:
 ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
            "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
            "[the site](https://example.org/b)", "3 kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}",
-           "(per year)^2^", "<jane@example.org>", "CD4$^{+}$", "$\\sqrt[3]{x}$",
+           "(per year)^2^", "<jane@example.org>", "CD4$^{+}$", "HCO$_3^{-}$",
            "(18, 65]")  # fmt: skip
 
 

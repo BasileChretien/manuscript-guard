@@ -216,6 +216,40 @@ def test_a_value_in_a_bracket_that_opens_with_a_raised_figure_is_caught(
     assert any("'1213'" in message and paper.name in str(at) for message, at in failed), failed
 
 
+@pytest.mark.parametrize("typed", ["[^18^F]FDG", "[18F]FDG", "[^18^F]", "[18F]"])
+def test_a_tracer_named_as_it_is_written_is_a_name_and_a_count_beside_it_is_caught(
+    project: Path, typed: str
+) -> None:
+    """An atom is read without the bracket it opens on, and a declared name was not: with
+    `terms: ["[18F]FDG"]` in paper.yaml, every "[18F]FDG" was a number bound to nothing."""
+    text = main_md(project).read_text(encoding="utf-8")
+    probe = f"All were given {typed}, and ({typed}) was given to 1213 of them."
+    main_md(project).write_text(f"{text}\n\n# Probe\n\n{probe}\n", encoding="utf-8")
+
+    def reported() -> list[str]:
+        return [f.message for f in gate_report(project).failures if f.gate == "G2"]
+
+    assert len(reported()) == 3, reported()
+    paper = project / "paper.yaml"
+    settings = paper.read_text(encoding="utf-8")
+    name = typed.replace("^", "")
+    declared = settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1)
+    paper.write_text(declared, encoding="utf-8")
+    assert len(reported()) == 1 and "'1213'" in reported()[0], reported()
+
+
+@pytest.mark.parametrize("term", ["[12]", "[]", "["])
+def test_a_term_that_is_a_bracket_with_no_name_in_it_lets_no_number_through(term: str) -> None:
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    text = "Seen before [12], in 12 of them."
+    classifier = Classifier.load((), (term,))
+    kinds = [classifier.classify(atom).kind for atom in find_atoms(text, mask(text))]
+    assert kinds == ["unclassified", "unclassified"]
+
+
 @pytest.mark.parametrize(
     ("written", "caught"),
     [

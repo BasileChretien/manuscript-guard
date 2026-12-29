@@ -28,7 +28,7 @@ from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import without_spans
 from manuscript_guard.text.blocks import Unprinted, read_blocks
 from manuscript_guard.text.masking import comparison_escapes
-from manuscript_guard.text.tokens import Atom
+from manuscript_guard.text.tokens import Atom, trim
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -145,6 +145,13 @@ def _shipped() -> tuple[tuple[Rule, ...], tuple[Rule, ...], tuple[str, ...]]:
     return conventions, structural, ordered
 
 
+def _as_an_atom(term: str) -> str:
+    """A declared name as the text's own is read: "[18F]FDG" is the atom "18F]FDG", and
+    "[18F]" is "18F". One that holds no letter, "[12]", stays as declared, and so names nothing."""
+    bare = trim(term, 0)[0] if term.startswith("[") else term
+    return bare if any(character.isalpha() for character in bare) else term
+
+
 @dataclass(frozen=True)
 class Classifier:
     conventions: tuple[Rule, ...]
@@ -199,7 +206,7 @@ class Classifier:
             )
             for item in extra_conventions
         )
-        project_terms = frozenset(str(t).lower() for t in extra_terms)
+        project_terms = frozenset(_as_an_atom(str(t).lower()) for t in extra_terms)
         # Longest first, and by their letters within one length: left to the order of a set,
         # terms of one length were tried in an order that changed from one run to the next.
         merged_terms = tuple(

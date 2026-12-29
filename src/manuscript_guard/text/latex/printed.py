@@ -180,7 +180,7 @@ _DEFINED = re.compile(
 _ITEM = re.compile(r"\\item(?![A-Za-z@])")
 #: A space of any width, and the end of a line, typed after a label.
 _SPACED = (
-    r"(?:[\s~]|\\\\\*?(?:\[[^\[\]\n]*\])?|\\[ ,;:!>]|\\hspace\*?\{[^{}\n]*\}"
+    r"(?:[\s~]|\\\\\*?(?:\[[^\[\]\n]*\])?|\\ |\\hspace\*?\{[^{}\n]*\}"
     r"|\\(?:newline|linebreak|par|enspace|q?quad)(?![A-Za-z@])(?:\{\})?)"
 )
 #: A label with no colon: an item's own; or a few words in another face that open a paragraph, an
@@ -194,7 +194,7 @@ _LABELLED = re.compile(
     r"(?:\\(?:text(?:bf|it|sc|sf|sl)|emph|underline)\{"
     r"(?:[^{}\n]|\\[A-Za-z]+\{[^{}\n]*\}){1,60}\}"
     r"|\{\\(?:bf|it|sc|sf|sl|em|bfseries|itshape|scshape|sffamily|slshape)(?![A-Za-z])"
-    rf"[^{{}}\n]{{1,60}}\}})(?={_SPACED}+(?!{_SPACED})[^a-z])"
+    rf"[^{{}}\n]{{1,60}}\}})(?=(?=(?P<gap>{_SPACED}+))(?P=gap)[^a-z])"
 )
 #: A footnote after a stop, which prints against its sentence and is none of it.
 _FOOTED = re.compile(r"(?<=[.!?])\s*\\footnote(?![A-Za-z@])\s*(?:\[[^\[\]\n]*\]\s*)?\{")

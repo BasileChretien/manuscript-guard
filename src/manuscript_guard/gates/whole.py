@@ -50,6 +50,8 @@ _ADDRESS = re.compile(
 #: What is typed for a space: the mark of a line that ends where it is typed, "**Background**\",
 #: and a space that is not to break.
 _TYPED_SPACE = re.compile(r"\\(?=[ \n])|&nbsp;")
+#: The mark of a block quote, which stands at the start of a line alone.
+_QUOTED = re.compile(r"(?m)^[ \t]{0,3}>(?:[ \t]{0,3}>)*")
 
 # ------------------------------------------------------------------ what parts two sentences
 
@@ -128,13 +130,12 @@ _LABELS = tuple(re.compile(pattern) for pattern in (
     r"[\N{RIGHT BLACK LENTICULAR BRACKET}\N{RIGHT TORTOISE SHELL BRACKET}"
     r"\N{FULLWIDTH RIGHT SQUARE BRACKET}\N{FULLWIDTH GREATER-THAN SIGN}][*_\x00]*",
 ))  # fmt: skip
-#: What stands before one: a space, the mark of a block quote, and a citation before it, but not a
-#: tag against its word.
-_GAP = re.compile(r"(?:[\s\x00>]*\s)?")
+#: What stands before one: a space, and a citation before it, but not a tag against its word.
+_GAP = re.compile(r"(?:[\s\x00]*\s)?")
 _BLANKED = re.compile(r"\x00*")
-#: The marks and the tags a sentence opens on.
+#: The marks and the tags a sentence opens on, and the mark of a block quote on a line between.
 _OPENING = re.compile(
-    r"(?:[\s\"'*_(\[>\N{LEFT DOUBLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}"
+    r"(?:\n[ \t]{0,3}>|[\s\"'*_(\[\N{LEFT DOUBLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}"
     r"\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}\N{INVERTED QUESTION MARK}]"
     rf"|<[A-Za-z][^<>\n]*>|{_TYPED_SPACE.pattern})*"
 )
@@ -280,8 +281,9 @@ def parts_of(text: str) -> Parts:
     chars[:front] = text[:front]
     for found in _ADDRESS.finditer(text):
         chars[found.start() : found.end()] = found.group()
-    for found in (*_TYPED_SPACE.finditer(text), *_KEY_OPENS.finditer(text, 0, front)):
-        chars[found.start() : found.end()] = " " * len(found.group())
+    for pattern, until in ((_TYPED_SPACE, len(text)), (_QUOTED, len(text)), (_KEY_OPENS, front)):
+        for found in pattern.finditer(text, 0, until):
+            chars[found.start() : found.end()] = " " * len(found.group())
     for pattern in (COMMENT, _NO_WORDS):
         for found in pattern.finditer(text):
             # A stop typed after a key, "as in @smith2020.", is the sentence's.

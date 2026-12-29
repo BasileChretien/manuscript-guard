@@ -505,7 +505,7 @@ def test_where_a_sentence_may_end_is_found_in_the_time_of_one_reading(
 @pytest.mark.parametrize(("before", "piece", "after"), [
     ("<!--\n", "| a | b |\n", "-->"), ("<!--\n", "| a | b |\n", "--> <b>a</b> B"),
     ("", "<p>", ""), ("", "[@a]\\ ", ""), ("", "&nbsp;", "a"), ("", "**A**\\\n", ""),
-    ("---\na: x\nb:", " \n - \"", "\n---\n"), ("---\n", "a: >\n", "---\n"),
+    ("---\na: x\nb:", " \n - \"", "\n---\n"), ("---\n", "a: >\n", "---\n"), ("", "<p>>", "x"),
 ])  # fmt: skip
 def test_the_parts_of_a_text_are_found_in_the_time_of_one_reading(
     before: str, piece: str, after: str, assert_linear

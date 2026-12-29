@@ -12514,12 +12514,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
   journal is not asked, nor is one that passes a stage to `check --stage` for a run. It asks
   of every command it does not read exactly, so `manuscript-guard set stage analysis && git
   status`, a quoted guideline name, or a forward move inside a script is asked, and so is any
-  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`.
+  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`. The
+  shell's own `set -e` is told from the tool's where the command opens with it, alone or after
+  steps into a folder, and not further in: `git status; set -e; manuscript-guard check --stage
+  drafting` is asked.
   On Windows a backslash in a plain word is read as a folder's separator, as PowerShell reads
   it; Git Bash takes it as an escape, so `cd papers\a` there names `papersa`. After `&&` that
   `cd` fails and nothing runs; after `;` the guard reads the folder a failed `cd` leaves as
   well, so what is left unread is a folder `papersa` that holds another project.
-  Pinned by `tests/test_set.py::test_a_set_the_guard_does_not_read_exactly_is_asked`
+  Pinned by `tests/test_set.py::test_a_set_the_guard_does_not_read_exactly_is_asked`,
+  `tests/test_set.py::test_a_set_that_may_be_the_tool_s_is_asked`
   and `tests/test_set.py::test_a_windows_folder_with_backslashes_is_read_as_one`.
 - **The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.** It
   reads a command's words as a POSIX shell and as PowerShell give them, its quotation marks

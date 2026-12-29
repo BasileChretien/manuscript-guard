@@ -19,7 +19,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from itertools import pairwise
 
-from manuscript_guard.text.masking import front_matter_end, mask
+from manuscript_guard.text.masking import NOTE_LABEL, front_matter_end, mask
 from manuscript_guard.text.once import read_once
 from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
 
@@ -37,7 +37,8 @@ _WORD = re.compile(r"[^\W_]")
 _NO_WORDS = re.compile(
     r"\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\]"
     r"|(?<![\w`@])@\w[\w:./#$%&+?~-]*"
-    r"|\[\^[^\]\s]+\]|\[\d[\d,;\s\N{EN DASH}-]*\]"
+    rf"|\[\^{NOTE_LABEL}\]"
+    r"|\[\d[\d,;\s\N{EN DASH}-]*\]"
     r"|\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
     r"|[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
     r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]+"
@@ -338,6 +339,9 @@ def _shown(
 
     before = _WORD.search(parts.words, opened, first)
     start = first if before is None else before.start()
+    # The 18 of "^18^F-FDG" is no word by itself, and is a part of that one.
+    figure = _LEADS_TO.search(parts.text, opened, start)
+    start = start if figure is None else figure.start()
     while start > opened and against(start - 1):
         start -= 1
     end = max((found.end() for found in _WORD.finditer(parts.words, last, closed)), default=last)
@@ -393,9 +397,12 @@ _RAISED = (
     r"(?:\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
     rf"|(?<!{_FIGURES}){_FIGURES}+(?!{_FIGURES}))"
 )
+#: One typed before a word.
+_LEADS = rf"(?<![.,;:!?)\]}}]){_RAISED}"
+_LEADS_TO = re.compile(rf"{_LEADS}\Z")
 _IN_PRINT = re.compile(
     r"(?P<cited>(?<![!^])\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\])"
-    rf"|(?<=[^\W_]){_RAISED}|(?<![.,;:!?)\]}}]){_RAISED}(?=[^\W_])|<sub>[^<>]*</sub>"
+    rf"|(?<=[^\W_]){_RAISED}|{_LEADS}(?=[^\W_])|<sub>[^<>]*</sub>"
     r"|(?<!!)\[[^\[\]\n]*\](?P<address>\([^()\n]*\))|<(?:https?://|mailto:|[^<>\s@/]+@)[^<>\s]+>"
     r"|(?<![\w`@])@\w(?:[\w:./#$%&+?~-]*[\w/])?"
 )
@@ -474,7 +481,7 @@ _ONE_ATTRIBUTE = (
     r"|[\w:-]+=(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s{}\"']*))"
 )
 _NOT_PRINTED = re.compile(
-    r"\[\^[^\]\s]+\]|\^\["
+    rf"\[\^{NOTE_LABEL}\]|\^\["
     rf"|(?<=[\])\s`])\{{[ \t]*{_ONE_ATTRIBUTE}(?:[ \t]+{_ONE_ATTRIBUTE})*[ \t]*\}}"
     r"|(?<![{^_\\])\{[ \t]*(?:[#.][^\W\d][^{}\n]*\}|-[ \t]*\}[ \t]*$)"
     r"|\{\{method\.|<!--|!\[|(?<=[ \t])#+[ \t]*$",

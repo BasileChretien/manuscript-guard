@@ -202,6 +202,20 @@ def test_a_value_typed_after_a_link_in_the_supplement_is_still_caught(project: P
                for message, where in failed), failed  # fmt: skip
 
 
+@pytest.mark.parametrize("where", ["main.md", "supplementary/S1_code_lists.md"])
+@pytest.mark.parametrize("bracket", ["[^18^F, in 1213 of them]", "[^a^ 1213 of them]", "[^ 1213]"])
+def test_a_value_in_a_bracket_that_opens_with_a_raised_figure_is_caught(
+    project: Path, where: str, bracket: str
+) -> None:
+    """A bracket that opens with a caret was taken for a note's mark whatever it held. Pandoc
+    prints one that holds a space or a second caret, and no gate read the 1213 in it."""
+    paper = project / "manuscript" / where
+    text = paper.read_text(encoding="utf-8")
+    paper.write_text(f"{text}\n\n# Probe\n\nThe tracer {bracket} was given.\n", encoding="utf-8")
+    failed = [(f.message, f.path) for f in gate_report(project).failures if f.gate == "G2"]
+    assert any("'1213'" in message and paper.name in str(at) for message, at in failed), failed
+
+
 @pytest.mark.parametrize(
     ("written", "caught"),
     [
@@ -11723,6 +11737,14 @@ def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
     ("They had MS. 12 women fell.", "12 women fell.", None),
     ("Some had DR. 12 women fell.", "12 women fell.", None),
     ("It rose. Results: mRNA levels rose.", "mRNA levels rose.", "Results: mRNA levels rose."),
+    ("All were given [^18^F].", "All were given", "All were given [^18^F]."),
+    ("All were given it.[^18]", "All were given it.", None),
+    # A figure set high against a letter is a part of that word, in what is given to quote too.
+    ("[^18^F]FDG was given to all.", "was given to all.", "[^18^F]FDG was given to all."),
+    ("**^18^F-FDG** was given to all.", "was given to all.", "^18^F-FDG was given to all."),
+    ("<sup>18</sup>F-FDG was given.", "was given.", "<sup>18</sup>F-FDG was given."),
+    ("\u00b9\u2078F-FDG was given.", "was given.", "\u00b9\u2078F-FDG was given."),
+    ("It was so.^1^ All were given it.", "were given it.", "All were given it."),
 ])  # fmt: skip
 def test_where_a_quoted_sentence_ends_is_told_by_rule(
     text: str, quote: str, whole: str | None

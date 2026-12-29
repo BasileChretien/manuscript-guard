@@ -202,6 +202,7 @@ from generated import (
     name_papers,
     named_claims,
     named_numbers,
+    noted_lines,
     num_ranges,
     numbered_displays,
     one_sided_papers,
@@ -775,6 +776,20 @@ def test_the_mask_hides_a_link_s_target_and_nothing_after_it(
         assert masked[start:end] == NUL * (end - start), (text[start:end], text, masked)
     for at in brackets:
         assert masked[at : at + 2] == "](", (at, text, masked)
+
+
+@holds(40, noted_lines())
+def test_the_mask_hides_a_note_s_mark_and_no_bracket_that_opens_with_a_raised_figure(
+    drawn: tuple[str, list[tuple[int, int]], list[tuple[int, int]]],
+) -> None:
+    """`[^1]` is hidden. `[^18^F]FDG` is a tracer's name, and in "[^18^F, in 4101 of them]" the
+    count is printed: a caret and a space end a label for pandoc."""
+    text, left, hidden = drawn
+    masked = mask(text)
+    for start, end in left:
+        assert masked[start:end] == text[start:end], (text[start:end], text, masked)
+    for start, end in hidden:
+        assert masked[start:end] == NUL * (end - start), (text[start:end], text, masked)
 
 
 def _the_mask_without(name: str) -> Callable[[pytest.MonkeyPatch], None]:
@@ -40515,6 +40530,10 @@ BROKEN = {
             lambda whole: re.compile("(?!)")),
            ("a citation's page is a word of the sentence quoted", "_NO_WORDS",
             lambda whole: re.compile("(?!)")),
+           ("a tracer a quote leaves out is a note's mark", "_NO_WORDS",
+            lambda whole: re.compile(whole._NO_WORDS.pattern + r"|\[\^[^\]\s]+\]")),
+           ("a figure set high before a word is left out of what is given to quote", "_LEADS_TO",
+            lambda whole: re.compile("(?!)")),
            ("a stop ends no sentence", "_STOP", lambda whole: re.compile("(?!)")),
            ("an address at a sentence's end runs it into the next", "_ADDRESS",
             lambda whole: re.compile("(?!)")),
@@ -45222,6 +45241,18 @@ BROKEN = {
         _the_mask_keeps_a_comment_s_line_breaks,
         test_the_mask_keeps_the_line_breaks_of_what_it_hides_but_a_comment_s,
     ),
+    **{
+        f"a note's mark is read {how}": (
+            _the_mask_with("footnote", pattern),
+            test_the_mask_hides_a_note_s_mark_and_no_bracket_that_opens_with_a_raised_figure,
+        )
+        for how, pattern in {
+            "to its bracket whatever it holds": r"\[\^[^\]\n]+\]",
+            "with a caret in it": r"\[\^[^\]\s]+\]",
+            "with a space in it": r"\[\^[^\]\n^]+\]",
+            "of figures alone": r"\[\^[0-9]+\]",
+        }.items()
+    },
     "a link's address runs to the next space": (
         _the_mask_without("link-address"),
         test_the_mask_hides_a_link_s_target_and_nothing_after_it,

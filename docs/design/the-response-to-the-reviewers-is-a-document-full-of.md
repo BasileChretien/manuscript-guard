@@ -180,7 +180,9 @@ made with `--skip-checks`, is left out and the command says why. It goes to the 
 held to what a built paper is: where the review is blind it names none of the authors, and it holds
 nothing its reader does not see. What a comment pasted from a browser holds of that is taken out.
 A reviewer who names an author, to ask for a work of theirs, does not stop it: the words are not the
-authors' to change, and the command says that only a comment has the name.
+authors' to change, and the command and the pack say that the name is in a reviewer's comment. A
+comment is known by its words as well as its look, so an answer set in the look of one is still the
+authors'.
 
 The reviewers' words are set as they were typed, and nothing in them is read as Markdown, HTML or a
 formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks, or its end. A

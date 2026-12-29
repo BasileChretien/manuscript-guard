@@ -33908,12 +33908,14 @@ def doubted_letters(draw: st.DrawFn) -> list[tuple[str, str]]:
 
 
 #: What a reviewer types that Markdown, HTML or a formula would read as its own, each a line of
-#: a comment; the last has a space that is not broken at.
+#: a comment. The last three have what pandoc or Word writes as a mark of its own: a space that is
+#: not broken at, and two hyphens a page's text brings.
 TYPED_BY_A_REVIEWER = (
     "- *one* of {w}", "# {w} first", "> {w} said", "    {w} set in", "```", "---", "::: {w}",
     "[^1]: {w}", "[{w}](https://example.org/a.png)", "![{w}](b.png)", "| {w} | b |", "1\\. {w}",
     "<LOD {w} >ULOQ", "<!-- {w} -->", "\\textbf{{{w}}}", "$x_1$ of {w}", "@{w}2020", "~~{w}~~",
     "a_{w}_c", "{{{{results.{w}}}}}", "5 < 6 & {w}", "&amp; {w}", "<br>{w}", "10\u00a0{w}",
+    "re\u00adport of {w}", "non\u2011{w}",
 )  # fmt: skip
 #: Answers to a comment, each as it is typed and as it is printed, by what it holds: what pandoc
 #: reads as its own and leaves out of a Word file, and what it prints another way.

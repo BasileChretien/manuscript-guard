@@ -158,11 +158,11 @@ The database held {{results.cohort.n_reports}} reports. The reporting odds ratio
 - Text inside HTML comments is ignored and never reaches the document. A number inside a
   fenced code block is judged as code, and a number in a string literal there is a claim.
 - A sign beside a binding is typed as itself (`≈`, `±`, `≤`) or as maths between dollar
-  signs (`$\approx$`). Outside dollar signs a TeX command is left out of the document
-  with the number after it: `\approx {{results.cohort.n_reports}}` prints neither.
-  `check` asks pandoc how it reads the text and reports this as `tex-in-the-text`, at
+  signs (`$\approx$`). Outside them the document loses a TeX command and the number after it,
+  `\approx {{results.cohort.n_reports}}`, and the words between two signs, `a<b and c>d`,
+  which are HTML to pandoc: type `a < b`. `check` reports either as `tex-in-the-text`, at
   its line, failing from `drafting` on; `build` refuses it at every stage. Without pandoc
-  on PATH `check` passes it and says in a note (`tex-not-judged`) that the build judges it.
+  on PATH `check` passes it, with a note (`tex-not-judged`): the build judges it.
 - `manuscript/supplementary/` is checked the same way and built as its own document.
 
 In a LaTeX manuscript a binding is one command, `\mg{results.key}`, and

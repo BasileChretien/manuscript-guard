@@ -47459,6 +47459,24 @@ def test_a_bound_number_under_a_page_break_is_not_lost_through_check_and_the_bui
 
 
 @_NEEDS_PANDOC
+def test_words_between_two_signs_are_not_lost_through_check_and_the_build(
+    project: Path, capsys
+) -> None:
+    """`Of those where a<b and c>d` passed `check` and the build, and the document read "Of those
+    where ad": pandoc takes `<b and c>` for a tag, and the Word writer leaves it out."""
+    _results_with(project, f"Of those where a<b and c>d, {_HELD}")
+    assert gate_report(project).ok, "the gates read the sources, where the words are"
+
+    source = main_md(project).read_text(encoding="utf-8")
+    line = source[: source.index("a<b and c>d")].count(chr(10)) + 1
+    checked, said = _refused(
+        project, capsys, f"pandoc reads as HTML `<b and c>` (main.md:{line})"
+    )
+    for told in (checked, said):
+        assert "the Word writer leaves" in told and "a space on each side" in told
+
+
+@_NEEDS_PANDOC
 def test_a_bound_number_after_a_tex_command_is_not_lost_through_check_and_the_build(
     project: Path, capsys
 ) -> None:

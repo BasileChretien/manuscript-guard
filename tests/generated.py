@@ -34056,12 +34056,14 @@ def doubted_letters(draw: st.DrawFn) -> list[tuple[str, str]]:
 
 
 #: What a reviewer types that Markdown, HTML or a formula would read as its own, each a line of
-#: a comment; the last has a space that is not broken at.
+#: a comment. The last three have what pandoc or Word writes as a mark of its own: a space that is
+#: not broken at, and two hyphens a page's text brings.
 TYPED_BY_A_REVIEWER = (
     "- *one* of {w}", "# {w} first", "> {w} said", "    {w} set in", "```", "---", "::: {w}",
     "[^1]: {w}", "[{w}](https://example.org/a.png)", "![{w}](b.png)", "| {w} | b |", "1\\. {w}",
     "<LOD {w} >ULOQ", "<!-- {w} -->", "\\textbf{{{w}}}", "$x_1$ of {w}", "@{w}2020", "~~{w}~~",
     "a_{w}_c", "{{{{results.{w}}}}}", "5 < 6 & {w}", "&amp; {w}", "<br>{w}", "10\u00a0{w}",
+    "re\u00adport of {w}", "non\u2011{w}",
 )  # fmt: skip
 #: Answers to a comment, each as it is typed and as it is printed, by what it holds: what pandoc
 #: reads as its own and leaves out of a Word file, and what it prints another way.
@@ -34118,3 +34120,38 @@ def answered_letters(draw: st.DrawFn) -> list[list[tuple[str, str, str]]]:
             letter.append(("\n".join(["Of this:", *lines]).strip(), answer, printed))
         letters.append(letter)
     return letters
+
+
+#: Text that holds a sign before a letter, markup or a remark: what is written, what of it is
+#: words, and whether a Word file is printed without some of them. `{n}` is a tag's name, or a word.
+SIGNED_TEXTS = {
+    "two signs beside a tag's name": ("So x<{n} {a} and {b}>{c}.", "So x{n} {a} and {b}{c}", True),
+    "two signs beside a word": ("So x<{c} and {b}>{a}.", "So x{c} and {b}{a}", True),
+    "two signs on two lines": ("So x<{n} {a}\nand {b}>{c}.", "So x{n} {a} and {b}{c}", True),
+    "a value after a name": ("So x<{n} {a}=5 {b}>{c}.", "So x{n} {a}5 {b}{c}", True),
+    "a place to fill in": ("We thank <{a}> for {b}.", "We thank {a} for {b}", True),
+    "a block with its words": ("<pre>{a} {b}</pre>", "{a} {b}", True),
+    "a span marked as HTML": ("So `<b>{a}</b>`{{=html}} {b}.", "So {a} {b}", True),
+    "signs with their spaces": ("So x < {n} {a} and {b} > {c}.", "So x {n} {a} and {b} {c}", False),
+    "a sign after a backslash": ("So x\\<{n} {a} and {b}>{c}.", "So x{n} {a} and {b}{c}", False),
+    "one sign alone": ("So x<{n} {a} and {b}.", "So x{n} {a} and {b}", False),
+    "a sign before a number": ("So p<0.05 {a} and r>0.3.", "So p005 {a} and r03", False),
+    "tags round a word": ("So <{n}>{a}</{n}> {b}.", "So {a} {b}", False),
+    "a tag that says something": ('So <{n} class="{c}">{a}</{n}> {b}.', "So {a} {b}", False),
+    "a line's break": ("So {a}<br>and<br />{b}.", "So {a}and{b}", False),
+    "a remark": ("So {a}.<!-- {b}, x<{n} and {c}>z --> And {c}.", "So {a} And {c}", False),
+}  # fmt: skip
+
+
+@st.composite
+def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
+    """One text of every kind of `SIGNED_TEXTS`, in an order drawn: as written, its words, and
+    whether some are lost."""
+    texts = []
+    for kind in draw(st.permutations(sorted(SIGNED_TEXTS))):
+        written, words, lost = SIGNED_TEXTS[kind]
+        a, b, c = (draw(st.sampled_from(FILLER)) for _word in range(3))
+        name = draw(st.sampled_from(("a", "b", "i", "q", "s", "u", "var", "sub", "sup", "small")))
+        texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
+                      lost))  # fmt: skip
+    return texts

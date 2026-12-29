@@ -146,7 +146,7 @@ COMMANDS: dict[str, Declared] = {
                "downloads Better BibTeX's file.", _given("install"), yes="agreed"),
         path=FOLDER,
     ),  # fmt: skip
-    "next": _row("json all stage", path=FOLDER),
+    "next": _row("json all stage leave_out keep_round", path=FOLDER),
     "set": _row(
         "value",
         Effect(ACT, "Moving the paper back a stage, taking a reporting guideline away and "
@@ -177,7 +177,7 @@ COMMANDS: dict[str, Declared] = {
         snippet_file=READ,
     ),  # fmt: skip
     # -- checking and audit ---------------------------------------------------------------
-    "check": _row("json next stage submission", path=FOLDER),
+    "check": _row("json next stage submission leave_out keep_round", path=FOLDER),
     "lsp": _row("stdio", Effect(TERMINAL, "Waits for the editor that starts it.")),
     "serve": _row(
         "",

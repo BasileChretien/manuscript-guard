@@ -1608,6 +1608,8 @@
 "not looked up: it may continue on the next line",
 "not looked up: the type of work could not be read from the entry (by its shape neither an article, a book, a conference paper, a web page nor a legal text)",
 "not looked up: {why}",
+"not shown: it quotes a script",
+"not shown: it quotes the journal's letter or an answer to it",
 "not written yet: {works}",
 "not yet looked up",
 "note",

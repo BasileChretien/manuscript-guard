@@ -335,6 +335,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The provider presets are a snapshot.
 - Plain http is taken for this machine only.
 - Where a model on this machine runs is what the Ollama there says.
+- What `--leave-out` leaves out is told by the file it comes from.
 - The yes for the assistant is to kinds of things, not to the parts that go.
 - Another key of the same provider is not another question.
 - Whether a model can use tools is said beforehand for Ollama's alone.

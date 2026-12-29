@@ -12,10 +12,14 @@ import json
 import unicodedata
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path, PurePath
+from typing import TYPE_CHECKING
 
 from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
 from manuscript_guard.said import Said, revalued, reworded, with_said
+
+if TYPE_CHECKING:
+    from manuscript_guard.left_out import LeaveOut
 
 FAIL = "fail"
 WARN = "warn"
@@ -331,13 +335,14 @@ class Report:
         )
 
     def to_json(self, *, stage: str | None = None, assurance: list[str] | None = None,
-                decided: dict | None = None) -> str:  # fmt: skip
+                decided: dict | None = None, left_out: LeaveOut | None = None) -> str:  # fmt: skip
         """The report as `check --json` prints it. `check` adds the stage it held the
         manuscript to and the lines its text output ends with, so that a report kept apart
         from its run, a CI job's artefact, says both; and with `--next` what `next --json`
-        prints, `decided`, under `next`. Never the tool's version: the reading
-        of `check` in tests/readings.py compares this whole, and would differ on every
-        release."""
+        prints, `decided`, under `next`. What `left_out` leaves out is counted there and not
+        given, and each finding given keeps its key of the whole report. Never the tool's
+        version: the reading of `check` in tests/readings.py compares this whole, and would
+        differ on every release."""
         said: dict = {"ok": self.ok}
         if stage is not None:
             said["stage"] = stage
@@ -346,8 +351,11 @@ class Report:
         # Read here, since it is written over this module's findings.
         from manuscript_guard import columns
 
-        said["findings"] = keyed_json([f.keyed() for f in found],
-                                      columns.as_json(found, columns.on_disk))
+        given = keyed_json([f.keyed() for f in found], columns.as_json(found, columns.on_disk))
+        if left_out is not None:
+            said["left_out"] = left_out.counted(found)
+            given = [one for one, f in zip(given, found, strict=True) if left_out.kind(f) is None]
+        said["findings"] = given
         if assurance is not None:
             said["assurance"] = assurance
         if decided is not None:

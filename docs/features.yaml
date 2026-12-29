@@ -1011,6 +1011,18 @@ features:
     tests: [tests/test_assurance.py, tests/test_corruption.py, tests/test_robustness.py]
     docs: docs/gates.md
 
+  - id: left-out
+    stage: check
+    title: A report with parts left out
+    says: >-
+      Leaves out of what check and next say the findings that quote the journal's letter, for each
+      round that may not be shown, or a script of the analysis, and says how many; what fails still
+      fails.
+    status: works
+    commands: [check, next]
+    tests: [tests/test_left_out.py]
+    docs: docs/design/a-report-says-how-much-it-leaves-out.md
+
   - id: editor
     stage: check
     title: Findings in the editor

@@ -91,6 +91,23 @@ and stops with exit 2, as `check` does: `next` alone still answers there. And wh
 is not there but would be inside a project, `check` reads that project, and so does `check --next`;
 `next` alone says that the folder is missing.
 
+## For a reader who may not see all of it
+
+A gate quotes what it judges, so a report can hold a reviewer's comment or a line of a script. Many
+journals say that their letter is confidential, and the data's custodian may have said nothing of the
+code. For someone who may read the paper and not these, a model for one, `check` and `next` take:
+
+```bash
+manuscript-guard check --leave-out letter --leave-out code
+manuscript-guard check --leave-out letter --keep-round 1    # the letter of round 1 may be shown
+```
+
+`letter` is the journal's letter and the answers to it, `code` the scripts of the analysis and of the
+figures. `check` leaves out the findings that quote them and says how many. `next` still decides on
+them all, and says of each only its code and where it is. The exit status and the counts are those of
+the whole paper, so a report that left something out never reads as a clean one. What was copied from
+the letter into another file, the plan for one, is that file's, and is shown.
+
 A choice is put to the author: `next` recommends an option where one follows from the
 project (the journal's English, the guideline of the design declared), and never picks.
 
@@ -108,6 +125,7 @@ and a test holds the output to.
 | `project` | `kind`: `none`, `missing` (the path given is not there, and nothing is offered for its parent), `authors-only`, `unreadable` or `project`; `format`: `markdown` or `latex` (null without a project); `error`: why the project's files could not be read, naming the file (paper.yaml, authors.yaml or another), or that the path is not there |
 | `stage` | `current`, the stage decided at (`--stage`, else the one declared); `declared`, the one `paper.yaml` declares, `drafting` where it declares none; `next` (null at `submission`); and the current stage's `description` |
 | `counts` | `fail`, `warn`, `info`; `by_gate`, each gate's three counts, G0 to G16 and BUILD always and any other gate a finding names; `deferred`, how many findings start to fail at each later stage |
+| `left_out` | with `--leave-out` alone: how many of the findings counted have no words here, by kind (`letter`, `code`), each with its `fail`, `warn` and `info` |
 | `checker` | null, or where a round of co-authors' checks stands: `items`, `outstanding`, `stale`, `disagreements` |
 | `notes` | what `next` could not read, in sentences: a part that cannot be read (the co-authors' round, the journal's profile) is left out and said here, and `next` still decides and exits 0 |
 | `actions` | what to do, in order |

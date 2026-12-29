@@ -6830,6 +6830,7 @@ QUOTABLE = {
     "no stop": "The first one stands here. {}",
     "heading": "## {} {{#sec:one}}",
     "underlined heading": "{}\n=====",
+    "heading against its key": "## {}{{#sec:two}}",
     "list item": "- One item.\n- {}",
     "numbered item": "1. One item.\n2. {}",
     "cell": "| Group | Cases |\n|---|---|\n| {} | 12 (4.5) |",
@@ -6919,6 +6920,8 @@ _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in 
             "under its heading", "after a label")  # fmt: skip
 
 
+#: The places with something typed against their last word.
+_AGAINST = ("against the next sentence", "heading against its key")
 #: The places between brackets.
 _BRACKETED = ("figure's caption", "picture with its width", "in a note typed there")
 
@@ -6952,7 +6955,7 @@ def quotable(draw: st.DrawFn, edged: bool = False) -> tuple[str, dict[str, tuple
         words[0] = words[0].capitalize()
         if edged:
             # A note printed after its sentence, "age.See", follows a word or a number alone.
-            last = ENDS_ON[:1] if name == "against the next sentence" else ENDS_ON
+            last = ENDS_ON[:1] if name in _AGAINST else ENDS_ON
             # The bracket of an interval closes a note or a picture's words it stands in.
             last = last[:-1] if name in _BRACKETED else last
             words = [OPENS_ON[(at + turn) % len(OPENS_ON)], *words, last[(at + turn) % len(last)]]

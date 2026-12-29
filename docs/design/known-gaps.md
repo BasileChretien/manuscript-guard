@@ -6769,9 +6769,11 @@ Open, recorded as each change landed:
     of "≥ 3 drugs were given", and so is a citation behind a note's mark, "rose[^1] [@key]". What
     prints as nothing may go into the quote: the attribute of a link, `{target=_blank}`, an empty
     tag, `<a id="res"></a>`, a pointer typed with spaces, `{{ method.fit }}`, one tag of two that
-    stand inside each other, and the end of a link that holds two sentences or of a picture
-    given by reference, `![The rate rose][flow]`. In a block of the front matter a line that opens as a key does,
-    "Methods: Item #3 of the scale", is cut at its "#" (second and third reviews of #1338).
+    stand inside each other, and the end of a link that holds two sentences, of a note with an
+    escaped bracket in it, or of a picture given by reference, `![The rate rose][flow]`. The
+    last sentence of several in brackets keeps the closing one, "The rate rose.]", and a name in
+    bold typed in HTML is left out as a label is, `<b>Group</b> 3 rose`. In a block of the front matter a line that opens as a key does,
+    "Methods: Item #3 of the scale", is cut at its "#" (the reviews of #1338).
     Pinned by `tests/test_respond_point.py::test_what_a_claim_holds_too_much_or_too_little_of`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key

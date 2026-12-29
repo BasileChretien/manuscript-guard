@@ -466,14 +466,24 @@ def _outside(spans: list[tuple[int, int]], cuts: Iterable[int]) -> list[int]:
 
 #: What is typed behind a word and does not print with it: a note's mark, a note, an attribute, a
 #: comment, a picture, the marks that close a heading. All else up to there is kept, a citation,
-#: a raised figure, an address: "as in [1]." says nothing without it. An attribute holds an id, a
-#: class or a key; the braces of a formula, "CD4$^{+}$", do not.
+#: a raised figure, an address: "as in [1]." says nothing without it. An attribute is what pandoc
+#: takes for one, an id, a class, a key, "-" or "=html", parted by spaces, and may stand against a
+#: word; the braces of a formula, "CD4$^{+}$", or of a set, "{-1, 0, 1}", are none.
+_ONE_ATTRIBUTE = (
+    r"(?:#[^\s{}]+|\.[^\W\d][^\s{}]*|-|=\w+"
+    r"|[\w:-]+=(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s{}\"']*))"
+)
 _NOT_PRINTED = re.compile(
-    r"\[\^[^\]\s]+\]|\^\[|(?<=[\])\s`])\{[ \t]*(?:[#.=-]|[\w:-]+=)[^{}\n]*\}|\{\{method\.|<!--|!\["
-    r"|(?<=[ \t])#+[ \t]*$",
+    r"\[\^[^\]\s]+\]|\^\["
+    rf"|(?<=[\])\s`])\{{[ \t]*{_ONE_ATTRIBUTE}(?:[ \t]+{_ONE_ATTRIBUTE})*[ \t]*\}}"
+    r"|(?<![{^_\\])\{[ \t]*(?:[#.][^\W\d][^{}\n]*\}|-[ \t]*\}[ \t]*$)"
+    r"|\{\{method\.|<!--|!\[|(?<=[ \t])#+[ \t]*$",
     re.MULTILINE,
 )
-_BRACKET = re.compile(r"[!^]?\[|\]|\n[ \t]*\n")
+_BRACKET = re.compile(r"\\.|[!^]?\[|\]|\n[ \t]*\n")
+#: What stands against the bracket that closes a link's or a span's words. A note's mark and a
+#: work named do not.
+_AFTER_WORDS = re.compile(r"[({]|\[(?![\^@])")
 
 
 @read_once
@@ -483,13 +493,15 @@ def _closers(text: str) -> dict[int, int]:
     opened: list[re.Match[str]] = []
     closers = {}
     for one in _BRACKET.finditer(text):
+        if one[0][0] == "\\":
+            continue
         if one[0].isspace():
             opened = []
         elif one[0] != "]":
             opened.append(one)
         elif opened:
             start = opened.pop()
-            if start[0] == "^[" or text[one.end() : one.end() + 1] in ("(", "[", "{"):
+            if start[0] != "[" or _AFTER_WORDS.match(text, one.end()):
                 closers[one.start()] = start.end()
     return closers
 

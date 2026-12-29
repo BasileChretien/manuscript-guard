@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/assistant-proposal/1",
+  "title": "A change the assistant proposes to the paper's text",
+  "description": "It is in no file: a person accepts it, whole, in part or in their own words, or refuses it. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "proposal",
+    "file",
+    "section",
+    "digest",
+    "passage",
+    "words",
+    "parts",
+    "why",
+    "purpose",
+    "report"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "proposal": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Its name, by which it is answered once."
+    },
+    "file": {
+      "type": "string",
+      "description": "The file, as `text/files` names it."
+    },
+    "section": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The heading it stands under; null before the first."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The SHA-256 of the file it was made on."
+    },
+    "passage": {
+      "type": "string",
+      "description": "The words it takes the place of, which the file has once."
+    },
+    "words": {
+      "type": "string",
+      "description": "What would stand in their place."
+    },
+    "parts": {
+      "type": "array",
+      "description": "The change, cut where one difference can be taken without the next. The sides `was` join to `passage`, and the sides `now` to `words`; the two are the same where nothing changes.",
+      "items": {
+        "type": "object",
+        "required": [
+          "was",
+          "now"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "was": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the model proposes it, in its words; null for a change offered again."
+    },
+    "purpose": {
+      "enum": [
+        "drafting",
+        "editing",
+        "translation"
+      ],
+      "description": "What the model says it is for. The person can put it right as they accept it."
+    },
+    "report": {
+      "type": "object",
+      "description": "What the person is to see above it, as `reworded --json` prints it: all of it warnings, since a change that fails is not proposed.",
+      "required": [
+        "ok",
+        "counts",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "counts": {
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/counts"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+          }
+        }
+      }
+    }
+  }
+}

@@ -13,8 +13,10 @@ the text proposed and how it was taken. Of the changes refused it holds how many
 message is in it: co-authors open this folder, and what an author asked an assistant is their own.
 
 **It is written before the text.** A change is recorded with a mark, `unfinished`, that holds the
-digests of the file before and after it (`Unfinished`); then the text is written; then `finished`
-takes the mark off. So a change is never in the text without being here, whenever the engine stops.
+digests of the file before and after it, and the words it puts in the place of which (`Unfinished`);
+then the text is written; then `finished` takes the mark off, with those words. So a change is never
+in the text without being here, whenever the engine stops, and one that did not get there can be
+offered again.
 `withdrawn` takes out one whose text could not be written, and only while it has the mark.
 
 A file is replaced whole, under a lock, so two writers lose nothing of each other's and a crash
@@ -36,7 +38,7 @@ import secrets
 import shutil
 import time
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -79,11 +81,14 @@ class AssistantRecordError(Exception):
 @dataclass(frozen=True)
 class Unfinished:
     """The mark of a change whose text is not written yet: the SHA-256 of the file before it and
-    after it, and the computer that is writing it, by a digest and never by its name."""
+    after it; the computer that is writing it, by a digest and never by its name (`hold.computer`);
+    and the passage it takes the place of, with the words the person accepted for it."""
 
     before: str
     after: str
     computer: str
+    passage: str
+    words: str
 
 
 @dataclass(frozen=True)
@@ -151,8 +156,7 @@ def accepted(record: Path, change: Change, *, today: date | None = None) -> str:
         "section": change.section,
         "proposed": change.proposed,
         "taken": change.taken,
-        **({"unfinished": {"before": mark.before, "after": mark.after,
-                           "computer": mark.computer}} if mark is not None else {}),
+        **({"unfinished": asdict(mark)} if mark is not None else {}),
     }  # fmt: skip
     _add(record, lambda held: {**held, "changes": [*held["changes"], row]})
     return name
@@ -337,15 +341,37 @@ class Found:
         return named.group() if named else self.path.name
 
 
+#: What marks a change whose text is not written yet.
+_MARK = "unfinished"
+
+
+def marked(root: Path) -> list[Found]:
+    """Those of `records` that hold a change whose text may not be written. One that says so nowhere
+    is not parsed: a paper that is opened asks this of each, and a long one takes half a second."""
+    return _records(root, lambda path: _MARK.encode() in _bytes(path))
+
+
 def records(root: Path) -> list[Found]:
     """Each record of the project at `root`, by its name, the damaged ones too. A YAML file that
     neither has a record's name nor says that it is one is the author's own."""
+    return _records(root)
+
+
+def _records(root: Path, which: Callable[[Path], bool] = lambda _path: True) -> list[Found]:
     folder = root / FOLDER
     if not folder.is_dir():
         return []
-    found = [_found(path) for path in sorted(folder.glob("*.yaml"))]
+    found = [_found(path) for path in sorted(folder.glob("*.yaml")) if which(path)]
     return [one for one in found if one is not None
             and (_NAMED.match(one.path.name) or _form(one.holds).startswith(_FAMILY))]  # fmt: skip
+
+
+def _bytes(path: Path) -> bytes:
+    """What a record holds; where it cannot be read, the mark, so that it is looked at."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return _MARK.encode()
 
 
 def _found(path: Path) -> Found | None:

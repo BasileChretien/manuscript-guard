@@ -391,6 +391,10 @@ READ = {
     "sent/__init__.py": ("head[:8192]",),
     "sent/keys.py": ("data[:8192]",),
     "sent/numbers.py": ("text[:17]",),
+    # Whole warnings, of which the first are said to a model.
+    "serve/proposals.py": ("warned[:_TOLD]",),
+    # The letters and figures of a name, and the names it is compared with.
+    "serve/verbatim.py": ("self._runs[at:at + size + 1]", "run[:size]", "seen[:_MANY]"),
     # A file's name, made of the finding's id.
     "sign_offs.py": ("re.sub('[^\\\\w.-]+', '-', finding_id.casefold()).strip('-.')[:_SLUG]",),
     "stats/interval_words.py": ("blank[max(0, at - _BRACKET_REACH):at]",),

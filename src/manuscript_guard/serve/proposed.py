@@ -7,7 +7,11 @@ settings, its authors, its references and its code in it. So a proposal has two 
 and the guard, asked strictly (`guard.py`). A fault in one leaves the other.
 
 The paper's text is the files an editor is given (`texts.py`), by the names it is given them
-under, and in the paper's own folder. The open round is the last one, as it is for `respond`; an
+under, and in the paper's own folder. Three kinds of file an editor is given are left out: what an
+agent is told (`AGENTS.md`), whatever folder it lies in; a file in the folder of the results, of the
+literature or of the figures, where a paper keeps that one inside its text's; and, where the text is
+kept in the project's own folder, so that each Markdown file of the project is one of it, all but
+the main text and the supplement. The open round is the last one, as it is for `respond`; an
 answer to a point is its `response`, its `changed` and its `rebutted`. All the rest of the
 round's note stays as it is, but for blank lines: the reviewers' words, what was sent, and what
 the authors wrote there for themselves are the same to the letter.
@@ -16,6 +20,8 @@ the authors wrote there for themselves are the same to the letter.
 from __future__ import annotations
 
 import os
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -28,13 +34,20 @@ from manuscript_guard.contracts._schema import (
     structured,
     validate,
 )
+from manuscript_guard.contracts.dictionary import given_twice
 from manuscript_guard.guard import REFUSED, Answer
 from manuscript_guard.hooks_base import ROUND_NOTE
 from manuscript_guard.serve import texts
+from manuscript_guard.text.reader import ENTRY
 
 #: What the authors say of a reviewer's point, in a round's note.
 ANSWERS = ("response", "changed", "rebutted")
-_ONLY = (
+#: The files an agent is told what to do in, by the name each agent looks for, with what may be put
+#: after it: `AGENTS.override.md`, `CLAUDE.local.md`.
+_TELLS_AN_AGENT = re.compile(
+    r"(agents|claude|gemini|qwen|crush|warp|skill|copilot-instructions)(\.\w+)?\.md", re.IGNORECASE
+)
+ONLY = (
     "A proposal may change the paper's text and the answers of the open round, and nothing else."
 )
 
@@ -48,6 +61,7 @@ def asked(folder: Path, file: str, text: str) -> Answer:
 
 def _asked(folder: Path, file: str, text: str) -> Answer:
     guard.placed(folder)
+    guard.writable(text)
     if ROUND_NOTE.match(file):
         root, path, why = _open_round(folder, file, text)
     else:
@@ -55,19 +69,61 @@ def _asked(folder: Path, file: str, text: str) -> Answer:
     if why is None and not texts._inside(path, root):
         why = "this file is outside the paper's folder"
     if why is not None:
-        return Answer(REFUSED, f"{why}. {_ONLY}")
+        return Answer(REFUSED, f"{why}. {ONLY}")
     return guard.asked(guard.writing(path, text), strict=True)
 
 
 def _text(folder: Path, file: str) -> tuple[Path, Path, str | None]:
     """The paper's folder and the file, one of its text's, or why it is none."""
     try:
-        return (*texts._own(texts.Asked(folder, file)), None)
+        root, path = texts._own(texts.Asked(folder, file))
     except JsonRpcInvalidParams as error:
         # What stopped the list, a file or the system, is worded by `guard.or_no`.
         if isinstance(error.__context__, Exception):
             raise error.__context__ from None
         return folder, folder, error.message
+    return root, _as_listed(root, path), _no_prose(root, path, file)
+
+
+def _no_prose(root: Path, path: Path, file: str) -> str | None:
+    """Why a file an editor is given as one of the text is not one a model may change."""
+    from manuscript_guard.contracts import load_paths
+    from manuscript_guard.contracts.project import DEFAULT_PATHS
+    from manuscript_guard.gates.numbers import is_supplementary
+
+    if _TELLS_AN_AGENT.fullmatch(path.name):
+        return f"{file} is what an agent is told"
+    project, _said = load_paths(root)
+    text = project.path("manuscript")
+    of_another = [which for which in DEFAULT_PATHS if which != "manuscript"
+                  and texts._inside(path, project.path(which))
+                  and not texts._inside(text, project.path(which))]  # fmt: skip
+    if of_another:
+        return f"{file} is in the folder of the {of_another[0]}"
+    if texts._inside(root, text) and not (
+        path in [text / name for name in ENTRY.values()] or is_supplementary(text, path)
+    ):
+        return (f"the text is kept in the project's own folder, and nothing says that {file} is "
+                "one of its files")  # fmt: skip
+    return None
+
+
+def _as_listed(root: Path, path: Path) -> Path:
+    """`path` with each part as its folder lists it. The settings may spell the text's folder in
+    another case than the disk, or with its accents composed another way, and macOS opens it and
+    says neither; the guard reads a file by the name that is listed."""
+    if not path.is_relative_to(root):
+        return path
+    here = root
+    for part in path.relative_to(root).parts:
+        names = os.listdir(here)
+        same = [name for name in names if _folded(name) == _folded(part)]
+        here /= part if part in names or len(same) != 1 else same[0]
+    return here
+
+
+def _folded(name: str) -> str:
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
 
 
 def _open_round(folder: Path, file: str, text: str) -> tuple[Path, Path, str | None]:
@@ -93,7 +149,7 @@ def _open_round(folder: Path, file: str, text: str) -> tuple[Path, Path, str | N
 
 def _more_than_answers(path: Path, file: str, text: str) -> str | None:
     """Why the round's note may not hold `text`, or None where only its answers are other ones."""
-    was = read_text(path)
+    was, text = read_text(path).removeprefix("\ufeff"), text.removeprefix("\ufeff")
     held = structured(path, was)
     if not validate(held, "revision", path).ok:
         return f"{file} is not yet a round's note as `check` reads one"
@@ -101,6 +157,9 @@ def _more_than_answers(path: Path, file: str, text: str) -> str | None:
     refused = validate(now, "revision", path).findings
     if refused:
         return f"{file} would no longer be a round's note: {refused[0].message}"
+    twice = given_twice(yaml.compose(text, Loader=yaml.SafeLoader))
+    if twice:
+        return f"in {file}, {twice[0][0]}"
     # Read as a document too: an answer that another part of the note repeats (`*name`) would
     # change that part, and not a character there.
     if _besides(was) == _besides(text) and _unanswered(held) == _unanswered(now):

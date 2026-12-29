@@ -22,6 +22,7 @@ unquoted `No` as false, and each of those is refused with the words to write ins
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from pathlib import Path
@@ -276,7 +277,7 @@ def _misread(root: yaml.Node | None) -> list[tuple[str, int | None]]:
                 text=text,
                 read=repr(yaml.safe_load(text)),
             ), line))  # fmt: skip
-    return _twice(root, []) + found
+    return given_twice(root) + found
 
 
 def _scalars(node: yaml.Node | None, key: str | None):
@@ -291,12 +292,12 @@ def _scalars(node: yaml.Node | None, key: str | None):
             yield from _scalars(value, name.value if isinstance(name, yaml.ScalarNode) else None)
 
 
-def _twice(node: yaml.Node | None, where: list) -> list[tuple[str, int | None]]:
+def given_twice(node: yaml.Node | None, where: Sequence = ()) -> list[tuple[str, int | None]]:
     """Each key given a second time in one mapping, at the second."""
     found: list[tuple[str, int | None]] = []
     if isinstance(node, yaml.SequenceNode):
         for index, item in enumerate(node.value):
-            found += _twice(item, where + [index])
+            found += given_twice(item, [*where, index])
     elif isinstance(node, yaml.MappingNode):
         seen = set()
         shown = "/".join(str(part) for part in where) or say("the file")
@@ -309,7 +310,7 @@ def _twice(node: yaml.Node | None, where: list) -> list[tuple[str, int | None]]:
                     place=shown,
                 ), name.start_mark.line + 1))  # fmt: skip
             seen.add(said)
-            found += _twice(value, where + [said])
+            found += given_twice(value, [*where, said])
     return found
 
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import shutil
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -40,6 +41,7 @@ from manuscript_guard.gates.statements import AI_USE, asked_for
 
 DAY = date(2026, 12, 28)
 BEFORE, AFTER, COMPUTER = "a" * 64, "b" * 64, "c" * 16
+MARK = Unfinished(BEFORE, AFTER, COMPUTER, "One thing.", "One sentence.\nAnd another.\n")
 
 
 @pytest.fixture
@@ -136,9 +138,9 @@ def test_no_path_of_the_person_s_computer_is_written(project: Path, tmp_path: Pa
 @pytest.mark.parametrize("given_", [
     {"purpose": "figures"},
     {"taken": "mostly"},
-    {"unfinished": Unfinished(BEFORE, "not a digest", COMPUTER)},
+    {"unfinished": replace(MARK, after="not a digest")},
     # The name of a computer is often its owner's.
-    {"unfinished": Unfinished(BEFORE, AFTER, "ADAS-LAPTOP")},
+    {"unfinished": replace(MARK, computer="ADAS-LAPTOP")},
 ])  # fmt: skip
 def test_what_is_no_record_is_not_written(project: Path, given_: dict) -> None:
     made = _begun(project)
@@ -153,20 +155,32 @@ def test_what_is_no_record_is_not_written(project: Path, given_: dict) -> None:
 
 def test_a_change_is_marked_until_its_text_is_written(project: Path) -> None:
     made = _begun(project)
-    mark = Unfinished(BEFORE, AFTER, COMPUTER)
-    change = record.accepted(made, _change(unfinished=mark))
+    change = record.accepted(made, _change(unfinished=MARK))
     assert _held(made)["changes"][0]["unfinished"] == {
-        "before": BEFORE, "after": AFTER, "computer": COMPUTER}  # fmt: skip
+        "before": BEFORE, "after": AFTER, "computer": COMPUTER,
+        "passage": MARK.passage, "words": MARK.words}  # fmt: skip
     record.finished(made, change)
     assert "unfinished" not in _held(made)["changes"][0]
+    assert MARK.passage not in made.read_text(encoding="utf-8"), "the author's words go with it"
     record.finished(made, change)
     assert len(_held(made)["changes"]) == 1
+
+
+def test_a_record_with_no_mark_is_not_parsed_to_find_one(project: Path, monkeypatch) -> None:
+    kept, marked = _begun(project), _begun(project)
+    record.accepted(kept, _change())
+    change = record.accepted(marked, _change(unfinished=MARK))
+    read, seen = record._read, []
+    monkeypatch.setattr(record, "_read", lambda path: seen.append(path) or read(path))
+    assert [one.path for one in record.marked(project)] == [marked] == seen
+    record.finished(marked, change)
+    assert record.marked(project) == []
 
 
 def test_a_change_whose_text_was_not_written_is_taken_out_and_no_other(project: Path) -> None:
     made = _begun(project)
     kept = record.accepted(made, _change())
-    not_written = record.accepted(made, _change(unfinished=Unfinished(BEFORE, AFTER, COMPUTER)))
+    not_written = record.accepted(made, _change(unfinished=MARK))
     record.withdrawn(made, not_written)
     assert [one["id"] for one in _held(made)["changes"]] == [kept]
     with pytest.raises(ValueError, match="is written, so its record stays"):
@@ -434,7 +448,7 @@ def _findings(root: Path) -> list[tuple[str, str]]:
 
 def test_the_records_are_a_kind_of_their_own(project: Path) -> None:
     made = _full(project)
-    record.accepted(made, _change(taken=IN_PART, unfinished=Unfinished(BEFORE, AFTER, COMPUTER)))
+    record.accepted(made, _change(taken=IN_PART, unfinished=MARK))
     (work,) = model_work(_loaded(project))
     assert (work.provider, work.model, work.reported) == (
         "anthropic", "claude-opus-5-6", "claude-opus-5-6-20261101")  # fmt: skip

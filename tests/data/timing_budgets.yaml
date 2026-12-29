@@ -71,6 +71,16 @@ reads:
       from each place of the line takes 36 s or more.
     headroom: 0.05 to 1.7 s against 10 s, 6x or more; measured 2026-12-27 beside two other runs.
 
+  - where: tests/test_changes.py::test_a_long_passage_is_parted_soon
+    kind: budget
+    budget: 10
+    why: >-
+      The longest passage a change may name, 20,000 characters, and one just under where only the
+      rarer words are matched. The same few words said over and over are then matched each to each,
+      eight times the time for twice the length: over 90 s for the long one. The two sizes are
+      read in two ways, so no ratio of one to the other shows it.
+    headroom: 0.17 s against 10 s, about 60x; measured 2026-12-29 beside other suites.
+
   - where: tests/test_script_files.py::test_a_script_that_writes_every_file_of_the_text_is_read_in_a_moment
     kind: budget
     budget: 10

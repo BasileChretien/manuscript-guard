@@ -24,7 +24,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
-from manuscript_guard import __version__, last_check, running
+from manuscript_guard import __version__, last_check, left_out, running
 from manuscript_guard.assurance import assurance
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
@@ -238,11 +238,16 @@ def cmd_screen(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    why = left_out.refused(args.leave_out, args.keep_round)
+    if why:
+        print(f"manuscript-guard check: {why}", file=sys.stderr)
+        return 2
     report, project, stage, deferred, namespace = running.gate_run(
         args.path, submission=args.submission, stage=args.stage, cached=True
     )
     # Where the project stood, for a hook that runs out of time (athlete-leakage-study A9).
     last_check.record(project, stage, report)
+    without = left_out.asked(project.root, args.leave_out, args.keep_round)
     state = actions = None
     if args.next:
         # `next`'s own answer, on this run of the gates (Basile, 2026-12-24).
@@ -250,14 +255,18 @@ def cmd_check(args: argparse.Namespace) -> int:
         from manuscript_guard.guide.reading import of_run, with_programs
 
         state = with_programs(of_run(project, report, stage, deferred, namespace))
+        state = state if without is None else without.of_state(state)
         actions = guide.decide(state)
     if args.json:
         decided = None if state is None else guide.to_dict(state, actions)
-        print(report.to_json(stage=stage, assurance=assurance(report, project), decided=decided))
+        print(report.to_json(stage=stage, assurance=assurance(report, project), decided=decided,
+                             left_out=without))  # fmt: skip
     else:
         print(f"manuscript-guard {__version__} — {project.root}")
         print(f"stage: {stage} ({DESCRIPTIONS[stage]})")
-        print(report.render(project.root))
+        print((report if without is None else without.shown(report)).render(project.root))
+        if without is not None:
+            print("\n" + without.said(report.findings))
         print("\n" + "\n".join(assurance(report, project)))
         print(
             f"\n{len(report.failures)} failing, {len(report.warnings)} warning"
@@ -1564,6 +1573,7 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="shorthand for --stage submission: everything binds",
     )
+    left_out.add_to(check)
     check.set_defaults(func=_cli().cmd_check)
 
     from manuscript_guard.auditing import DESIGNS as audit_designs

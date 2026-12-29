@@ -1,6 +1,5 @@
 {
   "schema": "manuscript-guard/vscode-extension/1",
-  "version": "0.2.558",
-  "sha256": "8855eb21057e9309aea3f4d3b8708158148841114ed55163fc1e8446441e3963",
-  "waiting": "506d7a389110f0b2451aaad6414a19bc3b1e335ffccf8232da5c2193116fde8e"
+  "version": "0.2.581",
+  "sha256": "506d7a389110f0b2451aaad6414a19bc3b1e335ffccf8232da5c2193116fde8e"
 }

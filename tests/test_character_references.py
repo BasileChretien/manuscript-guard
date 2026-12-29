@@ -90,7 +90,8 @@ def test_any_other_text_is_read_as_it_was(written_as: str) -> None:
 
 
 def test_a_text_of_many_long_references_is_read_in_linear_time(assert_linear) -> None:
-    for unit in ("&#" + "9" * 120, "&#" + "9" * 99 + " ", "&#", "&#" + "0" * 200 + ";"):
+    # The third is fifty at a time: a runner read two million alone too quickly to be timed.
+    for unit in ("&#" + "9" * 120, "&#" + "9" * 99 + " ", "&#" * 50, "&#" + "0" * 200 + ";"):
         assert_linear(lambda n, unit=unit: unit * n, shortened, 500, f"by {unit[:6]!r}")
     assert_linear(lambda n: "&#" + "9" * n, unescaped, 50_000, "one reference")
 

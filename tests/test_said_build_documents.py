@@ -299,6 +299,14 @@ def test_tex_the_word_writer_leaves_out_is_one_sentence_the_build_and_check_shar
             "values": {"count": 1, "tex": {"pattern": "{tex} ({file}:{line})",
                                            "values": {"tex": "`\\approx 3`", "file": "a.md",
                                                       "line": 1}}}}}}  # fmt: skip
+    (html,) = tex_check.findings_of([reading.Html("<b and c>")], [], [("a.md", "a<b and c>d")],
+                                    ["a<b and c>d"], [Path("a.md")])  # fmt: skip
+    assert made_of(html.message) == {
+        "pattern": "pandoc reads as HTML {html}, which the Word writer leaves out of the document "
+        "with the words in it",
+        "values": {"html": {
+            "pattern": "{tex} ({file}:{line})",
+            "values": {"tex": "`<b and c>`", "file": "a.md", "line": 1}}}}  # fmt: skip
     refused = reading._tex_left_out(["\\approx 3", "\\b"], read, built)
     assert refused.startswith("as TeX `\\approx 3` (a.md:1), and 1 more after it, which the Word")
     assert reading._tex_left_out([], read, built) is None

@@ -16268,6 +16268,49 @@ def _paragraphs_pandoc_reads(markdown: str) -> list[str]:
     ]
 
 
+from generated import signed_texts  # noqa: E402
+
+from manuscript_guard.build import reading as _pandoc_reading  # noqa: E402
+from manuscript_guard.text import raw_html as _raw_html  # noqa: E402
+
+
+@holds(12, signed_texts())
+def test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them(
+    texts: list[tuple[str, str, bool]],
+) -> None:
+    """What the Word writer prints of each text, by pandoc's own reading, lacks some of its
+    letters exactly where a piece of HTML is named; and each letter it lacks is in a piece."""
+    pandoc = shutil.which("pandoc")
+    if pandoc is None:
+        pytest.skip("pandoc is not installed, and it is pandoc that takes words for HTML")
+    between = "\n\n@@@@\n\n"
+    read = _pandoc_reading._json(between.join(written for written, *_ in texts), pandoc, None)
+    assert read is not None
+    found: list[list[dict]] = [[]]
+    for block in read["blocks"]:
+        if block["t"] == "Para" and block["c"][0].get("c") == "@@@@":
+            found.append([])
+        else:
+            found[-1].append(block)
+    assert len(found) == len(texts)
+
+    def letters(text: str) -> str:
+        return "".join(re.findall(r"[^\W_]", text))
+
+    for (written, words, lost), blocks in zip(texts, found, strict=True):
+        printed = letters("".join(node["c"] for node in _pandoc_reading._everything(blocks)
+                                  if node["t"] == "Str"))  # fmt: skip
+        assert (printed != letters(words)) == lost, written
+        named, layout = _pandoc_reading._left_out(blocks)
+        assert (bool(named), layout) == (lost, []), written
+        lacks = Counter(letters(words)) - Counter(printed)
+        assert not lacks - Counter(letters("".join(named))), written
+
+
+def _html_with_words_is(broken: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_pandoc_reading, "holds_words", broken)
+
+
 @holds(40, _anchored_methods())
 def test_an_anchors_own_line_is_warned_where_it_ends_a_paragraph_in_the_document(
     planted: tuple[str, list[str], list[int]],
@@ -52619,6 +52662,21 @@ BROKEN = {
            ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (_html_with_words_is(broken),
+              test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them)
+       for case, broken in (
+           ("words between two signs are a tag", lambda raw: not re.fullmatch(
+               r"</?[a-z]+\b[^<>]*>|<!--.*-->", raw.strip(), re.IGNORECASE | re.DOTALL)),
+           ("HTML that opens with a tag is one", lambda raw: not (
+               _raw_html._TAG.match(raw) or _raw_html._REMARKS.match(raw))),
+           ("any word between two signs is a tag", lambda raw: bool(
+               _raw_html.holds_words(raw) and not re.fullmatch(r"<\w+>", raw))),
+           ("a tag holds words", lambda raw: not _raw_html._REMARKS.fullmatch(raw)),
+           ("a tag that says something holds words", lambda raw: bool(
+               _raw_html.holds_words(raw) or "=" in raw)),
+           ("a remark holds words", lambda raw: not _raw_html._TAG.fullmatch(raw)),
+           ("no HTML holds words", lambda raw: False),
        )},
     **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
        for case, broken in (

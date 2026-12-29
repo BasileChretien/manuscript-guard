@@ -377,6 +377,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The stop watches five folders and two files, and counts from the last stop.
 - On Windows every hook misread a name outside ASCII.
 - The submission guard said nothing about a project it could not read.
+- Words that pandoc takes for HTML are told from markup by a list of tags.
 - Where the hooks run, an agent cannot run `check --submission` in a project that fails it.
 - A help is let through only in one exact shape.
 - From a folder with no project, the submission guard finds only a project the command spells out.

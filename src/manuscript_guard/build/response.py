@@ -184,13 +184,14 @@ _READ_AS = "markdown-yaml_metadata_block-pandoc_title_block"
 
 @dataclass(frozen=True)
 class Made:
-    """The Word file, what is found of it, which where it fails keeps it from being sent, and the
+    """The Word file, what is found of it, which where it fails keeps it from being sent, the
     works its answers cite that the library has no entry for, whose citations are printed as they
-    were typed."""
+    were typed, and why it is a draft, as its first line says, "" where it is none."""
 
     path: Path
     report: Report
     unknown: tuple[str, ...]
+    why: str
 
     @property
     def not_held(self) -> str:
@@ -215,11 +216,15 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     output, root = build / DOCUMENT, project.root.resolve()
     document.refuse_held_open(output)
     said = parts(project, refused_in(told)) or []
-    why = unfinished(told)
-    if why:
-        said.insert(0, Part(MARK, draft(why)))
     answers = _Answers(bib_keys(project))
-    blocks = _blocks(said, _read(said, program, root), answers)
+    read = _read(said, program, root)
+    # A remark of the authors' to themselves is text in the round's file, and no reply in a letter.
+    blank = {at for at, blocks in read.items() if not _says(answers.kept(blocks))}
+    said = [Part(NONE, "") if at in blank else part for at, part in enumerate(said)]
+    prints = f"{_many(len(blank), 'answer')} {'prints' if len(blank) == 1 else 'print'} nothing"
+    why = ", and ".join(one for one in (unfinished(told), prints if blank else "") if one)
+    blocks = _blocks([Part(MARK, draft(why))] if why else [], {}, answers)
+    blocks += _blocks(said, read, answers)
     if answers.cited:
         blocks += [_heading(1, WORKS), {"t": "Div", "c": [["refs", [], []], []]}]
     letter = {
@@ -250,7 +255,7 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     kept.written(project, output)
     found = (document.pandoc_warned(done.stderr, output).merge(check_blinded(project, output))
              .merge(check_hidden_text(output)))  # fmt: skip
-    return Made(output, found, tuple(sorted(answers.unknown)))
+    return Made(output, found, tuple(sorted(answers.unknown)), why)
 
 
 def _reference(program: str, folder: Path) -> Path:
@@ -400,13 +405,17 @@ def _comment(part: Part) -> dict:
                                                        for one in paragraphs]]}  # fmt: skip
 
 
-#: What a tag of a text may be, and not words that stand between two signs: "<LOD and >ULOQ".
+#: One tag of a text and nothing after it, each of its attributes with a value: words between two
+#: signs are none, "<LOD and >ULOQ" and the pairs "where a<b and c>d".
 _TAG = re.compile(
     r"</?(?:a|abbr|b|big|br|caption|center|cite|code|dd|del|details|div|dl|dt|em|figcaption|figure"
     r"|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|q|s|samp|section|small|span|strike|strong|sub"
-    r"|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr)\b[^<>]*>",
+    r"|summary|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr)"
+    r"(?:\s+(?:open|reversed|[\w:-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+)))*\s*/?>",
     re.IGNORECASE,
 )
+#: Remarks that a text holds and does not print.
+_REMARKS = re.compile(r"(?:<!--(?:(?!-->).)*-->\s*)+", re.DOTALL)
 _BREAK = re.compile(r"<br\b[^<>]*>", re.IGNORECASE)
 
 
@@ -429,7 +438,9 @@ class _Answers:
         kind = one.get("t") if isinstance(one, dict) else None
         if kind in ("RawInline", "RawBlock"):
             form, text = one["c"]
-            words = self._raw(form, text, one)
+            if form == "openxml":  # Word's own, such as a page break
+                return [one]
+            words = self._raw(form, text)
             return words if kind == "RawInline" else [{"t": "Para", "c": words}] if words else []
         if kind == "Header":  # under the reviewer's name, whatever its own level
             level, attributes, words = one["c"]
@@ -442,9 +453,32 @@ class _Answers:
             self.cited |= keys
         return [self.kept(one)]
 
-    def _raw(self, form: str, text: str, node: dict) -> list[dict]:
+    def _raw(self, form: str, text: str) -> list[dict]:
+        """What pandoc would leave out of a Word file, printed as it was typed. A tag and a remark
+        are left out."""
         if form == "html":
             if _BREAK.fullmatch(text.strip()):
                 return [{"t": "LineBreak"}]
-            return [] if text.startswith("<!--") or _TAG.match(text) else _plain(text)
-        return _plain(text) if form in ("tex", "latex") else [node]
+            if _TAG.fullmatch(text.strip()) or _REMARKS.fullmatch(text.strip()):
+                return []
+        # pandoc takes the space after a LaTeX command for the command's.
+        return _plain(text) + ([{"t": "Space"}] if text[-1:].isspace() else [])
+
+
+#: What holds its text as its last part, and has nothing under it.
+_HOLDS_TEXT = ("Code", "CodeBlock", "Math", "RawInline", "RawBlock")
+
+
+def _says(node: Any) -> bool:
+    """Whether what is kept of an answer prints anything: a word, a formula, code or a picture."""
+    if isinstance(node, list):
+        return any(_says(one) for one in node)
+    if not isinstance(node, dict):
+        return False
+    kind = node.get("t")
+    if kind == "Str":
+        return bool(node["c"].strip())
+    if kind in _HOLDS_TEXT:
+        text = node["c"][-1]
+        return bool((re.sub(r"<[^>]*>", "", text) if kind.startswith("Raw") else text).strip())
+    return kind == "Image" or any(_says(one) for one in node.values())

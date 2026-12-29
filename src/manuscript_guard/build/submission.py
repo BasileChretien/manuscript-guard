@@ -200,7 +200,7 @@ def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[st
         except BuildError as exc:
             why = str(exc)
         else:
-            why = "; ".join(str(finding.message) for finding in made.report.failures)
+            why = made.why or "; ".join(str(finding.message) for finding in made.report.failures)
             if not why:
                 lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
                 return ([Path(shutil.copy2(made.path, directory))],

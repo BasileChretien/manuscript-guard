@@ -53,15 +53,17 @@ def _letter(args: argparse.Namespace, said: dict[str, Any]) -> int:
         print(f"{name} was not written: {why}")
         return 1
     made = response.word(project, said)
-    if args.submission and not made.report.ok:
+    kept_back = args.submission and (made.why or not made.report.ok)
+    if kept_back:
         kept.take_away(project, output)
-        print(f"{name} was not written: a document that is sent may not hold what is found below")
+        why = made.why or "a document that is sent may not hold what is found below"
+        print(f"{name} was not written: {why}")
     else:
         print(f"wrote {name}")
-    if why:
-        print(f"  {response.draft(why)}")
+        if made.why:
+            print(f"  {response.draft(made.why)}")
     if made.not_held:
         print(f"  {made.not_held}")
     if made.report.findings:
         print(made.report.render(project.root))
-    return int(not made.report.ok)
+    return int(bool(kept_back) or not made.report.ok)

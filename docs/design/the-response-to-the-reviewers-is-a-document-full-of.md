@@ -161,7 +161,9 @@ formula: they are the journal's, and "p<0.05 *in both*" would lose its asterisks
 line the letter wrapped goes on, and an item of a list keeps its own line. The answers are the
 authors' Markdown, read each on its own, so that a listing or a division one leaves open does not
 take in the next comment. pandoc drops from a Word file what it takes for its own, a LaTeX command
-or "<LOD and >", with no word said; there it is printed as it was typed.
+or "<LOD and >", with no word said; there it is printed as it was typed. Only a tag that is one and
+nothing more goes, and a remark, `<!-- ask Ann -->`. An answer that is such a remark alone prints
+nothing, though the check reads its file and finds an answer: it gets the mark of a point with none.
 
 A citation prints its authors and its year whatever the journal's style, and the works cited are
 listed at the end. Under a numbered style the letter would count from 1, and give a work another

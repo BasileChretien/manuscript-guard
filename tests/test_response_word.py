@@ -202,7 +202,13 @@ def test_the_reviewer_s_words_are_read_as_nothing_but_words(project: Path) -> No
     [
         ("% of patients is now given.", "% of patients is now given."),
         ("Values <LOD and >ULOQ were kept.", "Values <LOD and >ULOQ were kept."),
+        ("The pairs where a<b and c>d are left out.", "The pairs where a<b and c>d are left out."),
+        ("So p<q and s>u, not i<var or u>v.", "So p<q and s>u, not i<var or u>v."),
+        ("<pre>one two three</pre>", "<pre>one two three</pre>"),
+        ("```{=html}\n<p>one <b>two</b></p>\n```", "<p>one <b>two</b></p>"),
+        ("```{=rst}\none *two*\n```", "one *two*"),
         (r"The macro \textbf{x} was removed.", r"The macro \textbf{x} was removed."),
+        (r"The \LaTeX template, at \alpha level.", r"The \LaTeX template, at \alpha level."),
         ("Water, H<sub>2</sub>O.<!-- ask Ann -->", "Water, H2O."),
         ("One line<br>and another.", "One line\nand another."),
         ("We say so.\n\n---\nstage: two\n---\n\nAnd so.", "stage: two"),
@@ -210,12 +216,34 @@ def test_the_reviewer_s_words_are_read_as_nothing_but_words(project: Path) -> No
     ],
 )
 def test_no_word_of_an_answer_is_lost(project: Path, answer: str, printed: str) -> None:
-    """Each of the first six is one pandoc takes for its own and leaves out of a Word file."""
+    """Each but the last is one pandoc takes for its own and leaves out of a Word file."""
     _round(project, _held("1.1", answer), _held("1.2", "The next answer."))
     assert _word(project) in (0, 1)
     said = _text(_letter(project))
     assert printed in said and "The next answer." in said
     assert "{{" not in said and "ask Ann" not in said
+
+
+@needs_pandoc
+def test_a_page_break_of_word_s_own_is_kept_in_an_answer(project: Path) -> None:
+    """A block that is marked as Word's is a block, where the letter's own words are in lines."""
+    page = '```{=openxml}\n<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n```'
+    _round(project, _held("1.1", f"Before.\n\n{page}\n\nAfter."))
+    assert _word(project) == 0
+    with zipfile.ZipFile(_letter(project)) as held:
+        assert b'<w:br w:type="page"/>' in held.read("word/document.xml")
+    assert "Before." in _text(_letter(project)) and "After." in _text(_letter(project))
+
+
+@needs_pandoc
+@pytest.mark.parametrize("tag", [
+    '<span class="x">', "<a href='http://example.org/a?b=c'>", "<td colspan=2>", "</p>", "<hr />",
+    "<details open>", "<br>",
+])  # fmt: skip
+def test_a_tag_of_a_text_is_not_printed(tag: str) -> None:
+    """Each is a tag and nothing more, and an answer that has one prints no sign of it."""
+    kept = response._Answers(frozenset()).kept([{"t": "RawInline", "c": ["html", tag]}])
+    assert kept == ([{"t": "LineBreak"}] if tag == "<br>" else [])
 
 
 @needs_pandoc
@@ -428,6 +456,55 @@ def test_what_g2_alone_refuses_is_not_written_at_a_submission_either(
     assert not _letter(project).exists()
 
 
+#: Answers that hold something and print no word of it.
+BLANK = ["<!-- ask Ann about the dose -->", "<!-- ask Ann -->\n\n<!-- and Bob -->", "&nbsp;", "---",
+         "[a]: Smith et al. say so", "<p></p>", "[](http://example.org)",
+         '```{=openxml}\n<w:p><w:r><w:br w:type="page"/></w:r></w:p>\n```']  # fmt: skip
+
+
+@needs_pandoc
+@pytest.mark.parametrize("answer", BLANK)
+def test_an_answer_that_prints_nothing_is_no_answer(project: Path, answer: str, capsys) -> None:
+    """The check reads its file and passes it; the reviewer would read a comment and no reply."""
+    _round(project, _held("1.1", answer), _held("1.2", "Done."))
+    capsys.readouterr()
+    assert _word(project) == 0
+    draft = "Draft, not to be sent: 1 answer prints nothing."
+    assert draft in capsys.readouterr().out
+    found = _paragraphs(_letter(project))
+    assert [one.marked for one in found if one.marked] == [draft, "Not answered yet."]
+    at = [one.text for one in found].index("1.1. The words of 1.1.")
+    assert found[at + 1].marked == "Not answered yet."
+    assert _word(project, "--submission") == 1
+    said = capsys.readouterr().out
+    assert "was not written: 1 answer prints nothing" in said
+    assert "wrote build/response-to-reviewers.docx" not in said
+    assert not _letter(project).exists()
+
+
+@needs_pandoc
+def test_an_answer_that_prints_nothing_is_counted_beside_those_there_are_not(
+    project: Path, capsys
+) -> None:
+    _round(project, _held("1.1", BLANK[0]), _held("1.2", BLANK[1]), _point("1.3"))
+    capsys.readouterr()
+    assert _word(project) == 0
+    says = "1 of 3 points is not answered yet, and 2 answers print nothing."
+    assert says in capsys.readouterr().out
+    assert _paragraphs(_letter(project))[1].marked.endswith(says)
+
+
+@needs_pandoc
+@pytest.mark.parametrize("answer", [
+    "![a plot](figures/plot.png)", "$x_1$", "`code`", "```\ncode\n```", "[@held2020]",
+    "| a |\n|---|\n| 1 |", "So.<!-- ask -->",
+    "```{=openxml}\n<w:p><w:r><w:t>So.</w:t></w:r></w:p>\n```",
+])  # fmt: skip
+def test_an_answer_that_prints_something_is_an_answer(answer: str) -> None:
+    read = response._asked(shutil.which("pandoc"), answer)["blocks"]
+    assert response._says(response._Answers(frozenset({"held2020"})).kept(read))
+
+
 @needs_pandoc
 def test_a_letter_that_is_ready_is_written_at_a_submission(project: Path) -> None:
     _round(project, _held("1.1", "Done."))
@@ -605,6 +682,7 @@ def test_what_a_packed_letter_lacks_is_said(project: Path, answer: str, says: st
 @pytest.mark.parametrize(("point", "why"), [
     (_point("1.1"), "1 of 1 point is not answered yet"),
     (_held("1.1", "![a plot](https://example.org/plot.png)"), "https://example.org/plot.png"),
+    (_held("1.1", BLANK[0]), "is: 1 answer prints nothing"),
 ])  # fmt: skip
 def test_a_word_letter_that_cannot_be_sent_is_not_packed_and_said(
     project: Path, point: dict, why: str

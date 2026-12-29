@@ -39904,7 +39904,9 @@ def test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole(
                 for part in (_response.Part(_response.COMMENT, comment, f"1.{at}"),
                              _response.Part(_response.ANSWER, answer))]  # fmt: skip
         answers = _response._Answers(frozenset({"held2020"}))
-        blocks = _response._blocks(said, _response._read(said, program, Path.cwd()), answers)
+        read = _response._read(said, program, Path.cwd())
+        assert all(_response._says(answers.kept(one)) for one in read.values())
+        blocks = _response._blocks(said, read, answers)
         found: list[list[dict]] = []
         for block in blocks:
             if block["t"] == "Div" and block["c"][0] == _response._styled(_response.COMMENT_STYLE):
@@ -39922,7 +39924,7 @@ def test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole(
 def _comment_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(_response, "set_as_typed", lambda comment: [
         block["c"] for block in _response._asked(shutil.which("pandoc"), comment)["blocks"]
-        if block["t"] in ("Para", "Plain")])  # fmt: skip
+        if block["t"] in ("Para", "Plain")] or [[]])  # fmt: skip
 
 
 def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
@@ -40013,7 +40015,11 @@ BROKEN = {
        for case, name, broken in (
            ("two answers' notes of one name are one", "_DEFINES", "\0"),
            ("lines of hyphens in an answer are its settings", "_READ_AS", "markdown"),
-           ("words between two signs are a tag", "_TAG", re.compile("<")),
+           ("words between two signs are a tag", "_TAG", re.compile(r"</?[a-z]+\b[^<>]*>", re.I)),
+           ("a piece of HTML that opens with a tag is one", "_TAG",
+            re.compile(f"{_response._TAG.pattern}.*", re.IGNORECASE | re.DOTALL)),
+           ("a tag of a text is printed", "_TAG", re.compile("(?!)")),
+           ("an answer says nothing", "_says", lambda node: False),
            ("a line's break by a tag joins its words", "_BREAK", re.compile("(?!)")),
            ("a space that is not broken at is any space", "_plain", lambda text: [
                part for word in text.split()
@@ -40021,8 +40027,13 @@ BROKEN = {
     "a LaTeX command in an answer is left out": (
         lambda patch: patch.setattr(
             _response._Answers, "_raw",
-            lambda self, form, text, node, real=_response._Answers._raw:
-                [] if form == "tex" else real(self, form, text, node)),
+            lambda self, form, text, real=_response._Answers._raw:
+                [] if form == "tex" else real(self, form, text)),
+        test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
+    "a LaTeX command is joined to the next word": (
+        lambda patch: patch.setattr(
+            _response._Answers, "_raw",
+            lambda self, form, text, real=_response._Answers._raw: real(self, form, text.rstrip())),
         test_a_letter_in_word_prints_a_comment_as_typed_and_an_answer_whole),
     "a work the library does not hold is cited": (
         lambda patch: patch.setattr(

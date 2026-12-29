@@ -40048,6 +40048,71 @@ def test_no_line_of_a_letter_is_lost_whatever_its_shape(given: dict[str, Any]) -
     _letter_divided(given["text"], given["by_line"])
 
 
+@holds(40, st.tuples(letter_lines(), edited_rounds()))
+def test_a_letter_s_points_go_into_a_round_and_every_line_there_stays(
+    drawn: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """`respond --divided` puts each point of a letter in the round, under its reviewer and in
+    the letter's words without its number. Every line of the round's file stays where it was,
+    the authors' remarks among them. A letter put in twice adds nothing, and a point there with
+    other words is left alone and said."""
+    from manuscript_guard.answering.points import PointRefusedError
+    from manuscript_guard.gates.revision import TEMPLATE_COMMENT
+    from manuscript_guard.letters.into_round import divided, joined
+
+    letter, text = drawn[0], drawn[1]["text"]
+    said = _letter_divided(letter["text"], letter["by_line"])
+    wanted: dict[str, list[tuple[str, str]]] = {}
+    for one in said["pieces"]:
+        if one["kind"] == "point" and not one["comment"]:
+            one["kind"] = "left-out"  # What holds no words is no point, as its reader says.
+        elif one["kind"] == "point":
+            one["id"] = f"L{one['id']}"
+            wanted.setdefault(one["reviewer"], []).append((one["id"], one["comment"]))
+    if not wanted:
+        return
+    given = divided(said)
+    assert {by["id"]: [(point["id"], point["comment"]) for point in by["points"]]
+            for by in given} == wanted  # fmt: skip
+    template = ("schema: manuscript-guard/revision/1\nround: 1\nreviewers:\n- id: reviewer-1\n"
+                f"  points:\n  - id: '1.1'\n    comment: {TEMPLATE_COMMENT}\n    response: ''\n")
+    count = sum(map(len, wanted.values()))
+    for file in (template, text):
+        if file == template:  # The engine's own names, and one of them is the template's.
+            wanted = {who: [(name[1:], comment) for name, comment in points]
+                      for who, points in wanted.items()}  # fmt: skip
+        else:
+            wanted = {who: [(f"L{name}", comment) for name, comment in points]
+                      for who, points in wanted.items()}  # fmt: skip
+        given = [{"id": who, "points": [{"id": name, "comment": comment, "response": ""}
+                                        for name, comment in points]}
+                 for who, points in wanted.items()]  # fmt: skip
+        try:
+            new, added, kept = joined(file, given)
+        except PointRefusedError as refused:
+            raise AssertionError(f"{refused}: {given} in {file}") from None
+        assert (added, kept) == (count, 0), new
+        before, after = yaml.safe_load(f"{file}\n"), yaml.safe_load(new)
+        was = {} if file == template else {by["id"]: by["points"] for by in before["reviewers"]}
+        assert {k: v for k, v in after.items() if k != "reviewers"} == {
+            k: v for k, v in before.items() if k != "reviewers"}  # fmt: skip
+        assert {by["id"]: by["points"] for by in after["reviewers"]} == {
+            who: was.get(who, []) + [{"id": name, "comment": comment, "response": ""}
+                                     for name, comment in wanted.get(who, [])]
+            for who in [*was, *(who for who in wanted if who not in was)]}, new  # fmt: skip
+        assert joined(new, given) == (new, 0, count)
+        ends = "\r\n" if "\r\n" in file else "\n"
+        written = iter(new.split(ends))
+        kept_lines = file.removesuffix(ends).split(ends) if file == text else file.split(ends)[:3]
+        assert all(line in written for line in kept_lines), new
+    other = {**given[0]["points"][0], "comment": "Other words."}
+    try:
+        said = joined(new, [{"id": given[0]["id"], "points": [other]}])
+    except PointRefusedError:
+        return
+    raise AssertionError(said)
+
+
 @holds(12, planned_letters())
 def test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned(
     letters: list[dict[str, Any]],
@@ -40274,6 +40339,19 @@ BROKEN = {
                 f"(?<!{whole._FIGURES})", ""))),
            ("a remark is read with the value it stands behind", "_REMARK",
             lambda whole: re.compile(r"(?!)")),
+       )},
+    **{case: (_of_letters("into_round", name, broken),
+              test_a_letter_s_points_go_into_a_round_and_every_line_there_stays)
+       for case, name, broken in (
+           ("a letter's points are put in by the library", "added",
+            lambda real: lambda text, new: yaml.safe_dump(
+                yaml.safe_load(real(text, new)), sort_keys=False, allow_unicode=True)),
+           ("a point of a letter keeps its number in the round", "_comment",
+            lambda real: lambda piece, who, name: piece["text"].strip()),
+           ("a point there with other words is taken for the letter's", "_is_there",
+            lambda real: lambda there, who, point: (who, point["id"]) in there),
+           ("the point a round opens with is one of the authors'", "only_opened",
+            lambda real: lambda document: False),
        )},
     **{case: (_of_letters(module, name, broken),
               test_no_line_of_a_letter_is_lost_whatever_its_shape)

@@ -1645,7 +1645,7 @@ def cmd_respond(args: argparse.Namespace) -> int:
     if misused:
         print(f"manuscript-guard: {misused}", file=sys.stderr)
         return 2
-    if args.letter is not None:
+    if args.letter is not None and args.divided is None:
         from manuscript_guard.letters.commands import cmd_letter
 
         return cmd_letter(args)
@@ -1653,14 +1653,15 @@ def cmd_respond(args: argparse.Namespace) -> int:
         from manuscript_guard.cli_respond_word import cmd_word
 
         return cmd_word(args, _respond)
-    run = _change_point if args.point is not None else _respond
+    run = (_change_point if args.point is not None
+           else _put_letter_in if args.divided is not None else _respond)  # fmt: skip
     if not args.json:
         return run(args)
     from manuscript_guard.answering import told
     from manuscript_guard.policy import resolve_stage
 
     status = None
-    if args.open or args.sent is not None or args.point is not None:
+    if args.open or args.sent is not None or args.point is not None or args.divided is not None:
         # Asked before anything is written: with a stage that is none, a round was opened and
         # no object printed, and a program that tried again opened a second (review of #1308).
         resolve_stage(load_project(args.path)[0], None, args.submission)
@@ -1679,6 +1680,13 @@ _OF_A_POINT = ("reviewer", "round", "comment", "response", "rebutted", "reads", 
 def _point_misused(args: argparse.Namespace) -> str | None:
     """Why the options given do not go together, or None."""
     given = [f"--{name}" for name in _OF_A_POINT if getattr(args, name) not in (None, [], False)]
+    if args.divided is not None:
+        if args.point is not None or set(given) - {"--round", "--digest"}:
+            return "--divided adds the points of a letter, and goes with no other change of one"
+        if args.open or args.sent is not None or args.source is not None or args.word:
+            return ("--divided adds points to a round that is open: it does not go with --open, "
+                    "--sent, --from or --word")  # fmt: skip
+        return None
     if args.point is None:
         return f"{given[0]} goes with --point, which names the point" if given else None
     if args.open or args.sent is not None or args.source is not None or args.word:
@@ -1735,6 +1743,24 @@ def _change_point(args: argparse.Namespace) -> int:
              and (args.reviewer is None or point.reviewer == args.reviewer)]  # fmt: skip
     if any(report.findings for report in found):
         print(merge_all(found).render(project.root))
+    return 0
+
+
+def _put_letter_in(args: argparse.Namespace) -> int:
+    """`respond --divided`: the points of a letter, as somebody has divided it, in a round."""
+    from manuscript_guard.answering.points import PointRefusedError
+    from manuscript_guard.letters import into_round, source
+
+    project, _ = load_project(args.path)
+    try:
+        letter = None if args.letter is None else source.of_file(args.letter)
+    except source.LetterUnreadable as error:
+        raise PointRefusedError(str(error)) from None
+    points = into_round.divided(into_round.of_file(args.divided), letter)
+    done = into_round.put_in(project, points, number=args.round, digest=args.digest)
+    where = done.written.path.relative_to(project.root).as_posix()
+    print(f"{done.added} point{'' if done.added == 1 else 's'} added to {where}"
+          + (f"; {done.kept} there already, left as they are" if done.kept else ""))  # fmt: skip
     return 0
 
 
@@ -2609,6 +2635,12 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "--json", action="store_true",
         help="print where each round stands: its points, and what is found of each; alone, it "
         "writes no letter; with --letter, print the division",
+    )  # fmt: skip
+    respond.add_argument(
+        "--divided", type=Path, metavar="FILE",
+        help="put the points of a divided letter in the open round, from a file that holds what "
+        "`--letter FILE --json` prints, once put right. The words stay the letter's, and with "
+        "--letter as well, no line of it may be missing. A point that is there stays as it is",
     )  # fmt: skip
     _add_point_options(respond)
     respond.set_defaults(func=_cli().cmd_respond)

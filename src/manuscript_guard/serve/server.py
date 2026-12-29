@@ -22,7 +22,8 @@ cancel does, before the process ends.
 `text/files`, `text/read`, `text/reworded` and `text/save` give a front end the paper's text
 (`texts`). A save waits for the job running in its folder where that job writes the text, and one
 save is done at a time in a folder: two against one digest are never both written.
-`letter/divide` divides a journal's letter that a person pasted (`letters`), and takes no folder.
+`letter/divide` divides a journal's letter that a person pasted (`letters`), and takes no folder;
+`letter/enter` puts its points in the open round, one save or entry at a time in a folder.
 
 `assistant/...` is a conversation with a model about a paper (`assistant`).
 """
@@ -32,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from collections import defaultdict
+from functools import partial
 from typing import Any
 
 import attrs
@@ -106,6 +108,7 @@ def build() -> Server:
     """The server, with a handler for each request it answers."""
     from manuscript_guard import hold
     from manuscript_guard.serve import assistant, capabilities, jobs, letters, parity, texts
+    from manuscript_guard.serve.threads import in_thread
 
     server = Server()
 
@@ -193,6 +196,13 @@ def build() -> Server:
     @server.feature(letters.DIVIDE)
     async def _divide(_server: Server, params: Any) -> dict[str, Any]:
         return await texts.away(letters.divide, letters.asked(params))
+
+    @server.feature(letters.ENTER)
+    async def _enter(ls: Server, params: Any) -> dict[str, Any]:
+        entered, paper = await texts.placed(letters.entering(params))
+        async with ls.saving[jobs.folder_key(paper)]:
+            # It writes, so a cancel waits for its end.
+            return await in_thread(partial(letters.enter, entered), to_its_end=True)
 
     assistant.answer(server)
 

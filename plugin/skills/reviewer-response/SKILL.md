@@ -108,8 +108,15 @@ manuscript-guard respond --letter decision-letter.pdf --json
 
 It writes nothing. It gives each point with the reviewer's own words, the lines it left out and
 why, and `doubts` where the letter could be divided otherwise. Settle those with the author, and
-read what was left out: an editor may ask for something there. Then replace the placeholder
-reviewer in the round file by hand:
+read what was left out: an editor may ask for something there. To part or join points, move
+text from one of the JSON's `pieces` to another and change none of it. Then put them in the round:
+
+```bash
+manuscript-guard respond --divided divided.json --letter decision-letter.pdf
+```
+
+It refuses a line of the letter lost or reworded, and leaves a point that is there with its
+answer. The round file then reads so, and can be written by hand too:
 
 ```yaml
 reviewers:

@@ -38,8 +38,8 @@ from manuscript_guard.contracts import ContractError
 from manuscript_guard.findings import INFO, Finding, Report
 from manuscript_guard.said import say
 
-#: TeX in the text that the Word writer leaves out. It fails from `drafting` on
-#: (`policy.BINDS_AT`).
+#: TeX in the text that the Word writer leaves out, and words that pandoc reads as HTML. It
+#: fails from `drafting` on (`policy.BINDS_AT`).
 CODE = "tex-in-the-text"
 #: The note that TeX in the text was not judged. Never a failure, and no finding of TeX:
 #: its severity is `info`, as that of a finding put off to a later stage is, and its code
@@ -92,6 +92,7 @@ def findings_of(
             )
         )
     if len(kinds) > _KINDS_NAMED:
+        html = any(isinstance(piece, reading.Html) for piece in list(kinds)[_KINDS_NAMED:])
         findings.append(
             Finding(
                 gate=GATE,
@@ -99,6 +100,10 @@ def findings_of(
                 # It has no file, so a report puts it before the twenty: it points at
                 # nothing above it.
                 message=say(
+                    "pandoc reads {count} more kinds of TeX and HTML in the text than the twenty "
+                    "named, and the Word writer leaves each out of the document",
+                    count=len(kinds) - _KINDS_NAMED,
+                ) if html else say(
                     "pandoc reads {count} more kinds of TeX in the text than the twenty named, "
                     "and the Word writer leaves each out of the document",
                     count=len(kinds) - _KINDS_NAMED,

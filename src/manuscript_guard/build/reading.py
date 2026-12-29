@@ -53,6 +53,7 @@ from manuscript_guard.said import say
 from manuscript_guard.text.fences import Fence, commented_listings, fenced_spans
 from manuscript_guard.text.masking import front_matter_end
 from manuscript_guard.text.placeholders import PLACEHOLDER
+from manuscript_guard.text.raw_html import holds_words
 from manuscript_guard.text.sections import heading_index, scannable
 from manuscript_guard.text.tex import layout_part, tex_kind, unread_definition
 
@@ -543,20 +544,33 @@ def _everything(tree: object) -> Iterator[dict]:
             stack.extend((child, captioned) for child in reversed(item.values()))
 
 
-def _raw_tex(blocks: list) -> tuple[list[str], list[str]]:
-    """The TeX pandoc reads in the text outside maths, which the Word writer leaves out of
-    the document: what loses something, and what is nothing but layout commands, with or
-    without definitions beside them. Of the second, the layout commands only: a definition
-    read in one piece with a page break does something, and the warning named it with the
-    break as doing nothing. A piece that is only a macro's definitions is in
-    neither. TeX the author marked as raw for another format, `{=latex}`, is not read here
-    at all: pandoc labels that `latex` and this `tex`, as it does TeX marked `{=tex}`,
-    which is therefore taken for unmarked."""
-    lost, layout = [], []
+class Html(str):
+    """A piece of the text that pandoc reads as HTML and that holds words: "<b and c>" of "where
+    a<b and c>d". It stands among the pieces of TeX, and is said in words of its own."""
+
+    __slots__ = ()
+
+
+def _left_out(blocks: list) -> tuple[list[str], list[str]]:
+    """What the Word writer leaves out of the document: the TeX pandoc reads in the text outside
+    maths, and the HTML with words in it (`Html`), which lose something; and what is nothing but
+    layout commands, with or without definitions beside them. Of the second, the layout
+    commands only: a definition read in one piece with a page break does something, and the
+    warning named it with the break as doing nothing. A piece that is only a macro's
+    definitions is in neither. TeX the author marked as raw for another format, `{=latex}`, is
+    not read here at all: pandoc labels that `latex` and this `tex`, as it does TeX marked
+    `{=tex}`, which is therefore taken for unmarked. HTML that is marked is labelled as any
+    other."""
+    lost: list[str] = []
+    layout: list[str] = []
     for node in _everything(blocks):
-        if node["t"] not in ("RawBlock", "RawInline") or node["c"][0] != "tex":
+        if node["t"] not in ("RawBlock", "RawInline"):
             continue
-        raw = node["c"][1]
+        form, raw = node["c"]
+        if form == "html" and holds_words(raw):
+            lost.append(Html(raw))
+        if form != "tex":
+            continue
         kind = tex_kind(raw)
         if kind == "layout":
             layout.append(layout_part(raw))
@@ -573,8 +587,8 @@ def tex_said(
     piece: str, sources: list[tuple[str, str]], built: list[str], *, like: int = 0,
     after: int = 0,
 ) -> tuple[str, str]:  # fmt: skip
-    """What is said of `piece`, TeX that loses something: the sentence, and what to do about
-    it. `like` counts the pieces of its kind it speaks for besides, and `after` those of any
+    """What is said of `piece`, TeX or `Html` that loses something: the sentence, and what to do
+    about it. `like` counts the pieces of its kind it speaks for besides, and `after` those of any
     kind that come after it.
 
     Pandoc reads a backslash before a letter as TeX and takes with it what TeX would: the
@@ -607,6 +621,16 @@ def tex_said(
         named = say("{tex}, and {count} more like it", tex=named, count=like)
     elif after:
         named = say("{tex}, and {count} more after it", tex=named, count=after)
+    if isinstance(piece, Html):
+        return say(
+            "pandoc reads as HTML {html}, which the Word writer leaves out of the document with "
+            "the words in it",
+            html=named,
+        ), (
+            "A sign that compares two values has a space on each side, a backslash before it, "
+            "`\\<`, or stands in maths, between dollar signs; and HTML whose words are for the "
+            "paper is written as Markdown"
+        )
     if unread_definition(first):
         remedy = (
             "It opens as a macro's definition, in a form that is not read here: write it as "
@@ -628,7 +652,7 @@ def tex_said(
 
 
 class TexLeftOut(str):
-    """What `misreading` says of TeX that the Word writer leaves out. It is the one
+    """What `misreading` says of TeX or HTML that the Word writer leaves out. It is the one
     misreading `check` reports too, where pandoc is installed, and the build's refusal
     says so of it and of no other."""
 
@@ -638,7 +662,7 @@ class TexLeftOut(str):
 def _tex_left_out(
     lost: list[str], sources: list[tuple[str, str]], built: list[str]
 ) -> TexLeftOut | None:
-    """A phrase to follow "pandoc reads" for TeX that loses something, or None for none:
+    """A phrase to follow "pandoc reads" for what loses something, or None for none:
     `tex_said` of the first piece, with the rest counted."""
     if not lost:
         return None
@@ -649,14 +673,14 @@ def _tex_left_out(
 def tex_read(
     source: str, pandoc: str, limit: float | None = None
 ) -> tuple[list[str], list[str]] | None:
-    """The TeX pandoc reads outside maths in `source`, a document as the build would hand
-    it over: what loses something and what is only layout (`_raw_tex`). None where pandoc
+    """The TeX and HTML pandoc reads outside maths in `source`, a document as the build would hand
+    it over: what loses something and what is only layout (`_left_out`). None where pandoc
     cannot read the source at all. `limit` is how many seconds pandoc is given (`_json`).
 
     It is `check`'s question, and the part of `misreading` that one run of pandoc answers:
     the rest compares pandoc's reading with the gates', which takes up to three more."""
     read = _json(source, pandoc, None, limit)
-    return None if read is None else _raw_tex(read["blocks"])
+    return None if read is None else _left_out(read["blocks"])
 
 
 def misreading(
@@ -676,9 +700,10 @@ def misreading(
     when they agree, and when pandoc cannot read `source` at all, which the build's own run
     of pandoc then reports.
 
-    TeX outside maths is part of it: the gates count what it takes as printed, and the Word
-    writer leaves it out (`_tex_left_out`). TeX that is nothing but layout commands loses
-    nothing, and is put in `inert`, where one is given, for the build to warn of."""
+    TeX outside maths is part of it, and HTML with words in it: the gates count what either
+    takes as printed, and the Word writer leaves it out (`_tex_left_out`). TeX that is nothing
+    but layout commands loses nothing, and is put in `inert`, where one is given, for the
+    build to warn of."""
     try:
         return _compared(source, header, sources, pandoc, cwd, built, inert)
     except RecursionError:
@@ -762,7 +787,7 @@ def _compared(
     )
     if differs is not None:
         return differs
-    lost, layout = _raw_tex(whole["blocks"])
+    lost, layout = _left_out(whole["blocks"])
     if inert is not None:
         inert.extend(layout)
     return _tex_left_out(lost, sources, made)

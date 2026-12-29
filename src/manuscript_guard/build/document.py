@@ -361,11 +361,12 @@ _KINDS_NAMED = 20
 
 
 def kinds_of(pieces: list[str] | tuple[str, ...]) -> dict[str, int]:
-    """Each piece of TeX that reads the same, in the order pandoc read the first of each,
-    with how many there are of it."""
+    """Each piece of TeX or HTML that reads the same, in the order pandoc read the first of each,
+    with how many there are of it. A piece stays of its own class (`reading.Html`)."""
     kinds: dict[str, int] = {}
     for raw in pieces:
-        kinds[raw.strip()] = kinds.get(raw.strip(), 0) + 1
+        kind = type(raw)(raw.strip())
+        kinds[kind] = kinds.get(kind, 0) + 1
     return kinds
 
 

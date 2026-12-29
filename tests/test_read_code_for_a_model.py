@@ -123,16 +123,15 @@ def test_an_agent_cannot_say_which_model_it_is() -> None:
 
 def test_the_assistant_names_the_model_that_it_asks(project: Path) -> None:
     pytest.importorskip("pygls")
-    from test_assistant_tools import a_loop
+    from test_assistant_tools import a_loop, proposes_none
 
     from manuscript_guard.serve.assistant_tools import Runner
 
     restrict(project)
     with a_loop() as loop:
-        refused = Runner(project, loop, OPENAI)("read_code", {}, frozenset({"code"}),
-                                                threading.Event())  # fmt: skip
+        runs = Runner(project, loop, OPENAI, proposes=proposes_none)
+        refused = runs("read_code", {}, frozenset({"code"}), threading.Event())
         assert refused.failed and FOR_THE_CODE in refused.text
         assert signs(project, FOR_THE_CODE)
-        given = Runner(project, loop, OPENAI)("read_code", {}, frozenset({"code"}),
-                                              threading.Event())  # fmt: skip
+        given = runs("read_code", {}, frozenset({"code"}), threading.Event())
         assert not given.failed and SCRIPT in given.text

@@ -6877,6 +6877,12 @@ QUOTABLE = {
     "after a range of raised figures":
         "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE}"
         "\N{SUPERSCRIPT FOUR} {}.",
+    # And those the third review of #1338 did.
+    "after two raised figures and a dash":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT ZERO}\N{EN DASH}"
+        "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.",
+    "after words quoted and two raised figures":
+        'They said "the first one stands."\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.',
     # And those its second review did: a label where a sentence starts, however it is marked, a
     # note written in its place, and a line broken by a backslash.
     "after a label in its line": "Background: The first one stands here. Methods: {}.",
@@ -6913,6 +6919,10 @@ _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in 
             "under its heading", "after a label")  # fmt: skip
 
 
+#: The places between brackets.
+_BRACKETED = ("figure's caption", "picture with its width", "in a note typed there")
+
+
 #: What a sentence opens on, and what it ends on, that prints with it and is typed as no word: a
 #: value, a formula, a raised number, a work named, a link.
 OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)",
@@ -6920,7 +6930,8 @@ OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https:
 ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
            "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
            "[the site](https://example.org/b)", "3 kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}",
-           "(per year)^2^", "<jane@example.org>")  # fmt: skip
+           "(per year)^2^", "<jane@example.org>", "CD4$^{+}$", "$\\sqrt[3]{x}$",
+           "(18, 65]")  # fmt: skip
 
 
 @st.composite
@@ -6942,6 +6953,8 @@ def quotable(draw: st.DrawFn, edged: bool = False) -> tuple[str, dict[str, tuple
         if edged:
             # A note printed after its sentence, "age.See", follows a word or a number alone.
             last = ENDS_ON[:1] if name == "against the next sentence" else ENDS_ON
+            # The bracket of an interval closes a note or a picture's words it stands in.
+            last = last[:-1] if name in _BRACKETED else last
             words = [OPENS_ON[(at + turn) % len(OPENS_ON)], *words, last[(at + turn) % len(last)]]
         said = " ".join(words)
         parts = [" ".join(words[1:]), " ".join(words[:-1])]

@@ -391,7 +391,7 @@ _FIGURES = (
 )
 _RAISED = (
     r"(?:\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
-    rf"|(?<!{_FIGURES}){_FIGURES}+)"
+    rf"|(?<!{_FIGURES}){_FIGURES}+(?!{_FIGURES}))"
 )
 _IN_PRINT = re.compile(
     r"(?P<cited>(?<![!^])\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\])"
@@ -465,12 +465,35 @@ def _outside(spans: list[tuple[int, int]], cuts: Iterable[int]) -> list[int]:
 
 
 #: What is typed behind a word and does not print with it: a note's mark, a note, an attribute, a
-#: comment, a picture, the marks that close a heading. All else is kept, a citation, a raised
-#: figure, an address: "as in [1]." says nothing without it.
+#: comment, a picture, the marks that close a heading. All else up to there is kept, a citation,
+#: a raised figure, an address: "as in [1]." says nothing without it. An attribute holds an id, a
+#: class or a key; the braces of a formula, "CD4$^{+}$", do not.
 _NOT_PRINTED = re.compile(
-    r"\[\^[^\]\s]+\]|\^\[|(?<!\{)\{(?!\{)[^{}\n]*\}|\{\{method\.|<!--|!\[|(?<=[ \t])#+[ \t]*$",
+    r"\[\^[^\]\s]+\]|\^\[|(?<=[\])\s`])\{[ \t]*(?:[#.=-]|[\w:-]+=)[^{}\n]*\}|\{\{method\.|<!--|!\["
+    r"|(?<=[ \t])#+[ \t]*$",
     re.MULTILINE,
 )
+_BRACKET = re.compile(r"[!^]?\[|\]|\n[ \t]*\n")
+
+
+@read_once
+def _closers(text: str) -> dict[int, int]:
+    """The brackets that close a note, a picture's words, a link's or a span's, each with where
+    its words begin. The one that closes an interval, "(18, 65]", is none of them."""
+    opened: list[re.Match[str]] = []
+    closers = {}
+    for one in _BRACKET.finditer(text):
+        if one[0].isspace():
+            opened = []
+        elif one[0] != "]":
+            opened.append(one)
+        elif opened:
+            start = opened.pop()
+            if start[0] == "^[" or text[one.end() : one.end() + 1] in ("(", "[", "{"):
+                closers[one.start()] = start.end()
+    return closers
+
+
 _CLOSES = re.compile(r"</(\w+)>")
 #: A tag that opens against the first word.
 _OPENED = re.compile(r"<(\w+)[^<>\n]*>[*_]*\Z")
@@ -481,12 +504,10 @@ def _said(parts: Parts, begins: int, first: int, last: int, until: int, front: b
     prints there, and not what does not: `_NOT_PRINTED`, a tag closed that was opened before
     it, the bracket that closes a note or a picture's words, and in the front matter the
     quotation marks YAML has round a value. A tag closed inside it is quoted with its start."""
-    text, end = parts.text, last
+    text, end, closers = parts.text, last, _closers(parts.text)
     while end < until and parts.words[end] != "|" and not _NOT_PRINTED.match(text, end):
         closed = _CLOSES.match(text, end)
-        if closed and f"<{closed[1]}" not in text[first:end] or (
-            text[end] == "]" and text.count("[", begins, end) <= text.count("]", begins, end)
-        ):
+        if closed and f"<{closed[1]}" not in text[first:end] or closers.get(end, end) <= begins:
             break
         end += 1
     end = last + len(text[last:end].rstrip())

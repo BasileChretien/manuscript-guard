@@ -40188,6 +40188,12 @@ BROKEN = {
             lambda whole: lambda text: ()),
            ("a sentence ends at the first sign that is no word", "_NOT_PRINTED",
             lambda whole: re.compile(r"[^\w\s]")),
+           ("the braces of a formula are an attribute", "_NOT_PRINTED",
+            lambda whole: re.compile(r"(?<!\{)\{(?!\{)[^{}\n]*\}|" + whole._NOT_PRINTED.pattern,
+                                     re.MULTILINE)),
+           ("the bracket of an interval closes a note", "_closers",
+            lambda whole: lambda text: {
+                one.start(): 0 for one in re.finditer(r"(?<=\d)\]", text)}),
            ("a sentence ends at a stop before a small letter", "_GOES_ON",
             lambda whole: re.compile(r"(?!)")),
            ("a citation of two raised figures is cut in two", "_IN_PRINT",

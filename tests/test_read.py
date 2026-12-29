@@ -345,6 +345,9 @@ TYPED_IN = [
     'add_headers(Authorization = "@")', "password(@) clear",
     "odbc load, exec(q) dsn(cohort) user(ada) password(@)",
     'odbc load, exec(q) dsn(cohort) user("ada") password("@")',
+    "# auth_key: @", "auth_key: @", "It is asked with the auth_key: @", "auth_key = @",
+    "# api.key: @", "api.key: @", "It is asked with the api.key: @", "api.key = @",
+    "# secret.key: @",
 ]
 
 
@@ -564,6 +567,9 @@ def test_no_part_of_a_password_is_left(paper: Path, capsys, line: str, secret: s
     '"uid=ada;pwd=;db=x"', 'cols = ["a", "password"]\nq(default="mean2")',
     'p.add_argument("--password", help="a password")\nq(default="mean2")', "# don't: password = pw",
     "#' @param password as pw\n#' connect(password = pw)", "pw <- f(\n  type = \"response2\")",
+    "auth_key = os.environ['K']", "f(auth_key=auth_key, n=2)", 'auth_key <- Sys.getenv("K")',
+    "api.key = opts$key", "f(api.key = api.key, n = 2)", 'api.key <- Sys.getenv("K")',
+    'api.key.file <- "a.txt"', "GET(u, query = list(key = api.key, n = 2))",
 ])  # fmt: skip
 def test_code_that_names_a_password_and_holds_none_is_left(paper: Path, capsys, line: str) -> None:
     (paper / "analysis" / "db.R").write_text(line + "\n", encoding="utf-8")

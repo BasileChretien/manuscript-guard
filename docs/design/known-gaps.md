@@ -17603,8 +17603,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   where it is text. The author's own reading of the scripts is what finds these. Pinned by
   `tests/test_read.py::test_a_password_with_no_name_beside_it_is_not_known_for_one`.
   - What follows a password's name goes to the end of its line, so a line that says something else
-    after it, `secret = {"mailto": contact}` for one, is given without that; so is a variable whose
-    name holds a digit, `password = pw1`. Accepted.
+    after it, `secret = {"mailto": contact}` for one, is given without that; so is what is put in a
+    column called `account.key`, and a variable whose name holds a digit, `password = pw1`. Accepted.
   - Some forms of a password with its name beside it are given as typed: for instance on the line
     after `pw <-`, after a name that goes on, `pwd_prod <- "..."`, compared with `==`, after a `$` in
     a text, and one that ends as a password's name does and holds no digit, alone on a line of a text

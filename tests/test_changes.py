@@ -299,28 +299,71 @@ SAID_OTHERWISE = {
 }  # fmt: skip
 
 
-#: Two ways to write a sentence whose names with a figure are the same, or are none.
+#: Two ways to write a sentence whose names with a figure are the same: nothing is said of either.
 SAME_NAMES = [
     ("type-2 diabetes was seen", "type 2 diabetes was seen"),
     ("a phase-3 trial was read", "a trial of phase 3 was read"),
     ("at the day-7 visit", "at the visit on day 7"),
-    ("since mid-2019", "since the middle of 2019"),
-    ("Mid-2019 data", "data from the middle of 2019"),
-    ("Day-7 results", "results at 7 days"),
+    ("Day-7 results", "results on day 7"),
     ("with COVID 19", "with COVID-19"),
+    ("with COVID-19 in all", "with COVID-\n19 in all"),
     ("in Figure1", "in Figure 1"),
     ("with IL-6 high", "with IL\u20116 high"),
     ("10MHz was used", "10 MHz was used"),
+    ("10MHz was used", "10\u00a0MHz was used"),
+    ("10\u00b5g was given", "10 \u03bcg was given"),
     ("5-FU was given", "5 FU was given"),
     ("In 2019 WHO reported it", "In 2019 the WHO reported it"),
     ("of 12 MRI scans", "of 12 scans by MRI"),
     ("coded HLA-B*57:01", "coded HLA-B\\*57:01"),
     ("with Bcl-2 high", "with BCL2 high"),
+    ("in patients with 5HT3 blockers", "that 5HT3 blockers were given"),
+    ("of 3x10^6 cells", "(3x10^6 cells)"),
+    ("in cases^1^ alone", "in patients^1^ alone"),
+    ("with AT1 at 1 year", "with AT1 after 1 year"),
+    ("a 6-month follow-up", "a follow-up of 6 months"),
+    ("of 5-year-old children", "of children 5 years old"),
+    ("of COVID-19-related deaths", "of COVID-19 related deaths"),
+    ("at 12hrs or later", "at 12hr or later"),
+    ("a *TP53*-mutated tumour", "a TP53-mutated tumour"),
+    ("in the I25s alone", "in the I 25 alone"),
+    ("a $x_{1}$ of", "a $x_1$ of"),
+    ("in COVID-19---a disease---here", "in a disease, COVID-19, here"),
 ]
-#: A name with a figure altered, its figures all as they were.
-#: Of a name joined to letters before it, what is said is the part that was altered.
+#: What cannot be told from a name put for another: named above the change, and not refused.
+SAID_NAMES = {
+    "a word parted from its number": ("since mid-2019", "since the middle of 2019", "mid-2019"),
+    "a hyphen left open": ("10-MHz and 15-MHz", "10- and 15-MHz", "10-MHz"),
+    "two joined by a stroke": ("IL-6 and IL-8", "IL-6/8", "IL-8"),
+    "a name written out": ("with IL-6", "with interleukin-6", "IL-6"),
+    "one written out in several words": (
+        "with HIV-1", "with human immunodeficiency virus-1", "virus-1"),
+    "one with letters after its figure": ("with T2DM", "with type-2 diabetes mellitus", "T2DM"),
+    "a unit written longer": ("12h later", "12hr later", "12h"),
+    "a unit that is several": ("12hrs apart", "12-hour apart", "12hrs"),
+    "a word cut short": ("a 30-minute walk", "a 30-min walk", "30-min"),
+    "a word joined after a name": ("HIV-1-infected", "HIV-1-positive", "HIV-1-infected"),
+    "one that says the reverse": ("HER2-positive", "HER2-negative", "HER2-negative"),
+    "one name written out beside another": (
+        "a 5-day course of 5-FU", "a 5 d course of 5-fluorouracil", "5-day"),
+    "a letter that is a word apart": ("the SGLT2i", "the SGLT2 inhibitor", "SGLT2i"),
+    "letters that are words apart": ("DPP-4 inhibitors", "DPP4i", "DPP4i"),
+    "a letter less at its end": ("let-7a", "let-7", "let-7a"),
+    "a letter more at its end": ("let-7", "let-7a", "let-7"),
+    "a letter more at its start": ("in Figure 1A", "in Figure S1A", "1A"),
+    "a short word for capitals": ("with HMGB1", "with high mobility group box-1", "HMGB1"),
+    "one parted by Japanese": ("IL-6\u304c", "IL\u306e\u7b2c6\u304c", "IL-6"),
+    "one that a space parts": ("type-2 and type 2", "type-2 and grade 2", "type-2"),
+    "a word of German after a name": (
+        "COVID-19-Patienten", "COVID-19-Erkrankte", "COVID-19-Patienten"),
+    "a Greek letter written out": (
+        "the \u03b22-microglobulin", "the beta-2 microglobulin", "beta-2"),
+    "a name that is a word elsewhere": ("AT1 was read", "it was read at 1", "AT1"),
+}  # fmt: skip
+#: A name with a figure put for another, its figures all as they were.
 OTHER_NAMES = {
     "a Greek letter after it": ("IL-1\u03b2", "IL-1\u03b1"),
+    "a Greek letter by its name": ("IL-1beta", "IL-1alpha"),
     "a Greek letter before it": ("TGF-\u03b21", "TGF-\u03b11"),
     "a letter at its end": ("S72.001A", "S72.001D"),
     "letters after its figure": ("5-FU", "5-FC"),
@@ -328,6 +371,28 @@ OTHER_NAMES = {
     "one of capitals and small letters": ("Bcl-2", "Bax-2"),
     "a hyphen that does not break": ("Bcl\u20112", "Bax\u20112"),
     "a figure first and such a hyphen": ("5\u2011FU", "5\u2011FC"),
+    "a band of a chromosome": ("17q21", "17p21"),
+    "a code that begins with a figure": ("5A11", "5B11"),
+    "a small letter after its figure": ("let-7a", "let-7b"),
+    "a capital after its figure": ("interleukin-17A", "interleukin-17F"),
+    "one written out, and another": ("interleukin-17A", "IL-17F"),
+    "a word before its figure": ("glypican-3", "galectin-3"),
+    "a short word before its figure": ("bcl-2", "bax-2"),
+    "a panel of a figure": ("1A", "1B"),
+    "a letter more": ("PD-1", "PD-L1"),
+    "a letter more after a word": ("anti-PD-1", "anti-PD-L1"),
+    "capitals joined after a name": ("CD19-CAR", "CD19-TCR"),
+    "a word before a whole name": ("cis-C18", "trans-C18"),
+    "a figure set low by its own sign": ("CO\u2082", "NO\u2082"),
+    "wide letters and figures": ("\uff29\uff12\uff11", "\uff2a\uff12\uff11"),
+    "a Greek letter of a formula": (r"$\beta_1$", r"$\gamma_1$"),
+    "a letter of a formula": ("$x_{10}$", "$y_{10}$"),
+    "a base of a variant": ("c.35G>A", "c.35G>T"),
+    "a dose a thousand times another": ("5mg", "5g"),
+    "a dose a thousand times less": ("5mg", "5mcg"),
+    "a time": ("6-month", "6-week"),
+    "a name in Cyrillic letters": ("\u0412\u0418\u0427-1", "\u0412\u0413\u0427-1"),
+    "one of two, the other written out": ("I21 and IL-21", "J21 and interleukin-21"),
 }
 
 
@@ -339,15 +404,29 @@ def test_an_ordinary_edit_beside_a_figure_changes_no_name(kept: Path, was: str, 
         assert [one for one in got.report.findings if one.code.startswith("verbatim-")] == []
 
 
+@pytest.mark.parametrize(("was", "now", "named"), SAID_NAMES.values(), ids=SAID_NAMES)
+def test_a_name_that_may_be_written_otherwise_is_said_and_not_refused(
+    kept: Path, was: str, now: str, named: str
+) -> None:
+    text = TEXT.replace("The interval was wide.", f"This was {was} in all.")
+    for purpose in (EDITING, TRANSLATION):
+        said = after(kept, f"was {was} in", f"was {now} in", purpose, text=text).report.warnings
+        assert any(f"'{named}'" in one.message for one in said), purpose
+
+
 @pytest.mark.parametrize(("was", "now"), OTHER_NAMES.values(), ids=OTHER_NAMES)
 def test_a_name_with_a_figure_put_for_another_is_refused_in_an_edit(
     kept: Path, was: str, now: str
 ) -> None:
     text = TEXT.replace("The interval was wide.", f"This was with {was} in all.")
     no = refused(kept, f"with {was} in", f"with {now} in", text=text)
-    assert no.code == changes.FACTS
+    assert no.code == changes.FACTS and no.report is not None
+    for one in no.report.failures:
+        went = one.message.endswith("stands nowhere now")
+        assert one.code == ("verbatim-lost" if went else "verbatim-new")
     for name in (was, now):
-        assert f"'{name.removeprefix('TGF-').removeprefix('HLA-')}'" in str(no)
+        typed = name.partition(" and ")[0].strip("$\\}")
+        assert f"'{typed}'" in str(no)
 
 
 @pytest.mark.parametrize(("was", "now"), [
@@ -364,13 +443,6 @@ def test_a_name_with_a_figure_is_named_above_a_translation_and_not_refused(
     assert refused(kept, f"was {was}.", f"was {now}.", text=text).code == changes.FACTS
 
 
-def test_an_edit_that_writes_out_a_name_with_a_figure_is_refused(kept: Path) -> None:
-    text = TEXT.replace("The interval was wide.", "This was with IL-6 high.")
-    for name in ("interleukin 6", "interleukin-6", "interleukin-6 (IL-6) and IL-6"):
-        no = refused(kept, "with IL-6 high", f"with {name} high", text=text)
-        assert no.code == changes.FACTS and "'IL-6'" in str(no)
-
-
 @pytest.mark.parametrize("now", ["./figures/a.png", "/figures/a.png", "figures/a.png"])
 def test_a_relative_address_keeps_its_dots(kept: Path, now: str) -> None:
     text = LETTERS.replace("(figures/a.png)", "(../figures/a.png)")
@@ -378,23 +450,70 @@ def test_a_relative_address_keeps_its_dots(kept: Path, now: str) -> None:
     assert no.code == changes.FACTS and "'../figures/a.png'" in str(no)
 
 
-@pytest.mark.parametrize("beside", [
-    "\u3002", "\u304b\u3089\u5f97\u305f\u3002", "\u4e0b\u8f7d\u3002", "\uff09\u3002",
-])  # fmt: skip
-def test_an_address_ends_where_japanese_or_chinese_goes_on(kept: Path, beside: str) -> None:
+#: What goes on after an address with no space, in scripts that put none.
+GOES_ON = [
+    "\u304b\u3089\u5f97\u305f\u3002", "\u4e0b\u8f7d\u3002", "\uc5d0\uc11c \uc5bb\uc5c8\ub2e4.",
+    "\u0e17\u0e35\u0e48\u0e19\u0e35\u0e48",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("beside", GOES_ON)
+def test_where_an_address_ends_is_said_where_no_space_ends_it(kept: Path, beside: str) -> None:
+    """An address can hold such letters, so it cannot be told whether they are its own."""
     text = TEXT.replace("The interval was wide.", "The data are at https://example.org/a.")
     said = f"\u30c7\u30fc\u30bf\u306fhttps://example.org/a{beside}"
-    assert after(kept, "The data are at https://example.org/a.", said, TRANSLATION,
-                 text=text).report.findings == ()  # fmt: skip
+    got = after(kept, "The data are at https://example.org/a.", said, TRANSLATION, text=text)
+    assert {one.code for one in got.report.warnings} == {"verbatim-lost", "verbatim-new"}
     other = said.replace("org/a", "org/b")
     assert refused(kept, "The data are at https://example.org/a.", other, TRANSLATION,
                    text=text).code == changes.FACTS  # fmt: skip
 
 
-def test_an_address_written_in_japanese_is_held_whole(kept: Path) -> None:
-    text = TEXT.replace("The interval was wide.", "See https://example.org/\u6771\u4eac here.")
-    no = refused(kept, "\u6771\u4eac here", "\u5927\u962a here", text=text)
-    assert no.code == changes.FACTS
+@pytest.mark.parametrize("beside", [
+    "\u3002", "\uff09\u3002", "\u300d\u3068", "\u3001\u6b21\u306e",
+    ")\u304b\u3089", ",\u6b21\u306e",
+])  # fmt: skip
+def test_a_mark_of_japanese_or_chinese_ends_an_address(kept: Path, beside: str) -> None:
+    text = TEXT.replace("The interval was wide.", "The data are at https://example.org/a.")
+    said = f"\u30c7\u30fc\u30bf\u306fhttps://example.org/a{beside}"
+    assert after(kept, "The data are at https://example.org/a.", said, TRANSLATION,
+                 text=text).report.findings == ()  # fmt: skip
+
+
+def test_an_edit_in_a_sentence_an_address_stands_in_is_made(kept: Path) -> None:
+    said = "\u304b\u3089\u5f97\u305f"
+    text = TEXT.replace("The interval was wide.", f"See https://example.org/a{said}\u3002")
+    got = after(kept, f"{said}\u3002", f"{said}\u3082\u306e\u3067\u3042\u308b\u3002", text=text)
+    assert got.report.failures == () and got.report.warnings
+
+
+@pytest.mark.parametrize(("was", "now"), [
+    ("https://ja.wikipedia.org/wiki/\u7cd6\u5c3f\u75c5", "https://ja.wikipedia.org/wiki/"),
+    ("https://example.org/\u6771\u4eac", "https://example.org/\u5927\u962a"),
+    ("https://a.org/x\u304b\u3089", "[x](https://a.org/x)\u304b\u3089"),
+])  # fmt: skip
+def test_an_address_that_nothing_ends_is_named_where_its_last_part_changes(
+    kept: Path, was: str, now: str
+) -> None:
+    text = TEXT.replace("The interval was wide.", f"See {was} here.")
+    said = after(kept, f"See {was} here", f"See {now} here", text=text).report.warnings
+    assert {one.code for one in said} == {"verbatim-lost", "verbatim-new"}
+
+
+@pytest.mark.parametrize(("was", "now"), [
+    ("![x](\u56f31.png)", "![x]()"),
+    ("![x](\u56f31\uff08\u524d\uff09.png)", "![x](\u56f31\uff08\u5f8c\uff09.png)"),
+    ("[x](https://example.org/\u6771\u4eac)", "[x](https://example.org/\u5927\u962a)"),
+    ("<https://example.org/\u6771\u4eac>", "<https://example.org/\u5927\u962a>"),
+    ("https://a.org/x\u3068https://b.org/y\u3092", "https://a.org/x\u3068https://b.org/z\u3092"),
+    ("https://a.org/x\u304b\u3089\u5f97\u305f\u3002I21\u306e",
+     "https://a.org/x\u304b\u3089\u5f97\u305f\u3002J21\u306e"),
+])  # fmt: skip
+def test_what_stands_in_or_after_an_address_that_is_ended_is_held(
+    kept: Path, was: str, now: str
+) -> None:
+    text = TEXT.replace("The interval was wide.", f"See {was} here.")
+    assert refused(kept, f"See {was} here", f"See {now} here", text=text).code == changes.FACTS
 
 
 @pytest.mark.parametrize("purpose", [EDITING, TRANSLATION])
@@ -436,13 +555,21 @@ def test_the_same_code_written_otherwise_is_no_change_to_it(
         assert after(kept, passage, words, purpose, text=LETTERS).report.findings == (), purpose
 
 
-@pytest.mark.parametrize(("was", "now"), [("mg", "g"), ("warfarin", "heparin"), ("HER2+", "HER2-")])
+@pytest.mark.parametrize(("was", "now"), [
+    ("mg", "g"), ("warfarin", "heparin"), ("HER2+", "HER2-"), ("COVID 19", "MERS 19"),
+    ("5 mg", "5 g"),
+])  # fmt: skip
 def test_a_name_with_no_figure_and_a_sign_after_one_are_words(
     kept: Path, was: str, now: str
 ) -> None:
     """Known gaps: only the person sees these."""
     text = TEXT.replace("was wide.", f"was wide, and {was} was read.")
     assert after(kept, f"and {was} was", f"and {now} was", text=text).report.findings == ()
+
+
+def test_a_citation_with_its_year_is_named_as_a_citation_alone(kept: Path) -> None:
+    got = after(kept, RISK, f"{RISK} It was so before [@lee2019].", DRAFTING)
+    assert [one.code for one in got.report.warnings] == ["fact-new"]
 
 
 def test_a_code_in_an_address_is_named_once_with_it(kept: Path) -> None:

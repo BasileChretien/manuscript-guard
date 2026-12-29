@@ -25,11 +25,17 @@ is written over it.
 number three sentences on.
 
 - **Editing and translation** keep each result, number and citation as it is, and what is no word to the
-  letter: code, an address, a label, a note's mark, and a name with a figure in it, the I21 of a
-  diagnosis or the CYP2D6 of an enzyme. A change that loses, adds or alters one is refused, and the model
-  is told which. Such a name is the same with other capitals, however its parts are joined, COVID 19 for
-  COVID-19, and with its figure set low. A word joined to a number, the type-2 of a diabetes, is no name:
-  an edit parts them, and the number is held.
+  letter (`serve/verbatim.py`): code, an address, a label, a note's mark, and a name with a figure in it,
+  the I21 of a diagnosis or the CYP2D6 of an enzyme. Letters and figures with no space between them are
+  such a name, and no list says which are words. It is the same with other capitals, however its parts
+  are joined, parted by a space, with its figure set low, and as one or several: "a 6-month follow-up" is
+  "a follow-up of 6 months".
+- **What is certain is refused, and what cannot be told is named above the change.** Other letters beside
+  the same figures are another thing, I21 made J21 or 5mg made 5g, and the model is told which. IL-6 made
+  interleukin-6, SGLT2i made SGLT2 inhibitor or HIV-1-infected made HIV-1-positive may be the same or
+  not, and so may an address that Japanese goes on after with no space. Rejected: a list of the words that
+  are no names, mid and type and day. Two were tried, and each refused ordinary edits and let a 17q21
+  become a 17p21 with nothing said.
 - **In a translation a name with a figure in it is named above the change and not refused**, since HIV-1 is
   VIH-1 in French. Its figure is held as every number is. So I21 made J21 there is for the person to see.
 - **Drafting** may use a result and a work the paper has, and may leave one out. It may use none that is

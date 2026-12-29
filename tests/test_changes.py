@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -338,6 +339,10 @@ SAME_NAMES = [
     ("5\u30df\u30ea\u30b0\u30e9\u30e0", "5 \u30df\u30ea\u30b0\u30e9\u30e0"),
     ("[x](a(b) then\nas said) and", "[x](a(b) so\nas said) and"),
     ("(https://a.org/S(1)a)\u304b\u3089", "(https://a.org/S(1)a)\u3088\u308a"),
+    ("5\u338e was given", "5 mg was given"),
+    ("at 37\u2103 or", "at 37\u00b0C or"),
+    ("coded NM\\_000059", "coded NM_000059"),
+    ("of 100mM NaCl", "of 100 mM NaCl"),
 ]
 #: What cannot be told from a name put for another: named above the change, and not refused.
 SAID_NAMES = {
@@ -424,6 +429,16 @@ SAID_NAMES = {
         "1-5\u30df\u30ea\u30b0\u30e9\u30e0", "1-5\u30b0\u30e9\u30e0", "1-5\u30b0\u30e9\u30e0"),
     "a time with an s": ("every 30s", "every 30 min", "30s"),
     "a name and what goes with it": ("I25s-related", "I25s-free", "I25s-free"),
+    "a unit in other capitals after three figures": ("100mM", "100mm", "100mM"),
+    "a unit a thousand million times another, after three figures": ("500mW", "500MW", "500mW"),
+    "a letter typed for a beta": ("IL-1\u00df", "IL-1\u03b2", "IL-1\u00df"),
+    "a letter typed for a beta, before its figure": ("TGF-\u00df1", "TGF-\u03b21", "TGF-\u00df1"),
+    "a letter typed for a chi": ("X\u00b2", "\u03c7\u00b2", "X\u00b2"),
+    "a letter typed for an omega": ("n-3", "\u03c9-3", "n-3"),
+    "a sign of two": ("Nrf2+/-", "Nrf2+/+", "Nrf2+/-"),
+    "a sign of two set high": ("Nrf2^+/-^", "Nrf2^+/+^", "Nrf2^+/-"),
+    "a sign in a bracket": ("HER2(+)", "HER2(-)", "HER2(-"),
+    "what follows a square bracket": ("[18F]FDG", "[18F]DOPA", "18F]DOPA"),
 }  # fmt: skip
 #: What is certainly another: the same figures with one other letter beside them, or other capitals,
 #: as many; the same letters with other figures; another unit of time or of mass.
@@ -467,6 +482,12 @@ OTHER_NAMES = {
     "a name in Cyrillic letters": ("\u0412\u0418\u0427-1", "\u0412\u0413\u0427-1"),
     "one of two, the other written out": ("I21 and IL-21", "J21 and interleukin-21"),
     "other figures": ("IL-6", "IL-8"),
+    "a letter before a stroke that is typed for a low one": (r"NM\_000059", r"NR\_000059"),
+    "capitals after a square bracket": ("[18F]FDG", "[18F]FET"),
+    "capitals after a square bracket and a hyphen": ("[18F]-FDG", "[18F]-FET"),
+    "capitals after two colons": ("EML4::ALK", "EML4::RET"),
+    "a mass that is one sign": ("5\u338e", "5\u338f"),
+    "a degree that is one sign": ("37\u2103", "37\u2109"),
     "another figure of two": ("HLA-B*57:01", "HLA-B*57:03"),
     "other figures, and a Greek letter for the one typed": ("IL-1b", "IL-2\u03b2"),
 }
@@ -492,7 +513,7 @@ def test_an_ordinary_edit_beside_a_figure_changes_no_name(kept: Path, was: str, 
 
 def as_said(name: str) -> str:
     """Without what sets the level or the face of its first letters, nor what ends the last."""
-    return re.sub(r"^(?:\$?\\mathrm\{|\$?\^\{?|<sup>|\$)", "", name).rstrip("$}")
+    return re.sub(r"^(?:\$?\\mathrm\{|\$?\^\{?|<sup>|\$|\[)", "", name).rstrip("$}")
 
 
 @pytest.mark.parametrize(("was", "now", "named"), SAID_NAMES.values(), ids=SAID_NAMES)
@@ -694,6 +715,8 @@ def test_the_same_code_written_otherwise_is_no_change_to_it(
 @pytest.mark.parametrize(("was", "now"), [
     ("mg", "g"), ("warfarin", "heparin"), ("COVID 19", "MERS 19"), ("10 mM", "10 mm"),
     ("5\u5e74", "5\u6708"), ("\u30b0\u30ec\u30fc\u30c93", "\u30b9\u30c6\u30fc\u30b83"),
+    ("HER2 (+)", "HER2 (-)"), ("complement C1s", "complement C1"),
+    ("5\u3318", "5\u3314"), ("[^18^F]FDG", "[^18^F]FET"),
 ])  # fmt: skip
 def test_what_is_no_name_with_a_figure_is_words(kept: Path, was: str, now: str) -> None:
     """Known gaps: only the person sees these."""
@@ -709,6 +732,22 @@ def test_what_is_said_of_a_name_or_an_address_may_be_less_than_it_is(kept: Path)
         "the name 'COVID-19' stood once before the edit, and stands nowhere now"]
     no = refused(kept, "A_(b)", "A_(c)", text=text)
     assert "'https://example.org/A_(b'" in str(no)
+
+
+def test_an_address_written_otherwise_is_refused(kept: Path) -> None:
+    """Known gaps: it leads to the same place."""
+    text = TEXT.replace("was wide.", "was wide (doi:10.1000/x1).")
+    assert "'https://doi.org/10.1000/x1'" in str(
+        refused(kept, "(doi:10.1000/x1)", "(https://doi.org/10.1000/x1)", text=text))  # fmt: skip
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("one", ["1,", "I21 ", "1-", "5\u30b0,"])
+def test_the_time_grows_with_the_passage(assert_linear: Callable[..., None], one: str) -> None:
+    def read(text: str) -> None:
+        to_the_letter(Path(MAIN), f"{text}wide", f"{text}broad", translated=False)
+
+    assert_linear(lambda size: one * size, read, 50, f"a passage of {one!r}")
 
 
 def test_a_text_with_no_letter_of_a_name_is_read(kept: Path) -> None:

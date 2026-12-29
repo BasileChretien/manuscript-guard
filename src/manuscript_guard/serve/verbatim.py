@@ -71,7 +71,9 @@ _LETTERS = r"A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0370-\u03ff\u0400-\u
 _SMALLER = r"\u02b0-\u02b8\u1d2c-\u1d6a\u2071\u207f\u2090-\u209c"
 _LOW, _HIGH = "\u2080-\u2089", "\u2070\u00b9\u00b2\u00b3\u2074-\u2079"
 _FIGURES = f"0-9{_LOW}{_HIGH}"
-_EITHER = f"{_LETTERS}{_SMALLER}{_FIGURES}"
+#: The units that are one sign: a degree of either scale, the ohm, the mg of \u338e.
+_UNIT_SIGNS = r"\u2103\u2109\u2126\u3380-\u33df"
+_EITHER = f"{_LETTERS}{_SMALLER}{_FIGURES}{_UNIT_SIGNS}"
 _MEASURE = r"\u30a1-\u30fa\u30fc"
 _HYPHENS = r"\u2010\u2011\u2013\-"
 #: One character for another that is written for it: the wide letters and figures of Japanese, the
@@ -79,21 +81,30 @@ _HYPHENS = r"\u2010\u2011\u2013\-"
 _PLAIN = {**{one: one - 0xFEE0 for one in (*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B),
                                            *range(0xFF41, 0xFF5B))},
           0xB5: 0x3BC, 0x2212: 0x2D}  # fmt: skip
-#: A sign after a name, or before the figure of a power: the + of HER2+, the - of a 10^-6.
+#: A sign after a name, or before the figure of a power: the + of HER2+ and of HER2(+), both of an
+#: Nrf2+/-, the - of a 10^-6.
 _SIGN = (rf"(?<=[{_EITHER}])\+(?![{_FIGURES}])|(?<=[{_FIGURES}])-(?!\n?[{_EITHER}]|-)"
-         r"|(?<=\^)[+-]|(?<=\^\{)[+-]|[\u207a\u207b]")  # fmt: skip
+         r"|(?<=\^)[+-]|(?<=\^\{)[+-]|(?<=[+-]/)[+-]|(?<=\()[+-](?=\)|\Z)"
+         r"|[\u207a\u207b]")  # fmt: skip
+#: Of a sign or a unit at the level of the text: its minus, and not the degree of a \u2103, which is
+#: none of its letters where it is typed apart.
+_LEVEL = {0x2212: "-", 0xB0: None}
 #: What sets the face or the level of what follows it, in LaTeX and in HTML.
 _SET = r"\\[A-Za-z]+\{|</?su[bp]>"
 #: Letters and figures with no space between them, however they are joined: by a hyphen, a stroke, a
-#: bracket, what sets one high or low or in a face, the point of a c.35G>A. Not by two hyphens, a
-#: dash.
+#: bracket, what sets one high or low or in a face, the point of a c.35G>A, the colons of two genes
+#: that are one. Not by two hyphens, a dash. A measure in Japanese begins where its run of figures
+#: does, so that a long run is read once and not from each of its figures.
+_TO = rf"[.,{_HYPHENS}\u301c\uff5e]"
 _JOINED = re.compile(
-    rf"[0-9]+(?:[.,{_HYPHENS}\u301c\uff5e][0-9]+)*[{_MEASURE}]+|[{_MEASURE}]+"
-    rf"|[{_EITHER}]+(?:(?:(?!--)[~^_{_HYPHENS}\u207a\u207b]|(?<=[_^])\{{|{_SET}|\\(?=[A-Za-z])"
+    rf"(?<![0-9])(?<![0-9]{_TO})[0-9]+(?:{_TO}[0-9]+)*[{_MEASURE}]+|[{_MEASURE}]+"
+    rf"|[{_EITHER}]+(?:(?:(?!--)[~^_{_HYPHENS}\u207a\u207b]|(?<=[_^])\{{|{_SET}|\\(?=[A-Za-z_])"
     rf"|[}}$+/%()\u00b7\u22c5\u00d7\u00b0\u2032]|['\u2019](?=[{_HYPHENS}])|\\?\*|[.:;](?=[0-9])"
-    rf"|(?<=[A-Z])>(?=[A-Z])){{1,4}}[{_EITHER}]+)*(?:[$}}~^]{{0,3}}\{{?(?:{_SIGN}))?")
+    rf"|\](?=[{_HYPHENS}]?[A-Za-z0-9])|::(?=[A-Za-z])|(?<=[A-Z])>(?=[A-Z])){{1,4}}[{_EITHER}]+)*"
+    rf"(?:[$}}~^]{{0,3}}[{{(]?(?:{_SIGN})(?:/(?:{_SIGN}))?)?")
 _PIECES = re.compile(
-    rf"(?P<set>{_SET})|[0-9]+|[{_LOW}]+|[{_HIGH}]+|[{_LETTERS}]+|[{_SMALLER}]+|[{_MEASURE}]+|{_SIGN}")
+    rf"(?P<set>{_SET})|[0-9]+|[{_LOW}]+|[{_HIGH}]+|[{_LETTERS}]+|[{_SMALLER}]+|[{_MEASURE}]+"
+    rf"|[{_UNIT_SIGNS}]|{_SIGN}")
 #: What may stand between two pieces of one name that are not joined.
 _BETWEEN = re.compile(r"[\W_]{0,3}")
 #: The mark of a note or of a reference, set high after a word or a stop: cases^1,2^, no part of a
@@ -266,7 +277,8 @@ def _known(pieces: tuple[str, ...], *, apart: bool) -> tuple[str, ...]:
     if apart:
         first = pieces[0].lower() if len(pieces[0]) > 1 and pieces[0].istitle() else pieces[0]
         return (" ", first, *pieces[1:])
-    return tuple(one.casefold() for one in pieces) if len(pieces[0]) > 2 else pieces
+    begins_with_a_word = pieces[0].isalpha() and len(pieces[0]) > 2
+    return tuple(one.casefold() for one in pieces) if begins_with_a_word else pieces
 
 
 class _Names:
@@ -340,7 +352,7 @@ def _pieces(name: str) -> list[tuple[str, int, int]]:
         if piece[0] == "s" and letters and found[-1][0].isdigit() and found[-1][2] == piece.start():
             continue
         letters = letters or piece[0].isalpha()
-        level = unicodedata.normalize("NFKC", piece[0]).replace("\u2212", "-")
+        level = unicodedata.normalize("NFKC", piece[0]).translate(_LEVEL)
         found.append((_one(level), *piece.span()))
     return found
 
@@ -453,8 +465,10 @@ def _differs(one: str, two: str) -> bool:
         len(other) == 1 and (len(one) < 3 or other[0].isupper()))  # fmt: skip
 
 
-#: The letters typed for a Greek one, and the ends of a rank, 2nd, which its figure decides.
-_TYPED_FOR = str.maketrans("\u03b1\u03b2\u03b3\u03b4\u03b5\u03ba\u03bb\u03bc", "abgdeklu")
+#: The letters typed for a Greek one, the German one for a beta and the n of an \u03c9-3 too, and
+#: the ends of a rank, 2nd, which its figure decides.
+_TYPED_FOR = str.maketrans("\u03b1\u03b2\u00df\u03b3\u03b4\u03b5\u03ba\u03bb\u03bc\u03c7\u03c9",
+                           "abbgdekluxn")  # fmt: skip
 _RANKS = {"st": "th", "nd": "th", "rd": "th"}
 #: The units of time and of mass, each by the ways it is written.
 _UNITS = {written: unit for unit in (
@@ -464,7 +478,7 @@ _UNITS = {written: unit for unit in (
 
 
 def _plainly(letters: str) -> str:
-    plain = letters.casefold().translate(_TYPED_FOR)
+    plain = letters.lower().translate(_TYPED_FOR)
     return _RANKS.get(plain, plain)
 
 

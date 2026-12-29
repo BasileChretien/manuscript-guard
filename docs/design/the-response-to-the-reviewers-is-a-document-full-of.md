@@ -85,6 +85,35 @@ page does not turn a point red on the day of the resubmission for something that
 along. A claim that cannot be checked, in a round with no copy, leaves its point answered, as
 it leaves the resubmission free.
 
+**A point is written one at a time, and the file stays the authors'** (2026-12-28). The round's
+file holds the letter, and authors write in it: remarks between the points, words wrapped as
+they like. A program that loads it, changes a point and writes it back drops the remarks and
+lays every answer out again. `respond --point` replaces the lines of what changes and no other,
+reads the result back, and writes nothing unless it is what was there with that one change
+(`answering/points.py`). An anchor, a key written twice or a point between braces is refused,
+since an edit there could reach another point; and so is a comment among the words to replace,
+which would go with them and nothing would say so (review of #1338). `--digest` refuses a file
+that was saved since it was read.
+
+`--reads` takes the words a person selected and writes the claim: the whole sentences they stand
+in, the title, the heading or the cell, with the heading above as the section
+(`answering/claim.py`). It cuts only where a sentence does end, and G13 wherever one may: an
+initial's stop, in "read by J. Smith", ends none for a sentence written to be sent, and may end
+one for a rule that is to refuse no honest quote. So may the stop of a title or a month, "Dr.
+Smith", "Dec. 2021", which is on a list of `--reads` alone: on G13's, "They had MS. 12 women
+fell." would be one sentence. And a stop before a plain word in small letters ends none, "(age,
+sex, etc.) were adjusted for": a quote with a sentence too many is honest, and one cut short is
+not. A value is quoted as its binding, so that the letter follows a result that changes later;
+and a sentence that opens or ends on a value, a unit such as "kg/m^2^", a citation, a work named
+or a link is quoted with it, though G13 reads no word there (review of #1338). Its end is told
+by what does not print, a note's mark, an attribute, a comment or a picture, since a list of
+what does was never whole (two reviews of #1338 each found signs it lacked). The number of a
+LaTeX cross-reference is in the compiled paper alone: its sentence is refused until it is given
+whole, as it prints, and is then shown with dots where the numbers go. Words that stand in two
+places are refused until one is named, and words the text does not read are refused, since no
+claim is to be of a change still to be made. It does not say whether the words are new: the
+claim is written, and G13 refuses it, as it would one typed by hand.
+
 **The letter is checked like the manuscript.** It goes to the journal with the paper, and
 `response` and `rebutted` were printed in it word for word: "the adjusted OR is now 2.31
 (95% CI 1.40 to 3.80)" typed into a reply went out unchecked, the core rule with a hole in a
@@ -95,7 +124,9 @@ reply's "p < 0.001". A reply binds its results with `{{results.<key>}}` and `{{l
 which the letter fills in; a typed one is `reply-unbound-number`, which fails at submission,
 since the letter is written while the analysis is run again. A number after a word that names
 a place, "lines 120-125", "Reviewer 2", "comment 1.3", "page 4", is that place, and no binding
-could give it. The reviewer's `comment` is the reviewer's, and is not read.
+could give it. The letter prints no figure and no table, so `{{figure.forest}}` in an answer
+went out with its braces: G13 finds it, as `response-leak`, in what is quoted too. The
+reviewer's `comment` is the reviewer's, and is not read.
 
 A reply that says the text "now reads" something names it as a `text` entry in `changed`,
 with the `quote` and, where the reply says where, the `section`. Parsing "now reads" out of

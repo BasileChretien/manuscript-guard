@@ -14,12 +14,14 @@ may part two sentences parts them, and a quote beside something this cannot plac
 from __future__ import annotations
 
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from manuscript_guard.text.masking import front_matter_end, mask
 from manuscript_guard.text.once import read_once
+from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
 
 NUL = "\x00"
 #: What a quote is compared without: comments, and the marks of emphasis and code.
@@ -145,6 +147,11 @@ _NOTE = re.compile(r"\^\[(?:[^\[\]]|\[[^\[\]]*\])*\]")
 #: the text of one and is no part of it: a quotation mark, or the sign of a text over more lines.
 _KEY = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?[\w-]+:(?=\s|$)")
 _KEY_OPENS = re.compile(r"(?<=[:-])\s+(?:[\"']|[>|][-+0-9]*(?:[ \t]+#[^\n]*)?(?=[ \t]*\n))")
+#: The remark YAML allows behind a value, up to its mark.
+_REMARK = re.compile(
+    r"(?m)^[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]+(?:\"[^\"\n]*\"[ \t]+|'[^'\n]*'[ \t]+"
+    r"|[^\s\"'|>#](?:[^\n#]|(?<=\S)#)*(?<=[ \t]))#"
+)
 
 
 @dataclass(frozen=True)
@@ -234,8 +241,8 @@ def _opens(text: str, at: int) -> bool:
     return char.isalnum() and not char.islower() or char in ("$", "@", "\\")
 
 
-def _labelled(text: str, words: str, starts: Iterable[int]) -> Iterator[int]:
-    """Where a label ends that stands at one of `starts`, in order, or after another label."""
+def _labelled(text: str, words: str, starts: Iterable[int]) -> Iterator[re.Match]:
+    """Each label that stands at one of `starts`, in order, or after another label."""
     reached = blanked = -1
     for start in starts:
         # Many can stand in one comment, which is all blank here and is read once.
@@ -245,32 +252,39 @@ def _labelled(text: str, words: str, starts: Iterable[int]) -> Iterator[int]:
         at: int | None = start
         while at is not None and at > reached:
             reached = _GAP.match(words, at).end()
-            ends = [label.end() for pattern in _LABELS if (label := pattern.match(words, reached))
-                    and _opens(text, label.end())]  # fmt: skip
-            yield from ends
-            at = min(ends, default=None)
+            labels = [label for pattern in _LABELS if (label := pattern.match(words, reached))
+                      and _opens(text, label.end())]  # fmt: skip
+            yield from labels
+            at = min((label.end() for label in labels), default=None)
 
 
 def _cuts(text: str, words: str) -> Iterator[int]:
     """Where one sentence, block or cell may end and another start."""
     found = {0, *_blocks_and_stops(text, words)}
     yield from found
-    yield from _labelled(text, words, sorted(found))
+    yield from (label.end() for label in _labelled(text, words, sorted(found)))
 
 
 def _blocks_and_stops(text: str, words: str) -> Iterator[int]:
     """The same but for a label, which stands where one of these ends."""
     yield from (stop.end() for stop in _STOP.finditer(words) if _ends_one(words, stop))
+    yield from (found.end() for found in _RUN_IN.finditer(text))
+    yield from _blocks(text)
+
+
+def _blocks(text: str) -> Iterator[int]:
+    """Where a block or a cell ends or another starts."""
     for pattern in (_PARTED, _NOTE):
         for found in pattern.finditer(text):
             yield from found.span()
-    for pattern in (_HEADING, _RUN_IN):
-        yield from (found.end() for found in pattern.finditer(text))
+    yield from (found.end() for found in _HEADING.finditer(text))
     for line in _LINE.finditer(text):
         bars = [at for bar in _BAR.finditer(text, *line.span()) for at in bar.span()]
         yield from (line.start(), *bars, line.end()) if bars else ()
-    for key in _KEY.finditer(text, 0, front_matter_end(text)):
+    front = front_matter_end(text)
+    for key in _KEY.finditer(text, 0, front):
         yield from key.span()
+    yield from (remark.end() - 1 for remark in _REMARK.finditer(text, 0, front))
 
 
 @read_once
@@ -308,16 +322,19 @@ def left_out(text: str, found: Iterable[tuple[int, int]]) -> str | None:
                 or _WORD.search(parts.words, last, closed)):  # fmt: skip
             return None
         if whole is None:
-            whole = _shown(parts, opened, first, last, closed)
+            whole = _shown(parts, parts.text, opened, first, last, closed)
     return whole
 
 
-def _shown(parts: Parts, opened: int, first: int, last: int, closed: int) -> str:
+def _shown(
+    parts: Parts, spaced: str, opened: int, first: int, last: int, closed: int
+) -> str:
     """The part between `opened` and `closed` that the quote at `first` to `last` stands in,
-    from its first word to its last and the marks typed against them."""
+    from its first word to its last and the marks typed against them, up to a space of
+    `spaced`: the text as written, or its words, where what is typed for a space is one."""
 
     def against(at: int) -> bool:
-        return not (parts.text[at].isspace() or parts.words[at] in (NUL, "|"))
+        return not (spaced[at].isspace() or parts.words[at] in (NUL, "|"))
 
     before = _WORD.search(parts.words, opened, first)
     start = first if before is None else before.start()
@@ -327,3 +344,199 @@ def _shown(parts: Parts, opened: int, first: int, last: int, closed: int) -> str
     while end < closed and against(end):
         end += 1
     return laid(parts.text[start:end]).text
+
+
+def wholes(text: str, start: int, end: int) -> list[tuple[int, str]]:
+    """The whole parts `text[start:end]` stands in, each as a quote of it is compared, with
+    where its first word stands in `text`: the sentences of one paragraph together, and a
+    heading, a list's item and a cell each by itself.
+
+    What is written for an author to send is cut only where a sentence does end. `left_out`
+    cuts wherever one may, "read by J." before "Smith" too, so as to refuse no honest quote."""
+    from manuscript_guard.text.latex.printed import POINTER
+
+    values = [(one.start, one.end) for one in parse(text)[0] if one.namespace in INLINE_NAMESPACES]
+    known = _filled(text, [*values, *(one.span() for one in re.finditer(POINTER, text))])
+    parts = replace(parts_of(_filled(known, _in_print(known))), text=text)
+    first, last = parts.worded(start, end)
+    # A note in the midst of a sentence parts nothing of it but its own words.
+    asides = [note.span() for note in _NOTE.finditer(text) if _in_a_sentence(text, note.start())
+              and not (note.start() <= first and last <= note.end())]  # fmt: skip
+    blocks = _outside(asides, _blocks(text))
+    sentences = _sentences(known, parts.words, blocks)
+    ends = [0, *_outside(asides, sentences), *blocks, len(text)]
+    ends = sorted(set(ends))
+    opened, closed = ends[bisect_right(ends, first) - 1], ends[bisect_left(ends, last)]
+    edges = [opened, *(at for at in blocks if opened < at < closed), closed]
+    # A listing or a formula holds no word, and is taken with its paragraph.
+    held = [(begins, until) for begins, until in pairwise(edges)
+            if _WORD.search(parts.words, begins, until)] or [(opened, closed)]  # fmt: skip
+    front, found = front_matter_end(text), []
+    for begins, until in held:
+        low, high = parts.worded(begins, until)
+        found.append((low, _said(parts, begins, low, high, until, until <= front)))
+    return found
+
+
+#: What prints with the words beside it, and which `parts_of` blanks: a raised number typed
+#: against a word, "kg/m^2^" or "^18^F", and not one after a stop, which is a citation of the
+#: sentence before; a lowered one; a link's address, after the words that hold it; an address in
+#: angle brackets; and a work named in the text, "@smith2020 found", and not one in brackets.
+#: A picture's words and a note's stand in brackets too, and may name one. Raised figures, and
+#: the sign before them, are taken whole, since two after a stop are a citation of the sentence
+#: before as one is.
+_FIGURES = (
+    "[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
+    "\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT MINUS}]"
+)
+_RAISED = (
+    r"(?:\^\[?\d[\d,;\s\N{EN DASH}-]*\]?\^|<sup>[^<>]*</sup>"
+    rf"|(?<!{_FIGURES}){_FIGURES}+(?!{_FIGURES}))"
+)
+_IN_PRINT = re.compile(
+    r"(?P<cited>(?<![!^])\[[^\[\]]*(?<![\w`])@\w[^\[\]]*\])"
+    rf"|(?<=[^\W_]){_RAISED}|(?<![.,;:!?)\]}}]){_RAISED}(?=[^\W_])|<sub>[^<>]*</sub>"
+    r"|(?<!!)\[[^\[\]\n]*\](?P<address>\([^()\n]*\))|<(?:https?://|mailto:|[^<>\s@/]+@)[^<>\s]+>"
+    r"|(?<![\w`@])@\w(?:[\w:./#$%&+?~-]*[\w/])?"
+)
+
+
+def _in_print(text: str) -> Iterator[tuple[int, int]]:
+    """Where what `_IN_PRINT` names stands in `text`, outside its comments."""
+    said = COMMENT.sub(lambda found: NUL * len(found.group()), text)
+    for found in _IN_PRINT.finditer(said):
+        if not found["cited"]:
+            yield found.span("address" if found["address"] else 0)
+
+
+def _filled(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    """`text` with a figure for each character of `spans`: a word of its sentence like another."""
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = "0" * (end - start)
+    return "".join(chars)
+
+
+#: The titles, the names of places and the months a capital or a figure follows, "Dr. Smith",
+#: "St. Mary's", "Dec. 2021". They are no abbreviation for `left_out`: "They had MS. 12 women".
+_BEFORE_A_NAME = re.compile(
+    r"(?<![^\W_])(?:Drs?|Profs?|Pr|Mrs?|Ms|Mx|Mme|Mlle|Hr|Fr|Rev|Hon|Gen|Col|Capt|Lt|Sgt|Gov|Sen"
+    r"|Jr|Sr|Ste?|Sta|Mt|Ft|Univ|Assoc|Bros|Co|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\Z"
+)
+#: A plain word in small letters, which seldom opens a sentence: "(age, etc.) were adjusted for",
+#: "the std. error". "p53", "mRNA" and "p-Tau" may, and so may one with a mark on it, "*p* was".
+_GOES_ON = re.compile(
+    r"[\s\x00(\[]*[a-z\N{LATIN SMALL LETTER SHARP S}-\N{LATIN SMALL LETTER Y WITH DIAERESIS}]+"
+    r"(?!\w|[-\N{NON-BREAKING HYPHEN}][A-Z\d])"
+)
+#: What is typed before a caption or a value and does not print with it.
+_CAPTION = re.compile(r"(?im)^[ \t]*table:(?=\s)")
+
+
+_BOLD = re.compile(r"(?:\*\*|__|<(?:b|strong)>).*?[^\W\d_]")
+
+
+def _sentences(text: str, words: str, blocks: Iterable[int]) -> Iterator[int]:
+    """Where a sentence certainly ends: at a stop that no abbreviation has and no small letter
+    follows, and after a label set in bold, a caption's "Table:" or a key of the front matter. A
+    few words in italics may be a name, "*Escherichia coli* K12"."""
+    stops = [stop.end() for stop in _STOP.finditer(words)
+             if not _GOES_ON.match(words, stop.end()) and (stop["stop"] != "." or not any(
+                 short.search(words, max(0, stop.start() - _BACK), stop.start())
+                 for short in (_ABBREVIATED, _BEFORE_A_NAME)))]  # fmt: skip
+    yield from stops
+    yield from (label.end() for label in _labelled(text, words, sorted({0, *blocks, *stops}))
+                if _BOLD.match(text, *label.span()))  # fmt: skip
+    yield from (found.end() for found in _CAPTION.finditer(text))
+    yield from (key.end() for key in _KEY.finditer(text, 0, front_matter_end(text)))
+
+
+def _in_a_sentence(text: str, at: int) -> bool:
+    """Whether the note that opens at `at` stands in the midst of its sentence, "the rate^[Of
+    the cohort.] rose"."""
+    return at > 0 and text[at - 1] not in ".!?\"')]\n "
+
+
+def _outside(spans: list[tuple[int, int]], cuts: Iterable[int]) -> list[int]:
+    """The cuts that stand in none of `spans`, nor at the edge of one, in order."""
+    starts = [start for start, _end in spans]
+    return [at for at in sorted(set(cuts))
+            if not (before := bisect_right(starts, at)) or spans[before - 1][1] < at]
+
+
+#: What is typed behind a word and does not print with it: a note's mark, a note, an attribute, a
+#: comment, a picture, the marks that close a heading. All else up to there is kept, a citation,
+#: a raised figure, an address: "as in [1]." says nothing without it. An attribute is what pandoc
+#: takes for one, an id, a class, a key, "-" or "=html", parted by spaces, and may stand against a
+#: word; the braces of a formula, "CD4$^{+}$", or of a set, "{-1, 0, 1}", are none.
+_ONE_ATTRIBUTE = (
+    r"(?:#[^\s{}]+|\.[^\W\d][^\s{}]*|-|=\w+"
+    r"|[\w:-]+=(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s{}\"']*))"
+)
+_NOT_PRINTED = re.compile(
+    r"\[\^[^\]\s]+\]|\^\["
+    rf"|(?<=[\])\s`])\{{[ \t]*{_ONE_ATTRIBUTE}(?:[ \t]+{_ONE_ATTRIBUTE})*[ \t]*\}}"
+    r"|(?<![{^_\\])\{[ \t]*(?:[#.][^\W\d][^{}\n]*\}|-[ \t]*\}[ \t]*$)"
+    r"|\{\{method\.|<!--|!\[|(?<=[ \t])#+[ \t]*$",
+    re.MULTILINE,
+)
+_BRACKET = re.compile(r"\\.|[!^]?\[|\]|\n[ \t]*\n")
+#: What stands against the bracket that closes a link's or a span's words. A note's mark and a
+#: work named do not.
+_AFTER_WORDS = re.compile(r"[({]|\[(?![\^@])")
+
+
+@read_once
+def _closers(text: str) -> dict[int, int]:
+    """The brackets that close a note, a picture's words, a link's or a span's, each with where
+    its words begin. The one that closes an interval, "(18, 65]", is none of them."""
+    opened: list[re.Match[str]] = []
+    closers = {}
+    for one in _BRACKET.finditer(text):
+        if one[0][0] == "\\":
+            continue
+        if one[0].isspace():
+            opened = []
+        elif one[0] != "]":
+            opened.append(one)
+        elif opened:
+            start = opened.pop()
+            if start[0] != "[" or _AFTER_WORDS.match(text, one.end()):
+                closers[one.start()] = start.end()
+    return closers
+
+
+_CLOSES = re.compile(r"</(\w+)>")
+#: A tag that opens against the first word.
+_OPENED = re.compile(r"<(\w+)[^<>\n]*>[*_]*\Z")
+
+
+def _said(parts: Parts, begins: int, first: int, last: int, until: int, front: bool) -> str:
+    """A part from its first word to its end, "Cases (%)" and not "Cases", with all that
+    prints there, and not what does not: `_NOT_PRINTED`, a tag closed that was opened before
+    it, the bracket that closes a note or a picture's words, and in the front matter the
+    quotation marks YAML has round a value. A tag closed inside it is quoted with its start."""
+    text, end, closers = parts.text, last, _closers(parts.text)
+    while end < until and parts.words[end] != "|" and not _NOT_PRINTED.match(text, end):
+        closed = _CLOSES.match(text, end)
+        if closed and f"<{closed[1]}" not in text[first:end] or closers.get(end, end) <= begins:
+            break
+        end += 1
+    end = last + len(text[last:end].rstrip())
+    tag = _OPENED.search(text, begins, first)
+    start = tag.start() if tag and f"</{tag[1]}>" in text[first:end] else first
+    said = _shown(parts, parts.words, begins, start, end, end)
+    if front and said[-1:] == _opened_by(text, first) and _VALUE_ENDS.match(text, end):
+        return said[:-1]
+    return said
+
+
+_VALUE_ENDS = re.compile(r"[ \t]*(?:#[^\n]*)?$", re.MULTILINE)
+
+
+def _opened_by(text: str, at: int) -> str | None:
+    """The quotation mark that opens the value of the front matter `at` stands in, or None."""
+    opened = max(_KEY_OPENS.finditer(text, 0, at), key=re.Match.end, default=None)
+    if opened is None or _KEY.search(text, opened.end(), at):
+        return None
+    return text[opened.end() - 1]

@@ -155,6 +155,18 @@ def test_submission_moves_the_severity_and_no_state(project: Path, capsys) -> No
     assert severities == [{"warn"}, {"fail"}]
 
 
+def test_a_round_is_not_opened_under_a_stage_that_is_none(project: Path, capsys) -> None:
+    """It was, and then no object was printed: a program that tried again opened a second
+    round (review of #1308)."""
+    paper = project / "paper.yaml"
+    text = "".join(line for line in paper.read_text(encoding="utf-8").splitlines(keepends=True)
+                   if not line.startswith("stage:"))  # fmt: skip
+    paper.write_text(text + "stage: review\n", encoding="utf-8", newline="\n")
+    assert main(["respond", str(project), "--open", "--json"]) == 2
+    assert capsys.readouterr().out == ""
+    assert not (project / "revision").exists()
+
+
 def test_a_paper_whose_stage_is_submission_is_held_to_one(project: Path, capsys) -> None:
     """As `check` holds it, with no option given."""
     _opened(project, _point("1.1"))

@@ -1641,6 +1641,10 @@ def cmd_respond(args: argparse.Namespace) -> int:
     """`respond`, or with `--json` where the rounds stand once it has ended, as one object. The
     sentences then go to standard error, so that standard output holds the object alone; and
     with nothing else asked, the rounds are read and the letter is not written."""
+    misused = _point_misused(args)
+    if misused:
+        print(f"manuscript-guard: {misused}", file=sys.stderr)
+        return 2
     if args.letter is not None:
         from manuscript_guard.letters.commands import cmd_letter
 
@@ -1649,17 +1653,89 @@ def cmd_respond(args: argparse.Namespace) -> int:
         from manuscript_guard.cli_respond_word import cmd_word
 
         return cmd_word(args, _respond)
+    run = _change_point if args.point is not None else _respond
     if not args.json:
-        return _respond(args)
+        return run(args)
     from manuscript_guard.answering import told
+    from manuscript_guard.policy import resolve_stage
 
     status = None
-    if args.open or args.sent is not None:
+    if args.open or args.sent is not None or args.point is not None:
+        # Asked before anything is written: with a stage that is none, a round was opened and
+        # no object printed, and a program that tried again opened a second (review of #1308).
+        resolve_stage(load_project(args.path)[0], None, args.submission)
         with contextlib.redirect_stdout(sys.stderr):
-            status = _respond(args)
+            status = run(args)
     said = told.document(load_project(args.path)[0], submission=args.submission, status=status)
     print(told.as_json(said))
     return status if status is not None else int(not said["ok"])
+
+
+#: What `respond` takes with `--point` alone, by the name `args` has it under.
+_OF_A_POINT = ("reviewer", "round", "comment", "response", "rebutted", "reads", "changed",
+               "section", "at", "note", "without", "remove", "digest")  # fmt: skip
+
+
+def _point_misused(args: argparse.Namespace) -> str | None:
+    """Why the options given do not go together, or None."""
+    given = [f"--{name}" for name in _OF_A_POINT if getattr(args, name) not in (None, [], False)]
+    if args.point is None:
+        return f"{given[0]} goes with --point, which names the point" if given else None
+    if args.open or args.sent is not None or args.source is not None or args.word:
+        return ("--point changes a round that is open: it does not go with --open, --sent, --from "
+                "or --word")  # fmt: skip
+    if args.remove and set(given) - {"--remove", "--reviewer", "--round", "--digest"}:
+        return "--remove takes the point out whole, and goes with none of what a point holds"
+    claims = args.reads is not None or args.changed is not None
+    if args.note is not None and not claims:
+        return "--note says more of a change, given with --reads or --changed"
+    if args.reads is None and (args.section is not None or args.at is not None):
+        return "--section and --at say where the words given with --reads stand"
+    if args.at is not None and not re.fullmatch(r".+:[1-9]\d*", args.at):
+        return f"--at takes a file and a line of it, such as manuscript/main.md:12, not {args.at}"
+    if not set(given) - {"--reviewer", "--round", "--digest"}:
+        return "--point says which point; say what to do with it, such as --response or --reads"
+    return None
+
+
+def _change_point(args: argparse.Namespace) -> int:
+    """`respond --point`: one point of a round added, changed or taken out, and what is then
+    found of it. What is found refuses nothing: the round is written, as one typed by hand is."""
+    from manuscript_guard.answering.change import Edit, change
+    from manuscript_guard.answering.claim import claims
+    from manuscript_guard.findings import WARN, merge_all
+    from manuscript_guard.gates.revision import read_rounds
+
+    project, _ = load_project(args.path)
+    new: list[dict[str, str]] = []
+    if args.reads is not None:
+        file, _, line = (args.at or "").rpartition(":")
+        new += claims(project, args.reads, at=(file, int(line)) if file else None,
+                      section=args.section)  # fmt: skip
+    if args.changed is not None:
+        kind, name = args.changed
+        new.append({"kind": kind, "name": name})
+    if args.note is not None:
+        new = [{**claim, "note": args.note} for claim in new]
+    words = {name: getattr(args, name) for name in ("comment", "response", "rebutted")
+             if getattr(args, name) is not None}  # fmt: skip
+    edit = Edit(args.point, args.reviewer, words, tuple(new), tuple(args.without), args.remove)
+    written = change(project, edit, number=args.round, digest=args.digest)
+    where = written.path.relative_to(project.root).as_posix()
+    if not written.changed:
+        print(f"{where} says this of point {args.point} already")
+    else:
+        print(f"{'took point' if args.remove else 'wrote point'} {args.point} "
+              f"{'out of' if args.remove else 'in'} {where}")  # fmt: skip
+    for claim in new:
+        place = f" ({claim['section']})" if claim.get("section") else ""
+        print(f"  it now claims: {printable(claim.get('quote') or claim['name'])}{place}")
+    found = [point.report for one in read_rounds(project, WARN) if one.path == written.path
+             for point in one.points if point.point["id"] == args.point
+             and (args.reviewer is None or point.reviewer == args.reviewer)]  # fmt: skip
+    if any(report.findings for report in found):
+        print(merge_all(found).render(project.root))
+    return 0
 
 
 def _respond(args: argparse.Namespace) -> int:
@@ -2417,6 +2493,59 @@ def add_review(sub: argparse._SubParsersAction) -> None:
     review.set_defaults(func=_cli().cmd_review)
 
 
+def _add_point_options(respond: argparse.ArgumentParser) -> None:
+    """Those of `respond --point`, which none of the others goes with but --json."""
+    point = respond.add_argument_group("one point of a round")
+    point.add_argument(
+        "--point", metavar="ID",
+        help="add or change this point of the round, such as 1.3, and leave the rest of its "
+        "file as it is; what is not given stays",
+    )  # fmt: skip
+    point.add_argument(
+        "--reviewer", metavar="ID",
+        help="whose point it is, such as reviewer-1: for a new one, or where two have one of "
+        "this name",
+    )  # fmt: skip
+    point.add_argument("--round", type=int, metavar="N", help="the round (default: the last)")
+    point.add_argument("--comment", metavar="TEXT", help="what the reviewer wrote")
+    point.add_argument("--response", metavar="TEXT", help="the answer; empty takes it out")
+    point.add_argument(
+        "--rebutted", metavar="TEXT", help="why nothing changed; empty takes it out"
+    )
+    point.add_argument(
+        "--reads", metavar="WORDS",
+        help="claim that the text now reads these words: the whole sentences they are in, or "
+        "the title, the heading or the cell, are quoted, and the section named",
+    )  # fmt: skip
+    point.add_argument(
+        "--section", metavar="TITLE",
+        help="with --reads: the section to name, where it is not the heading above the words",
+    )  # fmt: skip
+    point.add_argument(
+        "--at", metavar="FILE:LINE",
+        help="with --reads: where the words are, where the text has them more than once",
+    )  # fmt: skip
+    point.add_argument(
+        "--changed", nargs=2, metavar=("KIND", "NAME"),
+        help="claim another change: results, figure, analysis or manuscript, and its name, "
+        "such as figure forest.svg",
+    )  # fmt: skip
+    point.add_argument(
+        "--note", metavar="TEXT", help="with --reads or --changed: what else to say of the change"
+    )
+    point.add_argument(
+        "--without", type=int, action="append", default=[], metavar="N",
+        help="take out the change the point claims in this place, counted from 1; may be given "
+        "more than once",
+    )  # fmt: skip
+    point.add_argument("--remove", action="store_true", help="take the point out")
+    point.add_argument(
+        "--digest", metavar="SHA256",
+        help="write nothing unless the round's file is still the one of this digest, as "
+        "`respond --json` gave it",
+    )  # fmt: skip
+
+
 def add_import(sub: argparse._SubParsersAction) -> None:
     """Add `import`, `respond`, `approve` and `sign`."""
     importer = sub.add_parser(
@@ -2481,6 +2610,7 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         help="print where each round stands: its points, and what is found of each; alone, it "
         "writes no letter; with --letter, print the division",
     )  # fmt: skip
+    _add_point_options(respond)
     respond.set_defaults(func=_cli().cmd_respond)
 
     approve_ = sub.add_parser(

@@ -6830,6 +6830,7 @@ QUOTABLE = {
     "no stop": "The first one stands here. {}",
     "heading": "## {} {{#sec:one}}",
     "underlined heading": "{}\n=====",
+    "heading against its key": "## {}{{#sec:two}}",
     "list item": "- One item.\n- {}",
     "numbered item": "1. One item.\n2. {}",
     "cell": "| Group | Cases |\n|---|---|\n| {} | 12 (4.5) |",
@@ -6872,6 +6873,17 @@ QUOTABLE = {
                                          "  Few      13",
     "after a raised figure": "The first one stands here.\N{SUPERSCRIPT ONE} {}.",
     "before a raised figure": "{}\N{SUPERSCRIPT TWO}. The next one stands here.",
+    "after two raised figures":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.",
+    "after a range of raised figures":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE}"
+        "\N{SUPERSCRIPT FOUR} {}.",
+    # And those the third review of #1338 did.
+    "after two raised figures and a dash":
+        "The first one stands here.\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT ZERO}\N{EN DASH}"
+        "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.",
+    "after words quoted and two raised figures":
+        'They said "the first one stands."\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO} {}.',
     # And those its second review did: a label where a sentence starts, however it is marked, a
     # note written in its place, and a line broken by a backslash.
     "after a label in its line": "Background: The first one stands here. Methods: {}.",
@@ -6895,32 +6907,58 @@ QUOTABLE_ABOVE = {
     "abstract": "abstract: |\n  The first one stands here. {}.",
     "folded after a label": "folded: >\n  **Aim** {}.",
     "after a label in quotation marks": 'marked: "**Aim** {}. The next one stands here."',
+    "before a remark": 'remarked: "{}" # The next one stands here',
 }
 #: What stands in the middle of one of `QUOTABLE`'s, and where a part of it is cut: nowhere,
-#: or after an abbreviation's stop.
+#: or after an abbreviation's stop. G13 may take "etc." for the end of a sentence.
 _INSIDE = (
     ("", None), ("(see Fig. 2)", "Fig."), ("(Smith et al. 2019)", "al."), ("vs. 3", "vs."),
-    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."),
+    ("in Fig. S2", "Fig."), ("5 mg i.v. or", "i.v."), ("(age, etc.) were", None),
 )  # fmt: skip
 #: The places that hold more than one line.
 _WRAPPED = ("paragraph", "last of a paragraph", "note", "abstract", "summary in quotation marks",
             "under its heading", "after a label")  # fmt: skip
 
 
+#: The places with something typed against their last word.
+_AGAINST = ("against the next sentence", "heading against its key")
+#: The places between brackets.
+_BRACKETED = ("figure's caption", "picture with its width", "in a note typed there")
+
+
+#: What a sentence opens on, and what it ends on, that prints with it and is typed as no word: a
+#: value, a formula, a raised number, a work named, a link.
+OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)",
+            "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT EIGHT}F", "<jane@example.org>")  # fmt: skip
+ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
+           "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
+           "[the site](https://example.org/b)", "3 kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}",
+           "(per year)^2^", "<jane@example.org>", "CD4$^{+}$", "HCO$_3^{-}$",
+           "(18, 65]")  # fmt: skip
+
+
 @st.composite
-def quotable(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, list[str]]]]:
+def quotable(draw: st.DrawFn, edged: bool = False) -> tuple[str, dict[str, tuple[str, list[str]]]]:
     """A page with each place of `QUOTABLE` once, in an order drawn, with its title and its
     abstract in the front matter; and for each what stands there whole, as a response quotes
     it, with the parts of it a response may quote instead: less its first word, less its
-    last, and up to an abbreviation in it."""
+    last, and up to an abbreviation in it. With `edged`, each opens on one of `OPENS_ON` and ends
+    on one of `ENDS_ON`, each of which some place of the page has."""
     pages, quotes = {}, {}
     names = [*QUOTABLE_ABOVE, *QUOTABLE]
+    turn = draw(st.integers(0, len(OPENS_ON) * len(ENDS_ON) - 1)) if edged else 0
     for at, name in enumerate(names):
         words = draw(st.lists(st.sampled_from(FILLER), min_size=4, max_size=8))
         inside, ends = draw(st.sampled_from(_INSIDE))
         # A word of its own, so that no part of it stands anywhere else.
         words[2:2] = [f"told{at}", *inside.split()]
         words[0] = words[0].capitalize()
+        if edged:
+            # A note printed after its sentence, "age.See", follows a word or a number alone.
+            last = ENDS_ON[:1] if name in _AGAINST else ENDS_ON
+            # The bracket of an interval closes a note or a picture's words it stands in.
+            last = last[:-1] if name in _BRACKETED else last
+            words = [OPENS_ON[(at + turn) % len(OPENS_ON)], *words, last[(at + turn) % len(last)]]
         said = " ".join(words)
         parts = [" ".join(words[1:]), " ".join(words[:-1])]
         if ends:
@@ -33655,6 +33693,119 @@ def oracle_means(draw: st.DrawFn) -> dict[str, list[dict[str, Any]]]:
         "debit": [{"kind": kind, **_oracle_debit(draw, kind)}
                   for kind in draw(st.permutations(ORACLE_DEBIT))],
     }  # fmt: skip
+#: What a point of a round holds, as authors and journals write it: what YAML reads as something
+#: else unless it is quoted, a value's binding, and words over several lines.
+SAID_OF_A_POINT = (
+    "We did it.", 'Yes: we agree, and "so" it is.', "Two lines\nof words", "One.\n\nAnother.\n",
+    "  opens on spaces", "ends on a space ", "# not a comment", "- a dash", "At α ≥ 3 – yes",
+    "a: b # c", "a tab\tin it", "{{results.a}} rose", "no", "1.1", "'q'", "long " * 40,
+    "a\n  b\n c",
+)  # fmt: skip
+#: The ways a point's words are laid out in its file.
+LAID_OUT = ("plain", "in quotation marks", "as a block", "as a folded block")
+
+
+def _as_yaml(words: str, column: int, laid: str) -> str:
+    """`words` as the value of a key whose text goes on at `column`, laid out as asked where
+    YAML can hold them so."""
+    space = "\n" + " " * column
+    lines = words.rstrip("\n").split("\n")
+    kept = all(line == line.strip() and "\t" not in line for line in lines) and lines != [""]
+    if laid == "as a block" and kept and not words.endswith("\n\n"):
+        keep = "|" if words.endswith("\n") else "|-"
+        return keep + "".join(f"{space}  {line}" if line else "\n" for line in lines)
+    if laid == "as a folded block" and kept and len(lines) == 1 and "  " not in words:
+        first, *rest = words.split(" ")
+        return f">-{space}  {first}" + (f"{space}  {' '.join(rest)}" if rest else "")
+    if laid == "plain":
+        dumped = yaml.safe_dump(words, allow_unicode=True, width=60).removesuffix("\n...\n")
+        return dumped.rstrip("\n").replace("\n", space)
+    return yaml.safe_dump(words, default_style='"', allow_unicode=True, width=10**6).rstrip("\n")
+
+
+@st.composite
+def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
+    """A round's file as authors leave one, with comments of theirs between its points and in
+    them, its keys in any order and its words laid out in any way, and one of each kind of edit
+    of a point of it. The first point opens on what an edit may take out, with a remark after it,
+    and the second on a `-` alone above a remark. `lines` gives each line with whose it is: a
+    reviewer's and a point's, or nobody's."""
+    lines: list[tuple[tuple[str, ...], str]] = []
+    count = 0
+
+    def put(whose: tuple[str, ...], text: str) -> None:
+        lines.extend((whose, line) for line in text.split("\n"))
+
+    def remark(whose: tuple[str, ...], column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(whose, " " * column + f"# remark {count} - of the authors")
+
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    put((), "schema: manuscript-guard/revision/1\nround: 1   # the first\njournal: a journal\n"
+            "received_on: '2026-03-04'\nsubmitted_files: {}\nreviewers:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    named: list[tuple[str, str]] = []
+    for by in range(1, draw(st.integers(2, 3)) + 1):
+        who = f"reviewer-{by}"
+        remark((), margin)
+        put((who,), f"{' ' * margin}- id: {who}\n{' ' * margin}  points:")
+        column = margin + 2 + draw(st.sampled_from((0, 2)))
+        for number in range(1, draw(st.integers(1, 3)) + 1):
+            of = (who, f"{by}.{number}")
+            named.append(of)
+            remark((who,), column)
+            keys = ["id", "comment", "response", "changed", "rebutted"][: draw(st.integers(3, 5))]
+            if draw(st.booleans()):
+                keys = draw(st.permutations(keys))
+            if len(named) == 1:
+                first = draw(st.sampled_from(("changed", "rebutted")))
+                keys = [first, *(key for key in keys if key != first)]
+            alone = len(named) == 2
+            if alone:
+                put(of, " " * column + "-")
+                remark(of, column + 2, True)
+            for at, key in enumerate(keys):
+                if at:
+                    remark(of, column + 2, len(named) == 1 and at == 1)
+                opens = " " * column + ("  " if at or alone else "- ") + f"{key}:"
+                if key == "id":
+                    put(of, f"{opens} '{of[1]}'")
+                elif key == "changed":
+                    put(of, opens)
+                    inner = column + 2 + draw(st.sampled_from((0, 2)))
+                    for _ in range(2):
+                        remark(of, inner)
+                        put(of, " " * inner + "- kind: text\n" + " " * (inner + 2) + "quote: "
+                            + _as_yaml(draw(said), inner + 2, draw(laid)))  # fmt: skip
+                else:
+                    put(of, f"{opens} {_as_yaml(draw(said), column + 2, draw(laid))}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for _whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.fixed_dictionaries({}, optional={
+        "comment": said, "response": st.one_of(st.just(""), said),
+        "rebutted": st.one_of(st.just(""), said)})  # fmt: skip
+    claim = {"kind": "text", "quote": draw(said)}
+    edits = []
+    which = st.sampled_from(([1], [2], [1, 2]))
+    for kind in ("words", "claim", "without", "all", "first out", "remove", "remove the second",
+                 "new point", "new reviewer"):  # fmt: skip
+        who, point = draw(st.sampled_from(named))
+        if kind in ("first out", "remove the second"):
+            who, point = named[kind == "remove the second"]
+        edits.append({
+            "kind": kind, "reviewer": "editor" if kind == "new reviewer" else who,
+            "point": "9.9" if kind.startswith("new") else point,
+            "words": {"comment": draw(said), **draw(words)} if kind.startswith("new")
+            else draw(words) if kind in ("words", "all")
+            else {"rebutted": ""} if kind == "first out" else {},
+            "claims": [claim] if kind in ("claim", "all", "new point") else [],
+            "without": draw(which) if kind in ("without", "all")
+            else [1, 2] if kind == "first out" else [],
+        })  # fmt: skip
+    return {"text": text, "lines": lines, "edits": edits}
 
 
 # ------------------------------------------------------------------- a journal's letter

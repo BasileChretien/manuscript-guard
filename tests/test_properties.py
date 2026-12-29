@@ -45,6 +45,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import yaml
 from generated import (
     ABSTRACT_BACKGROUND,
     AGREED,
@@ -134,6 +135,7 @@ from generated import (
     deviation_edits,
     deviation_titled,
     dictionary_pairs,
+    edited_rounds,
     embargo_times,
     escaped_backticks,
     figure_captions,
@@ -39805,6 +39807,190 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
     return break_it
 
 
+# ------------------------------------------------- one point of a revision round (`respond`)
+
+
+def _before_a_line(lines: list[tuple], one: tuple, opens: str) -> bool:
+    """Whether the line of its own after `one`, past other remarks, opens on `opens`."""
+    after = lines[lines.index(one) + 1 :]
+    return next((line.lstrip().startswith(opens) for _whose, line in after
+                 if not line.lstrip().startswith("# remark")), False)  # fmt: skip
+
+
+@holds(40, edited_rounds())
+def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
+    """`respond --point` writes what was asked of one point. Every other line of the round's
+    file stays as it was typed and where it was, the authors' remarks among them; so do the
+    remarks in the point itself, but where it is taken out. A file that ends on no line end
+    is given one, which a block of words that ends it may hold."""
+    from manuscript_guard.answering.points import Edit, PointRefusedError, edited
+
+    text, lines = drawn["text"], drawn["lines"]
+    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    for one in drawn["edits"]:
+        who, name, kind = one["reviewer"], one["point"], one["kind"].split()[0]
+        held = {by["id"]: {point["id"]: point for point in by["points"]}
+                for by in before["reviewers"]}  # fmt: skip
+        claimed = held.get(who, {}).get(name, {}).get("changed", ())
+        without = [number for number in one["without"] if number <= len(claimed)]
+        edit = Edit(name, who, one["words"], tuple(one["claims"]), tuple(without),
+                    kind == "remove")  # fmt: skip
+        try:
+            said = edited(text, edit)
+        except PointRefusedError as refused:
+            raise AssertionError(f"{refused}: {one} in {text}") from None
+        after = yaml.safe_load(said)
+        # Every other point, and all that is no reviewer's, as it was.
+        assert {k: v for k, v in after.items() if k != "reviewers"} == {
+            k: v for k, v in before.items() if k != "reviewers"}, one  # fmt: skip
+        now = {(by["id"], point["id"]): point for by in after["reviewers"]
+               for point in by["points"]}  # fmt: skip
+        was = {(by, of): point for by, points in held.items() for of, point in points.items()}
+        point = now.pop((who, name), None)
+        old = was.pop((who, name), {})
+        assert now == was, (one, said)
+        if kind == "remove":
+            assert point is None, (one, said)
+        else:
+            kept = [claim for at, claim in enumerate(old.get("changed") or [], 1)
+                    if at not in without]  # fmt: skip
+            assert (point.get("changed") or []) == [*kept, *one["claims"]], (one, said)
+            for key in ("comment", "response", "rebutted"):
+                assert (point.get(key) or "") == (one["words"].get(key, old.get(key)) or ""), (
+                    one, said)  # fmt: skip
+        alone = kind == "remove" and list(held[who]) == [name]
+        # What is remarked among claims that all go, with none in their place, goes with them.
+        emptied = bool(claimed) and len(without) == len(claimed) and not one["claims"]
+        between = "- kind: text" if emptied else None
+        stays = [line for whose, line in lines
+                 if whose != (who, name) and not (alone and whose == (who,))
+                 or kind != "remove" and line.lstrip().startswith("# remark")
+                 and not (emptied and whose == (who, name)
+                          and _before_a_line(lines, (whose, line), between))]  # fmt: skip
+        ends = "\r\n" if "\r\n" in text else "\n"
+        written = iter(said.split(ends))
+        assert all(line in written for line in stays), (one, said)
+        # And no line of spaces is left where a key or a claim was taken out.
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, said)]
+        assert blank[1] <= blank[0], (one, said)
+
+
+def _quoted_alone(quote: str, whole: str, place: str, text: str) -> None:
+    """What `respond --reads` writes is what stands in the place and the marks after it: not a
+    figure of the citation before it, nor the address of a picture. A label may stand with it,
+    where G13 takes the two for one sentence."""
+    before, held, after = quote.partition(whole)
+    label = r"\[?(?:(?:Methods|Results|Aim|<b>Methods</b>)\W{1,2}(?:\{\.smallcaps\} )?)?"
+    assert held and re.fullmatch(label, before), (place, quote, text)
+    after = re.sub(r"\[(?:see )?@key2020[^\]]*\]|von Willebrand factor was high", "", after)
+    assert not re.search(r"\w", after.strip("\N{SUPERSCRIPT TWO}")), (place, quote, text)
+
+
+@holds(60, quotable())
+def test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole(
+    drawn: tuple[str, dict[str, tuple[str, list[str]]]],
+) -> None:
+    """`respond --reads` quotes the whole sentence, title, heading or cell that the words given
+    stand in, which G13 then finds in the text and takes for a whole. The words of the place
+    are all in it, and none of the next one's."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.gates.whole import wholes
+    from manuscript_guard.text.once import texts_once
+
+    text, quotes = drawn
+    with texts_once():
+        for at, (place, (whole, _parts)) in enumerate(quotes.items()):
+            told = re.search(rf"\btold{at}\b", text)
+            assert told is not None
+            ((_first, quote),) = wholes(text, *told.span())
+            _quoted_alone(quote, as_quoted(whole), place, text)
+            assert quoted_in(quote, as_quoted(text)), (place, quote, text)
+            assert part_of(quote, [text]) is None, (place, quote, text)
+            assert not re.search(rf"told(?!{at}\b)\d|\bstands here|One item|Group", quote), (
+                place, quote, text)  # fmt: skip
+
+
+@holds(40, quotable(edged=True))
+def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
+    drawn: tuple[str, dict[str, tuple[str, list[str]]]],
+) -> None:
+    """A value, a formula, a raised number, a work named or a link is typed as no word, and
+    prints with the words beside it: `respond --reads` cuts none of them off."""
+    from manuscript_guard.gates.revision import as_quoted, part_of, quoted_in
+    from manuscript_guard.gates.whole import wholes
+    from manuscript_guard.text.once import texts_once
+
+    text, quotes = drawn
+    printed = re.sub(r"\{\{results\.\w+\}\}", "12", text)
+    with texts_once():
+        for at, (place, (whole, _parts)) in enumerate(quotes.items()):
+            told = re.search(rf"\btold{at}\b", text)
+            assert told is not None
+            ((_first, quote),) = wholes(text, *told.span())
+            _quoted_alone(quote, as_quoted(whole), place, text)
+            assert not re.search(rf"told(?!{at}\b)\d|\bstands here|One item|Group", quote), (
+                place, quote, text)  # fmt: skip
+            quote = re.sub(r"\{\{results\.\w+\}\}", "12", quote)
+            assert quoted_in(quote, as_quoted(printed)), (place, quote, text)
+            assert part_of(quote, [printed]) is None, (place, quote, text)
+
+
+def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`answering/points.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.answering import points
+
+        patch.setattr(points, name, broken(points))
+
+    return break_it
+
+
+def _by_the_library(text: str, edit: Any) -> str:
+    """The round's file loaded, changed and dumped, which drops what the authors remarked."""
+    from manuscript_guard.answering import points
+
+    root, wanted = points._read(text)
+    for one in points._steps(wanted, edit):
+        points._change(text, root, wanted, one)
+    return yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
+
+
+def _claims_counted_as_they_go(points: Any) -> Any:
+    """`_steps`, the claims taken out from the first, whose going moves the others up, and one
+    whose number is then past the last left where it is."""
+    kept = points._steps
+
+    def broken(document: dict, edit: Any) -> Any:
+        steps = list(kept(document, edit))
+        left = sum(len(point.get("changed") or []) for by in document["reviewers"]
+                   for point in by["points"]
+                   if (by["id"], point["id"]) == (edit.reviewer, edit.point))  # fmt: skip
+        yield from (one for one in steps if one.claims)
+        left += len(edit.claims)
+        for one in sorted((one for one in steps if one.without), key=lambda one: one.without):
+            if one.without[0] <= left:
+                yield one
+                left -= 1
+        yield from (one for one in steps if one.words)
+        yield from (one for one in steps if one.remove)
+
+    return broken
+
+
+def _the_next_key_takes_its_place(points: Any) -> Any:
+    """`_line_out`, the comments between a point's first key and its next going with it."""
+    kept = points._line_out
+
+    def broken(text: str, node: Any, key: str) -> Any:
+        (name, _value), after = node.value[0], node.value[1:]
+        if name.value != key:
+            return kept(text, node, key)
+        return points._Splice(name.start_mark.index, after[0][0].start_mark.index)
+
+    return broken
+
+
 from generated import (  # noqa: E402
     LETTER_DOUBTS,
     LETTER_MARK,
@@ -40046,6 +40232,49 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    **{case: (_points_with(name, broken),
+              test_one_point_of_a_round_changes_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a point's words end where YAML ends the block", "_end",
+            lambda points: lambda text, node: node.end_mark.index),
+           ("the round's file is written again by the library", "edited",
+            lambda points: _by_the_library),
+           ("a key taken out leaves the space before it", "_whole_lines",
+            lambda points: lambda text, start, end: points._Splice(start, end)),
+           ("a point's first key goes with the remark after it", "_line_out",
+            _the_next_key_takes_its_place),
+           ("a point's dash is looked for in the remark under it", "_dash",
+            lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
+           ("the claims that go are counted as each goes", "_steps",
+            lambda points: _claims_counted_as_they_go(points)),
+       )},
+    "a word is widened to its first sentence's own words alone": (
+        _whole_with("_said", lambda whole: lambda parts, begins, first, last, until, front:
+                    whole.laid(parts.text[first : last - 1]).text),
+        test_what_a_word_of_a_page_is_widened_to_is_taken_as_a_whole),
+    **{case: (_whole_with(name, broken),
+              test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on)
+       for case, name, broken in (
+           ("a value a sentence opens or ends on is cut off it", "INLINE_NAMESPACES",
+            lambda whole: ()),
+           ("a unit, a work or a link a sentence opens or ends on is cut off it", "_in_print",
+            lambda whole: lambda text: ()),
+           ("a sentence ends at the first sign that is no word", "_NOT_PRINTED",
+            lambda whole: re.compile(r"[^\w\s]")),
+           ("the braces of a formula are an attribute", "_NOT_PRINTED",
+            lambda whole: re.compile(r"(?<!\{)\{(?!\{)[^{}\n]*\}|" + whole._NOT_PRINTED.pattern,
+                                     re.MULTILINE)),
+           ("the bracket of an interval closes a note", "_closers",
+            lambda whole: lambda text: {
+                one.start(): 0 for one in re.finditer(r"(?<=\d)\]", text)}),
+           ("a sentence ends at a stop before a small letter", "_GOES_ON",
+            lambda whole: re.compile(r"(?!)")),
+           ("a citation of two raised figures is cut in two", "_IN_PRINT",
+            lambda whole: re.compile(whole._IN_PRINT.pattern.replace(
+                f"(?<!{whole._FIGURES})", ""))),
+           ("a remark is read with the value it stands behind", "_REMARK",
+            lambda whole: re.compile(r"(?!)")),
+       )},
     **{case: (_of_letters(module, name, broken),
               test_no_line_of_a_letter_is_lost_whatever_its_shape)
        for case, module, name, broken in (

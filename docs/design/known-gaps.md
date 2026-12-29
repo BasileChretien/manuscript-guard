@@ -6747,6 +6747,28 @@ Open, recorded as each change landed:
     letter or a sign, as in "Results: mRNA levels rose"; and one after a label in bold that holds
     a note, "**Methods[^1]**".
     Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
+  - *`respond --point` knows a comment of the authors by its place, and not what it is of.* A
+    claim is added right after the last one, so a comment typed on a line under that one then
+    stands under the new claim; and a comment on the line of a claim that is taken out goes with
+    it. An answer of two paragraphs is refused where a comment stands deeper than an empty
+    `response: ''` above it, and the file is left as it is (review of #1338).
+    Pinned by `tests/test_respond_point.py::test_a_comment_is_of_the_line_it_stands_on`.
+  - *`respond --point --reads` knows the front matter of the main text alone.* Words of a
+    supplement's title are quoted with their key, `title: "Extra tables"`.
+    Pinned by `tests/test_respond_point.py::test_the_title_of_a_supplement_is_quoted_with_its_key`.
+  - *`respond --point --reads` quotes a sentence too many rather than cut one.* Where a stop may
+    be an abbreviation's, the sentence after it goes into the claim too: after a month or a title
+    that ends its sentence, "ended in Dec. The rate rose", and before one that opens on a plain
+    word in small letters, "tau levels rose". A sign that opens a sentence is left out, the "≥"
+    of "≥ 3 drugs were given", and so is a citation behind a note's mark, "rose[^1] [@key]". What
+    prints as nothing may go into the quote: the attribute of a link, `{target=_blank}`, an empty
+    tag, `<a id="res"></a>`, a pointer typed with spaces, `{{ method.fit }}`, one tag of two that
+    stand inside each other, and the end of a link that holds two sentences, of a note with an
+    escaped bracket in it, or of a picture given by reference, `![The rate rose][flow]`. The
+    last sentence of several in brackets keeps the closing one, "The rate rose.]", and a name in
+    bold typed in HTML is left out as a label is, `<b>Group</b> 3 rose`. In a block of the front matter a line that opens as a key does,
+    "Methods: Item #3 of the scale", is cut at its "#" (the reviews of #1338).
+    Pinned by `tests/test_respond_point.py::test_what_a_claim_holds_too_much_or_too_little_of`.
 - **A statistic is held to what it declares it belongs to, and only by sentence.** A p
   value or a share emitted without `of` is held to nothing, and nothing guesses that a key
   named `.p` is a p value. A sentence is read as the interval check reads one, so a binding

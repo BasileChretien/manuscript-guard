@@ -690,8 +690,15 @@ A command line `build` cannot read prints no object, nor does a build that is ca
 `respond --json` prints where each revision round stands, with each finding beside the point
 and the claim it is about: a finding of `check` says that in its sentence alone. Its schema is
 [`respond.schema.json`](../src/manuscript_guard/contracts/schemas/respond.schema.json), which takes
-a finding from `check`'s by reference. Given alone it writes nothing. With `open` or `sent` it
-says how the rounds stand once the command has ended, and the sentences go to standard error.
+a finding from `check`'s by reference. Given alone it writes nothing. With `open`, `sent` or
+`point` it says how the rounds stand once the command has ended, and the sentences go to standard
+error.
+
+`point` adds or changes one point, and leaves every other line of the round's file as it is:
+`reviewer`, `comment`, `response` and `rebutted` are its words, `reads` some of the new words of
+the text, whose whole sentences it then claims, with `at` for where they are, and `without` the
+place of a claim to take out. `digest`, the one `respond --json` gave, refuses a file that was
+saved since. What was refused is one sentence on standard error, with exit status 2.
 
 ```json
 {"schema": "manuscript-guard/respond/1", "ok": true, "submission": false, "complete": false,

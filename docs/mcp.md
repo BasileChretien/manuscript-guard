@@ -45,7 +45,7 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `read_text` | gives the sections of the text, then the one it is asked for, as saved | `read text --json` |
 | `list_results` | lists the results the text can bind | `read results --json` |
 | `list_references` | lists the works the text can cite | `read references --json` |
-| `read_code` | gives the scripts of the analysis by name, then the one it is asked for, without the keys and passwords it recognises | `read code --json` |
+| `read_code` | gives the scripts of the analysis and of the figures by name, then the one it is asked for, without the keys and passwords it recognises | `read code --json` |
 | `audit_paper` | checks a paper written without manuscript-guard | `audit --json` |
 | `compare_versions` | compares two versions of a paper | `compare --json` |
 | `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
@@ -80,8 +80,8 @@ filter it does so with.
   temporary files, and the record manuscript-guard keeps of an error of its own
   ([failures.md](failures.md)).
 - **The code it gives is never a data file.** `read_code` takes a name from a list of scripts,
-  those of the analysis folder your `paper.yaml` names. A data file, an output, a log or a file
-  elsewhere is not on it, even through a link. Of a notebook the agent gets the code and the notes,
+  those of the analysis folder and the figures folder your `paper.yaml` names. A data file, a
+  database query, an output, a log or a file elsewhere is not on it, even through a link. Of a notebook the agent gets the code and the notes,
   and nothing it printed. Where `paper.yaml` says that your data custodian restricts sending, it gets no code.
   `read_text` gives the files of the manuscript's folder, and not one that a link there leads to
   elsewhere: it names that one as left out.

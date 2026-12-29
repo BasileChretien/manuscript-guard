@@ -7,7 +7,8 @@ kind: no answer may hold them, whatever was agreed.
 """
 
 PAPER, RESULTS, REFERENCES = "paper", "results", "references"
-#: The words of a cited work, stored or recorded; the analysis's scripts; and the journal's letter
-#: with what is made from it, the answers to its points.
+#: The words of a cited work, stored or recorded; the scripts of the analysis and of the figures;
+#: and the journal's letter with what is made from it, the answers to its points. The records of the
+#: paper's own reviews, its co-authors' comments and its authors' names are of the paper.
 PASSAGES, CODE, LETTER = "passages", "code", "letter"
 KINDS = frozenset({PAPER, RESULTS, REFERENCES, PASSAGES, CODE, LETTER})

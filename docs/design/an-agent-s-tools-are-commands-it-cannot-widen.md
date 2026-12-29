@@ -70,8 +70,11 @@ several values, so that `--lookup` among them would send the paper's references 
 **Code by a list of names, never by a path.** An agent may read the analysis scripts, to check the
 Methods against them, and never the data (Basile, 2026-12-26, "Also the analysis code"). A script
 goes to a model's provider, so what is not known to be one stays: `read code` walks the analysis
-folder `paper.yaml` names, lists what ends as a script does, in the folder still once its links are
-followed, and gives a script by its name there. A name that is not on the list is refused in the
+folder and the figures folder `paper.yaml` names, lists what ends as a script does, in one of the two
+still once its links are followed, and gives a script by its name there. The figures' scripts were
+added (Basile, 2026-12-28, "Continue as recommended"), since `check` quoted their lines already and
+one can estimate what it draws. A figures folder that leads out of the paper is named as left out,
+and closes nothing of the analysis. A name that is not on the list is refused in the
 same words whether something stands at it or not. A database query, a configuration and a lock file
 are on no list. A notebook gives its code cells and its notes: what it printed, a table of patients
 for one, its attachments and the pictures in its notes are left out, and one not in the form read

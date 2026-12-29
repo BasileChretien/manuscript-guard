@@ -20,7 +20,8 @@ imported by no gate. Nothing is wired into `serve` yet, and no person is offered
   to Ollama's servers;
 - what the provider's own pages say it does with what it is sent (`data/provider_terms.yaml`);
 - the kinds of things that may go: the person's messages, the paper, its results, its references,
-  the passages kept from cited works, and the analysis code.
+  the passages kept from cited works, and the analysis code. Each is held with the words it was
+  asked in, so that a yes given before the question said more is no yes to it.
 
 `fingerprint` stands for all of it. The person is asked once per conversation (Basile, 2026-12-26):
 before each message was rejected, since somebody who says yes thirty times stops reading, and once
@@ -33,6 +34,11 @@ The day the terms were read is not part of it: the same terms read again are wha
 is the key, which is said by its variable's name alone.
 
 **Data files are never sent**, and no kind stands for them.
+
+**What the paper holds is said** (Basile, 2026-12-28): its authors' names, the records of its reviews
+and its co-authors' comments go with it, since `check` quotes them, and "the paper" alone does not
+say so. Rejected: a kind of their own, which `check` would then need a yes to before it could run.
+The code is said to hold the scripts that draw the figures, which `read_code` gives too.
 
 **The code can be left out.** An analysis script can hold a password with no name beside it, a
 patient's initials, a server's name or data typed in it, and no filter finds all of these. So the

@@ -17595,7 +17595,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
 - **The analysis code an agent is given holds what its author typed in it.** `read code`, and
-  `mcp`'s `read_code`, give a script of the analysis without the keys and passwords
+  `mcp`'s `read_code`, give a script of the analysis or of a figure without the keys and passwords
   `sent/keys.py` and `agent_tools/passwords.py` recognise, by their form or by a name beside them. A
   password with neither, the last argument of `dbConnect(drv, "srv", "ada", "...")` or what follows
   `mysql -p` and `curl -u ada:` in a notebook, goes with the script; so do a server's name, a folder that names a patient, and rows of data typed into the

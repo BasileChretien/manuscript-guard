@@ -101,7 +101,8 @@
         "type": "object",
         "required": [
           "kind",
-          "says"
+          "says",
+          "holds"
         ],
         "additionalProperties": false,
         "properties": {
@@ -118,6 +119,13 @@
           "says": {
             "type": "string",
             "description": "The kind, in the words the person is asked in."
+          },
+          "holds": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the kind holds that its name does not say, as a sentence the person is shown with it. null: nothing."
           }
         }
       },

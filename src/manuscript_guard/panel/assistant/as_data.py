@@ -15,6 +15,7 @@ from manuscript_guard.panel.as_data import goes
 from manuscript_guard.panel.assistant.agreement import (
     CAN_BE_LEFT_OUT,
     CODE,
+    HOLDS,
     KINDS,
     PERSON,
     Agreement,
@@ -72,7 +73,8 @@ def sending(agreement: Agreement) -> str:
         "project": str(agreement.root),
         "model": model.reader,
         "to": _to(model, agreement.terms),
-        "sends": [{"kind": kind, "says": KINDS[kind]} for kind in agreement.kinds],
+        "sends": [{"kind": kind, "says": KINDS[kind], "holds": HOLDS.get(kind)}
+                  for kind in agreement.kinds],
         "left_out": [{"kind": one.kind, "says": KINDS[one.kind], "by": one.by, "why": one.why}
                      for one in agreement.left_out],
         "can_leave_out": [kind for kind in CAN_BE_LEFT_OUT

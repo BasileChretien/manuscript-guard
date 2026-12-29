@@ -36,13 +36,14 @@ from pathlib import Path
 from manuscript_guard.findings import FAIL, WARN, Finding, cut
 from manuscript_guard.said import say
 
-_ADDRESS = "the address"
+_ADDRESS, _CODE, _NAME = say("the address"), say("the code"), say("the name")
+_NOWHERE = say("nowhere")
 #: What is no word, by the name `masked_spans` finds it under. A comment is not among them: it is
 #: not printed.
 _NO_WORDS = {
-    "fenced-code": "the listing", "link-address": _ADDRESS, "autolink": _ADDRESS,
-    "url": _ADDRESS, "link-target": _ADDRESS, "footnote": "the note's mark",
-    "pandoc-attr": "the label",
+    "fenced-code": say("the listing"), "link-address": _ADDRESS, "autolink": _ADDRESS,
+    "url": _ADDRESS, "link-target": _ADDRESS, "footnote": say("the note's mark"),
+    "pandoc-attr": say("the label"),
 }  # fmt: skip
 #: The one of them that nothing ends but a space: an address typed as it is. And the one that is
 #: read to its first bracket, which a file's own name may hold.
@@ -123,7 +124,7 @@ def to_the_letter(path: Path, before: str, after: str, *, translated: bool) -> l
     changed = [one for one in named if len(one.stood) != len(one.stands)]
     certain = set() if translated else _certain(changed)
     return ([_said(path, *one) for one in _held(was, now)]
-            + [_said(path, "the name", one.name.typed, len(one.stood), len(one.stands),
+            + [_said(path, _NAME, one.name.typed, len(one.stood), len(one.stands),
                      one.name.joined in certain) for one in changed]
             + [_moved(path, *one) for one in _places_changed(named)])  # fmt: skip
 
@@ -133,8 +134,8 @@ def _said(path: Path, called: str, what: str, stood: int, stands: int, sure: boo
 
     return Finding("REWORDED", "verbatim-lost" if stood > stands else "verbatim-new", say(
         "{called} '{what}' stood {before} before the edit, and stands {now} now",
-        called=called, what=cut(what, _SAID), before=_times(stood) if stood else "nowhere",
-        now=_times(stands) if stands else "nowhere",
+        called=called, what=cut(what, _SAID), before=_times(stood) if stood else _NOWHERE,
+        now=_times(stands) if stands else _NOWHERE,
     ), FAIL if sure else WARN, path)  # fmt: skip
 
 
@@ -168,7 +169,7 @@ class _Text:
         spans = [(called, start, _to_its_end(printed, start, end) if name == _TARGET else end)
                  for name, called in _NO_WORDS.items() if name != _BARE
                  for start, end in masked.get(name, ())]  # fmt: skip
-        spans += [("the code", start, end) for start, end in _code_spans(printed)]
+        spans += [(_CODE, start, end) for start, end in _code_spans(printed)]
         held = [(called, _alone(printed[start:end]) if called == _ADDRESS else printed[start:end])
                 for called, start, end in spans]  # fmt: skip
         held += [(_ADDRESS, address) for address, _start, _end in bare]

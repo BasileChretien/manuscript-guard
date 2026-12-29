@@ -221,7 +221,8 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     answers = _Answers(bib_keys(project))
     read = _read(said, program, root)
     # A remark of the authors' to themselves is text in the round's file, and no reply in a letter.
-    ours = {at: len(NOT_MADE.split()) * said[at].text.startswith(f"{NOT_MADE} ") for at in read}
+    ours = {at: len(NOT_MADE.split()) * bool(re.match(rf"{NOT_MADE}(?!\w)", said[at].text))
+            for at in read}  # fmt: skip
     blank = {at for at, blocks in read.items() if _says(answers.kept(blocks)) <= ours[at]}
     said = [Part(NONE, "") if at in blank else part for at, part in enumerate(said)]
     prints = f"{_many(len(blank), 'answer')} {'prints' if len(blank) == 1 else 'print'} nothing"

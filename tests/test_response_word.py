@@ -585,6 +585,19 @@ def test_a_reason_that_prints_nothing_is_no_sentence_with_no_end(
 
 
 @needs_pandoc
+@pytest.mark.parametrize("after", ["", "\n<!-- reason? -->", "<!-- reason? -->", "&nbsp;"])
+def test_an_answer_that_is_the_letter_s_own_words_alone_is_none(
+    project: Path, after: str, capsys
+) -> None:
+    """Typed as the answer itself, and its reason never written."""
+    _round(project, _held("1.1", f"We have not made this change:{after}"))
+    capsys.readouterr()
+    assert _word(project, "--submission") == 1
+    assert "was not written: 1 answer prints nothing" in capsys.readouterr().out
+    assert not _letter(project).exists()
+
+
+@needs_pandoc
 def test_an_answer_that_begins_as_the_letter_s_own_words_do_is_an_answer(project: Path) -> None:
     """Its first words are the author's own, one of them joined to the reason."""
     _round(project, _held("1.1", "We have not made this change:impossible."))

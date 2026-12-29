@@ -489,6 +489,49 @@ def test_quotation_marks_on_many_lines_are_read_in_linear_time(assert_linear) ->
     assert_linear(quoted, link_text_spans, 500, "quote marks on forty lines")
 
 
+@pytest.mark.parametrize("piece", [
+    ". ", "\u3002", "Results: ", "^[a [b] ", ". **a b", "A. ", ". <b>x", ". [a", ". a --- ",
+    ". \u3010", "| a: B ", " \n", ". " + "a" * 39 + " " + "b" * 39 + " ",
+])  # fmt: skip
+def test_where_a_sentence_may_end_is_found_in_the_time_of_one_reading(
+    piece: str, assert_linear
+) -> None:
+    """A label is looked for wherever a sentence may start, and a text can be made of those."""
+    from manuscript_guard.gates.whole import _cuts
+
+    assert_linear(lambda count: piece * count, lambda text: list(_cuts(text, text)), 500, piece)
+
+
+@pytest.mark.parametrize(("before", "piece", "after"), [
+    ("<!--\n", "| a | b |\n", "-->"), ("<!--\n", "| a | b |\n", "--> <b>a</b> B"),
+    ("", "<p>", ""), ("", "[@a]\\ ", ""), ("", "&nbsp;", "a"), ("", "**A**\\\n", ""),
+    ("---\na: x\nb:", " \n - \"", "\n---\n"), ("---\n", "a: >\n", "---\n"), ("", "<p>>", "x"),
+])  # fmt: skip
+def test_the_parts_of_a_text_are_found_in_the_time_of_one_reading(
+    before: str, piece: str, after: str, assert_linear
+) -> None:
+    """A place where a label may stand is found in a comment too, whose rows of a table each
+    read all of it again: 400 took three seconds (third review of #1312)."""
+    from manuscript_guard.gates.whole import parts_of
+
+    assert_linear(lambda count: f"It rose.\n\n{before}{piece * count}{after}" if before[:3] != "---"
+                  else f"{before}{piece * count}{after}", parts_of, 200, piece)  # fmt: skip
+
+
+@pytest.mark.parametrize("piece", [
+    "\n", "\n \n", ". \\textbf{", ". \\textbf{a\\emph{b}", "\\item [a ", ".\\footnote{", "} ",
+    ". {\\bf ~", ". \\textbf{a}~", "~", "\\\\[", "\\abstract{%\n", "\\begin{a}[b", "\\hspace{",
+    ". \\textbf{a}\\\\[b", "\\abstract[b", ".\\footnote[b", ". \\textbf{a}\\hspace{b",
+])  # fmt: skip
+def test_a_label_in_latex_is_found_in_the_time_of_one_reading(piece: str, assert_linear) -> None:
+    from manuscript_guard.text.latex.printed import _FOOTED, _LABELLED
+
+    def found(text: str) -> int:
+        return sum(1 for pattern in (_LABELLED, _FOOTED) for _ in pattern.finditer(text))
+
+    assert_linear(lambda count: piece * count, found, 2000, piece)
+
+
 def test_brackets_after_quotation_marks_are_read_in_linear_time(assert_linear) -> None:
     """Each `[a]:` read the line's quotation marks again, from the line's start: 8,000 marks
     and 8,000 brackets on one line took 17 seconds in `build --annotated`."""

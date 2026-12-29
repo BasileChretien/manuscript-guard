@@ -28,6 +28,11 @@ from manuscript_guard.gates import check_revision
 from manuscript_guard.text.layout import prints_the_same
 
 FILE = [{"kind": "manuscript", "name": "main.md"}]
+#: What the example's first sentence reads once "a common reason" is revised.
+REVISED = {
+    "kind": "text",
+    "quote": "Drug-induced hepatic injury is a frequent reason for regulatory action.",
+}
 TWIN = Path(__file__).parent / "data" / "latex" / "manuscript"
 FAILED = "claimed-change-did-not-happen"
 UNCHECKED = "claimed-change-unchecked"
@@ -625,7 +630,7 @@ def _late(project: Path, sent: Path) -> None:
     from manuscript_guard.gates.review import file_digests
 
     _edit(project, "a common reason", "a frequent reason")
-    _opened(project, [*FILE, {"kind": "text", "quote": "a frequent reason"}])
+    _opened(project, [*FILE, REVISED])
     document = _document(project)
     document["submitted_files"] = file_digests(load_project(sent)[0])
     _write(project, document)
@@ -723,7 +728,7 @@ def test_a_round_is_opened_against_the_version_sent(project: Path, sent: Path) -
     from manuscript_guard.gates.review import file_digests
 
     _edit(project, "a common reason", "a frequent reason")
-    _opened(project, [*FILE, {"kind": "text", "quote": "a frequent reason"}],
+    _opened(project, [*FILE, REVISED],
             "--sent", str(sent))  # fmt: skip
     assert _document(project)["submitted_files"] == file_digests(load_project(sent)[0])
     assert _said(project) == []

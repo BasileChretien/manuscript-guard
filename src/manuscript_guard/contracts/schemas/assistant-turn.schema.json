@@ -39,7 +39,7 @@
     "steps": {
       "type": "integer",
       "minimum": 0,
-      "description": "The requests that were sent, each with the tools its answer asked for."
+      "description": "The steps begun, each a request with the tools its answer asked for. One that was stopped or failed before its request went is counted."
     },
     "sent": {
       "type": [

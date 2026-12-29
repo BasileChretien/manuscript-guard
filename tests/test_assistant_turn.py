@@ -607,7 +607,10 @@ def test_a_stop_while_a_busy_provider_is_waited_for(shape: str) -> None:
 def test_a_turn_stopped_before_it_began_sends_nothing(shape: str) -> None:
     talk = Talk(shape)
     talk.stop.set()
-    assert talk.say().how == "stopped" and talk.model.asked == []
+    ended = talk.say()
+    assert ended.how == "stopped" and talk.model.asked == []
+    # The step was begun, which is what the front end's schema says is counted.
+    assert ended.steps == 1
 
 
 def test_one_turn_at_a_time() -> None:

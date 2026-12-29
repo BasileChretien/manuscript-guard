@@ -44,6 +44,7 @@ from manuscript_guard.agent_tools.tools import LIMIT, TOOLS, values
 from manuscript_guard.agent_tools.tools import Tool as Command
 from manuscript_guard.contracts import ContractError, load_project
 from manuscript_guard.diagnostics.scrub import seen_from
+from manuscript_guard.findings import cut
 from manuscript_guard.gates.revision import rounds
 from manuscript_guard.hidden.screen import said, screen_text
 from manuscript_guard.panel.assistant.shape import Answer, Tool
@@ -201,7 +202,7 @@ class Runner:
         except concurrent.futures.CancelledError:
             return Given("Not finished: the person stopped it.", failed=True)
         except (_NotRun, NotMade, ValueError, ContractError, JsonRpcException) as why:
-            return Given(self._cleaned(str(why)), failed=True)
+            return Given(_start(self._cleaned(str(why))), failed=True)
 
     def _answer(self, tool: Command, given: dict[str, Any], may: frozenset[str | int],
                 stop: threading.Event) -> Given:  # fmt: skip
@@ -220,7 +221,10 @@ class Runner:
         if (wants_json and ended["json"] is None) or ended["exit"] not in (0, 1):
             nothing = f"{tool.command} ended with {ended['exit']} and said nothing"
             raise _NotRun(notes or out.strip() or nothing)
-        told = self._cleaned(_for_a_model(tool, ended["json"]) if wants_json else out)
+        # `read code` has read a script for keys as code. As prose, its `password = args.password`
+        # would be a password.
+        cleaned = self._seen if tool.name == "read_code" else self._cleaned
+        told = cleaned(_for_a_model(tool, ended["json"]) if wants_json else out)
         answer = _fits({"exit": ended["exit"], "report" if wants_json else "text": told,
                         **({"notes": self._cleaned(notes)} if notes else {})})  # fmt: skip
         found = _screened(tool, answer)
@@ -274,11 +278,14 @@ class Runner:
             self._running = None
         return ended, {name: "".join(texts) for name, texts in printed.items()}
 
+    def _seen(self, value: Any) -> Any:
+        """`value` with no folder of this computer in its texts."""
+        return _each_text(value, seen_from(self.folder.root))
+
     def _cleaned(self, value: Any) -> Any:
         """`value` with each of its texts made fit to go. The texts alone are read, so that JSON
         stays what it is, and a name with its value is not taken for a password's."""
-        seen = seen_from(self.folder.root)
-        return _each_text(value, lambda text: withheld(seen(text)))
+        return _each_text(self._seen(value), withheld)
 
 
 def _guide(given: dict[str, Any]) -> Given:
@@ -337,6 +344,13 @@ def _screened(tool: Command, answer: dict[str, Any]) -> tuple[str, ...]:
     return tuple(said(screen_text("\n\n".join(_texts(answer)), tool.title)))
 
 
+def _start(why: str) -> str:
+    """`why`, or the start of it where it is too long to go."""
+    if len(why) <= MOST:
+        return why
+    return f"{cut(why, MOST - _ROOM)}\n[The rest was too long to go.]"
+
+
 def _written(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
@@ -349,10 +363,12 @@ def _fits(answer: dict[str, Any]) -> dict[str, Any]:
     if len(written) <= MOST - _ROOM:
         return answer
     name, whole = _longest(answer)
-    room = MOST - (len(written) - len(_written(whole))) - _ROOM
+    # A line stands inside one text, with no quotation marks and no comma of its own.
+    inside, beside = (answer["text"], -2) if "text" in answer else (whole, 2)
+    room = MOST - (len(written) - len(_written(inside))) - _ROOM
     kept = 0
     for one in whole:
-        room -= len(_written(one)) + 2
+        room -= len(_written(one)) + beside
         if room < 0:
             break
         kept += 1

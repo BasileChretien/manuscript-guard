@@ -81,6 +81,8 @@ LINK = _set(
 )
 #: Of those, the ones before whom remarks are written to, and before who writes them.
 TO = _set("to for a à au aux an al aos per agli all für для pour para")
+#: Of these, the ones that are English for another thing: "An editor's comments".
+TO_OR_ENGLISH = _set("an all a")
 FROM = _set("from by of du de des del della do da di von d dell от")
 AND = _set("and & et und y e и")
 

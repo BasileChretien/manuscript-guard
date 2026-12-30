@@ -1,9 +1,10 @@
 # One setting is written, and the file kept
 
-Seven settings of `paper.yaml` are choices an author makes as the work goes on: `stage`,
-`target_journal`, `english_variant`, `reporting_guideline`, `study_type`, `code_links` and
-`review.models`. Each used to be made by editing the file, which an agent does by rewriting it,
-and a YAML library that loads the file and dumps it back drops every comment in it: what each
+Eleven settings of `paper.yaml` are choices an author makes as the work goes on: `stage`,
+`target_journal`, `english_variant`, `reporting_guideline`, `study_type`, `code_links`,
+`review.models`, and the four that say what a deposit is, `package.licence`, `package.share`,
+`package.request` and `package.doi`. Each used to be made by editing the file, which an agent does
+by rewriting it, and a YAML library that loads the file and dumps it back drops every comment in it: what each
 setting means, why each convention was added, the stage ladder `init` writes out.
 `manuscript-guard set <key> <value…>` writes one of them and keeps every other byte
 (`paper_edit.py`). It edits the text in one of three ways:
@@ -19,9 +20,15 @@ setting means, why each convention was added, the stage ladder `init` writes out
   both;
 - otherwise the key is added at the end of the file, with its line ending.
 
-`review.models`, the one key under another, is replaced as the others are, or added on a line of
-its own under `review:`, or with that line at the end of the file. A commented example of it is
-left. It is what the desktop app writes when a person picks who reads the panel.
+`review.models` and the settings of `package`, the keys under another, are replaced as the others
+are, or added on a line of their own under `review:` or `package:`, or with that line at the end of
+the file. A commented example of one is left. The first is what the desktop app writes when a person
+picks who reads the panel, and the others what its page on the data and the code asks (R16 of its
+needs, 2026-12-30).
+
+`package.request` is sentences, and a person writes sentences over several lines, folded under `>`
+or not. That one value is replaced by `set` however many lines it is on: all of them go, a `#` among
+them being a word and no comment, and the comment beside the `>` stays, as do the blank lines after.
 
 The result is then read back. It must be the settings the file held with that one key
 changed, and the schema must find nothing in it that it did not find before; a file that
@@ -57,6 +64,13 @@ PyYAML, a YAML 1.1 reader, resolves to a number, a date or a yes or no (`yes`, `
 the YAML 1.1 booleans in any case (`y`, `N`, `On`), since another tool may read the file by
 those.
 
+The settings of a deposit are held to what they name (`deposit/settings.py`). A licence is an
+identifier of the SPDX License List, written as the list writes it, or a `LicenseRef-` of one's own.
+An input is one that the results say an analysis read, and neither one it declared restricted nor
+one outside the project: `package` refuses such a list all the same, and here it is refused before
+it is written. A DOI is taken from the link a repository's page gives, and a test DOI is refused, as
+`deposit` refuses to write one.
+
 Three of these changes can make a failing check pass with nothing fixed, and each is put to
 the author (Basile, 2026-10-28: moving the stage back is allowed, with the hook asking
 first). `set stage` to an earlier stage lists every finding that starts to fail after the
@@ -73,6 +87,14 @@ no check passes for them, listing one sends nothing, and each sending is put to 
 The reason names those listed now as certain only where the command opens with its one `review`,
 and nothing nested in it or beside it could `set` others first; else it says that they may change.
 
+Three more are put to the author for another reason: only they can say it. `set package.share` with
+an input the paper does not list now lets a part of the data into what a repository publishes; `set
+package.licence` declares terms that a published deposit keeps, and the tool chooses none; and `set
+package.doi` writes the repository's answer, which an agent's own edit of the file is asked for too
+(`guard_rules.py`), so that `set` is no way round it. The first of each is asked as well as a
+change. Listing fewer inputs lets nothing out, and how to ask for the rest is a sentence the author
+reads, so neither is asked.
+
 The guard reads the command as text, and where it cannot say what a `set` would change, it
 asks: that is the guarantee, since a guard that let a command through when unsure could be
 stepped round by writing it another way. Two rounds of review each found another way of
@@ -80,7 +102,7 @@ writing a command that an earlier guard misread, one that took words apart and f
 it understood (`2>&1` after the value, `bash -c`, `xargs`, a PowerShell expression,
 `env -C`, a quoted `'set'`). So it asks by default, as the import refuses where it cannot
 merge exactly. A command that holds a word naming the tool, the word `set` and one of the
-three keys, anywhere and inside quotation marks too, is asked, unless the guard reads all of
+six keys, anywhere and inside quotation marks too, is asked, unless the guard reads all of
 it exactly: plain `cd`, `chdir`, `pushd`, `Set-Location` or `sl` steps to one folder each,
 joined by `&&` or `;`; then the tool by one of its names (`manuscript-guard`, `mguard`, the
 `.exe`, `python -m manuscript_guard.cli`, each with a plain folder before it); `set`, the key,
@@ -101,6 +123,10 @@ know, a value that is no stage, no project found, a `paper.yaml` it cannot read.
 
 `tests/test_set.py` sets each key from absent, from its commented example and from a value,
 holds each refusal to a file left byte for byte, and each case of the guard to its answer.
+A property of its own sets the four settings of a deposit in files that hold them in every form,
+how to ask over several lines among them, and holds every other line and every comment to what it
+was. A rule that loses the comment beside the `>` fails it, and so does one that takes the blank
+lines after.
 `tests/test_properties.py` sets each key in pairs of generated files, between which each key
 is in every form (absent, commented, plain, quoted, empty, a list one entry to a line or
 between brackets), one file in CRLF with a byte-order mark and the other in LF with spaces at

@@ -479,6 +479,15 @@ a quoted `&`, a command that only names the option asked and not refused, and th
 edit; in `tests/test_corruption.py`, both G4 codes, and a reserved draft never published
 saying nothing.
 
+**The plan is told to a program as it is printed (2026-12-30).** The desktop app makes the file and
+shows what is in it, what is left out and why, and asks the person what may be shared (R16 of its
+needs). `package --json` gives that, with `--dry-run` or without, in the shape of
+`packaging.schema.json` (`package_told.py`), and decides nothing: `tests/held_json.py` holds every
+package the suite plans or writes to it and to the lines it printed. Each input carries the reason it
+goes or stays as a code, and `shareable`, whether `package.share` is what lets it go, so that a page
+asks about no input whose answer changes nothing. The answers are written by `set`, and the archive
+is put on the repository's page by the person: the app sends nothing.
+
 What this rests on: deterministic tests in CI (`tests/test_package.py`): the example packaged,
 unzipped and run again by `verify` from the unpacked folder with every value reproduced; an R
 analysis the same way where R is installed; a restricted input, an input nobody declared

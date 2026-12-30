@@ -14,6 +14,7 @@ pytest.importorskip("pygls")
 from test_finished_reading import FILED, PANEL, _asked, _record, _under  # noqa: E402
 from test_serve import Serve  # noqa: E402
 
+from manuscript_guard.confidential import MARK  # noqa: E402
 from manuscript_guard.gates.review import reading_digest  # noqa: E402
 
 WRONG, CHANGED = -32602, -32003
@@ -80,6 +81,19 @@ def test_what_cannot_be_filed_is_said_and_changes_nothing(
     change(given)
     said = served.ask("reading/finish", **given)["error"]
     assert said["code"] == WRONG and says in said["message"]
+    assert _under(project) == before
+
+
+def test_nothing_is_filed_in_a_folder_marked_as_somebody_else_s_paper(
+    served: Serve, project: Path
+) -> None:
+    """A request does not pass the command line, where a marked folder is refused."""
+    asked = _asked(project)
+    (project / MARK).write_text("", encoding="utf-8")
+    before = _under(project)
+    for look in (False, True):
+        said = _finish(served, project, asked, look=look)["error"]
+        assert said["code"] == WRONG and "marked as somebody else's paper" in said["message"]
     assert _under(project) == before
 
 

@@ -60,12 +60,12 @@ def cmd_answer(args: argparse.Namespace) -> int:
     if not done.changed:
         print(f"{where} has this answer to {finding} already")
         return 0
-    before = f': "{one_line(done.instead, 120)}"' if done.instead else ""
-    if args.take_back:
-        print(f"took the answer to {finding} out of {where}{before}")
-    else:
-        print(f"wrote the answer to {finding} in {where}"
-              + (f", in place of{before}" if before else ""))  # fmt: skip
+    said = (f"took the answer to {finding} out of {where}" if args.take_back
+            else f"wrote the answer to {finding} in {where}")  # fmt: skip
+    if done.instead:
+        said += ': "' if args.take_back else ', in place of: "'
+        said = said + one_line(done.instead, 120) + '"'
+    print(said)
     return 0
 
 

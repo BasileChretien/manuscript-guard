@@ -551,6 +551,12 @@ _LINK_ADDRESS = re.compile(
     r"(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)",
     re.IGNORECASE,
 )
+#: What a note's mark holds between `[^` and `]`: no space, no caret and no square bracket
+#: (pandoc 3.9). Read to the next `]` whatever stood before it, the name of a tracer was a
+#: note's mark, `[^18^F]FDG`, and the 45 of "[^18^F, in 45 of them]" was printed and read by
+#: no gate.
+NOTE_LABEL = r"[^\r\n\t ^\[\]]+"
+
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # A fenced block is masked *here* and read by a different reader. Inline code is not
     # masked at all.
@@ -573,7 +579,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # `)` on the line, and kept from crossing what is masked, it missed a target holding a
     # binding, `[the code]({{repo}}/tree/v2.1)` (round 1 of #589).
     ("link-target", re.compile(rf"\]\((?![ \t]*<?{_ADDRESS_START})[^)\n]*\)", re.IGNORECASE)),
-    ("footnote", re.compile(r"\[\^[^\]\n]+\]")),
+    ("footnote", re.compile(rf"\[\^{NOTE_LABEL}\]")),
     # Citation KEYS, not whole citation brackets. Better BibTeX keys routinely end in a year,
     # so the key itself must go; everything else in the bracket must stay.
     #

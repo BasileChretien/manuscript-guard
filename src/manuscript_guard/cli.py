@@ -33,6 +33,7 @@ from manuscript_guard import (
     cli_literature,
     cli_review,
     cli_setup,
+    cli_sign,
 )
 
 # The parser takes each of these from this module by name (`cli_build`'s `add_...`), so
@@ -103,12 +104,10 @@ from manuscript_guard.cli_literature import (  # noqa: F401
 # The parser takes each of these from this module by name (`cli_review`'s `add_...`), so
 # they are imported here though nothing below names them.
 from manuscript_guard.cli_review import (  # noqa: F401
-    cmd_approve,
     cmd_checker,
     cmd_import,
     cmd_respond,
     cmd_review,
-    cmd_sign,
 )
 
 # The parser takes each of these from this module by name (`cli_setup.add_guide` and the
@@ -125,6 +124,7 @@ from manuscript_guard.cli_setup import (  # noqa: F401
     cmd_stages,
     cmd_style,
 )
+from manuscript_guard.cli_sign import cmd_approve, cmd_sign  # noqa: F401
 from manuscript_guard.contracts import (
     ContractError,
     load_namespace,
@@ -187,6 +187,7 @@ else:
             "manuscript_guard.gates.numbers": ("why_no_manuscript",),
             "manuscript_guard.gates.numbers_typed": ("chosen_rules", "typed_choice"),
             "manuscript_guard.gates.vault": ("check_vault_results",),
+            "manuscript_guard.hidden.word": ("Reading",),
         },
     )
 
@@ -201,7 +202,6 @@ def _screened_first(path: Path) -> Reading:
     reads it (`hidden.screen`): a warning, and the command goes on (D7.2). Gives it back; a file
     that was not screened is a part not read, with why."""
     from manuscript_guard.hidden.screen import said, screen
-    from manuscript_guard.hidden.word import Reading
     from manuscript_guard.hidden.words import printable
     from manuscript_guard.safexml import UnsafeDocument
 
@@ -1416,6 +1416,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_checking.add_bind(sub)
 
     cli_review.add_import(sub)
+
+    cli_sign.add_approve_and_sign(sub)
 
     cli_checking.add_explain(sub)
 

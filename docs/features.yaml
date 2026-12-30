@@ -1346,10 +1346,12 @@ features:
     title: Approvals and sign-offs
     says: >-
       Records an author's approval and a named person's sign-off, with who gave it and when;
-      an agent can give neither.
+      an agent can give neither. Says as data who has approved and what is left to sign, and
+      writes neither where what the person was shown has changed since.
     status: works
     commands: [approve, sign]
     tests:
+      - tests/test_approve_sign_told.py
       - tests/test_corruption.py::test_an_approval_is_bound_to_the_manuscript_the_author_read
       - tests/test_corruption.py::test_a_warning_the_statistician_signed_is_said_with_their_name
       - tests/test_hooks.py

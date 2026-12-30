@@ -6,8 +6,8 @@ submission alone: one to another journal, or to this one before its revision, is
 
 * `letter-gap`: a gap the letter was begun with, or any other placeholder.
 * `letter-unbound-number` (G2): a number typed by hand. What the letter repeats from the record, an
-  address or the title, is the record's; so is the day it is dated, on a line of its own, and the
-  number the journal gave the manuscript.
+  address or the title, is the record's; so is the day it is dated, on a line of its own, the
+  number the journal gave the manuscript, and a telephone number after the word for one.
 * `unresolved-binding`, `malformed-placeholder` (G2): a binding that would be printed as typed.
 * `letter-empty`, `letter-unreadable`.
 
@@ -47,13 +47,22 @@ SECTION = ("Covering letter",)
 #: What a letter is of G6's: a slot is a gap, a model's words are the paper's own finding. Its rates
 #: are of a paper's length, and "as the reviewer asked" belongs in a letter.
 _OF_G6 = ("model-artefact", "ai-phrasing")
-#: A line that is a date, with the place it is written from before it.
-_DATED = re.compile(r"(?m)^[ \t]*(?:[^\W\d_][^\d\n]{0,60},[ \t]*)?"
+#: A line that is a date, with the place it is written from before it, or `Date:`.
+_DATED = re.compile(r"(?m)^[ \t]*[*_]*"
+                    r"(?:(?:[Dd]ate[ \t]*[*_]*:|[^\W\d_][^\d\n]{0,60},)[ \t*_]*)?"
                     r"(\d[^\n]{0,30}?|[^\W\d_]{3,9}\.? \d[^\n]{0,30}?)"
-                    r"[ \t]*\.?[ \t]*\\?$")  # fmt: skip
+                    r"[ \t]*\.?[*_]*[ \t]*\\?$")  # fmt: skip
 #: The number a journal gave the manuscript, after the words that say it is one.
-_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b[ \t.:#*]*"
+_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b[ \t.:#*(]*"
                        r"([A-Za-z0-9][\w./-]*)")  # fmt: skip
+#: The same where a word alone comes before it, by the shape journals give it: capitals, then
+#: parts joined by hyphens, one of them of three figures or more. "HR-0.87" is not one.
+_CODED = re.compile(r"\b(?i:manuscript|submission|reference|ref|re)\b[ \t.:#*(]*"
+                    r"((?=[\w/-]*\d{3})[A-Z]{2,}\w*(?:[-/]\w+)+)")  # fmt: skip
+#: A telephone number, after the word for one and a stop or a colon, or as it is dialled.
+_PHONED = re.compile(r"(?i)\b(?:tel|telephone|phone|fax|mobile)\b[*_]*"
+                     r"(?:[ \t]*[.:][ \t*_]*|[ \t]+(?=[+(0]))"
+                     r"(\+?[\d(][\d ().-]{5,}\d)")  # fmt: skip
 
 
 def check_covering_letter(
@@ -93,17 +102,26 @@ def _wording(letter: Letter, text: str) -> tuple[list[Finding], list[tuple[int, 
     for one in judge_texts([(letter.path, text)])[0].findings:
         if one.code == "model-artefact" and (one.subject or "").startswith("placeholder"):
             gaps.append(one.span)
-            said.append(_found(
-                letter, "letter-gap",
-                say("the covering letter still has a gap: {gap}",
-                    gap=cut(" ".join(text[slice(*one.span)].split()), 120)),
-                line=one.line, subject=one.subject, at=one.at, span=one.span,
-                sentence=one.sentence,
-                hint="write what it asks for, in your own words, or take it out",
-            ))  # fmt: skip
+            said.append(_gap(letter, text, one.span, line=one.line, subject=one.subject, at=one.at,
+                             sentence=one.sentence))  # fmt: skip
         elif one.code in _OF_G6:
             said.append(one)
+    for start, end in covering_letter.gaps_begun(text):
+        if not any(first < end and start < last for first, last in gaps):
+            gaps.append((start, end))
+            said.append(_gap(letter, text, (start, end), line=text.count("\n", 0, start) + 1,
+                             subject="placeholder-capitals", at=start,
+                             sentence=placed(text, start)))  # fmt: skip
     return said, gaps
+
+
+def _gap(letter: Letter, text: str, span: tuple[int, int], **where: object) -> Finding:
+    return _found(
+        letter, "letter-gap",
+        say("the covering letter still has a gap: {gap}",
+            gap=cut(" ".join(text[slice(*span)].split()), 120)),
+        span=span, hint="write what it asks for, in your own words, or take it out", **where,
+    )  # fmt: skip
 
 
 # ------------------------------------------------------------------------------ its numbers
@@ -132,13 +150,28 @@ def _repeated(text: str, facts: Iterable[str]) -> Iterable[tuple[int, int]]:
 
 
 def _its_own(text: str) -> Iterable[tuple[int, int]]:
-    """The numbers that are the letter's: the day it is dated, and what the journal calls the
-    manuscript."""
+    """The numbers that are the letter's: the day it is dated, a telephone number, and what the
+    journal calls the manuscript, there and wherever the letter repeats it."""
     for found in _DATED.finditer(text):
-        if any(one.precision == "day" for one in readings(found[1])):
+        if (any(one.precision == "day" for one in readings(found[1]))
+                and not _ends_a_sentence(text, found)):  # fmt: skip
             yield found.span(1)
-    for found in _NUMBERED.finditer(text):
+    for found in _PHONED.finditer(text):
         yield found.span(1)
+    names = [found for rule in (_NUMBERED, _CODED) for found in rule.finditer(text)]
+    yield from (found.span(1) for found in names)
+    # A name of figures alone would let a result through wherever it is the same.
+    named = {found[1].rstrip("./-") for found in names}
+    yield from _repeated(text, sorted(name for name in named if re.search("[A-Za-z]", name)))
+
+
+def _ends_a_sentence(text: str, dated: re.Match[str]) -> bool:
+    """Whether a line that is a date is the end of a sentence begun on the line before: "Enrolment
+    ended on" and then "31 December 2023."."""
+    before = text[: dated.start()].removesuffix("\n").rpartition("\n")[2]
+    last = before.split()[-1:] or [""]
+    return (last[0][:1].islower() and before[-1].isalnum()
+            and "." in text[dated.end(1) : dated.end()])  # fmt: skip
 
 
 def _typed(letter: Letter, text: str, atom: Atom) -> Finding:
@@ -172,7 +205,8 @@ def _bindings(
                     sentence=placed(text, one.start),
                     hint="quote a value, {{results.key}} or {{lit.key}}")
             for one in parse(text)[0] if one.namespace not in INLINE_NAMESPACES]  # fmt: skip
-    said = bindings_said(project, text, letter.path, "the covering letter", namespace, refused)
+    said = bindings_said(project, text, letter.path, say("the covering letter"), namespace,
+                         refused)  # fmt: skip
     return Report(tuple(replace(one, line=text.count("\n", 0, one.at or 0) + 1)
                         for one in (*held, *said.findings)))  # fmt: skip
 
@@ -210,6 +244,6 @@ def _of_the_record(
             say("the covering letter does not name {output}, an earlier output this paper "
                 "overlaps with", output=output.name), severity=WARN, subject=output.id,
             hint="declare it to the editor (ICMJE: overlapping publications), by its citation "
-            "or its title",
+            "or its title, and where this paper has the same title, with what it is",
         ))  # fmt: skip
     return Report(tuple(found))

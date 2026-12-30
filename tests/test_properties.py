@@ -40489,6 +40489,15 @@ BROKEN = {
                "_NUMBERED", re.compile(r"(?i)\bmanuscript\b\D*(\S+)"))),
            ("what the journal calls the manuscript is a number typed", _letters_with(
                "_NUMBERED", re.compile("(?!)()"))),
+           ("a number after a word before a code is the code", _letters_with(
+               "_CODED", re.compile(r"(?i)\b(?:manuscript|submission|re|ref)\b[ \t.:*]*(\w\S*)"))),
+           ("the journal's code for the manuscript is a number typed", _letters_with(
+               "_CODED", re.compile("(?!)()"))),
+           ("a number after a telephone is one", _letters_with(
+               "_PHONED", re.compile(r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)"))),
+           ("a telephone is a number typed", _letters_with("_PHONED", re.compile("(?!)()"))),
+           ("a day that ends a sentence begun on the line before is the letter's", _letters_with(
+               "_ends_a_sentence", lambda text, found: False)),
            ("a number of the record is the record's wherever it stands", _letters_with(
                "_repeated", _each_number_of)),
            ("a fact broken over two lines is no fact", _letters_with(

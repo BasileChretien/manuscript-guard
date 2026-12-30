@@ -28,11 +28,18 @@ binding no source answers would be printed as it is typed, and a gap left is a g
 letter at all stops nothing, since some journals take none: `submit` says so and names the command.
 Three things are warnings, because the letter may be right to differ: it does not give the title the
 paper has now, it does not name the journal, or it leaves out an earlier output the editor has to be
-told of.
+told of. A preprint often has the paper's own title, which the letter gives anyway: it is then named
+where the letter says what it is, "a preprint: ...".
+
+A gap is one for as long as the words it begins with stand there. G6's rule for a placeholder reads
+one of a line or two in its brackets, and an author who answered inside them, at some length, had a
+letter that passed and said "TO BE WRITTEN" to the editor (round 1 of #1365).
 
 Some numbers in a letter are not results. What the letter repeats whole from the record, a postcode
-in an affiliation or a year in the title, is the record's. So is the day the letter is dated, where a
-line is that date and at most the place before it, and the number that follows "manuscript number".
+in an affiliation or a year in the title, is the record's. The letter's own are the day it is dated,
+where a line is that date and at most the place or "Date:" before it; a telephone number after the word
+for one; and what the journal calls the manuscript, after "manuscript number" or, where it has the shape
+journals give it ("JCE-D-26-00412"), after "manuscript", "submission", "Ref." or "Re:".
 A place in the review or in the paper, "Reviewer 2" or "line 120", is read as it is in the answers
 to the reviewers. Any other number typed is reported, "3 figures" and "3,200 words" among them: a
 count of the paper's own parts goes out of date as the title does.

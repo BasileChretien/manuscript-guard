@@ -5886,7 +5886,8 @@ Open, recorded as each change landed:
   overlap counts as disclosed where the earlier output is cited anywhere in the manuscript
   or the declared sentence is printed anywhere: neither is checked to say that the two share
   data, and a citation in the Introduction to the abstract as a finding passes. The covering
-  letter declares it by its citation or its title, and what it says beside either is not read.
+  letter declares it by its citation or its title, and what it says beside either is not read, but
+  for what the earlier output is, where the two have one title.
   Accepted.
 - **A table, a caption or a heading-styled cell ends a reference list.** A cell never
   starts one, since "References" there is a column header, but a heading-styled cell after
@@ -18002,8 +18003,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Its spelling, its terms and its abbreviations are not read. Accepted.
   - A paragraph that opens as a chat assistant's answer does fails, as it does in the paper: "Here
     is the revised manuscript" has to be put another way. Accepted.
-  - A date alone on its line is the letter's own, with a place before it or none. One in a sentence
-    is a number typed, though it is the day of an earlier decision.
+  - A date alone on its line is the letter's own, with a place or "Date:" before it or none. One in a
+    sentence is a number typed, though it is the day of an earlier decision, and so is one that ends a
+    sentence broken over two lines. What the journal calls the manuscript is known by the words before
+    it, and in a sentence without them it is a number typed the first time.
     Pinned by
     `tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not`.
   - A number is the record's where the letter repeats the whole of what holds it, a title or an

@@ -16,6 +16,7 @@ import yaml
 from build_runs import main_text
 from held_json import held
 
+from manuscript_guard import covering_letter
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 
@@ -42,13 +43,16 @@ def _begin(root: Path) -> Path:
 def _finished(root: Path, says: str = REPORTS) -> Path:
     """The letter begun, its first gap answered with `says` and each of the others in words."""
     path = _begin(root)
-    text = path.read_text(encoding="utf-8")
+    path.write_text(_finished_text(path.read_text(encoding="utf-8"), says), encoding="utf-8")
+    return path
+
+
+def _finished_text(text: str, says: str = "Its readers weigh such signals.") -> str:
     while "[TO BE WRITTEN" in text:
         start = text.index("[TO BE WRITTEN")
         text = text[:start] + says + text[text.index("]", start) + 1 :]
         says = "Its readers weigh such signals."
-    path.write_text(text, encoding="utf-8")
-    return path
+    return text
 
 
 def _of_the_letter(root: Path, stage: str = "submission") -> dict[str, str]:
@@ -242,6 +246,85 @@ def test_a_letter_whose_facts_have_changed_is_a_warning(project: Path) -> None:
     assert _of_the_letter(project)["letter-journal-unnamed"] == "warn"
     _related(project)
     assert _of_the_letter(project)["letter-overlap-undeclared"] == "warn"
+
+
+def _titled(root: Path, title: str) -> None:
+    path = root / "literature" / "related.yaml"
+    related = yaml.safe_load(path.read_text(encoding="utf-8"))
+    related["outputs"][0]["title"] = title
+    path.write_text(yaml.safe_dump(related, allow_unicode=True), encoding="utf-8")
+
+
+@pytest.mark.parametrize("part", [False, True])
+def test_this_papers_title_does_not_name_an_earlier_paper_of_the_same(
+    project: Path, part: bool
+) -> None:
+    """The letter always gives the paper's own title, and its preprint has the same one, or one
+    that is part of it (round 1 of #1365)."""
+    ours = "A cohort of one register with example-drug"
+    _set(project, title=ours)
+    path = _finished(project)
+    _related(project)
+    _titled(project, "A cohort of one register" if part else ours)
+    begun = path.read_text(encoding="utf-8")
+    undeclared = {"letter-overlap-undeclared": "warn"}
+    assert _of_the_letter(project) == undeclared
+    title = "A cohort of one register" if part else ours
+    for says, left in (
+        (f"We are glad to send you “{ours}” at last.", undeclared),
+        (f"The paper overlaps with earlier work:\n\n- a preprint: “{title}”", {}),
+        (f"“{title}” was posted as a preprint in May.", {}),
+    ):
+        path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
+        assert _of_the_letter(project) == left, says
+
+
+def test_a_title_that_holds_this_papers_own_names_the_earlier_paper(project: Path) -> None:
+    ours = "A cohort of one register"
+    _set(project, title=ours)
+    path = _finished(project)
+    _related(project)
+    _titled(project, f"{ours}: an interim look")
+    path.write_text(f"{path.read_text(encoding='utf-8')}\nIt follows “{ours}: an interim look”.\n",
+                    encoding="utf-8")  # fmt: skip
+    assert _of_the_letter(project) == {}
+
+
+_AN_ANSWER = "It reports one register of reports, read once, with no number given here. " * 5
+
+
+@pytest.mark.parametrize("answer", [
+    lambda gap: gap[:-1] + " " + _AN_ANSWER + "]",
+    lambda gap: gap[:-1] + "\n\n" + _AN_ANSWER + "]",
+    lambda gap: gap[1:-1] + ". " + _AN_ANSWER,
+    lambda gap: gap.replace("TO BE WRITTEN", "TO BE\nWRITTEN"),
+], ids=["inside it", "in a paragraph of its own", "without its brackets", "wrapped"])  # fmt: skip
+def test_a_gap_answered_where_it_stands_is_still_a_gap(
+    project: Path, answer: Callable[[str], str]
+) -> None:
+    """The words the gap begins with would reach the editor with the answer (round 1 of #1365)."""
+    from manuscript_guard.build import covering
+
+    path = _begin(project)
+    text = path.read_text(encoding="utf-8")
+    gap = text[text.index("[TO BE WRITTEN") : text.index("]") + 1]
+    text = _finished_text(text.replace(gap, "HERE", 1)).replace("HERE", answer(gap))
+    path.write_text(text, encoding="utf-8")
+    assert _of_the_letter(project) == {"letter-gap": "fail"}
+    assert covering_letter.gap_in(covering.text(load_project(project)))
+
+
+def test_words_in_capitals_are_no_gap(project: Path) -> None:
+    _finished(project, "We called it LETTERS TO BE WRITTEN BY HAND, after its form.")
+    assert _of_the_letter(project) == {}
+
+
+def test_what_the_journal_calls_the_manuscript_is_its_name_wherever_it_stands(
+    project: Path,
+) -> None:
+    _finished(project, "Thank you for considering manuscript JCE-D-26-00412. We send "
+                       "JCE-D-26-00412 again.")  # fmt: skip
+    assert _of_the_letter(project) == {}
 
 
 def test_what_a_remark_says_is_not_said_to_the_editor(project: Path) -> None:

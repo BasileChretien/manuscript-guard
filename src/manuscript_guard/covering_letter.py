@@ -47,8 +47,14 @@ NUMBERED = "the number the journal gave the manuscript"
 CHANGED = "what changed most since the version the reviewers read, in two sentences"
 SIGNED = "the corresponding author's name, affiliation and e-mail address"
 
+_OTHER = "an earlier output"
 _KINDS = {"abstract": "an abstract", "preprint": "a preprint", "article": "an article",
           "protocol": "a protocol", "thesis": "a thesis", "report": "a report"}  # fmt: skip
+#: The kinds whose name says that an earlier output is meant, and not the paper the letter is of.
+_NEVER_THE_PAPER = ("preprint", "protocol", "thesis")
+#: What a gap begins with, to the end of its brackets, or of its paragraph where they are gone.
+_GAP = re.compile(r"(?:\[\s*TO\s+BE\s+WRITTEN\b|\bTO\s+BE\s+WRITTEN[ \t]*:)"
+                  r"(?:[^\]\n]|\n(?![ \t]*\n))*\]?")  # fmt: skip
 
 
 class NotBegun(Exception):
@@ -182,7 +188,7 @@ def begun(project: Project, letter: Letter) -> str:
                   "point, go with it.", _gap(CHANGED)]  # fmt: skip
     if earlier:
         parts += ["The paper overlaps with earlier work, declared here:",
-                  "\n".join(f"- {_KINDS.get(one.kind, 'an earlier output')}: {_named(one)}"
+                  "\n".join(f"- {_KINDS.get(one.kind, _OTHER)}: {_named(one)}"
                             for one in earlier)]  # fmt: skip
     parts += [_confirmed(bool(earlier), len(authors)), "Yours sincerely,",
               *(_signature(project, authors) or [_gap(SIGNED)])]  # fmt: skip
@@ -246,10 +252,30 @@ def overlapping(project: Project) -> list[Output]:
 
 def undeclared(project: Project, text: str) -> list[Output]:
     """Those the letter names neither by its citation nor by its title."""
-    said = folded(text)
+    from manuscript_guard.titles import printed_setting
+
+    ours = [title for one in (_text(project.paper.get("title")), printed_setting(project))
+            if (title := folded(one or ""))]  # fmt: skip
     return [one for one in overlapping(project)
             if not (one.citekey and re.search(rf"@\{{?{re.escape(one.citekey)}(?![\w:-])", text))
-            and not (one.title and folded(one.title) in said)]  # fmt: skip
+            and not (one.title and _titled(one, text, ours))]  # fmt: skip
+
+
+def _titled(output: Output, text: str, ours: list[str]) -> bool:
+    """Whether the letter names an earlier output by its title. The letter gives the paper's own
+    too, and a preprint has the same one, or a part of it: read there, it names the paper. What
+    says that the earlier one is meant is then what it is, `a preprint: ...`, beside it."""
+    title = folded(output.title or "")
+    said = folded(text)
+    own = [found.span() for one in ours for found in re.finditer(re.escape(one), said)]
+    if any(not any(start <= found.start() and found.end() <= end for start, end in own)
+           for found in re.finditer(re.escape(title), said)):  # fmt: skip
+        return True
+    if f"{_KINDS.get(output.kind, _OTHER)}: {title}" in said:
+        return True
+    return output.kind in _NEVER_THE_PAPER and any(
+        title in part and re.search(rf"\b{output.kind}\b", part.replace(title, " "))
+        for part in map(folded, re.split(r"\n[ \t]*\n|\n[ \t]*[-*+][ \t]", text)))  # fmt: skip
 
 
 def folded(text: str) -> str:
@@ -270,13 +296,20 @@ def as_read(text: str) -> str:
     return re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", said) if kept else said
 
 
+def gaps_begun(text: str) -> list[tuple[int, int]]:
+    """Where the words a gap begins with still stand, whatever was written after them: G6's rule
+    of a placeholder reads one no longer than a line or two, in its brackets."""
+    return [found.span() for found in _GAP.finditer(text)]
+
+
 def gap_in(text: str) -> str | None:
-    """The first gap left in the letter, on one line, or None."""
+    """A gap left in the letter, on one line, or None."""
     from manuscript_guard.gates.writing import artefacts_in, load_rules
 
-    return next((" ".join(found.group(0).split())
-                 for rule, found in artefacts_in(load_rules(), text, manuscript=True)
-                 if rule["id"].startswith("placeholder")), None)  # fmt: skip
+    left = [found.group(0) for rule, found in artefacts_in(load_rules(), text, manuscript=True)
+            if rule["id"].startswith("placeholder")]  # fmt: skip
+    left += [text[start:end] for start, end in gaps_begun(text)]
+    return " ".join(left[0].split()) if left else None
 
 
 def facts(project: Project, letter: Letter) -> list[str]:

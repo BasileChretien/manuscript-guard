@@ -34424,17 +34424,31 @@ _LETTER_COUNTS = ("4,218", "2.31", "312", "0.87", "41")
 #: What a letter says with a number in it, `{n}` where a number typed into it stands, and whether
 #: that number is one to bind. The rest are the letter's own.
 _LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
-    "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}"), False),
+    "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}", "**{day}**",
+                     "Date: {day}", "**Date:** {day}", "*Caen, {day}*",
+                     "Department of pharmacology\n{day}"), False),
     "the manuscript's number": (
         ("**Manuscript number.** {id}", "Manuscript no. {id}", "This is manuscript number {id}.",
-         "We send manuscript ID: {id} again."), False),
+         "We send manuscript ID: {id} again.", "Manuscript number ({id})"), False),
+    "the journal's code for it": (
+        ("Thank you for considering manuscript {code}.", "Re: {code}", "**Ref.:** {code}",
+         "This is a revision of submission {code}."), False),
+    "a telephone": (("Tel. +81 52 744 2111", "Phone: (02) 31 06 31 06", "Fax 02 31 06 46 73",
+                     "**Telephone:** +33 2 31 06 46 70"), False),
     "a fact": (("**Manuscript.** {fact}", "{fact}", "We write from {fact}."), False),
     "a place": (("Reviewer 2 asked for it.", "It is on line 120 now.",
                  "As Reviewer 1 says, it is there."), False),
     "a count": (
         ("It reports {n} patients.", "The odds ratio was {n}.", "Of them, {n} died."), True),
-    "a day in a sentence": (("We wrote to you on {day} about it.", "On {day}, you declined it."),
-                            True),
+    "a day in a sentence": (("We wrote to you on {day} about it.", "On {day}, you declined it.",
+                             "Last visit: {day}"), True),
+    "a day that ends a sentence broken over two lines": (
+        ("Enrolment ended on\n{day}.", "The register was read on\n{day}."), True),
+    "a count beside a word before a code": (
+        ("Re: {n} patients", "In this manuscript {n} patients are described.",
+         "The manuscript: {n} patients, one register."), True),
+    "a count beside a telephone": (
+        ("We reached by telephone {n} of them.", "By phone: {n} answers."), True),
     "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
     "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
     "a count on the line of a day": (("{day}, with {n} patients in it",), True),
@@ -34461,6 +34475,7 @@ def covering_letters(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]
         said = draw(st.sampled_from(forms)).format(
             n=draw(st.sampled_from(_LETTER_COUNTS)), day=draw(st.sampled_from(_LETTER_DAYS)),
             id=draw(st.sampled_from(("JCE-D-26-00412", "2026-1234", "26/104", "00412.R1"))),
+            code=draw(st.sampled_from(("BMJ-2026-078123", "THELANCET-D-26-01234R1"))),
             fact=fact)  # fmt: skip
         text += "\n\n"
         places.append((len(text), len(text) + len(said), to_bind))

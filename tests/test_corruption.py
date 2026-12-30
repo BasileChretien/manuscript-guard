@@ -232,10 +232,33 @@ def test_a_tracer_named_as_it_is_written_is_a_name_and_a_count_beside_it_is_caug
     assert len(reported()) == 3, reported()
     paper = project / "paper.yaml"
     settings = paper.read_text(encoding="utf-8")
-    name = typed.replace("^", "")
-    declared = settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1)
-    paper.write_text(declared, encoding="utf-8")
-    assert len(reported()) == 1 and "'1213'" in reported()[0], reported()
+    for name in {typed.replace("^", ""), typed}:
+        declared = settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1)
+        paper.write_text(declared, encoding="utf-8")
+        assert len(reported()) == 1 and "'1213'" in reported()[0], (name, reported())
+
+
+@pytest.mark.parametrize(("name", "sentence", "count"), [
+    ("[3H]", "Cells were incubated for 3h and weighed.", "3h"),
+    ("[3H]", "Cells were incubated [3h] and weighed.", "3h"),
+    ("[11C]", "The rod had a length of 11cm in all.", "11cm"),
+    ("[14C]", "The bath was heated to 14C.", "14C"),
+    ("[14C]", "The baths [14C, both] were heated.", "14C"),
+])  # fmt: skip
+def test_a_tracer_s_bracket_that_is_declared_names_no_quantity(
+    project: Path, name: str, sentence: str, count: str
+) -> None:
+    """Read without its bracket, `[3H]` was the letters 3h anywhere, and hours passed as the
+    tracer (the review of #1345)."""
+    paper = project / "paper.yaml"
+    settings = paper.read_text(encoding="utf-8")
+    paper.write_text(settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1),
+                     encoding="utf-8")  # fmt: skip
+    text = main_md(project).read_text(encoding="utf-8")
+    probe = f"All were given {name}, and ({name}) once more. {sentence}"
+    main_md(project).write_text(f"{text}\n\n# Probe\n\n{probe}\n", encoding="utf-8")
+    [found] = [f.message for f in gate_report(project).failures if f.gate == "G2"]
+    assert f"'{count}'" in found
 
 
 @pytest.mark.parametrize("term", ["[12]", "[]", "["])

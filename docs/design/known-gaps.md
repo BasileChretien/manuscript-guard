@@ -34,7 +34,7 @@ a fix".
     there: an address without its `https:` reads as one on Windows, and to look is to ask that
     computer. Pinned by
     `tests/test_confidential_hooks.py::test_an_address_is_never_looked_at_as_a_path`.
-  - A disk that does not answer the hook within three seconds stops no command, and neither does a
+  - A disk that does not answer the hook within 15 seconds stops no command, and neither does a
     folder it is not let look at: the guard fires on every shell command of everybody. The commands
     of this package stop there where a model reads what they print. Pinned by
     `tests/test_confidential_hooks.py::test_a_disk_that_does_not_answer_stops_nobody` and
@@ -5220,7 +5220,8 @@ Open, recorded as each change landed:
     Pinned by `tests/test_raw_html.py::test_a_word_that_is_a_tag_s_name_is_taken_for_the_tag`.
   - So is one with a value after it, whatever its name: "where k<m n=5>j" is printed "where kj".
     Pinned by `tests/test_raw_html.py::test_a_word_that_is_a_tag_s_name_is_taken_for_the_tag`.
-  - A tag off the list with no value, `<video>` for one, is refused though it holds no word.
+  - A tag off the list with no value, `<video>` for one, is refused though it holds no word. The
+    refusal says to give it one in quotes.
     Pinned by `tests/test_raw_html.py::test_a_tag_off_the_list_is_refused_though_it_holds_no_word`.
   - The title, the short title and a keyword are not held to it: "Pairs where a<b and c>d" as a
     title is printed "Pairs where ad", and nothing is said. Pandoc is not asked about them, and the
@@ -5228,7 +5229,8 @@ Open, recorded as each change landed:
     Pinned by `tests/test_raw_html.py::test_the_words_of_a_title_between_two_signs_are_not_said`.
   - The LaTeX of `build --latex` loses the words as the Word file does, and that build refuses
     nothing of its own where they hold no digit: `check`'s finding stops it from `drafting` on, and
-    one made before that stage, or with `--skip-checks`, lacks them. Accepted.
+    one made before that stage, or with `--skip-checks`, lacks them, as does the PDF of a box set
+    apart. Accepted.
   - The annotated copy, and the build that `import` compares a returned document with, do not ask
     pandoc, as for TeX. Accepted.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails

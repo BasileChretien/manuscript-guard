@@ -447,6 +447,10 @@ def _listing_misread(
 
 #: A command, at the start of what pandoc read as a piece of TeX.
 _COMMAND = re.compile(r"\\[A-Za-z@]+")
+#: How a piece of HTML opens, up to the end of its name.
+_OPENS = re.compile(r"</?[A-Za-z][\w:-]*")
+#: The mark the build puts before a paragraph, which `import` finds it again by (`roundtrip`).
+_MARK = re.compile(r"^\[\]\{#mg-p-[A-Za-z0-9_.-]+\}")
 
 
 def located(
@@ -469,6 +473,9 @@ def located(
     for by its command alone, `\\approx` before a bound number was found at a `$\\approx$`
     further up, which is right as it is written, and the author was sent there.
 
+    HTML is looked for by how it opens (`_typed_html`): "a<b with n={{results.n}} and c>d" is
+    in no file as pandoc reads it, and was said with no line.
+
     It is where the text stands, and pandoc may have read it as TeX further down: the same
     piece in maths or in a code span above is found first, and a macro's expansion is
     found in its definition."""
@@ -481,7 +488,10 @@ def located(
         at = text.find(first)
         if at == -1:
             continue
-        found = _nth(source, key, text.count(key, 0, at), front_matter_end(source))
+        if command is None and _OPENS.match(first):
+            found = _typed_html(source, text, at, first)
+        else:
+            found = _nth(source, key, text.count(key, 0, at), front_matter_end(source))
         return index, None if found is None else source.count(chr(10), 0, found) + 1
     for wanted in dict.fromkeys((first, key)):
         for index, (_name, text) in enumerate(sources):
@@ -489,6 +499,34 @@ def located(
             if at != -1:
                 return index, text.count(chr(10), 0, at) + 1
     return None
+
+
+def _typed_html(source: str, built: str, at: int, first: str) -> int | None:
+    """Where in `source`, a file as it is written, the HTML stands that `built` holds at `at`:
+    of the places where its name opens, one on a line that prints the line of `built`, the one
+    that as many others stand before where it is such a place, and else the first. None where a
+    value or a table puts it there.
+
+    A name is short, `<b`, and a value or a table that holds another before it moves the count,
+    which is right for a command of TeX nearly always."""
+    name = _OPENS.match(first)[0]
+    line = _MARK.sub("", _line_at(built, at))
+    start = front_matter_end(source)
+    counted = _nth(source, name, built.count(name, 0, at), start)
+    if counted is not None and _fits_line(_line_at(source, counted), line):
+        return counted
+    place = source.find(name, start)
+    while place != -1:
+        if _fits_line(_line_at(source, place), line):
+            return place
+        place = source.find(name, place + len(name))
+    return _nth(source, first, 0, start)
+
+
+def _line_at(text: str, at: int) -> str:
+    """The line of `text` that holds the place `at`."""
+    end = text.find("\n", at)
+    return text[text.rfind("\n", 0, at) + 1 : len(text) if end == -1 else end]
 
 
 def _nth(text: str, wanted: str, others: int, start: int) -> int | None:
@@ -628,8 +666,9 @@ def tex_said(
             html=named,
         ), (
             "A sign that compares two values has a space on each side, a backslash before it, "
-            "`\\<`, or stands in maths, between dollar signs; and HTML whose words are for the "
-            "paper is written as Markdown"
+            "`\\<`, or stands in maths, between dollar signs; HTML whose words are for the paper "
+            "is written as Markdown; and a tag taken for words that holds none passes with a "
+            "value in quotes: `<video class=\"\">`, `download=\"\"`"
         )
     if unread_definition(first):
         remedy = (

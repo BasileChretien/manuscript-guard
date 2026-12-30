@@ -244,10 +244,11 @@ def test_every_command_with_json_has_a_row_of_outputs(document: dict) -> None:
 
 def test_every_type_an_argument_takes_has_a_kind_and_a_sample() -> None:
     """A type the document has no kind for would be shown as text, and one the sampler has no
-    value for would be drawn with `x`: a new type joins both tables."""
+    value for would be drawn with `x`: a new type joins both tables. A bare `int` is told as text
+    too, which the parser then refuses: `Whole` says that it is a number, and from where."""
     from manuscript_guard.serve.arguments import _kinds
 
-    known = {None, str, int, float, *_kinds(), *_typed_samples()}
+    known = {None, str, float, *_kinds(), *_typed_samples()} - {int}
     for name, command in _commands().items():
         for action in command._actions:
             held = isinstance(action.type, Whole) or action.type in known

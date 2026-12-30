@@ -11,7 +11,8 @@ over-report: what pandoc takes for TeX turns on citations, brackets, `<`, line b
 the values put in. So `check` asks pandoc too, where pandoc is installed, with the text the
 build would hand it. What it reports is then what the build refuses, in the build's words,
 and nothing else. Where pandoc is not installed it says so in a note and passes: the build,
-which cannot run without pandoc either, judges it.
+which cannot run without pandoc either, judges it. All of it holds of words that pandoc takes
+for HTML too, "a<b and c>d", which the Word writer leaves out as it does TeX.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from manuscript_guard.said import say
 #: TeX in the text that the Word writer leaves out, and words that pandoc reads as HTML. It
 #: fails from `drafting` on (`policy.BINDS_AT`).
 CODE = "tex-in-the-text"
-#: The note that TeX in the text was not judged. Never a failure, and no finding of TeX:
+#: The note that TeX and HTML in the text were not judged. Never a failure, and no finding of TeX:
 #: its severity is `info`, as that of a finding put off to a later stage is, and its code
 #: is its own.
 NOT_JUDGED = "tex-not-judged"
@@ -133,9 +134,9 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
             (
                 _note(
                     say(
-                        "pandoc had not read {document} after {seconds} s, so TeX in it is not "
-                        "judged here: the build judges it, and waits for pandoc as long as it "
-                        "takes",
+                        "pandoc had not read {document} after {seconds} s, so TeX and HTML in it "
+                        "are not judged here: the build judges them, and waits for pandoc as long "
+                        "as it takes",
                         document=which,
                         seconds=f"{READ_SECONDS:g}",
                     )
@@ -151,8 +152,8 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
                 _note(
                     say(
                         "pandoc could not be run on {document}, or its answer could not be read "
-                        "({kind}: {error}), so TeX in it is not judged here: the build needs "
-                        "pandoc too",
+                        "({kind}: {error}), so TeX and HTML in it are not judged here: the build "
+                        "needs pandoc too",
                         document=which,
                         kind=type(error).__name__,
                         error=str(error),
@@ -168,8 +169,8 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
                 _note(
                     say(
                         "{document} is nested too deep for pandoc's reading of it to be walked, "
-                        "so TeX in it is not judged here: the build refuses a document nested so "
-                        "deep",
+                        "so TeX and HTML in it are not judged here: the build refuses a document "
+                        "nested so deep",
                         document=which,
                     )
                 ),
@@ -180,8 +181,8 @@ def _document(project, ordered: list, pandoc: str, *, supplementary: bool) -> Re
             (
                 _note(
                     say(
-                        "pandoc could not read {document}, so TeX in it is not judged here: the "
-                        "build says what pandoc says of it",
+                        "pandoc could not read {document}, so TeX and HTML in it are not judged "
+                        "here: the build says what pandoc says of it",
                         document=which,
                     )
                 ),
@@ -204,12 +205,13 @@ def check_tex(project, namespace, results) -> Report:
         return Report(
             (
                 _note(
-                    "pandoc is not on PATH, so TeX in the text is not judged here: the "
-                    "build judges it",
+                    "pandoc is not on PATH, so TeX and HTML in the text are not judged here: "
+                    "the build judges them",
                     hint=(
-                        "pandoc reads a backslash before a letter outside maths as TeX, and "
-                        "the Word writer leaves it out; `check` asks pandoc where it is "
-                        "installed (https://pandoc.org/installing.html)"
+                        "pandoc reads a backslash before a letter outside maths as TeX, and `<` "
+                        "right before one as HTML up to the next `>`, and the Word writer leaves "
+                        "both out; `check` asks pandoc where it is installed "
+                        "(https://pandoc.org/installing.html)"
                     ),
                 ),
             ),

@@ -18,21 +18,12 @@ import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from manuscript_guard import confidential, hooks_base, hooks_words
-from manuscript_guard.hooks_vault import (
-    _DRIVE,
-    _HERE_VARIABLE,
-    _HOME_VARIABLE,
-    _MAY_LEAVE,
-    _bare,
-    _pieces,
-    _sub_words,
-    _vault_path,
-)
+from manuscript_guard import confidential, hooks_base, hooks_vault, hooks_words
 
-#: How long the shell guard waits for the disk. Past it the command goes: a drive that is asleep
-#: or not there is no reason to stop everybody's work.
-LIMIT = 3.0
+#: How long the shell guard waits for the disk. Past it the command goes: a drive that is not
+#: there is no reason to stop everybody's work, and the command waits for the same drive. Long
+#: enough for one that was asleep, and for a computer so busy that a look of 20 ms takes seconds.
+LIMIT = 15.0
 #: A change of folder and the folder it names, quoted or not: later paths are read from there.
 _ENTERS = re.compile(
     r"(?:^|[;&|({\n])\s*(?:cd|pushd|chdir|set-location|sl|push-location)\s+(?:/d\s+)?"
@@ -79,9 +70,11 @@ def _named(command: str, cwd: Path) -> confidential.Marked | None:
 
     if (found := surely(os.fspath(cwd))) is not None:
         return found
-    text = _HERE_VARIABLE.sub(".", _HOME_VARIABLE.sub("~", command))
-    pieces = dict.fromkeys(piece for word in hooks_words._words(text)
-                           for sub in _sub_words(word) for piece in _pieces(sub))  # fmt: skip
+    text = hooks_vault._HERE_VARIABLE.sub(".", hooks_vault._HOME_VARIABLE.sub("~", command))
+    pieces = dict.fromkeys(
+        piece for word in hooks_words._words(text) for sub in hooks_vault._sub_words(word)
+        for piece in hooks_vault._pieces(sub)
+    )  # fmt: skip
     for folder in dict.fromkeys([cwd, *_entered(text, cwd)]):
         for path in _paths(pieces, folder):
             if (found := surely(path)) is not None:
@@ -95,7 +88,7 @@ def _entered(text: str, cwd: Path) -> Iterator[Path]:
     for names in _ENTERS.findall(text):
         name = next(filter(None, names)).replace("\\ ", " ")
         for start in dict.fromkeys((cwd, before)):
-            if (path := _vault_path(name, start)) is not None and not _of_a_host(path):
+            if (path := hooks_vault._vault_path(name, start)) is not None and not _of_a_host(path):
                 yield (before := Path(os.path.abspath(path)))
 
 
@@ -103,14 +96,16 @@ def _paths(pieces: dict[str, None], folder: Path) -> Iterator[str]:
     """Where each piece of a command leads from `folder`. A bare word leads somewhere only where
     `folder` holds an entry of that name, so the folder is listed once for all of them."""
     try:
-        held = {_bare(name) for name in os.listdir(folder)}
+        held = {hooks_vault._bare(name) for name in os.listdir(folder)}
     except OSError:
         held = set()
     for piece in pieces:
-        leads = _MAY_LEAVE.search(piece) or (os.name == "nt" and _DRIVE.match(piece))
-        if not leads and _bare(piece) not in held:
+        leads = hooks_vault._MAY_LEAVE.search(piece)
+        if os.name == "nt":
+            leads = leads or hooks_vault._DRIVE.match(piece)
+        if not leads and hooks_vault._bare(piece) not in held:
             continue
-        path = _vault_path(piece, folder)
+        path = hooks_vault._vault_path(piece, folder)
         if path is not None and not _of_a_host(path):
             yield path
 

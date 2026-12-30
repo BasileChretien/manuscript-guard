@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_serve_text import _linked  # noqa: E402
 
-from manuscript_guard import guard, guard_rules  # noqa: E402
+from manuscript_guard import guard, guard_rules, hooks_confidential  # noqa: E402
 from manuscript_guard.diagnostics import crashes  # noqa: E402
 from manuscript_guard.guard import (  # noqa: E402
     ALLOWED,
@@ -32,12 +32,12 @@ from manuscript_guard.guard import (  # noqa: E402
 )
 from manuscript_guard.hooks import dispatch  # noqa: E402
 
-#: Every rule there is, by its name in `guard_rules`. One added goes in this list, since the
-#: test below fails where the guard asks a rule that is not here.
-RULES = (
+#: Every rule there is, by its name, with the module that holds it. One added goes in this list,
+#: since the test below fails where the guard asks a rule that is not here.
+RULES = {**dict.fromkeys((
     "_refusal", "_baseline", "_records_the_assistant", "_attests", "_excepts", "_judges",
     "_decides", "_answers", "_drops", "_an_approval", "_reserves", "_declares",
-)  # fmt: skip
+), guard_rules), "edited": hooks_confidential}  # fmt: skip
 
 
 @pytest.fixture
@@ -274,7 +274,7 @@ def test_a_rule_that_fails_lets_the_hook_go_on_and_is_a_no_strictly(
     def broken(*_given: object) -> str | None:
         raise KeyError("a fault of the rule")
 
-    monkeypatch.setattr(guard_rules, rule, broken)
+    monkeypatch.setattr(RULES[rule], rule, broken)
     event = writing(paper / "manuscript" / "main.md", "New.\n")
     assert hook_says(event, capsys) == (ALLOWED, "")
     assert crashes.records() == []
@@ -305,7 +305,7 @@ def test_the_guard_asks_each_rule_once_and_no_other(
     """What the test above holds of each rule, it holds of all of them."""
     met: list[str] = []
     for rule in RULES:
-        monkeypatch.setattr(guard_rules, rule, lambda *_given, name=rule: met.append(name))
+        monkeypatch.setattr(RULES[rule], rule, lambda *_given, name=rule: met.append(name))
     looks = []
     monkeypatch.setattr(guard, "_told", lambda look, path: looks.append(look) or look(path))
     assert asked(writing(paper / "manuscript" / "main.md", "New.\n"), strict=True).allowed

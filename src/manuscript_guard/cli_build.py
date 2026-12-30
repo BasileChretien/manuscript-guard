@@ -23,7 +23,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-from manuscript_guard import build_told, running, submit_told
+from manuscript_guard import build_told, package_told, running, submit_told
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
@@ -55,51 +55,62 @@ def _cli() -> ModuleType:
 def cmd_package(args: argparse.Namespace) -> int:
     """Write the package an author deposits: the code, the results and what they ran with,
     and never the data a custodian keeps. It refuses while G1 fails, since a package of
-    results the analysis no longer writes is the wrong package, and it uploads nothing."""
+    results the analysis no longer writes is the wrong package, and it uploads nothing. With
+    `--json` what it lists or wrote is printed as one object (`package_told`)."""
+    return package_told.answered(args, _package)
+
+
+def _package(args: argparse.Namespace, told: package_told.Told) -> int:
     from manuscript_guard.deposit import PackageError, deposit_steps, plan_package, write_package
 
     project, contract_report = load_project(args.path)
+    told.project = project
     _namespace, results, _literature, load_report = load_namespace(project)
     stage = resolve_stage(project, None, False)
     checks, _deferred = apply_stage(
         merge_all([contract_report, load_report, _cli().check_freshness(project, results),
                    _cli().check_restricted_inputs(project, results),
                    _cli().check_vault_results(project, results, stage)]), stage)  # fmt: skip
+    told.held_to(stage, checks)
     try:
         plan = plan_package(project, results, with_manuscript=args.with_manuscript,
                             citation=args.citation or args.root_citation,
                             ro_crate=args.ro_crate, companion=args.companion)  # fmt: skip
     except PackageError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return told.stopped(2, exc.word, str(exc))
+    told.planned(plan)
     if args.dry_run:
         print(_package_listing(project, plan))
         if args.root_citation:
-            print("\n".join(_root_citation(project, plan, dry_run=True)))
+            told.root = _root_citation(project, plan, dry_run=True)
+            print("\n".join(told.root))
         if not checks.ok:
             print(f"\n{checks.render(project.root)}\n\nIt would not be written while these fail.")
         return 0 if plan.report.ok and checks.ok else 1
     if not checks.ok and not args.skip_checks:
         print(checks.render(project.root))
-        print(f"\n{len(checks.failures)} failing. A package is what others will run again, so "
-              "it is not written while the results are not what the analysis writes.\n"
-              "Use --skip-checks only to see what it would hold; MANIFEST.yaml says so.")
-        return 1
+        why = (f"{len(checks.failures)} failing. A package is what others will run again, so "
+               "it is not written while the results are not what the analysis writes.")
+        print(f"\n{why}\n{package_told.TO_SEE_IT.says}")
+        return told.stopped(1, package_told.CHECKS, why, package_told.TO_SEE_IT)
     if not plan.report.ok:
-        print(plan.report.render(project.root))
-        print("\nThe package is not written.")
-        return 1
+        why = "The package is not written."
+        print(f"{plan.report.render(project.root)}\n\n{why}")
+        return told.stopped(1, package_told.REFUSED, why)
     if plan.report.findings:
         print(plan.report.render(project.root))
     try:
         written = write_package(project, plan, checked=checks.ok)
     except PackageError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return told.stopped(2, exc.word, str(exc))
+    told.written = True
     print(f"{len(plan.entries) + 2} files, {sum(not i.included for i in plan.inputs)} input(s) "
           f"withheld.\n{deposit_steps(project, written)}")  # fmt: skip
     if args.root_citation:
-        print("\n" + "\n".join(_root_citation(project, plan, dry_run=False)))
+        told.root = _root_citation(project, plan, dry_run=False)
+        print("\n" + "\n".join(told.root))
     return 0
 
 
@@ -1436,6 +1447,9 @@ def add_package(sub: argparse._SubParsersAction) -> None:
                          "evidence for each, its figures, methods, limitations and the "
                          "co-authors' checking, made from the records with pandoc; implies "
                          "--ro-crate")  # fmt: skip
+    package.add_argument("--json", action="store_true",
+                         help="what goes in, what is left out and why, and what stops it, as "
+                         "JSON, for a program that shows them; with or without --dry-run")
     package.set_defaults(func=_cli().cmd_package)
 
     from manuscript_guard.deposit.bundles import BUNDLES, TARGETS

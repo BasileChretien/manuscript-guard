@@ -30,7 +30,7 @@ SCHEMA = "capabilities"
 
 #: The schemas of what each command with `--json` prints, where one is written. A command
 #: with `--json` and no schema maps to an empty tuple; `tests/test_serve.py` holds every
-#: command with a `--json` option to a row here. The schemas of `build`, `respond` and
+#: command with a `--json` option to a row here. The schemas of `build`, `package`, `respond` and
 #: `review`'s rounds refer to that of `check` for their findings, `respond`'s to `build`'s for a
 #: letter that was changed and kept, and `submit`'s to both, so a front end is given each.
 OUTPUTS: dict[str, tuple[str, ...]] = {
@@ -39,7 +39,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "communicate": (), "compare": ("compare",), "confidential": ("confidential",),
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
-    "palettes": (), "passages": (),
+    "package": ("packaging", "check"), "palettes": (), "passages": (),
     "proof": (), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),
     "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending"),

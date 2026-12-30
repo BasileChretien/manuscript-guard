@@ -874,6 +874,71 @@ ends with exit status 1 on what `respond` without `json`, which writes the lette
 unless `submission` is given. Its `counts` are of the states above, where `check` counts a point
 as answered though G2 or a placeholder refuses its words.
 
+## What `review` prints
+
+`review` with `{"json": true}` prints where the review panel stands, as `review` prints it in
+sentences: each round, its panel, each reading with its verdict and what it raised, and what G11
+says of each. Its schema is
+[`review-rounds.schema.json`](../src/manuscript_guard/contracts/schemas/review-rounds.schema.json),
+which takes a finding from `check`'s by reference. It reads the project, writes nothing and sends
+nothing. `submission` is the one other argument it takes. The rounds of the analysis plan
+(`design`) are not in it.
+
+```json
+{"schema": "manuscript-guard/review-rounds/1", "ok": true, "submission": false,
+ "rounds_required": 2, "rounds_complete": 1, "not_printed": null,
+ "rounds": [{"round": 1, "file": "review/panel-1.yaml", "complete": true, "outdated": true,
+             "superseded_by": null,
+             "strictest": {"verdict": "major-revision", "reviewer": "biostatistician",
+                           "reader": "openai/model-a"},
+             "reviewers": [{"id": "biostatistician", "remit": "...",
+                "asked": [{"reader": "openai/model-a", "filed": true}],
+                "readings": [{"who": "openai/model-a", "verdict": "major-revision",
+                   "raised": [{"id": "r1-01", "severity": "major", "finding": "...",
+                      "quote": "The database contained 412 reports",
+                      "filed": {"quote": "found", "places": [{"file": "main.md", "label": "Results"}]},
+                      "today": {"quote": "not-found", "places": []},
+                      "answered": false, "answer": null, "findings": []}],
+                   "findings": []}]}],
+             "shared": {"places": [], "alone": 1, "nowhere": 0, "before": 0},
+             "findings": []}],
+ "findings": []}
+```
+
+- `raised` is what a reader wrote, and `findings` what the check says, each once, beside the
+  round, the reading or the raised finding it is about. A major finding with no answer has
+  `open-major-finding` there.
+- `filed` and `today` say what was found of the words a finding quotes: when the reading was
+  filed or sealed, and in the text as it is now. `not-found` in `filed` is a finding whose words
+  were not in what its reader read. `found` in `filed` and `not-found` in `today` is a sentence
+  that was changed since, which does not say that the change answers the finding. Where
+  `not_printed` is set, do not say so: the text could not be made as the build prints it, and a
+  quote that holds a printed number is not found in the files as they are written. `not-checked`
+  is not `not-found`: nobody looked, the record was changed after it was sealed, or two of its
+  findings have one `id`, and it does not say which of them was found. `too-short`
+  is fewer than four words that are no heading's title; the title of a heading that is gone may
+  be that in `today`. No line is given: the words are looked for in the text as the build prints it.
+- `digest` is of the record's bytes, taken before it was read, so that an answer can be held to
+  the record the person was shown.
+- `answer` has the four fields of the record. `overridden_by` is who decided to leave the text as
+  it is, and null where the record names nobody. A record does not keep who wrote a `resolution`.
+- `round` is the number in the name of the panel's file. `panel-3.yaml` and `panel-03.yaml` are
+  both 3, so tell rounds apart by `file`.
+- `asked` is who is to read each remit. One with `filed` false did not answer, or not in a file
+  that counts, and the round's `findings` say which: `reading-missing` for a reader the panel
+  lists, `review-missing` for a remit that lists none, or what is wrong with the file.
+- `shared.places` are the sentences that two readers or more quote, as they stood when they were
+  read. They group places, and say nothing of who is right. A `verdict` decides nothing either.
+- `round-one-provider` in a round's `findings` says that every reader was a model of one company,
+  and `figures-not-seen` in a reading's that a model passed figures it was not sent.
+- `outdated`: the text has changed since the round read it. `superseded_by` is the later round that
+  read it as it is; the major findings of the earlier one still ask for an answer.
+- `ok`: whether the exit status is 0, which is that of `review` without `json`. A panel or a
+  reviewer's own record that is no YAML ends the command with exit status 2 and no object. A
+  named reader's gives an object, with `reading-unreadable` in the round's `findings`.
+
+What the readers wrote is about an unpublished paper: show it, and send it nowhere.
+
 ## What `import` and `bind` print
 
 Both change the paper's text. With `--json` each says what it would change, and writes nothing

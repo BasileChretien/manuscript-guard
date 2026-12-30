@@ -1463,6 +1463,26 @@ def pandoc_prints(markdown: str) -> str:
     return finished.stdout
 
 
+#: What may stand between `[^` and `]`: a note's label, and what pandoc prints as it stands, the
+#: isotope of a tracer, or words that follow a letter set high.
+NOTE_LABELS = (
+    "1", "note", "a*b", "a_b", "a~b", "1,2", "1-2", "a:b", "a(b)", "a`b", "a$b", "\u00e9",
+    "\u65e5\u672c", "18^F", "99m^Tc", "2+^", "^F", "a^, in 45 of 90", "a b", "a\tb", " 45", "a[b",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("label", NOTE_LABELS)
+def test_a_note_s_mark_is_hidden_exactly_when_pandoc_makes_a_note_of_it(label: str) -> None:
+    from manuscript_guard.text.masking import masked_spans
+
+    mark = f"[^{label}]"
+    markdown = f"The tracer{mark} was given.\n\n{mark}: The note.\n"
+    notes = "Note" in json.dumps(pandoc_blocks(markdown))
+    at = markdown.index(mark)
+    hidden = (at, at + len(mark)) in masked_spans(markdown).get("footnote", [])
+    assert hidden is notes
+
+
 @pytest.mark.parametrize("name", sorted(LINK_CASES))
 def test_a_number_by_a_link_is_read_exactly_when_pandoc_prints_it(name: str) -> None:
     """Where pandoc prints 9.99 the mask leaves it to be read, and where pandoc does not, in

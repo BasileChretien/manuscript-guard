@@ -6567,6 +6567,8 @@ def test_an_inline_comment_and_footnote_are_not_merged_away() -> None:
 UNCARRIED = [
     pytest.param("Text <!-- keep me --> here.", "Text here.", "an HTML comment", id="comment"),
     pytest.param("Text with a ref[^1] here.", "Text with a ref here.", "a footnote", id="note-ref"),
+    # Known gaps, "Import calls a tracer's bracket a footnote."
+    pytest.param("All had [^18^F]FDG here.", "All had [18F]FDG here.", "a footnote", id="tracer"),
     pytest.param(
         'Text <span class="x">inside</span> here.', "Text inside here.", "inline HTML", id="html"
     ),

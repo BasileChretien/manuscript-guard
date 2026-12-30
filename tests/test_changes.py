@@ -462,6 +462,7 @@ OTHER_NAMES = {
     "a figure set low by its own sign": ("CO\u2082", "NO\u2082"),
     "a figure set high by its own sign": ("\u00b9\u2078F", "\u00b9\u2078O"),
     "a figure set high": ("^18^F", "^18^O"),
+    "a name after a figure set high in a bracket": ("[^18^F]FDG", "[^18^F]FET"),
     "a figure set high in HTML": ("<sup>18</sup>F", "<sup>18</sup>O"),
     "a figure set high before a face": (r"$^{18}\mathrm{F}$", r"$^{18}\mathrm{O}$"),
     "a letter set high": ("\u2079\u2079\u1d50Tc", "\u2079\u2079\u1d50Tl"),
@@ -513,7 +514,7 @@ def test_an_ordinary_edit_beside_a_figure_changes_no_name(kept: Path, was: str, 
 
 def as_said(name: str) -> str:
     """Without what sets the level or the face of its first letters, nor what ends the last."""
-    return re.sub(r"^(?:\$?\\mathrm\{|\$?\^\{?|<sup>|\$|\[)", "", name).rstrip("$}")
+    return re.sub(r"^(?:\$?\\mathrm\{|\$?\^\{?|<sup>|\$|\[)+", "", name).rstrip("$}")
 
 
 @pytest.mark.parametrize(("was", "now", "named"), SAID_NAMES.values(), ids=SAID_NAMES)
@@ -716,7 +717,7 @@ def test_the_same_code_written_otherwise_is_no_change_to_it(
     ("mg", "g"), ("warfarin", "heparin"), ("COVID 19", "MERS 19"), ("10 mM", "10 mm"),
     ("5\u5e74", "5\u6708"), ("\u30b0\u30ec\u30fc\u30c93", "\u30b9\u30c6\u30fc\u30b83"),
     ("HER2 (+)", "HER2 (-)"), ("complement C1s", "complement C1"),
-    ("5\u3318", "5\u3314"), ("[^18^F]FDG", "[^18^F]FET"),
+    ("5\u3318", "5\u3314"),
 ])  # fmt: skip
 def test_what_is_no_name_with_a_figure_is_words(kept: Path, was: str, now: str) -> None:
     """Known gaps: only the person sees these."""

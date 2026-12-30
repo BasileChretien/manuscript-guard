@@ -1378,7 +1378,7 @@ a fix".
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
 - **What is said of a pack of an earlier version leaves three things out.** `pack-stale` holds the
   pack to the text, the results, the title page, the journal's name, the pictures, the reporting
-  records and the answers to the reviewers:
+  records and the answers to the reviewers, and not to the three below. Accepted.
   - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
     nor is a further answer of a co-author, which `coauthor-verification.md` holds.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.

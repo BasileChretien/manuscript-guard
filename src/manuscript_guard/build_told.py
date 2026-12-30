@@ -285,6 +285,13 @@ def _said(code: str, says: str) -> dict[str, str]:
     return {"code": code, "says": lines_withheld(says)}
 
 
+def kept_as_json(one: Kept) -> dict[str, Any]:
+    """A changed file and its copy, as `build --json` says them and `respond --word --json` does."""
+    return {"file": os.path.abspath(one.file), "copy": os.path.abspath(one.copy),
+            "known": one.known, "importable": one.importable, "force": one.force,
+            "says": lines_withheld(one.says)}  # fmt: skip
+
+
 def document(told: Told) -> dict[str, Any]:
     """The build as `build --json` says it."""
     ok = told.status == 0
@@ -308,9 +315,7 @@ def document(told: Told) -> dict[str, Any]:
         "mode": told.mode,
         "mode_why": None if told.mode_why is None else lines_withheld(told.mode_why),
         "built": built,
-        "kept": [{"file": os.path.abspath(one.file), "copy": os.path.abspath(one.copy),
-                  "known": one.known, "importable": one.importable, "force": one.force,
-                  "says": lines_withheld(one.says)} for one in told.kept],
+        "kept": [kept_as_json(one) for one in told.kept],
         "sendable": ok and paper and not against,
         "not_sendable": [_said(*one) for one in against],
         "before_sending": [_said(*one) for one in told.before],

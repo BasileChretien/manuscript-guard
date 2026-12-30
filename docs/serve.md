@@ -810,7 +810,7 @@ and the claim it is about: a finding of `check` says that in its sentence alone.
 [`respond.schema.json`](../src/manuscript_guard/contracts/schemas/respond.schema.json), which takes
 a finding from `check`'s by reference. Given alone it writes nothing. With `open`, `sent` or
 `point` it says how the rounds stand once the command has ended, and the sentences go to standard
-error.
+error. With `word` it writes the response letter, and `letter` says what became of the one in Word.
 
 `point` adds or changes one point, and leaves every other line of the round's file as it is:
 `reviewer`, `comment`, `response` and `rebutted` are its words, `reads` some of the new words of
@@ -849,6 +849,27 @@ saved since. What was refused is one sentence on standard error, with exit statu
   resubmission.
 - `ok`: whether the command ended with exit status 0. Given alone, it does not where there is no
   round or a finding here fails.
+
+With `word` there is one field more, whatever became of the letter:
+
+```json
+{"letter": {"path": "C:\\papers\\mine\\build\\response-to-reviewers.docx", "written": true,
+            "why": null, "draft": "1 of 2 points is not answered yet", "unknown": [], "kept": [],
+            "findings": []}}
+```
+
+- `written`: whether this command wrote the letter at `path`. Open it only then: where it is false,
+  what stands at `path`, if anything does, is an earlier letter.
+- `why`: why it was not written. There is no round, or one cannot be read. pandoc is missing or
+  refuses, or Word holds the letter open, and the exit status is then 2. Or, with `submission`, it
+  is not ready to be sent.
+- `draft`: why the letter that was written is not to be sent, as its first line says. `complete` can
+  be true all the same: the check reads an answer that is a remark alone, and the letter prints
+  nothing of it.
+- `unknown`: the works its answers cite that `references.bib` has no entry for.
+- `kept`: the copy made of an earlier letter that somebody had changed, as `build --json` gives it.
+- `findings`: what is found of the document itself, such as an author named where the review is
+  blind. One that fails ends the command with exit status 1.
 
 Its findings are those of G13 and of G2 on the replies: a paper has others, and `check` gives
 them. Of a note that is no round it gives that alone, where `check` still reads the numbers of

@@ -85,9 +85,9 @@ def _figure(root: Path) -> Path:
 
 
 TEXT = "the manuscript's text"
-VALUES = "a result or another value it prints"
-REFERENCES = "a work it cites, in references.bib"
-ALT = "a figure's alternative text"
+VALUES = "the values it prints"
+REFERENCES = "the works it cites, as references.bib has them"
+ALT = "the figures' alternative texts"
 FRONT = "the title page, the CRediT statement or the declarations"
 CHANGES = {
     "a word": (_word_changed, TEXT),
@@ -296,6 +296,100 @@ def test_the_pack_of_a_latex_paper_is_held_to_it(project: Path) -> None:
         assert TEXT in (_said(project) or ""), changed
 
 
+def _in_latex(root: Path, before: str, inside: str) -> Path:
+    """The manuscript's folder, with a LaTeX paper in the place of the example's."""
+    folder = root / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    (folder / "main.tex").write_text(f"\\documentclass{{article}}\n{before}\n\\begin{{document}}\n"
+                                     f"{inside}\n\\end{{document}}\n", encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize("named", ["macros.sty", "journal.cls", "style.bst", "drawn.tikz",
+                                   "styles/macros.STY"])
+def test_what_a_latex_paper_is_set_with_is_of_its_text(project: Path, named: str) -> None:
+    """A definition changed in the author's own package is printed, and the pack holds the file;
+    the digest of the text took the `.tex` files alone (round 2 of #1357)."""
+    own = _in_latex(project, "\\usepackage{macros}", "Some reports of \\drug.") / named
+    own.parent.mkdir(exist_ok=True)
+    own.write_text("\\newcommand{\\drug}{example-drug}\n", encoding="utf-8")
+    _pack(project)
+    assert _said(project) is None
+    own.write_text("\\newcommand{\\drug}{another-drug}\n", encoding="utf-8")
+    assert (_said(project) or "").endswith(f"is {TEXT}")
+    _pack(project)
+    own.unlink()
+    assert (_said(project) or "").endswith(f"is {TEXT}")
+
+
+def test_a_latex_file_beside_a_markdown_paper_is_no_part_of_it(project: Path) -> None:
+    own = project / "manuscript" / "macros.sty"
+    own.write_text("% a trial\n", encoding="utf-8")
+    _pack(project)
+    own.write_text("% another\n", encoding="utf-8")
+    assert _said(project) is None
+
+
+def test_a_file_a_latex_paper_draws_from_is_not_held(project: Path) -> None:
+    """Known gaps: data `pgfplots` reads is known by no ending."""
+    data = _in_latex(project, "\\usepackage{pgfplots}",
+                     "\\tikz\\begin{axis}\\addplot table {data.csv};\\end{axis}") / "data.csv"
+    data.write_text("x y\n1 2\n", encoding="utf-8")
+    _pack(project)
+    data.write_text("x y\n1 3\n", encoding="utf-8")
+    assert _said(project) is None
+
+
+def test_a_file_moved_to_the_supplement_is_of_another_document(project: Path) -> None:
+    """The digest took each file's name and not its place: the pack had the tables in the paper,
+    and nothing was said (round 2 of #1357)."""
+    folder = project / "manuscript"
+    shutil.rmtree(folder / "supplementary", ignore_errors=True)
+    (folder / "tables.md").write_text("# Tables\n\nWords of a table.\n", encoding="utf-8")
+    _pack(project)
+    assert _said(project) is None
+    (folder / "supplementary").mkdir()
+    (folder / "tables.md").rename(folder / "supplementary" / "tables.md")
+    assert (_said(project) or "").endswith(f"is {TEXT}")
+
+
+def test_a_sentence_taken_out_is_not_said_to_be_a_changed_result(project: Path) -> None:
+    """The author looked for a result that had changed, and none had (round 2 of #1357)."""
+    _pack(project)
+    text = (project / MAIN).read_text(encoding="utf-8")
+    at = text.index("{{results.ror_adjusted.point}}")
+    start, end = text.rfind("\n\n", 0, at), text.find("\n\n", at)
+    (project / MAIN).write_text(text[:start] + text[end:], encoding="utf-8")
+    said = _said(project)
+    assert said is not None and TEXT in said and VALUES in said
+    assert "result" not in said
+
+
+def _entries_in_another_order(root: Path) -> None:
+    path = root / "literature" / "references.bib"
+    entries = ["@" + entry.strip() + "\n" for entry in path.read_text("utf-8").split("\n@")[1:]]
+    assert len(entries) > 1
+    path.write_text("\n".join(reversed(entries)), encoding="utf-8")
+
+
+def _other_line_ends(root: Path) -> None:
+    held = (root / MAIN).read_bytes()
+    assert b"\r\n" not in held
+    (root / MAIN).write_bytes(held.replace(b"\n", b"\r\n"))
+
+
+@pytest.mark.parametrize("changed, part", [(_entries_in_another_order, REFERENCES),
+                                           (_other_line_ends, TEXT)])
+def test_the_text_and_the_entries_are_held_as_they_are_written(
+    project: Path, changed, part: str
+) -> None:
+    """Known gaps: neither change shows in a document."""
+    _pack(project)
+    changed(project)
+    assert part in (_said(project) or "")
+
+
 def _rule_added(root: Path) -> None:
     _edit(root / "profiles" / "journals" / "demo-journal.yaml", lambda held: held.setdefault(
         "manual", []).append("Send the figures as separate files."))  # fmt: skip
@@ -446,6 +540,27 @@ def test_a_document_given_from_before_the_analysis_ran_again(
     _run_again(project)
     _given(project, edited)
     assert "edited.docx" in (_said(project) or "")
+
+
+@pytest.mark.parametrize("changed", [
+    lambda root: _literature(root, "attested.yaml", "agency.withdrawn_estimate"),
+    lambda root: (root / "manuscript" / "media" / "image1.png").write_bytes(b"drawn again")])
+def test_a_document_given_from_before_what_its_stamp_leaves_out(
+    project: Path, tmp_path: Path, changed
+) -> None:
+    """Known gaps: the stamp of a build has no digest of a value a person attests, nor of a
+    picture, so the document is taken to be of those there are."""
+    from manuscript_guard.gates.review import document_digest
+
+    picture = project / "manuscript" / "media" / "image1.png"
+    picture.parent.mkdir(exist_ok=True)
+    picture.write_bytes(b"as it was")
+    with (project / MAIN).open("a", encoding="utf-8") as text:
+        text.write("\n![](manuscript/media/image1.png)\n")
+    edited = _word_file(tmp_path / "edited.docx", document_digest(load_project(project)[0]))
+    changed(project)
+    _given(project, edited)
+    assert _said(project) is None
 
 
 def test_a_figure_s_pdf_made_again_is_another_file(project: Path) -> None:

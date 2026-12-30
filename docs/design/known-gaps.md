@@ -1394,6 +1394,15 @@ a fix".
   - A picture or a reporting record is held by its bytes. A figure's PDF drawn again has another date
     in it, and is named as changed where it shows the same.
     Pinned by `tests/test_pack_stale.py::test_a_figure_s_pdf_made_again_is_another_file`.
+  - The text and the entries of `references.bib` are held as they are written: other line ends, or the
+    entries in another order, are named as a change where they show nothing.
+    Pinned by `tests/test_pack_stale.py::test_the_text_and_the_entries_are_held_as_they_are_written`.
+  - Of the files a LaTeX paper reads, a package, a class or a style of the author's own is known by its
+    ending. A file of data that it draws a plot from is not held.
+    Pinned by `tests/test_pack_stale.py::test_a_file_a_latex_paper_draws_from_is_not_held`.
+  - A document given with `--document` that was built before a value of `attested.yaml` or a picture
+    changed is taken to be of those there are: the stamp of a build says nothing of them.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_what_its_stamp_leaves_out`.
   - A document given with `--document` that does not say what it was built from is taken to be of the
     text there is when it is packed.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.

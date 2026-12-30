@@ -27,8 +27,14 @@ a fix".
     folder, a rule written there refuses it. One that starts elsewhere reads the file, unless the
     person added the rule that `confidential start` prints. A hook on it would start Python at each
     read, for everybody. Accepted.
+  - An agent is known by a variable it sets for the commands it runs: Claude Code's two, and the one
+    Codex sets where its sandbox has no network (`confidential.AGENTS`). Another that runs `audit`,
+    `compare` or `screen` itself, with none of our hooks, is taken for a person and given the report.
+    Pinned by
+    `tests/test_confidential.py::test_for_a_person_only_the_commands_that_read_such_a_paper_go_on`.
   - The hook looks upwards from each path a shell command names. A command that reads a whole folder
-    above the marked one (`grep -r x ..`, `ls -R`), or names it with a `*`, goes.
+    above the marked one (`grep -r x ..`, `ls -R`), or names it with a `*` or with braces
+    (`../{a,b}/x.md`), goes.
     Pinned by `tests/test_confidential_hooks.py::test_a_folder_above_it_is_not_searched`.
   - The hook does not look at a path of another computer, `//host/share/x`, unless the session stands
     there: an address without its `https:` reads as one on Windows, and to look is to ask that

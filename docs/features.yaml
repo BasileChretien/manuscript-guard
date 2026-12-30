@@ -1776,8 +1776,8 @@ features:
     stage: others
     title: Somebody else's paper
     says: >-
-      Keeps a paper a journal sent in a folder of its own, of which no agent, no assistant and no
-      review panel is given anything, whatever a setting says.
+      Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
+      and no agent that is recognised is given anything, whatever a setting says.
     status: works
     commands: [confidential]
     tests:
@@ -1787,7 +1787,8 @@ features:
     docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
     limits: >-
       An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
-      sessions that start in the folder. A copy made elsewhere has no mark. The next versions of a
+      sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The next versions of a
       paper are put in the folder by hand, and the folder is deleted by hand.
 
   - id: referee-report

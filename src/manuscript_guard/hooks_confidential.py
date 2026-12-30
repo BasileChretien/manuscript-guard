@@ -30,6 +30,12 @@ _ENTERS = re.compile(
     r"(?:-(?:literal)?path\s+)?(?:\"([^\"\n]+)\"|'([^'\n]+)'|((?:\\ |[^\s;&|)}\"'])+))",
     re.IGNORECASE,
 )
+#: A word as a shell takes it, and the signs at which the shared reader ends one, since it reads
+#: options and lists too: `smith,2027/v1.md`, `--directory=round=1`.
+_WHOLE = re.compile(r"(?:\\ |[^\s;&|()<>`\"'])+")
+_SIGNS = re.compile(r"[,={}]")
+#: What a shell takes off before a sign or a space.
+_ESCAPE = re.compile(r"\\([ ,={}])")
 _WHY = (
     "A journal sends a paper in confidence, and what is read or written here goes to your model's "
     "provider: {what} is refused. Do not look for another way to read the paper. The person checks "
@@ -44,6 +50,8 @@ def guards(command: str, payload: dict) -> str | None:
     def look() -> None:
         try:
             found.append(_named(command, Path(os.path.abspath(payload.get("cwd") or Path.cwd()))))
+        except confidential.Confidential as stopped:  # the watch was there first
+            found.append(None if stopped.found.why else stopped.found)
         except Exception as error:  # noqa: BLE001 - a hook must never break the session
             hooks_base._recorded(error, "guard-submission: somebody else's paper")
 
@@ -75,18 +83,31 @@ def _named(command: str, cwd: Path) -> confidential.Marked | None:
         piece for word in hooks_words._words(text) for sub in hooks_vault._sub_words(word)
         for piece in hooks_vault._pieces(sub)
     )  # fmt: skip
+    pieces.update(dict.fromkeys(_with_signs(text)))
     for folder in dict.fromkeys([cwd, *_entered(text, cwd)]):
+        if (found := surely(os.fspath(folder))) is not None:
+            return found
         for path in _paths(pieces, folder):
             if (found := surely(path)) is not None:
                 return found
     return None
 
 
+def _with_signs(text: str) -> Iterator[str]:
+    """Each word that holds a sign, whole, from after its first `=` and from after an `@` there:
+    `round=1/v1.md`, `--file=round=1/v1.md`, `-F file=@round=1/v1.md`."""
+    for word in filter(_SIGNS.search, _WHOLE.findall(text)):
+        for start in (word, word.partition("=")[2]):
+            for one in (start, start.partition("@")[2]):
+                if one:
+                    yield _ESCAPE.sub(r"\1", one)
+
+
 def _entered(text: str, cwd: Path) -> Iterator[Path]:
     """Each folder the command changes to, from the one it is sent from and from the one before."""
     before = cwd
     for names in _ENTERS.findall(text):
-        name = next(filter(None, names)).replace("\\ ", " ")
+        name = _ESCAPE.sub(r"\1", next(filter(None, names)))
         for start in dict.fromkeys((cwd, before)):
             if (path := hooks_vault._vault_path(name, start)) is not None and not _of_a_host(path):
                 yield (before := Path(os.path.abspath(path)))

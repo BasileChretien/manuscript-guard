@@ -81,8 +81,9 @@ packages the engine imports: a new one that reads files has to be looked at firs
 model does (`MANUSCRIPT_GUARD_JOB=model`), and `serve` says in the same variable that it is a job
 of its own, which a person reads. Where neither is said, the command looks for the variables an agent tool sets
 in its own shell: `CLAUDECODE` and `AI_AGENT`, both seen in Claude Code, and the one of Codex that
-`lookup` reads already. Another tool's is added when it has been seen. So a command that an agent
-types refuses even where no hook runs.
+`lookup` reads already. Another tool's is added when it has been seen. So a command that such
+an agent types refuses even where no hook runs, and one of an agent that sets none of them is taken
+for a person's.
 
 ## What each does in a marked folder, or with a file of one
 

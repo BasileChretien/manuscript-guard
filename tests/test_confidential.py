@@ -6,6 +6,7 @@ folder below the marked one. No answer meant for a model may hold it, a refusal 
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -150,6 +151,59 @@ def test_a_folder_that_cannot_be_looked_at_is_not_said_to_have_none(
     assert main(["audit", str(tmp_path / "paper" / "v1.md")]) == 0
     monkeypatch.setenv("AI_AGENT", "some-agent")
     assert main(["audit", str(tmp_path / "paper" / "v1.md")]) == 2
+
+
+SENTENCE = "The odds ratio was 1.44 (95% CI: 1.10 to 1.88) in men and women who fell at home. "
+
+
+def _as_linux_looks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Linux and macOS say "File name too long" where Windows says that no file has such a name."""
+    look = os.lstat
+
+    def looked(path, *more, **named):
+        names = os.fspath(path).replace("\\", "/").split("/")
+        if max(len(name.encode()) for name in names) > 255:
+            raise OSError(errno.ENAMETOOLONG, "File name too long")
+        return look(path, *more, **named)
+
+    monkeypatch.setattr(confidential.os, "lstat", looked)
+
+
+@pytest.mark.parametrize("as_linux", [False, True], ids=["as here", "as on Linux"])
+@pytest.mark.parametrize("sentence", [
+    SENTENCE * 4, SENTENCE * 90, "of 12/40 falls, " * 40, "\u8ee2\u5012: " * 90,
+], ids=["a colon", "a page", "a slash", "in Japanese"])  # fmt: skip
+def test_a_long_sentence_is_no_folder_that_could_not_be_looked_at(
+    sentence: str, as_linux: bool, theirs: Path, tmp_path: Path, agent: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """`record passage` takes one, and was refused in a project that holds no such paper."""
+    ours = tmp_path / "ours"
+    ours.mkdir()
+    monkeypatch.chdir(ours)
+    if as_linux:
+        _as_linux_looks(monkeypatch)
+    line = ["record", "passage", "--sentence", sentence, "--passage", sentence]
+    assert confidential.refused(build_parser().parse_args(line)) is None
+    assert marked(theirs / ("x" * 300)) is not None, "the folders above such a name are looked at"
+    monkeypatch.chdir(theirs)
+    assert confidential.refused(build_parser().parse_args(line)) is not None
+
+
+def test_a_folder_that_is_there_and_whose_mark_has_too_long_a_path_may_be_marked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A path is too long for the system as a whole too, and then the folder is there."""
+    look = os.lstat
+
+    def looked(path, *more, **named):
+        if os.path.basename(path) == MARK and os.path.dirname(path) == str(tmp_path):
+            raise OSError(errno.ENAMETOOLONG, "File name too long")
+        return look(path, *more, **named)
+
+    monkeypatch.setattr(confidential.os, "lstat", looked)
+    found = marked(tmp_path / "v1.md")
+    assert found is not None and "too long" in found.why
 
 
 # --------------------------------------------------------------- 1. the command line, alone

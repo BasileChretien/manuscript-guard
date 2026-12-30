@@ -26,9 +26,10 @@ RULES = ("Read(/**)", "Edit(/**)")
 
 _SAYS = f"""\
 # Somebody else wrote the paper in this folder, and it was sent in confidence.
-# While this file is here, manuscript-guard gives nothing of the folder to a model: to no agent,
-# to no assistant and to no review panel. That the file is here is what counts, and not what it
-# holds. The list below says which files are the paper, so that they need not be named each time.
+# While this file is here, manuscript-guard gives nothing of the folder to a review panel, to the
+# app's assistant or to an agent that it recognises. That the file is here is what counts, and not
+# what it holds. The list below says which files are the paper, so that they need not be named each
+# time.
 # `manuscript-guard confidential show` prints it.
 schema: {SCHEMA}
 """

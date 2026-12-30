@@ -105,12 +105,14 @@ def add_confidential(sub: argparse._SubParsersAction) -> None:
     """Add `confidential`."""
     parser = sub.add_parser(
         "confidential",
-        help="keep a paper a journal sent you to review in a folder of its own, which no model "
-        "is given",
+        help="keep a paper a journal sent you to review in a folder of its own, marked so that "
+        "it is kept from models",
         description="`start` makes the folder, marks it and copies the paper in; `show` says what "
-        "one holds. While the mark, confidential-paper.yaml, is in the folder, no agent, no "
-        "assistant and no review panel is given anything of it, whatever a setting says; "
-        "`audit`, `compare` and `screen` read it for you on this computer.",
+        "one holds. While the mark, confidential-paper.yaml, is in the folder, no review panel, no "
+        "assistant of the app and no agent that is recognised (Claude Code, and Codex where its "
+        "sandbox has no network) is given anything of it, whatever a setting says. `audit`, "
+        "`compare` and `screen` read it for you on this computer; another agent that runs one "
+        "of them is taken for you.",
     )
     parser.add_argument("verb", choices=["start", "show"], help="what to do")
     parser.add_argument(

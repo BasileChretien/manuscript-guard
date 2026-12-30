@@ -25,10 +25,12 @@ manuscript-guard confidential start reviews/2027-a paper.docx supplement.docx
 
 This makes the folder, marks it and copies the paper in. The mark is a file in it,
 `confidential-paper.yaml`. While that file is there, whatever it holds and wherever the folder is
-moved, manuscript-guard gives nothing of the folder to a model:
+moved, manuscript-guard gives nothing of the folder to a review panel, to the app's assistant or to
+an agent that it recognises:
 
 - `audit`, `compare` and `screen` read the paper for you, at your terminal, as they do elsewhere.
-  Started by an agent, each stops before it opens a file.
+  Started by an agent that is recognised, each stops before it opens a file. That is Claude Code,
+  and Codex where its sandbox has no network: each sets a variable for the commands it runs.
 - No review panel is run on it, whatever model is named. The assistant of the desktop app and the
   tools of `manuscript-guard mcp` answer that they do not read it.
 - The plugin's hooks refuse an agent's shell commands and edits that are made in the folder or name
@@ -42,12 +44,15 @@ every agent.
 
 What the mark does not stop:
 
+- **Another agent that runs `audit`, `compare` or `screen` itself**, Codex with its network on
+  included. It sets nothing to be recognised by, so it is taken for you and given the report, which
+  quotes the paper. Where it has the plugin's hooks, they refuse the command.
 - **Claude Code's own tool for reading a file, in a session that starts in another folder.** `start`
   writes a rule in the folder for the sessions that start there, and prints the one to add to your own
   settings for the others.
 - **An agent with neither the plugin's hooks nor that rule**, which reads the file with its own tools.
 - **A command that reads a whole folder above the marked one**, `grep -r` or `ls -R`, or names it
-  with a `*`.
+  with a `*` or with braces, `{a,b}`.
 - **A copy made elsewhere**, a report you write outside the folder included, and a program that copies
   or indexes the folder: a cloud drive, an editor.
 - **You, pasting its text.**

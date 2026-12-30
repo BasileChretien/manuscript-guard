@@ -18044,8 +18044,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is the revised manuscript" has to be put another way. Accepted.
   - A date alone on its line is the letter's own, with a place or "Date:" before it or none. One in a
     sentence is a number typed, though it is the day of an earlier decision, and so is one that ends a
-    sentence broken over two lines. What the journal calls the manuscript is known by the words before
-    it, and in a sentence without them it is a number typed the first time.
+    sentence broken over two lines. What the journal calls the manuscript is known by its shape or by
+    the words "manuscript number" before it; one of figures alone, without them, is a number typed.
     Pinned by
     `tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not`.
   - A number is the record's where the letter repeats the whole of what holds it, a title or an

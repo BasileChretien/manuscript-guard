@@ -50,8 +50,10 @@ SIGNED = "the corresponding author's name, affiliation and e-mail address"
 _OTHER = "an earlier output"
 _KINDS = {"abstract": "an abstract", "preprint": "a preprint", "article": "an article",
           "protocol": "a protocol", "thesis": "a thesis", "report": "a report"}  # fmt: skip
-#: The kinds whose name says that an earlier output is meant, and not the paper the letter is of.
-_NEVER_THE_PAPER = ("preprint", "protocol", "thesis")
+#: The words that say an earlier output is meant, and not the paper the letter is of, for the kinds
+#: that have some: a paper has an abstract, and is an article.
+_NEVER_THE_PAPER = {"preprint": r"\bpre-?prints?\b|rxiv\b", "protocol": r"\bprotocols?\b",
+                    "thesis": r"\b(?:thesis|dissertation)\b"}  # fmt: skip
 #: What a gap begins with, to the end of its brackets, or of its paragraph where they are gone.
 _GAP = re.compile(r"(?:\[\s*TO\s+BE\s+WRITTEN\b|\bTO\s+BE\s+WRITTEN[ \t]*:)"
                   r"(?:[^\]\n]|\n(?![ \t]*\n))*\]?")  # fmt: skip
@@ -271,10 +273,12 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
     if any(not any(start <= found.start() and found.end() <= end for start, end in own)
            for found in re.finditer(re.escape(title), said)):  # fmt: skip
         return True
-    if f"{_KINDS.get(output.kind, _OTHER)}: {title}" in said:
+    begun = rf"{re.escape(_KINDS.get(output.kind, _OTHER))}\b[^.:]{{0,120}}: {re.escape(title)}"
+    if re.search(begun, said):
         return True
-    return output.kind in _NEVER_THE_PAPER and any(
-        title in part and re.search(rf"\b{output.kind}\b", part.replace(title, " "))
+    says = _NEVER_THE_PAPER.get(output.kind)
+    return says is not None and any(
+        title in part and re.search(says, part.replace(title, " "))
         for part in map(folded, re.split(r"\n[ \t]*\n|\n[ \t]*[-*+][ \t]", text)))  # fmt: skip
 
 

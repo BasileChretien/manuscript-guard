@@ -39,7 +39,8 @@ Some numbers in a letter are not results. What the letter repeats whole from the
 in an affiliation or a year in the title, is the record's. The letter's own are the day it is dated,
 where a line is that date and at most the place or "Date:" before it; a telephone number after the word
 for one; and what the journal calls the manuscript, after "manuscript number" or, where it has the shape
-journals give it ("JCE-D-26-00412"), after "manuscript", "submission", "Ref." or "Re:".
+journals give it ("JCE-D-26-00412"), anywhere. A telephone number has to have the shape of one as well:
+the word alone hid both results of "followed up by telephone. 312 (78.4%) answered" (round 2 of #1365).
 A place in the review or in the paper, "Reviewer 2" or "line 120", is read as it is in the answers
 to the reviewers. Any other number typed is reported, "3 figures" and "3,200 words" among them: a
 count of the paper's own parts goes out of date as the title does.

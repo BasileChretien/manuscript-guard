@@ -53,16 +53,19 @@ _DATED = re.compile(r"(?m)^[ \t]*[*_]*"
                     r"(\d[^\n]{0,30}?|[^\W\d_]{3,9}\.? \d[^\n]{0,30}?)"
                     r"[ \t]*\.?[*_]*[ \t]*\\?$")  # fmt: skip
 #: The number a journal gave the manuscript, after the words that say it is one.
-_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b[ \t.:#*(]*"
-                       r"([A-Za-z0-9][\w./-]*)")  # fmt: skip
-#: The same where a word alone comes before it, by the shape journals give it: capitals, then
-#: parts joined by hyphens, one of them of three figures or more. "HR-0.87" is not one.
-_CODED = re.compile(r"\b(?i:manuscript|submission|reference|ref|re)\b[ \t.:#*(]*"
-                    r"((?=[\w/-]*\d{3})[A-Z]{2,}\w*(?:[-/]\w+)+)")  # fmt: skip
-#: A telephone number, after the word for one and a stop or a colon, or as it is dialled.
-_PHONED = re.compile(r"(?i)\b(?:tel|telephone|phone|fax|mobile)\b[*_]*"
-                     r"(?:[ \t]*[.:][ \t*_]*|[ \t]+(?=[+(0]))"
-                     r"(\+?[\d(][\d ().-]{5,}\d)")  # fmt: skip
+_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b"
+                       r"(?:[ \t]+(?:is|was)\b)?[ \t.:#*(]*"
+                       r"([A-Za-z0-9][\w./-]*(?:[ \t]\(?R\d{1,2}\b\)?)?)")  # fmt: skip
+#: The same by the shape journals give it, wherever it stands: capitals, then parts joined by
+#: hyphens, one of them of three figures or more, and the revision. "HR-0.87" is not one.
+_CODED = re.compile(r"(?<![\w./-])((?=[\w/-]*\d{3})[A-Z]{2,}\w*(?:[-/]\w+)+"
+                    r"(?:\.[A-Za-z0-9]{1,3}\b)?(?:[ \t]\(?R\d{1,2}\b\)?)?)")  # fmt: skip
+#: A telephone number after the word for one, by its own shape: from "+" or a first 0, or the
+#: three parts of one in North America. "By telephone. 312 (78.4%) answered" holds none.
+_PHONED = re.compile(r"(?i)\b(?:tel|telephone|phone|fax|mobile)\b"
+                     r"(?:[ \t]+(?:number|no)\b)?[ \t.:*_]*"
+                     r"(\(?\+[1-9](?:[ ().-]{0,2}\d){6,13}|\(?0[1-9](?:[ ().-]{0,2}\d){6,11}"
+                     r"|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?![\w%])")  # fmt: skip
 
 
 def check_covering_letter(
@@ -156,12 +159,10 @@ def _its_own(text: str) -> Iterable[tuple[int, int]]:
         if (any(one.precision == "day" for one in readings(found[1]))
                 and not _ends_a_sentence(text, found)):  # fmt: skip
             yield found.span(1)
-    for found in _PHONED.finditer(text):
-        yield found.span(1)
-    names = [found for rule in (_NUMBERED, _CODED) for found in rule.finditer(text)]
-    yield from (found.span(1) for found in names)
+    for rule in (_PHONED, _NUMBERED, _CODED):
+        yield from (found.span(1) for found in rule.finditer(text))
     # A name of figures alone would let a result through wherever it is the same.
-    named = {found[1].rstrip("./-") for found in names}
+    named = {found[1].rstrip("./-") for found in _NUMBERED.finditer(text)}
     yield from _repeated(text, sorted(name for name in named if re.search("[A-Za-z]", name)))
 
 
@@ -169,8 +170,8 @@ def _ends_a_sentence(text: str, dated: re.Match[str]) -> bool:
     """Whether a line that is a date is the end of a sentence begun on the line before: "Enrolment
     ended on" and then "31 December 2023."."""
     before = text[: dated.start()].removesuffix("\n").rpartition("\n")[2]
-    last = before.split()[-1:] or [""]
-    return (last[0][:1].islower() and before[-1].isalnum()
+    last = "" if before.endswith("  ") or not before.strip() else before.split()[-1]
+    return (last[:1].islower() and last[-1:].isalnum()
             and "." in text[dated.end(1) : dated.end()])  # fmt: skip
 
 

@@ -274,6 +274,27 @@ def test_this_papers_title_does_not_name_an_earlier_paper_of_the_same(
         (f"We are glad to send you “{ours}” at last.", undeclared),
         (f"The paper overlaps with earlier work:\n\n- a preprint: “{title}”", {}),
         (f"“{title}” was posted as a preprint in May.", {}),
+        (f"“{title}” was posted as a pre-print in May.", {}),
+        (f"It is on medRxiv, as “{title}”.", {}),
+    ):
+        path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
+        assert _of_the_letter(project) == left, says
+
+
+def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project: Path) -> None:
+    """What the letter is begun with, completed by the author."""
+    ours = "A cohort of one register"
+    _set(project, title=ours)
+    path = _finished(project)
+    _related(project)
+    related = project / "literature" / "related.yaml"
+    related.write_text(related.read_text(encoding="utf-8").replace("preprint", "abstract"),
+                       encoding="utf-8")  # fmt: skip
+    _titled(project, ours)
+    begun = path.read_text(encoding="utf-8")
+    for says, left in (
+        (f"- an abstract, given at the annual meeting: “{ours}”", {}),
+        (f"The abstract of “{ours}” is short.", {"letter-overlap-undeclared": "warn"}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
         assert _of_the_letter(project) == left, says

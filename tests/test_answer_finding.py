@@ -229,6 +229,23 @@ def test_the_line_of_a_remark_is_the_one_of_the_file(paper: Path) -> None:
         give(paper, Answer("r3"))
 
 
+@pytest.mark.parametrize("said", [
+    Answer("r2", done="Title changed."), Answer("r2", left="No room.", by="Example"), Answer("r2"),
+], ids=["done", "left", "taken-back"])  # fmt: skip
+def test_of_two_answers_to_one_finding_neither_goes_in_silence(paper: Path, said: Answer) -> None:
+    """The schema allows both, and only the words of the first were given back (round 2 of
+    #1352)."""
+    held = "    resolved_on: 2026-12-02\n\n  - id: r3"
+    record = RECORD.replace("   # Ada, on the phone", "").replace(held, (
+        "    overridden: The journal's limit leaves no room.\n"
+        f"    overridden_by: Ada Example\n{held}"))  # fmt: skip
+    assert record.count("overridden:") == 2
+    (paper / READING).write_bytes(record.encode("utf-8"))
+    with pytest.raises(PointRefusedError, match="r2 says both what was done and why it is left"):
+        give(paper, said)
+    assert text_of(paper) == record
+
+
 @pytest.mark.parametrize("linked", ["the project", "the record's folder"])
 @pytest.mark.parametrize("form", [["--json"], []], ids=["as-data", "in-words"])
 def test_a_record_named_through_a_link_is_answered_and_said_to_be(

@@ -2010,6 +2010,15 @@ CHANGED_ON_PURPOSE = {
         OPTIONAL, "#463: audit runs without outputs, so --against is no longer required"),
     ("audit", "paper"): (
         OPTIONAL, "audit --package reads a package alone, so a paper is no longer required"),
+    ("approve", "as_"): (
+        OPTIONAL, "approve --json says who has approved, in nobody's name; the command refuses an "
+        "approval without --as"),
+    ("sign", "as_"): (
+        OPTIONAL, "sign --json says what can be signed, in nobody's name; the command refuses a "
+        "sign-off without --as"),
+    ("sign", "finding"): (
+        OPTIONAL, "sign --json says every one that can be signed; the command refuses a sign-off "
+        "without --finding"),
 }
 
 

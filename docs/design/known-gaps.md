@@ -2982,7 +2982,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   added later to a provider already authorised goes unasked, and a `-cloud` model added to
   a local provider voids the sign-off with the message of any other change. The backstop
   refuses a model that has no sign-off standing. The text "manuscript-guard
-  approve" in a search draws an extra prompt. An approval that cannot be parsed stops
+  approve" in a search draws an extra prompt, and so do an agent's `approve --json` and
+  `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
   Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing

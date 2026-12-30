@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/approve/1",
+  "title": "manuscript-guard approve --json",
+  "description": "What `manuscript-guard approve --json` prints: where each author's approval of the paper stands, before there is a pack to submit. It writes nothing. A field added, a state, a word for a document or a part of `front`, keeps the schema at /1; a field renamed or removed makes it /2.",
+  "$defs": {
+    "author": {
+      "type": "object",
+      "required": ["name", "as", "state", "approved_on", "note", "file", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "As authors.yaml gives it.", "type": "string" },
+        "as": {
+          "description": "What `approve --as` takes for this author and no other; null where authors.yaml does not tell them from another, and then nobody can approve as them.",
+          "type": ["string", "null"]
+        },
+        "state": {
+          "description": "approved where they approved the paper as it is; none where there is no approval; earlier where theirs is of an earlier version; another where the file that would hold theirs is another author's; unread where the file is no approval that can be read.",
+          "enum": ["approved", "none", "earlier", "another", "unread"]
+        },
+        "approved_on": {
+          "description": "The day they approved it, or an earlier version of it; null where there is no approval of theirs.",
+          "type": ["string", "null"]
+        },
+        "note": { "description": "What they said with it, or null.", "type": ["string", "null"] },
+        "file": {
+          "description": "The file it is kept in, or would be, from the project's folder.",
+          "type": "string"
+        },
+        "findings": {
+          "description": "What `submit` says of it, empty where they approved the paper as it is.",
+          "type": "array",
+          "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["file", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "description": "From the project's folder.", "type": "string" },
+        "version": {
+          "description": "current where it was built from the text and the results as they are, whatever has become of the title, which `front` has; earlier where it was built from an earlier version; edited where it was built from them as they are and another program has saved it since; unknown where it does not say, as no PDF does.",
+          "enum": ["current", "earlier", "edited", "unknown"]
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "tool_version", "project", "fingerprint", "documents", "front", "authors"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/approve/1" },
+    "tool_version": { "type": "string" },
+    "project": { "description": "The project's folder.", "type": "string" },
+    "fingerprint": {
+      "description": "Stands for what an approval is of: the text, its results and all that decides the built document, and what `submit` prints in the authors' names. Give it back to `approve --agreed` with the author's yes. It is the same for every author, and an approval given does not change it.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "documents": {
+      "description": "The documents in the build folder an author may have read, each said to be of this version or not. Show no author one that is `earlier` as what they approve.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/document" }
+    },
+    "front": {
+      "description": "What `submit` prints in the authors' names, in Markdown, which an approval is of too: show it with the document. Its title page is without the word counts.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["part", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "part": {
+            "description": "title_page, credit for who did what, or declarations for the funding and the competing interests.",
+            "enum": ["title_page", "credit", "declarations"]
+          },
+          "text": {
+            "description": "Empty where authors.yaml lacks what it is made from.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "authors": {
+      "description": "Every author authors.yaml lists, in its order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/author" }
+    }
+  }
+}

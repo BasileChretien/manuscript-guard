@@ -247,6 +247,54 @@ def test_a_folder_that_is_there_and_whose_mark_has_too_long_a_path_may_be_marked
     assert found is not None and "too long" in found.why
 
 
+THERE = "//computer.invalid/share"
+
+
+@pytest.mark.parametrize("named", [
+    THERE, r"\\computer.invalid\share", r"\\?\UNC\computer.invalid\share",
+    r"\??\UNC\computer.invalid\share",
+])  # fmt: skip
+def test_no_command_asks_another_computer_for_the_mark_before_it_starts(
+    named: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows to look there signs in to it (`other_computers.py`), and `journal --page` may
+    name a page there that the command itself never looks for. What a command works in is asked."""
+    asked: list[str] = []
+    monkeypatch.setattr(confidential, "marked", lambda path, **_: asked.append(os.fspath(path)))
+    monkeypatch.setattr(confidential.os.path, "lexists", lambda path: asked.append(path) or False)
+
+    def of(*line: str) -> list[str]:
+        asked.clear()
+        assert confidential.concerns(build_parser().parse_args(line)) is None
+        return [path for path in asked if "computer.invalid" in path]
+
+    page = f"{named}/page.txt"
+    assert of("journal", str(tmp_path), "--reread", "again.txt", "--page", page) == []
+    assert of("audit", "paper.md", "--against", page) == []
+    if named == THERE:
+        paper = os.fspath(Path(f"{THERE}/paper"))
+        assert of("check", f"{THERE}/paper") == [paper]
+        beside = of("journal", f"{THERE}/paper", "--reread", "again.txt", "--page", page)
+        assert beside == [paper, page]
+
+
+def test_what_a_model_s_command_opens_on_another_computer_is_asked_about(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The command line passes it over, so the watch is what stops it, as the file is opened."""
+    look = os.lstat
+
+    def looked(path, *more, **named):
+        if "computer.invalid" in os.fspath(path):
+            raise FileNotFoundError(path)
+        return look(path, *more, **named)
+
+    monkeypatch.setattr(confidential.os, "lstat", looked)
+    monkeypatch.setattr(confidential, "marked", lambda path, **_: confidential.Marked(Path(path)))
+    with pytest.raises(Confidential), for_a_model():
+        Path(f"{THERE}/a paper/v1.md").read_bytes()
+
+
 # --------------------------------------------------------------- 1. the command line, alone
 
 #: Every command, and how it is asked of the marked folder {m} or of a file of it, {f}. The rest

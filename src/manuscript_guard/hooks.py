@@ -822,8 +822,8 @@ def _posts(command: str) -> tuple[str | None, str | None]:
 
 def _moves_stage_back(command: str, payload: dict) -> str | None:
     """Why a `set` in this command is put to the author (`set_guard`): it moves the stage
-    back, takes a guideline away or replaces the journal, or the guard cannot read what it
-    changes."""
+    back, takes a guideline away or replaces the journal, says what of the data a deposit holds,
+    its licence or its DOI, or the guard cannot read what it changes."""
     from manuscript_guard.set_guard import asks
 
     try:

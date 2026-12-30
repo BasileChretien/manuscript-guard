@@ -11,9 +11,18 @@ allowed, with the hook asking first"):
 - `set target_journal` to another journal than the one declared: the old journal's limits
   and required statements are no longer held.
 
+Three more are what only the author can say of a deposit, and are put to them as well:
+
+- `set package.share` with an input paper.yaml does not list now: that part of the data goes
+  into the package a repository publishes;
+- `set package.licence` to another licence than the one declared, the first among them: the tool
+  chooses none, and what is published under one stays under it;
+- `set package.doi` to another DOI than the one declared: it is the repository's answer, and an
+  agent's edit of it in paper.yaml is put to the author too (`guard_rules._reserves`).
+
 The guard reads a shell command as text, and two rounds of review each found another way of
 writing one that it misread. So it asks by default. A command that names the tool, the word
-`set` and one of those three keys anywhere, inside quotation marks too, is asked, unless the
+`set` and one of those six keys anywhere, inside quotation marks too, is asked, unless the
 guard reads it exactly: plain `cd <folder>` steps joined by `&&` or `;`, then the tool, `set`,
 the key, plain values and at most one `--path`, then nothing but redirections of its output.
 Only then is the project read, and the command let through where it moves the stage on,
@@ -33,13 +42,15 @@ import re
 from pathlib import Path
 
 #: The keys whose change may be the author's to decide.
-WATCHED = ("stage", "reporting_guideline", "target_journal")
+OF_THE_PAPER = ("stage", "reporting_guideline", "target_journal")
+OF_THE_DEPOSIT = ("package.share", "package.licence", "package.doi")
+WATCHED = (*OF_THE_PAPER, *OF_THE_DEPOSIT)
 
 #: What makes a command one the guard looks at: a word naming the tool, the word `set`, and
 #: a watched key, anywhere in it.
 _NAMES_TOOL = re.compile(r"(?i)manuscript[-_]guard|mguard")
 _NAMES_SET = re.compile(r"(?i)(?<![\w])set(?![\w])")
-_NAMES_KEY = re.compile(r"(?i)(?<![\w])(?:" + "|".join(WATCHED) + r")(?![\w])")
+_NAMES_KEY = re.compile(r"(?i)(?<![\w])(?:" + "|".join(map(re.escape, WATCHED)) + r")(?![\w])")
 
 #: A word the guard reads exactly: no quotation mark, no backslash, no sign a shell expands
 #: or treats specially.
@@ -83,6 +94,16 @@ _DECIDES = (
     "Whether the paper is back at that stage, without that guideline or for another journal "
     "is the author's decision."
 )
+_DECIDES_THE_DEPOSIT = (
+    "Which of the data a deposit holds, under which licence, and the DOI the repository gave it "
+    "are the author's to say."
+)
+#: What a `set` of each key the author decides of a deposit does.
+_DOES = {
+    "package.share": "lets an input it did not list go into the package a repository publishes",
+    "package.licence": "declares the licence the deposit is published under",
+    "package.doi": "changes the DOI the paper gives for the deposit",
+}
 
 
 #: Quotation marks PowerShell reads as quotation marks, as it reads `'` and `"`.
@@ -124,6 +145,13 @@ def _without_the_shell_s_own(command: str) -> str:
         if not own:
             kept.append(command[at : ended.end()])
         at = ended.end()
+
+
+def _decides(command: str) -> str:
+    """Whose decision the settings are that some reading of `command` names."""
+    named = {key.lower() for reading in _readings(command) for key in _NAMES_KEY.findall(reading)}
+    said = [_DECIDES] if named & set(OF_THE_PAPER) else []
+    return " ".join([*said, *([_DECIDES_THE_DEPOSIT] if named & set(OF_THE_DEPOSIT) else [])])
 
 
 def _looked_at(command: str) -> bool:
@@ -183,9 +211,17 @@ def _paper(here: Path) -> tuple[Path, dict] | None:
 
 def _free(key: str, values: list[str], paper: dict) -> bool:
     """Whether setting `key` to `values` only adds to what is checked: the stage moved on
-    or kept, guidelines added, a first journal chosen or the same one."""
+    or kept, guidelines added, a first journal chosen or the same one; or, of a deposit, lets
+    nothing more into it and keeps its licence and its DOI."""
     from manuscript_guard.policy import DRAFTING, STAGES
 
+    if key in OF_THE_DEPOSIT:
+        package = paper.get("package")
+        held = package.get(key.split(".")[1]) if isinstance(package, dict) else None
+        declared = [str(one) for one in held] if isinstance(held, list) else [str(held)]
+        if key == "package.share":
+            return not values or (isinstance(held, list) and set(values) <= set(declared))
+        return held is not None and values == declared
     if key == "stage":
         declared = paper.get("stage", DRAFTING)
         return (
@@ -209,13 +245,13 @@ def asks(command: str, cwd: Path | None) -> str | None:
     if not _looked_at(command):
         return None
     if cwd is None:
-        return f"the folder this `manuscript-guard set` runs in cannot be read. {_DECIDES}"
+        return f"the folder this `manuscript-guard set` runs in cannot be read. {_decides(command)}"
     try:
         read = _read(command, cwd)
         if read is None:
             return (
                 "this command names `manuscript-guard set` and a setting the author decides "
-                f"in a form the guard does not read exactly. {_DECIDES}"
+                f"in a form the guard does not read exactly. {_decides(command)}"
             )
         folders, key, values, folder = read
         if key not in WATCHED:
@@ -230,9 +266,11 @@ def asks(command: str, cwd: Path | None) -> str | None:
             if found is None:
                 return (
                     f"no paper.yaml that can be read was found where {asked} looks, so what "
-                    f"it changes cannot be read. {_DECIDES}"
+                    f"it changes cannot be read. {_decides(command)}"
                 )
             root, paper = found
+            if key in _DOES and not _free(key, values, paper):
+                return f"{asked}, in {root.name}, {_DOES[key]}. {_DECIDES_THE_DEPOSIT}"
             if not _free(key, values, paper):
                 return (
                     f"{asked} moves the stage of {root.name} back, takes a guideline away or "
@@ -240,7 +278,7 @@ def asks(command: str, cwd: Path | None) -> str | None:
                     f"may then pass with nothing fixed. {_DECIDES}"
                 )
     except Exception:  # noqa: BLE001 - unsure is asked, never let through
-        return f"what this `manuscript-guard set` changes cannot be read. {_DECIDES}"
+        return f"what this `manuscript-guard set` changes cannot be read. {_decides(command)}"
     return None
 
 

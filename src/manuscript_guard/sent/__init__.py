@@ -39,6 +39,10 @@ PATH_HINT = ("name files from the project's root (`here::here()`, `Path(__file__
              "script runs on another computer")  # fmt: skip
 IDENTIFIER_HINT = ("take the column out of the shared file, or pseudonymise it in the "
                    "analysis, and run it again")  # fmt: skip
+#: The codes of a key and of a path, by whose files are read. Written out whole, so that
+#: `tools/finding_codes.py` reads each into the list a front end is given.
+KEY = {"package": "package-key", "deposit": "deposit-key"}
+OWN_PATH = {"package": "package-absolute-path", "deposit": "deposit-absolute-path"}
 
 
 @dataclass(frozen=True)
@@ -118,14 +122,14 @@ def path_finding(gate: str, code: str, at: str, place: Path, text: str) -> Findi
                    subject=at)  # fmt: skip
 
 
-def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
+def _identifier_findings(project, gate: str, shared: Iterable[Sent]
                          ) -> tuple[list[Finding], Signable | None]:  # fmt: skip
     findings, unread, signed = [], [], []
     for sent in shared:
         suffix = PurePosixPath(sent.at).suffix.lower()
         place = _place(project, sent)
         if suffix in UNREAD or suffix not in TABLES:
-            unread.append(Finding(gate, f"{prefix}-data-unread",
+            unread.append(Finding(gate, "package-data-unread",
                                   say("{file} is shared, and is not a delimited text file the "
                                       "tool reads, so nothing looked in it for direct "
                                       "identifiers", file=sent.at), severity=WARN, path=place,
@@ -136,7 +140,7 @@ def _identifier_findings(project, gate: str, prefix: str, shared: Iterable[Sent]
                         lambda sent=sent, suffix=suffix: identifiers_in(sent.opener(), suffix))
         for column in columns:
             signed.append((sent.at, sent.sha256, column.said()))
-            findings.append(Finding(gate, f"{prefix}-identifier",
+            findings.append(Finding(gate, "package-identifier",
                                     say("{file}, {found}; the file would be shared whole",
                                         file=sent.at, found=column.said()), path=place,
                                     hint=IDENTIFIER_HINT,
@@ -162,13 +166,13 @@ def check_sent(project, files: Iterable[Sent], *, gate: str,
         code = is_code(sent.at)
         found = _once(sent, f"keys code={code}",
                       lambda sent=sent, code=code: keys_in(sent.opener(), code=code))
-        findings += key_findings(gate, f"{prefix}-key", sent.at, place, None, found)
+        findings += key_findings(gate, KEY[prefix], sent.at, place, None, found)
         if is_script(sent.at):
             text = _once(sent, "text", lambda sent=sent: _script_text(sent))
-            said = path_finding(gate, f"{prefix}-absolute-path", sent.at, place, text)
+            said = path_finding(gate, OWN_PATH[prefix], sent.at, place, text)
             findings += [said] if said else []
-    more, signable = _identifier_findings(project, gate, prefix,
-                                          [s for s in files if s.shared_data])  # fmt: skip
+    # Of the package's files alone: a deposit is given none as shared.
+    more, signable = _identifier_findings(project, gate, [s for s in files if s.shared_data])
     return findings + more, signable
 
 

@@ -690,6 +690,38 @@ shows, and there is none before an author has declared:
 where the records or the declaration are no longer what the fingerprint stands for: show them again
 and ask again.
 
+## An author's approval and a person's sign-off: `approve` and `sign`
+
+Each is a person's own act, so each is asked for in two steps: what there is, as data, then their
+yes with the fingerprint of what they were shown.
+
+1. `approve` with `{"json": true}` says of each author where their approval stands (`state`): of the
+   paper as it is, of an `earlier` version, or none
+   ([`approve.schema.json`](../src/manuscript_guard/contracts/schemas/approve.schema.json)). It says
+   what `submit` says once it has made the pack. `documents` says of each built document which
+   version it was made from: show an author one that is `current`, and build again where none is,
+   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. Show
+   `front` with it: the title page, who did what and the declarations, as `submit` prints them. An
+   approval is of those too, and a document stays `current` where only the title has changed.
+   `approve` with `{"as_": "<author>", "agreed": "<fingerprint>"}` then writes the approval.
+2. `sign` with `{"json": true}` says what can be signed
+   ([`sign.schema.json`](../src/manuscript_guard/contracts/schemas/sign.schema.json)): of each of
+   `sign_offs`, why it needs a signature (`findings`, and `quotes` where the person judges the paper
+   by a page's own words), `who` may give it, or why `nobody` may, and where the one there is stands
+   (`state`). `sign` with `{"as_": "<person>", "finding": "<id>", "agreed": "<fingerprint>"}` writes
+   it, with the `fingerprint` of that one: each has its own.
+   `named_only` is what the list leaves out, being worked out from more than the paper: the package
+   to deposit, a bundle, a release from the vault, what the assistant may send. `sign` with
+   `{"json": true, "finding": "<id>"}` says one of those, with the id its own command gives. Do not
+   say that nothing is left to sign without it.
+
+Give `as_` the person's `as`, which names them and nobody else; where it is null, authors.yaml does
+not tell them from another author, and they cannot approve or sign before it does. `note` is what
+they say with it. Both are an `act` without `json`: only the person's own click starts them. They
+exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
+`sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
+when they run, as at a terminal.
+
 ## What `check`, `audit` and `compare` print
 
 Each has a schema, which the capabilities document gives with the command:
@@ -765,7 +797,8 @@ A command line `build` cannot read prints no object, nor does a build that is ca
 
 ## What `submit` prints
 
-`submit --json` prints one object on every exit, 0, 1 or 2, and its sentences go to standard error.
+`submit --json` prints one object on every exit, 0, 1 or 2, but for a command line it cannot read, and
+its sentences go to standard error. A run that is cancelled prints none.
 Its schema is
 [`submit.schema.json`](../src/manuscript_guard/contracts/schemas/submit.schema.json), which takes
 from `build`'s what it says of the build inside it, and from `check`'s the findings, the counts and
@@ -788,15 +821,17 @@ the stage: the capabilities document gives all three.
   recorded and as a table. **Read `checked`, not `ok`**: with `skip_checks` a pack is made of a
   paper that fails its checks, to see what it would hold, and is not one to send.
 - `earlier_pack`: where this run made none, the folder of the pack an earlier run left. It is still
-  there, and is not what was asked for.
+  there, and is not what was asked for. It is `null` too where the project could not be read, since
+  nothing then says where its packs are.
 - `not_packed`: what a pack holds and this one does not, each with why. Something the project does
   not have, such as answers to reviewers before there are any, is not listed.
 - `before_sending`: all that is left for a person, and nothing here stopped the pack: an author who
   has not approved this version, a co-author who last answered that something is wrong, a main
   document in a format the journal does not take, citations Zotero has yet to refresh in Word, the
   covering letter where there is none, and the earlier outputs it has yet to declare.
-- `error`: why no pack was made, `null` where one was. `instead` lists what would work, as values to
-  give `submit` beside those it had, as for `build`.
+- `error`: why `submit` stopped, `null` where it ran to its end. It can stop with the pack made, where
+  an approval cannot be read: **read `pack`** for whether there is one. `instead` lists what would work,
+  as values to give `submit` beside those it had, as for `build`.
 - `mode`, `mode_why` and `kept` are as `build` gives them. `mode` is `null` where a `document` was
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the

@@ -73,3 +73,18 @@ covers all of it, since a custodian who refuses the code would refuse the assist
 sent where sending is restricted, since the Methods of those papers could not be checked against it.
 The scripts that draw the figures go with the code, and its signature says so. One given before they
 did was for less: it is asked for again, with the reason.
+
+`sign --json` says what can be signed, why, by whom, and where the sign-off there is stands, for a
+program that asks the person itself. `signing.py` gathers it from the gates that raise it, and
+`sign_offs.standing` reads the sign-off for the gates and for this alike. Some kinds are worked out
+from more than the paper: every file a package or a bundle would hold, a run inside the vault, the
+provider the app's assistant is set to. `sign` works those out only where one is named, and so does
+this: `named_only` says which kinds a list leaves out, so that a short list is never taken for the
+whole. An identifier key that a co-author's answer or a passage confirms is not in it, as G7 asks
+nothing of it, though `sign` still takes it by name.
+
+Each sign-off has a `fingerprint` of its own, and `sign --agreed <fingerprint>` writes nothing where
+it has changed. It covers what is signed, what is said of it, and the sign-off on file. The last is
+for the findings any author may sign: two authors shown the same finding would otherwise sign one
+over the other, and the first's word would go without either knowing. Who may sign is not in it,
+since `sign` asks that again when it writes.

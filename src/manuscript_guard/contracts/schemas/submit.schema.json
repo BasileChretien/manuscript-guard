@@ -130,7 +130,7 @@
       }
     },
     "error": {
-      "description": "Why no pack was made.",
+      "description": "Why `submit` stopped, before it made a pack or, where `pack` is not null, after.",
       "type": "object",
       "required": [
         "code",
@@ -219,7 +219,7 @@
       ]
     },
     "earlier_pack": {
-      "description": "Where this run made no pack, the whole path of the one an earlier run left, which is still there and is not what was asked for. Null where there is none, and where a pack was made in its place.",
+      "description": "Where this run made no pack, the whole path of the one an earlier run left, which is still there and is not what was asked for. Null where there is none, where a pack was made in its place, and where the project could not be read, since nothing then says where its packs are.",
       "type": [
         "string",
         "null"

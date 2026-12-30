@@ -34,7 +34,8 @@ SCHEMA = "capabilities"
 #: `review`'s rounds refer to that of `check` for their findings, `respond`'s to `build`'s for a
 #: letter that was changed and kept, and `submit`'s to both, so a front end is given each.
 OUTPUTS: dict[str, tuple[str, ...]] = {
-    "audit": ("audit",), "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
+    "approve": ("approve", "check"), "audit": ("audit",),
+    "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
     "communicate": (), "compare": ("compare",),
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
@@ -43,8 +44,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "respond": ("respond", "check", "build", "letter"),
     "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending"),
     "reworded": (), "screen": (), "search": (),
-    "setup": ("setup-questions", "setup-applied"), "submit": ("submit", "build", "check"),
-    "trace": (),
+    "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"),
+    "submit": ("submit", "build", "check"), "trace": (),
 }  # fmt: skip
 
 _PACKAGE = Path(__file__).resolve().parent.parent

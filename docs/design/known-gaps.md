@@ -1376,11 +1376,14 @@ a fix".
   (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
   which document is old.
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
-- **What is said of a pack of an earlier version leaves three things out.** `pack-stale` holds the
-  pack to the text, the results, the title page, the journal's name, the pictures, the reporting
-  records and the answers to the reviewers, and not to the three below. Accepted.
+- **What is said of a pack of an earlier version leaves some changes out, and says some that show
+  nothing.** `pack-stale` holds the pack to the manuscript's text, the values, the cited works and the
+  alternative texts it prints, the title page, the journal's name, the pictures, the reporting records
+  and the answers to the reviewers. The points below are those known. Accepted.
   - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
-    nor is a further answer of a co-author, which `coauthor-verification.md` holds.
+    nor is one of a reporting guideline's, whose items stand in each `checklist-*.md`, a further
+    answer of a co-author, which `coauthor-verification.md` holds, or a setting of `paper.yaml` that
+    changes how a document prints, such as `code_links`.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
   - A file of the pack edited in its folder is not said: its checksum is in the manifest, and
     nothing reads the file again.
@@ -1388,6 +1391,15 @@ a fix".
   - A pack an older version made has the digest of the manuscript's words alone, and nothing is said
     of a result or a title page changed since.
     Pinned by `tests/test_pack_stale.py::test_a_pack_made_before_the_manifest_said_what_it_is_of`.
+  - A picture or a reporting record is held by its bytes. A figure's PDF drawn again has another date
+    in it, and is named as changed where it shows the same.
+    Pinned by `tests/test_pack_stale.py::test_a_figure_s_pdf_made_again_is_another_file`.
+  - A document given with `--document` that does not say what it was built from is taken to be of the
+    text there is when it is packed.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.
+  - Of a document given that was built from other sources, which part of it is older is not said, and
+    the sources may differ in what prints nothing, such as the time an analysis ran.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_the_analysis_ran_again`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
@@ -2994,7 +3006,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   added later to a provider already authorised goes unasked, and a `-cloud` model added to
   a local provider voids the sign-off with the message of any other change. The backstop
   refuses a model that has no sign-off standing. The text "manuscript-guard
-  approve" in a search draws an extra prompt. An approval that cannot be parsed stops
+  approve" in a search draws an extra prompt, and so do an agent's `approve --json` and
+  `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
   Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing
@@ -7913,16 +7926,18 @@ Open, recorded as each change landed:
   - *There, a number taken out* leaves it unsure too, with no citation near it, since a citation
     may print a number. So does another number after a word that also counts displays, "the
     videos to 30 patients"; and so is an old sentence after one that ends on a letter alone, "in
-    group A.", on a month cut short, "in Dec.", or on a number close to a citation's, "in 2019.4".
+    group A.", on a month, a unit or a company's form cut short, "in Dec.", "30 min.", "Pfizer
+    Inc.", or on a number close to a citation's, "in 2019.4".
     The number of something no name here counts, "Supplementary Data 3", makes a sentence new
     where only that number moved.
     Pinned by `tests/test_sent_file.py::test_what_the_comparison_does_not_tell`.
   - *Of a LaTeX file, what these commands print is not known, and an old sentence with one is
-    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a list
-    of numbers in one command, `\qtylist{1;2;3}{mg}`; and `\cref` to what no name here counts,
-    "Theorem 3". An interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a
-    link, so another number in that bracket is said to be old. And a sentence with a line of
-    remarks inside it, `% ...`, is put to a person though nothing in it differs.
+    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a
+    list of numbers in one command, `\qtylist{1;2;3}{mg}`; `\cref` to what no name here counts,
+    "Theorem 3"; and a cell of a table that is a macro of several words and one more. An
+    interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a link, so another
+    number in that bracket is said to be old. And a sentence with a line of remarks inside it,
+    `% ...`, is put to a person though nothing in it differs.
     Pinned by `tests/test_sent_file.py::test_what_of_a_latex_file_the_comparison_does_not_tell`.
   - *There, what a command of a LaTeX file takes that prints nowhere in its text*, a list of
     keywords for instance, is not found, and is said to be new.

@@ -28,6 +28,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -834,7 +835,7 @@ def assemble_pack(
     extra: Sequence[tuple[Path, str]] = (),
     supplements: Sequence[Path] | None = None,
     coauthor_verification: str | None = None,
-    of: dict[str, str] | None = None,
+    of: dict[str, Any] | None = None,
 ) -> Pack:
     """Copy or generate every part of the submission into build/submission/.
 
@@ -1072,10 +1073,10 @@ def submission_named(project: Project) -> str:
 
 def _write_manifest(
     project: Project, directory: Path, files: list[Path], *, checked: bool = True,
-    main_document: dict | None = None, of: dict[str, str] | None = None,
+    main_document: dict | None = None, of: dict[str, Any] | None = None,
 ) -> Path:
     from manuscript_guard.gates.pack import NO_JOURNAL, standing
-    from manuscript_guard.gates.review import manuscript_digest, overrides
+    from manuscript_guard.gates.review import overrides
 
     entries = []
     for path in files:
@@ -1114,7 +1115,6 @@ def _write_manifest(
             for name in project.reporting_guidelines
         ],
         "overrides": overrides(project),
-        "manuscript_sha256": manuscript_digest(project),
         # What the pack is of: `check` says when it is an earlier version (`gates/pack.py`).
         **(of or standing(project)),
         # Which file is the paper, in what format, and whether the journal takes it: G4

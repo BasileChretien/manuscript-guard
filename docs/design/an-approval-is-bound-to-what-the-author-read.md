@@ -22,3 +22,18 @@ that has changed since (`approval-stale`). It warns and does not refuse: whether
 without one is the corresponding author's decision, and an approval given by e-mail is still
 one. An approval is a person's statement, so the hooks put to the person an agent's `approve`
 and an agent's edit of a file under `approvals/`, and refuse both where the tool cannot ask.
+
+At a terminal the author types their own name, and what is approved is the paper as it is then.
+A program that shows them the paper first leaves a gap: a co-author's edit saved while they read
+is approved with the rest. `approve --json` gives a `fingerprint` of the version, one digest of
+the two an approval records, and `approve --agreed <fingerprint>` writes nothing where it is no
+longer that one. The digests compared are the digests written. The same document says of each
+author where their approval stands, which only `submit` said, once the pack was made; both read
+`approvals.standing`. It also says of each built document whether it is of this version, because
+the fingerprint is of the sources: an author who read a document built last week has not read what
+the fingerprint stands for. A PDF does not say what it was built from, and neither does this. The
+title page, the CRediT statement and the declarations are in no document before `submit` makes the
+pack, and the approval is of them too, so their words are given (`front`), from the reading the
+fingerprint is made of.
+`--json` writes nothing and is refused with `--as`, so that no line that reads as an approval
+leaves none.

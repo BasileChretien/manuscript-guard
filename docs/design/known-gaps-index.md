@@ -111,7 +111,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - At the terminal, `build` says two things of the paper and not of what goes with it.
 - A Word file edited in `build/` is kept by the commands that write it again, and not in the pack.
 - `submit --document` with `--skip-checks` packs the supplement last built, whatever its text.
-- What is said of a pack of an earlier version leaves three things out.
+- What is said of a pack of an earlier version leaves some changes out, and says some that show nothing.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.

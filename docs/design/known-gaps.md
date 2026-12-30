@@ -18036,7 +18036,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the letter is given again, with nothing said. Pinned by
     `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
 - **A covering letter is held to its numbers and its record, and to nothing it argues.** `check`
-  reads the letter of the next submission (`covering-letters/`), with these limits.
+  reads the letter of the next submission (`covering-letters/`), with the limits below. Accepted.
   - What it says the paper found is not held to the paper: a letter that calls an association a
     cause passes, and so does a bound result the paper reports nowhere. Accepted.
   - Its spelling, its terms and its abbreviations are not read. Accepted.

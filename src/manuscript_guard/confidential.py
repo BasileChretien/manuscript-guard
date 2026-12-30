@@ -95,26 +95,49 @@ def marked(path: str | os.PathLike[str], *,
 
 def near(path: str, looked: dict[str, Marked | None]) -> Marked | None:
     """`marked`, for one of the many files a command opens or names: a folder is looked at once, and
-    a file for being a link. `looked` keeps what was found, by folder."""
+    a file for being a link. `looked` keeps what was found, by folder: whether it is marked or is
+    in a marked one, where `marked` keeps whether it is marked itself."""
     if len(path) > _LONGEST or "\0" in path:
         return None
     # `link/../x` is beside where the link leads, for a POSIX system, and beside the link for a
-    # reader of the path. `marked` looks at both.
-    path = os.path.join(os.getcwd(), path) if ".." in path else os.path.abspath(path)
-    if path in looked:
-        return looked[path]
-    if _a_device(path):
-        return None
-    if ".." not in path:
+    # reader of the path.
+    ways = [os.path.abspath(path)]
+    if ".." in path:
+        ways.append(os.path.join(os.getcwd(), path))
+    unsure = None
+    for way in ways:
+        if _a_device(way):
+            continue
+        folder = way if way in looked else _nearest(way)
+        if folder not in looked:
+            looked[folder] = marked(folder)
+        found = looked[folder]
+        if found is not None and not found.why:
+            return found
+        unsure = unsure or found
+    return unsure
+
+
+def _nearest(path: str) -> str:
+    """The folder to look at for `path`: itself, or the first above it that is there. What is not
+    there has no mark, and one command may name thousands of such paths."""
+    while True:
         try:
             what = os.lstat(path)
-        except (OSError, ValueError):
-            what = None
-        if what is None or not (stat.S_ISDIR(what.st_mode) or _leads(what)):
-            path = os.path.dirname(path)
-    if path not in looked:
-        looked[path] = marked(path)
-    return looked[path]
+        except (OSError, ValueError) as error:
+            above = os.path.dirname(path)
+            if above == path or not _is_not_there(error):
+                return above
+            path = above
+        else:
+            folder = stat.S_ISDIR(what.st_mode) or _leads(what)
+            return path if folder else os.path.dirname(path)
+
+
+def _is_not_there(error: Exception) -> bool:
+    """Whether the system said of a path that no file has it, or that none can."""
+    return (isinstance(error, (FileNotFoundError, NotADirectoryError, ValueError))
+            or getattr(error, "winerror", None) in _NO_SUCH_NAME)  # fmt: skip
 
 
 def _both(path: str | os.PathLike[str]) -> list[str]:
@@ -150,10 +173,8 @@ def _here(folder: str) -> Marked | None:
     """Whether `folder` itself is marked. `lstat`, so that a link that leads nowhere marks."""
     try:
         os.lstat(os.path.join(folder, MARK))
-    except (FileNotFoundError, NotADirectoryError, ValueError):
-        return None
-    except OSError as error:
-        if getattr(error, "winerror", None) in _NO_SUCH_NAME:
+    except (OSError, ValueError) as error:
+        if _is_not_there(error):
             return None
         if error.errno == errno.ENAMETOOLONG and not os.path.lexists(folder):
             return None  # a sentence, which Linux and macOS call too long for a name

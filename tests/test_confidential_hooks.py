@@ -135,6 +135,31 @@ def test_a_folder_with_a_sign_in_its_name_is_found_without_quotes(
     assert sent("cat notes,2027/x.md --round=1 a,b", above.parent, capsys) is None
 
 
+#: A line of a file that an agent writes by `cat > x <<'E'`, and what a hundred of them name.
+LINES = {
+    "of data": '  "key{i}": {{"file": "data/part{i}/x{i}.csv", "a=b{i}/c": [1, 2]}},',
+    "of imports": "import {{ part{i} }} from '../../lib/part{i}/index.js';",
+    "of other folders": "see /usr/share/doc{i}/readme.md and C:/tools/part{i}/x.txt",
+}
+
+
+@pytest.mark.parametrize("line", LINES.values(), ids=list(LINES))
+def test_a_long_command_costs_a_few_looks_for_each_name(
+    line: str, tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every shell command of everybody waits for this guard. What is above a name that is not
+    there was looked at again for each, so that 30 KB of JSON took five seconds. Counted and not
+    timed, from a folder so deep that to climb for each name shows."""
+    at = tmp_path.joinpath(*["below"] * 12)
+    at.mkdir(parents=True)
+    looks, wholes, look, whole = [], [], os.lstat, confidential.marked
+    monkeypatch.setattr(os, "lstat", lambda *a, **k: looks.append(a) or look(*a, **k))
+    monkeypatch.setattr(confidential, "marked", lambda *a, **k: wholes.append(a) or whole(*a, **k))
+    text = "\n".join(line.format(i=i) for i in range(100))
+    assert sent(f"cat > out.txt <<'E'\n{text}\nE\n", at, capsys) is None
+    assert len(wholes) < 20 and len(looks) < 100 * 25, (len(wholes), len(looks))
+
+
 def test_a_look_that_is_stopped_at_the_mark_has_found_it(desk: Path, capsys, monkeypatch) -> None:
     """The hook runs under the watch, which raises what is no `Exception`: lost on the thread that
     looks, it let the command go."""

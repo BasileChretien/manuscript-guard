@@ -1253,7 +1253,8 @@ features:
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
       serves on your computer runs there. Keeps each reading sealed, and
-      asks for each major finding to be answered. Suggested wordings can be accepted or
+      asks for each major finding to be answered. Says, in sentences or as data, what each
+      reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
       refused in Word, and what was decided there is kept when they are written again.
     status: works
     commands: [review]
@@ -1264,6 +1265,7 @@ features:
       - tests/test_review_run.py
       - tests/test_review_plan.py
       - tests/test_review_data.py
+      - tests/test_review_told.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1776,9 +1778,10 @@ features:
     stage: others
     title: Somebody else's paper
     says: >-
-      Keeps a paper a journal sent in a folder of its own, of which no agent, no assistant and no
-      review panel is given anything, whatever a setting says. The next version, the authors'
-      letter and the person's comments are added to it, and it is all `audit` and `compare` need.
+      Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
+      and no agent that is recognised is given anything, whatever a setting says. The next version,
+      the authors' letter and the person's comments are added to it, and it is all `audit` and
+      `compare` need.
     status: works
     commands: [confidential]
     tests:
@@ -1789,8 +1792,9 @@ features:
     docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
     limits: >-
       An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
-      sessions that start in the folder. A copy made elsewhere has no mark. The folder is deleted
-      by hand.
+      sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The folder is
+      deleted by hand.
 
   - id: referee-report
     stage: others

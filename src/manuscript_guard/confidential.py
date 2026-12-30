@@ -12,6 +12,7 @@ Imported at the start of every command and by the hooks, so it imports the stand
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import stat
 import sys
@@ -154,6 +155,8 @@ def _here(folder: str) -> Marked | None:
     except OSError as error:
         if getattr(error, "winerror", None) in _NO_SUCH_NAME:
             return None
+        if error.errno == errno.ENAMETOOLONG and not os.path.lexists(folder):
+            return None  # a sentence, which Linux and macOS call too long for a name
         return Marked(Path(folder), error.strerror or type(error).__name__)
     return Marked(Path(folder))
 

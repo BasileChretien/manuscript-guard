@@ -80,8 +80,9 @@ packages the engine imports: a new one that reads files has to be looked at firs
 model does (`MANUSCRIPT_GUARD_JOB=model`), and `serve` says in the same variable that it is a job
 of its own, which a person reads. Where neither is said, the command looks for the variables an agent tool sets
 in its own shell: `CLAUDECODE` and `AI_AGENT`, both seen in Claude Code, and the one of Codex that
-`lookup` reads already. Another tool's is added when it has been seen. So a command that an agent
-types refuses even where no hook runs.
+`lookup` reads already. Another tool's is added when it has been seen. So a command that such
+an agent types refuses even where no hook runs, and one of an agent that sets none of them is taken
+for a person's.
 
 ## What each does in a marked folder, or with a file of one
 
@@ -220,16 +221,16 @@ deleted.
 
 The first is the one that keeps the paper from a model, and the other two add no way to one.
 
-## Questions for Basile
+## Decided by Basile
 
-Each is built as recommended unless he says otherwise.
+On 2026-12-30, each as it was recommended.
 
-1. **Claude Code's own reading of a file, in a session that starts elsewhere.** Recommended: the rule
-   is printed, and the person adds it if they use Claude Code. A hook on every read would hold it for
+1. **Claude Code's own reading of a file, in a session that starts elsewhere.** The rule is
+   printed, and the person adds it if they use Claude Code. A hook on every read would hold it for
    all who have the plugin, and would slow each read for all of them.
-2. **An existing folder cannot be marked.** Recommended: only a new one, since deleting it must never
+2. **An existing folder cannot be marked.** Only a new one, since deleting it must never
    take something that was there before. The cost: who has begun already copies the files in.
-3. **A paper in no marked folder, through `mcp`.** Recommended: the tools `audit_paper` and
+3. **A paper in no marked folder, through `mcp`.** The tools `audit_paper` and
    `compare_versions` say in their description that they are not for a paper a journal sent, since what
    they answer goes to the model's provider. Refusing every paper outside a project would stop those
    who audit their own.

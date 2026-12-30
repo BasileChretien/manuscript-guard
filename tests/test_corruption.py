@@ -202,6 +202,77 @@ def test_a_value_typed_after_a_link_in_the_supplement_is_still_caught(project: P
                for message, where in failed), failed  # fmt: skip
 
 
+@pytest.mark.parametrize("where", ["main.md", "supplementary/S1_code_lists.md"])
+@pytest.mark.parametrize("bracket", ["[^18^F, in 1213 of them]", "[^a^ 1213 of them]", "[^ 1213]"])
+def test_a_value_in_a_bracket_that_opens_with_a_raised_figure_is_caught(
+    project: Path, where: str, bracket: str
+) -> None:
+    """A bracket that opens with a caret was taken for a note's mark whatever it held. Pandoc
+    prints one that holds a space or a second caret, and no gate read the 1213 in it."""
+    paper = project / "manuscript" / where
+    text = paper.read_text(encoding="utf-8")
+    paper.write_text(f"{text}\n\n# Probe\n\nThe tracer {bracket} was given.\n", encoding="utf-8")
+    failed = [(f.message, f.path) for f in gate_report(project).failures if f.gate == "G2"]
+    assert any("'1213'" in message and paper.name in str(at) for message, at in failed), failed
+
+
+@pytest.mark.parametrize("typed", ["[^18^F]FDG", "[18F]FDG", "[^18^F]", "[18F]"])
+def test_a_tracer_named_as_it_is_written_is_a_name_and_a_count_beside_it_is_caught(
+    project: Path, typed: str
+) -> None:
+    """An atom is read without the bracket it opens on, and a declared name was not: with
+    `terms: ["[18F]FDG"]` in paper.yaml, every "[18F]FDG" was a number bound to nothing."""
+    text = main_md(project).read_text(encoding="utf-8")
+    probe = f"All were given {typed}, and ({typed}) was given to 1213 of them."
+    main_md(project).write_text(f"{text}\n\n# Probe\n\n{probe}\n", encoding="utf-8")
+
+    def reported() -> list[str]:
+        return [f.message for f in gate_report(project).failures if f.gate == "G2"]
+
+    assert len(reported()) == 3, reported()
+    paper = project / "paper.yaml"
+    settings = paper.read_text(encoding="utf-8")
+    for name in {typed.replace("^", ""), typed}:
+        declared = settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1)
+        paper.write_text(declared, encoding="utf-8")
+        assert len(reported()) == 1 and "'1213'" in reported()[0], (name, reported())
+
+
+@pytest.mark.parametrize(("name", "sentence", "count"), [
+    ("[3H]", "Cells were incubated for 3h and weighed.", "3h"),
+    ("[3H]", "Cells were incubated [3h] and weighed.", "3h"),
+    ("[11C]", "The rod had a length of 11cm in all.", "11cm"),
+    ("[14C]", "The bath was heated to 14C.", "14C"),
+    ("[14C]", "The baths [14C, both] were heated.", "14C"),
+])  # fmt: skip
+def test_a_tracer_s_bracket_that_is_declared_names_no_quantity(
+    project: Path, name: str, sentence: str, count: str
+) -> None:
+    """Read without its bracket, `[3H]` was the letters 3h anywhere, and hours passed as the
+    tracer (the review of #1345)."""
+    paper = project / "paper.yaml"
+    settings = paper.read_text(encoding="utf-8")
+    paper.write_text(settings.replace("\nterms:\n", f'\nterms:\n  - "{name}"\n', 1),
+                     encoding="utf-8")  # fmt: skip
+    text = main_md(project).read_text(encoding="utf-8")
+    probe = f"All were given {name}, and ({name}) once more. {sentence}"
+    main_md(project).write_text(f"{text}\n\n# Probe\n\n{probe}\n", encoding="utf-8")
+    [found] = [f.message for f in gate_report(project).failures if f.gate == "G2"]
+    assert f"'{count}'" in found
+
+
+@pytest.mark.parametrize("term", ["[12]", "[]", "["])
+def test_a_term_that_is_a_bracket_with_no_name_in_it_lets_no_number_through(term: str) -> None:
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    text = "Seen before [12], in 12 of them."
+    classifier = Classifier.load((), (term,))
+    kinds = [classifier.classify(atom).kind for atom in find_atoms(text, mask(text))]
+    assert kinds == ["unclassified", "unclassified"]
+
+
 @pytest.mark.parametrize(
     ("written", "caught"),
     [
@@ -11723,6 +11794,14 @@ def test_a_label_or_a_footnote_in_latex_is_no_word_of_the_sentence_beside_it(
     ("They had MS. 12 women fell.", "12 women fell.", None),
     ("Some had DR. 12 women fell.", "12 women fell.", None),
     ("It rose. Results: mRNA levels rose.", "mRNA levels rose.", "Results: mRNA levels rose."),
+    ("All were given [^18^F].", "All were given", "All were given [^18^F]."),
+    ("All were given it.[^18]", "All were given it.", None),
+    # A figure set high against a letter is a part of that word, in what is given to quote too.
+    ("[^18^F]FDG was given to all.", "was given to all.", "[^18^F]FDG was given to all."),
+    ("**^18^F-FDG** was given to all.", "was given to all.", "^18^F-FDG was given to all."),
+    ("<sup>18</sup>F-FDG was given.", "was given.", "<sup>18</sup>F-FDG was given."),
+    ("\u00b9\u2078F-FDG was given.", "was given.", "\u00b9\u2078F-FDG was given."),
+    ("It was so.^1^ All were given it.", "were given it.", "All were given it."),
 ])  # fmt: skip
 def test_where_a_quoted_sentence_ends_is_told_by_rule(
     text: str, quote: str, whole: str | None

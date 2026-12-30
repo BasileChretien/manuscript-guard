@@ -330,7 +330,9 @@ def test_the_fingerprint_is_of_every_request_and_where_it_goes(
 @pytest.mark.parametrize(
     "flags",
     [
-        ["--json"],
+        ["--round", "1", "--json"],
+        ["--verdict", "pass", "--json"],
+        ["--files", "--json"],
         ["--run", "--json"],
         ["--run", "--yes", "--json"],
         ["--digest", "--json"],

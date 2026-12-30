@@ -4450,9 +4450,8 @@ Open, recorded as each change landed:
 - **An edit of the assistant's is held to a code by the figure in it.** A name with no figure is a word, so
   a gene, a drug or a unit put for another is seen by the person alone. So is a name that a space parts
   from its figure or its sign before the edit and after it, COVID 19 made MERS 19, 10 mM made 10 mm or
-  HER2 (+) made HER2 (-). An s after a figure is read as a plural, so C1s made C1 is not said. A
-  bracket that opens with a figure set high, `[^18^F]FDG`, is read as a note's mark, which leaves FDG a
-  word. In Japanese, what stands before a figure, what is written after it in Chinese characters, and a
+  HER2 (+) made HER2 (-). An s after a figure is read as a plural, so C1s made C1 is not said.
+  In Japanese, what stands before a figure, what is written after it in Chinese characters, and a
   unit whose katakana are one sign, ㌘, are such words too.
   Pinned by `tests/test_changes.py::test_what_is_no_name_with_a_figure_is_words`.
 - **An edit of the assistant's may put a name with a figure for another that could be the same.** Only
@@ -6355,10 +6354,17 @@ Open, recorded as each change landed:
   A bare URL runs to the next space, so in ``https://x.org/a`b`9.99`` the 9.99 pandoc prints
   is masked along with the address. A footnote label, a pandoc attribute and a placeholder
   do the same inside their brackets, and so does each of them when its first character is
-  escaped. Where the old comment rule hid the start of such a match, text read again now
-  meets them: `` We strip `<!--` see https://x.org/a`-->`9.99 `` hides a 9.99 that the old
-  rule left readable. The patterns are to be fixed separately.
+  escaped. A label is read as pandoc reads one, with no space, caret or square bracket in it,
+  so `[^18^F]FDG` is a name and "[^18^F, in 45 of them]" holds a count. Where the old comment
+  rule hid the start of such a match, text read again now meets them: `` We strip `<!--` see
+  https://x.org/a`-->`9.99 `` hides a 9.99 that the old rule left readable. The patterns are to
+  be fixed separately.
   Pinned by `tests/test_corruption.py::test_a_masked_pattern_covers_a_number_printed_beside_it`.
+- **Import calls a tracer's bracket a footnote.** `[^18^F]FDG` is a name to the gates, and a
+  paragraph that holds one comes back from Word unedited as it went. Reworded there, it is
+  refused, as a paragraph with a raised figure in it is, and the reason given is "a footnote" in
+  place of "a superscript": `roundtrip.py` has a pattern of its own for a note's mark.
+  Pinned by `tests/test_roundtrip.py::test_markup_word_text_cannot_carry_refuses_a_rewording`.
 - **A link's target is read in the shapes pandoc writes most, not in all of them.** A
   target that is an address is masked after its `(` up to its own `)` when the address holds
   brackets one deep at most and a title holds no escaped quote. Two deep,

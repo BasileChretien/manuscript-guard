@@ -337,10 +337,11 @@ def places_of(document: Mapping[str, object]) -> tuple[tuple[str, tuple[Place, .
     kept = quotes.get("places")
     if not isinstance(kept, Mapping):
         return None
-    return tuple((ident, tuple(_places(kept.get(ident)))) for ident in lists[0])
+    return tuple((ident, tuple(as_places(kept.get(ident)))) for ident in lists[0])
 
 
-def _places(given: object) -> list[Place]:
+def as_places(given: object) -> list[Place]:
+    """The places a record keeps for one finding, or `place_quotes` gives for it."""
     if not isinstance(given, list):
         return []
     return [
@@ -415,30 +416,46 @@ def _shown(place: Place) -> str:
     return f'{where}, the heading "{words}"' if place.heading else f'{where}: "{words}"'
 
 
-def round_lines(readings: Sequence[object]) -> list[str]:
-    """What `review` shows of one round's places: each sentence quoted by two readers or
-    more, with its readers and their findings, then how many places one reader quoted, how
-    many anchored findings stand in no one sentence or two, and how many readings with
-    anchored findings were filed before places were kept. Nothing where no reading's quotes
-    are counted."""
+@dataclass(frozen=True)
+class Shared:
+    """What a round's readings quote together: the places two readers or more quoted, how many
+    places one reader quoted, how many anchored findings stand in no one sentence or two, and
+    how many readings with anchored findings were filed before places were kept."""
+
+    places: tuple[Group, ...]
+    alone: int
+    nowhere: int
+    before: int
+
+
+def shared(readings: Sequence[object]) -> Shared:
+    """Which places a round's readings quote together (`groups`)."""
     placed = [reading for reading in readings if getattr(reading, "places", None) is not None]
     before = sum(1 for reading in readings
                  if getattr(reading, "places", None) is None and getattr(reading, "anchored", 0))
     found = groups(placed)
-    shared = [group for group in found if len(group.readers) >= 2]
+    together = tuple(group for group in found if len(group.readers) >= 2)
+    nowhere = sum(1 for reading in placed for _ident, places in reading.places if not places)
+    return Shared(together, len(found) - len(together), nowhere, before)
+
+
+def round_lines(readings: Sequence[object]) -> list[str]:
+    """What `review` shows of one round's places (`shared`): each sentence quoted by two
+    readers or more, with its readers and their findings, then the three counts. Nothing where
+    no reading's quotes are counted."""
+    found = shared(readings)
+    alone, nowhere, before = found.alone, found.nowhere, found.before
     lines = []
-    if shared:
+    if found.places:
         lines.append("quoted by two readers or more:")
-        for group in shared:
+        for group in found.places:
             lines.append(f"  {len(group.readers)} readers, {_shown(group.place)}")
             for who, ids in group.readers:
                 listed = ", ".join(f"{ident} ({reviewer})" for reviewer, ident in ids)
                 lines.append(f"    {who}: {listed}")
     rest = []
-    alone = len(found) - len(shared)
     if alone:
         rest.append(f"{alone} place{'' if alone == 1 else 's'} quoted by one reader")
-    nowhere = sum(1 for reading in placed for _ident, places in reading.places if not places)
     if nowhere:
         rest.append(f"{nowhere} anchored finding{'' if nowhere == 1 else 's'} in no one "
                     "sentence or two")  # fmt: skip
@@ -453,6 +470,8 @@ def round_lines(readings: Sequence[object]) -> list[str]:
 __all__ = [
     "Group",
     "Place",
+    "Shared",
+    "as_places",
     "groups",
     "place_quotes",
     "places_of",
@@ -460,4 +479,5 @@ __all__ = [
     "round_lines",
     "section_label",
     "sections",
+    "shared",
 ]

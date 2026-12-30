@@ -1,0 +1,745 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-rounds/1",
+  "title": "manuscript-guard review --json",
+  "description": "What `manuscript-guard review --json` prints: where each round of the review panel stands, with what each reader raised and what the check says of it. What a reader wrote is under `raised`; what the check says is under `findings`, each once, beside the round, the reading or the raised finding it is about. A round of the analysis plan (`review --design`) is not here. Where the project, a panel or a reviewer's record cannot be read, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+      }
+    },
+    "place": {
+      "type": "object",
+      "required": [
+        "file",
+        "section",
+        "label",
+        "sentence",
+        "heading"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The file under the manuscript's folder, or `paper.yaml: title` or `paper.yaml: short title`.",
+          "type": "string"
+        },
+        "section": {
+          "description": "The heading over it, or null above every heading.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "The section as `review` names it: the supplement's is said to be, and so is a sentence above every heading.",
+          "type": "string"
+        },
+        "sentence": {
+          "description": "The sentence, its first 400 characters where it is longer, or the heading's title.",
+          "type": "string"
+        },
+        "heading": {
+          "type": "boolean",
+          "description": "Whether it is a heading, quoted by its title."
+        }
+      }
+    },
+    "standing": {
+      "type": "object",
+      "required": [
+        "quote",
+        "places"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "quote": {
+          "description": "`found`: the words stand there. `not-found`: they do not. `too-short`: too few words to be looked for in a sentence, and no heading has them as its title. `none`: the finding quotes nothing. `not-checked`: nobody looked, as in a reading that was never sealed or was changed since; or, in `filed`, two findings of the reading have one id, and the record does not say which was found.",
+          "enum": [
+            "found",
+            "not-found",
+            "too-short",
+            "none",
+            "not-checked"
+          ]
+        },
+        "places": {
+          "description": "Where the words stand: each sentence, each of two in a row that hold them together, or a heading. Empty where they stand in no one sentence or two, or are not found. Null where it is not known: not checked, or filed before places were kept.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/place"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "raised": {
+      "description": "One finding of a reader.",
+      "type": "object",
+      "required": [
+        "id",
+        "severity",
+        "finding",
+        "where",
+        "quote",
+        "ask",
+        "missing",
+        "edits",
+        "filed",
+        "today",
+        "answered",
+        "answer",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "description": "As its reader gave it. Only a major one stops a submission while it has no answer.",
+          "enum": [
+            "major",
+            "minor",
+            "comment"
+          ]
+        },
+        "finding": {
+          "description": "The reader's words.",
+          "type": "string"
+        },
+        "where": {
+          "description": "Where the reader says it is, in their words, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quote": {
+          "description": "The words of the paper it is about, as the reader copied them, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ask": {
+          "description": "What it asks the authors to do, where the reader said: report what they have, compute a number, or collect data.",
+          "enum": [
+            "disclosure",
+            "computation",
+            "new-data",
+            null
+          ]
+        },
+        "missing": {
+          "description": "A subject the paper leaves out, where the finding is that.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edits": {
+          "description": "The wording the reader suggests: words of the paper, and those to put in their place.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "old",
+              "new"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "old": {
+                "type": "string"
+              },
+              "new": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "filed": {
+          "description": "What was found of its quote in what the reader read, when the reading was filed or sealed.",
+          "$ref": "#/$defs/standing"
+        },
+        "today": {
+          "description": "What is found of its quote in the manuscript as it is now, main text and supplement: as the build prints it, else as its files are written, with a binding in place of its value. It says whether the words still stand, and nothing of whether a change answers the finding.",
+          "$ref": "#/$defs/standing"
+        },
+        "answered": {
+          "type": "boolean"
+        },
+        "answer": {
+          "description": "Null where it has no answer. A field the record does not give is null.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "resolution",
+                "resolved_on",
+                "overridden",
+                "overridden_by"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "resolution": {
+                  "description": "What was done.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "resolved_on": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "overridden": {
+                  "description": "Why it is left as it is.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "overridden_by": {
+                  "description": "Who decided to leave it, or null where the record names nobody. The record does not keep who wrote a `resolution`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "findings": {
+          "description": "That it is major and has no answer, where that is so.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    },
+    "reading": {
+      "type": "object",
+      "required": [
+        "file",
+        "digest",
+        "reader",
+        "who",
+        "reviewed_by",
+        "reviewed_on",
+        "model",
+        "verdict",
+        "summary",
+        "outdated",
+        "counts",
+        "sections",
+        "raised",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "The record, from the project's folder.",
+          "type": "string"
+        },
+        "digest": {
+          "description": "The SHA-256 of the record's bytes, taken before it was read, or null where it could not be taken. A record saved since has another.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reader": {
+          "description": "The reader the panel lists, or null for the reviewer's own record.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "who": {
+          "description": "The reader as `review` counts them: `reader`, else `reviewed_by`.",
+          "type": "string"
+        },
+        "reviewed_by": {
+          "type": "string"
+        },
+        "reviewed_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "model": {
+          "description": "The model that was asked, where `review --run` filed the reading; null otherwise, which says nothing of who wrote it.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "provider",
+                "model"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "provider": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "verdict": {
+          "description": "The reader's. It decides nothing.",
+          "enum": [
+            "pass",
+            "minor-revision",
+            "major-revision",
+            "reject"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outdated": {
+          "type": "boolean",
+          "description": "Whether what it read has changed since."
+        },
+        "counts": {
+          "type": "object",
+          "required": [
+            "raised",
+            "major",
+            "major_open",
+            "anchored",
+            "unanchored"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "raised": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "major": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "major_open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "anchored": {
+              "description": "How many quotes stand in what the reader read, or null where none is counted.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "unanchored": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "sections": {
+          "description": "How many of its findings quote each section, most first.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "raised"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "raised": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "raised": {
+          "description": "Its findings, in the record's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/raised"
+          }
+        },
+        "findings": {
+          "description": "What the check says of the reading: that it read an earlier manuscript (`review-stale`), is not sealed or was changed (`reading-unsealed`, `reading-altered`), quotes words that were not found (`finding-unanchored`), or passed figures no model is sent (`figures-not-seen`).",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "required": [
+        "id",
+        "role",
+        "remit",
+        "why",
+        "asked",
+        "readings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asked": {
+          "description": "Who is asked to read the remit.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "reader",
+              "filed"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "reader": {
+                "description": "The reader as the panel lists them, or null where the panel lists none and one record answers the remit.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "filed": {
+                "type": "boolean",
+                "description": "Whether a reading of theirs counts. The round's `findings` say why where a file is there and does not."
+              }
+            }
+          }
+        },
+        "readings": {
+          "description": "The readings that count.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reading"
+          }
+        }
+      }
+    },
+    "round": {
+      "type": "object",
+      "required": [
+        "round",
+        "file",
+        "readable",
+        "opened_on",
+        "blinded",
+        "rationale",
+        "complete",
+        "outdated",
+        "superseded_by",
+        "strictest",
+        "reviewers",
+        "shared",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "description": "As the panel's file names it: `panel-3.yaml` and `panel-03.yaml` are two rounds of number 3, so tell rounds apart by `file`.",
+          "type": "integer"
+        },
+        "file": {
+          "description": "The panel's file, from the project's folder.",
+          "type": "string"
+        },
+        "readable": {
+          "type": "boolean",
+          "description": "False where the file is not of the shape a panel has. The round then has no reviewers, and `findings` says why."
+        },
+        "opened_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "blinded": {
+          "type": "boolean",
+          "description": "Whether its reviewers were kept from the earlier rounds' findings."
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "Whether every reading the panel asks for is there."
+        },
+        "outdated": {
+          "type": "boolean",
+          "description": "Whether the manuscript has changed since it was read, or a file of it is on nobody's list."
+        },
+        "superseded_by": {
+          "description": "The later round that read the manuscript as it stands, where this one is history; its major findings still ask for an answer.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "strictest": {
+          "description": "The strictest verdict and whose it is, or null with no reading. It decides nothing.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "verdict",
+                "reviewer",
+                "reader"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "verdict": {
+                  "enum": [
+                    "pass",
+                    "minor-revision",
+                    "major-revision",
+                    "reject"
+                  ]
+                },
+                "reviewer": {
+                  "type": "string"
+                },
+                "reader": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reviewer"
+          }
+        },
+        "shared": {
+          "type": "object",
+          "required": [
+            "places",
+            "alone",
+            "nowhere",
+            "before"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "places": {
+              "description": "Each sentence or heading that two readers or more quote, as it stood when they read it, most readers first. It groups places, and says nothing of who is right.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "section",
+                  "label",
+                  "sentence",
+                  "heading",
+                  "readers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "description": "The file under the manuscript's folder, or `paper.yaml: title` or `paper.yaml: short title`.",
+                    "type": "string"
+                  },
+                  "section": {
+                    "description": "The heading over it, or null above every heading.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "description": "The section as `review` names it: the supplement's is said to be, and so is a sentence above every heading.",
+                    "type": "string"
+                  },
+                  "sentence": {
+                    "description": "The sentence, its first 400 characters where it is longer, or the heading's title.",
+                    "type": "string"
+                  },
+                  "heading": {
+                    "type": "boolean",
+                    "description": "Whether it is a heading, quoted by its title."
+                  },
+                  "readers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "who",
+                        "findings"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "who": {
+                          "type": "string"
+                        },
+                        "findings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "reviewer",
+                              "id"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "reviewer": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "alone": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many places one reader quotes."
+            },
+            "nowhere": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many findings quote words that stand in no one sentence or two."
+            },
+            "before": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many readings were filed before the sentences quoted were kept."
+            }
+          }
+        },
+        "findings": {
+          "description": "What the check says of the round and of no one reading that counts: a reading that is missing or not counted, a file nobody read, readers all of one family of models, a round not blinded.",
+          "$ref": "#/$defs/findings"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "ok",
+    "submission",
+    "manuscript_sha256",
+    "rounds_required",
+    "rounds_complete",
+    "counts",
+    "not_printed",
+    "rounds",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-rounds/1"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "Whether the exit status is 0."
+    },
+    "submission": {
+      "type": "boolean",
+      "description": "Whether the review is held to a submission, with --submission."
+    },
+    "manuscript_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "rounds_required": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rounds_complete": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "counts": {
+      "description": "The counts `check` gives of the review.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "not_printed": {
+      "description": "Why the text could not be made as the build prints it, so that `today` was looked for in the files as they are written, or not at all; null where it was.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rounds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/round"
+      }
+    },
+    "findings": {
+      "description": "What the check says of the review as a whole: that there is none, that a round is still to come, and the comments of co-authors that wait for an answer.",
+      "$ref": "#/$defs/findings"
+    }
+  }
+}

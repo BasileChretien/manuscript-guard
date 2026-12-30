@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from manuscript_guard import build_told, running, submit_told
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
@@ -1020,8 +1020,9 @@ def _submit(args: argparse.Namespace) -> int:
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     # Before the documents are built, which takes a while: a change made meanwhile may be in
-    # them or not, and the pack is then said to be of an earlier version.
-    of = standing(project)
+    # them or not, and the pack is then said to be of an earlier version. A document given was
+    # built before, and says of what itself.
+    of = standing(project, given=args.document)
     build_told.step("write")
     if manuscript_format(project.path("manuscript")) == LATEX or getattr(args, "latex", False):
         _no_page_where_blind(project)
@@ -1184,7 +1185,7 @@ def _earlier_pack(project) -> str:
             if pack.is_dir() else "")  # fmt: skip
 
 
-def _submit_latex(project, report, args: argparse.Namespace, of: dict[str, str]) -> int:
+def _submit_latex(project, report, args: argparse.Namespace, of: dict[str, Any]) -> int:
     """`submit` for a LaTeX manuscript, or `submit --latex` for a Markdown one: the source as
     one folder, `latex/`, compiled alone, and that compile's PDFs as the documents (steps 10
     and 11)."""

@@ -4,11 +4,16 @@
 A word changed after `submit` made it, and `check --stage submission` named the document in
 `build/` built from the earlier text and said nothing of the pack (2026-12-30).
 
-A pack's MANIFEST.yaml says what it is of, as an author's approval does (`approvals.approve`):
-the digest of what decides the built document, `document_sha256`, and that of what is printed in
-the authors' names, `front_sha256`. What else is packed from a file of its own it lists with its
-checksum: each picture, each reporting record, and the answers to the reviewers. So each part is
-held to what `submit` would pack now, by the functions `submit` packs it with.
+A pack's MANIFEST.yaml says what it is of (`standing`): a digest of the manuscript's text, of the
+values it prints, of the entries of the works it cites, of its figures' alternative texts, and of
+what is printed in the authors' names (`approvals.front_digest`), and each picture its documents
+hold. What is packed from a file of its own it lists with its checksum. So each part is held to
+what `submit` would pack now, and named where it differs.
+
+The values are held as they print, not by the files that hold them, which is where this and the
+digest a build is stamped with (`review.document_digest`) part. An analysis run again on the same
+data writes the time into its results, and a value recorded for a sentence not yet written goes in
+the ledger: neither changes a word of the pack (round 1 of #1357).
 
 A warning at submission, and no failure: `submit` refuses while a check fails, and it is what
 makes the pack again. A note before, and once a revision is opened: the pack of the submission
@@ -18,6 +23,9 @@ before it is what the journal has, and the paper is to change.
 from __future__ import annotations
 
 import hashlib
+import json
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -36,21 +44,41 @@ NO_JOURNAL = "(none chosen)"
 #: The answers to the reviewers, as the pack names them.
 RESPONSE = "response-to-reviewers.md"
 
-TEXT = say("the manuscript or its results")
+TEXT = say("the manuscript's text")
+VALUES = say("a result or another value it prints")
+REFERENCES = say("a work it cites, in references.bib")
+ALT = say("a figure's alternative text")
 FRONT = say("the title page, the CRediT statement or the declarations")
 JOURNAL = say("the target journal")
+
+#: Where the manifest says what a document given to `submit` was built from, by the document's
+#: own stamp, which is not what there is to build it from now.
+BUILT_FROM = "built_from_sha256"
 
 #: What a record no pack can be made from raises, as it is read or as its parts are.
 _UNREADABLE = (ContractError, OSError, UnicodeDecodeError, yaml.YAMLError, KeyError, TypeError,
                AttributeError)  # fmt: skip
 
 
-def standing(project: Project) -> dict[str, str]:
-    """What a pack made now is of, for its manifest."""
+def standing(project: Project, *, given: Path | None = None) -> dict[str, Any]:
+    """What a pack made now is of, for its manifest. `given` is the document `submit --document`
+    packs as it is: where it was built from other sources than there are, it is of those."""
     from manuscript_guard.approvals import front_digest
-    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.gates.review import document_digest, manuscript_digest
 
-    return {"document_sha256": document_digest(project), "front_sha256": front_digest(project)}
+    front = {"front_sha256": front_digest(project)}
+    stamp = None if given is None else _stamp(given)
+    if stamp is not None and stamp != document_digest(project):
+        return {BUILT_FROM: stamp, **front}
+    pictures = _read(_drawn, project)
+    return {
+        "manuscript_sha256": manuscript_digest(project),
+        **{name: said for name, _part, digest in _PRINTED
+           if (said := _read(digest, project)) is not None},
+        **front,
+        **({} if pictures is None else {
+            "pictures": [{"file": name, "sha256": its} for name, its in sorted(pictures.items())]}),
+    }  # fmt: skip
 
 
 def check_pack(project: Project, stage: str) -> Report:
@@ -80,50 +108,160 @@ def check_pack(project: Project, stage: str) -> Report:
                 changed=changed,
             ),
             path=path,
-            hint="`manuscript-guard submit` makes it again, in place of this one: keep a copy "
-            "first if this is the one the journal has",
+            hint=_hint(project, held),
         ),
     ))  # fmt: skip
 
 
+def _hint(project: Project, held: dict[str, Any]) -> str:
+    """The command that makes this pack again. A plain `submit` puts a Word pack in the place of
+    a Markdown paper's LaTeX one, and builds a document without what a co-author wrote in the
+    one that was given."""
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    if BUILT_FROM in held:
+        return say("`manuscript-guard import` takes the edits of the document that was packed into "
+                   "the manuscript, and `manuscript-guard submit` then makes the pack again, in "
+                   "place of this one: keep a copy first if this is the one the journal has")
+    latex = any(name.startswith("latex/") for name in _listed(held.get("files")))
+    if latex and manuscript_format(project.path("manuscript")) != LATEX:
+        return say("`manuscript-guard submit --latex` makes it again, in place of this one: keep a "
+                   "copy first if this is the one the journal has")
+    return say("`manuscript-guard submit` makes it again, in place of this one: keep a copy first "
+               "if this is the one the journal has")
+
+
 def _changed(project: Project, held: dict[str, Any]) -> list[str]:
     """The parts of the pack `held` is the manifest of that would be packed otherwise now."""
-    from manuscript_guard.gates.review import manuscript_digest
+    from manuscript_guard.approvals import front_digest
+    from manuscript_guard.gates.review import document_digest, manuscript_digest
 
-    now = standing(project)
-    # A pack made before its manifest had the two digests has the text's alone.
-    text = ((held["document_sha256"], now["document_sha256"]) if "document_sha256" in held
-            else (held.get("manuscript_sha256"), manuscript_digest(project)))  # fmt: skip
+    if BUILT_FROM in held:
+        # Of which part an earlier build's document is older, its stamp does not say.
+        given = next(iter(_listed(held.get("files"))), "")
+        text = [(say("what {document} was built from", document=given), held[BUILT_FROM],
+                 document_digest(project))]  # fmt: skip
+    else:
+        # A pack made before its manifest had more has the text's digest alone.
+        text = [(TEXT, held.get("manuscript_sha256"), manuscript_digest(project))]
+        text += [(part, held[name], _read(digest, project))
+                 for name, part, digest in _PRINTED if name in held]  # fmt: skip
     parts = (
-        (TEXT, *text),
-        (FRONT, held.get("front_sha256"), now["front_sha256"]),
+        *text,
+        (FRONT, held.get("front_sha256"), front_digest(project)),
         (JOURNAL, held.get("journal"), project.target_journal or NO_JOURNAL),
     )
-    return [part for part, then, today in parts if then is not None and then != today] + (
-        _changed_files(project, held.get("files"))
+    return [part for part, then, today in parts if None not in (then, today) and then != today] + (
+        _changed_files(project, held)
     )
 
 
-def _changed_files(project: Project, listed: object) -> list[str]:
-    """Of what a pack holds from a file of its own, what is another now, gone or new. The
-    documents are the text's, which is held above. A kind that cannot be read now is passed
-    over: the gate that reads it says why, and `submit` stops at it."""
-    if not isinstance(listed, list):
-        return []
-    then = {str(one["file"]): one.get("sha256") for one in listed
+def _listed(entries: object) -> dict[str, Any]:
+    """The checksum of each file a list of the manifest names."""
+    if not isinstance(entries, list):
+        return {}
+    return {str(one["file"]): one.get("sha256") for one in entries
             if isinstance(one, dict) and "file" in one}  # fmt: skip
-    if not then:
-        return []  # no pack is empty: it does not say what it holds
+
+
+def _changed_files(project: Project, held: dict[str, Any]) -> list[str]:
+    """Of the files a pack holds as they are, on their own or in its documents, what is another
+    now, gone or new. The documents are the text's, which is held above. A kind that cannot be
+    read now is passed over: the gate that reads it says why, and `submit` stops at it."""
+    then = _listed(held.get("files"))
     found: list[str] = []
-    for is_one, packed_now in ((_is_figure, _figures), (_is_record, _records),
-                               (RESPONSE.__eq__, _answers)):  # fmt: skip
-        try:
-            today = packed_now(project)
-        except _UNREADABLE:
-            continue
-        names = {name for name in then if is_one(name)} | set(today)
-        found += sorted(name for name in names if then.get(name) != today.get(name))
+    if then:  # no pack is empty: one without does not say what it holds
+        for is_one, packed_now in ((_is_figure, _figures), (_is_record, _records),
+                                   (RESPONSE.__eq__, _answers)):  # fmt: skip
+            found += _differ({name: its for name, its in then.items() if is_one(name)},
+                             _read(packed_now, project))  # fmt: skip
+    if "pictures" in held:
+        found += _differ(_listed(held["pictures"]), _read(_drawn, project))
     return found
+
+
+def _differ(then: dict[str, Any], today: dict[str, str] | None) -> list[str]:
+    if today is None:
+        return []
+    return sorted(name for name in {*then, *today} if then.get(name) != today.get(name))
+
+
+def _read(part: Callable[[Project], Any], project: Project) -> Any:
+    """A part of the paper as it is, None where what holds it cannot be read."""
+    try:
+        return part(project)
+    except _UNREADABLE:
+        return None
+
+
+def _stamp(document: Path) -> str | None:
+    """What a Word document says it was built from; None where it does not say."""
+    from manuscript_guard.roundtrip import RoundTripError, stamp_of
+
+    try:
+        return stamp_of(document)
+    except RoundTripError:
+        return None
+
+
+def _digest(printed: object) -> str:
+    said = json.dumps(printed, sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(said.encode("ascii")).hexdigest()
+
+
+def _values(project: Project) -> str:
+    """Each value and each table the manuscript's files place, as it prints."""
+    from manuscript_guard import statement
+    from manuscript_guard.build.assemble import render_table
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.text.reader import bound_files
+
+    namespace, results, _literature, _report = load_namespace(project)
+    printed: dict[str, str | None] = {}
+    for placeholder in (one for bound in bound_files(project) for one in bound.placeholders):
+        if placeholder.ref == statement.REF:
+            # Without the sentence that names the toolkit's version, as `document_digest` has it.
+            printed[placeholder.ref] = statement.said_by(project)
+        elif placeholder.is_value:
+            value = namespace.get(placeholder.ref)
+            printed[placeholder.ref] = None if value is None else value.display
+        elif placeholder.namespace == "table":
+            table = results.tables.get(placeholder.key)
+            printed[placeholder.ref] = None if table is None else render_table(table)
+    return _digest(printed)
+
+
+def _references(project: Project) -> str:
+    """The entry of each work the paper cites, as `references.bib` has it, with those it takes
+    fields from; every entry where the paper prints them all."""
+    from manuscript_guard.build.latex_pack import _cut
+    from manuscript_guard.gates.citations import BIB_FILE
+    from manuscript_guard.gates.printed_entries import prints_every_entry
+    from manuscript_guard.text.reader import citation_uses
+
+    path = project.path("literature") / BIB_FILE
+    held = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    cited = None if prints_every_entry(project) else {
+        use.citekey for use in citation_uses(project)}  # fmt: skip
+    return _digest(_cut(held, cited))
+
+
+def _alternative_texts(project: Project) -> str:
+    """Each figure's, as the build writes it in the picture and `submit` in `alt-text.md`."""
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.figure_alt import alt_texts, printed_alt
+
+    namespace = load_namespace(project)[0]
+    return _digest([[name, printed_alt(raw, namespace)] for name, _file, raw in alt_texts(project)])
+
+
+#: What of the paper is held by a digest of what it prints: its name in the manifest, what it is
+#: called where it has changed, and the digest.
+_PRINTED: tuple[tuple[str, str, Callable[[Project], str]], ...] = (
+    ("values_sha256", VALUES, _values),
+    ("references_sha256", REFERENCES, _references),
+    ("alternative_texts_sha256", ALT, _alternative_texts),
+)
 
 
 def _is_figure(name: str) -> bool:
@@ -138,6 +276,22 @@ def _figures(project: Project) -> dict[str, str]:
     from manuscript_guard.build.submission import figures_sent
 
     return {name: sha256_of(path) for name, path in figures_sent(project)}
+
+
+def _drawn(project: Project) -> dict[str, str]:
+    """Each picture the documents hold that is no file of the pack's own, by its path from the
+    project's root: one placed from another folder, or in a format `figures_sent` leaves."""
+    from manuscript_guard.build.assemble import find_figure
+    from manuscript_guard.build.submission import figures_sent
+    from manuscript_guard.gates.figure_files import _placed
+    from manuscript_guard.gates.placed_figures import _named, pictures_placed
+
+    root = project.root.absolute()
+    bound = [find_figure(project, name) for name, _supplementary in _placed(project)]
+    drawn = {_named(path.absolute(), root): path for path in bound if path is not None}
+    apart = {path.resolve() for _name, path in figures_sent(project)}
+    return {name: sha256_of(path) for name, path in {**drawn, **pictures_placed(project)}.items()
+            if path.resolve() not in apart}  # fmt: skip
 
 
 def _records(project: Project) -> dict[str, str]:

@@ -761,7 +761,8 @@ A command line `build` cannot read prints no object, nor does a build that is ca
 
 ## What `submit` prints
 
-`submit --json` prints one object on every exit, 0, 1 or 2, and its sentences go to standard error.
+`submit --json` prints one object on every exit, 0, 1 or 2, but for a command line it cannot read, and
+its sentences go to standard error. A run that is cancelled prints none.
 Its schema is
 [`submit.schema.json`](../src/manuscript_guard/contracts/schemas/submit.schema.json), which takes
 from `build`'s what it says of the build inside it, and from `check`'s the findings, the counts and
@@ -784,15 +785,17 @@ the stage: the capabilities document gives all three.
   recorded and as a table. **Read `checked`, not `ok`**: with `skip_checks` a pack is made of a
   paper that fails its checks, to see what it would hold, and is not one to send.
 - `earlier_pack`: where this run made none, the folder of the pack an earlier run left. It is still
-  there, and is not what was asked for.
+  there, and is not what was asked for. It is `null` too where the project could not be read, since
+  nothing then says where its packs are.
 - `not_packed`: what a pack holds and this one does not, each with why. Something the project does
   not have, such as answers to reviewers before there are any, is not listed.
 - `before_sending`: all that is left for a person, and nothing here stopped the pack: an author who
   has not approved this version, a co-author who last answered that something is wrong, a main
   document in a format the journal does not take, citations Zotero has yet to refresh in Word, the
   covering letter, and the earlier outputs that letter has to declare.
-- `error`: why no pack was made, `null` where one was. `instead` lists what would work, as values to
-  give `submit` beside those it had, as for `build`.
+- `error`: why `submit` stopped, `null` where it ran to its end. It can stop with the pack made, where
+  an approval cannot be read: **read `pack`** for whether there is one. `instead` lists what would work,
+  as values to give `submit` beside those it had, as for `build`.
 - `mode`, `mode_why` and `kept` are as `build` gives them. `mode` is `null` where a `document` was
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the

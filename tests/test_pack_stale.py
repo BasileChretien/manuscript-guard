@@ -48,20 +48,58 @@ def _word_changed(root: Path) -> None:
     (root / MAIN).write_text(text.replace("reports", "records", 1), encoding="utf-8")
 
 
-def _result_changed(root: Path) -> None:
+def _results(root: Path, change) -> None:
     path = root / "results" / "01_disproportionality.json"
-    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    held = json.loads(path.read_text(encoding="utf-8"))
+    change(held)
+    path.write_text(json.dumps(held, indent=2), encoding="utf-8")
+
+
+def _result_changed(root: Path) -> None:
+    _results(root, lambda held: held["values"]["cohort.n_reports"].update(display="9 999"))
+
+
+def _literature(root: Path, name: str, key: str) -> None:
+    """A value taken from a paper, corrected."""
+    def corrected(held: dict) -> None:
+        (entry,) = [one for one in held["entries"] if one["key"] == key]
+        entry.update(value=7, display="7")
+
+    _edit(root / "literature" / name, corrected)
+
+
+def _reference_changed(root: Path, key: str = "fictionalClassSignal2019") -> None:
+    path = root / "literature" / "references.bib"
+    text = path.read_text(encoding="utf-8")
+    entry = text.index(key)
+    at = text.index("title", entry)
+    path.write_text(text[:at] + "note = {Reprinted},\n  " + text[at:], encoding="utf-8")
+
+
+def _alt_changed(root: Path) -> None:
+    _edit(root / "figures" / "forest.guard.yaml", lambda held: held.update(alt="Another text."))
 
 
 def _figure(root: Path) -> Path:
     return next(iter(sorted((root / "figures").glob("*.png"))))
 
 
-TEXT = "the manuscript or its results"
+TEXT = "the manuscript's text"
+VALUES = "a result or another value it prints"
+REFERENCES = "a work it cites, in references.bib"
+ALT = "a figure's alternative text"
 FRONT = "the title page, the CRediT statement or the declarations"
 CHANGES = {
     "a word": (_word_changed, TEXT),
-    "a result": (_result_changed, TEXT),
+    "a result": (_result_changed, VALUES),
+    "a cell of a table": (lambda root: _results(root, lambda held: held["tables"]["baseline"][
+        "rows"][0].__setitem__(-1, "9 999")), VALUES),
+    "a value from a paper": (lambda root: _literature(
+        root, "ledger.yaml", "background.class_ror"), VALUES),
+    "a value a person attests": (lambda root: _literature(
+        root, "attested.yaml", "agency.withdrawn_estimate"), VALUES),
+    "a reference": (_reference_changed, REFERENCES),
+    "an alternative text": (_alt_changed, ALT),
     "the title": (lambda root: _edit(root / "paper.yaml", lambda held: held.update(
         title="Another title")), FRONT),
     "an affiliation": (lambda root: _edit(root / "authors.yaml", lambda held: held[
@@ -91,7 +129,7 @@ def test_a_pack_is_said_to_be_of_an_earlier_version_and_what_changed(
     said = _said(project)
     assert said is not None and part in said
     # And of nothing else: no part that did not change is named.
-    others = {TEXT, FRONT, "the target journal"} - {part}
+    others = {TEXT, VALUES, REFERENCES, ALT, FRONT, "the target journal"} - {part}
     assert not any(other in said for other in others), said
     # A pack made again is of the paper as it is.
     _pack(project)
@@ -105,6 +143,73 @@ def test_every_part_that_changed_is_named_once(project: Path) -> None:
     said = _said(project)
     assert said is not None
     assert [said.count(part) for part in (TEXT, FRONT, "figures/forest.png")] == [1, 1, 1]
+
+
+def _run_again(root: Path) -> None:
+    """The same script on the same data, a day later: every value is what it was."""
+    _results(root, lambda held: held["provenance"].update(generated_at="2026-12-30T10:00:00+00:00"))
+
+
+def _unprinted_result(root: Path) -> None:
+    _results(root, lambda held: held["values"].update({"later.n": {"value": 3, "display": "3"}}))
+
+
+def _unprinted_value(root: Path) -> None:
+    """`record value` files one for a sentence not yet written."""
+    def filed(held: dict) -> None:
+        held["entries"].append({**held["entries"][0], "key": "background.later"})
+
+    _edit(root / "literature" / "ledger.yaml", filed)
+
+
+def _uncited_work(root: Path) -> None:
+    path = root / "literature" / "references.bib"
+    path.write_text(path.read_text(encoding="utf-8") + "\n@article{later2020,\n  title = {Later},\n"
+                    "  year = {2020}\n}\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("changed", [_run_again, _unprinted_result, _unprinted_value,
+                                     _uncited_work])
+def test_what_the_paper_does_not_print_makes_the_pack_no_older(project: Path, changed) -> None:
+    """The files that hold the values were compared byte for byte, and running an analysis again
+    on the same data said that the paper had changed (round 1 of #1357)."""
+    _pack(project)
+    changed(project)
+    assert _said(project) is None
+
+
+@pytest.mark.parametrize("where", ["manuscript/media/image1.png", "figures/photo.jpg",
+                                   "manuscript/media/drawn.svg", "manuscript/media/old.gif"])
+def test_a_picture_the_pack_holds_inside_the_paper_alone_is_a_part_of_it(
+    project: Path, where: str
+) -> None:
+    """`init --from` puts a Word file's pictures in `manuscript/media/`. Only those of `figures/`
+    in a format a journal takes are packed as files of their own (round 1 of #1357)."""
+    picture = project / where
+    picture.parent.mkdir(exist_ok=True)
+    picture.write_bytes(b"as it was")
+    with (project / MAIN).open("a", encoding="utf-8") as text:
+        text.write(f"\n![]({where})\n")
+    _pack(project)
+    assert _said(project) is None
+    picture.write_bytes(b"drawn again")
+    said = _said(project)
+    assert said is not None and said.endswith(f"is {where}")
+    picture.unlink()
+    assert where in (_said(project) or "")
+
+
+def test_a_bound_figure_only_the_paper_holds_is_a_part_of_it(project: Path) -> None:
+    """A figure an analysis saves as a JPEG alone is in the document, and is no file of the
+    pack's."""
+    for path in (project / "figures").glob("forest.*"):
+        if path.suffix in {".png", ".svg"}:
+            path.unlink()
+    (project / "figures" / "forest.jpg").write_bytes(b"as it was")
+    _pack(project)
+    assert _said(project) is None
+    (project / "figures" / "forest.jpg").write_bytes(b"drawn again")
+    assert (_said(project) or "").endswith("is figures/forest.jpg")
 
 
 def test_what_no_part_of_the_pack_prints_makes_it_no_older(project: Path) -> None:
@@ -163,13 +268,16 @@ def test_a_pack_made_before_the_manifest_said_what_it_is_of(project: Path) -> No
     """It has the digest of the manuscript's text alone, and is held to that: of a result
     changed since, nothing is said (Known gaps)."""
     manifest = _pack(project).manifest
-    _edit(manifest, lambda held: (held.pop("document_sha256"), held.pop("front_sha256")))
+    from manuscript_guard.gates.pack import standing
+
+    since = {*standing(load_project(project)[0])} - {"manuscript_sha256"}
+    _edit(manifest, lambda held: [held.pop(name) for name in since])
     assert _said(project) is None
     _result_changed(project)
     _edit(project / "paper.yaml", lambda held: held.update(title="Another title"))
     assert _said(project) is None
     _word_changed(project)
-    assert "the manuscript" in (_said(project) or "")
+    assert TEXT in (_said(project) or "")
 
 
 def test_the_pack_of_a_latex_paper_is_held_to_it(project: Path) -> None:
@@ -205,10 +313,20 @@ def _packed_file_edited(root: Path) -> None:
     (root / "build" / "submission" / "title-page.md").write_text("Edited.\n", encoding="utf-8")
 
 
-@pytest.mark.parametrize("changed", [_rule_added, _coauthor_answered, _packed_file_edited])
+def _guideline_corrected(root: Path) -> None:
+    path = root / "profiles" / "reporting" / "DEMO-OBS.yaml"
+    _edit(path, lambda held: held["items"][0].update(text="Another wording of the item."))
+
+
+def _links_to_the_code(root: Path) -> None:
+    _edit(root / "paper.yaml", lambda held: held.update(code_links=True))
+
+
+@pytest.mark.parametrize("changed", [_rule_added, _guideline_corrected, _coauthor_answered,
+                                     _links_to_the_code, _packed_file_edited])
 def test_what_is_not_held_to_the_paper_as_it_is(project: Path, changed) -> None:
-    """Known gaps: what the pack holds of the journal's profile and of the co-authors' answers,
-    and a file edited in the pack's own folder."""
+    """Known gaps: what the pack holds of the journal's and the guideline's profiles and of the
+    co-authors' answers, how its documents print, and a file edited in the pack's own folder."""
     _pack(project)
     changed(project)
     assert _said(project) is None
@@ -258,7 +376,114 @@ def test_a_pack_just_made_by_submit_is_of_the_paper_as_it_is(project: Path, caps
     assert main(["submit", str(project), "--offline", "--skip-checks"]) == 0
     capsys.readouterr()
     held = yaml.safe_load((project / "build" / "submission" / "MANIFEST.yaml").read_text("utf-8"))
-    assert len(held["document_sha256"]) == len(held["front_sha256"]) == 64
+    assert len(held["values_sha256"]) == len(held["front_sha256"]) == 64
     assert _said(project) is None
     _word_changed(project)
     assert TEXT in (_said(project) or "")
+
+
+def _word_file(path: Path, stamp: str | None) -> Path:
+    from test_audit_places import word_document
+
+    from manuscript_guard.roundtrip import stamp_into
+
+    word_document(path, [("Some reports were fatal.", False)])
+    if stamp is not None:
+        stamp_into(path, stamp)
+    return path
+
+
+def _given(root: Path, document: Path) -> None:
+    """The pack `submit --document` makes of a document a co-author sent back."""
+    from manuscript_guard.gates.pack import standing
+
+    project = load_project(root)[0]
+    assemble_pack(project, document, of=standing(project, given=document))
+
+
+def test_a_document_given_that_was_built_from_an_earlier_text_is_said(
+    project: Path, tmp_path: Path
+) -> None:
+    """The manifest gave the text there is as what the pack is of, whatever the document's own
+    record said (round 1 of #1357)."""
+    from manuscript_guard.gates.review import document_digest
+
+    stamp = document_digest(load_project(project)[0])
+    edited = _word_file(tmp_path / "edited.docx", stamp)
+    _given(project, edited)
+    assert _said(project) is None
+    _word_changed(project)
+    assert TEXT in (_said(project) or "")
+    # Packed again, the same document is still of the text before.
+    _given(project, edited)
+    said = _said(project)
+    assert said is not None and said.endswith("is what edited.docx was built from")
+    (found,) = check_pack(load_project(project)[0], "submission").findings
+    assert "manuscript-guard import" in found.hint
+    # What is packed beside the document is held as ever.
+    _edit(project / "paper.yaml", lambda held: held.update(title="Another title"))
+    assert FRONT in (_said(project) or "")
+
+
+def test_a_document_given_that_does_not_say_what_it_was_built_from(
+    project: Path, tmp_path: Path
+) -> None:
+    """Known gaps: it is taken to be of the text there is when it is packed."""
+    _given(project, _word_file(tmp_path / "typed.docx", None))
+    assert _said(project) is None
+    _word_changed(project)
+    assert TEXT in (_said(project) or "")
+
+
+def test_a_document_given_from_before_the_analysis_ran_again(
+    project: Path, tmp_path: Path
+) -> None:
+    """Known gaps: its stamp takes the results byte for byte, so it is said to be of other
+    sources though it prints what they say."""
+    from manuscript_guard.gates.review import document_digest
+
+    edited = _word_file(tmp_path / "edited.docx", document_digest(load_project(project)[0]))
+    _run_again(project)
+    _given(project, edited)
+    assert "edited.docx" in (_said(project) or "")
+
+
+def test_a_figure_s_pdf_made_again_is_another_file(project: Path) -> None:
+    """Known gaps: the date a PDF is given as it is drawn is enough."""
+    drawn = project / "figures" / "forest.pdf"
+    drawn.write_bytes(b"%PDF-1.4\n/CreationDate (D:20261229)\n")
+    _pack(project)
+    drawn.write_bytes(b"%PDF-1.4\n/CreationDate (D:20261230)\n")
+    assert "figures/forest.pdf" in (_said(project) or "")
+
+
+def test_the_command_that_makes_the_pack_again_is_the_one_that_made_it(project: Path) -> None:
+    """A plain `submit` would put a Word pack in the place of one made with `--latex`."""
+    source = project / "build" / "latex.tex"
+    source.parent.mkdir(exist_ok=True)
+    source.write_text("\\documentclass{article}\n", encoding="utf-8")
+
+    def asked() -> str:
+        _word_changed(project)
+        (found,) = check_pack(load_project(project)[0], "submission").findings
+        return found.hint
+
+    _pack(project)
+    assert "`manuscript-guard submit`" in asked()
+    text = (project / MAIN).read_text(encoding="utf-8").replace("records", "reports", 1)
+    (project / MAIN).write_text(text, encoding="utf-8")
+    _pack(project, extra=[(source, "latex/main.tex")])
+    assert "`manuscript-guard submit --latex`" in asked()
+
+
+@pytest.mark.skipif(not shutil.which("pandoc"), reason="pandoc is not installed")
+def test_submit_with_a_document_of_an_earlier_build(project: Path, capsys) -> None:
+    """The whole command, as the review gave it."""
+    assert main(["build", str(project), "--offline"]) == 0
+    edited = shutil.copy2(project / "build" / "manuscript.docx", project / "edited.docx")
+    asked = ["submit", str(project), "--offline", "--skip-checks", "--document", str(edited)]
+    assert main(asked) == 0
+    assert _said(project) is None
+    _word_changed(project)
+    assert main(asked) == 0
+    assert "what edited.docx was built from" in (_said(project) or "")

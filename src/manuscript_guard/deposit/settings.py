@@ -27,6 +27,9 @@ def licence(words: list[str]) -> str | list[str]:
                       "where there are two: `MIT`, or `MIT CC-BY-4.0`")  # fmt: skip
     named = []
     for word in words:
+        if word == OWN_LICENCE:
+            raise Refused(f"`{OWN_LICENCE}` takes a name of your own after it, as "
+                          f"{OWN_LICENCE}our-terms")  # fmt: skip
         one = word if word.startswith(OWN_LICENCE) else spdx.listed(word)
         if one is None:
             raise Refused(f"`package.licence` cannot be {word!r}: the SPDX License List "
@@ -38,9 +41,11 @@ def licence(words: list[str]) -> str | list[str]:
 
 
 def shared(root: Path, paths: list[str]) -> list[str]:
-    """Each input of the project at `root` that may be deposited, as its analysis named it."""
+    """Each input of the project at `root` that may be deposited, as its analysis named it. None is
+    added while a results file is not read, since that file may declare it restricted."""
     from manuscript_guard.contracts import ContractError, load_project, load_results
-    from manuscript_guard.deposit.plan import share_refused
+    from manuscript_guard.contracts.results import FRAGMENT_GLOB
+    from manuscript_guard.deposit.plan import settings, share_refused
 
     if not paths:
         return []
@@ -49,16 +54,36 @@ def shared(root: Path, paths: list[str]) -> list[str]:
         results, read = load_results(project.path("results"))
     except ContractError as exc:
         raise Refused(f"what the analysis read cannot be had: {exc}") from exc
+    taken = {fragment.path for fragment in results.fragments}
+    left = [file.name for file in sorted(project.path("results").glob(FRAGMENT_GLOB))
+            if file not in taken]  # fmt: skip
+    now = settings(project).get("share")
+    said = [one for one in now if isinstance(one, str)] if isinstance(now, list) else []
+    listed = {share_refused(root, results, one)[0] for one in said}
     named = []
     for path in paths:
-        one, why = share_refused(results, path)
+        one, why = share_refused(root, results, path)
         if why is not None:
             unread = ("" if read.ok else ". `manuscript-guard check` says which results file "
                       "could not be read, and it may be the one that names it")  # fmt: skip
             raise Refused(f"`package.share` cannot list {path}: {why}{unread}")
+        if left and one not in listed:
+            raise Refused(f"`package.share` cannot list {path} yet: {', '.join(left)} could not "
+                          "be read, and may declare it restricted; `manuscript-guard check` says "
+                          "what is wrong with it")  # fmt: skip
         named.append(one)
     _once(named)
     return named
+
+
+def request(written: str) -> str:
+    """How to obtain what is withheld, where it says something."""
+    from manuscript_guard.deposit.plan import says_something
+
+    if not says_something(written):
+        raise Refused(f"`package.request` cannot be {written!r}, which says nothing: it is who to "
+                      "apply to, and on what terms")  # fmt: skip
+    return written
 
 
 def doi(written: str) -> str:
@@ -87,4 +112,4 @@ def _once(named: list[str]) -> None:
         raise Refused(f"{', '.join(twice)} is given twice")
 
 
-__all__ = ["OWN_LICENCE", "doi", "licence", "not_a_test", "shared"]
+__all__ = ["OWN_LICENCE", "doi", "licence", "not_a_test", "request", "shared"]

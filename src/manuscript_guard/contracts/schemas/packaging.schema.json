@@ -82,7 +82,7 @@
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "project: the project's own settings cannot be read. checks-failing: the results may not be what the analysis writes. refused: a finding of the package's own stops it. no-results: no analysis has written results. pandoc-missing: the companion page needs pandoc, which is not installed. not-written: a file could not be read or written. package: any other reason. unexpected: an error in the engine itself.",
+          "description": "project: a file of the project cannot be read, its settings or a results file, which `says` names. checks-failing: the results may not be what the analysis writes. refused: a finding of the package's own stops it. no-results: no analysis has written results. pandoc-missing: the companion page needs pandoc, which is not installed. not-written: a file could not be read or written. package: any other reason. unexpected: an error in the engine itself.",
           "enum": ["project", "checks-failing", "refused", "no-results", "pandoc-missing", "not-written", "package", "unexpected"]
         },
         "says": { "$ref": "#/$defs/text" },
@@ -113,7 +113,7 @@
       "type": "boolean"
     },
     "written": {
-      "description": "Whether this run wrote the folder and the .zip. Where it did not, what stands there is not its own: an earlier package may stand whole, in part or not at all, since a run removes it before it writes.",
+      "description": "Whether this run wrote the folder and the .zip. Where it did not, nothing that stands there is to be deposited as its own: an earlier package may stand whole, in part or not at all, since a run removes it before it writes, and a part of this run's own may stand where it failed.",
       "type": "boolean"
     },
     "checked": {
@@ -150,7 +150,7 @@
       "items": { "$ref": "#/$defs/text" }
     },
     "request": {
-      "description": "What package.request of paper.yaml says now of how to obtain the inputs left out, without the line break it may end with, null where it says nothing.",
+      "description": "What package.request of paper.yaml says now of how to obtain the inputs left out, without the line break it may end with, null where it says nothing: no letter and no digit.",
       "type": ["string", "null"]
     },
     "doi": {

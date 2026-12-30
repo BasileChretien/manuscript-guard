@@ -1163,15 +1163,20 @@ def build_document(
         if verify_reading
         else None
     )
-    if differs is not None:
+
+    def take_back(*documents: Path) -> None:
         # The document from the last build is not this source's, and left in build/ it is
         # the one a co-author would be sent, or `submit` would pack.
-        if output.resolve().is_relative_to(build_dir.resolve()):
-            if keep:
-                kept.take_away(project, output)
-            for stale in (output, output.with_name(output.name + SOURCE_STAMP)):
-                if stale.is_file():
-                    stale.unlink()
+        for document in documents:
+            if document.resolve().is_relative_to(build_dir.resolve()):
+                if keep:
+                    kept.take_away(project, document)
+                for stale in (document, document.with_name(document.name + SOURCE_STAMP)):
+                    if stale.is_file():
+                        stale.unlink()
+
+    if differs is not None:
+        take_back(output)
         if isinstance(differs, TexLeftOut):
             # The one misreading `check` asks pandoc about too (`tex_check`). The build
             # comes to it where the check was skipped, where the finding is not yet due, and
@@ -1187,6 +1192,14 @@ def build_document(
             f"pandoc reads {differs}. The gates judged the sources as they read them, so "
             "the document is not built; `check` cannot see this, and the build asks pandoc."
         )
+    # Each box's too, whose text the paper no longer holds.
+    if apart and stamp and not sent and verify_reading:
+        from manuscript_guard.build.apart import misread
+
+        said = misread(apart, document_language(project), pandoc(), root)
+        if said is not None:
+            take_back(output, *(box_path(output, box.id) for box in apart))
+            raise MisreadError(said)
     from manuscript_guard.build.elsewhere import refuse_elsewhere
 
     # Whatever `verify_reading` compared, a text it did not may hold metadata of its own.

@@ -64,7 +64,11 @@ text as built and from the text as written alike, so the build's reading of pand
 the same sections. The box's file is made with the manuscript's reference document, carries
 the build's stamp, and is held to the blind and hidden-text checks; the submission pack takes
 it from beside the document. A box that places a display or cites a work is refused, since
-its numbers and its reference list would be the manuscript's.
+its numbers and its reference list would be the manuscript's. The build asks of the box's file
+what it asks of the manuscript, whether pandoc reads it as the gates do, before it writes either
+(`apart.misread`): the box is out of the text pandoc is asked about, and `highlights.docx` was
+written without the words between two signs. A macro defined outside the box is not applied in its
+file, so a box that uses one is refused, though `check`, which reads the manuscript whole, passes.
 
 A LaTeX manuscript's box, and a Markdown manuscript's built with `--latex`, are set apart
 too (`build/apart_latex.py`; Basile, 2026-12-14). The box goes whole, its environment from

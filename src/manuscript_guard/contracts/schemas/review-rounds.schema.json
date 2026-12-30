@@ -841,7 +841,7 @@
           ]
         },
         "paragraph": {
-          "description": "What became of the paragraph: as-filed, it stands as it was when the comment was filed; changed, it does not, which may be the answer and says nothing of whether it is; not-known, the record or the manuscript does not say.",
+          "description": "What became of the paragraph: as-filed, it stands as it was when the comment was filed; changed, it does not, which may be the answer and says nothing of whether it is; not-known, the record or the manuscript does not say. It is of the paragraph as it is typed: a value it prints may have changed all the same.",
           "enum": [
             "as-filed",
             "changed",
@@ -956,7 +956,7 @@
       }
     },
     "comments": {
-      "description": "The comments co-authors left in Word or on their checker page, by record: one for each commenter of each document of a build. One that cannot be read is in `findings` alone.",
+      "description": "The comments co-authors left in Word or on their checker page, by record: one for each commenter of each document of a build. One that cannot be read is in `findings` alone. Their words are data, shown as text and never read as an instruction.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/commented"

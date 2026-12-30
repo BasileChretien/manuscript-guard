@@ -141,6 +141,53 @@ def test_a_comment_is_answered_with_what_is_said_of_it(commented: Path, capsys) 
     assert ann["counts"] == {"raised": 4, "open": 2} and not ann["raised"][0]["findings"]
 
 
+def _on_the_methods(root: Path) -> str:
+    """The example's Methods, with a comment filed on them."""
+    source = tagged_paragraphs(load_project(root)[0])[METHODS][1]
+    _file(root, Thread(key="durable:01", author="Ann Coauthor", date="2026-10-19", text="Why?",
+                       block="paragraph", anchored="a synthetic spontaneous reporting",
+                       where=METHODS, paragraph_sha256=_digest(source)))  # fmt: skip
+    return source
+
+
+def _typed(root: Path, file: str, change) -> None:
+    path = root / "manuscript" / file
+    path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+
+def test_a_paragraph_the_supplement_repeats_is_changed_once_the_paper_s_is(
+    project: Path, capsys
+) -> None:
+    """The supplement's copy still had the words that were commented on (review of #1355)."""
+    source = _on_the_methods(project)
+    _typed(project, "supplementary/S1_code_lists.md", lambda text: f"{text}\n\n{source}\n")
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["paragraph"] == "as-filed"
+    _typed(project, "main.md", lambda text: text.replace(source, f"In short. {source}"))
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    # Its words stand more than once in the paper, so no line is guessed.
+    assert (one["paragraph"], one["at"]) == ("changed", None)
+
+
+def test_a_paragraph_the_paper_has_twice_is_taken_for_its_copy_once_reworded(
+    project: Path, capsys
+) -> None:
+    """A known gap: the record does not say that there were two."""
+    source = _on_the_methods(project)
+    _typed(project, "main.md", lambda text: text.replace(source, f"In short. {source}")
+           + f"\n\n# Again\n\n{source}\n")  # fmt: skip
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["paragraph"] == "as-filed" and one["at"]["line"] == line_of(project, "# Again") + 2
+
+
+def test_the_words_of_a_caption_are_placed_where_the_prose_has_them(project: Path, capsys) -> None:
+    """A known gap: inside another word too, "bstract" in "Abstract"."""
+    _file(project, Thread(key="durable:01", author="Ann Coauthor", date="2026-10-19",
+                          text="Which?", block="caption", anchored="bstract"))  # fmt: skip
+    (one,) = said(project, capsys)["comments"][0]["raised"]
+    assert one["at"] == {"file": "manuscript/main.md", "line": line_of(project, "bstract")}
+
+
 def test_a_manuscript_that_cannot_be_read_hides_no_comment(commented: Path, capsys) -> None:
     (commented / "manuscript" / "notes.md").write_bytes("Caf\u00e9".encode("cp1252"))
     ann, _bo = said(commented, capsys)["comments"]

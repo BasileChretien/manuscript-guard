@@ -39,7 +39,10 @@ def told(
         by.setdefault(finding.path, []).append((finding, keyed))
     read = [(path, document) for path in records(project)
             if (document := _read(path)[0]) is not None]  # fmt: skip
-    places, passages = _Places(project), _known(project) if read else None
+    places = _Places(project)
+    # In the comment's own document: a supplement may repeat a paragraph that the paper changed.
+    passages = {which: _known(project, which) for which in
+                {document["document"] == SUPPLEMENTARY for _path, document in read}}  # fmt: skip
     rows = []
     for path, document in read:
         mine = by.pop(path, [])
@@ -47,7 +50,7 @@ def told(
         opened = iter([keyed for finding, keyed in mine if finding.code == "comment-unanswered"])
         supplementary = document["document"] == SUPPLEMENTARY
         raised = [
-            {**_comment(one, places.of(one, supplementary), passages),
+            {**_comment(one, places.of(one, supplementary), passages[supplementary]),
              "findings": [] if _answered(one) else [keyed for keyed in (next(opened, None),)
                                                     if keyed is not None]}
             for one in document["findings"]
@@ -65,10 +68,11 @@ def told(
     return rows, [keyed for left in by.values() for _finding, keyed in left]
 
 
-def _known(project: Project) -> set[str] | None:
-    """The digest of each passage of the manuscript, or None where it cannot be read."""
+def _known(project: Project, supplementary: bool) -> set[str] | None:
+    """The digest of each passage of the paper or of its supplement, or None where it cannot be
+    read."""
     try:
-        return _passages(project)
+        return _passages(project, supplementary=supplementary)
     except ContractError:
         return None
 

@@ -167,7 +167,12 @@ def _answered(
     before = _read(typed.replace("\r\n", "\n"))[1]
     finding, at = said.finding, _place(before, said)
     held = before["findings"][at]
-    words = str(held.get("resolution") or held.get("overridden") or "").strip() or None
+    done, left = (str(held.get(key) or "").strip() for key in ("resolution", "overridden"))
+    if done and left:
+        raise PointRefusedError(say(
+            "{finding} says both what was done and why it is left as it is; take one of them out "
+            "of the file by hand first, so that neither goes unseen", finding=finding))  # fmt: skip
+    words = done or left or None
     if not fields and not any(key in held for key in KEYS):
         raise PointRefusedError(say("{finding} has no answer to take back", finding=finding))
     if fields and _same(held, fields):

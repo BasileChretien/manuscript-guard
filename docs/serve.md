@@ -967,7 +967,8 @@ Its schema is
   `as_`, the author who decides it; `take_back`, which opens the finding again. A finding has one
   answer, so a new one takes the place of the one before, and `instead` has the words of that. An
   answer is not taken out where a remark that somebody typed in the file would go with it; the
-  refusal names the line.
+  refusal names the line. Nor is a finding answered whose record has both answers, since `instead`
+  could give the words of one alone.
 - `leave` records an author's decision in their name: ask them each time. A name that is not in
   `authors.yaml` is refused.
 - `digest` is of the record as it now is, for the next answer in it. `changed` is false where the

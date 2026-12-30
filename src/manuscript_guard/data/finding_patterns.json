@@ -3394,6 +3394,7 @@
 "{finding} is laid out in a way this cannot answer without changing more; answer it in the file by hand",
 "{finding} is not the finding at place {place} of the record, but at {places}",
 "{finding} is written between braces; write it one `key: value` to a line",
+"{finding} says both what was done and why it is left as it is; take one of them out of the file by hand first, so that neither goes unseen",
 "{finding}, if none of the column lacks the characteristic",
 "{finding}: {text}",
 "{finding}; signed off by {person}, {role}, on {date}",

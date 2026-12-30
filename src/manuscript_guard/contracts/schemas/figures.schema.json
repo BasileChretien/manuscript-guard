@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/figures/1",
+  "title": "manuscript-guard review --figures --json",
+  "description": "What `manuscript-guard review --figures --json` prints: each figure G10 asks a reading of, its files, its legend and its alternative text, where its reading stands, what was seen, and what `check` says of it at the paper's stage. It writes nothing. A field added, a state or a way to place a figure, keeps the schema at /1; a field renamed or removed makes it /2.",
+  "$defs": {
+    "reading": {
+      "type": "object",
+      "required": [
+        "by",
+        "on",
+        "verdict",
+        "content_sha256",
+        "checks",
+        "raised"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "description": "Who looked at it: a person, or a model by its name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "on": {
+          "description": "The day.",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "concerns"
+          ]
+        },
+        "content_sha256": {
+          "description": "The picture they saw. It is that of the figure as it is now unless `state` is stale; a record of a PDF filed before its dates were left out of the digest has another, and still counts.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "checks": {
+          "description": "What was answered to each question, in the record's order. One of `questions` that is not here was left out.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "ok",
+              "note"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "note": {
+                "description": "What they saw, or null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "raised": {
+          "description": "What the reader found. What `check` says of it is in the figure's `findings`.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "severity",
+              "message",
+              "where",
+              "answer"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "severity": {
+                "enum": [
+                  "fail",
+                  "warn",
+                  "info"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "where": {
+                "description": "Where in the figure, or null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "answer": {
+                "description": "The words of the paper the author's reply quotes to it, or null. Whether the paper has them is in `findings`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "figure": {
+      "type": "object",
+      "required": [
+        "name",
+        "file",
+        "files",
+        "placed",
+        "supplementary",
+        "content_sha256",
+        "legend",
+        "alt",
+        "alt_file",
+        "state",
+        "review_file",
+        "reading",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "What `check` calls it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "description": "One file of it, from the project's folder, `/` between folders: what `review --record-figure` takes. A picture outside the project has its path as it is.",
+          "type": "string",
+          "minLength": 1
+        },
+        "files": {
+          "description": "Every file of it, one to a format, in the order a build prefers them.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "placed": {
+          "description": "bound where the manuscript places it by its binding, so that the build writes its alternative text into its picture; typed where its file is named there; not-placed where the manuscript does not place it.",
+          "enum": [
+            "bound",
+            "typed",
+            "not-placed"
+          ]
+        },
+        "supplementary": {
+          "description": "Whether only the supplement places it. Null where the manuscript does not place it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "content_sha256": {
+          "description": "The picture as it is now, whenever it was drawn: drawn again unchanged, it is the same.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "legend": {
+          "description": "The paragraph under it that opens with its number, an image's own description where there is none, or the caption of its float in LaTeX, with the values as they print. Null where it has none, and where a float holds several figures or captions.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "text",
+            "file",
+            "line"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "alt": {
+          "description": "Its alternative text with the values as they print, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alt_file": {
+          "description": "The file its alternative text is written in, or would be, under `alt:`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "description": "unread where it has no reading; unreadable where its record does not have its form; stale where the figure has changed since; incomplete where one of the questions was left out; concerns where the reader has some; passed where the reader passes it, whatever `findings` says of a question or of what was raised.",
+          "enum": [
+            "unread",
+            "unreadable",
+            "stale",
+            "incomplete",
+            "concerns",
+            "passed"
+          ]
+        },
+        "review_file": {
+          "description": "The file its reading is kept in, or would be.",
+          "type": "string",
+          "minLength": 1
+        },
+        "reading": {
+          "description": "The reading there is, of this picture or of an earlier one, which `state` says. Null where there is none or it cannot be read.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reading"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "findings": {
+          "description": "What `check` says of its reading at the paper's stage.",
+          "type": "array",
+          "items": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "stage",
+    "questions",
+    "figures"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/figures/1"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "project": {
+      "description": "The project's folder.",
+      "type": "string"
+    },
+    "stage": {
+      "description": "The paper's stage, which says how a finding is told.",
+      "type": "string"
+    },
+    "questions": {
+      "description": "What a reading of a figure answers, in the order to ask it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "asks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "asks": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "figures": {
+      "description": "Those of `figures/`, then those the manuscript places from elsewhere.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/figure"
+      }
+    }
+  }
+}

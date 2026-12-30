@@ -932,6 +932,27 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
 
 What the readers wrote is about an unpublished paper: show it, and send it nowhere.
 
+### The figures: `figures`
+
+`review` with `{"figures": true, "json": true}` prints each figure that G10 asks a reading of, those
+the manuscript places from outside `figures/` among them
+([`figures.schema.json`](../src/manuscript_guard/contracts/schemas/figures.schema.json)). It writes
+nothing.
+
+- `questions` are the seven a reading answers, in the order to ask them.
+- Of each figure: its `files`, one to a format, of which a page shows one it can (a browser shows no
+  PDF or TIFF as a picture); its `legend` and its alternative text (`alt`), with the values as they
+  print; and `state`, which says whether somebody has read it as it is now.
+- `reading` is what the record holds: who, when, their verdict, what they saw under each question,
+  and what they raised, with the words of the paper the author answered with. Where `state` is
+  `stale` it is of an earlier picture: show it as that, and ask for a new one.
+- `findings` is what `check` says of the reading at the paper's stage.
+- `content_sha256` stands for every file of the figure as it is now. Drawn again unchanged, a figure
+  has the same.
+
+`passed` is the reader's word and nobody else's. A record can be of a model: `by` is all there is to
+say so, and it is shown.
+
 ## What `import` and `bind` print
 
 Both change the paper's text. With `--json` each says what it would change, and writes nothing

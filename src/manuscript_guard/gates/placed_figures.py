@@ -69,7 +69,7 @@ _COMMENT = re.compile(r"(?<!\\)((?:\\\\)*)%[^\n]*")
 #: A Markdown image, `![description](path "title"){attributes}`: its path in angle brackets,
 #: or bare, where it may hold a pair of parentheses, `f(1).png`, as pandoc reads one.
 _IMAGE = re.compile(
-    r"!\[(?:[^\[\]\\]|\\.|\[[^\[\]]*\])*\]\(\s*(?:<(?P<angled>[^<>\n]+)>"
+    r"!\[(?P<described>(?:[^\[\]\\]|\\.|\[[^\[\]]*\])*)\]\(\s*(?:<(?P<angled>[^<>\n]+)>"
     r"|(?P<bare>(?:[^\s()\\]|\\.|\([^\s()]*\))+))"
     r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
 )
@@ -258,6 +258,23 @@ def _markdown_elsewhere(manuscript: Path, root: Path) -> Iterator[Elsewhere]:
                 yield path, text.count("\n", 0, start) + 1, target
 
 
+@dataclass(frozen=True)
+class Image:
+    """An image a Markdown text places: where it runs, its path as `images` gives it, and its
+    description, which pandoc prints as its caption."""
+
+    start: int
+    end: int
+    target: str
+    described: str
+
+
+def images_in(text: str) -> list[Image]:
+    """The images of `images`, each with where it stands."""
+    return [Image(one.start(), one.end(), decoded(target), text[slice(*one.span("described"))])
+            for one, target, web in _matched(text) if not web]  # fmt: skip
+
+
 def images(text: str) -> list[str]:
     """The path of each image a Markdown text places, outside code, comments and the front
     matter, as written, with its percent escapes read where they are written; a web address
@@ -268,6 +285,11 @@ def images(text: str) -> list[str]:
 def _targets(text: str) -> list[tuple[int, str, bool]]:
     """Where each image a Markdown text places stands, its address with its percent escapes
     as written, and whether that is a web address."""
+    return [(match.start(), target, web) for match, target, web in _matched(text)]
+
+
+def _matched(text: str) -> list[tuple[re.Match[str], str, bool]]:
+    """What `_targets` says, with the whole of each image in place of where it begins."""
     from manuscript_guard.text.masking import (
         _code_spans,
         blank,
@@ -284,7 +306,7 @@ def _targets(text: str) -> list[tuple[int, str, bool]]:
         target = (match["angled"] or match["bare"]).strip()
         if target:
             named = _ESCAPED.sub(r"\1", target) if match["bare"] else target
-            found.append((match.start(), named, bool(_WEB.match(target))))
+            found.append((match, named, bool(_WEB.match(target))))
     return found
 
 

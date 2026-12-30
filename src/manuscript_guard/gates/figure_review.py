@@ -22,7 +22,10 @@ for a value it could not fetch itself.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
@@ -56,6 +59,27 @@ REQUIRED_CHECKS = {
     "readable-and-accessible": say(
         "legible at print size, and not dependent on colour alone"),
 }  # fmt: skip
+
+
+#: Where a figure stands. Unread: it has no record. Unreadable: its record does not fit its form.
+#: Stale: the figure has changed since. Incomplete: a check of the seven is not there. Concerns:
+#: the reader said so. Passed: the reader passed it, whatever G10 says of a check or a finding.
+UNREAD, UNREADABLE, STALE = "unread", "unreadable", "stale"
+INCOMPLETE, CONCERNS, PASSED = "incomplete", "concerns", "passed"
+
+
+@dataclass(frozen=True)
+class FigureRead:
+    """A figure G10 asks a reading of, as it finds it: one file of it, the name a finding gives
+    it, where it stands, the record where it fits its form, the author's answers by the finding
+    each names, and what G10 says of it."""
+
+    figure: Path
+    name: str
+    state: str
+    record: dict[str, Any] | None = None
+    answers: dict[str, dict] | None = None
+    findings: tuple[Finding, ...] = ()
 
 
 def review_path(figure: Path) -> Path:
@@ -110,112 +134,107 @@ def _current(recorded: str, figure: Path, content_digest) -> bool:
 
 def check_figure_reviews(project: Project, content_digest) -> Report:
     """`content_digest` is injected so the gate and the renderer cannot drift apart."""
-    figures = reviewable(project)
+    # The manuscript as built, read once and only where a reply answers a finding.
+    built = Built(project)
+    figures = [read_figure(figure, name, content_digest, built)
+               for figure, name in reviewable(project)]  # fmt: skip
     if not figures and not project.path("figures").exists():
         return Report(counts={"figures_reviewed": 0})
+    reviewed = sum(one.state == PASSED for one in figures)
+    return Report(tuple(finding for one in figures for finding in one.findings)).with_counts(
+        figures_reviewed=reviewed, figures_outstanding=len(figures) - reviewed
+    )
 
-    report = Report()
-    reviewed = 0
-    outstanding = 0
-    # The manuscript as built, read once and only where a reply answers a finding.
-    manuscript = _Built()
 
-    for figure, name in figures:
-        path = review_path(figure)
-        if not path.exists():
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-unreviewed",
-                    message=say("nobody has read {name}", name=name),
-                    path=figure,
-                    hint=say(
-                        "review the rendered figure and record it in {file}; "
-                        "the figure-review skill does this",
-                        file=path.name,
-                    ),
-                )
+def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tuple]) -> FigureRead:
+    """A figure of `reviewable`, and what its record says of it as it stands. `built` gives the
+    manuscript an answer to a finding is looked for in (`Built`)."""
+    path = review_path(figure)
+    if not path.exists():
+        return FigureRead(figure, name, UNREAD, findings=(
+            Finding(
+                gate=GATE,
+                code="figure-unreviewed",
+                message=say("nobody has read {name}", name=name),
+                path=figure,
+                hint=say(
+                    "review the rendered figure and record it in {file}; "
+                    "the figure-review skill does this",
+                    file=path.name,
+                ),
+            ),
+        ))  # fmt: skip
+
+    document = read_structured(path)
+    fits = validate(document, "figure_review", path, gate=GATE)
+    if not fits.ok or not isinstance(document, dict):
+        return FigureRead(figure, name, UNREADABLE, findings=fits.findings)
+
+    if not _current(document["content_sha256"], figure, content_digest):
+        return FigureRead(figure, name, STALE, document, findings=(
+            *fits.findings,
+            Finding(
+                gate=GATE,
+                code="figure-review-stale",
+                message=say("{name} has changed since it was reviewed", name=name),
+                path=path,
+                context=f"reviewed {document['reviewed_on']} by {document['reviewed_by']}",
+                hint="read the current figure and record a fresh review",
+            ),
+        ))  # fmt: skip
+
+    performed = {check["id"]: check for check in document["checks"]}
+    missing = sorted(set(REQUIRED_CHECKS) - set(performed))
+    if missing:
+        return FigureRead(figure, name, INCOMPLETE, document, findings=(
+            *fits.findings,
+            Finding(
+                gate=GATE,
+                code="figure-review-incomplete",
+                message=say(
+                    "{name}: {count} required check(s) not performed",
+                    name=name,
+                    count=len(missing),
+                ),
+                path=path,
+                context=", ".join(missing),
+                hint=in_turn([say("{check}: {does}", check=m, does=REQUIRED_CHECKS[m])
+                              for m in missing[:3]]),
+            ),
+        ))  # fmt: skip
+
+    failed = [
+        Finding(
+            gate=GATE,
+            code="figure-review-check-failed",
+            message=say("{name}: {check_id} did not pass", name=name, check_id=check_id),
+            path=path,
+            context=check.get("note", ""),
+        )
+        for check_id, check in sorted(performed.items())
+        if not check.get("ok") and check_id in REQUIRED_CHECKS
+    ]
+    raised = document.get("findings", [])
+    answers, of_the_reply = _answers(figure, raised)
+    found = [
+        _review_finding(name, path, one, answers.get(_said(one["message"])), built)
+        for one in raised
+    ]
+    concerns = document["verdict"] == "concerns"
+    if concerns:
+        found.append(
+            Finding(
+                gate=GATE,
+                code="figure-review-concerns",
+                message=say("the review of {name} raised concerns", name=name),
+                path=path,
+                hint="fix the figure and re-review, or record why the concern is acceptable",
             )
-            continue
-
-        document = read_structured(path)
-        schema_report = validate(document, "figure_review", path, gate=GATE)
-        report = report.merge(schema_report)
-        if not schema_report.ok or not isinstance(document, dict):
-            outstanding += 1
-            continue
-
-        if not _current(document["content_sha256"], figure, content_digest):
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-review-stale",
-                    message=say("{name} has changed since it was reviewed", name=name),
-                    path=path,
-                    context=f"reviewed {document['reviewed_on']} by {document['reviewed_by']}",
-                    hint="read the current figure and record a fresh review",
-                )
-            )
-            continue
-
-        performed = {check["id"]: check for check in document["checks"]}
-        missing = sorted(set(REQUIRED_CHECKS) - set(performed))
-        if missing:
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-review-incomplete",
-                    message=say(
-                        "{name}: {count} required check(s) not performed",
-                        name=name,
-                        count=len(missing),
-                    ),
-                    path=path,
-                    context=", ".join(missing),
-                    hint=in_turn([say("{check}: {does}", check=m, does=REQUIRED_CHECKS[m])
-                                  for m in missing[:3]]),  # fmt: skip
-                )
-            )
-            continue
-
-        for check_id, check in sorted(performed.items()):
-            if check.get("ok") or check_id not in REQUIRED_CHECKS:
-                continue
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-review-check-failed",
-                    message=say("{name}: {check_id} did not pass", name=name, check_id=check_id),
-                    path=path,
-                    context=check.get("note", ""),
-                )
-            )
-
-        answers, reply_report = _answers(figure, document.get("findings", []))
-        report = report.merge(reply_report)
-        for finding in document.get("findings", []):
-            answer = answers.get(_said(finding["message"]))
-            report = report.with_findings(
-                _review_finding(name, path, finding, answer, lambda: manuscript.read(project)))
-
-        if document["verdict"] == "concerns":
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="figure-review-concerns",
-                    message=say("the review of {name} raised concerns", name=name),
-                    path=path,
-                    hint="fix the figure and re-review, or record why the concern is acceptable",
-                )
-            )
-        else:
-            reviewed += 1
-
-    return report.with_counts(figures_reviewed=reviewed, figures_outstanding=outstanding)
+        )
+    return FigureRead(
+        figure, name, CONCERNS if concerns else PASSED, document, answers,
+        (*fits.findings, *failed, *of_the_reply.findings, *found),
+    )  # fmt: skip
 
 
 # ------------------------------------------------------------- the author's reply to a review
@@ -273,15 +292,17 @@ def _answers(figure: Path, findings: list[dict]) -> tuple[dict[str, dict], Repor
     return answers, report
 
 
-class _Built:
+class Built:
     """The manuscript as the build prints it, its bindings filled in, as a response to the
     journal's reviewers is looked for in it (`revision.rendered_manuscript`): read once, and
     only where a reply answers a finding. None where it cannot be read."""
 
-    def __init__(self) -> None:
+    def __init__(self, project: Project) -> None:
+        self._project = project
         self._read: tuple | None = None
 
-    def read(self, project: Project) -> tuple:
+    def __call__(self) -> tuple:
+        project = self._project
         if self._read is None:
             from manuscript_guard.anchoring import read_of
             from manuscript_guard.contracts import ContractError

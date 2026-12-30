@@ -1,0 +1,243 @@
+"""`review --figures`: each figure and where its reading stands, as sentences and as data.
+
+A program shows this in place of `check`'s findings, so each state is held to what G10 says of the
+same record, and what it adds, the legend and the alternative text, to the paper.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from manuscript_guard.cli import main
+from manuscript_guard.contracts import load_project
+from manuscript_guard.gates.figure_legends import legends, named
+from manuscript_guard.gates.figure_review import REQUIRED_CHECKS, check_figure_reviews
+from manuscript_guard.gates.figures import content_digest
+from manuscript_guard.policy import apply_stage
+
+REVIEW = Path("figures") / "forest.review.yaml"
+MAIN = Path("manuscript") / "main.md"
+
+
+def told(capsys: pytest.CaptureFixture[str], root: Path) -> dict[str, Any]:
+    """What `review --figures --json` prints, which is held to its schema (`held_json`)."""
+    capsys.readouterr()
+    assert main(["review", str(root), "--figures", "--json"]) == 0, capsys.readouterr().err
+    return json.loads(capsys.readouterr().out)
+
+
+def only(said: dict[str, Any]) -> dict[str, Any]:
+    (one,) = said["figures"]
+    return one
+
+
+def edited(path: Path, change: Callable[[dict[str, Any]], Any]) -> None:
+    kept = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(kept)
+    path.write_text(yaml.safe_dump(kept, sort_keys=False, allow_unicode=True), "utf-8")
+
+
+def replaced(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1, old
+    path.write_text(text.replace(old, new), "utf-8")
+
+
+# -------------------------------------------------------------------- where each stands
+
+
+def drawn_again(root: Path) -> None:
+    replaced(root / "figures" / "forest.svg", "</svg>", "<rect width='4' height='4'/></svg>")
+
+
+STATES: dict[str, tuple[Callable[[Path], None], str]] = {
+    "passed": (lambda root: None, "read by claude-opus-5 on 2026-08-03, who passes it"),
+    "unread": (lambda root: (root / REVIEW).unlink(), "nobody has read it"),
+    "unreadable": (lambda root: edited(root / REVIEW, lambda d: d.pop("verdict")),
+                   "its record, figures/forest.review.yaml, cannot be read"),
+    "stale": (drawn_again, "changed since claude-opus-5 read it on 2026-08-03"),
+    "incomplete": (lambda root: edited(root / REVIEW, lambda d: d["checks"].pop()),
+                   "read by claude-opus-5 on 2026-08-03, with a question of the seven left out"),
+    "concerns": (lambda root: edited(root / REVIEW, lambda d: d.update(verdict="concerns")),
+                 "read by claude-opus-5 on 2026-08-03, who has concerns"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("stage", ["drafting", "submission"])
+@pytest.mark.parametrize("state", STATES)
+def test_a_figure_stands_where_check_finds_it(
+    project: Path, capsys, state: str, stage: str
+) -> None:
+    change, line = STATES[state]
+    edited(project / "paper.yaml", lambda d: d.update(stage=stage))
+    change(project)
+    said = told(capsys, project)
+    one = only(said)
+    assert (said["stage"], one["name"], one["state"]) == (stage, "forest.svg", state)
+    loaded, _ = load_project(project)
+    checked = apply_stage(check_figure_reviews(loaded, content_digest), stage)[0]
+    assert [(f["code"], f["severity"], f["message"]) for f in one["findings"]] == [
+        (f.code, f.severity, str(f.message)) for f in checked.findings]  # fmt: skip
+    assert checked.counts["figures_reviewed"] == (state == "passed")
+    assert (one["reading"] is None) == (state in ("unread", "unreadable"))
+    assert main(["review", str(project), "--figures"]) == 0
+    assert capsys.readouterr().out == f"forest.svg: {line}\n"
+
+
+def test_a_record_that_is_no_yaml_is_said_of_its_figure_alone(project: Path, capsys) -> None:
+    other = project / "figures" / "other.svg"
+    other.write_bytes((project / "figures" / "forest.svg").read_bytes())
+    (project / "figures" / "other.review.yaml").write_bytes((project / REVIEW).read_bytes())
+    edited(project / "figures" / "other.review.yaml",
+           lambda d: d.update(content_sha256=content_digest(other)))  # fmt: skip
+    (project / REVIEW).write_text("verdict: [\n", "utf-8")
+    said = {one["name"]: one for one in told(capsys, project)["figures"]}
+    assert {name: one["state"] for name, one in said.items()} == {
+        "forest.svg": "unreadable", "other.svg": "passed"}  # fmt: skip
+    (finding,) = said["forest.svg"]["findings"]
+    assert finding["message"].startswith("the review of forest.svg cannot be read")
+
+
+def test_what_was_seen_and_raised_and_answered_is_there(project: Path, capsys) -> None:
+    said = told(capsys, project)
+    kept = yaml.safe_load((project / REVIEW).read_text(encoding="utf-8"))
+    one = only(said)
+    assert [asked["id"] for asked in said["questions"]] == list(REQUIRED_CHECKS)
+    assert one["reading"]["checks"] == kept["checks"]
+    assert [(raised["message"], raised["answer"]) for raised in one["reading"]["raised"]] == [
+        (raised["message"], None) for raised in kept["findings"]]  # fmt: skip
+    words = "Reporting of hepatic injury was disproportionate for example-drug"
+    (project / "figures" / "forest.reply.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/figure-review-reply/1", "figure": "forest.svg",
+        "answers": [{"finding": kept["findings"][0]["message"], "quote": words}],
+    }), "utf-8")  # fmt: skip
+    raised = only(told(capsys, project))["reading"]["raised"]
+    assert [one["answer"] for one in raised] == [words, None]
+
+
+def test_the_picture_stands_for_what_it_shows(project: Path, capsys) -> None:
+    """Of every file of it, since the paper prints one and a reader may have looked at another."""
+    before = only(told(capsys, project))
+    assert before["files"] == ["figures/forest.png", "figures/forest.svg"]
+    assert before["content_sha256"] == before["reading"]["content_sha256"]
+    with (project / "figures" / "forest.png").open("ab") as picture:
+        picture.write(b"changed")
+    after = only(told(capsys, project))
+    assert after["content_sha256"] != before["content_sha256"]
+    assert (after["state"], after["reading"]["content_sha256"]) == (
+        "stale", before["content_sha256"])  # fmt: skip
+
+
+def test_a_paper_with_no_figure_says_so(project: Path, capsys) -> None:
+    for path in (project / "figures").iterdir():
+        path.unlink()
+    assert told(capsys, project)["figures"] == []
+    assert main(["review", str(project), "--figures"]) == 0
+    assert capsys.readouterr().out == "the paper has no figure to read\n"
+
+
+@pytest.mark.parametrize("more", [
+    ("--submission",), ("--round", "1"), ("--digest",), ("--record-figure", "forest"),
+    ("--verdict", "pass"), ("--design",),
+])  # fmt: skip
+def test_it_goes_with_nothing_that_would_be_passed_over(
+    project: Path, capsys, more: tuple[str, ...]
+) -> None:
+    capsys.readouterr()
+    assert main(["review", str(project), "--figures", *more]) == 2
+    said = capsys.readouterr()
+    assert (said.out, "manuscript-guard: " in said.err) == ("", True)
+
+
+# ------------------------------------------------------------ the legend and the other text
+
+
+def test_the_legend_and_the_alternative_text_are_as_they_print(project: Path, capsys) -> None:
+    replaced(project / MAIN, "{{figure.forest}}\n",
+             "{{figure.forest}}\n\n**Figure 1.** The estimate,\n{{results.ror.point}},"
+             " on a log scale.\n")  # fmt: skip
+    one = only(told(capsys, project))
+    line = next(at for at, text in enumerate(
+        (project / MAIN).read_text(encoding="utf-8").splitlines(), 1) if "**Figure 1.**" in text)
+    assert one["legend"] == {
+        "text": "**Figure 1.** The estimate, 3.84, on a log scale.",
+        "file": "manuscript/main.md", "line": line}  # fmt: skip
+    assert (one["placed"], one["supplementary"]) == ("bound", False)
+    assert "log scale: 3.84 (95% CI 2.89 to 5.12)" in one["alt"]
+    edited(project / "figures" / "forest.guard.yaml", lambda d: d.pop("alt"))
+    one = only(told(capsys, project))
+    assert (one["alt"], one["alt_file"]) == (None, "figures/forest.guard.yaml")
+
+
+def test_a_figure_typed_in_and_one_nobody_placed(project: Path, capsys) -> None:
+    folder = project / "manuscript" / "media"
+    folder.mkdir()
+    svg = (project / "figures" / "forest.svg").read_bytes()
+    (folder / "flow chart.svg").write_bytes(svg)
+    (project / "figures" / "spare.svg").write_bytes(svg)
+    with (project / "manuscript" / "supplementary" / "S1_code_lists.md").open(
+            "a", encoding="utf-8") as page:  # fmt: skip
+        page.write("\n![How the reports were chosen](manuscript/media/flow%20chart.svg)\n")
+    said = {one["name"]: one for one in told(capsys, project)["figures"]}
+    flow = said["manuscript/media/flow chart.svg"]
+    assert (flow["placed"], flow["supplementary"], flow["state"]) == ("typed", True, "unread")
+    assert flow["legend"]["text"] == "How the reports were chosen"
+    assert flow["alt_file"] == "manuscript/media/flow chart.guard.yaml"
+    spare = said["spare.svg"]
+    assert (spare["placed"], spare["supplementary"], spare["legend"]) == ("not-placed", None, None)
+
+
+def test_a_picture_on_another_computer_is_never_looked_for(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows gives that computer the user's name and a password's digest when it looks."""
+    replaced(project / MAIN, "{{figure.forest}}\n",
+             "{{figure.forest}}\n\n![Theirs](//elsewhere/share/a.png)\n\n![Too](%2F%2Felsewhere/b.png)"
+             "\n\n![And](file://elsewhere/share/c.png)\n")  # fmt: skip
+    looked: list[str] = []
+    resolve = Path.resolve
+
+    def watched(path: Path, *rest: Any) -> Path:
+        looked.append(path.as_posix())
+        return resolve(path, *rest)
+
+    monkeypatch.setattr(Path, "resolve", watched)
+    loaded, _ = load_project(project)
+    assert legends(loaded) == {}
+    assert looked and not [path for path in looked if "elsewhere" in path]
+
+
+LATEX = r"""\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\section{Results}
+\begin{figure}
+\includegraphics{one}
+\caption{The first, at \mg{results.ror.point}.}
+\end{figure}
+\begin{figure}
+\includegraphics{two}\includegraphics{three}
+\caption{Both of them.}
+\end{figure}
+\end{document}
+"""
+
+
+def test_a_float_s_caption_is_the_legend_of_the_one_figure_it_holds(project: Path) -> None:
+    """Of two figures with one caption, which it is of is not guessed at."""
+    folder = project / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    (folder / "main.tex").write_text(LATEX, "utf-8")
+    for name in ("one", "two", "three"):
+        (folder / f"{name}.png").write_bytes(b"\x89PNG")
+    loaded, _ = load_project(project)
+    found = legends(loaded)
+    assert {figure: (one.text, one.line) for figure, one in found.items()} == {
+        named(folder / "one.png"): ("The first, at {{results.ror.point}}.", 7)}  # fmt: skip

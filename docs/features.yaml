@@ -1277,11 +1277,13 @@ features:
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
       figure. Drawing an unchanged figure again keeps its review current, and the author
-      answers a finding of it by quoting where the manuscript now meets it.
+      answers a finding of it by quoting where the manuscript now meets it. Says of each figure
+      who looked at it, in sentences or as data.
     status: works
     gates: [G10]
     skills: [figure-review]
     tests:
+      - tests/test_figures_told.py
       - tests/test_figures.py
       - tests/test_record.py
       - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review

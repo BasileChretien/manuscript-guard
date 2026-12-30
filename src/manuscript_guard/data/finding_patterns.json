@@ -2656,6 +2656,7 @@
 "the results",
 "the results the paper prints",
 "the review gives no citation key for {name} (`standards:`, id {id})",
+"the review of {name} cannot be read: {why}",
 "the review of {name} raised concerns",
 "the review-panel skill assembles a panel and records it; see the panel schema; `manuscript-guard review` shows where the review stands",
 "the reviewer commented on a particular paragraph. Revising elsewhere in the same file may well be the right answer - say so in `rebutted` rather than letting the response imply the paragraph was addressed",

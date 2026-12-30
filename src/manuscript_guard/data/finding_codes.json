@@ -771,7 +771,7 @@
 "rule-opens-a-block": ["BUILD"],
 "rule-unchecked": ["G16"],
 "same-as-unresolved": ["G8"],
-"schema-violation": ["G0", "G7"],
+"schema-violation": ["G0", "G10", "G7"],
 "script-missing": ["G1"],
 "script-newer": ["G1"],
 "script-not-read": ["G14"],

@@ -14,6 +14,9 @@ was signed. The finding then stands, with a hint that names who signs it.
 
 A sign-off is a person's statement, as an author's approval is (`approvals.py`): the hooks
 put to the person an agent's `sign` and an agent's edit of a file under `approvals/`.
+
+`standing` says where a sign-off stands, for the gates (`settle`) and for what `sign --json`
+prints (`sign_offs_told.py`). What stands to be signed, and by whom, is `signing.py`'s to say.
 """
 
 from __future__ import annotations
@@ -51,6 +54,12 @@ CORRESPONDING = "corresponding_author"
 #: The role of a finding any author signs off: `holder` names nobody for it, and the person is
 #: the author `--as` names (`author_named`).
 ANY_AUTHOR = "author"
+#: Where a sign-off stands: it is of what is there now, by the person who may give it; there is
+#: none; it is of less than there is now, or of what has changed since; the file is somebody
+#: else's, or another finding's; the file cannot be read; or `authors.yaml` names nobody who may
+#: give it, whatever the file says.
+SIGNED, NONE, EARLIER, ANOTHER = "signed", "none", "earlier", "another"
+UNREAD, NOBODY = "unread", "nobody"
 #: An id a shell reads as it is written, which a hint gives unquoted.
 _BARE_ID = re.compile(r"[\w./:-]+")
 
@@ -72,6 +81,9 @@ class Signable:
     """Findings one person may sign off together: the role, the id the hint names, the
     digest of what is signed, and the findings themselves.
 
+    `quotes` are the words the person reads before they sign, each with what it is of: a
+    journal's rule, and the page's sentence for it.
+
     `earlier` holds the digest an earlier version signed for the same findings, where it
     took less, each with what it did not take: such a signature no longer stands, and the
     hint says why rather than that something changed (round 1 of #1076)."""
@@ -81,6 +93,17 @@ class Signable:
     digest: str
     findings: tuple[Finding, ...]
     earlier: tuple[tuple[str, str], ...] = ()
+    quotes: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class Standing:
+    """Where a sign-off stands: its state, the signable's findings as that leaves them, with
+    any fault in the record, and the record where one was read."""
+
+    state: str
+    findings: tuple[Finding, ...]
+    record: dict | None = None
 
 
 def digest_of(*parts: object) -> str:
@@ -184,73 +207,81 @@ def settle(project: Project, signable: Signable) -> tuple[Finding, ...]:
     """The signable's findings as they stand: information naming who signed them, where the
     person the role names signed what is there now; otherwise the findings as raised, with
     a hint that says who signs them and how, and any fault in the record."""
+    return standing(project, signable).findings
+
+
+def standing(project: Project, signable: Signable) -> Standing:
+    """Where the sign-off of the signable stands, with its findings as `settle` gives them."""
     role = ROLES[signable.role]
     if signable.role == ANY_AUTHOR:
-        return _settled_by_an_author(project, signable)
+        return _standing_by_an_author(project, signable)
     try:
         person = holder(project, signable.role)
     except NoSuchAuthor as exc:
-        return _waiting(signable, say("`roles: {role}` in authors.yaml: {why}",
-                                      role=signable.role, why=str(exc)))  # fmt: skip
+        return Standing(NOBODY, _waiting(signable, say(
+            "`roles: {role}` in authors.yaml: {why}", role=signable.role,
+            why=str(exc))))  # fmt: skip
     if person is None:
-        return _waiting(signable, say(
+        return Standing(NOBODY, _waiting(signable, say(
             "mark one author `corresponding: true` in authors.yaml; if they judge it acceptable, "
             "they sign it off with {command}" if signable.role == CORRESPONDING else
             "name {role} under `roles:` in authors.yaml; if they judge it acceptable, they sign it "
             "off with {command}", role=role,
-            command=command_for(signable.id, "<them>")))  # fmt: skip
+            command=command_for(signable.id, "<them>"))))  # fmt: skip
     command = command_for(signable.id, f'"{person.name}"')
     path = path_of(project, signable.id)
     if not path.is_file():
-        return _waiting(
+        return Standing(NONE, _waiting(
             signable, say("{person}, {role}, signs it off with {command} if they judge it "
                           "acceptable", person=person.name, role=role, command=command)
-        )  # fmt: skip
+        ))  # fmt: skip
     record, unread = _record(path, signable)
     if record is None:
-        return unread
+        return Standing(UNREAD, unread)
     if record["finding"] != signable.id or record["role"] != signable.role:
-        return _waiting(signable, say("{file} signs another finding; {person} runs {command}",
-                                      file=path.name, person=person.name,
-                                      command=command))  # fmt: skip
+        return Standing(ANOTHER, _waiting(signable, say(
+            "{file} signs another finding; {person} runs {command}", file=path.name,
+            person=person.name, command=command)), record)  # fmt: skip
     if not _signed_by(record, person):
-        return _waiting(
+        return Standing(ANOTHER, _waiting(
             signable, say("{file} was signed by {signer}, who is not {role}; {person} signs it off "
                           "with {command}", file=path.name, signer=str(record["person"]),
                           role=role, person=person.name, command=command)
-        )  # fmt: skip
-    return _standing(signable, record, person, command)
+        ), record)  # fmt: skip
+    return _by_its_person(signable, record, person, command)
 
 
-def _settled_by_an_author(project: Project, signable: Signable) -> tuple[Finding, ...]:
-    """As `settle`, for a finding any author signs off: the record names an author
+def _standing_by_an_author(project: Project, signable: Signable) -> Standing:
+    """As `standing`, for a finding any author signs off: the record names an author
     `authors.yaml` lists now."""
     command = command_for(signable.id, "<author>")
     path = path_of(project, signable.id)
     if not path.is_file():
-        return _waiting(signable, say("any author signs it off with {command} if they judge it "
-                                      "acceptable", command=command))  # fmt: skip
+        return Standing(NONE, _waiting(signable, say(
+            "any author signs it off with {command} if they judge it acceptable",
+            command=command)))  # fmt: skip
     record, unread = _record(path, signable)
     if record is None:
-        return unread
+        return Standing(UNREAD, unread)
     if record["finding"] != signable.id or record["role"] != signable.role:
-        return _waiting(signable, say("{file} signs another finding; an author runs {command}",
-                                      file=path.name, command=command))  # fmt: skip
+        return Standing(ANOTHER, _waiting(signable, say(
+            "{file} signs another finding; an author runs {command}", file=path.name,
+            command=command)), record)  # fmt: skip
     person = _author_of(project, record)
     if person is None or not _signed_by(record, person):
         # True whether nobody has the name, two authors share it, or the ORCID iD is now
         # another author's (round 2 of 2c).
-        return _waiting(
+        return Standing(ANOTHER, _waiting(
             signable, say("{file} was signed by {signer}, and authors.yaml lists no one author of "
                           "that name and ORCID iD; an author signs it off with {command}"
                           if record.get("orcid") else
                           "{file} was signed by {signer}, and authors.yaml lists no one author of "
                           "that name; an author signs it off with {command}", file=path.name,
                           signer=str(record["person"]), command=command)
-        )  # fmt: skip
+        ), record)  # fmt: skip
     # By the ORCID iD where there is one: `sign` refuses a name two authors share.
     who = str(person.orcid) if person.orcid else f'"{person.name}"'
-    return _standing(signable, record, person, command_for(signable.id, who))
+    return _by_its_person(signable, record, person, command_for(signable.id, who))
 
 
 def _author_of(project: Project, record: dict) -> Holder | None:
@@ -289,27 +320,27 @@ def _signed_by(record: dict, person: Holder) -> bool:
         person.orcid and record.get("orcid") and str(record["orcid"]) != str(person.orcid))
 
 
-def _standing(signable: Signable, record: dict, person: Holder,
-              command: str) -> tuple[Finding, ...]:  # fmt: skip
-    """The signable's findings as a sign-off by its person leaves them: information naming
-    them where it signed what is there now, and otherwise the findings, with why not."""
+def _by_its_person(signable: Signable, record: dict, person: Holder,
+                   command: str) -> Standing:  # fmt: skip
+    """Where a sign-off by its person leaves the signable's findings: information naming them
+    where it signed what is there now, and otherwise the findings, with why not."""
     role = ROLES[signable.role]
     untaken = dict(signable.earlier).get(record["signed_sha256"])
     if record["signed_sha256"] != signable.digest and untaken:
-        return _waiting(
+        return Standing(EARLIER, _waiting(
             signable, say("{person} signed it off on {date}, and the signature did not take its "
                           "{what}; if it still stands, they sign it again with {command}",
                           person=person.name, date=str(record["signed_on"]), what=untaken,
                           command=command)
-        )  # fmt: skip
+        ), record)  # fmt: skip
     if record["signed_sha256"] != signable.digest:
-        return _waiting(
+        return Standing(EARLIER, _waiting(
             signable, say("{person} signed it off on {date}, and it has changed since; if it still "
                           "stands, they sign it again with {command}", person=person.name,
                           date=str(record["signed_on"]), command=command)
-        )  # fmt: skip
+        ), record)  # fmt: skip
     note = record.get("note")
-    return tuple(
+    return Standing(SIGNED, tuple(
         replace(
             finding,
             severity=INFO,
@@ -319,7 +350,7 @@ def _standing(signable: Signable, record: dict, person: Holder,
             hint=say("they said: {note}", note=str(note)) if note else None,
         )
         for finding in signable.findings
-    )
+    ), record)  # fmt: skip
 
 
 def _waiting(signable: Signable, why: str) -> tuple[Finding, ...]:

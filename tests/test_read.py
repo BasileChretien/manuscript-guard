@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tracemalloc
 from pathlib import Path
 
 import pytest
@@ -386,6 +387,20 @@ def test_a_table_on_one_line_is_read_in_time_that_grows_with_it(
 
     assert_linear(lambda n: first + said * n + "1", read, 8_000 // len(said),
                   f"a script's line of {said!r} after {first!r}")  # fmt: skip
+
+
+@pytest.mark.parametrize("first", ['"pw=', "'pw=", 'pw = """'])
+def test_a_long_line_is_read_without_a_place_kept_for_each_of_its_characters(first: str) -> None:
+    """380 MB for a line of a million tabs: the Mac that runs the tests took twice the time a
+    character that it took of a short line, and the test of the time failed."""
+    line = first + "\t" * 200_000 + "1"
+    tracemalloc.start()
+    try:
+        without_passwords(line)
+        taken = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert taken // len(line) < 20
 
 
 @pytest.mark.parametrize("line", [

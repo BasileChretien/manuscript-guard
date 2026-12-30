@@ -23,6 +23,8 @@ import yaml
 from manuscript_guard.answering.change import Written, rewritten
 from manuscript_guard.answering.points import (
     PointRefusedError,
+    _end,
+    _holds_no_remark,
     _line_out,
     _read,
     _spliced,
@@ -98,7 +100,8 @@ def answer(
 
 
 def _record(project: Project, record: str | Path) -> tuple[Path, str]:
-    """The file `record` names and the schema of its kind, by the folder it is filed in.
+    """The file `record` names, by the project's own root whichever way it was named (through a
+    link, for one), and the schema of its kind, by the folder it is filed in.
     Refused outside `review/`, through a link that leads out of it, and on another computer,
     where it is not looked for."""
     from manuscript_guard.filed_comments import COMMENTS_DIR
@@ -109,9 +112,8 @@ def _record(project: Project, record: str | Path) -> tuple[Path, str]:
     if other_computer(str(record), project.root):
         raise PointRefusedError(say(
             "{file} is on another computer, where nothing is looked for", file=str(record)))
-    path = Path(os.path.normpath(project.root / record))
     root = review_root(project).resolve()
-    held = path.resolve()
+    held = Path(os.path.normpath(project.root / record)).resolve()
     *folders, _name = held.relative_to(root).parts if held.is_relative_to(root) else ("",)
     schema = None
     if held.suffix == ".yaml" and folders:
@@ -124,9 +126,9 @@ def _record(project: Project, record: str | Path) -> tuple[Path, str]:
             "{file} is no record of a reading, nor of a co-author's comments; they are in "
             "review/round-N/, review/design/round-N/ and review/comments/",
             file=str(record)))  # fmt: skip
-    if not path.is_file():
+    if not held.is_file():
         raise PointRefusedError(say("{file} is no file of the project", file=str(record)))
-    return path, schema
+    return review_root(project) / held.relative_to(root), schema
 
 
 def _fields(project: Project, said: Answer, today: date) -> dict[str, Any]:
@@ -178,16 +180,13 @@ def _answered(
     wanted = copy.deepcopy(before)
     wanted["findings"][at] = {
         **{key: value for key, value in held.items() if key not in KEYS}, **fields}  # fmt: skip
+    _no_remark_goes(typed.replace("\r\n", "\n"), at, finding, fields)
     for key in KEYS:
         if key not in fields and key not in held:
             continue
         # One key at a time, and the file read again before the next: each moves the others.
         text = typed.replace("\r\n", "\n")
-        node = _value(yaml.compose(text, Loader=yaml.SafeLoader), "findings").value[at]
-        if node.flow_style:
-            raise PointRefusedError(say(
-                "{finding} is written between braces; write it one `key: value` to a line",
-                finding=finding))  # fmt: skip
+        node = _node(text, at)
         pairs = {name.value: (name, value) for name, value in node.value}
         order = (*(name for name in pairs if name not in KEYS), *KEYS)
         splice = (_written(text, node, pairs, key, fields[key], order) if key in fields
@@ -202,6 +201,34 @@ def _answered(
             "{finding} is laid out in a way this cannot answer without changing more; answer it "
             "in the file by hand", finding=finding))  # fmt: skip
     return typed, at, wanted["findings"][at], words
+
+
+def _node(text: str, at: int) -> yaml.MappingNode:
+    """The finding `at` of the record, as it is written."""
+    return _value(yaml.compose(text, Loader=yaml.SafeLoader), "findings").value[at]
+
+
+def _no_remark_goes(text: str, at: int, finding: str, fields: dict[str, Any]) -> None:
+    """Refuses where a remark of the authors' would go with the answer that `fields` takes the
+    place of, and nothing would say so: one among its words, and, of a field that is taken out, one
+    beside them or under them. Asked before anything is changed, so that the line is the file's."""
+    node = _node(text, at)
+    if node.flow_style:
+        raise PointRefusedError(say(
+            "{finding} is written between braces; write it one `key: value` to a line",
+            finding=finding))  # fmt: skip
+    for name, value in node.value:
+        if name.value not in KEYS:
+            continue
+        _holds_no_remark(text, name.end_mark.index, value)
+        if name.value in fields:
+            continue
+        found = text.find("#", _end(text, value), _line_out(text, node, name.value).end)
+        if found >= 0:
+            raise PointRefusedError(say(
+                "a comment on line {line} of the file stands with the answer to take out, and "
+                "would go with it; move it above the answer first",
+                line=text.count("\n", 0, found) + 1))  # fmt: skip
 
 
 def _place(document: dict, said: Answer) -> int:

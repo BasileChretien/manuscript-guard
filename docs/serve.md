@@ -956,7 +956,9 @@ Its schema is
   for only where two findings of the record have one `id`.
 - One of three is given: `done`, what was done; `leave`, why the finding is left as it is, with
   `as_`, the author who decides it; `take_back`, which opens the finding again. A finding has one
-  answer, so a new one takes the place of the one before, and `instead` has the words of that.
+  answer, so a new one takes the place of the one before, and `instead` has the words of that. An
+  answer is not taken out where a remark that somebody typed in the file would go with it; the
+  refusal names the line.
 - `leave` records an author's decision in their name: ask them each time. A name that is not in
   `authors.yaml` is refused.
 - `digest` is of the record as it now is, for the next answer in it. `changed` is false where the

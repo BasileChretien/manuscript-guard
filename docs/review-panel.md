@@ -278,10 +278,12 @@ manuscript-guard review --answer R1-04 --in review/round-1/biostatistician.yaml 
 It writes the answer under the finding, dated, and leaves every other line of the record as it
 is, comments included; a second answer takes the place of the first, and `--take-back` opens the
 finding again. The same command answers a comment that a co-author left in Word, in its record
-under `review/comments/`. It refuses a name that `authors.yaml` does not have, and with
-`--record-digest` a record that has changed since it was read. In Claude Code an agent that runs
-it with `--leave` has the question put to you first: it records your decision in your name. You
-can also type `resolution` or `overridden` in the record yourself.
+under `review/comments/`. It refuses a name that `authors.yaml` does not have, with
+`--record-digest` a record that has changed since it was read, and an answer to take out that has
+a comment of yours beside it or under it, which would go with it: move that above the answer
+first. In Claude Code an agent that runs it with `--leave` has the question put to you first: it
+records your decision in your name. You can also type `resolution` or `overridden` in the record
+yourself.
 
 Where the rounds stand once they are read, `review --json` says as data: each reading, what it
 raised and what was answered ([serve.md](serve.md#what-review-prints)).

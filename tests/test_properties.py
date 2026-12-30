@@ -40022,6 +40022,24 @@ def test_one_finding_is_answered_and_every_other_line_stays(drawn: dict[str, Any
                    for own, line in stays), (at, kind, new)  # fmt: skip
         blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
         assert blank[1] <= blank[0], (at, kind, new)
+    # A remark beside a field of an answer, or under it, stays where the field is given anew, and
+    # the answer is not taken out with it.
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        if key != "resolved_on":
+            continue
+        said = answering.Answer(before["findings"][at]["id"], place=at + 1)
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            new, *_rest = answering._answered(remarked, said, {
+                "resolution": "Done.", "resolved_on": day})  # fmt: skip
+            assert with_it[-1].partition("#")[2] in new, (at, new)
+            try:
+                new, *_rest = answering._answered(remarked, said, {})
+            except PointRefusedError as refused:
+                assert "a comment on line" in str(refused), (refused, at, remarked)
+            else:
+                raise AssertionError((at, new))
 
 
 def _quoted_alone(quote: str, whole: str, place: str, text: str) -> None:
@@ -40530,6 +40548,8 @@ BROKEN = {
             lambda finding, points: ("resolution", "resolved_on", "overridden")),
            ("a first line taken out takes the remark after it", "_line_out",
             lambda finding, points: _the_next_key_takes_its_place(points)),
+           ("a remark goes with the answer that is taken out", "_no_remark_goes",
+            lambda finding, points: lambda *_given: None),
        )},
     **{case: (_points_with(name, broken),
               test_one_point_of_a_round_changes_and_every_other_line_stays)

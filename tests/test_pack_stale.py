@@ -172,6 +172,22 @@ def test_a_pack_made_before_the_manifest_said_what_it_is_of(project: Path) -> No
     assert "the manuscript" in (_said(project) or "")
 
 
+def test_the_pack_of_a_latex_paper_is_held_to_it(project: Path) -> None:
+    """A `.tex` file is of the text as a Markdown one is, and so is one it takes in."""
+    folder = project / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    (folder / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n"
+                                     "\\input{results}\n\\end{document}\n", encoding="utf-8")
+    for changed in ("main.tex", "results.tex"):
+        (folder / "results.tex").write_text("Some reports were fatal.\n", encoding="utf-8")
+        _pack(project)
+        assert _said(project) is None
+        path = folder / changed
+        path.write_text(path.read_text(encoding="utf-8") + "% later\n", encoding="utf-8")
+        assert TEXT in (_said(project) or ""), changed
+
+
 def _rule_added(root: Path) -> None:
     _edit(root / "profiles" / "journals" / "demo-journal.yaml", lambda held: held.setdefault(
         "manual", []).append("Send the figures as separate files."))  # fmt: skip

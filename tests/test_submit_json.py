@@ -17,6 +17,7 @@ import pytest
 import yaml
 from build_runs import add, main_text
 from held_json import held, submit_tells_the_same, validator
+from test_audit_places import word_document
 
 from manuscript_guard import build_told, submit_told
 from manuscript_guard.cli import main
@@ -156,11 +157,8 @@ def test_what_the_checks_found_of_the_pack_before_is_not_said_of_the_one_made(
 
 
 def _word_file(path: Path) -> Path:
-    from docx import Document
-
     path.parent.mkdir(parents=True, exist_ok=True)
-    Document().save(str(path))
-    return path
+    return word_document(path, [("Results", True), ("The rate rose over the year.", False)])
 
 
 def _hidden(project: Path, _patch: pytest.MonkeyPatch) -> tuple[str, ...]:

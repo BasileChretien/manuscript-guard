@@ -20510,6 +20510,10 @@ _NOT_THE_MANUSCRIPT = (
     "check_main_document",
     # G1's of the vault: it reads the results, design/vault.yaml and the release records.
     "check_vault_results",
+    # G1's of the submission pack: it holds the digests in the pack's MANIFEST.yaml to those of
+    # the source, a `.tex` file's among them
+    # (tests/test_pack_stale.py::test_the_pack_of_a_latex_paper_is_held_to_it).
+    "check_pack",
     "check_datasets", "check_declared_datasets",
     "check_method_passages", "check_methods_review",
     # G12's of the plan's Software section: it reads the plan and the analysis scripts.

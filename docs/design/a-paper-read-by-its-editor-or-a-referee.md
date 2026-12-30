@@ -186,7 +186,7 @@ who made it, and `verify` runs the authors' code, in a container or a virtual ma
 where the inputs are packaged. `verify` is never run, and nothing is sent: Zenodo's own
 checksums by DOI are a later step (decision 11).
 
-**`--report-draft FILE.md`** (`auditing.draft`), on `audit` and on `compare`, writes the
+**`--report-draft FILE`** (`auditing.draft`), on `audit` and on `compare`, writes the
 findings as the start of the reader's report. It is a function of the report: no clock, no
 opinion, the same bytes from the same files. Its first line is `draft.FIRST`; then what was
 read (the files and their format, the headings, tables, reference entries and numbers the
@@ -203,9 +203,22 @@ nothing, each with what it read, "read none" where that was nothing. A check wit
 left out of that last part, so it never says a paper is clean. For `compare`, the exact
 findings are the items of v2's audit that `audit --strict` would count (`Comparison.exact`),
 with their marks; the differences are the further findings, a part's "same" left out. The
-file must end in `.md`, must not exist and must not be a file the command reads, and is opened
-with mode "x". Both options are reader options (`READER_FLAGS`): the notice prints and the
-hook asks.
+file must end in `.md` or `.docx`, must not exist and must not be a file the command reads, and
+is opened with mode "x". Both options are reader options (`READER_FLAGS`): the notice prints and
+the hook asks.
+
+**The draft as a Word file** (2026-12-30; `auditing.draft_word`). A referee who does not use
+Markdown finishes the report in Word, so `.docx` is a second ending of the same option. The draft
+is a list of paragraphs (`draft.Block`), and the Markdown and the Word file are both written from
+it: the two say the same, and a part added to the draft is in both. The writer is the package's
+own and asks no pandoc, since a referee may have none and the browser has none; the response
+letter (`build.response`) goes through pandoc, because its answers are Markdown to be read, and
+nothing in a draft is. A finding's words, and what it quotes of the paper, are set as they stand.
+Only the draft's own sentences set a name between backticks apart, since between two backticks in
+a finding there may be the paper's words. The file asks Word to leave out the name of whoever
+saves it (`w:removePersonalInformation`), since a journal may promise its referees that nobody is
+told who they are: Word 365 with a user name set, asked over COM to open, change and save one,
+wrote no creator and an empty last editor. `--letter` and `review --report` stay Markdown.
 
 ## The letter to the authors (2026-11-25)
 

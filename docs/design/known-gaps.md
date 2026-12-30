@@ -14543,6 +14543,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     at all: the note that says so is a further finding, and "What was not checked" names it.
     Pinned by `tests/test_audit_package.py::test_an_abstract_matched_only_as_a_rounding_is_not_said_to_find_nothing`
     and `tests/test_audit_package.py::test_a_receipt_warning_is_not_said_to_find_nothing`.
+  - In the Word file a finding's words are set as they stand, so the name of a command that a
+    finding itself puts between backticks keeps them, as it does on the screen and in the PDF.
+    Pinned by `tests/test_audit_draft_word.py::test_what_a_finding_says_is_set_as_it_was_typed`.
+  - The Word file asks Word to leave out the name of whoever saves it. Word 365 does; no other
+    program was tried, and one may write the name all the same. Accepted.
+  - A draft kept in the folder given as the paper is audited as a paper, Markdown or Word.
+    Pinned by `tests/test_audit_draft_word.py::test_a_draft_kept_in_the_paper_s_folder_is_audited_as_a_paper`.
 - **A record of the tool's own failure holds what the scrub caught out of it, and no more.**
   Accepted.
   - The scrub replaces exact strings and a few patterns: the project's folder (the one the

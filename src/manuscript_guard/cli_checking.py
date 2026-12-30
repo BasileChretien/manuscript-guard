@@ -1801,9 +1801,9 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "--report-draft",
         type=Path,
         metavar="FILE",
-        help="also write the findings and their places to FILE (.md, which must not exist "
-        "yet), as the start of your report: what was read and not checked, the exact "
-        "findings, the rest by section, and each check that found nothing with what it read",
+        help="also write the findings and their places to FILE (.md or, for Word, .docx, which "
+        "must not exist yet), as the start of your report: what was read and not checked, the "
+        "exact findings, the rest by section, and each check that found nothing with what it read",
     )
     audit.add_argument(
         "--editor",
@@ -1896,8 +1896,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "--report-draft",
         type=Path,
         metavar="FILE",
-        help="also write the findings and their places to FILE (.md, which must not exist "
-        "yet), as the start of your report, with no opinion in it",
+        help="also write the findings and their places to FILE (.md or, for Word, .docx, which "
+        "must not exist yet), as the start of your report, with no opinion in it",
     )
     compare.set_defaults(func=_cli().cmd_compare)
 

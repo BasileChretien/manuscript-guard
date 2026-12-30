@@ -211,6 +211,7 @@ COMMANDS: dict[str, Declared] = {
     "screen": _row("json", files=READ),
     "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
                     report_draft=WRITE),  # fmt: skip
+    "confidential": _row("verb json", folder=FOLDER, paper=READ),
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
@@ -348,15 +349,15 @@ COMMANDS: dict[str, Declared] = {
                     path=FOLDER, source=READ, sent=f"{READ} {FOLDER}", letter=READ,
                     divided=READ),  # fmt: skip
     "approve": _row(
-        "as_ note",
+        "as_ note agreed",
         Effect(ACT, "Records that an author read the manuscript as it stands and approves it. "
-               f"{_AS_A_PERSON}"),
+               f"{_AS_A_PERSON}", unless=_given("json")),
         path=FOLDER,
     ),  # fmt: skip
     "sign": _row(
-        "as_ note retrospective finding",
+        "as_ note retrospective finding agreed",
         Effect(ACT, "Records that the person authors.yaml names judged a finding acceptable. "
-               f"{_AS_A_PERSON}"),
+               f"{_AS_A_PERSON}", unless=_given("json")),
         path=FOLDER,
     ),  # fmt: skip
     "declare": _row(

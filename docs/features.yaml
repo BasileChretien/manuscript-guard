@@ -1344,10 +1344,12 @@ features:
     title: Approvals and sign-offs
     says: >-
       Records an author's approval and a named person's sign-off, with who gave it and when;
-      an agent can give neither.
+      an agent can give neither. Says as data who has approved and what is left to sign, and
+      writes neither where what the person was shown has changed since.
     status: works
     commands: [approve, sign]
     tests:
+      - tests/test_approve_sign_told.py
       - tests/test_corruption.py::test_an_approval_is_bound_to_the_manuscript_the_author_read
       - tests/test_corruption.py::test_a_warning_the_statistician_signed_is_said_with_their_name
       - tests/test_hooks.py
@@ -1439,6 +1441,7 @@ features:
       - tests/test_sent_copy.py
       - tests/test_sent_file.py
       - tests/test_properties.py::test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is
+      - tests/test_properties.py::test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without
       - tests/test_corruption.py::test_a_sentence_the_file_that_was_sent_reads_already_fails
       - tests/test_corruption.py::test_a_blank_line_does_not_meet_a_claim_that_the_file_was_revised
       - tests/test_corruption.py::test_a_quoted_revision_that_is_part_of_a_sentence_fails
@@ -1777,6 +1780,25 @@ features:
     commands: [compare]
     tests: [tests/test_compare.py]
     docs: docs/refereeing.md
+
+  - id: confidential-paper
+    stage: others
+    title: Somebody else's paper
+    says: >-
+      Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
+      and no agent that is recognised is given anything, whatever a setting says.
+    status: works
+    commands: [confidential]
+    tests:
+      - tests/test_confidential.py
+      - tests/test_confidential_agents.py
+      - tests/test_confidential_hooks.py
+    docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
+    limits: >-
+      An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
+      sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The next versions of a
+      paper are put in the folder by hand, and the folder is deleted by hand.
 
   - id: referee-report
     stage: others

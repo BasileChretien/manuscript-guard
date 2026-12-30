@@ -736,6 +736,38 @@ def test_a_round_is_opened_against_the_version_sent(project: Path, sent: Path) -
     assert {code for code, _severity in _said(project)} == {FAILED, "quoted-text-absent"}
 
 
+@pytest.mark.parametrize("name", ["its own", "from inside", "a link"])
+def test_the_paper_itself_is_not_taken_for_what_was_sent(
+    project: Path, tmp_path: Path, name: str, monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Asked for the folder of what was sent, a person gave the paper itself by another name of
+    its folder, and the round was opened from the revised text."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    from lsp_client import link_folder
+
+    folder = project
+    if name == "from inside":
+        monkeypatch.chdir(project)
+        folder = Path(".")
+    elif name == "a link":
+        folder = tmp_path / "another name"
+        link_folder(folder, project)
+    assert main(["respond", str(project), "--open", "--sent", str(folder)]) == 2
+    said = capsys.readouterr().err
+    assert "is this project itself" in said and "leave --sent out" in said
+    assert not (project / "revision").exists()
+
+
+def test_a_round_is_given_the_copy_of_a_paper_that_is_still_what_was_sent(project: Path) -> None:
+    """Without `--open` the round's own digests say which version was sent, and the paper itself
+    may be it."""
+    _opened(project)
+    shutil.rmtree(_kept(project))
+    _older(project)
+    assert main(["respond", str(project), "--sent", str(project)]) == 0
+    assert _said(project) == [(FAILED, "fail")]
+
+
 def test_a_round_opened_on_the_revised_text_is_told_how_to_begin_again(
     project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -746,7 +778,8 @@ def test_a_round_opened_on_the_revised_text_is_told_how_to_begin_again(
     assert [code for code, _severity in _said(project)] == [FAILED]
     capsys.readouterr()
     assert main(["respond", str(project), "--sent", str(sent)]) == 1
-    assert "respond --open --sent <folder>" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "respond --open --sent <folder>" in said and "`--from`" in said
     _note(project).unlink()
     shutil.rmtree(_kept(project).parent)
     _opened(project, FILE, "--sent", str(sent))
@@ -832,6 +865,34 @@ def test_a_folder_that_cannot_fill_a_binding_is_refused(
     fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
     write_digest(fragment)
     assert _said(project) == []
+
+
+def test_the_folder_asked_for_is_the_one_the_paper_names(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`paths` in `paper.yaml` names another folder than `results/`, and that is the one read."""
+    for root in (project, sent):
+        paper = root / "paper.yaml"
+        paper.write_text(paper.read_text(encoding="utf-8")
+                         + "\npaths:\n  results: output/values\n", encoding="utf-8")  # fmt: skip
+        (root / "output").mkdir()
+        (root / "results").rename(root / "output" / "values")
+    _opened(project)
+    shutil.rmtree(sent / "output")
+    capsys.readouterr()
+    assert main(["respond", str(project), "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert "`output/values/`" in said and "`results/`" not in said
+
+
+def test_a_statement_is_asked_of_the_authors_file(
+    project: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = _main(sent).read_text(encoding="utf-8")
+    _main(sent).write_text(text + "\n{{statement.ai_use}}\n", encoding="utf-8", newline="\n")
+    assert main(["respond", str(project), "--open", "--sent", str(sent)]) == 1
+    said = capsys.readouterr().out
+    assert "statement.ai_use" in said and "`authors.yaml`" in said and "`results/`" not in said
 
 
 def test_a_round_with_no_copy_gets_none_from_a_folder_with_no_results(

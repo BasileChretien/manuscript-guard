@@ -157,8 +157,9 @@ SAID: dict[str, str] = {
     "review --suggestions": "",
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "import a.docx": "sends",
-    "approve --as Ada": "act",
-    "sign --as Ada --finding x": "act", "declare ai-use --as Ada --none": "act",
+    "approve --as Ada": "act", "approve --json": "", "approve --as Ada --agreed 0": "act",
+    "sign --json": "", "sign --json --finding x": "", "sign --as Ada --finding x": "act",
+    "declare ai-use --as Ada --none": "act",
     "sign --as Ada --finding DEPOSIT/custodian/medrxiv/preprint": "act",
     "build": "sends sends", "build --offline": "", "build --latex": "",
     "submit": "sends sends", "submit --offline": "", "submit --latex": "",
@@ -251,10 +252,12 @@ def test_every_path_says_what_it_is_and_nothing_else_does(commands: dict) -> Non
 
 #: Lines the plugin's hook stops that have no effect here. It stops an agent's reading of a
 #: manuscript somebody sent in confidence; it reads `communicate brief --post` as a post, which it
-#: is not; and it stops any line with a fingerprint, which without `--run` the command refuses.
+#: is not; it stops any line with a fingerprint, which without `--run` the command refuses; and it
+#: asks before `approve` and `sign` whatever they are given (Known gaps, "Sign-offs and approvals").
 CONFIDENTIAL = "an agent would read a manuscript the journal sent in confidence"
 READ_AS_A_POST = "the hook takes any `communicate` with these for one that posts"
 A_YES = "a fingerprint stands for the person's yes, whatever else the line has"
+ONLY_LOOKS = "with --json the command says how things stand and writes nothing"
 
 
 def _stopped(line: list[str], folder: Path, capsys) -> bool:
@@ -274,6 +277,8 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return READ_AS_A_POST
     if line[0] == "review" and "--agreed" in line and "--run" not in line:
         return A_YES
+    if line[0] in ("approve", "sign") and "--json" in line:
+        return ONLY_LOOKS
     return None
 
 
@@ -484,8 +489,9 @@ WATCHED: dict[str, list[list[str]]] = {
         ["checklist"], ["transcribe"], ["harvest"], ["values"], ["trace"], ["models"],
         ["dictionary"], ["palettes"], ["checker", "status"], ["respond"], ["vault", "check"],
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
+        ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
-        ["package", "--dry-run"],
+        ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
     ],
 }  # fmt: skip
 

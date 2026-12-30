@@ -96,6 +96,8 @@ COMMANDS = {
     "compare": Zero("two versions of a paper, a PDF's text among them, and the letter and the "
                     "comments given",
                     exits=2, argv=("compare", "{project}/v1.md", "{project}/v2.md")),
+    "confidential": Zero("the mark of a folder that holds somebody else's paper, and its files",
+                         exits=2, argv=("confidential", "show", "{project}")),
     "bind": Zero("every unbound number in the manuscript", exits=2, argv=("bind", "{project}")),
     "build": Zero("the manuscript, once the gates pass",
                   why="the gates run first, and an empty manuscript fails them from the drafting "
@@ -314,6 +316,8 @@ LATEX = {
     "screen": ("no manuscript", ("screen", "{tex}")),
     # It reads a `.tex` named with the files it inputs, as the Markdown its document prints.
     "compare": ("reads", ("compare", "{tex}", "{tex}")),
+    # It copies and lists files, and reads none.
+    "confidential": ("no manuscript", ("confidential", "show", "{project}")),
     # It reads each file as G2 does and offers `\\mg{...}` (step 12).
     "bind": ("reads", ("bind", "{project}")),
     # It compiles the PDF with latexmk (step 9).

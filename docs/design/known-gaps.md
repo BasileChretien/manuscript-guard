@@ -18,6 +18,45 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A folder marked as somebody else's paper keeps it from what passes this package**
+  (`confidential.py`, `hooks_confidential.py`, docs/refereeing.md, "A folder of its own, that no
+  model is given"; 2026-12-30). It is against an agent's ordinary commands, as the vault's guard is,
+  and not against somebody who sets out to get past it. A copy made elsewhere has no mark, and the
+  folder's own name stands in every path to it. Accepted.
+  - An agent's own tool for reading files is not ours. In a session of Claude Code that starts in the
+    folder, a rule written there refuses it. One that starts elsewhere reads the file, unless the
+    person added the rule that `confidential start` prints. A hook on it would start Python at each
+    read, for everybody. Accepted.
+  - An agent is known by a variable it sets for the commands it runs: Claude Code's two, and the one
+    Codex sets where its sandbox has no network (`confidential.AGENTS`). Another that runs `audit`,
+    `compare` or `screen` itself, with none of our hooks, is taken for a person and given the report.
+    Pinned by
+    `tests/test_confidential.py::test_for_a_person_only_the_commands_that_read_such_a_paper_go_on`.
+  - The hook looks upwards from each path a shell command names. A command that reads a whole folder
+    above the marked one (`grep -r x ..`, `ls -R`), or names it with a `*` or with braces
+    (`../{a,b}/x.md`), goes.
+    Pinned by `tests/test_confidential_hooks.py::test_a_folder_above_it_is_not_searched`.
+  - The hook does not look at a path of another computer, `//host/share/x`, unless the session stands
+    there: an address without its `https:` reads as one on Windows, and to look is to ask that
+    computer. Pinned by
+    `tests/test_confidential_hooks.py::test_an_address_is_never_looked_at_as_a_path`.
+  - A command that is given a path on another computer than the folder it works in is not kept from
+    starting by a mark there: to look is to sign in to that computer, and the command may never open
+    the file. Where a model reads what it prints, the watch stops it as the file is opened. A
+    person's `explain //host/share/x` goes on. Pinned by
+    `tests/test_confidential.py::test_no_command_asks_another_computer_for_the_mark_before_it_starts` and
+    `tests/test_confidential.py::test_what_a_model_s_command_opens_on_another_computer_is_asked_about`.
+  - A disk that does not answer the hook within 15 seconds stops no command, and neither does a
+    folder it is not let look at: the guard fires on every shell command of everybody. The commands
+    of this package stop there where a model reads what they print. Pinned by
+    `tests/test_confidential_hooks.py::test_a_disk_that_does_not_answer_stops_nobody` and
+    `tests/test_confidential_hooks.py::test_a_folder_that_cannot_be_looked_at_is_let_through`.
+  - A library whose code in C opens a file says nothing to Python, so the watch does not see it:
+    `lxml.etree.parse` is one. The package imports none that reads a paper so. Pinned by
+    `tests/test_confidential_agents.py::test_no_package_opens_a_file_that_the_watch_does_not_see`.
+  - A person's own `check` of a project that a marked folder was moved into reads what is there, as it
+    reads the rest of the folder. Pinned by
+    `tests/test_confidential.py::test_a_person_s_check_reads_a_marked_folder_in_their_project`.
 - **An audit reads what a paper's statements say only as far as Basile chose to**
   (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
   a choice he made, and the notes say nothing past it. Accepted.
@@ -2982,7 +3021,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   added later to a provider already authorised goes unasked, and a `-cloud` model added to
   a local provider voids the sign-off with the message of any other change. The backstop
   refuses a model that has no sign-off standing. The text "manuscript-guard
-  approve" in a search draws an extra prompt. An approval that cannot be parsed stops
+  approve" in a search draws an extra prompt, and so do an agent's `approve --json` and
+  `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
   Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing
@@ -7901,16 +7941,18 @@ Open, recorded as each change landed:
   - *There, a number taken out* leaves it unsure too, with no citation near it, since a citation
     may print a number. So does another number after a word that also counts displays, "the
     videos to 30 patients"; and so is an old sentence after one that ends on a letter alone, "in
-    group A.", on a month cut short, "in Dec.", or on a number close to a citation's, "in 2019.4".
+    group A.", on a month, a unit or a company's form cut short, "in Dec.", "30 min.", "Pfizer
+    Inc.", or on a number close to a citation's, "in 2019.4".
     The number of something no name here counts, "Supplementary Data 3", makes a sentence new
     where only that number moved.
     Pinned by `tests/test_sent_file.py::test_what_the_comparison_does_not_tell`.
   - *Of a LaTeX file, what these commands print is not known, and an old sentence with one is
-    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a list
-    of numbers in one command, `\qtylist{1;2;3}{mg}`; and `\cref` to what no name here counts,
-    "Theorem 3". An interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a
-    link, so another number in that bracket is said to be old. And a sentence with a line of
-    remarks inside it, `% ...`, is put to a person though nothing in it differs.
+    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a
+    list of numbers in one command, `\qtylist{1;2;3}{mg}`; `\cref` to what no name here counts,
+    "Theorem 3"; and a cell of a table that is a macro of several words and one more. An
+    interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a link, so another
+    number in that bracket is said to be old. And a sentence with a line of remarks inside it,
+    `% ...`, is put to a person though nothing in it differs.
     Pinned by `tests/test_sent_file.py::test_what_of_a_latex_file_the_comparison_does_not_tell`.
   - *There, what a command of a LaTeX file takes that prints nowhere in its text*, a list of
     keywords for instance, is not found, and is said to be new.

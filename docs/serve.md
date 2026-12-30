@@ -256,6 +256,7 @@ The errors:
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32003 | `text/save` and `text/reworded`: the file is no longer the one that was read, and nothing was saved or compared. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
 | -32004 | `text/save` and `text/reworded`: the system does not let the file be read, or written, and nothing was saved or compared. `data` is `{"file"}` |
+| -32006 | `assistant/ask`, `assistant/ask-letter`, `assistant/begin` and `assistant/turn`: the folder is [marked as somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given), and no assistant reads it, whatever model is named. `data` is `{"why": "confidential", "folder"}`, the folder being the marked one |
 | -32800 | the job was cancelled, or the wait of a save |
 
 Only one job runs in a paper at a time, whether this `serve`, another one or `mcp` started it: two
@@ -583,7 +584,9 @@ The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` 
 provider refused, or that the person stopped, is an answer too. One is `failed` with the kind
 `record` where the record of the conversation cannot be written: then nothing goes out, and `why`
 says what to put right. Its error is -32602 for a request or a paper that cannot be read, and -32001
-while another turn of the same conversation is under way, with that one's `id` in `data`.
+while another turn of the same conversation is under way, with that one's `id` in `data`. Where the
+folder has been marked as somebody else's paper since, it is -32006 before anything is sent, or a turn
+that `failed` with the kind `confidential` where it had begun.
 
 **Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
 an `event`, described in `assistant-event.schema.json`:
@@ -683,6 +686,38 @@ shows, and there is none before an author has declared:
 `declare` is an `act`: only the author's own click starts it. It exits 2 with nothing written
 where the records or the declaration are no longer what the fingerprint stands for: show them again
 and ask again.
+
+## An author's approval and a person's sign-off: `approve` and `sign`
+
+Each is a person's own act, so each is asked for in two steps: what there is, as data, then their
+yes with the fingerprint of what they were shown.
+
+1. `approve` with `{"json": true}` says of each author where their approval stands (`state`): of the
+   paper as it is, of an `earlier` version, or none
+   ([`approve.schema.json`](../src/manuscript_guard/contracts/schemas/approve.schema.json)). It says
+   what `submit` says once it has made the pack. `documents` says of each built document which
+   version it was made from: show an author one that is `current`, and build again where none is,
+   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. Show
+   `front` with it: the title page, who did what and the declarations, as `submit` prints them. An
+   approval is of those too, and a document stays `current` where only the title has changed.
+   `approve` with `{"as_": "<author>", "agreed": "<fingerprint>"}` then writes the approval.
+2. `sign` with `{"json": true}` says what can be signed
+   ([`sign.schema.json`](../src/manuscript_guard/contracts/schemas/sign.schema.json)): of each of
+   `sign_offs`, why it needs a signature (`findings`, and `quotes` where the person judges the paper
+   by a page's own words), `who` may give it, or why `nobody` may, and where the one there is stands
+   (`state`). `sign` with `{"as_": "<person>", "finding": "<id>", "agreed": "<fingerprint>"}` writes
+   it, with the `fingerprint` of that one: each has its own.
+   `named_only` is what the list leaves out, being worked out from more than the paper: the package
+   to deposit, a bundle, a release from the vault, what the assistant may send. `sign` with
+   `{"json": true, "finding": "<id>"}` says one of those, with the id its own command gives. Do not
+   say that nothing is left to sign without it.
+
+Give `as_` the person's `as`, which names them and nobody else; where it is null, authors.yaml does
+not tell them from another author, and they cannot approve or sign before it does. `note` is what
+they say with it. Both are an `act` without `json`: only the person's own click starts them. They
+exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
+`sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
+when they run, as at a terminal.
 
 ## What `check`, `audit` and `compare` print
 

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/sign/1",
+  "title": "manuscript-guard sign --json",
+  "description": "What `manuscript-guard sign --json` prints: what a named person may sign off, why it needs a signature, who may give it, and where the one there is stands. It writes nothing. With `--finding`, that one alone. A field added, a role, a state or a kind in `named_only`, keeps the schema at /1; a field renamed or removed makes it /2.",
+  "$defs": {
+    "sign_off": {
+      "type": "object",
+      "required": ["id", "role", "role_says", "who", "nobody", "state", "signed", "file", "quotes", "findings", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "What `sign --finding` takes.", "type": "string", "minLength": 1 },
+        "role": {
+          "description": "Who may sign it, as authors.yaml names the role; `author` for any author, and `corresponding_author` for the one marked so.",
+          "type": "string",
+          "minLength": 1
+        },
+        "role_says": { "description": "The role in words: `the statistician`.", "type": "string" },
+        "who": {
+          "description": "Each person who may sign it as authors.yaml stands; none where `nobody` says why.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "as"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "as": {
+                "description": "What `sign --as` takes for this person; null where authors.yaml does not tell them from another author.",
+                "type": ["string", "null"]
+              }
+            }
+          }
+        },
+        "nobody": {
+          "description": "Why nobody may sign it as authors.yaml stands, or null.",
+          "type": ["string", "null"]
+        },
+        "state": {
+          "description": "signed where a person who may signed what is there now; none where there is no sign-off; earlier where they signed it before it changed; another where the sign-off there is somebody else's, or of another finding; unread where the file is no sign-off that can be read; nobody where nobody may sign it, whatever the file holds.",
+          "enum": ["signed", "none", "earlier", "another", "unread", "nobody"]
+        },
+        "signed": {
+          "description": "The sign-off there is, whether or not it counts, which `state` says; null where there is none, where it cannot be read, and where nobody may sign.",
+          "type": ["object", "null"],
+          "required": ["person", "on", "note"],
+          "additionalProperties": false,
+          "properties": {
+            "person": { "type": "string" },
+            "on": { "description": "The day.", "type": "string" },
+            "note": { "description": "What they said with it, or null.", "type": ["string", "null"] }
+          }
+        },
+        "file": {
+          "description": "The file it is kept in, or would be, from the project's folder.",
+          "type": "string"
+        },
+        "quotes": {
+          "description": "The words the person judges the paper by, where there are any: each of a journal's rules that no gate checks, with the sentence of its page.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["of", "quote"],
+            "additionalProperties": false,
+            "properties": {
+              "of": { "description": "What it is of: the rule.", "type": "string" },
+              "quote": { "type": "string" }
+            }
+          }
+        },
+        "findings": {
+          "description": "What needs the signature, as `check` says it with the sign-off as it stands: information that names the person, once signed.",
+          "type": "array",
+          "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+        },
+        "fingerprint": {
+          "description": "Stands for this one as it is said here: what is signed, what is said of it, and the sign-off there is. Give it back to `sign --agreed` with the person's yes. Each has its own.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "tool_version", "project", "sign_offs", "named_only"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/sign/1" },
+    "tool_version": { "type": "string" },
+    "project": { "description": "The project's folder.", "type": "string" },
+    "sign_offs": {
+      "description": "Without `--finding`, each the checks of the paper ask for, those given among them; empty where they ask for none. It is not all there may be: see `named_only`.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/sign_off" }
+    },
+    "named_only": {
+      "description": "The kinds left out of a list, since each is worked out from more than the paper: `sign --json --finding <id>` says one of them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["starts", "says", "command"],
+        "additionalProperties": false,
+        "properties": {
+          "starts": { "description": "What their ids start with.", "type": "string", "minLength": 1 },
+          "says": { "description": "What is signed.", "type": "string" },
+          "command": {
+            "description": "The command that says which stand and gives their ids, or null where none does.",
+            "type": ["string", "null"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -142,29 +142,64 @@ def identifier_signables(project: Project) -> list[Signable]:
             for key, (use, work) in _due(project, citation_uses(project)).items()]  # fmt: skip
 
 
-def check_confirmed(project: Project, literature, uses) -> list[Finding]:
-    """`identifier-key-unconfirmed` for each cited key with a written entry that neither a
-    co-author's "ok", nor a sign-off, nor a passage confirms; information for one an author
-    signed off. A sign-off that cannot be read is said whatever confirms the key."""
+@dataclass(frozen=True)
+class _Key:
+    """An identifier key with a written entry: what an author may sign of it, its finding as a
+    sign-off leaves it with any fault in the record, and whether something else confirms it."""
+
+    signable: Signable
+    settled: tuple[Finding, ...]
+    confirmed: bool
+
+    @property
+    def said(self) -> list[Finding]:
+        return [finding for finding in self.settled if finding.code == CODE]
+
+    @property
+    def faults(self) -> list[Finding]:
+        return [finding for finding in self.settled if finding.code != CODE]
+
+
+def _signed(settled: tuple[Finding, ...]) -> bool:
+    said = [finding for finding in settled if finding.code == CODE]
+    return bool(said) and all(finding.severity == INFO for finding in said)
+
+
+def _keys(project: Project, literature, uses) -> list[_Key]:
+    """Each such key the manuscript cites. A co-author's "ok" confirms it; and a passage, looked
+    for only where no author signed it."""
     due = _due(project, uses)
     if not due:
         return []
     answered = _answered(project, literature, {key: work for key, (_use, work) in due.items()})
-    out: list[Finding] = []
-    waiting: dict[str, tuple[Finding, ...]] = {}
-    for key, (use, work) in due.items():
-        settled = settle(project, signable_of(key, work, _finding(use, work)))
-        out += [finding for finding in settled if finding.code != CODE]
-        if key in answered:
-            continue
-        mine = tuple(finding for finding in settled if finding.code == CODE)
-        if mine and all(finding.severity == INFO for finding in mine):
-            out += mine
-            continue
-        waiting[key] = mine
-    passaged = _with_passage(project, frozenset(waiting)) if waiting else frozenset()
-    return out + [finding for key, mine in waiting.items() if key not in passaged
-                  for finding in mine]  # fmt: skip
+    offered = {key: signable_of(key, work, _finding(use, work))
+               for key, (use, work) in due.items()}  # fmt: skip
+    settled = {key: settle(project, signable) for key, signable in offered.items()}
+    waiting = frozenset(key for key in due if key not in answered and not _signed(settled[key]))
+    confirmed = answered | (_with_passage(project, waiting) if waiting else frozenset())
+    return [_Key(offered[key], settled[key], key in confirmed) for key in due]
+
+
+def check_confirmed(project: Project, literature, uses) -> list[Finding]:
+    """`identifier-key-unconfirmed` for each cited key with a written entry that neither a
+    co-author's "ok", nor a sign-off, nor a passage confirms; information for one an author
+    signed off. A sign-off that cannot be read is said whatever confirms the key."""
+    signed: list[Finding] = []
+    waiting: list[Finding] = []
+    for key in _keys(project, literature, uses):
+        signed += key.faults
+        if not key.confirmed:
+            (signed if _signed(key.settled) else waiting).extend(key.said)
+    return signed + waiting
+
+
+def signables_asked(project: Project, literature) -> list[Signable]:
+    """The identifier keys `check_confirmed` speaks of, those an author signed among them: what
+    a list of what needs a signature holds. `sign` takes any key (`identifier_signables`)."""
+    from manuscript_guard.text.reader import citation_uses
+
+    return [key.signable for key in _keys(project, literature, citation_uses(project))
+            if not key.confirmed]  # fmt: skip
 
 
 def _answered(project: Project, literature, works: dict[str, Work]) -> frozenset[str]:

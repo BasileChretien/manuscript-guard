@@ -14549,6 +14549,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_draft_word.py::test_what_a_finding_says_is_set_as_it_was_typed`.
   - The Word file asks Word to leave out the name of whoever saves it. Word 365 does; no other
     program was tried, and one may write the name all the same. Accepted.
+  - A line of the draft that the referee leaves as it was written is no comment to `compare
+    --comments`, though they may mean it as one. The comparison says how many it left out.
+    Pinned by `tests/test_audit_draft_word.py::test_the_finished_report_is_read_as_the_comments_on_the_next_version`.
+  - What tells those lines apart is a document variable of the Word file. Word 365 keeps it;
+    where a program drops it, and in a Markdown draft, which has none, each line is read as the
+    referee's. Pinned by `tests/test_audit_draft_word.py::test_a_draft_that_lost_its_mark_is_read_whole`.
   - A draft kept in the folder given as the paper is audited as a paper, Markdown or Word.
     Pinned by `tests/test_audit_draft_word.py::test_a_draft_kept_in_the_paper_s_folder_is_audited_as_a_paper`.
 - **A record of the tool's own failure holds what the scrub caught out of it, and no more.**

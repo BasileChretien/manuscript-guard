@@ -4,11 +4,14 @@ It says what the Markdown draft says, in the same order and to the word: both ar
 list of paragraphs. What the paper's own words hold is set as it was typed, since Word reads no
 Markdown and the file is the referee's to finish. It is made without pandoc, holds no date and no
 name, and asks Word to keep the referee's name out of it, since a journal may promise that nobody
-is told who they are.
+is told who they are. When the revision comes, the finished report is named as the referee's
+comments, and the lines the draft wrote are none of them.
 """
 
 from __future__ import annotations
 
+import copy
+import json
 import subprocess
 import zipfile
 from pathlib import Path
@@ -241,18 +244,149 @@ def test_a_draft_kept_in_the_paper_s_folder_is_audited_as_a_paper(
     assert capsys.readouterr().out.startswith("Audited 2 file(s).")
 
 
+def finished(path: Path, *typed: str, changed: tuple[str, str] | None = None) -> None:
+    """The draft as a referee leaves it: these typed in it, the first two among its points and in
+    their style, as Word gives a new line that of the one before; and one line changed."""
+    with zipfile.ZipFile(path) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    body = ET.fromstring(parts["word/document.xml"])
+    listed = next(at for at, one in enumerate(body[0])
+                  if "ListBullet" in ET.tostring(one, "unicode"))  # fmt: skip
+    for at, words in enumerate(typed):
+        said = copy.deepcopy(body[0][listed])
+        for run in said.findall(f"{W}r")[1:]:
+            said.remove(run)
+        said.find(f"{W}r/{W}t").text = words
+        body[0].insert(listed + 1 + at if at < 2 else len(body[0]), said)
+    if changed:
+        node = next(one for one in body.iter(f"{W}t") if one.text == changed[0])
+        node.text = changed[1]
+    parts["word/document.xml"] = ET.tostring(body, encoding="utf-8")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+
+
+def compared(capsys, *more: str) -> dict[str, list[str]]:
+    """What a comparison says of the finished report, by section."""
+    capsys.readouterr()
+    assert main(["compare", "v1.md", "v2.md", "--comments", "report.docx", *more, "--json"]) == 0
+    said: dict[str, list[str]] = {}
+    for one in json.loads(capsys.readouterr().out)["findings"]:
+        said.setdefault(one["section"], []).append(one["message"])
+    return said
+
+
+POINTS = ("Table 1: the rows do not add up to the total.",
+          "\u201cThe treatment prevents falls\u201d is too strong.",
+          "The dose is given nowhere.")  # fmt: skip
+
+
+@pytest.mark.parametrize("numbered", [False, True], ids=["a paragraph each", "numbered"])
 def test_the_finished_report_is_read_as_the_comments_on_the_next_version(
+    paper: Path, numbered: bool, capsys
+) -> None:
+    """The referee types their points in the draft an audit wrote, and names it when the revision
+    comes: the draft's own lines are no comment of theirs."""
+    assert main(["audit", "v1.md", "--report-draft", "report.docx"]) == 0
+    drafted = len(paragraphs(paper / "report.docx"))
+    typed = [f"{at}. {said}" for at, said in enumerate(POINTS, 1)] if numbered else POINTS
+    finished(paper / "report.docx", *typed)
+    said = compared(capsys)
+    mine = said["Your comments"]
+    assert len(mine) == 3
+    assert "it names Table 1" in mine[0] and "the passage it quotes" in mine[1]
+    assert "not matched" in mine[2]
+    if numbered:
+        assert [one.split(":")[0] for one in mine] == ["comment 1", "comment 2", "comment 3"]
+    assert any(f"without the {drafted} line(s)" in one for one in said["Versions"])
+
+
+def test_a_line_of_the_draft_that_was_changed_is_the_referee_s(paper: Path, capsys) -> None:
+    assert main(["audit", "v1.md", "--report-draft", "report.docx"]) == 0
+    was = next(words for style, words in paragraphs(paper / "report.docx") if style == "heading 1")
+    finished(paper / "report.docx", changed=(was, f"{was}: not all of Table 1"))
+    assert ["it names Table 1" in one for one in compared(capsys)["Your comments"]] == [True]
+
+
+@pytest.mark.parametrize("now", ["P > 0.05 in Table 1", "p < 0.05 in Table 1", "P < 0.05: no"])
+def test_one_sign_changed_in_a_line_makes_it_the_referee_s(tmp_path: Path, now: str) -> None:
+    from manuscript_guard.auditing.draft_word import not_the_draft_s
+    from manuscript_guard.comparing.letters import read_text_of
+
+    was = "P < 0.05 in Table 1"
+    path = tmp_path / "report.docx"
+    draft.write(path, Draft([Block(draft.SAID, "Kept."), Block(draft.POINT, was, own=False)]))
+    assert not_the_draft_s(path, read_text_of(path, "it"))[0].strip() == ""
+    finished(path, changed=(was, now))
+    kept, left_out = not_the_draft_s(path, read_text_of(path, "it"))
+    assert (kept.strip(), left_out) == (now, 1)
+
+
+@pytest.mark.parametrize("words", [
+    *AWKWARD, "| a | b |", "1. a point with a number", "- a point", "Table 1. Falls by arm.",
+    "one\ntwo\r\nthree", "a\x00b\ufffe \ud800c", "a\u00a0b \u200bc", "10\u207b\u00b3 \u2212 0.5",
+    "References", "[1]",
+])  # fmt: skip
+def test_whatever_a_line_of_the_draft_holds_it_is_known_again(tmp_path: Path, words: str) -> None:
+    from manuscript_guard.auditing.draft_word import not_the_draft_s
+    from manuscript_guard.comparing.letters import read_text_of
+
+    path = tmp_path / "report.docx"
+    kinds = ("note", "heading", "under", "said", "point", "more", "quoted")
+    draft.write(path, Draft([Block(kind, words, own=own) for kind in kinds
+                             for own in (True, False)]))  # fmt: skip
+    kept, left_out = not_the_draft_s(path, read_text_of(path, "it"))
+    assert (kept.strip(), left_out) == ("", 14)
+
+
+def test_what_the_letter_quotes_of_the_draft_is_still_the_referee_s_report(
     paper: Path, capsys
 ) -> None:
-    """The referee types their points in it, and names it when the revision comes."""
-    from manuscript_guard.comparing.letters import comment_items_of, read_text_of
+    """A line of the draft left in the report was sent to the authors, who may answer it."""
+    assert main(["audit", "v1.md", "--report-draft", "report.docx"]) == 0
+    left = next(words for style, words in paragraphs(paper / "report.docx")
+                if style == "List Bullet" and "headings" in words)  # fmt: skip
+    (paper / "letter.md").write_text(f'You wrote: "{left}".\n', encoding="utf-8")
+    said = compared(capsys, "--response", "letter.md")
+    assert any("quotes your comments" in one for one in said["Response letter"])
 
-    points = [Block(draft.SAID, "1. Table 1: the rows do not add up to the total."),
-              Block(draft.SAID, "2. \u201cThe treatment prevents falls\u201d is too strong.")]
-    draft.write(paper / "report.docx", Draft(points))
-    read = comment_items_of(read_text_of(paper / "report.docx", "the comments"))
-    assert [name for name, _line, _text in read] == ["comment 1", "comment 2"]
-    capsys.readouterr()
-    assert main(["compare", "v1.md", "v2.md", "--comments", "report.docx"]) == 0
-    said = capsys.readouterr().out
-    assert "comment 1: it names Table 1" in said and "comment 2: the passage it quotes" in said
+
+def test_a_draft_that_lost_its_mark_is_read_whole(paper: Path) -> None:
+    """A known limit: a program that keeps no document variable, and a report that is no draft."""
+    from manuscript_guard.auditing.draft_word import MARK, not_the_draft_s
+    from manuscript_guard.comparing.letters import read_text_of
+
+    assert main(["audit", "v1.md", "--report-draft", "report.docx"]) == 0
+    path = paper / "report.docx"
+    text = read_text_of(path, "the comments")
+    kept, left_out = not_the_draft_s(path, text)
+    assert (kept.strip(), left_out) == ("", len(paragraphs(path)))
+    # Each line keeps its place.
+    assert kept.count("\n") == text.count("\n")
+    with zipfile.ZipFile(path) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    for settings in (parts["word/settings.xml"].replace(MARK.encode(), b"another"), None):
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in {**parts, "word/settings.xml": settings}.items():
+                if data is not None:
+                    archive.writestr(name, data)
+        assert not_the_draft_s(path, text) == (text, 0)
+    assert not_the_draft_s(paper / "mine.txt", "1. Mine.") == ("1. Mine.", 0)
+
+
+def test_the_mark_of_a_long_draft_is_one_word_can_read(tmp_path: Path) -> None:
+    """Word reads no document variable of more than 65,280 characters."""
+    from manuscript_guard.auditing.draft_word import not_the_draft_s
+    from manuscript_guard.comparing.letters import read_text_of
+
+    path = tmp_path / "long.docx"
+    said = [Block(draft.POINT, f"line {at}: P is\tabove 0.05\nand said twice", own=False)
+            for at in range(9001)]  # fmt: skip
+    draft.write(path, Draft([Block(draft.NOTE, "---"), *said]))
+    with zipfile.ZipFile(path) as archive:
+        settings = ET.fromstring(archive.read("word/settings.xml"))
+    held = [one.get(f"{W}val") for one in settings.iter(f"{W}docVar")]
+    assert len(held) == 3 and max(map(len, held)) <= 65_280
+    kept, left_out = not_the_draft_s(path, read_text_of(path, "the comments"))
+    assert (kept.strip(), left_out) == ("", 9002)

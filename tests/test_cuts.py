@@ -346,6 +346,8 @@ READ = {
     # What stands before a password's name, which says whether a value follows it.
     "agent_tools/passwords.py": ("line[max(0, name.start() - 60):name.start()]",),
     "auditing/by_title.py": ("digest[:24]",),
+    # Sums of a draft's lines, so many to each variable of the Word file.
+    "auditing/draft_word.py": ("sums[at:at + _SUMS]",),
     # Looked for in the document, where a correction is written beside them.
     "auditing/gates.py": ("text[max(opened, start - _AROUND):start]",
                           "text[end:min(closed, end + _AROUND)]"),

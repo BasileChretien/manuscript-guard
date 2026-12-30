@@ -10,16 +10,25 @@ its backticks are left out.
 The file holds no date and no name, and the same draft gives the same bytes. Word writes who
 saved a file into it, and a journal may promise that nobody is told who its referees are, so the
 file asks Word to leave that out (`w:removePersonalInformation`).
+
+It keeps a short sum of each line it was made with (`MARK`), a document variable, which Word
+keeps and shows nobody. The finished report is named as the referee's comments when the revision
+comes (`compare --comments`), and `not_the_draft_s` tells by them the lines that nobody changed
+from those the referee wrote. A style cannot: Word gives a new line the style of the one before.
 """
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import zipfile
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
+
+from manuscript_guard.safexml import UnsafeDocument, open_archive, read_part
 
 if TYPE_CHECKING:
     from manuscript_guard.auditing.draft import Block
@@ -36,8 +45,15 @@ _STYLES = {
     "point": "ListBullet", "more": "ListContinue", "quoted": "QuotedWords",
 }  # fmt: skip
 
+#: The document variables that hold a sum of each line of the draft, by how their names begin;
+#: how many sums one holds, since Word reads none past 65,280 characters; and their part.
+MARK = "manuscript-guard-draft"
+_SUMS = 4000
+_SETTINGS_PART = "word/settings.xml"
+
 _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-_W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+_W = f'xmlns:w="{_NAMESPACE}"'
 _PACKAGE = "http://schemas.openxmlformats.org/package/2006"
 _OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml"
@@ -71,7 +87,7 @@ _SETTINGS = (
     f"{_HEAD}<w:settings {_W}><w:removePersonalInformation/><w:compat>"
     '<w:compatSetting w:name="compatibilityMode" '
     'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>'
-    "</w:compat></w:settings>"
+    "</w:compat>"
 )
 _NUMBERING = (
     f'{_HEAD}<w:numbering {_W}><w:abstractNum w:abstractNumId="0">'
@@ -142,7 +158,7 @@ def made(blocks: Sequence[Block]) -> bytes:
         "word/_rels/document.xml.rels": _PARTS,
         "word/styles.xml": _STYLE_SHEET,
         "word/numbering.xml": _NUMBERING,
-        "word/settings.xml": _SETTINGS,
+        _SETTINGS_PART: f"{_SETTINGS}{_marked(blocks)}</w:settings>",
     }
     held = io.BytesIO()
     with zipfile.ZipFile(held, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -150,6 +166,42 @@ def made(blocks: Sequence[Block]) -> bytes:
             archive.writestr(zipfile.ZipInfo(name, _WHEN), text.encode("utf-8"),
                              zipfile.ZIP_DEFLATED)  # fmt: skip
     return held.getvalue()
+
+
+def _sum(line: str) -> str:
+    """A short sum of what a line says, without its spaces, which are set and read back
+    differently, and without the backticks and what else the file leaves out. "" for a line
+    that says nothing."""
+    said = "".join(_NOT_XML.sub("", line).replace("`", "").split())
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:12] if said else ""
+
+
+def _marked(blocks: Sequence[Block]) -> str:
+    """The document variables with a sum of each paragraph, a line where the file is read."""
+    sums = list(dict.fromkeys(filter(None, (_sum(block.text) for block in blocks))))
+    held = "".join(
+        f'<w:docVar w:name="{MARK}-{at // _SUMS + 1}" w:val="{",".join(sums[at : at + _SUMS])}"/>'
+        for at in range(0, len(sums), _SUMS)
+    )
+    return f"<w:docVars>{held}</w:docVars>" if held else ""
+
+
+def not_the_draft_s(path: Path, text: str) -> tuple[str, int]:
+    """A Word file's text with each line emptied that the draft it was begun from had and nobody
+    changed, so that every other line keeps its place; and how many were emptied. None is where
+    the file was no draft, or where what wrote it last kept no mark."""
+    try:
+        with open_archive(path) as archive:
+            settings = read_part(archive, _SETTINGS_PART)
+    except UnsafeDocument:
+        return text, 0
+    name, value = f"{{{_NAMESPACE}}}name", f"{{{_NAMESPACE}}}val"
+    drafted = {one for mark in settings.iter(f"{{{_NAMESPACE}}}docVar")
+               if (mark.get(name) or "").startswith(MARK)
+               for one in (mark.get(value) or "").split(",") if one}  # fmt: skip
+    lines = text.split("\n")
+    kept = ["" if _sum(line) in drafted else line for line in lines]
+    return "\n".join(kept), sum(now != was for now, was in zip(kept, lines, strict=True))
 
 
 def _paragraph(block: Block) -> str:
@@ -183,4 +235,4 @@ def _text(words: str) -> str:
     )
 
 
-__all__ = ["made"]
+__all__ = ["MARK", "made", "not_the_draft_s"]

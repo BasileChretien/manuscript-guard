@@ -220,6 +220,14 @@ saves it (`w:removePersonalInformation`), since a journal may promise its refere
 told who they are: Word 365 with a user name set, asked over COM to open, change and save one,
 wrote no creator and an empty last editor. `--letter` and `review --report` stay Markdown.
 
+The finished report is what a referee names as `--comments` when the revision comes, and most of
+its lines are still the draft's. So the file holds a sum of each line it was made with, in a
+document variable, and `compare` reads the lines that match none (`draft_word.not_the_draft_s`).
+A style would not do: Word gives a new line the style of the one before, and the point a referee
+types into the draft's list would be taken for the draft's. A line of which one sign was changed
+is the referee's. The authors' letter is still held to the whole report, since it may answer a
+line of the draft that was sent.
+
 ## The letter to the authors (2026-11-25)
 
 An editor who returns a paper before review writes a letter, and the editor's report

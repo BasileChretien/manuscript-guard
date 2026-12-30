@@ -465,7 +465,11 @@ change you make in it is then by "Author", in Word's own language. To have your 
 "Allow this information to be saved in your file" under File, Info in Word. Your own words can
 still say who you are, so read the report through before you send it. When the authors' revision
 comes, name the finished report as your comments:
-`compare paper-v1.docx paper-v2.docx --comments report.docx`.
+`compare paper-v1.docx paper-v2.docx --comments report.docx`. A line of the draft that you left
+as it was written is no comment of yours, and the comparison says how many it left out; a line
+you changed or added is. The file holds a short sum of each of its lines for this, in a document
+variable, which Word keeps and does not show. A draft in Markdown holds none, and another program
+than Word may drop it: every line is then read as yours, so delete the draft's own first.
 
 ## A report from a review panel
 

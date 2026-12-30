@@ -230,14 +230,20 @@ def test_no_results_no_pandoc_and_no_project_are_each_said(
     assert said["stage"] is None and said["checked"] is None
 
 
-def test_a_results_file_that_is_no_json_is_named(project: Path, capsys) -> None:
+@pytest.mark.parametrize(
+    ("broken", "kind"),
+    [("results/broken.json", "a results file"), ("literature/ledger.yaml", "the literature")],
+)
+def test_a_file_that_cannot_be_read_is_named(
+    project: Path, broken: str, kind: str, capsys
+) -> None:
     ready(project)
-    (project / "results" / "broken.json").write_text("<<<<<<< HEAD\n", encoding="utf-8")
+    (project / broken).write_text("<<<<<<< HEAD\nentries: [\n", encoding="utf-8")
     status, said = _said(capsys, project, "--dry-run")
     assert (status, said["error"]["code"]) == (2, "project")
-    assert "broken.json" in said["error"]["says"]
+    assert Path(broken).name in said["error"]["says"]
     described = validator("packaging").schema["$defs"]["error"]["properties"]["code"]
-    assert "a results file" in described["description"]
+    assert kind in described["description"]
 
 
 @pytest.mark.parametrize("mark", [">", ">-", "|", "|-", ">+"])

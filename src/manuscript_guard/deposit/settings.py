@@ -2,9 +2,9 @@
 
 The licence is one the SPDX License List holds, spelt as the list spells it; an input is one the
 analysis declared it read, and not one it declared restricted, which no list lets go; and the DOI
-is a DOI, without the resolver a repository's page gives it with. `package` refuses the first two
-of a file typed by hand as well (`plan.py`), and G4 a test DOI: here each is said before the file
-is written.
+is a DOI, without the resolver a repository's page gives it with. In a file typed by hand, `package`
+refuses an input no analysis declares or one declared restricted, and withholds another name of
+such a file (`plan.py`), and G4 refuses a test DOI: here each is said before the file is written.
 """
 
 from __future__ import annotations

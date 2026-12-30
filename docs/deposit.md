@@ -42,9 +42,9 @@ manuscript-guard set package.doi https://doi.org/10.5281/zenodo.1234567
   refused.
 
 `package --dry-run` lists each input with the reason it goes or stays. Where an agent runs `set` for
-you, the hooks put to you a licence it declares, an input it adds and a DOI it writes; taking an input
-out of the list, and saying how to ask, they do not, unless the sentence holds a word they look for,
-such as `stage`.
+you, the hooks put to you a licence it declares, an input it adds and a DOI it writes. Taking an input
+out of the list, and saying how to ask, they do not, unless they cannot read the command exactly: a
+path between quotation marks, or a sentence that holds a word they look for, such as `stage`.
 
 ## Code the scripts load from elsewhere
 

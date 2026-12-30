@@ -1232,3 +1232,12 @@ def test_what_lets_nothing_more_out_is_not_asked(
     _project(tmp_path, "package:\n  licence: MIT\n  share: [data/a.csv, data/b.csv]\n"
                        "  doi: 10.5281/zenodo.1\n")  # fmt: skip
     assert _hook(tmp_path, f"manuscript-guard {command}", monkeypatch, capsys) is None
+
+
+def test_an_input_kept_by_a_quoted_path_is_asked(tmp_path: Path, monkeypatch, capsys) -> None:
+    """As docs/deposit.md says: the guard reads no quotation mark, and this only takes one out."""
+    _project(tmp_path, "package:\n  share: [data/a.csv, data/list of terms.txt]\n")
+    command = 'manuscript-guard set package.share "data/list of terms.txt"'
+    asked = _hook(tmp_path, command, monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    assert "does not read exactly" in asked["hookSpecificOutput"]["permissionDecisionReason"]

@@ -23,11 +23,11 @@ import yaml
 from manuscript_guard.answering.change import Written, rewritten
 from manuscript_guard.answering.points import (
     PointRefusedError,
-    _end,
     _holds_no_remark,
     _line_out,
     _read,
     _spliced,
+    _takes_no_remark,
     _value,
     _written,
 )
@@ -225,15 +225,10 @@ def _no_remark_goes(text: str, at: int, finding: str, fields: dict[str, Any]) ->
     for name, value in node.value:
         if name.value not in KEYS:
             continue
-        _holds_no_remark(text, name.end_mark.index, value)
         if name.value in fields:
-            continue
-        found = text.find("#", _end(text, value), _line_out(text, node, name.value).end)
-        if found >= 0:
-            raise PointRefusedError(say(
-                "a comment on line {line} of the file stands with the answer to take out, and "
-                "would go with it; move it above the answer first",
-                line=text.count("\n", 0, found) + 1))  # fmt: skip
+            _holds_no_remark(text, name.end_mark.index, value)
+        else:
+            _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, name.value))
 
 
 def _place(document: dict, said: Answer) -> int:

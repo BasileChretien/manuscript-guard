@@ -54,6 +54,9 @@ reviewers:
 """
 
 
+#: The same with no remark of the authors'.
+BARE = re.sub(r"(?m)^ *# .*\n|   # .*$", "", ROUND)
+
 #: A round whose claims are remarked on, under words laid out as a block.
 REMARKED = """\
 schema: manuscript-guard/revision/1
@@ -120,7 +123,7 @@ def test_a_claim_taken_out_leaves_the_others_and_the_comments_between_them() -> 
     said = edited(ROUND, Edit("1.1", without=(1,)))
     assert _points(said)["reviewer-1 1.1"]["changed"] == [{"kind": "figure", "name": "forest.svg"}]
     assert "          # and the figure" in _lines(said)
-    none = edited(ROUND, Edit("1.1", without=(1, 2)))
+    none = edited(BARE, Edit("1.1", without=(1, 2)))
     assert "changed" not in _points(none)["reviewer-1 1.1"]
 
 
@@ -154,9 +157,9 @@ def test_the_point_a_round_opens_with_gives_its_place_to_the_first_one_written()
 
 
 def test_a_point_taken_out_takes_its_reviewer_when_it_was_their_only_one() -> None:
-    assert list(_points(edited(ROUND, Edit("1.1", remove=True)))) == [
+    assert list(_points(edited(BARE, Edit("1.1", remove=True)))) == [
         "reviewer-1 1.2", "reviewer-2 2.1"]  # fmt: skip
-    one = edited(ROUND, Edit("2.1", remove=True))
+    one = edited(BARE, Edit("2.1", remove=True))
     assert list(_points(one)) == ["reviewer-1 1.1", "reviewer-1 1.2"]
     with pytest.raises(PointRefusedError, match="only point"):
         edited(edited(one, Edit("1.1", remove=True)), Edit("1.2", remove=True))
@@ -237,8 +240,6 @@ def test_a_comment_is_of_the_line_it_stands_on() -> None:
     under = edited(REMARKED.replace(last, last + "\n            # in colour"),
                    Edit("1.1", claims=(claim,)))  # fmt: skip
     assert "            quote: It is one in ten.\n            # in colour\n" in under
-    beside = REMARKED.replace(last, last + "  # in colour")
-    assert "# in colour" not in edited(beside, Edit("1.1", without=(2,)))
     deeper = ROUND.replace("''   # to write\n        # Charles", "''\n          # Charles")
     assert "''\n          # Charles" in deeper
     with pytest.raises(PointRefusedError, match="by hand"):
@@ -702,12 +703,66 @@ def test_a_cross_reference_is_never_left_out_of_a_claim(
 
 
 @pytest.mark.parametrize("edits", ([(2,), (1,)], [(1,), (1,)], [(1, 2)]))
-def test_a_remark_among_the_claims_goes_with_the_last_of_them(edits: list[tuple]) -> None:
-    """One claim taken out leaves the remark above it. Once the last goes too, a remark left
-    where it was would be read as a line of the response, which ends on a block of words."""
+def test_a_remark_among_the_claims_is_not_taken_out_with_the_last_of_them(
+    edits: list[tuple],
+) -> None:
+    """One claim taken out leaves the remark above it. Once the last goes too, a remark left where
+    it was would be read as a line of the response, which ends on a block of words, and taken out
+    it was lost in silence."""
+    *first, last = edits
     text = REMARKED
-    for without in edits:
+    for without in first:
         text = edited(text, Edit("1.1", without=without))
+    line = text[: text.index("# and the figure")].count("\n") + 1
+    with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
+        edited(text, Edit("1.1", without=last))
+    text = edited(text.replace("          # and the figure\n", ""), Edit("1.1", without=last))
     point = yaml.safe_load(text)["reviewers"][0]["points"][0]
     assert "changed" not in point and point["response"] == "The one planned.\nSee the plan."
-    assert "# and the figure" not in text and "        # still to be read again\n" in text
+    assert "        # still to be read again\n" in text
+
+
+REBUTTED = "        rebutted: It was planned.\n"
+CLAIMED = "          - kind: figure\n            name: forest.svg\n"
+
+
+@pytest.mark.parametrize(("held", "laid", "edit"), [
+    (REBUTTED, "        rebutted: It was planned.  # Ada\n", Edit("1.1", words={"rebutted": ""})),
+    (REBUTTED, REBUTTED + "          # Ada\n", Edit("1.1", words={"rebutted": ""})),
+    (REBUTTED, "        rebutted: >-  # Ada\n          It was planned.\n",
+     Edit("1.1", words={"rebutted": ""})),
+    (CLAIMED, CLAIMED.replace(".svg", ".svg  # Ada"), Edit("1.1", without=(2,))),
+    (CLAIMED, CLAIMED.replace("figure\n", "figure\n            # Ada\n"),
+     Edit("1.1", without=(2,))),
+    (CLAIMED, CLAIMED.replace(".svg", ".svg  # Ada"), Edit("1.1", without=(1, 2))),
+    (CLAIMED, CLAIMED.replace(".svg", ".svg  # Ada"), Edit("1.2", remove=True)),
+    ("  - id: reviewer-1\n", "  - id: reviewer-1  # Ada\n", Edit("1.2", remove=True)),
+], ids=["beside", "under", "before-the-words", "beside-a-claim", "in-a-claim", "with-all-claims",
+        "in-the-point", "beside-the-reviewer"])  # fmt: skip
+def test_a_remark_is_not_taken_out_with_what_it_stands_with(
+    held: str, laid: str, edit: Edit
+) -> None:
+    """Each went with the words it stood with, and nothing said so. Moved above them, it stays."""
+    alone = edit.remove and "reviewer" in held
+    text = re.sub(r"(?m)^ *# .*\n", "", REMARKED).replace(held, laid)
+    other = "      - id: '1.0'\n        comment: Thank you.\n        response: ''\n"
+    if edit.remove:
+        text = text.replace("'1.1'", "'1.2'") + (
+            f"  - id: reviewer-2\n    points:\n{other}" if alone else other)  # fmt: skip
+    line = text[: text.index("# Ada")].count("\n") + 1
+    with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
+        edited(text, edit)
+    bare = text.replace(laid, held)
+    above = bare.replace("reviewers:\n", "# Ada\nreviewers:\n")
+    assert edited(above, edit) == edited(bare, edit).replace(
+        "reviewers:\n", "# Ada\nreviewers:\n")  # fmt: skip
+
+
+def test_the_line_named_is_the_file_s_whatever_was_to_change_above_it() -> None:
+    """The words are replaced one key after the other, and a longer comment moved the rest."""
+    text = ROUND.replace("      response: We thank them.",
+                         "      response: |  # Ada\n        We thank them.")  # fmt: skip
+    line = text[: text.index("# Ada")].count("\n") + 1
+    longer = {"comment": "Thank you.\n\nIt is clear.", "response": "We thank them both."}
+    with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
+        edited(text, Edit("2.1", words=longer))

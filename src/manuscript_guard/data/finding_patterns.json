@@ -428,7 +428,7 @@
 "a code step names a file by its path from the project's root; run the analysis again rather than editing its results",
 "a comma",
 "a comment on line {line} of the file stands among the words to replace, and would go with them; move it above them first",
-"a comment on line {line} of the file stands with the answer to take out, and would go with it; move it above the answer first",
+"a comment on line {line} of the file stands with the words to take out, and would go with them; move it above them first",
 "a communication says what the paper says: report the value in the paper first, or leave it out",
 "a computation",
 "a conditional in the body prints one branch, and which is not read",

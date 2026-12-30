@@ -76,7 +76,9 @@ def edited(typed: str, edit: Edit) -> str:
     root, before = _read(typed.replace("\r\n", "\n"))
     wanted = copy.deepcopy(before)
     try:
-        for one in _steps(before, edit):
+        steps = list(_steps(before, edit))
+        _no_remark_goes(typed.replace("\r\n", "\n"), root, before, edit)
+        for one in steps:
             text = typed.replace("\r\n", "\n")
             splice = _change(text, yaml.compose(text, Loader=yaml.SafeLoader), wanted, one)
             typed = _spliced(typed, splice, ends) if splice is not None else typed
@@ -154,6 +156,41 @@ def _steps(document: dict, edit: Edit) -> Iterator[Edit]:
         yield replace(alone, without=(number,))
     for key, words in edit.words.items():
         yield replace(alone, words={key: words})
+
+
+def _no_remark_goes(text: str, root: yaml.MappingNode, document: dict, edit: Edit) -> None:
+    """Refuses where a remark of the authors' would go with the words `edit` replaces or takes out,
+    and nothing would say so. Asked before anything is changed, so that the line it names is the
+    file's."""
+    at = _found(document, edit)
+    if at is None:
+        return
+    (by, which), reviewers = at, _value(root, "reviewers")
+    points = _value(reviewers.value[by], "points")
+    node, point = points.value[which], document["reviewers"][by]["points"][which]
+    if edit.remove:
+        gone = node if len(points.value) > 1 else reviewers.value[by]
+        _takes_no_remark(text, _dash(text, gone), gone, _without(text, gone))
+        return
+    if node.flow_style:
+        return  # `_change` says so
+    pairs = {name.value: (name, value) for name, value in node.value}
+    for key, words in edit.words.items():
+        if key not in pairs or point.get(key) == words:
+            continue
+        name, value = pairs[key]
+        if words or key == "response":
+            _holds_no_remark(text, name.end_mark.index, value)
+        else:
+            _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, key))
+    if not edit.without:
+        return
+    name, value = pairs["changed"]
+    if len(set(edit.without)) == len(value.value) and not edit.claims:
+        _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, "changed"))
+    elif not value.flow_style:
+        for claim in (value.value[number - 1] for number in sorted(set(edit.without))):
+            _takes_no_remark(text, _dash(text, claim), claim, _without(text, claim))
 
 
 def _spliced(typed: str, one: _Splice, ends: str) -> str:
@@ -430,6 +467,18 @@ def _holds_no_remark(text: str, start: int, node: yaml.Node) -> None:
                 "would go with them; move it above them first",
                 line=text.count("\n", 0, found) + 1))  # fmt: skip
         at = max(at, until)
+
+
+def _takes_no_remark(text: str, start: int, node: yaml.Node, splice: _Splice) -> None:
+    """Refuses where a comment would go with `node`, which stands from `start` on and which `splice`
+    takes out: one among its words, beside them or under them."""
+    _holds_no_remark(text, start, node)
+    found = text.find("#", _end(text, node), splice.end)
+    if found >= 0:
+        raise PointRefusedError(say(
+            "a comment on line {line} of the file stands with the words to take out, and would go "
+            "with them; move it above them first",
+            line=text.count("\n", 0, found) + 1))  # fmt: skip
 
 
 def _whole_lines(text: str, start: int, end: int) -> _Splice:

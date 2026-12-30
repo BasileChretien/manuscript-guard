@@ -95,8 +95,10 @@ lays every answer out again. `respond --point` replaces the lines of what change
 reads the result back, and writes nothing unless it is what was there with that one change
 (`answering/points.py`). An anchor, a key written twice or a point between braces is refused,
 since an edit there could reach another point; and so is a comment among the words to replace,
-which would go with them and nothing would say so (review of #1338). `--digest` refuses a file
-that was saved since it was read.
+which would go with them and nothing would say so (review of #1338). A comment that stands with
+what is taken out, a reason, a claim or a whole point, went with it at first, as right for most.
+Since 2026-12-31 that is refused too, and its line named: whoever takes words out has said which,
+and has said nothing of the comment. `--digest` refuses a file that was saved since it was read.
 
 `--reads` takes the words a person selected and writes the claim: the whole sentences they stand
 in, the title, the heading or the cell, with the heading above as the section

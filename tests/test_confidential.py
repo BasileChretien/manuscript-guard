@@ -117,6 +117,47 @@ def test_a_way_through_a_link_and_back_is_read_as_the_system_reads_it(
         open(path).close()
 
 
+def _ways(ours: Path, theirs: Path) -> list[str]:
+    """Paths that are there and that are not, written in each way, in a marked folder and out."""
+    link_folder(ours / "manuscript", theirs)
+    link_folder(ours / "link", theirs / f"{WORD}-files")
+    link_folder(theirs / "elsewhere", ours)
+    (ours.parent / "other" / "deep").mkdir(parents=True)
+    link_folder(ours / "out", ours.parent / "other" / "deep")
+    (ours / "marked").mkdir()
+    (ours / "marked" / MARK).write_bytes(b"")
+    below = [
+        "", "own.md", "own.md/x", "gone", "gone/deep/x.md", "gone/../own.md", "gone/../../x",
+        "../ours/own.md", "../../gone/x.md", "..", '"key1":/x.csv', "a: b/c?*.md", "n" * 300 + "/x",
+        f"manuscript/{WORD}.md", "manuscript/gone/x.md", "manuscript/../own.md",
+        f"link/../{WORD}.md", "link/../gone/x.md", "link/../own.md", "link/v2.md",
+        "out/../marked/x.md", "out/../gone/x.md", "out/../../above/a paper/gone.md", "out/x.md",
+        "marked", "marked/gone/x.md", "link/../marked/x.md", "marked/../own.md", "marked/gone/../x",
+        "../above/a paper/gone.md", "../above/gone.md", "../above/a paper/../x.md",
+    ]  # fmt: skip
+    of_theirs = ["", "gone.md", f"{WORD}-files/gone/x", "elsewhere/own.md", "elsewhere/gone/x",
+                 "../x.md", f"{WORD}-files/../gone/x.md", f"{MARK}/x"]  # fmt: skip
+    return [f"{ours}/{one}" for one in below] + [f"{theirs}/{one}" for one in of_theirs] + below
+
+
+@pytest.mark.parametrize("backwards", [False, True], ids=["in order", "backwards"])
+def test_the_quick_look_finds_what_the_whole_one_does(
+    backwards: bool, tmp_path: Path, theirs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`near` keeps what it found for the next path, and passes over what is not there."""
+    ours = tmp_path / "ours"
+    ours.mkdir()
+    (ours / "own.md").write_bytes(b"own")
+    paths = [path for path in _ways(ours, theirs) if path]
+    monkeypatch.chdir(ours)
+    looked: dict[str, confidential.Marked | None] = {}
+    whole = {path: marked(path) is not None for path in paths}
+    quick = {path: confidential.near(path, looked) is not None
+             for path in (reversed(paths) if backwards else paths)}  # fmt: skip
+    assert {path for path in paths if whole[path] != quick[path]} == set()
+    assert 10 < sum(whole.values()) < len(paths) - 10
+
+
 def test_the_same_words_from_another_folder_are_another_path(
     tmp_path: Path, theirs: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

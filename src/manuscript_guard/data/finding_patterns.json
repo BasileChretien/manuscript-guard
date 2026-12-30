@@ -2261,6 +2261,7 @@
 "the answer is signed {signed}, and the reply is {by}'s",
 "the answer to {finding} says that a suggested wording was taken in Word, and the statement on how AI was used counts it there; change it by hand if it is wrong",
 "the application's properties",
+"the approval of {author} cannot be read: {why}",
 "the argument of {command} is not closed",
 "the arms sum to {total}, and the last stage is {last}",
 "the audit read no number in what it was given, so nothing was checked",

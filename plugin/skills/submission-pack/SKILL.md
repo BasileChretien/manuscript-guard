@@ -120,7 +120,7 @@ manuscript-guard package              # writes build/package/<name>/ and <name>.
 manuscript-guard verify --package build/package/<name>.zip   # run it from the package alone
 ```
 
-It needs from the author, in `paper.yaml` under `package:`, what only the author can say:
+It needs what only the author can say, each written by `manuscript-guard set package.<name>`:
 
 - `licence`, the SPDX identifier of the licence the deposit is under, and a LICENSE file at
   the project's root. Ask the author which; do not choose one.

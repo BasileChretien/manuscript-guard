@@ -292,8 +292,8 @@ def test_two_columns_headed_by_two_tokens_have_two_keys(project: Path) -> None:
     heads = [invented("sk_" + "live_", size) for size in (28, 29)]
     sent = Sent("data.csv", "0" * 64, data=f"{','.join(heads)}\na@b.org,c@d.org\n".encode(),
                 shared_data=True)  # fmt: skip
-    found, _ = check_sent(load_project(project)[0], [sent], gate="G", prefix="deposit")
-    keys = [one.key for one in found if one.code == "deposit-identifier"]
+    found, _ = check_sent(load_project(project)[0], [sent], gate="G", prefix="package")
+    keys = [one.key for one in found if one.code == "package-identifier"]
     assert len(set(keys)) == 2 and all(f"data.csv column '{WITHHELD}' ~" in key for key in keys)
 
 

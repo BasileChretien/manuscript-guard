@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/packaging/1",
+  "title": "manuscript-guard package --json",
+  "description": "What `manuscript-guard package --json` prints, on every exit but a command line it could not read: each file the package holds or would hold, each left out and why, each input the analysis read and whether the author decides if it goes, what paper.yaml says of the deposit, why the package stopped, and what was found. It repeats what `package` says in its sentences, which go to standard error, and decides nothing they do not. The findings, the counts and the stage are those of check.schema.json, by reference. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "text": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text" },
+    "bytes": {
+      "description": "Its size in bytes.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "file": {
+      "description": "A file of the package.",
+      "type": "object",
+      "required": ["path", "why", "bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Where it is in the package, with forward slashes.", "$ref": "#/$defs/text" },
+        "why": { "description": "What it is, or why it goes.", "$ref": "#/$defs/text" },
+        "bytes": { "$ref": "#/$defs/bytes" }
+      }
+    },
+    "withheld": {
+      "description": "A file, or a folder, left out.",
+      "type": "object",
+      "required": ["path", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Its path from the project's root; a folder's ends in a slash.", "$ref": "#/$defs/text" },
+        "why": { "$ref": "#/$defs/text" }
+      }
+    },
+    "input": {
+      "description": "A file an analysis declared it read.",
+      "type": "object",
+      "required": ["path", "included", "code", "why", "shareable", "shared", "read_by", "bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Its path as the analysis named it, which `set package.share` takes.", "$ref": "#/$defs/text" },
+        "included": { "description": "Whether the package holds it.", "type": "boolean" },
+        "code": {
+          "description": "Why it goes: synthetic: every analysis that read it declares it made up. shared: package.share lists it. results: an analysis wrote it, as one of the results. design: it is the study's plan or its record. Why it does not: not-shared: nobody has said that it may. restricted: an analysis declares it restricted, and nothing lets it go. missing: it is not on this computer. pointer: only a pointer of Git LFS or git-annex is. outside: its path leads out of the project. same-file: it is another name of an input that is withheld.",
+          "enum": ["synthetic", "shared", "results", "design", "not-shared", "restricted", "missing", "pointer", "outside", "same-file"]
+        },
+        "why": { "description": "The same as `package` says it.", "$ref": "#/$defs/text" },
+        "shareable": {
+          "description": "Whether it goes is for the author to say, by listing it in package.share or not. False of one that goes without being listed, and of one that no list lets go.",
+          "type": "boolean"
+        },
+        "shared": { "description": "Whether package.share lists it now.", "type": "boolean" },
+        "read_by": {
+          "description": "Each script that read it.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "bytes": {
+          "description": "Its size as the analysis recorded it, null where it recorded none.",
+          "anyOf": [{ "$ref": "#/$defs/bytes" }, { "type": "null" }]
+        }
+      }
+    },
+    "instead": {
+      "description": "What would work in its place.",
+      "type": "object",
+      "required": ["says", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "says": { "$ref": "#/$defs/text" },
+        "values": {
+          "description": "Values of the arguments of `package`, by the names the capabilities document gives them, to run it with beside those it was given.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": ["boolean", "string", "integer"] }
+        }
+      }
+    },
+    "error": {
+      "description": "Why no package was written, or none could be planned.",
+      "type": "object",
+      "required": ["code", "says", "instead"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "project: the project's own settings cannot be read. checks-failing: the results may not be what the analysis writes. refused: a finding of the package's own stops it. no-results: no analysis has written results. pandoc-missing: the companion page needs pandoc, which is not installed. not-written: a file could not be read or written. package: any other reason. unexpected: an error in the engine itself.",
+          "enum": ["project", "checks-failing", "refused", "no-results", "pandoc-missing", "not-written", "package", "unexpected"]
+        },
+        "says": { "$ref": "#/$defs/text" },
+        "instead": { "type": "array", "items": { "$ref": "#/$defs/instead" } }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "ok", "stage", "dry_run", "written", "checked", "name", "folder", "archive", "files", "withheld",
+    "inputs", "licence", "request", "doi", "root_citation", "error", "counts", "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {
+      "description": "Whether it ended with exit status 0: the package was written or, with `dry_run`, would be as things stand.",
+      "type": "boolean"
+    },
+    "stage": {
+      "description": "The stage the checks were held to, null where it stopped before them.",
+      "anyOf": [
+        { "$ref": "https://manuscript-guard.org/schemas/check/1#/properties/stage" },
+        { "type": "null" }
+      ]
+    },
+    "dry_run": {
+      "description": "Whether it was asked only to list what would go in, and wrote nothing.",
+      "type": "boolean"
+    },
+    "written": {
+      "description": "Whether this run wrote the folder and the .zip. A package an earlier run wrote is still there where it did not.",
+      "type": "boolean"
+    },
+    "checked": {
+      "description": "Whether the checks passed that say the results are what the analysis writes. False with `written` where `skip_checks` had it written all the same. Null where it stopped before them.",
+      "type": ["boolean", "null"]
+    },
+    "name": { "description": "The package's name, null where none was planned.", "type": ["string", "null"] },
+    "folder": {
+      "description": "The whole path of the folder it is written in, or would be, null where none was planned.",
+      "type": ["string", "null"]
+    },
+    "archive": {
+      "description": "The whole path of the .zip of it, the file to deposit, null where none was planned.",
+      "type": ["string", "null"]
+    },
+    "files": {
+      "description": "Each file it holds, or would, in the order of their paths. MANIFEST.yaml and SHA256SUMS, which it writes last and which list these, are not among them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "withheld": {
+      "description": "Each file left out, an input among them, in the order of their paths.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/withheld" }
+    },
+    "inputs": {
+      "description": "Each input the analysis declared it read, whether it goes or not.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/input" }
+    },
+    "licence": {
+      "description": "What package.licence of paper.yaml names now, empty where it names none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "request": {
+      "description": "What package.request of paper.yaml says now of how to obtain the inputs left out, null where it says nothing.",
+      "type": ["string", "null"]
+    },
+    "doi": {
+      "description": "The deposit's DOI, as package.doi of paper.yaml gives it now, null where it gives none.",
+      "type": ["string", "null"]
+    },
+    "root_citation": {
+      "description": "What `root_citation` did at the project's root, or would, a sentence for each file. Empty where it was not asked for.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "error": {
+      "description": "Null where it ran to its end. With `dry_run` it may have, and `ok` still be false: the findings say what stops it.",
+      "anyOf": [{ "$ref": "#/$defs/error" }, { "type": "null" }]
+    },
+    "counts": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/counts" },
+    "findings": {
+      "description": "What the checks found, and what was found of the package itself: failures first, then warnings, then notes.",
+      "type": "array",
+      "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["written"], "properties": { "written": { "const": true } } },
+      "then": {
+        "properties": {
+          "dry_run": { "const": false },
+          "folder": { "type": "string" },
+          "archive": { "type": "string" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["ok"], "properties": { "ok": { "const": true } } },
+      "then": { "properties": { "error": { "type": "null" } } }
+    }
+  ]
+}

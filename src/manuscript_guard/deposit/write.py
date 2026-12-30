@@ -40,6 +40,12 @@ class Written:
     manifest: Path
 
 
+def place(project: Project, plan: Plan) -> tuple[Path, Path]:
+    """The folder a package is written in, and its .zip."""
+    home = project.path("build") / "package"
+    return home / plan.name, home / f"{plan.name}.zip"
+
+
 def _digest(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -113,8 +119,7 @@ def write_package(project: Project, plan: Plan, *, checked: bool = True) -> Writ
     """Write the package into build/package/, replacing the one there."""
     if not plan.report.ok:
         raise PackageError("the package is refused; nothing is written")
-    home = project.path("build") / "package"
-    directory, archive = home / plan.name, home / f"{plan.name}.zip"
+    directory, archive = place(project, plan)
     if directory.exists():
         shutil.rmtree(directory)
     archive.unlink(missing_ok=True)
@@ -162,4 +167,4 @@ def deposit_steps(project: Project, written: Written) -> str:
     )
 
 
-__all__ = ["Written", "deposit_steps", "manifest_text", "write_package"]
+__all__ = ["Written", "deposit_steps", "manifest_text", "place", "write_package"]

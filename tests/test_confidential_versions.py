@@ -1,0 +1,377 @@
+"""The versions of somebody else's paper: how one is added to its folder, and how `audit` and
+`compare` find them there."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+from jsonschema import Draft202012Validator
+from test_confidential import TEXT, agent  # noqa: F401
+
+from manuscript_guard import confidential
+from manuscript_guard.cli import build_parser, main
+from manuscript_guard.confidential import MARK, marked
+from manuscript_guard.confidential_reading import reading
+from manuscript_guard.contracts._schema import load_schema
+from manuscript_guard.serve import declared
+
+LETTER = """# Response
+
+1. We now write that "Of 121 adults, 60 took the study drug" in the Results.
+"""
+COMMENTS = "1. In the Results, say how many adults were asked.\n"
+
+
+@pytest.fixture
+def sent(tmp_path: Path) -> Path:
+    """What the journal sent, each round in a folder of its own, and what the person wrote."""
+    sent = tmp_path / "sent"
+    for number, adults in (("1", "120"), ("2", "121"), ("3", "122")):
+        (sent / number).mkdir(parents=True)
+        (sent / number / "paper.md").write_text(TEXT.replace("120", adults), encoding="utf-8")
+        (sent / number / "more.md").write_text("# More\n\nNothing here.\n", encoding="utf-8")
+    (sent / "letter.md").write_text(LETTER, encoding="utf-8")
+    (sent / "mine.md").write_text(COMMENTS, encoding="utf-8")
+    return sent
+
+
+@pytest.fixture
+def folder(tmp_path: Path, sent: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    """The paper's folder, with its first version."""
+    folder = tmp_path / "2027-a"
+    assert main(["confidential", "start", str(folder), str(sent / "1" / "paper.md")]) == 0
+    capsys.readouterr()
+    return folder
+
+
+@pytest.fixture
+def two(folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    assert _add(folder, "--version", sent / "2" / "paper.md", sent / "2" / "more.md",
+                "--letter", sent / "letter.md", "--comments", sent / "mine.md") == 0  # fmt: skip
+    capsys.readouterr()
+    return folder
+
+
+def _add(folder: Path, *given: str | Path) -> int:
+    return main(["confidential", "add", str(folder), *map(str, given)])
+
+
+def _listed(folder: Path) -> list[dict]:
+    return yaml.safe_load((folder / MARK).read_text(encoding="utf-8"))["versions"]
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in folder.rglob("*") if path.is_file()}  # fmt: skip
+
+
+# ------------------------------------------------------------------------------------ add
+
+
+def test_a_version_is_added_with_its_letter_and_the_comments_on_the_one_before(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = yaml.safe_load((folder / MARK).read_text(encoding="utf-8"))["since"]
+    copied = [sent / "2" / "paper.md", sent / "2" / "more.md", sent / "letter.md", sent / "mine.md"]
+    assert _add(folder, "--version", *copied[:2], "--letter", copied[2],
+                "--comments", copied[3], "--json") == 0  # fmt: skip
+    said = json.loads(capsys.readouterr().out)
+    Draft202012Validator(load_schema("confidential")).validate(said)
+    assert _listed(folder) == said["versions"] == [
+        {"files": ["version-1/paper.md"], "comments": "version-1/mine.md"},
+        {"files": ["version-2/paper.md", "version-2/more.md"], "letter": "version-2/letter.md"},
+    ]
+    assert said["gone"] == [] == said["other"] and said["added"]["version"] == 2
+    assert sorted(said["added"]["copied_from"]) == sorted(map(str, copied))
+    assert (folder / "version-2" / "paper.md").read_bytes() == copied[0].read_bytes()
+    kept = (folder / MARK).read_text(encoding="utf-8")
+    assert yaml.safe_load(kept)["since"] == before and kept.startswith("# Somebody else wrote")
+
+
+def test_what_goes_with_a_version_may_come_after_it(folder: Path, sent: Path) -> None:
+    """The comments on the first version are written before the second one comes."""
+    assert _add(folder, "--comments", sent / "mine.md") == 0
+    assert _add(folder, "--version", sent / "2" / "paper.md") == 0
+    assert _add(folder, "--letter", sent / "letter.md") == 0
+    assert _listed(folder) == [
+        {"files": ["version-1/paper.md"], "comments": "version-1/mine.md"},
+        {"files": ["version-2/paper.md"], "letter": "version-2/letter.md"},
+    ]
+
+
+def test_a_file_that_is_in_the_folder_is_listed_where_it_stands(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / "notes").mkdir()
+    shutil.copy(sent / "mine.md", folder / "notes" / "mine.md")
+    assert _add(folder, "--comments", folder / "notes" / "mine.md", "--json") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["added"]["copied_from"] == [] and said["other"] == []
+    assert _listed(folder) == [{"files": ["version-1/paper.md"], "comments": "notes/mine.md"}]
+
+
+@pytest.mark.parametrize(("given", "says"), [
+    (["--version", "2/gone.md"], "not there"),
+    (["--version", "2"], "a folder"),
+    (["--version", "2/paper.md", "3/paper.md"], "two of the files"),
+    (["--version", "2/paper.md", "--letter", "2/paper.md"], "two of the files"),
+    ([], "nothing to add"),
+])  # fmt: skip
+def test_what_cannot_be_added_changes_nothing(
+    given: list[str], says: str, folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _files(folder)
+    given = [one if one.startswith("--") else str(sent / one) for one in given]
+    assert _add(folder, *given) == 2
+    assert says in capsys.readouterr().err
+    assert _files(folder) == before
+
+
+def test_nothing_that_is_there_is_written_over(
+    two: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _files(two)
+    for given, says in [
+        (["--letter", sent / "mine.md"], "has a letter already"),
+        (["--comments", two / "version-1" / "paper.md"], "in the list already"),
+        (["--comments", two / MARK], "is the mark"),
+    ]:
+        assert _add(two, *given) == 2, given
+        assert says in capsys.readouterr().err, given
+    assert _files(two) == before
+    (two / "version-3").mkdir()
+    (two / "version-3" / "paper.md").write_bytes(b"put there by hand")
+    assert _add(two, "--version", sent / "3" / "paper.md") == 2
+    assert "is there already" in capsys.readouterr().err
+    assert (two / "version-3" / "paper.md").read_bytes() == b"put there by hand"
+
+
+@pytest.mark.parametrize("fails", ["the second copy", "the list"])
+def test_what_fails_on_the_way_is_taken_back_and_the_mark_stays(
+    fails: str, folder: Path, sent: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """A disk that is full, a mark that is open in another program."""
+    before, copy, replace = _files(folder), shutil.copyfile, os.replace
+
+    def copyfile(source, to):
+        assert marked(folder) is not None
+        if fails == "the second copy" and Path(to).name == "more.md":
+            Path(to).write_bytes(b"half")
+            raise OSError(28, "No space left on device")
+        return copy(source, to)
+
+    def put(source, to):
+        assert marked(folder) is not None
+        if fails == "the list" and Path(to).name == MARK:
+            raise PermissionError(13, "Permission denied")
+        return replace(source, to)
+
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    monkeypatch.setattr(os, "replace", put)
+    assert _add(folder, "--version", sent / "2" / "paper.md", sent / "2" / "more.md") == 2
+    assert "Nothing was added" in capsys.readouterr().err
+    assert _files(folder) == before and not (folder / "version-2").exists()
+
+
+def test_a_folder_whose_list_cannot_be_read_takes_nothing(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / MARK).write_bytes(b"")
+    assert _add(folder, "--version", sent / "2" / "paper.md") == 2
+    assert "its list" in capsys.readouterr().err
+    assert (folder / MARK).read_bytes() == b"" and not (folder / "version-2").exists()
+    assert _add(sent, "--version", sent / "2" / "paper.md") == 2
+    assert "in no folder marked" in capsys.readouterr().err
+
+
+def test_each_option_is_of_its_own_verb(folder: Path, sent: Path, capsys, tmp_path: Path) -> None:
+    paper, letter = str(sent / "2" / "paper.md"), str(sent / "letter.md")
+    for line in (["start", str(tmp_path / "new"), paper, "--letter", letter],
+                 ["show", str(folder), "--letter", letter], ["show", str(folder), paper],
+                 ["add", str(folder), paper]):  # fmt: skip
+        assert main(["confidential", *line]) == 2, line
+    assert not (tmp_path / "new").exists()
+    capsys.readouterr()
+
+
+def test_no_agent_adds_one(folder: Path, sent: Path, agent: None, capsys) -> None:  # noqa: F811
+    """What `add` prints lists every file of the folder."""
+    before = _files(folder)
+    assert _add(folder, "--version", sent / "2" / "paper.md") == 2
+    assert "goes to a model" in capsys.readouterr().err and _files(folder) == before
+
+
+# -------------------------------------------------------------- what `audit` and `compare` read
+
+
+def _audited(capsys: pytest.CaptureFixture[str], *given: str | Path) -> tuple[int, str, str]:
+    code = main(["audit", *map(str, given)])
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def test_audit_reads_the_newest_version_and_no_other(
+    two: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _audited(capsys, two)
+    assert code in (0, 1) and "Audited 2 file(s)" in out
+    assert "version 2" in err and "version-2/paper.md" in err and "version-1" not in err
+    # By hand, whatever is named.
+    code, out, err = _audited(capsys, two / "version-1" / "paper.md")
+    assert "Audited 1 file(s)" in out and "version 2" not in err
+
+
+def test_audit_reads_a_pdf_that_the_list_names(
+    folder: Path, tmp_path: Path, monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """In a folder a PDF is passed over, since it may be a copy. Here the list says what it is."""
+    from manuscript_guard.auditing import pdf
+
+    (tmp_path / "paper.pdf").write_bytes(b"%PDF-1.4\n")
+    assert _add(folder, "--version", tmp_path / "paper.pdf") == 0
+    capsys.readouterr()
+    monkeypatch.setattr(pdf, "can_read", lambda: False)
+    code, _out, err = _audited(capsys, folder)
+    assert code == 2 and "paper.pdf is a PDF, and" in err
+
+
+def test_what_audit_does_not_read_of_a_version_is_named(
+    folder: Path, sent: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "data.xlsx").write_bytes(b"PK")
+    assert _add(folder, "--version", sent / "2" / "paper.md", tmp_path / "data.xlsx") == 0
+    capsys.readouterr()
+    code, out, err = _audited(capsys, folder)
+    assert "Audited 1 file(s)" in out and "not read here: version-2/data.xlsx" in err
+    assert _add(folder, "--version", tmp_path / "data.xlsx") == 0
+    capsys.readouterr()
+    code, _out, err = _audited(capsys, folder)
+    assert code == 2 and "version 3" in err
+
+
+def test_compare_sets_the_last_two_versions_side_by_side(
+    two: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compare", str(two), "--json"]) == 0
+    found, err = capsys.readouterr()
+    given = [two / "version-1" / "paper.md", two / "version-2" / "paper.md",
+             "--response", two / "version-2" / "letter.md",
+             "--comments", two / "version-1" / "mine.md"]  # fmt: skip
+    assert main(["compare", *map(str, given), "--json"]) == 0
+    by_hand = capsys.readouterr().out
+    assert json.loads(found) == json.loads(by_hand)
+    assert "version 1" in err and "version 2" in err and "version-2/more.md" in err
+    # With a third, the first two are left alone.
+    assert _add(two, "--version", sent / "3" / "paper.md") == 0
+    capsys.readouterr()
+    assert main(["compare", str(two)]) == 0
+    out, err = capsys.readouterr()
+    assert "version-1" not in out + err and "121" in out and "122" in out
+
+
+def test_what_is_given_by_hand_goes_before_what_is_listed(
+    two: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = sent / "other.md"
+    other.write_text("1. We now write that \"no such words are in any version\" here.\n",
+                     encoding="utf-8")  # fmt: skip
+    assert main(["compare", str(two), "--response", str(other)]) == 0
+    out, _err = capsys.readouterr()
+    assert "no such words" in out and "60 took the study drug" not in out
+
+
+def test_a_letter_that_compare_does_not_read_is_named_and_left_out(
+    folder: Path, sent: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "letter.pdf").write_bytes(b"%PDF-1.4\n")
+    assert _add(folder, "--version", sent / "2" / "paper.md",
+                "--letter", tmp_path / "letter.pdf") == 0  # fmt: skip
+    capsys.readouterr()
+    assert main(["compare", str(folder)]) == 0
+    assert "not read here: version-2/letter.pdf" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["audit", "compare"])
+def test_nothing_is_guessed_where_the_list_does_not_say(
+    command: str, two: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (two / "version-2" / "paper.md").unlink()
+    assert main([command, str(two)]) == 2
+    assert "version-2/paper.md" in capsys.readouterr().err
+    (two / MARK).write_bytes(b"")
+    assert main([command, str(two)]) == 2
+    assert "name the paper's files yourself" in capsys.readouterr().err
+
+
+def test_one_version_alone_has_none_to_be_compared_with(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compare", str(folder)]) == 2
+    assert "one version" in capsys.readouterr().err
+    assert main(["compare", str(sent / "1" / "paper.md")]) == 2
+    assert "name the version before and the revised one" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ what is written elsewhere
+
+
+WRITES = [(command, name) for command in ("audit", "compare")
+          for name, roles in declared.COMMANDS[command].paths.items()
+          if declared.WRITE in roles]  # fmt: skip
+
+
+@pytest.mark.parametrize(("command", "option"), WRITES)
+def test_what_is_written_outside_the_folder_is_said_to_have_no_mark(
+    command: str, option: str, two: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Each option that writes a file, from the engine's own table, so that none is forgotten."""
+    for where, outside in ((tmp_path, True), (two, False)):
+        out = where / "made.x"
+        args = build_parser().parse_args([command, str(two), f"--{option.replace('_', '-')}",
+                                          str(out)])  # fmt: skip
+        with reading(args, command):
+            out.write_bytes(b"of the paper")
+        said = f"{out} is outside the marked folder" in capsys.readouterr().err
+        assert said is outside
+
+
+@pytest.mark.parametrize("line", [["audit", "--report-draft"], ["compare", "--out"]])
+def test_the_command_says_it(
+    line: list[str], two: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command, option = line
+    assert main([command, str(two), option, str(tmp_path / "made.md")]) in (0, 1)
+    assert "made.md is outside the marked folder" in capsys.readouterr().err
+
+
+def test_a_file_that_was_there_is_not_said_to_be_written(
+    two: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "mine.md").write_bytes(b"mine")
+    main(["audit", str(two), "--report-draft", str(tmp_path / "mine.md")])
+    assert "outside the marked folder" not in capsys.readouterr().err
+    # And a paper of one's own is written where one likes.
+    (tmp_path / "own.md").write_text(TEXT, encoding="utf-8")
+    main(["audit", str(tmp_path / "own.md"), "--report-draft", str(tmp_path / "draft.md")])
+    assert (tmp_path / "draft.md").is_file()
+    assert "outside the marked folder" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("line", [["audit"], ["compare"]])
+def test_an_agent_is_given_neither(
+    line: list[str], two: Path, agent: None, monkeypatch, capsys  # noqa: F811
+) -> None:  # fmt: skip
+    """The list is not read either: it holds the files' names."""
+    assert main([*line, str(two)]) == 2
+    out, err = capsys.readouterr()
+    assert "goes to a model" in err and "version-" not in out + err
+    monkeypatch.setattr(confidential, "refused", lambda _args: None)
+    assert main([*line, str(two)]) == 2
+    out, err = capsys.readouterr()
+    assert "stopped" in err and "version-" not in out + err

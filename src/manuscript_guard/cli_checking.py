@@ -757,6 +757,13 @@ def _all_written(unwritten: list[Unwritten], code: int) -> int:
 def cmd_audit(args: argparse.Namespace) -> int:
     """Check an existing paper's numbers against existing outputs, and what needs none; and
     with `--package`, a package held to its own manifest (`auditing.package`)."""
+    from manuscript_guard.confidential_reading import reading
+
+    with reading(args, "audit"):
+        return _audit_asked(args)
+
+
+def _audit_asked(args: argparse.Namespace) -> int:
     from manuscript_guard.auditing.package import check
     from manuscript_guard.auditing.unpack import Refused, opened
 
@@ -1040,6 +1047,13 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Two versions of a manuscript side by side, for an editor or a referee reading a
     revision (`comparing`). Exit 0 once the comparison ran, whatever it found; 2 where a
     file could not be read, or the report's file is there already."""
+    from manuscript_guard.confidential_reading import reading
+
+    with reading(args, "compare"):
+        return _compare_asked(args)
+
+
+def _compare_asked(args: argparse.Namespace) -> int:
     from manuscript_guard.auditing.progress import step
     from manuscript_guard.comparing import NOTICE
     from manuscript_guard.comparing.report import as_json, compare, render
@@ -1590,7 +1604,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "paper", nargs="*", type=Path,
         help=".docx, .md, .tex or .pdf files, or directories; a .tex is read with the files "
         "it inputs, and in a directory only a .tex with \\documentclass starts a paper; a .pdf "
-        "is read through pdftotext, and only where it is named; none with --package reads the "
+        "is read through pdftotext, and only where it is named; of the folder of a paper a "
+        "journal sent (`confidential`), the newest version; none with --package reads the "
         "package alone",
     )  # fmt: skip
     audit.add_argument(
@@ -1862,10 +1877,14 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "audited, each finding marked new in it or standing in the version before. Nothing "
         "is sent, and nothing says whether a comment was answered (docs/refereeing.md).",
     )
-    compare.add_argument("old", type=Path,
-                         help="the version before: a .docx, .md, .tex or .pdf")
-    compare.add_argument("new", type=Path,
-                         help="the revised version: a .docx, .md, .tex or .pdf")
+    compare.add_argument(
+        "old", type=Path,
+        help="the version before: a .docx, .md, .tex or .pdf; or, alone, the folder of a paper a "
+        "journal sent (`confidential`), whose last two versions are compared, with the letter and "
+        "your comments its list names",
+    )  # fmt: skip
+    compare.add_argument("new", type=Path, nargs="?",
+                         help="the revised version: a .docx, .md, .tex or .pdf")  # fmt: skip
     compare.add_argument(
         "--response",
         type=Path,

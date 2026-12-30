@@ -54,9 +54,10 @@ manuscript-guard audit reviews/2027-a
 
 The mark's file lists the versions, so the folder is all that has to be named: `audit` reads the
 newest version, a PDF too, and `compare` sets the last two side by side, with the letter and your
-comments. Each says which files it read, and names those of the version it does not read. A file you
-name yourself goes before what is listed. `add` copies a file in, and lists one that is in the folder
-already where it stands. It writes over nothing.
+comments on the one before. Each says which files it read, and names those of the version it does not
+read. A file you name yourself goes before what is listed. `add` copies a file in, and lists one that
+is in the folder already where it stands. It writes over nothing, and refuses a file with a colon or a
+backslash in its name, which the list cannot hold.
 
 A report that is written outside the folder has no mark, and the command says so. Name a file in the
 folder instead: `--report-draft reviews/2027-a/report.md`.

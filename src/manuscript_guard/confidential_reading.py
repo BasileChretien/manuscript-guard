@@ -74,6 +74,7 @@ def _audits(args: argparse.Namespace) -> list[str]:
         newest = _versions(path)[-1]
         read = [file for file in newest.files if _is_a_paper(file)]
         left = [file for file in newest.files if file not in read and not _is_an_input(file)]
+        left += [file for file in (newest.letter, newest.comments) if file is not None]
         if not read:
             raise ContractError(f"version {newest.number} in {path} has no file that audit reads "
                                 "(.docx, .md, .txt, .tex or .pdf)")  # fmt: skip
@@ -116,7 +117,8 @@ def _compares(args: argparse.Namespace) -> list[str]:
     said = [f"version {one.number} of the list in {folder}: {one.named(one.files[0])}"
             for one in (old, new)]  # fmt: skip
     for one in (old, new):
-        said += _not_read(one, one.files[1:])
+        beside = one.letter if one is old else one.comments
+        said += _not_read(one, [*one.files[1:], *([beside] if beside is not None else [])])
     for name, one, listed in (("response", new, new.letter), ("comments", old, old.comments)):
         if getattr(args, name) is not None or listed is None:
             continue

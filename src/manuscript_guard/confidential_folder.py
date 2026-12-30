@@ -80,7 +80,7 @@ def start(folder: Path, papers: Sequence[Path], today: date) -> Started:
     papers = [Path(os.path.abspath(paper)) for paper in papers]
     _can_be_taken(papers)
     _can_be_made(folder)
-    files = [f"version-1/{paper.name}" for paper in papers]
+    files = [_listable(f"version-1/{paper.name}") for paper in papers]
     versions = [{"files": files}]
     try:
         folder.mkdir(parents=True, exist_ok=True)
@@ -221,7 +221,7 @@ class _Listing:
             here = file.relative_to(self.folder).as_posix()
         except ValueError:
             here = None
-        at = here or f"version-{len(self.versions)}/{file.name}"
+        at = _listable(here or f"version-{len(self.versions)}/{file.name}")
         folded = at.casefold()
         if folded == MARK or folded == str(SETTINGS).casefold():
             raise ContractError(f"{file} is the mark, or a setting that goes with it. Nothing was "
@@ -255,10 +255,12 @@ class _Listing:
             made.append(new)
             new.write_bytes((_SAYS + _written(_day(since), self.versions)).encode())
             os.replace(new, self.folder / MARK)
-        except OSError as error:
+        except BaseException as error:
             for path in reversed(made):
                 with contextlib.suppress(OSError):
                     path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
+            if not isinstance(error, OSError):
+                raise
             why = error.strerror or type(error).__name__
             raise ContractError(f"{self.folder} could not be written in: {why}. Nothing was "
                                 "added") from None  # fmt: skip
@@ -315,6 +317,13 @@ def _read(mark: Path) -> tuple[str | None, list[dict[str, Any]] | None, str | No
 def _files(version: dict[str, Any]) -> list[str]:
     """The files of a version: the paper's, then the letter and the comments that go with it."""
     return [*version["files"], *(version[one] for one in ("letter", "comments") if one in version)]
+
+
+def _listable(at: str) -> str:
+    if _inside(at):
+        return at
+    raise ContractError(f"{at} has a colon or a backslash in it, which the folder's list cannot "
+                        "hold: name a copy without it. Nothing was changed")  # fmt: skip
 
 
 def _inside(file: str) -> bool:

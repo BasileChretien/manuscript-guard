@@ -16,6 +16,7 @@ from test_confidential import TEXT, agent  # noqa: F401
 from manuscript_guard import confidential
 from manuscript_guard.cli import build_parser, main
 from manuscript_guard.confidential import MARK, marked
+from manuscript_guard.confidential_folder import show
 from manuscript_guard.confidential_reading import reading
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.serve import declared
@@ -179,6 +180,60 @@ def test_what_fails_on_the_way_is_taken_back_and_the_mark_stays(
     assert _files(folder) == before and not (folder / "version-2").exists()
 
 
+def test_a_copy_that_is_stopped_leaves_no_half_of_a_file(
+    folder: Path, sent: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ctrl-C: half a file there would be taken for the paper, and `add` would not copy over it."""
+    before = _files(folder)
+
+    def half(_source, to):
+        Path(to).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "copyfile", half)
+        with pytest.raises(KeyboardInterrupt):
+            _add(folder, "--version", sent / "2" / "paper.md")
+    assert _files(folder) == before and not (folder / "version-2").exists()
+    assert _add(folder, "--version", sent / "2" / "paper.md") == 0
+
+
+@pytest.mark.parametrize("name", [
+    "Smith: a trial.md",
+    pytest.param("a\\b.md", marks=pytest.mark.skipif(os.name == "nt", reason="a folder there")),
+])  # fmt: skip
+def test_a_name_that_the_list_cannot_hold_is_refused(
+    name: str, folder: Path, sent: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The list is read on Windows too, where a colon or a backslash leads elsewhere, so what
+    reads it refuses them: a name with one, once listed, would leave a list that nothing reads.
+    (Windows takes the colon here for a stream of the file `Smith`, which is a file as well.)"""
+    odd = sent / name
+    shutil.copyfile(sent / "2" / "paper.md", odd)
+    assert odd.is_file()
+    before = _files(folder)
+    for option in ("--version", "--letter", "--comments"):
+        assert _add(folder, option, odd) == 2, option
+        err = capsys.readouterr().err
+        assert name in err and "a colon or a backslash" in err, option
+    assert _files(folder) == before and show(folder).versions == _listed(folder)
+    new = tmp_path / "2027-b"
+    assert main(["confidential", "start", str(new), str(odd)]) == 2
+    assert name in capsys.readouterr().err and not new.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no folder of such a name")
+def test_nor_is_one_listed_where_it_stands(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (folder / "round: 2").mkdir()
+    (folder / "round: 2" / "mine.md").write_text(COMMENTS, encoding="utf-8")
+    before = _files(folder)
+    assert _add(folder, "--comments", folder / "round: 2" / "mine.md") == 2
+    assert "a colon or a backslash" in capsys.readouterr().err
+    assert _files(folder) == before
+
+
 def test_a_folder_whose_list_cannot_be_read_takes_nothing(
     folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -297,6 +352,28 @@ def test_a_letter_that_compare_does_not_read_is_named_and_left_out(
     assert "not read here: version-2/letter.pdf" in capsys.readouterr().err
 
 
+def test_what_goes_with_a_version_and_is_not_read_is_named(
+    two: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The comments on the newest version wait for the next, and the letter of the one before it
+    answered others: `compare` reads neither, and `audit` no letter and no comments."""
+    (sent / "on-2.md").write_text(COMMENTS, encoding="utf-8")
+    assert _add(two, "--comments", sent / "on-2.md") == 0
+    capsys.readouterr()
+
+    def left(command: str) -> list[str]:
+        assert main([command, str(two)]) in (0, 1)
+        lines = capsys.readouterr().err.splitlines()
+        return [line.split("not read here: ")[1] for line in lines if "not read here: " in line]
+
+    assert left("compare") == ["version-2/more.md, version-2/on-2.md"]
+    assert left("audit") == ["version-2/letter.md, version-2/on-2.md"]
+    assert _add(two, "--version", sent / "3" / "paper.md") == 0
+    capsys.readouterr()
+    assert left("compare") == ["version-2/more.md, version-2/letter.md"]
+    assert left("audit") == []
+
+
 @pytest.mark.parametrize("command", ["audit", "compare"])
 def test_nothing_is_guessed_where_the_list_does_not_say(
     command: str, two: Path, capsys: pytest.CaptureFixture[str]
@@ -307,6 +384,37 @@ def test_nothing_is_guessed_where_the_list_does_not_say(
     (two / MARK).write_bytes(b"")
     assert main([command, str(two)]) == 2
     assert "name the paper's files yourself" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("between", [
+    ["--json"], ["--response", "letter.md"], ["--json", "--comments", "mine.md"], ["--json", "--"],
+], ids=" ".join)  # fmt: skip
+def test_an_option_may_stand_between_the_two_versions(
+    between: list[str], sent: Path, monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Up to Python 3.12, argparse takes an argument that may be missing for missing at the first
+    option, and does not know the file that comes after it."""
+    monkeypatch.chdir(sent)
+    said = []
+    after = [one for one in between if one != "--"]
+    for given in (["1/paper.md", *between, "2/paper.md"], ["1/paper.md", "2/paper.md", *after]):
+        assert main(["compare", *given]) == 0, given
+        said.append(capsys.readouterr().out)
+    assert said[0] == said[1] and "121" in said[0]
+
+
+@pytest.mark.parametrize("given", [
+    ["1/paper.md", "--json", "2/paper.md", "3/paper.md"],
+    ["1/paper.md", "2/paper.md", "--json", "3/paper.md"],
+    ["1/paper.md", "--no-such-option"], ["1/paper.md", "--no-such-option", "2/paper.md"],
+], ids=" ".join)  # fmt: skip
+def test_what_compare_does_not_know_is_still_refused(
+    given: list[str], sent: Path, monkeypatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(sent)
+    with pytest.raises(SystemExit) as stopped:
+        main(["compare", *given])
+    assert stopped.value.code == 2 and "unrecognized arguments" in capsys.readouterr().err
 
 
 def test_one_version_alone_has_none_to_be_compared_with(

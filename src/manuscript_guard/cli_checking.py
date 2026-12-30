@@ -1566,6 +1566,20 @@ def cmd_transcribe(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _second_after_an_option(compare: argparse.ArgumentParser) -> None:
+    """`compare a.docx --json b.docx`: up to Python 3.12, argparse takes an argument that may be
+    missing for missing at the first option, and does not know the file after it."""
+    known = compare.parse_known_args
+
+    def parse(args=None, namespace=None):
+        found, left = known(args, namespace)
+        if found.new is None and (left[:-1] == ["--"] or len(left) == 1 and left[0][:1] != "-"):
+            found.new, left = Path(left[-1]), []
+        return found, left
+
+    compare.parse_known_args = parse  # type: ignore[method-assign]
+
+
 def add_check(sub: argparse._SubParsersAction) -> None:
     """Add `check`, `audit`, `screen` and `compare`."""
     check = sub.add_parser("check", help="run every gate")
@@ -1885,6 +1899,7 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     )  # fmt: skip
     compare.add_argument("new", type=Path, nargs="?",
                          help="the revised version: a .docx, .md, .tex or .pdf")  # fmt: skip
+    _second_after_an_option(compare)
     compare.add_argument(
         "--response",
         type=Path,

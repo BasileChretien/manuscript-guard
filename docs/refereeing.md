@@ -511,9 +511,12 @@ still say who you are, so read the report through before you send it. When the a
 comes, name the finished report as your comments:
 `compare paper-v1.docx paper-v2.docx --comments report.docx`. A line of the draft that you left
 as it was written is no comment of yours, and the comparison says how many it left out; a line
-you changed or added is. The file holds a short sum of each of its lines for this, in a document
-variable, which Word keeps and does not show. A draft in Markdown holds none, and another program
-than Word may drop it: every line is then read as yours, so delete the draft's own first.
+you changed or added is, unless you changed only its spaces or copied one of the draft's. The file
+holds a short sum of each of its lines for this, in a document variable, which Word keeps and does
+not show. The sum of a line you deleted stays in the file too, so somebody who has the paper and
+the same version of the tool can find out which findings you took out: to keep that to yourself,
+send the report as a PDF. A draft in Markdown holds no sums, and another program than Word may drop
+them: every line is then read as yours, so delete the draft's own first.
 
 ## A report from a review panel
 

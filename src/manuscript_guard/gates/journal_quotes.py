@@ -471,7 +471,9 @@ def manual_signable(slug: str, document: dict, path: Path) -> Signable | None:
     )  # fmt: skip
     rules_and_quotes = [[entry.get("rule"), entry.get("quote")] for entry in manual]
     digest = digest_of(key, rules_and_quotes, document.get("page_sha256"))
-    return Signable(CORRESPONDING, key, digest, (raised,))
+    quotes = tuple((str(entry.get("rule") or ""), str(entry.get("quote") or ""))
+                   for entry in manual)  # fmt: skip
+    return Signable(CORRESPONDING, key, digest, (raised,), quotes=quotes)
 
 
 def _target_profile(project: Project) -> tuple[str, dict, Path] | None:

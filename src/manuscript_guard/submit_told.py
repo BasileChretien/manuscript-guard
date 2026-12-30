@@ -36,6 +36,7 @@ TITLE_PAGE = "title-page"
 CREDIT = "credit-statement"
 DECLARATIONS = "declarations"
 RESPONSE = "response-letter"
+COVERING_LETTER = "covering-letter"
 ABSTRACT = "abstract"
 RULES = "journal-checklist"
 ALT_TEXT = "alternative-text"
@@ -44,17 +45,17 @@ REPORTING = "reporting"
 FIGURE = "figure"
 MANIFEST = "manifest"
 KINDS = (MANUSCRIPT, SUPPLEMENT, BOX, MARKED_UP, LATEX_SOURCE, TITLE_PAGE, CREDIT, DECLARATIONS,
-         RESPONSE, ABSTRACT, RULES, ALT_TEXT, COAUTHORS, REPORTING, FIGURE, MANIFEST)  # fmt: skip
+         RESPONSE, COVERING_LETTER, ABSTRACT, RULES, ALT_TEXT, COAUTHORS, REPORTING, FIGURE,
+         MANIFEST)  # fmt: skip
 
 #: Those a pack may be made without, with the reason said.
-NOT_PACKED = (ABSTRACT, RESPONSE, MARKED_UP, COAUTHORS)
+NOT_PACKED = (ABSTRACT, RESPONSE, COVERING_LETTER, MARKED_UP, COAUTHORS)
 
 #: What a person does, or is to know, before the pack is sent.
 UNCHECKED = "unchecked"
 MAIN_DOCUMENT = "main-document"
 APPROVAL = "approval"
 COAUTHOR_ANSWER = "coauthor-answer"
-COVERING_LETTER = "covering-letter"
 EARLIER_OUTPUT = "earlier-output"
 BEFORE = (UNCHECKED, build_told.REFRESH, build_told.OPEN_REPOSITORY, MAIN_DOCUMENT, RESPONSE,
           build_told.MARKED_UP_NOTE, COAUTHORS, APPROVAL, COAUTHOR_ANSWER, COVERING_LETTER,

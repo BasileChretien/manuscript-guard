@@ -32998,6 +32998,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "model names": model_statements().map(lambda drawn: drawn[0]),
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
+    "covering letter numbers": st.deferred(lambda: covering_letters()).map(
+        lambda drawn: drawn[0]),
     "quoted": texts(),
     "quoted in part": quotable().map(lambda drawn: {
         "text": drawn[0],
@@ -34358,3 +34360,58 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
                       lost))  # fmt: skip
     return texts
+
+
+# ------------------------------------------------------------------- the covering letter
+
+#: What the record holds that a covering letter repeats, each with a number in it.
+LETTER_FACTS = (
+    "Department of Pharmacology, 14000 Caen, France",
+    "Signals of 2,018 to 2,024 in a register of reports",
+    "Unit 1086, 12 rue des Carmes, Lisieux",
+)
+_LETTER_DAYS = ("12 January 2027", "January 12, 2027", "2027-01-12", "12/01/2027", "3 May 2026")
+_LETTER_COUNTS = ("4,218", "2.31", "312", "0.87", "41")
+#: What a letter says with a number in it, `{n}` where a number typed into it stands, and whether
+#: that number is one to bind. The rest are the letter's own.
+_LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
+    "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}"), False),
+    "the manuscript's number": (
+        ("**Manuscript number.** {id}", "Manuscript no. {id}", "This is manuscript number {id}.",
+         "We send manuscript ID: {id} again."), False),
+    "a fact": (("**Manuscript.** {fact}", "{fact}", "We write from {fact}."), False),
+    "a place": (("Reviewer 2 asked for it.", "It is on line 120 now.",
+                 "As Reviewer 1 says, it is there."), False),
+    "a count": (
+        ("It reports {n} patients.", "The odds ratio was {n}.", "Of them, {n} died."), True),
+    "a day in a sentence": (("We wrote to you on {day} about it.", "On {day}, you declined it."),
+                            True),
+    "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
+    "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
+    "a count on the line of a day": (("{day}, with {n} patients in it",), True),
+    "a count after the manuscript's number": (
+        ("Manuscript number {id}, with {n} patients in it",), True),
+}  # fmt: skip
+
+
+@st.composite
+def covering_letters(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]:
+    """A covering letter with one paragraph of every kind of `_LETTER_SAYS`, in an order drawn, and
+    where each stands with whether a number in it is one to bind. A fact may be broken over two
+    lines, as an editor wraps one."""
+    text, places = "Dear Editor,", []
+    for kind in draw(st.permutations(sorted(_LETTER_SAYS))):
+        forms, to_bind = _LETTER_SAYS[kind]
+        fact = draw(st.sampled_from(LETTER_FACTS))
+        words = fact.split(" ")
+        broken = draw(st.integers(0, len(words) - 1))
+        if broken:
+            fact = " ".join(words[:broken]) + "\n" + " ".join(words[broken:])
+        said = draw(st.sampled_from(forms)).format(
+            n=draw(st.sampled_from(_LETTER_COUNTS)), day=draw(st.sampled_from(_LETTER_DAYS)),
+            id=draw(st.sampled_from(("JCE-D-26-00412", "2026-1234", "26/104", "00412.R1"))),
+            fact=fact)  # fmt: skip
+        text += "\n\n"
+        places.append((len(text), len(text) + len(said), to_bind))
+        text += said
+    return text + "\n", places

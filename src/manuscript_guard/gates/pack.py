@@ -7,7 +7,8 @@ A word changed after `submit` made it, and `check --stage submission` named the 
 A pack's MANIFEST.yaml says what it is of, as an author's approval does (`approvals.approve`):
 the digest of what decides the built document, `document_sha256`, and that of what is printed in
 the authors' names, `front_sha256`. What else is packed from a file of its own it lists with its
-checksum: each picture, each reporting record, and the answers to the reviewers. So each part is
+checksum: each picture, each reporting record, the answers to the reviewers and the covering
+letter. So each part is
 held to what `submit` would pack now, by the functions `submit` packs it with.
 
 A warning at submission, and no failure: `submit` refuses while a check fails, and it is what
@@ -35,6 +36,8 @@ MANIFEST = "MANIFEST.yaml"
 NO_JOURNAL = "(none chosen)"
 #: The answers to the reviewers, as the pack names them.
 RESPONSE = "response-to-reviewers.md"
+#: And the covering letter, in text: the Word document beside it is made of the same words.
+COVERING = "covering-letter.md"
 
 TEXT = say("the manuscript or its results")
 FRONT = say("the title page, the CRediT statement or the declarations")
@@ -116,7 +119,8 @@ def _changed_files(project: Project, listed: object) -> list[str]:
         return []  # no pack is empty: it does not say what it holds
     found: list[str] = []
     for is_one, packed_now in ((_is_figure, _figures), (_is_record, _records),
-                               (RESPONSE.__eq__, _answers)):  # fmt: skip
+                               (RESPONSE.__eq__, _answers),
+                               (COVERING.__eq__, _covering)):  # fmt: skip
         try:
             today = packed_now(project)
         except _UNREADABLE:
@@ -149,7 +153,14 @@ def _records(project: Project) -> dict[str, str]:
 def _answers(project: Project) -> dict[str, str]:
     from manuscript_guard.build.submission import response_letter
 
-    letter = response_letter(project)
-    if letter is None:
-        return {}
-    return {RESPONSE: hashlib.sha256(letter.encode("utf-8")).hexdigest()}
+    return _of_a_text(RESPONSE, response_letter(project))
+
+
+def _covering(project: Project) -> dict[str, str]:
+    from manuscript_guard.build import covering
+
+    return _of_a_text(COVERING, covering.text(project))
+
+
+def _of_a_text(name: str, text: str | None) -> dict[str, str]:
+    return {} if text is None else {name: hashlib.sha256(text.encode("utf-8")).hexdigest()}

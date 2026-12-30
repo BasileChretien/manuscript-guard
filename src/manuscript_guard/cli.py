@@ -30,6 +30,7 @@ from manuscript_guard import (
     cli_declare,
     cli_doctor,
     cli_editor,
+    cli_letter,
     cli_literature,
     cli_review,
     cli_setup,
@@ -1236,7 +1237,8 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign",
                              "declare")),  # fmt: skip
     ("Build, Release & Communicate",
-     ("render", "build", "submit", "package", "deposit", "proof", "communicate")),  # fmt: skip
+     ("render", "build", "covering-letter", "submit", "package", "deposit", "proof",
+      "communicate")),  # fmt: skip
 )
 HIDDEN_COMMANDS = frozenset({"hook"})
 
@@ -1429,6 +1431,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_setup.add_style(sub)
 
     cli_checking.add_checklist(sub)
+
+    cli_letter.add_covering_letter(sub)
 
     cli_build.add_submit(sub)
 

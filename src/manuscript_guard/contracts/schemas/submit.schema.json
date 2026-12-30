@@ -23,7 +23,7 @@
           "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
         },
         "kind": {
-          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; at a revision, a copy with its changes since the last submission shown; a file of the LaTeX source; the title page; who did what; the declarations; the answers to the reviewers, as text or as a Word document; the abstract as plain text, for the box of a submission page; the journal's rules that no check holds, for the corresponding author to read and tick; each figure's text for a reader who does not see it; what the co-authors confirmed; a completed reporting checklist or appraisal scale, as it is recorded or as a table; a figure; the list of what was packed, with checksums.",
+          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; at a revision, a copy with its changes since the last submission shown; a file of the LaTeX source; the title page; who did what; the declarations; the answers to the reviewers, as text or as a Word document; the covering letter, the same two ways; the abstract as plain text, for the box of a submission page; the journal's rules that no check holds, for the corresponding author to read and tick; each figure's text for a reader who does not see it; what the co-authors confirmed; a completed reporting checklist or appraisal scale, as it is recorded or as a table; a figure; the list of what was packed, with checksums.",
           "enum": [
             "manuscript",
             "supplement",
@@ -34,6 +34,7 @@
             "credit-statement",
             "declarations",
             "response-letter",
+            "covering-letter",
             "abstract",
             "journal-checklist",
             "alternative-text",
@@ -83,10 +84,11 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "description": "What it is, as the kinds of file are named. abstract: the abstract cannot be written as plain text. response-letter: the answers to the reviewers are packed as text, and not as a Word document. marked-up: no copy shows what changed in the paper, or in its supplement. coauthor-verification: what the co-authors confirmed could not be written.",
+          "description": "What it is, as the kinds of file are named. abstract: the abstract cannot be written as plain text. response-letter: the answers to the reviewers are packed as text, and not as a Word document. covering-letter: the same of the covering letter; that there is none is in `before_sending`. marked-up: no copy shows what changed in the paper, or in its supplement. coauthor-verification: what the co-authors confirmed could not be written.",
           "enum": [
             "abstract",
             "response-letter",
+            "covering-letter",
             "marked-up",
             "coauthor-verification"
           ]

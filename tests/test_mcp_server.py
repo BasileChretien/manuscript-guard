@@ -27,7 +27,7 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "example"
 NEVER = {"approve", "sign", "submit", "deposit", "doctor", "set", "setup", "init", "review",
          "respond", "import", "checker", "verify", "vault", "package", "install-skills",
          "report-issue", "lookup", "search", "journal", "style", "methods",
-         "references"}  # fmt: skip
+         "references", "covering-letter"}  # fmt: skip
 NEVER_GIVEN = {"lookup", "skip_checks", "submission", "output", "apply", "source", "inbox",
                "csv", "xlsx", "commented", "tracked", "report_draft", "letter", "out", "pdf",
                "path"}  # fmt: skip

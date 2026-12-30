@@ -1,6 +1,6 @@
 # An approval is bound to what the author read
 
-"All authors approved the final manuscript" was a sentence of the covering letter, typed.
+"All authors approved the final manuscript" was a sentence of the covering letter, held to nothing.
 `manuscript-guard approve --as <author>` now records an author's approval in
 `approvals/<author>.yaml`, one file per author, with the digest of what decides the built
 document, the prose and the results, as `check` reads it to say a build is current, and the

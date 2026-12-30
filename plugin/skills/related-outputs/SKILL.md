@@ -140,8 +140,9 @@ differs:
 An overlap of data or study with authors is disclosed when the manuscript cites the earlier
 output, or, for an abstract the journal does not want cited, when `disclosed_by` gives the
 manuscript's sentence that says so ("Preliminary results were presented at ..."). Undisclosed,
-it fails at submission (`related-undisclosed`). Declare it in the covering letter as well:
-`submit` lists the outputs to declare there.
+it fails at submission (`related-undisclosed`). The covering letter declares it as well:
+`manuscript-guard covering-letter --begin` names each such output, and `check` warns where the
+letter leaves one out (`letter-overlap-undeclared`).
 
 ## 5. Methods, and what no check sees
 

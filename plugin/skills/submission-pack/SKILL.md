@@ -11,9 +11,9 @@ checklist, the figures in the publisher's format, and a covering letter.
 
 Assembling that by hand at the end is where the last mistakes are made: the title page lists
 an author who left two revisions ago, the funding statement contradicts the
-acknowledgements, the checklist points at a section that was renamed. Everything except the
-letter is already recorded in the project, so `manuscript-guard submit` generates it rather
-than asking you to write it twice.
+acknowledgements, the checklist points at a section that was renamed. All of it but what the
+letter argues is already recorded in the project, so `manuscript-guard submit` generates it
+rather than asking you to write it twice.
 
 ```bash
 manuscript-guard check --stage submission    # everything outstanding, in one list
@@ -35,6 +35,7 @@ the check: the pack is the version you send anywhere.
 | `checklist-*.yaml`, `checklist-*.md` — or `scale-*.yaml` and `scale-*.md` where the project adopted an appraisal scale rather than a reporting checklist | the completed reporting checklists, as data and as a table to read |
 | `abstract.txt` | the abstract as plain text, every number filled in, for the submission system's abstract box; not written for an abstract that cites or holds a footnote, a table or a figure |
 | `response-to-reviewers.md`, `.docx` | the point-by-point response, when a revision round has been opened |
+| `covering-letter.md`, `.docx` | `covering-letters/<journal>.md`, when the letter is written |
 | `manuscript-marked-up.docx`, `supplementary-marked-up.docx` | at a revision: the revision with every change since the document the round kept shown as tracked changes (`-highlighted` with `submit --highlight`); left out, with the reason, where the round kept no document |
 | `figures/` | the `.png`, `.pdf`, `.tif`, `.tiff` and `.eps` files in `figures/`; an `.svg` is not copied |
 | `MANIFEST.yaml` | every file with its sha256; the version of manuscript-guard that checked it, the commit and whether the tree differed from it, when the journal profile and the checklists were read, every review finding left as it was, with the reason and who decided, and the main document with its format and whether the journal takes it |
@@ -160,10 +161,18 @@ a gap marker to pass `package-doi-not-named`; a marker names nothing.
 
 ## The covering letter
 
-Nothing in the project holds it, and nothing should: it is the one part addressed to a
-particular editor about a particular paper at a particular moment.
+Ask the author whether the journal takes one. Then:
 
-Write it from the project rather than from memory. Four short paragraphs:
+```bash
+manuscript-guard covering-letter --begin    # writes covering-letters/<journal>.md
+manuscript-guard covering-letter            # what is left in it, and what the journal asks of it
+```
+
+It writes what is on record (the title, who corresponds, the earlier papers to declare, the
+confirmations) and leaves `[TO BE WRITTEN: ...]` where only the authors can speak. There is one
+letter for each journal, and one for a revision: never copy one over another. A gap left
+(`letter-gap`) or a number typed by hand (`letter-unbound-number`) stops the submission; write a
+result as a binding. Ask the author what goes in each gap, and write it only in what they said:
 
 1. **What the paper reports**, in two sentences a non-specialist editor can act on. The
    abstract's Conclusions is the wrong register; say what the reader will learn.
@@ -175,8 +184,8 @@ Write it from the project rather than from memory. Four short paragraphs:
    discovered. Text reused from the authors' earlier papers is one such thing: each
    `recycled-methods-cited` note of `check` is a description to name here, with the paper
    it comes from, before the journal's similarity check shows it.
-4. **The confirmations** the journal asks for: original work, not under consideration
-   elsewhere, all authors approved, ethics where applicable. Each author records their own
+4. **The confirmations** the journal asks for, beyond the two it is begun with: ethics, where
+   applicable. That all the authors approved is theirs to make true: each records their own
    approval with `manuscript-guard approve --as <author>`, and `submit` says who has not, or
    who approved a manuscript that has changed since. Never run `approve` for an author.
 

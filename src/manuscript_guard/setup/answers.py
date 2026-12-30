@@ -30,7 +30,7 @@ GROUPS = ("data", "repository")
 #: Folders of the project that hold what the toolkit writes or reads as its own.
 RESERVED = frozenset({"analysis", "results", "build", "manuscript", "literature", "design",
                       "figures", "review", "profiles", "approvals", "checks", "receipts",
-                      ".git", ".github", ".manuscript-guard"})  # fmt: skip
+                      "covering-letters", ".git", ".github", ".manuscript-guard"})  # fmt: skip
 #: A slash or a backslash, either of which may stand between a folder's names.
 _SEPARATORS = re.compile("[/" + re.escape(chr(92)) + "]+")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+\Z")

@@ -1337,11 +1337,27 @@ def _packed(project, report, pack, notes: list[submit_told.Note],
         submit_told.noted(submit_told.Note(submit_told.COAUTHORS, note, _NO_RECAP in note))
     # As the approvals are: said, not refused (decision 7 (a) of Task 1).
     _said_to_settle(project, submit_told.COAUTHOR_ANSWER, coauthors.flags)
-    says = "Still to write by hand: the covering letter. No file in the project holds it."
-    submit_told.before_sending(submit_told.COVERING_LETTER, says)
-    print(f"\n{says}")
+    if submit_told.COVERING_LETTER not in pack.kinds:
+        says = _no_letter(project)
+        submit_told.before_sending(submit_told.COVERING_LETTER, says)
+        print(f"\n{says}")
     _declare_in_letter(project)
     return 0
+
+
+def _no_letter(project) -> str:
+    """That the pack holds no covering letter, and how one is begun. Said, and not refused: some
+    journals take none (Basile, 2026-12-31)."""
+    from manuscript_guard import covering_letter
+
+    says = "Still to write, where the journal takes one: the covering letter"
+    letter = covering_letter.of(project)
+    if letter is None:
+        return f"{says}. It is begun once `target_journal` in paper.yaml names the journal."
+    if letter.round is not None:
+        says += " that goes with this revision"
+    return (f"{says}. `manuscript-guard covering-letter --begin` begins {letter.file(project)} "
+            "with what is on record.")  # fmt: skip
 
 
 def _said_to_settle(project, code: str, report: Report) -> None:
@@ -1355,17 +1371,15 @@ def _said_to_settle(project, code: str, report: Report) -> None:
 
 
 def _declare_in_letter(project) -> None:
-    """The earlier outputs the covering letter has to declare: G8 sees whether the manuscript
-    cites them, and no file holds the letter."""
-    from manuscript_guard.literature.related import load_related
+    """The earlier outputs the covering letter has to declare and does not name: G8 sees whether
+    the manuscript cites them."""
+    from manuscript_guard import covering_letter
+    from manuscript_guard.build import covering
 
-    try:
-        related, _ = load_related(project)
-    except ContractError:
-        return
-    overlapping = [o for o in related.outputs if o.overlaps] if related else []
+    overlapping = covering_letter.undeclared(project, covering.text(project) or "")
     if overlapping:
-        print("Declare in it the earlier outputs this paper overlaps with (ICMJE):")
+        print("Declare in the covering letter the earlier outputs this paper overlaps with "
+              "(ICMJE):")  # fmt: skip
         for output in overlapping:
             named = f"{output.kind}: {output.citekey or output.title}"
             submit_told.before_sending(submit_told.EARLIER_OUTPUT, submit_told.DECLARE + named)

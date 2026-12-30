@@ -40410,7 +40410,62 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(_response, "_each_whole", taken)
 
 
+from generated import LETTER_FACTS, covering_letters  # noqa: E402
+
+from manuscript_guard.classify import Classifier as _Classifier  # noqa: E402
+from manuscript_guard.gates import covering_letter as _covering_letter  # noqa: E402
+from manuscript_guard.gates import numbers_replies as _numbers_replies  # noqa: E402
+
+
+@holds(40, covering_letters())
+def test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    """Each number the letter reports stands in a paragraph that holds one to bind, and each such
+    paragraph has one reported. The day the letter is dated, what the journal calls the
+    manuscript, what the record holds and a place in the review are the letter's own."""
+    text, places = drawn
+    found = _covering_letter.typed_numbers(text, _Classifier.load([], []), LETTER_FACTS)
+    assert all(text[one.start : one.end] == one.text for one in found)
+    for start, end, to_bind in places:
+        inside = [one.text for one in found if start <= one.start < end]
+        assert bool(inside) == to_bind, (text[start:end], inside)
+    assert len(found) == sum(1 for one in found for start, end, _to_bind in places
+                             if start <= one.start < end)  # fmt: skip
+
+
+def _letters_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_covering_letter, name, broken)
+
+
+def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, int]]:
+    """The record's numbers wherever the letter has one the same."""
+    for number in re.findall(r"\d[\d,]*\d", " ".join(facts)):
+        for found in re.finditer(re.escape(number), text):
+            yield found.span()
+
+
 BROKEN = {
+    **{case: (break_it,
+              test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
+       for case, break_it in (
+           ("a day in a sentence is the day of the letter", _letters_with(
+               "_DATED", re.compile(r"((?:\d{1,2}|[A-Z][a-z]+) (?:[A-Z][a-z]+|\d\d?,) \d{4}"
+                                    r"|\d{4}-\d\d-\d\d|\d\d/\d\d/\d{4})"))),
+           ("the day of a letter is a number typed", _letters_with(
+               "_DATED", re.compile("(?!)()"))),
+           ("the first number after a manuscript is its own", _letters_with(
+               "_NUMBERED", re.compile(r"(?i)\bmanuscript\b\D*(\S+)"))),
+           ("what the journal calls the manuscript is a number typed", _letters_with(
+               "_NUMBERED", re.compile("(?!)()"))),
+           ("a number of the record is the record's wherever it stands", _letters_with(
+               "_repeated", _each_number_of)),
+           ("a fact broken over two lines is no fact", _letters_with(
+               "_repeated", lambda text, facts: [
+                   one.span() for fact in facts for one in re.finditer(re.escape(fact), text)])),
+           ("a reviewer's number is one to bind", lambda patch: patch.setattr(
+               _numbers_replies, "a_place", lambda text, atom: False)),
+       )},
     **{case: (_points_with(name, broken),
               test_one_point_of_a_round_changes_and_every_other_line_stays)
        for case, name, broken in (

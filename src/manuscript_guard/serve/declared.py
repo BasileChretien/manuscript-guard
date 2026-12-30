@@ -370,6 +370,7 @@ COMMANDS: dict[str, Declared] = {
         _picture_from_the_web("offline", "latex"),
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
+    "covering-letter": _row("begin json", path=FOLDER),
     "submit": _row(
         "skip_checks highlight json",
         _zotero_filter("offline", "latex", "document"),

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1586" width="880" height="1586" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 92 work, 12 work in part and 3 are planned.</title>
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 93 work, 12 work in part and 3 are planned.</title>
   <rect width="880" height="1586" fill="#0d1117"/>
   <circle cx="25" cy="22" r="4.5" fill="#3fb950"/>
-  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (92)</text>
+  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (93)</text>
   <circle cx="125" cy="22" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#d29922"/>
   <text x="136" y="26" font-size="12.5" fill="#9198a1">works in part (12)</text>
   <circle cx="281" cy="22" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
@@ -293,28 +293,31 @@
   <text x="338" y="1185" font-size="12" fill="#f0f6fc">Submission pack</text>
   <rect x="314" y="1196" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1206.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1211" font-size="12" fill="#f0f6fc">The journal&#x27;s letter</text>
+  <text x="338" y="1211" font-size="12" fill="#f0f6fc">Covering letter</text>
   <rect x="314" y="1222" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1232.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1237" font-size="12" fill="#f0f6fc">Answer the reviewers</text>
+  <text x="338" y="1237" font-size="12" fill="#f0f6fc">The journal&#x27;s letter</text>
   <rect x="314" y="1248" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1258.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1263" font-size="12" fill="#f0f6fc">Marked-up copy</text>
+  <text x="338" y="1263" font-size="12" fill="#f0f6fc">Answer the reviewers</text>
   <rect x="314" y="1274" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1284.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1289" font-size="12" fill="#f0f6fc">Reproducibility package</text>
+  <text x="338" y="1289" font-size="12" fill="#f0f6fc">Marked-up copy</text>
   <rect x="314" y="1300" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1310.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1315" font-size="12" fill="#f0f6fc">Deposit</text>
+  <text x="338" y="1315" font-size="12" fill="#f0f6fc">Reproducibility package</text>
   <rect x="314" y="1326" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1336.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1341" font-size="12" fill="#f0f6fc">Nothing private sent</text>
+  <text x="338" y="1341" font-size="12" fill="#f0f6fc">Deposit</text>
   <rect x="314" y="1352" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1362.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1367" font-size="12" fill="#f0f6fc">The publisher&#x27;s proof</text>
+  <text x="338" y="1367" font-size="12" fill="#f0f6fc">Nothing private sent</text>
   <rect x="314" y="1378" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="1388.5" r="4.5" fill="#3fb950"/>
-  <text x="338" y="1393" font-size="12" fill="#f0f6fc">Posts and summaries</text>
+  <text x="338" y="1393" font-size="12" fill="#f0f6fc">The publisher&#x27;s proof</text>
+  <rect x="314" y="1404" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+  <circle cx="326" cy="1414.5" r="4.5" fill="#3fb950"/>
+  <text x="338" y="1419" font-size="12" fill="#f0f6fc">Posts and summaries</text>
   <rect x="592" y="1098" width="266" height="468" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>
   <text x="604" y="1122" font-size="15" font-weight="600" fill="#f0f6fc">Other people&#x27;s papers</text>
   <text x="604" y="1140" font-size="11.5" fill="#9198a1">Read a paper written some other way, as</text>

@@ -91,6 +91,10 @@ filter it does so with.
   Two other tools quote the file they are handed, and an agent may hand them any file of the
   folder: `compare_versions` and `audit_paper`. Keep a table of patients out of the paper's folder,
   or say no when your application asks.
+- **It gives nothing of a paper a journal sent you**, once that paper is in
+  [a folder of its own](refereeing.md#a-folder-of-its-own-that-no-model-is-given). Started for such a
+  folder, the server runs and each tool answers with the refusal. For a paper in no such folder it
+  cannot know: `audit_paper` and `compare_versions` tell the agent that they are not for one.
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.

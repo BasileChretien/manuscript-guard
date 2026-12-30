@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/confidential-told/1",
+  "title": "manuscript-guard confidential --json",
+  "description": "What `manuscript-guard confidential start` and `show` print with --json: the marked folder and what is in it. Where the folder is not made, or is not marked, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "folder",
+    "since",
+    "versions",
+    "unread",
+    "gone",
+    "other"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/confidential-told/1"
+    },
+    "folder": {
+      "description": "The marked folder, which may be above the one that was asked about.",
+      "type": "string"
+    },
+    "since": {
+      "description": "The day it was made, or null where the list cannot be read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "versions": {
+      "description": "The paper's versions, in order, each file as a path from the folder. Null where the list cannot be read: the folder is marked all the same.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "description": "The files of this version: the paper, then what came with it.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          },
+          "letter": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The authors' letter that came with this version."
+          },
+          "comments": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The person's own comments on this version."
+          }
+        }
+      }
+    },
+    "unread": {
+      "description": "Why the list cannot be read, or null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "gone": {
+      "description": "Files the list names that are not there.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "other": {
+      "description": "Files that are there and in no list: reports, notes, copies with comments.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "started": {
+      "description": "With `start`: what it left to the person.",
+      "type": "object",
+      "required": [
+        "copied_from",
+        "repository",
+        "claude_code_rules"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "copied_from": {
+          "description": "The files it copied, which are still where they were and have no mark.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "repository": {
+          "description": "The git repository the folder is in, whose commits would carry the paper, or null.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "claude_code_rules": {
+          "description": "The rules that keep Claude Code's own file tools out of the folder in a session that starts elsewhere, for `permissions.deny` in the person's settings. Empty where the folder's path cannot be written as one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -18,13 +18,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Iterable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from manuscript_guard.build_told import Kept, kept_as_json
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.findings import FAIL, WARN, Finding, Report, lines_withheld
 from manuscript_guard.gates.numbers_replies import reply_reader
 from manuscript_guard.gates.revision import GATE, PointRead, RoundRead, read_rounds
 from manuscript_guard.gates.revision import rounds as rounds_of
@@ -39,7 +41,37 @@ _HEAD = ("journal", "editor", "decision", "received_on")
 _CLAIM = ("kind", "name", "quote", "section", "note")
 
 
-def document(project: Project, *, submission: bool, status: int | None = None) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Letter:
+    """What became of the Word letter of `respond --word`: `why` it was not written, or what makes
+    the one that was a `draft`; the works its answers cite that the library lacks; the copies made
+    of a letter somebody had changed; and what was found of it."""
+
+    path: Path
+    why: str | None = None
+    draft: str | None = None
+    unknown: tuple[str, ...] = ()
+    kept: tuple[Kept, ...] = ()
+    report: Report = field(default_factory=Report)
+
+    @property
+    def ok(self) -> bool:
+        return self.why is None and self.report.ok
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "path": os.path.abspath(self.path),
+            "written": self.why is None,
+            "why": None if self.why is None else lines_withheld(self.why.strip()),
+            "draft": self.draft,
+            "unknown": list(self.unknown),
+            "kept": [kept_as_json(one) for one in self.kept],
+            "findings": list(_said(list(self.report.findings))),
+        }
+
+
+def document(project: Project, *, submission: bool, status: int | None = None,
+             letter: Letter | None = None) -> dict[str, Any]:  # fmt: skip
     """The rounds as `respond --json` says them. `status` is the exit status of the command,
     where it did more than read; read alone, it is 1 where `check` fails on a round, at this
     stage, or with no round. `submission` holds the rounds to one, whatever the paper's stage."""
@@ -78,6 +110,7 @@ def document(project: Project, *, submission: bool, status: int | None = None) -
         "counts": {"rounds": len(read), "points": len(states),
                    **{state: states.count(state) for state in STATES}},
         "rounds": rounds,
+        **({} if letter is None else {"letter": letter.as_json()}),
     }  # fmt: skip
 
 

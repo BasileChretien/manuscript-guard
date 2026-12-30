@@ -16366,7 +16366,8 @@ def test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_t
     texts: list[tuple[str, str, bool]],
 ) -> None:
     """What the Word writer prints of each text, by pandoc's own reading, lacks some of its
-    letters exactly where a piece of HTML is named; and each letter it lacks is in a piece."""
+    letters exactly where a piece of HTML is named; and each letter it lacks is in a piece. And
+    each piece is found at its line of a file that holds a binding for each 5."""
     pandoc = shutil.which("pandoc")
     if pandoc is None:
         pytest.skip("pandoc is not installed, and it is pandoc that takes words for HTML")
@@ -16392,6 +16393,11 @@ def test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_t
         assert (bool(named), layout) == (lost, []), written
         lacks = Counter(letters(words)) - Counter(printed)
         assert not lacks - Counter(letters("".join(named))), written
+        built = between.join(text for text, *_ in texts)
+        for piece in named:
+            typed = [("main.md", built.replace("5", "{{results.n}}"))]
+            _file, line = _pandoc_reading.located(piece, typed, [built])
+            assert line is not None and piece.split("\n")[0] in built.split("\n")[line - 1], piece
 
 
 def _html_with_words_is(broken: Callable[[str], bool]) -> Callable[[pytest.MonkeyPatch], None]:
@@ -53426,7 +53432,18 @@ BROKEN = {
                _raw_html.holds_words(raw) or "=" in raw)),
            ("a remark holds words", lambda raw: not _raw_html._TAG.fullmatch(raw)),
            ("no HTML holds words", lambda raw: False),
+           ("a tag with a mark on it holds words", lambda raw: bool(
+               _raw_html.holds_words(raw) or " checked>" in raw)),
+           ("the word of a mark is a tag's anywhere", lambda raw: _raw_html.holds_words(
+               raw.replace(" checked>", ' checked="">'))),
+           ("an address has no query", lambda raw: bool(
+               _raw_html.holds_words(raw) or re.search(r"\?\w+=", raw))),
        )},
+    "HTML with a value is looked for as it is printed": (
+        lambda patch: patch.setattr(
+            _pandoc_reading, "_typed_html", lambda source, built, at, first: (
+                None if first not in source else source.find(first))),
+        test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them),
     **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
        for case, broken in (
            ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),

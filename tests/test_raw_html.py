@@ -76,6 +76,9 @@ KEPT = {
     "a division": f'<div class="note">{N}{N}So it is.{N}{N}</div>',
     "a table": f"<table>{N}<tr><td colspan=2 nowrap>One</td></tr>{N}</table>",
     "a tag that says what it has": '<iframe src="https://example.org" allowfullscreen></iframe>',
+    "a link to a file": '<a href="x.pdf" download>So it is</a>.',
+    "a box that is ticked": '<input type="checkbox" checked> So it is.',
+    "an address with a query": "<a href=https://example.org/?a=b&c=d>So it is</a>.",
     "a style sheet": f"<style>{N}p {{color: red}}{N}</style>{N}{N}So it is.",
 }  # fmt: skip
 
@@ -130,6 +133,8 @@ def test_the_refusal_says_what_to_do_and_counts_what_comes_after() -> None:
     said = refusal(f"{PAIRS}{N}{N}So p<q and s>u.{N}{N}At \\alpha level.")
     assert said is not None and "`<b and c>` (main.md:5), and 2 more after it" in said
     assert "a space on each side" in said and "`\\<`" in said and "dollar signs" in said
+    # The way out for a tag that holds no word and is taken for one that does.
+    assert '`<video class="">`' in said and refusal('So <video class="">it</video> is.') is None
     # Of the two kinds, the one that stands first is the one named.
     first = refusal(f"At \\alpha level.{N}{N}{PAIRS}")
     assert first is not None and first.startswith("as TeX `\\alpha` (main.md:5), and 1 more after")
@@ -138,16 +143,26 @@ def test_the_refusal_says_what_to_do_and_counts_what_comes_after() -> None:
 @pytest.mark.parametrize("raw", [
     "<b>", "</b>", "<b/>", "<br >", "<SUB>", "<td nowrap>", "<td colspan=2>", "<details open>",
     '<a href="x" title=\'a > b\'>', "</anything>", '<path d="M0"/>', "<!-- a --><!-- b -->",
+    '<a href="x.pdf" download>', '<a download href="x.pdf">', '<input type="checkbox" checked>',
+    '<option value="1" selected disabled>', "<a href=https://example.org/?a=b>", "<img src=a?b=c>",
     "<!-- a -->\n", "<script>var words = 1;</script>", '<style media="print">p {}</style>',
 ])  # fmt: skip
 def test_a_tag_or_a_remark_holds_no_words(raw: str) -> None:
     assert not holds_words(raw)
 
 
+def test_a_long_run_of_question_marks_is_read_at_once() -> None:
+    """The query of an address was matched from each of its question marks in turn."""
+    assert holds_words("<a b=" + "?" * 20_000 + '=">')
+
+
 @pytest.mark.parametrize("raw", [
     "<b and c>", "<mean>", "<address>", "<b>x</b>", "<b><i>", "<!-- a --> words", "words",
     "<td nowrap and>",
     "<q and r=2 of s>", "<style>p {}</style> words", "<styles>p</styles>", "<?php echo ?>",
+    # The name of what a tag says of itself, where nothing else says that it is a tag.
+    "<a download>", "<b required and c>", "<m n=5 selected>", '<b and type="x" and c>', "<b n=5=c>",
+    "<b n=5 checked and c>", "<p = 0.03 and q>", "<p=0.03 and q=0.5 selected>", '<b default "c">',
 ])  # fmt: skip
 def test_what_is_more_than_a_tag_may_hold_words(raw: str) -> None:
     assert holds_words(raw)
@@ -167,6 +182,17 @@ def test_check_fails_for_the_words_at_their_line(project: Path, capsys) -> None:
     assert Path(finding["path"]) == main_md(project) and finding["line"] == line
     assert (finding["gate"], finding["severity"]) == ("BUILD", "fail")
     assert "a space on each side" in finding["hint"]
+
+
+@needs_pandoc
+def test_words_with_a_value_among_them_are_said_at_their_line(project: Path, capsys) -> None:
+    """The piece as pandoc reads it holds the value, and the file its key: it was said with no
+    line, "where a value or a table puts it"."""
+    line = write(project, "Where a<b with n={{results.cohort.n_reports}} and c>d, " + HELD)
+    _code, report = checked(project, capsys)
+    [finding] = of(report, CODE)
+    assert finding["line"] == line and f"(main.md:{line})" in finding["message"]
+    assert "`<b with n=" in finding["message"] and "{{" not in finding["message"]
 
 
 @needs_pandoc

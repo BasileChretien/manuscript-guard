@@ -146,8 +146,8 @@ def test_it_names_who_may_declare_and_what_a_use_can_be_for(paper: Path, capsys)
     assert all(one["says"] for one in said["purposes"])
 
 
-def test_json_goes_with_ai_use_alone(paper: Path, capsys) -> None:
-    assert main(["review", str(paper), "--json"]) == 2
+def test_json_of_another_flag_is_refused_and_names_ai_use(paper: Path, capsys) -> None:
+    assert main(["review", str(paper), "--digest", "--json"]) == 2
     assert "--ai-use" in capsys.readouterr().err
 
 

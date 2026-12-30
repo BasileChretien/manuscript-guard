@@ -113,7 +113,19 @@ _NOT_SEALING = (
 
 def _not_sealing(args: argparse.Namespace) -> bool:
     """Whether `review --seal` was given a flag it does not take."""
-    return any(getattr(args, name, None) not in (None, False) for name in _NOT_SEALING)
+    return _given_any(args, _NOT_SEALING)
+
+
+#: What `review --json` does not take where it gives the rounds: all but `--submission`. It
+#: gives every round, as `review` prints every one, so `--round` would be passed over.
+_NOT_WITH_ROUNDS = (
+    *(name for name in _NOT_SEALING if name not in ("submission", "json")),
+    "seal", "design", "reading", "round",
+)  # fmt: skip
+
+
+def _given_any(args: argparse.Namespace, names: tuple[str, ...]) -> bool:
+    return any(getattr(args, name, None) not in (None, False) for name in names)
 
 
 def cmd_review(args: argparse.Namespace) -> int:
@@ -133,9 +145,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.json and not (args.ai_use or args.providers or (args.run and args.dry_run)):
+    if (args.json and not (args.ai_use or args.providers or (args.run and args.dry_run))
+            and _given_any(args, _NOT_WITH_ROUNDS)):  # fmt: skip
         print(
-            "manuscript-guard: --json says as data what --ai-use, --providers or --run --dry-run "
+            "manuscript-guard: --json gives every round as data on its own or with --submission "
+            "(`review --json`), and says as data what --ai-use, --providers or --run --dry-run "
             "says: `review --ai-use --json`, `review --providers --json`, `review --run --dry-run "
             "--json`",
             file=sys.stderr,
@@ -286,6 +300,13 @@ def cmd_review(args: argparse.Namespace) -> int:
         for name, value in sorted(file_digests(project).items()):
             print(f"  {name}: {value}")
         return 0
+
+    if args.json:
+        from manuscript_guard import review_told
+
+        said = review_told.document(project, submission=args.submission)
+        print(review_told.as_json(said))
+        return 0 if said["ok"] else 1
 
     print(f"manuscript digest: {digest}")
     found = _cli().panels(project)
@@ -2544,9 +2565,11 @@ def add_review(sub: argparse._SubParsersAction) -> None:
     review.add_argument(
         "--json",
         action="store_true",
-        help="with --providers or --run --dry-run: say the same as data, with what each "
+        help="print where the rounds stand as data: each reading with its verdict, and what it "
+        "raised with the words it is about, whether they still stand in the text, and its "
+        "answer. With --providers or --run --dry-run: say the same as data, with what each "
         "provider's own pages said of what it keeps and trains on, for a program that puts the "
-        "question to the person itself",
+        "question to the person itself. With --ai-use: what the records show, as data",
     )
     review.add_argument(
         "--agreed",

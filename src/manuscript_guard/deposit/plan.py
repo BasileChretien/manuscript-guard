@@ -97,7 +97,12 @@ GIT_SECONDS = 30
 
 
 class PackageError(Exception):
-    """The package could not be planned or written at all."""
+    """The package could not be planned or written at all. `word` says why, of those
+    `package_told.ERRORS` lists."""
+
+    def __init__(self, says: str, word: str = "package") -> None:
+        super().__init__(says)
+        self.word = word
 
 
 @dataclass(frozen=True)
@@ -128,6 +133,11 @@ class Input:
     read_by: tuple[str, ...]
     included: bool
     why: str
+    #: `why` in a word, one of those packaging.schema.json lists.
+    word: str = ""
+    #: Whether listing it in `package.share` is what lets it go, and whether it is listed now.
+    shareable: bool = False
+    shared: bool = False
 
 
 @dataclass(frozen=True)
@@ -401,6 +411,21 @@ def _declared(results: Results) -> dict[str, dict]:
     return declared
 
 
+def share_refused(results: Results, path: str) -> tuple[str, str | None]:
+    """The input `path` names, in the spelling a run declared it by, and why `package.share` may
+    not list it: None where it may."""
+    seen = _declared(results).get(_key(path))
+    if seen is None:
+        return canonical(path), ("no analysis declares it read it; an input is named by its path "
+                                 "from the project's root, as INPUTS.md lists it")  # fmt: skip
+    if seen["restricted"]:
+        return seen["path"], ("the analysis declares it restricted, so it stays in the "
+                              "custodian's hands")  # fmt: skip
+    if seen["outside"] or not inside(seen["path"]):
+        return seen["path"], "it is not a path inside the project"
+    return seen["path"], None
+
+
 def _share_findings(project: Project, declared: dict[str, dict], shared: dict[str, str]) -> list:
     """`package.share` naming an input no run declared, or one declared restricted."""
     refused = []
@@ -448,7 +473,7 @@ def _inputs(project: Project, results: Results,
         if seen["outside"] or not inside(path):
             # A fragment is a file anyone can write: a path out of the project would be read
             # from outside it and written outside the package.
-            included, why = False, "a path outside the project"
+            included, why, word = False, "a path outside the project", "outside"
             refused.append(Finding(GATE, "package-outside",
                                    say("a results file declares the input {file}, which is not a "
                                        "path inside the project", file=path),
@@ -457,21 +482,25 @@ def _inputs(project: Project, results: Results,
         elif seen["restricted"]:
             # Before a results file is taken as results: a declaration that it is restricted
             # is the author's, and holds (round 2 of #388).
-            included, why = False, "declared restricted"
+            included, why, word = False, "declared restricted", "restricted"
         elif key in produced:
-            included, why = True, RESULTS_INPUT
+            included, why, word = True, RESULTS_INPUT, "results"
         elif key in records and _taken_as_record(file, key, tracked):
-            included, why = True, DESIGN_INPUT
+            included, why, word = True, DESIGN_INPUT, "design"
         elif not (seen["synthetic"] or key in shared):
-            included, why = False, "not declared shareable"
+            included, why, word = False, "not declared shareable", "not-shared"
         elif not file.is_file():
-            included, why = False, "not on this computer"
+            included, why, word = False, "not on this computer", "missing"
         elif pointer_at(file) is not None:
-            included, why = False, "not fetched: a Git LFS or git-annex pointer is at its path"
+            included, word = False, "pointer"
+            why = "not fetched: a Git LFS or git-annex pointer is at its path"
         else:
-            included = True
+            included, word = True, "synthetic" if seen["synthetic"] else "shared"
             why = say("declared synthetic" if seen["synthetic"] else "listed in package.share")
-        out.append(Input(path, digest, size, read_by, included, why))
+        shareable = (word not in ("outside", "restricted", "results", "design")
+                     and not seen["synthetic"])  # fmt: skip
+        out.append(Input(path, digest, size, read_by, included, why, word, shareable,
+                         key in shared))  # fmt: skip
     return _held_to_the_withheld(project, out), refused
 
 
@@ -482,7 +511,8 @@ def _held_to_the_withheld(project: Project, inputs: list[Input]) -> list[Input]:
     kept = {found for i in inputs if not i.included and inside(i.path)
             and (found := _identity(project.root / i.path))}  # fmt: skip
     return [
-        replace(i, included=False, why="the same file as an input that is withheld")
+        replace(i, included=False, word="same-file",
+                why="the same file as an input that is withheld")
         if i.included and _identity(project.root / i.path) in kept
         else i
         for i in inputs
@@ -554,11 +584,11 @@ def plan_package(project: Project, results: Results, *, with_manuscript: bool = 
         if pandoc is None:
             raise PackageError("--companion writes the page's prose with pandoc, which is not "
                                "on PATH; install it (https://pandoc.org/installing.html), or "
-                               "package without --companion")  # fmt: skip
+                               "package without --companion", "pandoc-missing")  # fmt: skip
 
     if not results.fragments:
         raise PackageError(f"no results in {project.path('results')}: there is nothing to "
-                           "package; run the analysis first")  # fmt: skip
+                           "package; run the analysis first", "no-results")  # fmt: skip
     tracked = tracked_files(project.root)
     inputs, refused = _inputs(project, results, tracked)
     collect = _Collector(project, tracked, {i.path for i in inputs
@@ -790,4 +820,5 @@ def package_signables(project: Project, results: Results,
 
 
 __all__ = ["DEPOSIT", "KINDS", "Entry", "Input", "PackageError", "Plan", "Withheld",
-           "deposit_id", "package_signables", "plan_package", "withheld_results"]  # fmt: skip
+           "deposit_id", "package_signables", "plan_package", "share_refused",
+           "withheld_results"]  # fmt: skip

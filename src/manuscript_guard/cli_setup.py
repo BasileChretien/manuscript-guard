@@ -231,7 +231,7 @@ def cmd_journal(args: argparse.Namespace) -> int:
 def cmd_set(args: argparse.Namespace) -> int:
     """Write one setting of paper.yaml, keeping every comment and every other line."""
     from manuscript_guard.contracts import find_root
-    from manuscript_guard.paper_edit import Refused, set_key, value_of, written
+    from manuscript_guard.paper_edit import Refused, set_key, written
 
     try:
         path = find_root(args.path) / "paper.yaml"
@@ -243,7 +243,7 @@ def cmd_set(args: argparse.Namespace) -> int:
     except Refused as exc:
         print(f"manuscript-guard: {path} is as it was, since {exc}", file=sys.stderr)
         return 2
-    new = value_of(args.key, list(args.value))
+    new = done.now
     if done.how == "unchanged":
         print(f"{path}: {args.key} is already {written(new)}; nothing written")
         return 0
@@ -961,19 +961,24 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
     set_ = sub.add_parser(
         "set",
         help="write one setting of paper.yaml (stage, target journal, English, reporting "
-        "guidelines, study type, code links, the panel's models), keeping its comments",
+        "guidelines, study type, code links, the panel's models, a deposit's licence, shared "
+        "inputs, request and DOI), keeping its comments",
         description="Writes one key of paper.yaml and leaves every comment and every other "
         "line as it was: it replaces the value, or makes the commented example `# key: ...` "
         "the setting, or adds the key at the end. review.models is written under review, and "
-        "sends nothing. The file is read back before it is "
+        "sends nothing; the settings of a deposit are written under package: its licence, by "
+        "SPDX identifier, the inputs it may hold, how to obtain the rest, and the DOI the "
+        "repository gave it. The file is read back before it is "
         "written, and refused, unchanged, where it would hold anything else.",
     )
     set_.add_argument("key", choices=PAPER_KEYS)
     set_.add_argument(
         "value",
         nargs="*",
-        help="the value; for reporting_guideline each guideline, and for review.models each "
-        "model as provider/model, or none for an empty list",
+        help="the value; for reporting_guideline each guideline, for review.models each "
+        "model as provider/model, and for package.share each input as its analysis names it, "
+        "or none for an empty list; for package.licence each licence; for package.request one "
+        "sentence or more, between quotation marks",
     )
     set_.add_argument(
         "--path", type=Path, default=Path.cwd(), help="the project (default: the one you are in)"

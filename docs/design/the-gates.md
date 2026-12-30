@@ -52,11 +52,16 @@ The same finding names words that pandoc reads as HTML, which the Word writer le
 `>` comes after it. So is a name to be filled in, `<name>`, a whole `<pre>` with its words, and a
 block marked `{=html}`. A tag that is one and nothing more, `<sub>`, holds no word and passes, and
 so do a remark, a style sheet and a script (`text/raw_html.py`). It is pandoc that says what is
-HTML, and a name or an attribute that is not on that module's list is taken for a word.
+HTML. A name alone that is not on that module's list, `<mean>`, is taken for a word, and so is an
+attribute with no value that is not, `<b and c>`; one with a value passes whatever the names are,
+`<m n=5>`, as does a tag that closes, `</anything>`. A few attributes that are words of a text too,
+`checked` or `selected`, pass only in a tag that holds a value in quotes. The finding says how a
+tag it takes for words passes: with a value in quotes, `<video class="">`.
 
-Where pandoc is not on PATH, `check` does not judge TeX in the text. Its exit code is that of a
-pass, and it says so once, in a note: `tex-not-judged`, whose severity is `info` and whose code
-is its own, with the count `documents_read_for_tex` at 0. Every other gate runs as usual.
+Where pandoc is not on PATH, `check` judges neither TeX nor HTML in the text. Its exit code is
+that of a pass, and it says so once, in a note: `tex-not-judged`, whose severity is `info` and
+whose code is its own, with the count `documents_read_for_tex` at 0. Every other gate runs as
+usual.
 `check` gives pandoc ten seconds for each document and then stops it: a document pandoc has not
 read by then, one it cannot read, and a pandoc that cannot be run are each that same note, for
 that document.

@@ -75,7 +75,8 @@ def test_a_box_pandoc_cannot_make_is_refused_with_what_pandoc_said(
     """A box the journal takes as a file of its own, made here with a reference document that
     is not there: pandoc's runtime says so, in the console's code page on Windows."""
     loaded = load_project(project)[0]
-    box = Apart("highlights", project / "manuscript" / "main.md", "# Highlights\n")
+    written = "# Highlights\n"
+    box = Apart("highlights", project / "manuscript" / "main.md", written, written)
     output = project / "build" / "manuscript.docx"
     output.parent.mkdir(exist_ok=True)
     with pytest.raises(SetApartError, match="on the box 'highlights'(?s:.*)données"):

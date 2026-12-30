@@ -23,11 +23,19 @@ _BARE = (
     "allowfullscreen|autoplay|compact|controls|disabled|hidden|loop|muted|noshade|nowrap|open"
     "|reversed"
 )
-_VALUED = r"[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s\"'=<>`]+)"
+#: What it says so too and is a word of a text besides, "a<b selected>": of a tag only where a
+#: value in quotes stands in it, `<input type="checkbox" checked>`.
+_TICKED = "checked|default|download|ismap|multiple|readonly|required|selected"
+#: Without quotes a value holds `=` only in the query of an address, `<a href=page?a=b>`.
+_VALUED = (
+    r"[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'"
+    r"|(?=[^\s\"'=<>`])[^\s\"'=<>`?]*(?:\?[^\s\"'<>`]*)?)"
+)
 _TAG = re.compile(
     rf"</[a-z][\w:-]*\s*>"
     rf"|<(?:(?:{_NAMES})(?:\s+(?:{_BARE}))*|[a-z][\w:-]*(?:\s+(?:{_BARE}))*\s+{_VALUED})"
-    rf"(?:\s+(?:{_BARE}|{_VALUED}))*\s*/?>",
+    rf"(?:\s+(?:{_BARE}|{_VALUED}))*\s*/?>"
+    rf"|<[a-z][\w:-]*(?=[^\"'<>]*=\s*[\"'])(?:\s+(?:{_BARE}|{_TICKED}|{_VALUED}))+\s*/?>",
     re.IGNORECASE,
 )
 _REMARKS = re.compile(r"(?:<!--(?:(?!-->).)*-->\s*)+", re.DOTALL)

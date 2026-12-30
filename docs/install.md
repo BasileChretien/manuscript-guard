@@ -310,7 +310,7 @@ Linux, doctor gives each piece's page.
 
 | | Needed for | Without it |
 |---|---|---|
-| **pandoc** | `build`, `submit`, and what `check` says of TeX in the text | You cannot produce a .docx. Every gate still runs but that one finding: `check` passes, and says in a note that the build judges TeX in the text |
+| **pandoc** | `build`, `submit`, and what `check` says of TeX and HTML in the text | You cannot produce a .docx. Every gate still runs but that one finding: `check` passes, and says in a note that the build judges them |
 | **Zotero + Better BibTeX** | live citation fields, `sync-bib`, `sync-sources` | Builds fall back to the committed `references.bib`; citation-key pinning goes unchecked; sources are saved under `literature/sources/` by hand. A work cited by its DOI, PMID, arXiv identifier or ISBN, `[@doi:10.1038/nature12373]`, needs no Zotero: `lookup` writes its entry, and `build` then builds the paper from `references.bib` by citeproc, as `--offline` does |
 | **poppler** (`pdftotext`) or **pypdf** | reading PDF sources and PDF figures | Those sources are reported as unverifiable rather than passed |
 | **poppler** or **Xpdf** (`pdftotext`, `pdfinfo`) | `audit` and `compare` reading a PDF manuscript; `pdfinfo` reads its Author field for `--journal` | A PDF manuscript is refused with a sentence (pypdf is not used for it); without `pdfinfo` the Author field is said not to be read |

@@ -434,6 +434,58 @@ def test_a_box_set_apart_is_built_as_a_file_of_its_own_and_left_out_of_the_manus
 @pytest.mark.parametrize(
     ("line", "said"),
     [
+        ("- Pairs where a<b and c>d went.", "as HTML `<b and c>` (main.md:{line})"),
+        ("- Of a<b with n={{results.ror.point}} and c>d.", "as HTML `<b with n="),
+        ("- At \\alpha level.", "as TeX `\\alpha` (main.md:{line})"),
+    ],
+)
+def test_a_box_set_apart_that_would_lack_words_is_refused_at_every_stage(
+    project: Path, capsys: pytest.CaptureFixture[str], line: str, said: str
+) -> None:
+    """The box is cut before pandoc is asked about the paper, and pandoc was not asked about the
+    box: `highlights.docx` said "Pairs where ad went." with nothing said. What an earlier build
+    wrote is not left there to be packed."""
+    apart = [{**HIGHLIGHTS, "file": "separate"}]
+    assert _built(project, apart) == 0
+    build = project / "build"
+    assert (build / "highlights.docx").exists() and (build / "manuscript.docx").exists()
+    capsys.readouterr()
+
+    source = project / MAIN
+    text = source.read_text(encoding="utf-8").replace("# Key points", f"{line}\n\n# Key points")
+    source.write_text(text, encoding="utf-8")
+    from manuscript_guard.build.document import SOURCE_STAMP
+    from manuscript_guard.cli import main
+
+    assert main(["build", str(project), "--offline", "--skip-checks"]) == 1
+    refused = capsys.readouterr().err
+    at = text[: text.index(line)].count("\n") + 1
+    assert said.format(line=at) in refused and f"(main.md:{at})" in refused
+    assert "the box 'highlights'" in refused and "leaves out of the document" in refused
+    assert not (build / "highlights.docx").exists()
+    assert not (build / f"highlights.docx{SOURCE_STAMP}").exists()
+
+    # In the paper itself, where the box stays, it is refused as any text is.
+    _asks(project, boxes=[HIGHLIGHTS])
+    assert main(["build", str(project), "--offline", "--skip-checks"]) != 0
+    assert f"(main.md:{at})" in capsys.readouterr().err
+
+
+def test_a_macro_defined_outside_a_box_set_apart_is_not_known_in_its_file(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`check` reads the paper whole, where the macro is applied; the box's file has no such
+    definition, and was printed without the word."""
+    written = "\\newcommand{\\drug}{aspirin}\n\n" + WRITTEN.replace(
+        "# Key points", "- Of \\drug{} only.\n\n# Key points")  # fmt: skip
+    assert _built(project, [{**HIGHLIGHTS, "file": "separate"}], written) != 0
+    refused = capsys.readouterr().err
+    assert "as TeX `\\drug" in refused and "only where the box defines it" in refused
+
+
+@pytest.mark.parametrize(
+    ("line", "said"),
+    [
         ("{{table.two_by_two}}", "holds a table or a figure"),
         ("{{ table.two_by_two }}", "holds a table or a figure"),
         ("{{ figure.forest }}", "holds a table or a figure"),

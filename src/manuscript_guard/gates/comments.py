@@ -94,6 +94,24 @@ def check_comments(project, *, submission: bool = False) -> Report:
     return report.with_counts(review_comments=filed, review_comments_open=unanswered)
 
 
+def tally(project) -> tuple[dict[str, tuple[int, int]], list[Path]]:
+    """How many comments each commenter's records hold, and how many of them have no answer; and
+    the records that cannot be counted, which `check_comments` says why of."""
+    from manuscript_guard.filed_comments import records
+
+    counts: dict[str, tuple[int, int]] = {}
+    unread: list[Path] = []
+    for path in records(project):
+        document, _problems = _read(path)
+        if document is None:
+            unread.append(path)
+            continue
+        every, open_ = counts.get(document["commenter"], (0, 0))
+        left = sum(not _answered(finding) for finding in document["findings"])
+        counts[document["commenter"]] = (every + len(document["findings"]), open_ + left)
+    return counts, unread
+
+
 def _read(path: Path) -> tuple[dict | None, Report]:
     try:
         document = read_structured(path)

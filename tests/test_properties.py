@@ -16495,6 +16495,92 @@ def test_the_chain_over_the_record_moves_with_every_row(rows: list[dict[str, str
             assert recap.chain(swapped)[-1] != heads[-1], ("swapped", at, rows)
 
 
+# ------------------------------------------------ a co-author's files, looked at before a yes
+
+from generated import RETURNED, returned_files  # noqa: E402
+
+
+@holds(12, returned_files())
+def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -> None:
+    """`checker import --dry-run` writes nothing, and says of each answer and each note what
+    the import then does with it: what it is known to be here, an answer or a note of both files
+    recorded with the first and there already for the second. The import does what the look said,
+    and leaves the same files as an import of each file by itself, one after the other."""
+    import shutil
+    import tempfile
+
+    from manuscript_guard.checking import incoming, told
+    from manuscript_guard.checking.answers import Answers
+    from manuscript_guard.checking.items import Items
+    from manuscript_guard.checking.store import read_decisions
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.hidden.word import Reading
+    from manuscript_guard.roundtrip import paragraph_record, tagged_paragraphs
+
+    asked, answers, notes = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        root, one_by_one = Path(folder) / "paper", Path(folder) / "one-by-one"
+        (root / "manuscript").mkdir(parents=True)
+        (root / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+        (root / "manuscript" / "main.md").write_text(
+            "# Results\n\n" + "\n\n".join(f"Paragraph {word} of it." for word in "abc") + "\n",
+            encoding="utf-8")  # fmt: skip
+        project = load_project(root)[0]
+        items = Items(root / "checks", "", ({"id": "g", "title": "G"},), tuple(asked))
+        names, record = list(tagged_paragraphs(project)), paragraph_record(project)
+        files, build = [], "0123456789abcdef" * 4
+        for number, (given, said) in enumerate(zip(answers, notes, strict=True)):
+            document = {
+                "by": "Ada", "built_from": build, "paragraphs": record,
+                "answers": [answer for _kind, answer in given],
+                "notes": [{"id": ident, "where": names[at], "block": "paragraph",
+                           "document": "manuscript", "text": words, "anchored": "Paragraph",
+                           "at": "2026-10-28T09:00:00+09:00", "built_from": build}
+                          for _kind, (ident, at, words) in said],
+            }  # fmt: skip
+            path = Path(folder) / f"back-{number}.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            files.append((Answers(path, document, "Ada", True, False, "b"), Reading(path)))
+
+        def files_in(where: Path) -> dict[str, bytes]:
+            return {path.relative_to(where).as_posix(): path.read_bytes()
+                    for path in where.rglob("*") if path.is_file()}  # fmt: skip
+
+        for one in incoming.plan(project, items, files[:1]):
+            assert not any(filing.refused for filing in incoming.write(project, one).filings)
+        shutil.copytree(root, one_by_one)
+        before, rows = files_in(root), len(read_decisions(root))
+
+        planned = incoming.plan(project, items, files[1:])
+        look = told.incoming(project, planned, {}, items)
+        assert files_in(root) == before, "a look wrote something"
+        for number, one in enumerate(look):
+            again = {"both files have it"} if number else set()
+            assert [answer["became"] for answer in one["answers"]] == [
+                "already" if kind in again else RETURNED[kind]
+                for kind, _answer in answers[number + 1]
+            ], drawn  # fmt: skip
+            assert not any(filing["refused"] for filing in one["comments"]), one
+            fresh = [words for kind, (_id, _at, words) in notes[number + 1]
+                     if kind == "new" or (kind == "both files have it" and not again)]
+            assert [filed["text"] for filing in one["comments"]
+                    for filed in filing["filed"]] == fresh, drawn  # fmt: skip
+            assert sum(filing["already"] for filing in one["comments"]) == len(
+                notes[number + 1]) - len(fresh), drawn  # fmt: skip
+
+        done = [incoming.write(project, one) for one in planned]
+        assert told.incoming(project, done, {}, items) == look, "it did not do what it said"
+        assert [(row.id, row.status, row.note) for row in read_decisions(root)[rows:]] == [
+            (answer["id"], answer["status"], answer["note"]) for one in look
+            for answer in one["answers"] if answer["became"] in ("counts", "changed", "gone")
+        ], drawn  # fmt: skip
+        apart = load_project(one_by_one)[0]
+        for one in files[1:]:
+            for alone in incoming.plan(apart, items, [one]):
+                incoming.write(apart, alone)
+        assert files_in(one_by_one) == files_in(root), drawn
+
+
 # ------------------------------------------------------------------- a reply to a reviewer
 
 #: Bindings whose keys hold digits, each of the two kinds a reply may use.
@@ -33478,6 +33564,48 @@ def _a_chain_passes_over_a_row_with_no_id(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(recap, "chain", lambda rows: real([row for row in rows if row.get("id")]))
 
 
+def _a_look_plans_each_file_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda root, answers, items, after=(): real(root, answers, items))
+
+
+def _a_look_plans_each_files_notes_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import notes
+
+    real = notes.plan
+    patch.setattr(notes, "plan", lambda project, answers, today=None, pending=None:
+                  real(project, answers, today))  # fmt: skip
+
+
+def _a_look_passes_over_what_is_not_recorded(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        one for one in real(*args) if one.became != store.NOT_RECORDED))  # fmt: skip
+
+
+def _a_look_says_a_changed_items_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    patch.setattr(store, "CHANGED", store.COUNTS)
+
+
+def _a_look_records_the_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+
+    def plan(root, *args):
+        outcomes = real(root, *args)
+        store.write(root, outcomes)
+        return outcomes
+
+    patch.setattr(store, "plan", plan)
+
+
 def _a_held_back_cell_is_read_as_its_bound(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.harvest import read as harvest_read
 
@@ -44015,6 +44143,26 @@ BROKEN = {
     "the record's chain hashes a cell's CRLF as it was read": (
         _a_chain_keeps_a_cells_crlf,
         test_the_chain_over_the_record_moves_with_every_row,
+    ),
+    "a look counts an answer of both files twice": (
+        _a_look_plans_each_file_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look files a note of both files twice": (
+        _a_look_plans_each_files_notes_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look leaves out an answer it would not record": (
+        _a_look_passes_over_what_is_not_recorded,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look says that an answer about an old text counts": (
+        _a_look_says_a_changed_items_answer_counts,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look at a co-author's file records its answers": (
+        _a_look_records_the_answers,
+        test_a_look_at_returned_files_says_what_their_import_records,
     ),
     "the record's chain passes over a row with no id": (
         _a_chain_passes_over_a_row_with_no_id,

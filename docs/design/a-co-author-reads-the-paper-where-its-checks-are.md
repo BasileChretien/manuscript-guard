@@ -219,6 +219,36 @@ to a place in the page; and of an element's attributes only those the view uses 
 nothing in a co-author's browser. Every identifier pandoc writes is prefixed, so a heading such
 as "Notes" cannot take the identifier of one of the page's own controls.
 
+## What came back is looked at before it is recorded
+
+An answers file is somebody else's text, and comes by e-mail. In a terminal the author who types
+`checker import` has chosen to take it. In an app it is a file dropped on a window, and the person
+has to be shown whose it is and what it says before they answer.
+
+**A look and an import are one reading.** `checking/incoming.py` plans every file of an import
+before the first is written, and `checker import` writes what was planned. `--dry-run` prints that
+plan and stops. A look that read the files by itself would be a second reading to keep the same as
+the first, and the one a person agreed to would not be the one that ran. The files are planned one
+after another, each on what those before it would record, so an answer in two files of one person is
+recorded with the first and is there already for the second, as when they are imported in turn. A
+property holds the two to each other over generated files (`returned_files`).
+
+**A yes is to what was shown.** The look gives a fingerprint of all it said: the files' digests, whose
+they are, what becomes of each answer, where each note goes. `--agreed` with it records exactly that.
+Where a file was saved again, the paper edited or another file imported in between, nothing is
+recorded, and the command says what it would do now. Without `--agreed`, `checker import` records as
+it always did. Rejected: a file of what was agreed to, kept in the project between the two commands,
+which would be one more thing to clean up and to trust.
+
+**How far the name can be trusted is said, not judged.** A file saved from a page made here holds that
+page's token, and its name is the page's. One that names no page is recorded, as before, under the
+name it gives, and `page` is then null. Neither shows that the person wrote the answers: the page can
+be forwarded.
+
+**An agent is still asked first.** The hook asks before any `checker import` an agent runs, a look
+included: telling the two apart in a command line is one more thing to get wrong, for one question
+saved.
+
 ## In what order
 
 Four pull requests, each usable alone: the paper in the page with its numbers marked; the items

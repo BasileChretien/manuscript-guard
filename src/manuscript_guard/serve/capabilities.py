@@ -35,6 +35,7 @@ SCHEMA = "capabilities"
 #: a letter that was changed and kept, so a front end is given each.
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "audit": ("audit",), "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
+    "checker": ("checker-build", "checker-import", "checker-status"),
     "communicate": (), "compare": ("compare",),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
     "palettes": (), "passages": (),

@@ -15,6 +15,7 @@ saw, because the note in it may be the one thing that says what is wrong.
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -52,6 +53,28 @@ class Decision:
     note: str
     digest: str
     bundle: str
+
+
+#: What becomes of an answer: it is recorded and counts; it is recorded and counts for nothing,
+#: its item having changed since, or being one this project does not have now; the record holds
+#: it already; or it is not recorded.
+COUNTS, CHANGED, GONE, ALREADY, NOT_RECORDED = BECAME = (
+    "counts", "changed", "gone", "already", "not-recorded")  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What recording a file does with one of its answers."""
+
+    #: What to call the item: its title, or its identifier where it has none.
+    called: str
+    #: The answer as the file gives it.
+    answer: dict
+    became: str
+    #: Why it is not recorded, or counts for nothing.
+    why: str = ""
+    #: The row, where one is written.
+    decision: Decision | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +136,13 @@ def import_answers(project_root: Path, answers_file: Path, items: Items, *,
     return record(project_root, answers, items)
 
 
+#: Why an answer that is recorded counts for nothing.
+SINCE_CHANGED = ("the item changed after it was checked, so the answer is about text this project "
+                 "no longer has")  # fmt: skip
+SINCE_GONE = ("this project has no such item now; a cited sentence edited since the page was built "
+              "is a new item, to send again")  # fmt: skip
+
+
 def _said(one: Decision) -> tuple[str, str, str]:
     return (one.status, one.note, one.digest)
 
@@ -150,7 +180,35 @@ def _unmade(items: Items, item: dict | None, answer: dict, status: str) -> str:
 
 
 def record(project_root: Path, answers: Answers, items: Items) -> Imported:
-    """Record one answers file, already read and held to the register.
+    """Record one answers file, already read and held to the register, as `plan` says it."""
+    outcomes = plan(project_root, answers, items)
+    write(project_root, outcomes)
+    return Imported(
+        by=answers.by,
+        recorded=tuple(one.decision for one in outcomes if one.became == COUNTS),
+        stale=tuple((one.called, one.why) for one in outcomes if one.became == CHANGED),
+        unknown=tuple(one.called for one in outcomes if one.became == GONE),
+        refused=tuple((one.called, one.why) for one in outcomes if one.became == NOT_RECORDED),
+        skipped=sum(one.became == ALREADY for one in outcomes),
+        claimed=answers.claimed, author=answers.author,
+        kept=tuple(one.decision for one in outcomes if one.became in (CHANGED, GONE)),
+    )  # fmt: skip
+
+
+def rows_of(outcomes: Iterable[Outcome]) -> list[Decision]:
+    return [one.decision for one in outcomes if one.decision is not None]
+
+
+def write(project_root: Path, outcomes: Iterable[Outcome]) -> None:
+    """Write what `plan` said one file adds."""
+    if rows := rows_of(outcomes):
+        _append(project_root, rows)
+
+
+def plan(project_root: Path, answers: Answers, items: Items,
+         after: Iterable[Decision] = ()) -> tuple[Outcome, ...]:  # fmt: skip
+    """What recording one answers file does with each of its answers, in its order. Nothing is
+    written. `after` are the rows of the files before it in one import, not in the record yet.
 
     An answer about an item that has changed since it was answered is recorded with the digest
     its maker saw, and so is one about an item this project no longer has: both count for
@@ -162,20 +220,11 @@ def record(project_root: Path, answers: Answers, items: Items) -> Imported:
     known = {str(item["id"]): item for item in items.items}
     when = datetime.now().astimezone().isoformat(timespec="seconds")
     history: dict[tuple[str, str], list[Decision]] = {}
-    for held in read_decisions(project_root):
+    for held in (*read_decisions(project_root), *after):
         history.setdefault((held.by, held.id), []).append(held)
-    written: list[Decision] = []
-    recorded: list[Decision] = []
-    kept: list[Decision] = []
-    stale: list[tuple[str, str]] = []
-    unknown: list[str] = []
-    refused: list[tuple[str, str]] = []
-    skipped = 0
+    out: list[Outcome] = []
 
     for answer in answers.document.get("answers") or ():
-        if not isinstance(answer, dict):
-            refused.append((str(answer)[:40], "it is not an answer"))
-            continue
         identifier = str(answer.get("id") or "")
         item = known.get(identifier)
         # By the title, not the twelve hex characters of the id: the person reading this has to
@@ -185,13 +234,14 @@ def record(project_root: Path, answers: Answers, items: Items) -> Imported:
         called = str((item or answer).get("title") or identifier)
         status = str(answer.get("status") or "").strip()
         if not identifier or status not in STATUSES:
-            refused.append((called, f"answered {status!r}, which is not one of {STATUSES}"))
+            out.append(Outcome(called, answer, NOT_RECORDED,
+                               f"answered {status!r}, which is not one of {STATUSES}"))  # fmt: skip
             continue
         unmade = _unmade(items, item, answer, status)
         if unmade:
             # Its item is missing because its group could not be made this run, not because
             # the project no longer has it: recorded, it would be an orphan for no reason.
-            refused.append((called, unmade))
+            out.append(Outcome(called, answer, NOT_RECORDED, unmade))
             continue
         # An item this project no longer has is in no group, so only the answers every group
         # has are taken for it: `code` belongs to a group that lists it, and which group that
@@ -200,7 +250,8 @@ def record(project_root: Path, answers: Answers, items: Items) -> Imported:
         if status not in allowed:
             why = ("which its group does not ask" if item is not None
                    else "and this project no longer has the item, so its group cannot be known")
-            refused.append((called, f"answered {status!r}, {why}: one of {allowed}"))  # fmt: skip
+            out.append(Outcome(called, answer, NOT_RECORDED,
+                               f"answered {status!r}, {why}: one of {allowed}"))  # fmt: skip
             continue
         note = str(answer.get("note") or "").strip()
         seen = str(answer.get("digest") or "")
@@ -217,38 +268,24 @@ def record(project_root: Path, answers: Answers, items: Items) -> Imported:
         )
         earlier = history.setdefault((by, identifier), [])
         if _already(decision, bool(answer.get("at")), earlier):
-            skipped += 1
+            out.append(Outcome(called, answer, ALREADY))
             continue
         if status != "ok" and not note:
             # As the page asks: a "does not match" with no reason has someone find the problem
             # again from nothing. After the record is asked, so that one written before this
             # rule, and imported again, is passed over as the rest of the file is.
-            refused.append((called, f"answered {status!r} with no note saying why"))
+            out.append(Outcome(called, answer, NOT_RECORDED,
+                               f"answered {status!r} with no note saying why"))  # fmt: skip
             continue
         earlier.append(decision)
-        written.append(decision)
         if item is None:
-            unknown.append(called)
-            kept.append(decision)
+            became, why = GONE, SINCE_GONE
         elif seen != item["digest"]:
-            stale.append(
-                (
-                    called,
-                    "the item changed after it was checked, so the answer is about text this "
-                    "project no longer has",
-                )
-            )
-            kept.append(decision)
+            became, why = CHANGED, SINCE_CHANGED
         else:
-            recorded.append(decision)
-
-    if written:
-        _append(project_root, written)
-    return Imported(
-        by=by, recorded=tuple(recorded), stale=tuple(stale), unknown=tuple(unknown),
-        refused=tuple(refused), skipped=skipped, claimed=answers.claimed,
-        author=answers.author, kept=tuple(kept),
-    )  # fmt: skip
+            became, why = COUNTS, ""
+        out.append(Outcome(called, answer, became, why, decision))
+    return tuple(out)
 
 
 @dataclass(frozen=True)

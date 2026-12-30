@@ -196,7 +196,7 @@ _SIGN = re.compile(_TOOL + r"sign\b", re.IGNORECASE)
 _DECLARE = re.compile(_TOOL + r"declare\b", re.IGNORECASE)
 #: The options of `checker` that take a value: what follows one is its value, not the verb.
 _CHECKER_VALUED = ("--for", "--to", "-o", "--output", "--title", "--items", "--except",
-                   "--answers", "--check")  # fmt: skip
+                   "--answers", "--check", "--agreed")  # fmt: skip
 _CHECKER_WORD = re.compile(r"\bchecker\b", re.IGNORECASE)
 _IMPORT_WORD = re.compile(r"\bimport\b", re.IGNORECASE)
 #: What `checker` does that records nothing: the verbs that may stand where `import` is an

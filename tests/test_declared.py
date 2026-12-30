@@ -154,6 +154,8 @@ SAID: dict[str, str] = {
     "review --report-check a.md --lookup --dry-run": "",
     "review --suggestions": "",
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
+    "checker import --answers a.json --dry-run": "",
+    "checker import --answers a.json --agreed 0": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act",
     "sign --as Ada --finding x": "act", "declare ai-use --as Ada --none": "act",

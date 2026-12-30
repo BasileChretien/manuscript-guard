@@ -323,7 +323,7 @@ COMMANDS: dict[str, Declared] = {
                "words of it are sent."
                + _CONTACT, _given("lookup"), _DRY),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
-        lookup_cache=FOLDER,
+        lookup_cache=FOLDER, finished=READ,
     ),  # fmt: skip
     "checker": _row(
         "name every leave_out to title check",

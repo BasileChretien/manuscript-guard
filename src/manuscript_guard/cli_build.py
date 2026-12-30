@@ -1338,23 +1338,24 @@ def _packed(project, report, pack, notes: list[submit_told.Note],
         submit_told.noted(submit_told.Note(submit_told.COAUTHORS, note, _NO_RECAP in note))
     # As the approvals are: said, not refused (decision 7 (a) of Task 1).
     _said_to_settle(project, submit_told.COAUTHOR_ANSWER, coauthors.flags)
-    if submit_told.COVERING_LETTER not in pack.kinds:
-        says = _no_letter(project)
+    if says := _no_letter(project):
         submit_told.before_sending(submit_told.COVERING_LETTER, says)
         print(f"\n{says}")
     _declare_in_letter(project)
     return 0
 
 
-def _no_letter(project) -> str:
-    """That the pack holds no covering letter, and how one is begun. Said, and not refused: some
-    journals take none (Basile, 2026-12-31)."""
+def _no_letter(project) -> str | None:
+    """That there is no covering letter, and how one is begun; None where there is one. Said, and
+    not refused: some journals take none (Basile, 2026-12-31)."""
     from manuscript_guard import covering_letter
 
     says = "Still to write, where the journal takes one: the covering letter"
     letter = covering_letter.of(project)
     if letter is None:
         return f"{says}. It is begun once `target_journal` in paper.yaml names the journal."
+    if letter.path.is_file():
+        return None
     if letter.round is not None:
         says += " that goes with this revision"
     return (f"{says}. `manuscript-guard covering-letter --begin` begins {letter.file(project)} "
@@ -1377,7 +1378,11 @@ def _declare_in_letter(project) -> None:
     from manuscript_guard import covering_letter
     from manuscript_guard.build import covering
 
-    overlapping = covering_letter.undeclared(project, covering.text(project) or "")
+    try:
+        said = covering.text(project) or ""
+    except ContractError:
+        return  # said among what is not packed
+    overlapping = covering_letter.undeclared(project, said)
     if overlapping:
         print("Declare in the covering letter the earlier outputs this paper overlaps with "
               "(ICMJE):")  # fmt: skip

@@ -228,7 +228,11 @@ def _covering_letter(project: Project, directory: Path) -> tuple[list[Path], lis
     from manuscript_guard.build.document import BuildError
     from manuscript_guard.covering_letter import gap_in
 
-    said = covering.text(project)
+    try:
+        said = covering.text(project)
+    except ContractError as exc:  # `check` fails on it, and `--skip-checks` packs the rest
+        return [], [Note(submit_told.COVERING_LETTER, f"the covering letter is not packed: {exc}",
+                         not_packed=True)]  # fmt: skip
     if said is None:
         return [], []
     target = directory / covering.TEXT

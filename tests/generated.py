@@ -34438,6 +34438,8 @@ _LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
     "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
     "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
     "a count on the line of a day": (("{day}, with {n} patients in it",), True),
+    "a count under the words before a number": (
+        ("We give no manuscript number.\n\n{n} patients were seen.",), True),
     "a count after the manuscript's number": (
         ("Manuscript number {id}, with {n} patients in it",), True),
 }  # fmt: skip

@@ -244,6 +244,19 @@ def test_a_letter_whose_facts_have_changed_is_a_warning(project: Path) -> None:
     assert _of_the_letter(project)["letter-overlap-undeclared"] == "warn"
 
 
+def test_what_a_remark_says_is_not_said_to_the_editor(project: Path) -> None:
+    """The authors' remarks to one another are left out of what is sent, so a title, a journal or
+    an earlier paper named in one alone is named nowhere."""
+    _finished(project)
+    _related(project)
+    path = project / LETTER
+    path.write_text(f"Dear Editor,\n\n<!-- {path.read_text(encoding='utf-8')}\n"
+                    "An earlier look at hepatic injury -->\n\nPlease find our paper.\n",
+                    encoding="utf-8")  # fmt: skip
+    assert _of_the_letter(project) == dict.fromkeys(
+        ("letter-title-differs", "letter-journal-unnamed", "letter-overlap-undeclared"), "warn")
+
+
 def test_the_letter_is_not_counted_in_the_paper(project: Path) -> None:
     from manuscript_guard.running import run_all
 
@@ -363,6 +376,19 @@ def test_a_gap_stops_the_pack_and_an_unchecked_one_holds_no_word_letter(
     assert _kinds(told)["covering-letter"] == ["covering-letter.md"]
     (gone,) = [one["says"] for one in told["not_packed"] if one["kind"] == "covering-letter"]
     assert gone.startswith("covering-letter.docx is not packed")
+
+
+@pandoc
+def test_a_letter_that_cannot_be_read_is_said_and_the_rest_is_packed(
+    said: Callable[..., Said], project: Path
+) -> None:
+    _finished(project).write_bytes(b"Dear Editor,\n\xff\xfe\x00\n")
+    code, told, err = said("submit", "--offline", "--skip-checks")
+    assert code == 0, err
+    assert "covering-letter" not in _kinds(told) and "manifest" in _kinds(told)
+    (gone,) = [one["says"] for one in told["not_packed"] if one["kind"] == "covering-letter"]
+    assert gone.startswith("the covering letter is not packed")
+    assert "covering-letter" not in {one["code"] for one in told["before_sending"]}
 
 
 @pandoc

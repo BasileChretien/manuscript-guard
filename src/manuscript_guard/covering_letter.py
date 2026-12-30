@@ -257,6 +257,19 @@ def folded(text: str) -> str:
     return " ".join(re.sub(r"[*_“”\"']", "", text.replace("’", "")).split()).casefold()
 
 
+def as_read(text: str) -> str:
+    """The letter without the remarks its authors wrote to one another in it, `<!-- ... -->`, which
+    no editor is sent."""
+    from manuscript_guard.text.masking import fenced_blocks, html_comments
+
+    kept, at = [], 0
+    for start, end in html_comments(text, fenced_blocks(text)):
+        kept.append(text[at:start])
+        at = end
+    said = "".join([*kept, text[at:]])
+    return re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", said) if kept else said
+
+
 def gap_in(text: str) -> str | None:
     """The first gap left in the letter, on one line, or None."""
     from manuscript_guard.gates.writing import artefacts_in, load_rules

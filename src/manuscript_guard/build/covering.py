@@ -8,7 +8,6 @@ who knows the authors, so it is not held to blind review as the paper and that l
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,18 +40,7 @@ def text(project: Project) -> str | None:
     letter = covering_letter.of(project)
     if letter is None or not letter.path.is_file():
         return None
-    return substitute(_without_remarks(read_text(letter.path)), displays(project))
-
-
-def _without_remarks(text: str) -> str:
-    from manuscript_guard.text.masking import fenced_blocks, html_comments
-
-    kept, at = [], 0
-    for start, end in html_comments(text, fenced_blocks(text)):
-        kept.append(text[at:start])
-        at = end
-    said = "".join([*kept, text[at:]])
-    return re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", said) if kept else said
+    return substitute(covering_letter.as_read(read_text(letter.path)), displays(project))
 
 
 def word(project: Project, said: str) -> Made:

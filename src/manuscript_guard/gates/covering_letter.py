@@ -47,13 +47,12 @@ SECTION = ("Covering letter",)
 #: What a letter is of G6's: a slot is a gap, a model's words are the paper's own finding. Its rates
 #: are of a paper's length, and "as the reviewer asked" belongs in a letter.
 _OF_G6 = ("model-artefact", "ai-phrasing")
-_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 #: A line that is a date, with the place it is written from before it.
 _DATED = re.compile(r"(?m)^[ \t]*(?:[^\W\d_][^\d\n]{0,60},[ \t]*)?"
                     r"(\d[^\n]{0,30}?|[^\W\d_]{3,9}\.? \d[^\n]{0,30}?)"
                     r"[ \t]*\.?[ \t]*\\?$")  # fmt: skip
 #: The number a journal gave the manuscript, after the words that say it is one.
-_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b[\s.:#*]*"
+_NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b[ \t.:#*]*"
                        r"([A-Za-z0-9][\w./-]*)")  # fmt: skip
 
 
@@ -68,7 +67,7 @@ def check_covering_letter(
         text = read_text(letter.path)
     except ContractError as error:
         return Report((_found(letter, "letter-unreadable", say("{why}", why=str(error))),))
-    if not _COMMENT.sub("", text).strip():
+    if not covering_letter.as_read(text).strip():
         return Report((_found(letter, "letter-empty", say("the covering letter has no words"),
                               hint="write it, or delete the file and begin it again with "
                               "`manuscript-guard covering-letter --begin`"),))  # fmt: skip
@@ -78,7 +77,8 @@ def check_covering_letter(
     typed = [_typed(letter, text, atom) for atom in typed_numbers(text, classifier, facts, gaps)]
     return (Report(tuple([*wording, *typed]))
             .merge(_bindings(project, letter, text, dict(namespace), refused))
-            .merge(_of_the_record(project, letter, text, namespace)))  # fmt: skip
+            .merge(_of_the_record(project, letter, covering_letter.as_read(text),
+                                  namespace)))  # fmt: skip
 
 
 def _found(letter: Letter, code: str, message: str, **more: object) -> Finding:
@@ -183,7 +183,7 @@ def _bindings(
 def _of_the_record(
     project: Project, letter: Letter, text: str, namespace: Mapping[str, Value]
 ) -> Report:
-    """What the letter says no longer, or does not say, of what is on record."""
+    """What the letter, as the editor reads it, says no longer or does not say of the record."""
     from manuscript_guard.text.placeholders import substitute
     from manuscript_guard.titles import printed_setting
 

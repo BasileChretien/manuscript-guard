@@ -4081,6 +4081,7 @@
 "{where} has a {word} no `\\caption` the reader reads numbers",
 "{where} has no digest in the profile",
 "{where} holds a character that a record would not keep as it is, such as a line's end from another system; take it out",
+"{where} holds half of a character",
 "{where} is not in the quote offered for it",
 "{where} is not the text the profile recorded (page_sha256 {recorded}...)",
 "{where} is not what a finished reading holds there",

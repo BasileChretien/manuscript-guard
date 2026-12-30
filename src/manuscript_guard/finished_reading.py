@@ -12,7 +12,8 @@ read again in the next. Filed with the new one, it would say that they read what
 
 A seal is written once. So a caller can first ask what would be found of each quote (`look`), and
 nothing is written then. No message repeats a word of the reading, as a front end's log keeps
-messages: it names the place (`findings/1/finding`).
+messages: it names the place (`findings/1/finding`). A FILE that is no YAML is the exception, shown
+by its line to whoever typed it; a front end gives none.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from typing import Any
 
 from manuscript_guard.contracts import Project
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
-from manuscript_guard.record import MAX_READER_NAME, RecordError, _quotes_read
+from manuscript_guard.record import MAX_READER_NAME, NOT_PRINTED, RecordError, _quotes_read
 from manuscript_guard.said import say
 from manuscript_guard.text_files import TextChangedError, TextNotWrittenError
 
@@ -74,6 +75,12 @@ class Finished:
             told.append({"id": finding["id"], "quote": quote, "words": words})
         return told
 
+    def not_printed(self) -> str | None:
+        """Why the text could not be made as the build prints it, where it could not: a quote
+        with a printed number in it is then not found, and nobody could look for it."""
+        at = self.said.find(NOT_PRINTED)
+        return self.said[at:] if at >= 0 else None
+
 
 def finish(
     project: Project, given: Any, *, look: bool = False, today: date | None = None
@@ -105,6 +112,7 @@ def finish(
     held = panel_path(project, number)
     try:
         with panel_lock(held):
+            _is_the_text(project, given)  # another program may have been waited for
             _ensure_panel(project, number, reviewer, _remit(given), today or date.today())
             record["reader"] = record["reviewed_by"] = _name_reader(held, reviewer, reader)
         _write_new(path, HEADER + _dump(record))
@@ -126,12 +134,23 @@ def _is_one(given: Any) -> None:
             "this is not a finished reading: its `schema` is manuscript-guard/{schema}/1",
             schema=SCHEMA))  # fmt: skip
     report = validate(given, SCHEMA, Path(f"{SCHEMA}.json"))
-    if report.ok and not isinstance(given["round"], bool):
+    # A whole number to JSON Schema is `9.0` too, which would be part of the files' names.
+    if report.ok and type(given["round"]) is int:
+        _is_writable(given)
         return
     message = report.findings[0].message if report.findings else "round: "
     where, _, said = message.partition(": ")
     raise NotFiledError(message if said.endswith("is a required property") else say(
         "{where} is not what a finished reading holds there", where=where))  # fmt: skip
+
+
+def _is_writable(given: dict[str, Any]) -> None:
+    """No word holds half of a character, which JSON can and no file."""
+    for where, words in _places(given):
+        try:
+            str(words).encode("utf-8")
+        except UnicodeEncodeError:
+            raise NotFiledError(say("{where} holds half of a character", where=where)) from None
 
 
 def _names_a_file(reader: str) -> None:

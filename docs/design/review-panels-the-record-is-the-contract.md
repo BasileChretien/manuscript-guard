@@ -62,7 +62,8 @@ commands write; a test files one reading both ways and compares them. Three choi
   with the old digest the reading would be stale from the start, and would have used the one
   reading a reader has in a round. Filed with the new one it would claim a text they did not see.
 - **It comes as a document.** Its words in a command line could be read by any other program of
-  the computer, and Windows ends one at 32,767 characters. No message repeats a word of it.
+  the computer, and Windows ends one at 32,767 characters. No message repeats a word of it, but
+  for a file that is no YAML, whose line is shown to whoever typed it.
 - **A quote that is not found, or is too short, is filed and said**, as at the seal. Nothing can
   be put right after that, so the caller can ask first what would be found (`--dry-run`, `look`).
 

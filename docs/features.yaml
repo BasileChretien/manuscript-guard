@@ -1267,6 +1267,7 @@ features:
       - tests/test_review_data.py
       - tests/test_review_told.py
       - tests/test_finished_reading.py
+      - tests/test_serve_reading_finish.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1406,7 +1407,6 @@ features:
       - tests/test_serve_letter.py
       - tests/test_letter_into_round.py
       - tests/test_serve_letter_enter.py
-      - tests/test_serve_reading_finish.py
       - tests/test_properties.py::test_a_letter_s_points_go_into_a_round_and_every_line_there_stays
       - tests/test_properties.py::test_no_line_of_a_letter_is_lost_whatever_its_shape
       - tests/test_properties.py::test_a_letter_written_as_journals_write_them_is_divided_as_it_was_planned

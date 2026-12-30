@@ -42,7 +42,7 @@ def _asked(root: Path, **more: Any) -> dict[str, Any]:
 
 def _file(root: Path, asked: Any, *options: str) -> int:
     given = root.parent / "reading.json"
-    given.write_text(json.dumps(asked, ensure_ascii=False), encoding="utf-8")
+    given.write_text(json.dumps(asked), encoding="utf-8")
     return main(["review", str(root), "--finished", str(given), *options])
 
 
@@ -129,6 +129,24 @@ def test_a_text_changed_while_it_is_filed_is_refused(project: Path, monkeypatch,
     assert _file(project, asked) == 2
     assert "has changed since it was read" in capsys.readouterr().err
     assert not (project / FILED).exists()
+
+
+def test_a_text_changed_while_the_panel_is_waited_for_is_refused(
+    project: Path, monkeypatch, capsys
+) -> None:
+    from manuscript_guard import record
+
+    asked, main_md = _asked(project), project / "manuscript" / "main.md"
+    before, lock = _under(project), record.panel_lock
+
+    def waited(panel: Path) -> Any:
+        main_md.write_bytes(main_md.read_bytes() + b"\nOne more sentence.\n")
+        return lock(panel)
+
+    monkeypatch.setattr(record, "panel_lock", waited)
+    assert _file(project, asked) == 2
+    assert "has changed since it was read" in capsys.readouterr().err
+    assert _under(project) == before
 
 
 def test_a_panel_another_program_is_writing_is_not_written(
@@ -221,6 +239,7 @@ TOLD = "Words only the authors may read."
     (lambda asked: asked.update(round=0), "round"),
     (lambda asked: asked.update(round=99), "round 99 cannot begin: the last is round 14"),
     (lambda asked: asked.update(round=True), "round"),
+    (lambda asked: asked.update(round=9.0), "round"),
     (lambda asked: asked.update(reviewer="../" + TOLD), "reviewer"),
     (lambda asked: asked.update(reader=" "), "reader"),
     (lambda asked: asked.update(reader="..."), "a letter or a digit"),
@@ -232,6 +251,9 @@ TOLD = "Words only the authors may read."
     (_finding(resolution=TOLD), "findings/1"),
     (_finding(finding=TOLD + "\u0085And more."), "findings/1/finding"),
     (lambda asked: asked.update(summary=TOLD + "\u0085And more."), "summary"),
+    (lambda asked: asked.update(summary=TOLD + chr(0xD83D)), "summary holds half of a character"),
+    (lambda asked: asked.update(reader=BY + chr(0xD83D)), "reader holds half of a character"),
+    (_finding(finding=TOLD + chr(0xD83D)), "findings/1/finding holds half of a character"),
 ])  # fmt: skip
 def test_what_cannot_be_filed_is_said_by_its_place_and_changes_nothing(
     project: Path, capsys, change: Callable[[dict[str, Any]], object], says: str

@@ -45,7 +45,7 @@ it is.
 | `text/save` | `{"folder", "file", "text", "digest"}` | `{"file", "digest"}` once it is written, below |
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide-letterenter) |
 | `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
-| `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
+| `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings", "not_printed"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -488,15 +488,20 @@ schema
 
 ```json
 {"file": "review/round-1/statistics.ada-example.yaml", "filed": true,
- "findings": [{"id": "r1-01", "quote": "found", "words": null}]}
+ "findings": [{"id": "r1-01", "quote": "found", "words": null}], "not_printed": null}
 ```
 
 - `manuscript_sha256` is the one `review` with `json` gives. **Ask for it before you show the
   text**, and keep it with the reading. Where the text has changed since, the error is -32003 and
-  nothing is filed: show the person what changed, and ask again once they have read it.
+  nothing is filed: show the person what changed, and ask again once they have read it. The digest
+  is of the manuscript's own files: a result that changed since, and the number the text prints of
+  it, is not seen.
 - `findings` come back in the order they were given. `quote` is `found`, `not-found`,
   `too-short`, with the number of its words in `words`, or null for a finding that quotes nothing.
   At least four words count, or a heading's title, or two whole cells of a table's row.
+- `not_printed` says why the text could not be made as the build prints it, or is null. Where it is
+  set, do not say of a quote that it is not in the text: one with a printed number could not be
+  looked for.
 - **A sealed reading cannot be put right.** With `look` true, the answer is the same with `filed`
   false, and nothing is written: ask so first, and let the person choose more words where a quote
   is too short.

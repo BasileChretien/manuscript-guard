@@ -7,7 +7,6 @@ which Windows ends at 32,767 characters. What the person wrote is in no log and 
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,10 +35,6 @@ def asked(params: Any) -> Asked:
     look = given.get("look", False)
     if not isinstance(look, bool):
         raise JsonRpcInvalidParams(f"{FINISH} takes `look`, as true or false")
-    try:
-        json.dumps(given.get("reading"), ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError:
-        raise JsonRpcInvalidParams(f"{FINISH}: `reading` holds half of a character") from None
     return Asked(jobs.folder_of(given.get("folder")), look, given.get("reading"))
 
 
@@ -58,4 +53,4 @@ def finish(given: Asked) -> dict[str, Any]:
     except (ContractError, OSError) as error:
         raise JsonRpcInvalidParams(f"{FINISH}: {error}") from None
     return {"file": done.path.relative_to(project.root).as_posix(), "filed": done.filed,
-            "findings": done.findings()}  # fmt: skip
+            "findings": done.findings(), "not_printed": done.not_printed()}  # fmt: skip

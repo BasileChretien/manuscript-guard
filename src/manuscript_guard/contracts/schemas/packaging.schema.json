@@ -113,7 +113,7 @@
       "type": "boolean"
     },
     "written": {
-      "description": "Whether this run wrote the folder and the .zip. A package an earlier run wrote is still there where it did not.",
+      "description": "Whether this run wrote the folder and the .zip. Where it did not, what stands there is not its own: an earlier package may stand whole, in part or not at all, since a run removes it before it writes.",
       "type": "boolean"
     },
     "checked": {
@@ -150,7 +150,7 @@
       "items": { "$ref": "#/$defs/text" }
     },
     "request": {
-      "description": "What package.request of paper.yaml says now of how to obtain the inputs left out, null where it says nothing.",
+      "description": "What package.request of paper.yaml says now of how to obtain the inputs left out, without the line break it may end with, null where it says nothing.",
       "type": ["string", "null"]
     },
     "doi": {

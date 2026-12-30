@@ -59,6 +59,9 @@ KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "st
 LIST_KEYS = frozenset({"reporting_guideline", MODELS, SHARE})
 BOOLEAN_KEYS = frozenset({"code_links"})
 SENTENCES = frozenset({REQUEST})
+#: What no line of text holds: a control character, a line break, and what YAML refuses. The
+#: spaces of other scripts are text: French sets one before a colon.
+_NOT_ON_A_LINE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
 #: The top-level keys `setup` writes as values, each only where it is blank (`setup/apply.py`).
 SETUP_KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
               "title")  # fmt: skip
@@ -423,13 +426,22 @@ def _one_file(path: Path) -> None:
         )
 
 
+def _on_a_line(key: str, word: str) -> bool:
+    """Whether `word` is on one line: a sentence or a file's path in the author's language, or
+    another setting's name, which holds no space but the usual one."""
+    if key in (REQUEST, SHARE):
+        return not _NOT_ON_A_LINE.search(word)
+    return word.isprintable()
+
+
 def value_of(key: str, words: list[str], root: Path | None = None) -> Any:
     """What the words given on the command line set `key` to. `root` is the project's, whose
     analysis says which inputs `package.share` may list."""
     for word in words:
-        if not word or word != word.strip() or not word.isprintable():
+        if not word or word != word.strip() or not _on_a_line(key, word):
+            what = "one line" if key in (REQUEST, SHARE) else "a name"
             raise Refused(
-                f"{word!r} is not a name: a value is one line of text, with no space before "
+                f"{word!r} is not {what}: a value is one line of text, with no space before "
                 "or after it"
             )
     if key == LICENCE:

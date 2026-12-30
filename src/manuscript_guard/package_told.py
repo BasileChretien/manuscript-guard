@@ -121,8 +121,10 @@ def _declared(project: Project | None) -> dict[str, Any]:
     licence = held.get("licence")
     named = [licence] if isinstance(licence, str) else licence if isinstance(licence, list) else []
     request, doi = held.get("request"), held.get("doi")
+    # A folded text ends with a line break, which `set` would not take back.
+    request = request.strip() if isinstance(request, str) else None
     return {"licence": [one for one in named if isinstance(one, str) and one],
-            "request": lines_withheld(request) if isinstance(request, str) and request else None,
+            "request": lines_withheld(request) if request else None,
             "doi": doi if isinstance(doi, str) and doi else None}  # fmt: skip
 
 

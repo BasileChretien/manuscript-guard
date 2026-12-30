@@ -176,6 +176,42 @@ def test_no_results_no_pandoc_and_no_project_are_each_said(
     assert said["stage"] is None and said["checked"] is None
 
 
+@pytest.mark.parametrize("mark", [">", ">-", "|", "|-", ">+"])
+def test_a_request_told_is_one_that_set_takes_back(project: Path, mark: str, capsys) -> None:
+    """The page fills its box with it, and sends back what the person left there."""
+    ready(project)
+    file = project / "paper.yaml"
+    set_paper(project, {**paper(project), "package": {"licence": "MIT"}})
+    licence = "package:\n  licence: MIT\n"
+    before, after = file.read_text(encoding="utf-8").split(licence)
+    request = f"  request: {mark}\n    Apply to the registry.\n"
+    file.write_text(before + licence + request + after, encoding="utf-8")
+    _status, said = _said(capsys, project, "--dry-run")
+    assert said["request"] == "Apply to the registry."
+    assert main(["set", "package.request", said["request"], "--path", str(project)]) == 0
+    _status, said = _said(capsys, project, "--dry-run")
+    assert said["request"] == "Apply to the registry."
+
+
+def test_a_run_that_fails_as_it_writes_leaves_no_earlier_package(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """As docs/serve.md and the schema say of `written`: a run removes it before it writes."""
+    from manuscript_guard.deposit import write
+
+    _status, said = _said(capsys, ready(project))
+    assert said["written"] and Path(said["archive"]).is_file()
+
+    def full(*_args: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(write, "_zip", full)
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+    status, said = _said(capsys, project)
+    assert (status, said["error"]["code"], said["written"]) == (2, "not-written", False)
+    assert not Path(said["archive"]).exists() and not Path(said["folder"]).exists()
+
+
 def test_an_error_of_the_engine_s_own_is_still_answered(
     project: Path, monkeypatch, capsys
 ) -> None:

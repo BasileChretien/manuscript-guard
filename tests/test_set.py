@@ -1059,6 +1059,15 @@ OF_PACKAGE = {
                                         "  licence: MIT\nstage: design\n",
                                         "package:\n  request: Nobody  # c\n  licence: MIT\n"
                                         "stage: design\n"),
+    # The space French sets before a colon, and the one Japanese sets between words.
+    "how to ask, in French": (["package.request", "S'adresser au registre\u00a0: le comit\u00e9."],
+                              "package:\n  licence: MIT\n",
+                              "package:\n  request: 'S''adresser au registre\u00a0: "
+                              "le comit\u00e9.'\n"
+                              "  licence: MIT\n"),
+    "how to ask, in Japanese": (["package.request", "\u767b\u9332\u3000\u59d4\u54e1\u4f1a"],
+                                "package:\n  request: Nobody\n",
+                                "package:\n  request: '\u767b\u9332\u3000\u59d4\u54e1\u4f1a'\n"),
     "a DOI by its link": (["package.doi", "https://doi.org/10.5281/zenodo.1234567"],
                           "package:\n  licence: MIT\n",
                           "package:\n  doi: '10.5281/zenodo.1234567'\n  licence: MIT\n"),
@@ -1094,6 +1103,10 @@ def test_what_a_deposit_is_is_set_and_nothing_else_changes(
         (["package.request"], "takes one value, and 0 were given"),
         (["package.request", "Apply", "to"], "takes one value, and 2 were given"),
         (["package.request", "Apply\nto"], "one line of text"),
+        (["package.request", "Apply\u2028to"], "one line of text"),
+        (["package.request", "Apply\tto"], "one line of text"),
+        (["package.request", "Apply\ufffeto"], "one line of text"),
+        (["package.request", "Apply\u00a0"], "no space before or after it"),
         (["package.doi", "zenodo.1234567"], "a DOI reads as"),
         (["package.doi", "https://doi.org/10.5072/zenodo.12"], "is a test DOI"),
     ],

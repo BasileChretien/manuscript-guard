@@ -787,11 +787,13 @@ of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and sa
   `package.licence`, `package.share`, `package.request` and `package.doi`, and `value` a list of
   texts: every input to share and not only those added, or an empty list for none. It ends with exit
   status 2, the file as it was, where it refuses, and the sentence on standard error says why. All
-  but `package.request` are declared as a person's act.
+  but `package.request` are declared as a person's act. `set` takes a request on one line: where
+  the file has it on several, join them before sending it back.
 - `ok`: with `dry_run`, whether the package would be written as things stand. Where it is false,
   the findings say what stops it, and `error` is null unless nothing could be planned.
 - `written`, `folder` and `archive`: whether this run wrote it, and where. `archive` is the file to
-  deposit. Where `written` is false, what stands there is an earlier package, if anything does.
+  deposit. Where `written` is false, offer nothing that stands there as this run's: an earlier
+  package may stand whole, in part or not at all, since a run removes it before it writes.
 - `checked`: whether the results are what the analysis writes. A package made with `skip_checks`
   has it false, and says so in its manifest.
 - `error`: why it stopped. `instead` is as `build` gives it.

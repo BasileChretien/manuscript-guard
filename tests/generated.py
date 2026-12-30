@@ -23440,7 +23440,8 @@ _DEPOSIT_DOIS = ("", "  doi: 10.5281/zenodo.1{c}\n", "  doi: '10.5281/zenodo.2'{
 #: What each is set to. A sentence may read as YAML of another kind, or hold what ends one.
 DEPOSIT_VALUES = {
     "package.request": ("Write to the registry: it's free, #1 in line.", "yes", "2026", "- none",
-                        'The "custodian" decides.', "\u767b\u9332\u7c3f\u306b\u7533\u8acb"),
+                        'The "custodian" decides.', "\u767b\u9332\u7c3f\u306b\u3000\u7533\u8acb",
+                        "\u00c9crire au registre\u00a0: comit\u00e9."),
     "package.share": (["data/new.csv"], ["data/a.csv", "data/it's here.csv"], []),
     "package.doi": ("10.5281/zenodo.1234567", "10.17605/OSF.IO/ABCDE"),
 }  # fmt: skip

@@ -38,6 +38,9 @@ review:
       json_schema: true    # its API takes the reply's JSON schema; off unless said
 ```
 
+**Who reads is yours to say too, before anything is sent.** `review --panel` shows it, and
+[Choosing who reads](#choosing-who-reads) says how to change it.
+
 **Your manuscript is unpublished, and sending it to a provider is your decision.** Before
 anything is sent, the command says which files go to which host and how many calls that is,
 and waits for you to type yes. `--dry-run` shows the same statement, writes the exact
@@ -263,6 +266,37 @@ pages are what to show them.
 A program that puts the question to you itself, the desktop app for one, gets the same words from
 `review --providers --json` and `review --run --dry-run --json`, with who receives what and how
 much ([serve.md](serve.md#asking-before-the-panel-sends-review)).
+
+## Choosing who reads
+
+`review --panel` says who reads the round that is to come: each reviewer, what they look at, why
+the paper needs them, and who reads as them. It sends nothing and writes nothing.
+
+```bash
+manuscript-guard review --panel                     # who reads the round, or whom it would start from
+manuscript-guard review --panel --start             # writes review/panel-1.yaml as it was shown
+manuscript-guard review --panel --reviewer statistics --read-by "Bo Sample"
+manuscript-guard review --panel --reviewer ethics --remit "Whether consent is said." \
+  --why "The data are of patients."
+manuscript-guard review --panel --reviewer adversarial --remove
+```
+
+A first round starts from the engine's own four reviewers, who assume no field. A second starts
+from three others of its own, or with `--from before` from the reviewers of the first, and any
+later one from those of the round before. A panel fitted to your paper sees more, so say with
+`--rationale` why it is what it is.
+
+- `--reviewer` changes the one it names, or adds one, which needs `--remit`. Every other line of
+  the file stays as it is, comments included. A round with no panel yet gets its file with the
+  change in it.
+- `--read-by` says who reads as that reviewer, once for each: a model of `review.models`, or a
+  person's name. An empty one takes the list out, and then every model of `review.models` reads.
+- **Once somebody has read, what they were asked stays.** Their reading answers the words it was
+  given, so the reviewer is neither reworded nor taken out, nor is a reader who has read. Somebody
+  else can still be asked.
+- With `--design` it is the panel of a round that reads the analysis plan.
+
+G11 then asks for a reading by each reader the panel names. You can also write the file by hand.
 
 ## Answering a finding
 

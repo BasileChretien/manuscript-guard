@@ -313,7 +313,8 @@ COMMANDS: dict[str, Declared] = {
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
         "summary ai_use providers one_each json agreed suggestions answer in_ done as_ "
-        "take_back place record_digest",
+        "take_back place record_digest panel start from_ reviewer role why read_by remove "
+        "rationale panel_digest",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",

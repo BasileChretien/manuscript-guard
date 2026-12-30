@@ -19,10 +19,11 @@ import sys
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Any
 
 from manuscript_guard import streams
+from manuscript_guard.other_computers import other_computer
 
 if TYPE_CHECKING:
     import argparse
@@ -256,11 +257,17 @@ def _of_a_failure(args: argparse.Namespace) -> bool:
 def concerns(args: argparse.Namespace) -> Marked | None:
     """The marked folder a command works in or is given a path of. Every text it is given is
     looked at as a path would be, so that no argument has to be known for one: `paper.md:12` and
-    a plain word lead to the folders they would be in, and to no other."""
+    a plain word lead to the folders they would be in, and to no other. One on another computer
+    than the folder it works in is passed over: to look is to sign in there
+    (`other_computers.py`), and the command may never do it. If it opens the file for a model, the
+    watch looks first."""
     given, looked = vars(args), {}
     works_in = next((given[name] for name in ("path", "root") if given.get(name)), os.getcwd())
+    root = PurePath(os.path.abspath(works_in))
+    beside = (text for text in _texts(given)
+              if not other_computer(text, root) and _leads_away(text))  # fmt: skip
     unsure = None
-    for path in dict.fromkeys([os.fspath(works_in), *filter(_leads_away, _texts(given))]):
+    for path in dict.fromkeys([os.fspath(works_in), *beside]):
         found = marked(path, looked=looked)
         if found is not None and not found.why:
             return found

@@ -54745,6 +54745,36 @@ def test_word_s_owner_file_is_no_built_document(project: Path) -> None:
     assert _documents_said(project) == [("document-stale", "manuscript.docx")]
 
 
+def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
+    """A word changed after `submit` made the pack: the check named the document in `build/` and
+    said nothing of the pack, which is what the journal receives (2026-12-30). So of a result, and
+    of an author's affiliation, which no document in `build/` prints."""
+    from manuscript_guard.build import assemble_pack
+    from manuscript_guard.running import run_all
+
+    def said() -> list[tuple[str, str, str]]:
+        return [(one.gate, one.severity, str(one.message).partition("since is ")[2])
+                for one in run_all(project, stage="submission")[0].findings
+                if one.code == "pack-stale"]  # fmt: skip
+
+    def packed() -> None:
+        assemble_pack(load_project(project)[0], paper)
+        assert said() == []
+
+    paper = project / "build" / "manuscript.docx"
+    _a_docx(paper)
+    front = "the title page, the CRediT statement or the declarations"
+    for path, was, now, part in (
+        (main_md(project), "reports", "records", "the manuscript or its results"),
+        (project / "authors.yaml", "Springfield", "Shelbyville", front),
+    ):  # fmt: skip
+        packed()
+        text = path.read_text(encoding="utf-8")
+        assert was in text, was
+        path.write_text(text.replace(was, now, 1), encoding="utf-8")
+        assert said() == [("G1", "warn", part)], path
+
+
 def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeypatch,
                                                           capsys) -> None:  # fmt: skip
     """Drug_Japan D31: with `build/manuscript.docx` open in Word, the build failed with

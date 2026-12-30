@@ -1376,6 +1376,18 @@ a fix".
   (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
   which document is old.
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
+- **What is said of a pack of an earlier version leaves three things out.** `pack-stale` holds the
+  pack to the text, the results, the title page, the journal's name, the pictures, the reporting
+  records and the answers to the reviewers:
+  - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
+    nor is a further answer of a co-author, which `coauthor-verification.md` holds.
+    Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
+  - A file of the pack edited in its folder is not said: its checksum is in the manifest, and
+    nothing reads the file again.
+    Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
+  - A pack an older version made has the digest of the manuscript's words alone, and nothing is said
+    of a result or a title page changed since.
+    Pinned by `tests/test_pack_stale.py::test_a_pack_made_before_the_manifest_said_what_it_is_of`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker

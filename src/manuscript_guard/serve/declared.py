@@ -371,7 +371,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
     "submit": _row(
-        "skip_checks highlight",
+        "skip_checks highlight json",
         _zotero_filter("offline", "latex", "document"),
         _picture_from_the_web("offline", "latex", "document"),
         path=FOLDER, csl=READ, document=READ,

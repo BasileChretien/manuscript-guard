@@ -75,6 +75,23 @@ figure in a format the journal does not take is (`figure-format`), and not a fai
 pack refuses while the check fails, and `submit --latex`, which makes the PDF, runs the same
 check, so a failure would refuse the remedy with the fault.
 
+The pack is of the paper as it was when `submit` made it. A word changed afterwards, `check
+--stage submission` named the document in `build/` and said nothing of the pack, which is what the
+journal receives (2026-12-30). The manifest now has the two digests an author's approval has, of
+what decides the built document and of what is printed in the authors' names, taken before the
+documents are built: a change made meanwhile may be in them or not, and the pack is then said to be
+old. G1 holds them, and the checksum of each picture, reporting record and answer to the reviewers,
+to what `submit` would pack now, by the functions it packs them with, and names each part that
+differs (`pack-stale`). A warning at submission, not a failure: `submit` refuses while a check fails,
+and it is what makes the pack again. A note at an earlier stage, and once a revision is opened: the
+pack is then the one the journal has, and the paper is to change.
+
+`submit --json` gives a program what `submit` prints: the pack file by file, each with what it is;
+what is not in it and why; what is left for a person; and why no pack was made. The build inside it
+is recorded as `build --json` records one (`build_told`), and the rest beside it (`submit_told`), each
+told where it is printed. The checks run before the pack is made, and read the one on disk: what they
+found of it is not said of the one that takes its place.
+
 The covering letter is deliberately not generated. It is the one part addressed to a
 particular editor about a particular paper at a particular moment, and a generated one reads
 exactly like a generated one.

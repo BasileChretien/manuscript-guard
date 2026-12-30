@@ -497,6 +497,7 @@
 "p-against-interval": ["G8"],
 "p-decision-error": ["G8"],
 "p-inconsistent": ["G8"],
+"pack-stale": ["G1"],
 "package-bound-not-read": ["PACKAGE"],
 "package-checks-skipped": ["audit"],
 "package-code-left-out": ["PACKAGE"],

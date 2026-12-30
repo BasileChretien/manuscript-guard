@@ -13,7 +13,8 @@ what `submit` would pack now, and named where it differs.
 The values are held as they print, not by the files that hold them, which is where this and the
 digest a build is stamped with (`review.document_digest`) part. An analysis run again on the same
 data writes the time into its results, and a value recorded for a sentence not yet written goes in
-the ledger: neither changes a word of the pack (round 1 of #1357).
+the ledger: neither changes a word of the pack (round 1 of #1357). A sentence taken out takes its
+value with it, and no result has changed: what is named is what the paper prints (its round 2).
 
 A warning at submission, and no failure: `submit` refuses while a check fails, and it is what
 makes the pack again. A note before, and once a revision is opened: the pack of the submission
@@ -47,15 +48,20 @@ RESPONSE = "response-to-reviewers.md"
 COVERING = "covering-letter.md"
 
 TEXT = say("the manuscript's text")
-VALUES = say("a result or another value it prints")
-REFERENCES = say("a work it cites, in references.bib")
-ALT = say("a figure's alternative text")
+VALUES = say("the values it prints")
+REFERENCES = say("the works it cites, as references.bib has them")
+ALT = say("the figures' alternative texts")
 FRONT = say("the title page, the CRediT statement or the declarations")
 JOURNAL = say("the target journal")
 
 #: Where the manifest says what a document given to `submit` was built from, by the document's
 #: own stamp, which is not what there is to build it from now.
 BUILT_FROM = "built_from_sha256"
+#: Where it has the digest of the text, each file of it by its place (`_text`).
+TEXT_OF = "text_sha256"
+#: The files of the author's own, beside the `.tex` ones, that a LaTeX paper is set with.
+_SET_WITH = {".sty", ".cls", ".clo", ".bst", ".bbx", ".cbx", ".lbx", ".dbx", ".def", ".cfg",
+             ".ldf", ".fd", ".tikz", ".pgf"}  # fmt: skip
 
 #: What a record no pack can be made from raises, as it is read or as its parts are.
 _UNREADABLE = (ContractError, OSError, UnicodeDecodeError, yaml.YAMLError, KeyError, TypeError,
@@ -145,7 +151,8 @@ def _changed(project: Project, held: dict[str, Any]) -> list[str]:
                  document_digest(project))]  # fmt: skip
     else:
         # A pack made before its manifest had more has the text's digest alone.
-        text = [(TEXT, held.get("manuscript_sha256"), manuscript_digest(project))]
+        text = [] if TEXT_OF in held else [
+            (TEXT, held.get("manuscript_sha256"), manuscript_digest(project))]  # fmt: skip
         text += [(part, held[name], _read(digest, project))
                  for name, part, digest in _PRINTED if name in held]  # fmt: skip
     parts = (
@@ -212,6 +219,18 @@ def _digest(printed: object) -> str:
     return hashlib.sha256(said.encode("ascii")).hexdigest()
 
 
+def _text(project: Project) -> str:
+    """Each file of the manuscript by its place, since one moved to `supplementary/` is of
+    another document, and those of the author's own that a LaTeX paper is set with."""
+    from manuscript_guard.gates.review import file_digests
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    root = project.path("manuscript")
+    own = {path.relative_to(root).as_posix(): sha256_of(path) for path in root.rglob("*")
+           if path.suffix.lower() in _SET_WITH and path.is_file()}  # fmt: skip
+    return _digest(file_digests(project) | (own if manuscript_format(root) == LATEX else {}))
+
+
 def _values(project: Project) -> str:
     """Each value and each table the manuscript's files place, as it prints."""
     from manuscript_guard import statement
@@ -261,6 +280,7 @@ def _alternative_texts(project: Project) -> str:
 #: What of the paper is held by a digest of what it prints: its name in the manifest, what it is
 #: called where it has changed, and the digest.
 _PRINTED: tuple[tuple[str, str, Callable[[Project], str]], ...] = (
+    (TEXT_OF, TEXT, _text),
     ("values_sha256", VALUES, _values),
     ("references_sha256", REFERENCES, _references),
     ("alternative_texts_sha256", ALT, _alternative_texts),

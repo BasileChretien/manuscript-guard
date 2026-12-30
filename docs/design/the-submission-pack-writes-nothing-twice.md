@@ -81,22 +81,26 @@ The pack is of the paper as it was when `submit` made it. A word changed afterwa
 journal receives (2026-12-30). The manifest now says what the pack is of, part by part, as it was
 before the documents were built: a change made meanwhile may be in them or not, and the pack is then
 said to be old. G1 holds each part to what `submit` would pack now, and names each that differs
-(`pack-stale`): the manuscript's text; the values and tables it places; the entries of the works it
-cites; the figures' alternative texts; what is printed in the authors' names; the journal's name; the
-covering letter; and each picture, reporting record and answer to the reviewers. A picture placed from
-another folder than `figures/`, as `init --from` places a Word file's, is in the paper and nowhere
-else in the pack, so the manifest lists it apart, under `pictures`.
+(`pack-stale`): the manuscript's text, each file by its place, with the packages, classes and styles
+of the author's own that a LaTeX paper is set with; the values and tables it places; the entries of the
+works it cites; the figures' alternative texts; what is printed in the authors' names; the journal's
+name; the covering letter; and each picture, reporting record and answer to the reviewers. A picture
+placed from another folder than `figures/`, as `init --from` places a Word file's, is in the paper and
+nowhere else in the pack, so the manifest lists it apart, under `pictures`.
 
 A value is held as it prints, and not by the file that holds it. The digest a build is stamped with
 takes the results and the ledger byte for byte, which is right where a rebuild costs nothing. Of a
 pack it said that the paper had changed after the same script had run on the same data, because the
 results file gives the time of the run, and after `record value` had filed a value for a sentence not
-yet written (round 1 of #1357).
+yet written (round 1 of #1357). Each part is named for what the paper prints, "the values it prints",
+and not for a result that has changed: a sentence taken out takes its value with it, and no result has
+changed (its round 2).
 
 `submit --document` packs a document as it came back, and builds none. Where the document's own stamp
 says that it was built from other sources than there are, the manifest gives that stamp in the place of
 the text's parts (`built_from_sha256`), and `check` says so from then on. What to do is then `import`,
-which takes the co-author's edits into the manuscript, and `submit` after it.
+which takes the co-author's edits into the manuscript, and `submit` after it. The stamp says nothing of
+a value a person attests or of a picture, and Known gaps has it.
 
 A warning at submission, not a failure: `submit` refuses while a check fails, and it is what makes the
 pack again. A note at an earlier stage, and once a revision is opened: the pack is then the one the

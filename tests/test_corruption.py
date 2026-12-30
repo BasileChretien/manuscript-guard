@@ -54892,7 +54892,7 @@ def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
         (project / "results" / "01_disproportionality.json",
          '"cohort.n_reports": {\n      "value": 4000,\n      "display": "4000"',
          '"cohort.n_reports": {\n      "value": 4000,\n      "display": "9 999"',
-         "a result or another value it prints"),
+         "the values it prints"),
     ):  # fmt: skip
         packed()
         text = path.read_text(encoding="utf-8")

@@ -250,11 +250,10 @@ and an SMQ changes the numerator substantially" is.
 ## 3. Answer every major finding
 
 A major finding needs a `resolution` saying what was done, or an `overridden` saying why it
-was not. **An override is a legitimate answer to a reviewer; silence is not.** Recording the
-reason is what makes it a decision rather than an oversight, and it is the thing you will
-want when a real reviewer asks the same question. Put the name of the person who decided in
-`overridden_by`: the submission pack's manifest lists every override with it. An agent
-drafts the reason; the author decides, and the name is the author's.
+was not. **An override is a legitimate answer to a reviewer; silence is not.** `review
+--answer <id> --in <record> --done "..."` writes the first, `--leave "..." --as <author>` the
+second, and nothing else in the file. The pack's manifest lists every override with its
+author. An agent drafts the reason; the author decides, and the name is the author's.
 
 Findings that carry edits can be answered in Word. `manuscript-guard review --suggestions
 --round <n>` writes `build/suggestions/round-<n>.docx`, with each edit the round's readings

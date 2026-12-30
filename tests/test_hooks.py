@@ -1631,6 +1631,7 @@ QUESTIONS = {
     "manuscript-guard sign G11 --as Ada": "`manuscript-guard sign` records",
     "manuscript-guard declare ai-use --as Ada --none": "`manuscript-guard declare` records",
     "manuscript-guard references --refuse c1 --by Ada": "references --refuse` records",
+    "manuscript-guard review --answer r1 --in a.yaml --leave x": "--answer ... --leave` records",
     "manuscript-guard checker import answers.json": "`manuscript-guard checker import` records",
     "manuscript-guard communicate approve bluesky --as Ada": "communicate approve` records",
     "manuscript-guard report-issue --open": "`manuscript-guard report-issue --open`",
@@ -2930,6 +2931,28 @@ def test_a_refusal_of_a_proposed_citation_by_an_agent_is_put_to_the_person(
     assert "references --refuse" in reason(result)
     for other in ("manuscript-guard references --explain c1",
                   'manuscript-guard references --mark "a signal" @key'):  # fmt: skip
+        assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'manuscript-guard review --answer r1 --in review/round-1/a.yaml --leave "x" --as Ada',
+        "cd paper && mguard review . --leave=x --as=Ada --answer=r1 --in=review/round-1/a.yaml",
+        "python -m manuscript_guard review \\\n  --answer r1 --leave x --as Ada --in a.yaml",
+    ],
+)
+def test_a_finding_left_by_an_agent_is_put_to_the_author(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    """It says, under an author's name, that they decided it. What was done, and an answer taken
+    back, name nobody."""
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "review --answer ... --leave" in reason(result)
+    for other in ('manuscript-guard review --answer r1 --in a.yaml --done "x"',
+                  "manuscript-guard review --answer r1 --in a.yaml --take-back",
+                  "manuscript-guard review --json; echo --leave"):  # fmt: skip
         assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
 
 

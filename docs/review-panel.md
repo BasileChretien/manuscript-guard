@@ -264,6 +264,25 @@ A program that puts the question to you itself, the desktop app for one, gets th
 `review --providers --json` and `review --run --dry-run --json`, with who receives what and how
 much ([serve.md](serve.md#asking-before-the-panel-sends-review)).
 
+## Answering a finding
+
+Say what was done, or why the finding is left as it is and which author decides that:
+
+```bash
+manuscript-guard review --answer R1-03 --in review/round-1/biostatistician.yaml \
+  --done "The Methods now name the case definition."
+manuscript-guard review --answer R1-04 --in review/round-1/biostatistician.yaml \
+  --leave "The data hold no dates of onset." --as "Ada Example"
+```
+
+It writes the answer under the finding, dated, and leaves every other line of the record as it
+is, comments included; a second answer takes the place of the first, and `--take-back` opens the
+finding again. The same command answers a comment that a co-author left in Word, in its record
+under `review/comments/`. It refuses a name that `authors.yaml` does not have, and with
+`--record-digest` a record that has changed since it was read. In Claude Code an agent that runs
+it with `--leave` has the question put to you first: it records your decision in your name. You
+can also type `resolution` or `overridden` in the record yourself.
+
 Where the rounds stand once they are read, `review --json` says as data: each reading, what it
 raised and what was answered ([serve.md](serve.md#what-review-prints)).
 

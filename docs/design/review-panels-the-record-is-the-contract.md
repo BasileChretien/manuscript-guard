@@ -31,6 +31,18 @@ done, or an `overridden` saying why it was not. Recording the reason turns it fr
 oversight into a decision, and it is the thing you want when a real reviewer asks the same
 question. Silence is the only unacceptable answer.
 
+`review --answer` writes either answer into the record, since typing YAML under the right finding
+is no task for an author who writes no code (`answering/finding.py`). It changes the four fields
+of one finding and refuses where the file would read back as anything else, as `respond --point`
+does for a round. Three choices are its own. **To leave a finding takes an author's name**, held
+to `authors.yaml`: the schema lets `overridden` stand with nobody's, and the submission pack's
+manifest lists each override, so a reader of the pack should see whose it was. **What was done
+takes no name**, because the record has no field for one and the manuscript shows it. And **a hook
+asks before an agent runs it with `--leave`** and not with `--done`, as it does for
+`references --refuse`: only the first says that a person decided. The answer that `import` wrote
+for a wording taken in Word is not replaced, because the statement on how AI was used counts
+suggested wordings by it.
+
 **What a reader wrote is sealed.** Answering a finding is the author's edit; what the reader
 wrote is not. Until 2026-10-14 nothing held that line: the header of a filed reading said
 "Nothing else here is yours to edit", and turning a `major` into `minor`, rewording a finding

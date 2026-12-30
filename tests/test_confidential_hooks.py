@@ -7,6 +7,7 @@ command it answers does.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -28,10 +29,37 @@ from test_hooks import (  # noqa: E402
     started,
 )
 
-from manuscript_guard import confidential, guard, hooks_confidential  # noqa: E402
+from manuscript_guard import (  # noqa: E402
+    confidential,
+    guard,
+    hooks,
+    hooks_confidential,
+    hooks_vault,
+)
 from manuscript_guard.confidential import MARK  # noqa: E402
+from manuscript_guard.diagnostics import crashes  # noqa: E402
 
 OTHER = "Elsewhere there is nothing of it.\n"
+
+
+@pytest.fixture(autouse=True)
+def _a_busy_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What is held here is what the guard finds, however long that takes."""
+    monkeypatch.setattr(hooks_confidential, "LIMIT", 300.0)
+
+
+#: As the package has it: the fixture above puts another in its place for each test.
+LIMIT = hooks_confidential.LIMIT
+
+
+def test_the_wait_for_the_disk_fits_in_the_time_the_hook_is_given() -> None:
+    """With the other two waits of the same hook. A hook past its time is killed, and says
+    nothing."""
+    file = Path(__file__).resolve().parent.parent / "plugin" / "hooks" / "hooks.json"
+    groups = json.loads(file.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    given = next(hook["timeout"] for group in groups for hook in group["hooks"]
+                 if hook["command"].endswith("guard-submission"))  # fmt: skip
+    assert LIMIT >= 10 and given > LIMIT + hooks_vault.VAULT_GUARD_LIMIT + hooks.CHECK_LIMIT
 
 
 @pytest.fixture
@@ -117,10 +145,24 @@ OF_OTHERS = [
 def test_what_names_none_of_it_goes(
     command: str, desk: Path, capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """And not because the look failed, which lets a command go too."""
     failed: list[Exception] = []
-    monkeypatch.setattr("manuscript_guard.hooks_base._recorded",
-                        lambda error, _name: failed.append(error))  # fmt: skip
+    monkeypatch.setattr(crashes, "record", lambda error, **_more: failed.append(error))
     assert sent(command, desk, capsys) is None and failed == []
+
+
+def test_a_look_that_fails_lets_the_command_go_and_is_recorded(
+    desk: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What the test above rests on."""
+    def fails(*_a, **_k):
+        raise ValueError("a fault")
+
+    failed: list[Exception] = []
+    monkeypatch.setattr(crashes, "record", lambda error, **_more: failed.append(error))
+    monkeypatch.setattr(confidential, "marked", fails)
+    assert sent("cat ./x.md", desk, capsys) is None
+    assert [str(error) for error in failed] == ["a fault"]
 
 
 def test_an_address_is_never_looked_at_as_a_path(desk: Path, monkeypatch) -> None:

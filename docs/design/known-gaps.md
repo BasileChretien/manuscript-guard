@@ -34,7 +34,7 @@ a fix".
     there: an address without its `https:` reads as one on Windows, and to look is to ask that
     computer. Pinned by
     `tests/test_confidential_hooks.py::test_an_address_is_never_looked_at_as_a_path`.
-  - A disk that does not answer the hook within three seconds stops no command, and neither does a
+  - A disk that does not answer the hook within 15 seconds stops no command, and neither does a
     folder it is not let look at: the guard fires on every shell command of everybody. The commands
     of this package stop there where a model reads what they print. Pinned by
     `tests/test_confidential_hooks.py::test_a_disk_that_does_not_answer_stops_nobody` and

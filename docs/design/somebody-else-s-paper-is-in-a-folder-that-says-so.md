@@ -35,7 +35,7 @@ marked folder leads to.
 mark. Any other answer of the system stops what was for a model, and the reason is given. A
 person's own command goes on. The hook on a shell command goes on too, and it alone: it fires on
 every command of everybody who has the plugin, and what it may not look into, the command it
-guards may not read either. It waits three seconds for the disk at most, and looks at no path of
+guards may not read either. It waits 15 seconds for the disk at most, and looks at no path of
 another computer (`//host/…`), which an address without its `https:` looks like.
 
 One module holds all of this, `confidential.py`, and nothing else looks for the file.

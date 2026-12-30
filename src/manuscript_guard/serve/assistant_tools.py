@@ -37,7 +37,7 @@ from typing import Any
 import yaml
 from pygls.exceptions import JsonRpcException
 
-from manuscript_guard import hold, skillcopy
+from manuscript_guard import confidential, hold, skillcopy
 from manuscript_guard.agent_tools import kinds
 from manuscript_guard.agent_tools.folder import Folder
 from manuscript_guard.agent_tools.tools import LIMIT, TOOLS, values
@@ -197,11 +197,16 @@ class Runner:
     def __call__(self, name: str, given: dict[str, Any], may: frozenset[str | int],
                  stop: threading.Event) -> Given:  # fmt: skip
         try:
-            if name == GUIDE:
-                return _guide(given)
-            if name == PROPOSE_EDIT.name:
-                return self._proposed(given)
-            return self._answer(_reading()[name], given, may, stop)
+            # The commands are other processes, each with its own watch. This one is for what is
+            # read here, the text a change is proposed to.
+            with confidential.for_a_model(this_thread=True):
+                if name == GUIDE:
+                    return _guide(given)
+                if name == PROPOSE_EDIT.name:
+                    return self._proposed(given)
+                return self._answer(_reading()[name], given, may, stop)
+        except confidential.Confidential as stopped:
+            return Given(f"Not read: {stopped}", failed=True)
         except concurrent.futures.CancelledError:
             return Given("Not finished: the person stopped it.", failed=True)
         except (_NotRun, NotMade, ValueError, ContractError, JsonRpcException) as why:
@@ -217,8 +222,8 @@ class Runner:
         if tool.name == "read_code":
             # The command holds it to what the data's custodian signed. No call can give it.
             asks["to"] = self._model
-        job = jobs.asked({"command": tool.command, "folder": str(self.folder.root),
-                          "limit": LIMIT, "values": asks})  # fmt: skip
+        job = jobs.for_a_model({"command": tool.command, "folder": str(self.folder.root),
+                                "limit": LIMIT, "values": asks})  # fmt: skip
         ended, printed = asyncio.run_coroutine_threadsafe(
             self._run(tool, job, stop), self._loop).result()  # fmt: skip
         out, notes = printed["stdout"], printed["stderr"].strip()

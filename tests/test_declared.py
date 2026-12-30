@@ -489,7 +489,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
         ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
-        ["package", "--dry-run"],
+        ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
     ],
 }  # fmt: skip
 

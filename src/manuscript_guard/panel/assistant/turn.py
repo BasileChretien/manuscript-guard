@@ -322,13 +322,13 @@ def take_turn(conversation: Conversation, said: str | None, *, now: Agreement, a
         if not said.strip() if said is not None else not conversation.waits:
             raise ValueError("nothing was said that waits for an answer")
         stop = stop or threading.Event()
-        return _turn(conversation, said, now.model, _Tools(conversation, may, run, stop), key,
+        return _turn(conversation, said, now, _Tools(conversation, may, run, stop), key,
                      tell, answered, stop, steps, transport or default_stream, timeout)  # fmt: skip
     finally:
         conversation._one_at_a_time.release()
 
 
-def _turn(conversation: Conversation, said: str | None, model: Model, tools: _Tools,
+def _turn(conversation: Conversation, said: str | None, now: Agreement, tools: _Tools,
           key: str | None, tell: Tell, answered: Answered, stop: threading.Event, steps: int,
           transport: StreamTransport, timeout: float) -> Ended:  # fmt: skip
     clean = WithoutKey(key)
@@ -337,8 +337,8 @@ def _turn(conversation: Conversation, said: str | None, model: Model, tools: _To
         conversation.hears(words)
         tell(Words(words))
 
-    asking = Asking(model, conversation.shape, conversation.system, conversation.tools,
-                    told, answered, stop, transport, timeout, key)  # fmt: skip
+    asking = Asking(now.model, conversation.shape, conversation.system, conversation.tools, told,
+                    answered, stop, transport, timeout, (now.root, *now.folders), key)  # fmt: skip
     if said is not None:
         conversation.say(clean.out_of(said))
     return _steps(conversation, asking, tools, clean, tell, steps)

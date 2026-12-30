@@ -258,6 +258,7 @@ The errors:
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32003 | `text/save` and `text/reworded`: the file is no longer the one that was read, and nothing was saved or compared. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
 | -32004 | `text/save` and `text/reworded`: the system does not let the file be read, or written, and nothing was saved or compared. `data` is `{"file"}` |
+| -32006 | `assistant/ask`, `assistant/ask-letter`, `assistant/begin` and `assistant/turn`: the folder is [marked as somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given), and no assistant reads it, whatever model is named. `data` is `{"why": "confidential", "folder"}`, the folder being the marked one |
 | -32800 | the job was cancelled, or the wait of a save |
 
 Only one job runs in a paper at a time, whether this `serve`, another one or `mcp` started it: two
@@ -585,7 +586,9 @@ The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` 
 provider refused, or that the person stopped, is an answer too. One is `failed` with the kind
 `record` where the record of the conversation cannot be written: then nothing goes out, and `why`
 says what to put right. Its error is -32602 for a request or a paper that cannot be read, and -32001
-while another turn of the same conversation is under way, with that one's `id` in `data`.
+while another turn of the same conversation is under way, with that one's `id` in `data`. Where the
+folder has been marked as somebody else's paper since, it is -32006 before anything is sent, or a turn
+that `failed` with the kind `confidential` where it had begun.
 
 **Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
 an `event`, described in `assistant-event.schema.json`:

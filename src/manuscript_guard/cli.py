@@ -26,6 +26,7 @@ from manuscript_guard import (
     build_told,
     cli_build,
     cli_checking,
+    cli_confidential,
     cli_data,
     cli_declare,
     cli_doctor,
@@ -68,6 +69,7 @@ from manuscript_guard.cli_checking import (  # noqa: F401
 
 # The parser takes each of these from this module by name (`cli_data`'s `add_...`), so
 # they are imported here though nothing below names them.
+from manuscript_guard.cli_confidential import cmd_confidential  # noqa: F401
 from manuscript_guard.cli_data import (  # noqa: F401
     cmd_dictionary,
     cmd_harvest,
@@ -1219,6 +1221,7 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "audit",
             "screen",
             "compare",
+            "confidential",
             "explain",
             "bind",
             "impact",
@@ -1442,6 +1445,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     cli_declare.add_declare(sub)
 
+    cli_confidential.add_confidential(sub)
+
     cli_checking.add_methods(sub)
 
     cli_setup.add_init(sub)
@@ -1630,6 +1635,7 @@ def _said_errors() -> tuple[type[Exception], ...]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from manuscript_guard import confidential
     from manuscript_guard.diagnostics import crashes
     from manuscript_guard.streams import utf8_when_piped
 
@@ -1638,17 +1644,25 @@ def main(argv: list[str] | None = None) -> int:
     _survive_the_console()
     named = getattr(args, "path", None)
     crashes.invoked(args.command, sys.argv[1:] if argv is None else argv,
-                    start=named if isinstance(named, (str, Path)) else None)  # fmt: skip
-    _start_daily_update(args, named)
-    refused = _refused_for_latex(args)
+                    start=named if isinstance(named, (str, Path)) else None,
+                    in_confidence=confidential.concerns(args) is not None)  # fmt: skip
+    refused = confidential.refused(args)
+    if refused is None:
+        _start_daily_update(args, named)
+        refused = _refused_for_latex(args)
     if refused is not None:
         print(f"manuscript-guard: {refused}", file=sys.stderr)
         return 2
     # Every error this toolkit raises on purpose says what went wrong in words. Catching
     # only the contract errors here meant `import` without pandoc, or `respond --from` a
     # file that is not a .docx, ended in a traceback instead of that sentence.
+    watched = confidential.reads_for_a_model(args)
     try:
-        return int(args.func(args))
+        with confidential.for_a_model() if watched else contextlib.nullcontext():
+            return int(args.func(args))
+    except confidential.Confidential as stopped:
+        print(f"manuscript-guard: {args.command} stopped: {stopped}", file=sys.stderr)
+        return 2
     except _said_errors() as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2

@@ -311,7 +311,7 @@ def test_a_gap_answered_where_it_stands_is_still_a_gap(
     text = _finished_text(text.replace(gap, "HERE", 1)).replace("HERE", answer(gap))
     path.write_text(text, encoding="utf-8")
     assert _of_the_letter(project) == {"letter-gap": "fail"}
-    assert covering_letter.gap_in(covering.text(load_project(project)))
+    assert covering_letter.gap_in(covering.text(load_project(project)[0]))
 
 
 def test_words_in_capitals_are_no_gap(project: Path) -> None:

@@ -78,5 +78,6 @@ reads it, so rewrap a sentence that would put one at a line's start.
 No text of it leaves the machine. Its panel is read by local models only (route B with Ollama
 models that run here, never a cloud one) or by the person (route A), never by an agent whose
 model runs elsewhere; no registry is asked anything built from the paper; and the person runs
-the audit. The skeleton quotes it, so it is the person's to read, not yours. The report's own
+the audit. In a folder marked by `confidential-paper.yaml` no panel runs at all: open, list and
+search nothing there. The skeleton quotes the paper, so it is the person's to read, not yours. The report's own
 lookups are not built from the paper, and may be run once the person has read the dry run.

@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 108 entries, 93 work, 12 work in part, and 3 are planned.
+Of the 109 entries, 94 work, 12 work in part, and 3 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 93 work, 12 work in part and 3 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 94 work, 12 work in part and 3 are planned.">
 </picture>
 
 ## Start
@@ -182,6 +182,7 @@ Read a paper written some other way, as its author, an editor or a referee.
 | **[Audit page on a journal's site](hosting-the-audit-page.md)** | Lets a publisher or a society serve the audit page on its own site, with its journals' rules built in and its own name, logo and colours, linked from each journal's "Submit" page, and the paper is still not uploaded. *Each journal a host offers is held to the command line in CI only on invented ones.* | works | &mdash; | [`test_web_host.py`](../tests/test_web_host.py) |
 | **[How often a warning is wrong](false-alarms.md)** | Publishes, for each kind of warning, the share judged false on real papers, with the papers and the version it was measured on and what that share does not measure. | works | &mdash; | [`test_false_alarms.py`](../tests/test_false_alarms.py) |
 | **[Compare two versions](refereeing.md)** | Sets a revised manuscript beside the version before it: the sections, tables, numbers, citations and claims that changed. | works | [`compare`](commands.md#checking--audit) | [`test_compare.py`](../tests/test_compare.py) |
+| **[Somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given)** | Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant and no agent that is recognised is given anything, whatever a setting says. *An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the sessions that start in the folder. An agent that is not recognised, and has not our hooks, is taken for a person when it runs `audit`. A copy made elsewhere has no mark. The next versions of a paper are put in the folder by hand, and the folder is deleted by hand.* | works | [`confidential`](commands.md#checking--audit) | [`test_confidential.py`](../tests/test_confidential.py)<br>[`test_confidential_agents.py`](../tests/test_confidential_agents.py)<br>[`test_confidential_hooks.py`](../tests/test_confidential_hooks.py) |
 | **[Start a referee's report](refereeing.md)** | Writes what the audit found, with each place, as the start of a report, as Word comments, as tracked changes or as a PDF. | works | [`audit`](commands.md#checking--audit) | [`test_audit_commented.py`](../tests/test_audit_commented.py)<br>[`test_audit_tracked.py`](../tests/test_audit_tracked.py)<br>[`test_report_pdf.py`](../tests/test_report_pdf.py) |
 | **[A reviewer's report](refereeing.md)** | Drafts a reviewer's report from a sealed review round, each remit's findings with their quotes and readers and how the review was prepared, and holds the works the report cites to its numbered references, to the registries and to the passage each citing sentence rests on. | works | [`review`](commands.md#co-authors--review), skill [`review-panel`](agent-tools.md) | [`test_reviewer_report.py`](../tests/test_reviewer_report.py)<br>[`test_corruption.py::test_a_report_s_passage_retyped_from_memory_fails_its_check`](../tests/test_corruption.py) |
 | **[An editor's report](refereeing.md)** | Puts what the audit found in four parts, what to look at before deciding, what to ask the authors, what is for copyediting and what was read, with how often each kind was right on published papers where that was measured. *On the command line and in its PDF only: the audit page does not give it yet.* | works in part | [`audit`](commands.md#checking--audit) | [`test_audit_editor.py`](../tests/test_audit_editor.py)<br>[`test_audit_editor_pdf.py`](../tests/test_audit_editor_pdf.py)<br>[`test_false_alarms.py`](../tests/test_false_alarms.py) |

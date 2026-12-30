@@ -49,10 +49,13 @@ def fingerprint_of(project: Project, signable: Signable) -> str:
 
 
 def _fingerprint(signable: Signable, stand: Standing) -> str:
+    # All of the sign-off on file, and not only what is shown of it: one given again the same day
+    # reads as the one before it did.
     held = [signable.id, signable.role, signable.digest,
-            [str(finding.message) for finding in signable.findings], _signed(stand)]  # fmt: skip
-    return hashlib.sha256(json.dumps(held, sort_keys=True, ensure_ascii=True).encode("ascii"))\
-        .hexdigest()  # fmt: skip
+            [str(finding.message) for finding in signable.findings],
+            stand.state, stand.record]  # fmt: skip
+    text = json.dumps(held, sort_keys=True, ensure_ascii=True, default=str)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def _signed(stand: Standing) -> dict[str, str | None] | None:

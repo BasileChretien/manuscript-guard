@@ -36,6 +36,7 @@ from manuscript_guard import signing
 from manuscript_guard.approvals import check_approvals
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
+from manuscript_guard.contracts._schema import load_schema
 
 ADA, BLAISE = "0000-0002-1825-0097", "0000-0001-5109-3700"
 _MANUAL = "G4/journal-manual/demo-journal"
@@ -434,6 +435,49 @@ def test_nobody_signs_over_a_sign_off_they_were_not_shown(project: Path, capsys)
                  "--agreed", one["fingerprint"]]) == 0  # fmt: skip
 
 
+def test_nobody_signs_over_a_sign_off_renewed_since_they_were_shown_it(
+    project: Path, capsys
+) -> None:
+    """Ada's sign-off was of what the finding said before, and Blaise was shown that. She signs
+    again the same day, and with no note the two read alike: his yes would take hers away."""
+    finding = a_key_to_confirm(project)
+    assert main(["sign", str(project), "--as", ADA, "--finding", finding]) == 0
+    file = project / one_of(told(capsys, "sign", project), finding)["file"]
+    document_of(file, lambda record: record.update(signed_sha256="ab" * 32))
+    shown = one_of(told(capsys, "sign", project), finding)
+    assert shown["state"] == "earlier"
+
+    assert main(["sign", str(project), "--as", ADA, "--finding", finding]) == 0
+    now = one_of(told(capsys, "sign", project), finding)
+    assert (now["state"], now["signed"]) == ("signed", shown["signed"])
+    refused(capsys, project, "sign", "--as", BLAISE, "--finding", finding,
+            "--agreed", shown["fingerprint"])  # fmt: skip
+    assert one_of(told(capsys, "sign", project), finding) == now
+    assert main(["sign", str(project), "--as", BLAISE, "--finding", finding,
+                 "--agreed", now["fingerprint"]]) == 0  # fmt: skip
+
+
+def test_all_that_a_sign_off_on_file_holds_is_in_what_stands_for_it(project: Path, capsys) -> None:
+    finding = a_key_to_confirm(project)
+    assert main(["sign", str(project), "--as", ADA, "--finding", finding, "--note", "I did"]) == 0
+    one = one_of(told(capsys, "sign", project), finding)
+    file = project / one["file"]
+    as_signed = file.read_bytes()
+    others = {"person": "Blaise Sample", "signed_on": "2020-01-31", "signed_sha256": "ab" * 32,
+              "orcid": "0000-0001-5109-3700", "finding": "G7/another", "role": "statistician",
+              "note": "I did not", "said": ["another message"]}  # fmt: skip
+    assert set(others) == set(load_schema("sign-off")["properties"]) - {"schema"}
+    seen = {one["fingerprint"]}
+    for field, other in others.items():
+        document_of(file, lambda record, new=(field, other): record.update([new]))
+        after = one_of(told(capsys, "sign", project), finding)
+        assert after["state"] != "unread", field
+        assert after["fingerprint"] not in seen, field
+        seen.add(after["fingerprint"])
+        file.write_bytes(as_signed)
+    assert one_of(told(capsys, "sign", project), finding) == one
+
+
 @pytest.mark.parametrize(("roles", "why"), [
     ("", "names no statistician under `roles:`"),
     ("roles:\n  statistician: Nobody\n", "'Nobody' is not an author"),
@@ -450,9 +494,12 @@ def test_a_role_nobody_holds_is_said_with_why(project: Path, capsys, roles: str,
 def test_a_sign_off_by_another_or_one_that_cannot_be_read_is_said(project: Path, capsys) -> None:
     finding = a_model_s_warning(project)
     assert main(["sign", str(project), "--as", BLAISE, "--finding", finding]) == 0
+    before = one_of(told(capsys, "sign", project), finding)
     _roles(project, "roles:\n  statistician: Example\n")
     one = one_of(told(capsys, "sign", project), finding)
     assert (one["state"], one["signed"]["person"]) == ("another", "Blaise Sample")
+    # The same sign-off on file, and it is said to be another thing.
+    assert one["signed"] == before["signed"] and one["fingerprint"] != before["fingerprint"]
     assert [person["name"] for person in one["who"]] == ["Ada Example"]
     (project / one["file"]).write_text("said: [unclosed\n", encoding="utf-8")
     one = one_of(told(capsys, "sign", project), finding)

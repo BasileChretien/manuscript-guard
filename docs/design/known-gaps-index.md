@@ -450,6 +450,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A note's text the gates misread is judged where it stands, and can fail there.
 - Fences are found without knowing what a comment or a code span swallowed.
 - The other masked patterns match greedily, and can cover a number printed beside them.
+- Import calls a tracer's bracket a footnote.
 - A link's target is read in the shapes pandoc writes most, not in all of them.
 - An unmarked `#` heading counts as no heading.
 - A heading loses its attribute block as pandoc reads it, and nothing else.

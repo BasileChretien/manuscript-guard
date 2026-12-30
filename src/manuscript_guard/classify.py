@@ -28,7 +28,7 @@ from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import without_spans
 from manuscript_guard.text.blocks import Unprinted, read_blocks
 from manuscript_guard.text.masking import comparison_escapes
-from manuscript_guard.text.tokens import Atom
+from manuscript_guard.text.tokens import Atom, trim
 
 DATA_DIR = Path(__file__).parent / "data"
 
@@ -145,6 +145,18 @@ def _shipped() -> tuple[tuple[Rule, ...], tuple[Rule, ...], tuple[str, ...]]:
     return conventions, structural, ordered
 
 
+#: A declared name that is a bracket and no more, "[18F]", with a letter in it.
+_IN_BRACKETS = re.compile(r"\[(?=[^\[\]]*[^\W\d_])[^\[\]]+\]")
+
+
+def _as_an_atom(term: str) -> str:
+    """A declared name as the text's own is read, without the bracket it opens on: "[18F]FDG" is
+    the atom "18F]FDG". One that is a bracket and no more stays as declared: "3h" for "[3H]" is a
+    time in the text (`Classifier._is_bracketed`), and "[12]" names nothing."""
+    bare = trim(term, 0)[0] if term.startswith("[") else term
+    return bare if "]" in bare and any(character.isalpha() for character in bare) else term
+
+
 @dataclass(frozen=True)
 class Classifier:
     conventions: tuple[Rule, ...]
@@ -153,6 +165,8 @@ class Classifier:
     # Terms this project added, kept apart from the shipped list so a run can say how much
     # of its own clean bill of health it owes to its own allowlist.
     project_terms: frozenset[str] = frozenset()
+    # Those of them that are a bracket and no more, in the letters they were declared in.
+    bracketed: frozenset[str] = frozenset()
     # One-entry scan memo for callers that pass no scan of their own. A dict rather than a
     # field on a frozen dataclass because its *contents* are what change.
     _memo: dict = field(default_factory=dict, repr=False, compare=False)
@@ -199,13 +213,14 @@ class Classifier:
             )
             for item in extra_conventions
         )
-        project_terms = frozenset(str(t).lower() for t in extra_terms)
+        project_terms = frozenset(_as_an_atom(str(t).lower()) for t in extra_terms)
         # Longest first, and by their letters within one length: left to the order of a set,
         # terms of one length were tried in an order that changed from one run to the next.
         merged_terms = tuple(
             sorted({*terms, *project_terms}, key=lambda term: (-len(term), term))
         )
-        return cls(conventions + project_rules, structural, merged_terms, project_terms)
+        bracketed = frozenset(str(t) for t in extra_terms if _IN_BRACKETS.fullmatch(str(t)))
+        return cls(conventions + project_rules, structural, merged_terms, project_terms, bracketed)
 
     def scan(
         self,
@@ -260,6 +275,8 @@ class Classifier:
         this file has already had several times.
         """
         matched = _terms_covering(atom.text, self.terms)
+        if matched is None and self.bracketed:
+            matched = self._is_bracketed(atom)
         if matched is None and (marked := _unsigned_marked(atom)) is not None:
             # `HbA~1c~` is `HbA1c` with a subscript, and `CO~2~` a declared `CO2`.
             bare, raised, sunk = marked
@@ -279,6 +296,15 @@ class Classifier:
         if scan.in_layout(atom.start, atom.end) and TEX_LENGTH.fullmatch(atom.text):
             return Verdict(CONVENTION, rule="tex-length", detail=TEX_LENGTH_WHY)
         return Verdict(UNCLASSIFIED)
+
+    def _is_bracketed(self, atom: Atom) -> list[str] | None:
+        """The declared bracket an atom is, whole and in the text's own brackets: "[3H]" or
+        "[^3^H]" for `[3H]`, and not the 3h of "for 3h"."""
+        around = atom.source[atom.start - 1 : atom.start] + atom.source[atom.end : atom.end + 1]
+        if around != "[]":
+            return None
+        named = {f"[{text}]" for text in (atom.text, unsigned(atom)) if text} & self.bracketed
+        return sorted(name.lower() for name in named) or None
 
     def classify_under(
         self, atom: Atom, sections: Sequence[Sequence[str]], scan: Scan | None = None

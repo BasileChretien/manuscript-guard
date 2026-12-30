@@ -133,7 +133,7 @@
           "minLength": 1
         },
         "file": {
-          "description": "One file of it, from the project's folder, `/` between folders: what `review --record-figure` takes. A picture outside the project has its path as it is.",
+          "description": "One file of it, from the project's folder, `/` between folders: what `review --record-figure` takes. Of a picture outside the project, its file's name alone.",
           "type": "string",
           "minLength": 1
         },
@@ -166,7 +166,7 @@
           "pattern": "^[0-9a-f]{64}$"
         },
         "legend": {
-          "description": "The paragraph under it that opens with its number, an image's own description where there is none, or the caption of its float in LaTeX, with the values as they print. Null where it has none, and where a float holds several figures or captions.",
+          "description": "The paragraph under it that opens with its number as a label (`Figure 1 shows ...` is a sentence of the text), an image's own description where there is none, or the caption of its float in LaTeX, with the values as they print. Null where it has none, and where a float holds several figures or captions.",
           "type": [
             "object",
             "null"

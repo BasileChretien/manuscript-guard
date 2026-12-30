@@ -33,8 +33,10 @@ from manuscript_guard.gates.figure_review import (
     UNREADABLE,
     Built,
     FigureRead,
+    _answers,
     _said,
     read_figure,
+    reply_path,
     review_path,
     reviewable,
 )
@@ -64,10 +66,11 @@ def told(project: Project) -> dict[str, Any]:
     stage = resolve_stage(project, None, False)
     built = Built(project)
     read = [_read(figure, name, built) for figure, name in reviewable(project)]
-    placed = {named(one.sidecar.with_name(one.sidecar.name.removesuffix(".guard.yaml"))): one
+    # A sidecar's name is the figure's whole, `fig1.2`, whose stem would be another figure's.
+    placed = {(one.sidecar.parent.resolve(), one.sidecar.name.removesuffix(".guard.yaml")): one
               for one in figures_placed(project)}  # fmt: skip
     under, shown = legends(project), _displays(project)
-    findings = given_as_findings([_at(stage, one.findings) for one in read])
+    findings = given_as_findings([_at(stage, one.report) for one in read])
     return {
         "schema": SCHEMA,
         "tool_version": __version__,
@@ -98,11 +101,23 @@ def lines(said: dict[str, Any]) -> list[str]:
 def _read(figure: Path, name: str, built: Built) -> FigureRead:
     """`read_figure`, and a record that is no YAML said of its figure: the others are read."""
     try:
-        return read_figure(figure, name, content_digest, built)
+        return read_figure(figure, name, content_digest, built, replied=_replied)
     except ContractError as exc:
-        return FigureRead(figure, name, UNREADABLE, findings=(Finding(
+        return FigureRead(figure, name, UNREADABLE, report=Report((Finding(
             gate=GATE, code="schema-violation", path=review_path(figure), message=say(
                 "the review of {name} cannot be read: {why}", name=name, why=str(exc))),
+        )))  # fmt: skip
+
+
+def _replied(figure: Path, raised: list[dict]) -> tuple[dict[str, dict], Report]:
+    """The author's answers, and a reply that is no YAML said of the reply: the review stands."""
+    try:
+        return _answers(figure, raised)
+    except ContractError as exc:
+        return {}, Report((Finding(
+            gate=GATE, code="schema-violation", path=reply_path(figure), message=say(
+                "the reply to the review of {name} cannot be read: {why}", name=figure.name,
+                why=str(exc))),
         ))  # fmt: skip
 
 
@@ -116,9 +131,9 @@ def _displays(project: Project) -> dict[str, str]:
         return {}
 
 
-def _at(stage: str, findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
+def _at(stage: str, report: Report) -> tuple[Finding, ...]:
     """The findings as `check` gives them at the paper's stage."""
-    return apply_stage(Report(findings), stage)[0].findings
+    return apply_stage(report, stage)[0].findings
 
 
 def _figure(

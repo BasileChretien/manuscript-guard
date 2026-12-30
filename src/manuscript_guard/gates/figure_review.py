@@ -23,7 +23,7 @@ for a value it could not fetch itself.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -72,14 +72,14 @@ INCOMPLETE, CONCERNS, PASSED = "incomplete", "concerns", "passed"
 class FigureRead:
     """A figure G10 asks a reading of, as it finds it: one file of it, the name a finding gives
     it, where it stands, the record where it fits its form, the author's answers by the finding
-    each names, and what G10 says of it."""
+    each names, and what G10 says and counts of it."""
 
     figure: Path
     name: str
     state: str
     record: dict[str, Any] | None = None
     answers: dict[str, dict] | None = None
-    findings: tuple[Finding, ...] = ()
+    report: Report = field(default_factory=Report)
 
 
 def review_path(figure: Path) -> Path:
@@ -141,17 +141,24 @@ def check_figure_reviews(project: Project, content_digest) -> Report:
     if not figures and not project.path("figures").exists():
         return Report(counts={"figures_reviewed": 0})
     reviewed = sum(one.state == PASSED for one in figures)
-    return Report(tuple(finding for one in figures for finding in one.findings)).with_counts(
+    report = Report()
+    for one in figures:
+        report = report.merge(one.report)
+    return report.with_counts(
         figures_reviewed=reviewed, figures_outstanding=len(figures) - reviewed
     )
 
 
-def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tuple]) -> FigureRead:
+def read_figure(
+    figure: Path, name: str, content_digest, built: Callable[[], tuple], *,
+    replied: Callable[[Path, list[dict]], tuple[dict[str, dict], Report]] | None = None,
+) -> FigureRead:  # fmt: skip
     """A figure of `reviewable`, and what its record says of it as it stands. `built` gives the
-    manuscript an answer to a finding is looked for in (`Built`)."""
+    manuscript an answer to a finding is looked for in (`Built`), and `replied` the author's
+    answers to what was raised, where they are read in another way than `_answers`."""
     path = review_path(figure)
     if not path.exists():
-        return FigureRead(figure, name, UNREAD, findings=(
+        return FigureRead(figure, name, UNREAD, report=Report((
             Finding(
                 gate=GATE,
                 code="figure-unreviewed",
@@ -163,16 +170,15 @@ def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tup
                     file=path.name,
                 ),
             ),
-        ))  # fmt: skip
+        )))  # fmt: skip
 
     document = read_structured(path)
     fits = validate(document, "figure_review", path, gate=GATE)
     if not fits.ok or not isinstance(document, dict):
-        return FigureRead(figure, name, UNREADABLE, findings=fits.findings)
+        return FigureRead(figure, name, UNREADABLE, report=fits)
 
     if not _current(document["content_sha256"], figure, content_digest):
-        return FigureRead(figure, name, STALE, document, findings=(
-            *fits.findings,
+        return FigureRead(figure, name, STALE, document, report=fits.with_findings(
             Finding(
                 gate=GATE,
                 code="figure-review-stale",
@@ -186,8 +192,7 @@ def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tup
     performed = {check["id"]: check for check in document["checks"]}
     missing = sorted(set(REQUIRED_CHECKS) - set(performed))
     if missing:
-        return FigureRead(figure, name, INCOMPLETE, document, findings=(
-            *fits.findings,
+        return FigureRead(figure, name, INCOMPLETE, document, report=fits.with_findings(
             Finding(
                 gate=GATE,
                 code="figure-review-incomplete",
@@ -215,7 +220,7 @@ def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tup
         if not check.get("ok") and check_id in REQUIRED_CHECKS
     ]
     raised = document.get("findings", [])
-    answers, of_the_reply = _answers(figure, raised)
+    answers, of_the_reply = (replied or _answers)(figure, raised)
     found = [
         _review_finding(name, path, one, answers.get(_said(one["message"])), built)
         for one in raised
@@ -233,7 +238,7 @@ def read_figure(figure: Path, name: str, content_digest, built: Callable[[], tup
         )
     return FigureRead(
         figure, name, CONCERNS if concerns else PASSED, document, answers,
-        (*fits.findings, *failed, *of_the_reply.findings, *found),
+        fits.with_findings(*failed).merge(of_the_reply).with_findings(*found),
     )  # fmt: skip
 
 

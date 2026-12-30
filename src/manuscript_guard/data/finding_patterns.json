@@ -2640,6 +2640,7 @@
 "the reference standard, in enough detail to repeat it, and why it was chosen",
 "the registries did not answer: {registries}",
 "the release of {key} the analysis coded with",
+"the reply to the review of {name} cannot be read: {why}",
 "the report and `explain` cite the convention by its name, as `project:<id>`; give it a word or two on one line, or leave it out",
 "the reporting-checklist skill retrieves it",
 "the response names results key {key}, which nothing emits",

@@ -104,6 +104,39 @@ def test_a_record_that_is_no_yaml_is_said_of_its_figure_alone(project: Path, cap
     assert finding["message"].startswith("the review of forest.svg cannot be read")
 
 
+def test_a_reply_that_is_no_yaml_leaves_the_review_as_it_is(project: Path, capsys) -> None:
+    """Said to be the review's, somebody would take a good review away."""
+    (project / "figures" / "forest.reply.yaml").write_text("answers: [\n", "utf-8")
+    one = only(told(capsys, project))
+    assert (one["state"], one["reading"]["by"]) == ("passed", "claude-opus-5")
+    (finding,) = [found for found in one["findings"] if found["code"] == "schema-violation"]
+    assert finding["message"].startswith("the reply to the review of forest.svg cannot be read")
+    assert finding["path"].endswith("forest.reply.yaml")
+    assert main(["review", str(project), "--figures"]) == 0
+    assert capsys.readouterr().out == f"forest.svg: {STATES['passed'][1]}\n"
+
+
+def test_the_gate_counts_the_records_it_read(project: Path) -> None:
+    """Beside its findings, which are what they were before a program could ask."""
+    loaded, _ = load_project(project)
+    counts = {"figure_review_files": 1, "figures_reviewed": 1, "figures_outstanding": 0}
+    assert check_figure_reviews(loaded, content_digest).counts == counts
+    (project / "figures" / "forest.reply.yaml").write_text(
+        "schema: manuscript-guard/figure-review-reply/1\nfigure: forest.svg\nanswers: []\n",
+        "utf-8")
+    assert check_figure_reviews(loaded, content_digest).counts == {
+        **counts, "figure_review_reply_files": 1}  # fmt: skip
+
+
+def test_a_page_that_cannot_be_read_is_named(project: Path, capsys) -> None:
+    """Which figures it places is not known, so none is said to be placed or not."""
+    (project / "manuscript" / "odd.md").write_bytes(b"caf\xe9\n")
+    capsys.readouterr()
+    assert main(["review", str(project), "--figures", "--json"]) == 2
+    said = capsys.readouterr()
+    assert (said.out, "odd.md: cannot read as UTF-8" in said.err) == ("", True)
+
+
 def test_what_was_seen_and_raised_and_answered_is_there(project: Path, capsys) -> None:
     said = told(capsys, project)
     kept = yaml.safe_load((project / REVIEW).read_text(encoding="utf-8"))
@@ -191,6 +224,76 @@ def test_a_figure_typed_in_and_one_nobody_placed(project: Path, capsys) -> None:
     assert flow["alt_file"] == "manuscript/media/flow chart.guard.yaml"
     spare = said["spare.svg"]
     assert (spare["placed"], spare["supplementary"], spare["legend"]) == ("not-placed", None, None)
+
+
+def test_a_dot_in_a_figure_s_name_is_of_its_name(project: Path, capsys) -> None:
+    svg = (project / "figures" / "forest.svg").read_bytes()
+    for name in ("fig1.svg", "fig1.2.svg"):
+        (project / "figures" / name).write_bytes(svg)
+    replaced(project / MAIN, "{{figure.forest}}\n",
+             "{{figure.forest}}\n\n![Flow](figures/fig1.2.svg)\n")  # fmt: skip
+    said = {one["name"]: one for one in told(capsys, project)["figures"]}
+    assert (said["fig1.svg"]["placed"], said["fig1.svg"]["legend"]) == ("not-placed", None)
+    assert (said["fig1.2.svg"]["placed"], said["fig1.2.svg"]["legend"]["text"]) == (
+        "typed", "Flow")  # fmt: skip
+
+
+def legend_under(project: Path, between: str, paragraph: str) -> str | None:
+    """The legend of an image described as "Flow", with `between` and `paragraph` after it."""
+    page = project / "manuscript" / "one.md"
+    page.write_text(f"![Flow](figures/one.png){between}{paragraph}\n\nMore.\n", "utf-8")
+    loaded, _ = load_project(project)
+    found = legends(loaded)[named(project / "figures" / "one.png")]
+    first = page.read_text(encoding="utf-8").splitlines()[found.line - 1]
+    assert first.startswith("![Flow]" if found.text == "Flow" else paragraph.splitlines()[0])
+    return found.text
+
+
+LEGENDS = [
+    "**Figure 1.** Risk by arm.", "Figure 1. Risk by arm.", "Figure 1: Risk by arm.",
+    "Figure 1 Risk by arm.", "**Figure 1** Risk by arm.", "**Figure 1**\nRisk by arm.",
+    "*Figure 1.* Risk by arm.", "__Figure 2__: Risk by arm.", "Fig. 1 | Risk by arm.",
+    "Fig 1. Risk by arm.", "FIGURE 1. Risk by arm.", "Figure S1. Risk by arm.",
+    "Supplementary Figure 1. Risk by arm.", "Extended Data Fig. 1 | Risk by arm.",
+    "Figure 1. 30-day mortality by arm.", "**Figure 1. 30-day mortality by arm.**",
+    "Figure 1: 2019 to 2024, by year.", "Figure 1 \N{EN DASH} 30-day mortality by arm.",
+    "Figure 1 - 95% CI by arm.", "Figure 1\N{EM DASH}Risk by arm.", "Figure 1A\N{EN DASH}C. Risk.",
+    "Figure 1a, b Risk by arm.", "Figure 1 (A) Risk by arm.", "Figure 1. {{results.n}} people.",
+]  # fmt: skip
+SENTENCES = [
+    "Figure 1 shows it.", "**Figure 1** shows it.", "Figure 1, drawn so, shows it.",
+    "Figure 1a shows it.", "Figure 1.2 shows it.", "Figure 1 (left) shows it.",
+    "Figure 1 (A) shows it.", "Figure 1's bars show it.", "Figure 1 and Table 2 agree.",
+    "Figure 1-3 show it.", "Figure 1\N{EN DASH}3, taken together, show it.",
+    "Figure 1 - 3 show it.", "Figure 1\N{EN DASH}S3 show it.", "Figure 1A-C show it.",
+    "Figure 1-based estimates differ.", "Figures 1 and 2 agree.", "Table 1. Risk by arm.",
+]  # fmt: skip
+
+
+@pytest.fixture
+def bare(project: Path) -> Path:
+    for path in (project / "manuscript").rglob("*.md"):
+        path.unlink()
+    return project
+
+
+def test_a_legend_however_it_is_typed(bare: Path) -> None:
+    assert {typed: legend_under(bare, "\n\n", typed) for typed in LEGENDS} == {
+        typed: " ".join(typed.split()) for typed in LEGENDS}  # fmt: skip
+
+
+def test_a_sentence_that_names_a_figure_is_no_legend(bare: Path) -> None:
+    """The reader would be asked whether the figure agrees with a sentence, and never shown the
+    caption that prints."""
+    assert {typed: legend_under(bare, "\n\n", typed) for typed in SENTENCES} == dict.fromkeys(
+        SENTENCES, "Flow")  # fmt: skip
+
+
+@pytest.mark.parametrize("between", [
+    "{width=50%}\n\n", "{#fig:a .wide\nwidth=50%}\n\n", "  \n\n", "\\\n\n", "\n",
+    "\n\n<!-- a note -->\n\n"])  # fmt: skip
+def test_what_stands_after_the_picture_does_not_hide_its_legend(bare: Path, between: str) -> None:
+    assert legend_under(bare, between, "**Figure 1.** Risk.") == "**Figure 1.** Risk."
 
 
 def test_a_picture_on_another_computer_is_never_looked_for(

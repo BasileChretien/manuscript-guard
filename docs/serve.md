@@ -997,6 +997,11 @@ nothing.
 `passed` is the reader's word and nobody else's. A record can be of a model: `by` is all there is to
 say so, and it is shown.
 
+A Markdown page of the manuscript that cannot be read, as one that is not UTF-8, ends the command with
+exit status 2 and no object: which figures it places is not known, and the message names the page and
+the line. A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does
+the author's reply: `findings` says so, and the reading stands.
+
 ## What `import` and `bind` print
 
 Both change the paper's text. With `--json` each says what it would change, and writes nothing

@@ -264,6 +264,9 @@ A program that puts the question to you itself, the desktop app for one, gets th
 `review --providers --json` and `review --run --dry-run --json`, with who receives what and how
 much ([serve.md](serve.md#asking-before-the-panel-sends-review)).
 
+Where the rounds stand once they are read, `review --json` says as data: each reading, what it
+raised and what was answered ([serve.md](serve.md#what-review-prints)).
+
 ## Comments a co-author left in Word
 
 A co-author's comments are not a panel's reading, and they are not lost either. `import

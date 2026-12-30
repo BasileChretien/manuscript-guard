@@ -22,6 +22,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 VERDICTS = ("pass", "minor-revision", "major-revision", "reject")
 #: A reader's name is part of a file name, and file systems stop at 255 bytes for the whole
@@ -525,16 +526,8 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
     """What was found of a hand-filed reading's quotes in the files it carries the digests
     of, and the line that says it; None and why where no check could be made, and None and
     nothing where no finding quotes anything."""
-    from manuscript_guard.anchoring import (
-        quoted,
-        read_of,
-        short_said,
-        sort_quotes,
-        titles_read,
-        too_short,
-    )
+    from manuscript_guard.anchoring import quoted, short_said, too_short
     from manuscript_guard.gates.review import file_digests, manuscript_digest
-    from manuscript_guard.quote_places import place_quotes
 
     findings = document.get("findings") or []
     if not findings or not ("provenance" in document or any(map(quoted, findings))):
@@ -554,19 +547,10 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
             "filed, so what it read is not here to read again, and none of its findings is "
             "counted anchored or unanchored"
         )
-    written, printed, latex, why = _texts_read(project, names, every=set(names) == set(current))
     # A model must quote, a person may not (D1.2): a reading `review --run` filed, whose seal
     # was taken out, is a model's still (round 1 of #581).
-    model = "provenance" in document
-    # And paper.yaml's title and short title, which every reader read with the paper, each
-    # a text of its own (Drug_Japan D41: the title in no file, a quote of it unanchored).
-    titles = titles_read(project.paper)
-    texts = [*written.values(), *printed.values(), *titles.values()]
-    quotes = sort_quotes(findings, read_of(texts, latex=latex), must_quote=model)
-    # The sentence each anchored quote stands in, as printed, or as written where a person
-    # copied it so (`quote_places.py`).
-    quotes["places"] = place_quotes(findings, quotes["anchored"], {**printed, **titles}, written,
-                                    latex=latex)  # fmt: skip
+    quotes, why = look_for(project, names, findings, every=set(names) == set(current),
+                           must_quote="provenance" in document)  # fmt: skip
     # A quote too short to be looked for is told so, apart from one not found (Basile,
     # 2026-12-15, "Whole cells count").
     short = short_said(findings, quotes["unanchored"])
@@ -579,6 +563,29 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
         + why
     )
     return quotes, said
+
+
+def look_for(
+    project, names: list[str], findings: list[dict[str, Any]], *, every: bool, must_quote: bool
+) -> tuple[dict[str, Any], str]:
+    """What is found of the findings' quotes in the files `names` as they are now, as a record
+    keeps it (`quotes` of the review schema); and, where the printed text could not be made,
+    why. `every`: they are all the files of the manuscript."""
+    from manuscript_guard.anchoring import read_of, sort_quotes, titles_read
+    from manuscript_guard.quote_places import place_quotes
+
+    written, printed, latex, why = _texts_read(project, names, every=every)
+    # And paper.yaml's title and short title, which every reader read with the paper, each
+    # a text of its own (Drug_Japan D41: the title in no file, a quote of it unanchored).
+    titles = titles_read(project.paper)
+    texts = [*written.values(), *printed.values(), *titles.values()]
+    quotes: dict[str, Any] = sort_quotes(findings, read_of(texts, latex=latex),
+                                         must_quote=must_quote)  # fmt: skip
+    # The sentence each anchored quote stands in, as printed, or as written where a person
+    # copied it so (`quote_places.py`).
+    quotes["places"] = place_quotes(findings, quotes["anchored"], {**printed, **titles}, written,
+                                    latex=latex)  # fmt: skip
+    return quotes, why
 
 
 def _texts_read(

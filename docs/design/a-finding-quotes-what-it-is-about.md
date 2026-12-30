@@ -122,6 +122,16 @@ Findings of different readers that quote one sentence are put together without a
   not measured: the blank reader of 2026-11-08 quoted its abstract because it was sent
   nothing else (Known gaps).
 
+- **As data, with where the words stand today** (R4 of the desktop app's release 0.3). `review
+  --json` gives the rounds to a program that shows them, from the functions the printed text is
+  made with (`review_told.py`). A place in a record is of the text its reader read, and a page
+  that shows a finding beside the paper needs to know whether the sentence is still there. So each
+  quote is looked for again in the text as it is, as `review --seal` looks, and the two answers
+  are given apart, `filed` and `today`: the second is of the results of the day, which is why it
+  is written nowhere. It says that the words stand or do not, and never that a finding is
+  answered. No line is given, since the text is looked in as the build prints it. Who wrote a
+  `resolution` is in no record, so it is not said; a name goes with `overridden` alone.
+
 A group is of findings that point at one sentence, not of findings that say one thing: the
 blank reader quoted the opening of its Results for nine findings on four defects, and
 readers who raise one defect may each quote another sentence. The count says how many

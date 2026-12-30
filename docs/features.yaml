@@ -115,8 +115,8 @@ features:
     stage: start
     title: Change a setting
     says: >-
-      Changes one setting of paper.yaml, such as the stage, the journal or the models that read
-      the review panel, and keeps every other line as it was.
+      Changes one setting of paper.yaml, such as the stage, the journal, the models that read
+      the review panel or the licence of a deposit, and keeps every other line as it was.
     status: works
     commands: [set]
     tests: [tests/test_set.py]
@@ -1469,10 +1469,14 @@ features:
     says: >-
       Writes the scripts, the code they load, the results and how to run them again, for
       Zenodo, OSF or a journal's repository, and never the data a custodian keeps; it says
-      what a script loads that the package would leave out.
+      what goes in, what is left out and why, and what a script loads that would be missing.
     status: works
     commands: [package]
-    tests: [tests/test_package.py, tests/test_ro_crate.py, tests/test_package_alone.py]
+    tests:
+      - tests/test_package.py
+      - tests/test_package_json.py
+      - tests/test_ro_crate.py
+      - tests/test_package_alone.py
     docs: docs/deposit.md
 
   - id: deposit

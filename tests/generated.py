@@ -4992,6 +4992,34 @@ def linked_lines(
     return text + "\n", after, targets + inside, brackets
 
 
+#: A bracket that opens with a caret and is no note's mark: a figure or a letter set high, or a
+#: space. `{n}` is a count that pandoc prints.
+RAISED_BRACKETS = (
+    "[^18^F, in {n} of them]", "[^99m^Tc, {n} doses]", "[^{n}^Lu]", "[^a^ {n} of them]", "[^ {n}]",
+    "[^see {n}]",
+)  # fmt: skip
+NOTE_MARKS = ("[^1]", "[^{n}]", "[^n{n}]", "[^a_b]", "[^a,{n}]", "[^t-{n}]")
+
+
+@st.composite
+def noted_lines(
+    draw: st.DrawFn,
+) -> tuple[str, list[tuple[int, int]], list[tuple[int, int]]]:
+    """A paragraph with each of `NOTE_MARKS` and of `RAISED_BRACKETS` after a word or two, in an
+    order drawn. Returns the text; the span of each bracket that is no mark, which the mask
+    leaves; and that of each mark, which it hides."""
+    text = "# Results\n\n"
+    left: list[tuple[int, int]] = []
+    hidden: list[tuple[int, int]] = []
+    for index, written in enumerate(draw(st.permutations(NOTE_MARKS + RAISED_BRACKETS))):
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+        text += f"{words}{draw(st.sampled_from(('', ' ', '.', chr(10))))}"
+        bracket = written.format(n=4101 + index)
+        (hidden if written in NOTE_MARKS else left).append((len(text), len(text) + len(bracket)))
+        text += f"{bracket}{draw(st.sampled_from(('', ' ', '. ')))}"
+    return f"{text}\n", left, hidden
+
+
 # ------------------------------------------------------------------------------- LaTeX
 
 #: LaTeX as an author writes it, each piece whole: numbers as LaTeX writes them, the commands
@@ -6930,12 +6958,18 @@ _BRACKETED = ("figure's caption", "picture with its width", "in a note typed the
 #: What a sentence opens on, and what it ends on, that prints with it and is typed as no word: a
 #: value, a formula, a raised number, a work named, a link.
 OPENS_ON = ("{{results.n}}", "$n = 12$", "^18^F", "@key2021", "[The site](https://example.org/b)",
-            "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT EIGHT}F", "<jane@example.org>")  # fmt: skip
+            "\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT EIGHT}F", "<jane@example.org>",
+            "[^18^F]FDG")  # fmt: skip
 ENDS_ON = ("{{results.n}}", "(95% CI {{results.low}} to {{results.high}})", "$p = 0.03$",
            "25 kg/m^2^", "5 m\N{SUPERSCRIPT TWO}", "@key2021", "[1, 2]", "[@key2021]",
            "[the site](https://example.org/b)", "3 kg\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT ONE}",
            "(per year)^2^", "<jane@example.org>", "CD4$^{+}$", "HCO$_3^{-}$",
            "(18, 65]")  # fmt: skip
+
+
+#: The first word of these two, a tracer, whose figure is set high: a word of its sentence, no
+#: note's mark, and whole in what G13 gives to quote.
+_TRACERS = {"last of a paragraph": "[^18^F]", "after a raised number": "^18^F-FDG"}
 
 
 @st.composite
@@ -6953,7 +6987,7 @@ def quotable(draw: st.DrawFn, edged: bool = False) -> tuple[str, dict[str, tuple
         inside, ends = draw(st.sampled_from(_INSIDE))
         # A word of its own, so that no part of it stands anywhere else.
         words[2:2] = [f"told{at}", *inside.split()]
-        words[0] = words[0].capitalize()
+        words[0] = _TRACERS.get(name, words[0].capitalize())
         if edged:
             # A note printed after its sentence, "age.See", follows a word or a number alone.
             last = ENDS_ON[:1] if name in _AGAINST else ENDS_ON
@@ -32752,6 +32786,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts(TERMS),
         masked_blocks().map(lambda drawn: drawn[0]),
         linked_lines().map(lambda drawn: drawn[0]),
+        noted_lines().map(lambda drawn: drawn[0]),
     ),
     "latex mask": st.one_of(latex_texts(), latex_straight_quotes().map(lambda drawn: drawn[0])),
     # Inline maths in a text argument of display maths, `\\tag{\\(1\\)}`, balances as in text
@@ -32843,6 +32878,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "text": st.one_of(
                 texts(POINTED, SUPPLEMENT_HEADINGS + NAMED_BLOCKS),
                 linked_lines().map(lambda drawn: drawn[0]),
+                noted_lines().map(lambda drawn: drawn[0]),
             ),
             "terms": st.lists(
                 st.sampled_from(("CYP3A4", "COVID-19", "CO2", "HbA1c", "1,3-BDG")), max_size=2

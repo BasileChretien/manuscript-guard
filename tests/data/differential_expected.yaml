@@ -32,11 +32,22 @@ expected:
       citation, so an unchanged one is old there too, and one whose first number was taken out is
       put to an author, where the base calls it old; and "in men ²." is a figure and not an
       initial, so the sentence after it is old (third round of review of #1343)
+  - reading: mask
+    why: >-
+      a note's mark is `[^`, a label with no space, no caret and no square bracket, and `]`, as
+      pandoc 3.9 reads one: the base hides a bracket that opens with a caret whatever it holds, so
+      `[^18^F]FDG` and "[^18^F, in 45 of them]" are hidden there and are read in the working tree;
+      `[^1]` is hidden by both
+  - reading: numbers
+    why: >-
+      the same: a count in a bracket that opens with a figure or a letter set high, "[^18^F, in 45
+      of them]", or with a caret and a space, is printed, and is reported by the working tree where
+      no source holds it; the base never read it
   - reading: quoted in part
     why: >-
-      a remark behind a value of the front matter, `title: "The rate rose" # to be read again`,
-      is no part of the value: the base takes the two for one title, and refuses the honest quote
-      of it as a part (second review of #1338). A part of the title is refused as before
+      the same: a tracer a quote leaves out, "[^18^F]" before the rest of its sentence, is a word of
+      that sentence, so the quote is a part of it, where the base took the tracer for a note's mark
+      and the quote for the whole sentence
   - reading: hidden json
     why: >-
       a new reading, the words to a model and the zero-width characters in the strings of a JSON
@@ -466,18 +477,6 @@ expected:
   - reading: audit code names
     why: >-
       the same, in the audit's one finding on the names from the code
-  - reading: mask
-    why: >-
-      a link's target that is an address is masked after its `(` up to its own `)`, and the
-      stop after it and what follows on its line are left; the address was taken to the next
-      space, the link's `)` and stop with it, and the target then ran on to the next `)` on
-      the line; the inputs now hold a link of each kind of target
-  - reading: numbers
-    why: >-
-      a file name that ends in an extension of a file of data or a document, of a closed list,
-      "data_2019.csv" or "hanzai_2008_000031358995.xls", is structural (`file-name`), where
-      the base reads it as a number to bind; one of another extension, "data_2019.csvx", is a
-      number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
       an unbound atom of a reply that opens with a letter, holds a digit and is written in

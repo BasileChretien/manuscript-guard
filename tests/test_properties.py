@@ -120,6 +120,7 @@ from generated import (
     causal_papers,
     claim_edits,
     claim_pairs,
+    closed_in_source,
     collection_plans,
     commanded,
     commented,
@@ -6875,6 +6876,26 @@ def test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is(
             assert told.answer == answer, (kind, quote, told, broken)
             told = newness(quote, f"Nothing else.\n\f\n{broken}", source=True)
             assert told.answer == ("new" if answer == "new" else "unsure"), (kind, quote, told)
+
+
+@holds(60, closed_in_source())
+def test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without(
+    drawn: tuple[str, list[dict[str, str]]],
+) -> None:
+    """In a LaTeX file, as in the manuscript, a citation may stand after the stop of its
+    sentence, and another sentence comes after it. The two are one sentence where they are the
+    same, and nobody is asked; with another citation an author is; with a word more, it is new."""
+    from manuscript_guard.gates.as_sent import newness
+    from manuscript_guard.text.once import texts_once
+
+    text, told = drawn
+    answers = {"as it is": "old", "without it": "old", "with another": "unsure",
+               "with a word more": "new"}  # fmt: skip
+    with texts_once():
+        for one in told:
+            for kind, quote in one.items():
+                said = newness(quote, text, source=True)
+                assert said.answer == answers[kind], (kind, quote, said, text)
 
 
 @holds(40, commanded())
@@ -40001,6 +40022,24 @@ def test_one_finding_is_answered_and_every_other_line_stays(drawn: dict[str, Any
                    for own, line in stays), (at, kind, new)  # fmt: skip
         blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
         assert blank[1] <= blank[0], (at, kind, new)
+    # A remark beside a field of an answer, or under it, stays where the field is given anew, and
+    # the answer is not taken out with it.
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        if key != "resolved_on":
+            continue
+        said = answering.Answer(before["findings"][at]["id"], place=at + 1)
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            new, *_rest = answering._answered(remarked, said, {
+                "resolution": "Done.", "resolved_on": day})  # fmt: skip
+            assert with_it[-1].partition("#")[2] in new, (at, new)
+            try:
+                new, *_rest = answering._answered(remarked, said, {})
+            except PointRefusedError as refused:
+                assert "a comment on line" in str(refused), (refused, at, remarked)
+            else:
+                raise AssertionError((at, new))
 
 
 def _quoted_alone(quote: str, whole: str, place: str, text: str) -> None:
@@ -40120,6 +40159,16 @@ def _versions_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], Non
         patch.setattr(versions, name, broken)
 
     return break_it
+
+
+def _held_as_it_stands(as_sent: Any) -> Any:
+    """`_but_for_its_place` as it was: each sentence of the quote with the citation on it."""
+
+    def why(lone: list[str], printed: tuple[str, ...], sent: Any) -> str | None:
+        found = [as_sent._bare(as_sent._tokens(one, printed)) for one in lone]
+        return None if all(one in sent.alone for one in found) else as_sent.WITHIN
+
+    return why
 
 
 def _all_is_print_beside_a_citation(as_sent: Any) -> Any:
@@ -40499,6 +40548,8 @@ BROKEN = {
             lambda finding, points: ("resolution", "resolved_on", "overridden")),
            ("a first line taken out takes the remark after it", "_line_out",
             lambda finding, points: _the_next_key_takes_its_place(points)),
+           ("a remark goes with the answer that is taken out", "_no_remark_goes",
+            lambda finding, points: lambda *_given: None),
        )},
     **{case: (_points_with(name, broken),
               test_one_point_of_a_round_changes_and_every_other_line_stays)
@@ -40541,8 +40592,18 @@ BROKEN = {
            ("a citation's number close to a stop is of the next sentence", "_CLOSE",
             lambda as_sent: re.compile("(?!)")),
            ("the citation before a sentence is words of it", "_past_citations",
-            lambda as_sent: lambda tokens: 0),
+            lambda as_sent: lambda tokens: ()),
+           ("the point of a number with no zero is a sentence's stop", "_TOKEN",
+            lambda as_sent: re.compile(as_sent._TOKEN.pattern.replace(r"\.\d+|", "(?!)|", 1))),
+           ("a number a sentence opens on is the citation before it", "_cites",
+            lambda as_sent: lambda token: token.kind in (as_sent._PRINTED, as_sent._NUMBER)),
        )},
+    "a citation after a stop is words of the next sentence": (
+        _as_sent_with("_cites", lambda as_sent: lambda token: False),
+        test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without),
+    "a citation after a stop is taken from the file's sentence and not from the quote": (
+        _as_sent_with("_but_for_its_place", _held_as_it_stands),
+        test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without),
     **{case: (_versions_with(name, broken),
               test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print)
        for case, name, broken in (

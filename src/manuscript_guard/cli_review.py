@@ -1,9 +1,9 @@
 """The commands of co-authors and review.
 
-`review`, `import`, `respond`, `approve`, `sign` and `checker`: what each does, and the
-arguments each takes. `cli.build_parser` calls the `add_...` functions where it added these
-subcommands itself, so they stand in the order they stood in. Each takes its command's
-function from `cli`, by name, as `build_parser` did.
+`review`, `import`, `respond` and `checker`: what each does, and the arguments each takes
+(`approve` and `sign` are in `cli_sign.py`). `cli.build_parser` calls the `add_...`
+functions where it added these subcommands itself, so they stand in the order they stood in.
+Each takes its command's function from `cli`, by name, as `build_parser` did.
 
 Nothing here imports `cli` when it is loaded, since `cli` imports this module. What these
 commands use of `cli`, a function that stayed there or a name `cli` binds when it is first
@@ -1834,6 +1834,17 @@ def _respond(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.open and folder.samefile(project.root):
+            # By any name of it, a link or a drive of the network: only the system knows that
+            # two are one folder.
+            print(
+                f"manuscript-guard: {folder} is this project itself, as it is now: leave --sent "
+                f"out where its text and its results are still as they were when the paper was "
+                f"sent. Otherwise give --sent the project as it was then, such as a checkout of "
+                f"that commit, or the file the journal received",
+                file=sys.stderr,
+            )
+            return 2
         sent, _ = load_project(folder)
         if not args.open:
             return _give_sent(project, sent)
@@ -2108,143 +2119,6 @@ def _give_sent(project, sent) -> int:
             print(f"  {path.relative_to(project.root).as_posix()} is the document the journal "
                   "received, which `build --marked-up` shows the revision's changes "
                   "against")  # fmt: skip
-    return 0
-
-
-def cmd_approve(args: argparse.Namespace) -> int:
-    """Record an author's approval of the manuscript as it stands. The author's own act."""
-    from manuscript_guard.approvals import NoSuchAuthor, approve, find_author, name_of
-
-    project, _ = load_project(args.path)
-    try:
-        author = find_author(project, args.as_)
-    except NoSuchAuthor as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
-    path = approve(project, author, args.note)
-    print(f"{name_of(author)} approved the manuscript as it stands: {path}")
-    return 0
-
-
-def cmd_sign(args: argparse.Namespace) -> int:
-    """Record a named person's sign-off of a finding only they may close. Their own act."""
-    from manuscript_guard.approvals import NoSuchAuthor
-    from manuscript_guard.deposit import package_signables
-    from manuscript_guard.gates.design_review import override_signables
-    from manuscript_guard.gates.identifier_confirmation import identifier_signables
-    from manuscript_guard.gates.journal_quotes import manual_signables
-    from manuscript_guard.gates.models import signables
-    from manuscript_guard.panel.custodian import send_signables
-    from manuscript_guard.sign_offs import (
-        ANY_AUTHOR,
-        CORRESPONDING,
-        ROLES,
-        author_named,
-        holder,
-        is_holder,
-        sign,
-    )
-
-    # As `deposit` refuses it where it labels nothing (round 2 of #460).
-    if args.retrospective is not None and not args.finding.startswith("DEPOSIT/"):
-        print(f"manuscript-guard: --retrospective is for a plan's deposit, "
-              f"DEPOSIT/custodian/<target>/preregistration, and {args.finding} is not a "
-              "deposit's", file=sys.stderr)  # fmt: skip
-        return 2
-    project, _ = load_project(args.path)
-    _namespace, results, _literature, _loaded = load_namespace(project)
-    standing = signables(project, results) + override_signables(project) + \
-        manual_signables(project) + send_signables(project)  # fmt: skip
-    # An identifier key's, only where one is asked for: its work is read from its record.
-    if args.finding.startswith("G7/identifier/"):
-        standing += identifier_signables(project)
-    # A revision round's, only where one is asked for: the manuscript is read for them.
-    if args.finding.startswith("G13/"):
-        from manuscript_guard.gates.revision import signables as round_signables
-
-        standing += round_signables(project)
-    # What the app's assistant may send, only where it is asked for: its provider is chosen in the
-    # app, so `review.models` need not name it.
-    if args.finding.startswith("G11/custodian/"):
-        from manuscript_guard.panel.assistant.custodian import assistant_signables
-
-        standing += assistant_signables(project, args.finding)
-    # The package's, only where a sign-off of one is asked for: they are worked out from
-    # every file the package would hold.
-    if args.finding.startswith("PACKAGE/"):
-        notes: list[str] = []
-        standing += package_signables(project, results, notes)
-        for note in dict.fromkeys(notes):
-            print(f"manuscript-guard: {note}", file=sys.stderr)
-    # The vault's, only where one is asked for: a run's small counts are worked out from its
-    # outbox, inside the vault, and said without the counts.
-    if args.finding.startswith("VAULT/"):
-        from manuscript_guard.vault.release import vault_signables
-
-        vaulted, notes = vault_signables(project, args.finding)
-        for note in notes:
-            print(f"manuscript-guard: {args.finding} cannot be worked out: {note}",
-                  file=sys.stderr)  # fmt: skip
-        standing += vaulted
-    # A bundle's, only where one is asked for: it is worked out from every file it holds.
-    if args.finding.startswith("DEPOSIT/"):
-        from manuscript_guard.deposit.bundles import DepositError
-        from manuscript_guard.deposit.command import deposit_signable
-
-        try:
-            bundled = deposit_signable(project, results, args.finding, args.retrospective)
-        except DepositError as exc:
-            if str(exc):
-                print(f"manuscript-guard: {args.finding} cannot be planned: {exc}",
-                      file=sys.stderr)  # fmt: skip
-            return exc.status
-        standing += [bundled] if bundled is not None else []
-    found = [signable for signable in standing if signable.id == args.finding]
-    if not found:
-        ids = ", ".join(signable.id for signable in standing) or "none"
-        print(
-            f"manuscript-guard: no finding {args.finding} stands to be signed off "
-            f"(those that do: {ids})",
-            file=sys.stderr,
-        )
-        return 2
-    signable = found[0]
-    role = ROLES[signable.role]
-    if signable.role == ANY_AUTHOR:
-        # Any author authors.yaml lists signs that an identifier key names the work cited.
-        try:
-            person = author_named(project, args.as_)
-        except NoSuchAuthor as exc:
-            print(f"manuscript-guard: {exc}; any author signs off {signable.id}",
-                  file=sys.stderr)  # fmt: skip
-            return 2
-        path = sign(project, signable, person, args.note)
-        print(f"{person.name}, {role}, signed off {signable.id} as it stands: {path}")
-        return 0
-    try:
-        person = holder(project, signable.role)
-    except NoSuchAuthor as exc:
-        print(f"manuscript-guard: roles: {signable.role} in authors.yaml: {exc}", file=sys.stderr)
-        return 2
-    if person is None:
-        # The corresponding author is marked on an author, not named under `roles:`, whose
-        # schema refuses the key (round 1 of #318).
-        missing = f"names no {signable.role} under `roles:`"
-        if signable.role == CORRESPONDING:
-            missing = "marks no single author `corresponding: true`"
-        print(
-            f"manuscript-guard: authors.yaml {missing}; only {role} signs off {signable.id}",
-            file=sys.stderr,
-        )
-        return 2
-    if not is_holder(project, person, args.as_):
-        print(
-            f"manuscript-guard: {args.as_!r} is not {role}; authors.yaml names {person.name}",
-            file=sys.stderr,
-        )
-        return 2
-    path = sign(project, signable, person, args.note)
-    print(f"{person.name}, {role}, signed off {signable.id} as it stands: {path}")
     return 0
 
 
@@ -2690,7 +2564,7 @@ def _add_point_options(respond: argparse.ArgumentParser) -> None:
 
 
 def add_import(sub: argparse._SubParsersAction) -> None:
-    """Add `import`, `respond`, `approve` and `sign`."""
+    """Add `import` and `respond`."""
     importer = sub.add_parser(
         "import", help="bring a co-author's Word edits back into the manuscript source"
     )
@@ -2763,40 +2637,6 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     )  # fmt: skip
     _add_point_options(respond)
     respond.set_defaults(func=_cli().cmd_respond)
-
-    approve_ = sub.add_parser(
-        "approve",
-        help="record an author's approval of the manuscript as it stands; the author's own act",
-    )
-    approve_.add_argument("path", nargs="?", type=Path, default=Path("."))
-    approve_.add_argument(
-        "--as", dest="as_", required=True,
-        help="the author: ORCID iD, e-mail address, full name or family name",
-    )  # fmt: skip
-    approve_.add_argument("--note", help="anything the author says with the approval")
-    approve_.set_defaults(func=_cli().cmd_approve)
-
-    sign_ = sub.add_parser(
-        "sign",
-        help="record a named person's sign-off of a finding only they may close, such as a "
-        "G15 warning for the statistician; that person's own act",
-    )
-    sign_.add_argument("path", nargs="?", type=Path, default=Path("."))
-    sign_.add_argument(
-        "--as", dest="as_", required=True,
-        help="the person authors.yaml names for the role, or any author for an identifier "
-        "key's finding or a revised sentence's: ORCID iD, e-mail address or name",
-    )  # fmt: skip
-    sign_.add_argument(
-        "--finding", required=True, help="the id the finding's hint names, such as "
-        "G15/model-few-events/adjusted",
-    )  # fmt: skip
-    sign_.add_argument("--note", help="anything the person says with the sign-off")
-    sign_.add_argument("--retrospective", metavar="WHY",
-                       help="for a plan deposited after its first results "
-                       "(DEPOSIT/custodian/<target>/preregistration): the reason `deposit` was "
-                       "given, which its README holds")  # fmt: skip
-    sign_.set_defaults(func=_cli().cmd_sign)
 
 
 def add_checker(sub: argparse._SubParsersAction) -> None:

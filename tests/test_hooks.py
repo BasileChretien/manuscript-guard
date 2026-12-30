@@ -1733,12 +1733,16 @@ def test_a_search_naming_approve_is_asked_and_a_shell_copy_of_an_approval_is_not
     in_claude_code: Path, capsys
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "Sign-offs and approvals"): the text
-    "manuscript-guard approve" in a search draws an extra prompt, and approvals are not
-    guarded against `cp` or `rm` from a shell."""
+    "manuscript-guard approve" in a search draws an extra prompt, as do the two commands with
+    `--json`, which write nothing; and approvals are not guarded against `cp` or `rm` from a
+    shell."""
     searched = 'grep -n "manuscript-guard approve" docs/commands.md'
     result = run("guard-submission", _shell(in_claude_code, searched), capsys)
     assert decision(result) == "ask"
     assert "Only that author can say so" in reason(result)
+    for command in ("manuscript-guard approve --json", "manuscript-guard sign --json"):
+        result = run("guard-submission", _shell(in_claude_code, command), capsys)
+        assert decision(result) == "ask", command
     for command in ("cp notes/ada.yaml approvals/ada-example.yaml",
                     "rm approvals/ada-example.yaml"):  # fmt: skip
         assert run("guard-submission", _shell(in_claude_code, command), capsys) is None, command

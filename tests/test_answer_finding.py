@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from lsp_client import link_folder
 
 from manuscript_guard.answering.finding import Answer, answer
 from manuscript_guard.answering.points import PointRefusedError
@@ -191,6 +192,61 @@ def test_an_answer_is_taken_back(paper: Path) -> None:
     assert (len(gone), new) == (3, []) and written.instead == "The first is meant."
     with pytest.raises(PointRefusedError, match="r1 has no answer"):
         give(paper, Answer("r1"))
+
+
+@pytest.mark.parametrize("said", [Answer("r2"), Answer("r2", left="It is meant.", by="Example")],
+                         ids=["taken-back", "left-instead"])  # fmt: skip
+@pytest.mark.parametrize("answer_as_typed, line", [
+    ("    resolution: The title says so.   # Ada, on the phone\n", 21),
+    ("    resolution: The title says so.\n      # Ada, on the phone\n", 22),
+    ("    resolution: >-  # Ada, on the phone\n      The title says so.\n", 21),
+    ("    resolution:\n      # Ada, on the phone\n      The title says so.\n", 22),
+], ids=["beside", "under", "before-the-words", "above-the-words"])  # fmt: skip
+def test_an_answer_with_a_remark_of_the_authors_is_not_taken_out(
+    paper: Path, said: Answer, answer_as_typed: str, line: int
+) -> None:
+    """The remark went with it and nothing said so (round 1 of #1352). One above the answer, on a
+    line of its own, is no part of it."""
+    held = "    resolution: The title says so.   # Ada, on the phone\n"
+    record = RECORD.replace(held, answer_as_typed)
+    (paper / READING).write_bytes(record.encode("utf-8"))
+    with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
+        give(paper, said)
+    assert text_of(paper) == record
+    above = RECORD.replace(held, "    # Ada, on the phone\n    resolution: The title says so.\n")
+    (paper / READING).write_bytes(above.encode("utf-8"))
+    give(paper, said)
+    assert "    # Ada, on the phone\n" in text_of(paper)
+
+
+def test_the_line_of_a_remark_is_the_one_of_the_file(paper: Path) -> None:
+    """Of an answer on three lines the third was looked at once the first two had gone."""
+    record = RECORD.replace("overridden_by: Ada Example\n    resolved_on: 2026-12-02\n",
+                            "overridden_by: Ada Example\n    resolved_on: 2026-12-02  # late\n")
+    assert record.split("\n")[34].endswith("# late")
+    (paper / READING).write_bytes(record.replace("\n", "\r\n").encode("utf-8"))
+    with pytest.raises(PointRefusedError, match="a comment on line 35 of the file"):
+        give(paper, Answer("r3"))
+
+
+@pytest.mark.parametrize("linked", ["the project", "the record's folder"])
+@pytest.mark.parametrize("form", [["--json"], []], ids=["as-data", "in-words"])
+def test_a_record_named_through_a_link_is_answered_and_said_to_be(
+    paper: Path, capsys, linked: str, form: list[str]
+) -> None:
+    """The answer was written, and the command then ended in exit 2 (round 1 of #1352)."""
+    link = paper.parent / "linked"
+    if linked == "the project":
+        link_folder(link, paper)
+        named = link / READING
+    else:
+        link_folder(link, (paper / READING).parent)
+        named = link / Path(READING).name
+    said = ["review", str(paper), "--answer", "r1", "--in", str(named), "--done", "Done.", *form]
+    assert main(said) == 0
+    told = capsys.readouterr()
+    assert READING in told.out and not told.err
+    assert "    resolution: Done.\n" in text_of(paper)
 
 
 def test_the_same_answer_given_again_changes_nothing(paper: Path) -> None:
@@ -380,8 +436,8 @@ def test_a_program_is_told_the_answer_and_the_digest_for_the_next(paper: Path, c
                    "overridden_by": None},
         "instead": "The first is meant.",
     }  # fmt: skip
-    second = told("r2", "--take-back", "--record-digest", first["digest"])
-    assert (second["answer"], second["instead"]) == (None, "The title says so.")
+    second = told("r3", "--take-back", "--record-digest", first["digest"])
+    assert (second["answer"], second["instead"]) == (None, "It says which.")
     left = ("--leave", "It is in the supplement.", "--as", "Example", "--place", "1")
     third = told("r1", *left, "--record-digest", second["digest"])
     assert third["answer"] == {"resolution": None, "resolved_on": today,

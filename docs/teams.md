@@ -76,6 +76,11 @@ model provider the manuscript may be sent to, for the data custodian. `authors.y
 these people under `roles:`, and the corresponding author is the one marked
 `corresponding: true`. The finding's hint gives the id.
 
+`approve --json` says before you submit whose approval stands and whose is of an earlier version,
+and `sign --json` what is left to sign, why, and who may sign it. Both only look. A program that
+shows a person the paper or the finding gives back with `--agreed` the fingerprint of what it
+showed, and nothing is written if that has changed since.
+
 Each is that person's own act. Under Claude Code the plugin's hooks put it to you before an
 agent runs it; under Codex they refuse it, and the person runs it at a terminal
 ([agent tools](agent-tools.md)). Codex runs the hooks only once you have trusted them under

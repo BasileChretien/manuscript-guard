@@ -684,6 +684,38 @@ shows, and there is none before an author has declared:
 where the records or the declaration are no longer what the fingerprint stands for: show them again
 and ask again.
 
+## An author's approval and a person's sign-off: `approve` and `sign`
+
+Each is a person's own act, so each is asked for in two steps: what there is, as data, then their
+yes with the fingerprint of what they were shown.
+
+1. `approve` with `{"json": true}` says of each author where their approval stands (`state`): of the
+   paper as it is, of an `earlier` version, or none
+   ([`approve.schema.json`](../src/manuscript_guard/contracts/schemas/approve.schema.json)). It says
+   what `submit` says once it has made the pack. `documents` says of each built document which
+   version it was made from: show an author one that is `current`, and build again where none is,
+   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. Show
+   `front` with it: the title page, who did what and the declarations, as `submit` prints them. An
+   approval is of those too, and a document stays `current` where only the title has changed.
+   `approve` with `{"as_": "<author>", "agreed": "<fingerprint>"}` then writes the approval.
+2. `sign` with `{"json": true}` says what can be signed
+   ([`sign.schema.json`](../src/manuscript_guard/contracts/schemas/sign.schema.json)): of each of
+   `sign_offs`, why it needs a signature (`findings`, and `quotes` where the person judges the paper
+   by a page's own words), `who` may give it, or why `nobody` may, and where the one there is stands
+   (`state`). `sign` with `{"as_": "<person>", "finding": "<id>", "agreed": "<fingerprint>"}` writes
+   it, with the `fingerprint` of that one: each has its own.
+   `named_only` is what the list leaves out, being worked out from more than the paper: the package
+   to deposit, a bundle, a release from the vault, what the assistant may send. `sign` with
+   `{"json": true, "finding": "<id>"}` says one of those, with the id its own command gives. Do not
+   say that nothing is left to sign without it.
+
+Give `as_` the person's `as`, which names them and nobody else; where it is null, authors.yaml does
+not tell them from another author, and they cannot approve or sign before it does. `note` is what
+they say with it. Both are an `act` without `json`: only the person's own click starts them. They
+exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
+`sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
+when they run, as at a terminal.
+
 ## What `check`, `audit` and `compare` print
 
 Each has a schema, which the capabilities document gives with the command:
@@ -933,7 +965,9 @@ Its schema is
   for only where two findings of the record have one `id`.
 - One of three is given: `done`, what was done; `leave`, why the finding is left as it is, with
   `as_`, the author who decides it; `take_back`, which opens the finding again. A finding has one
-  answer, so a new one takes the place of the one before, and `instead` has the words of that.
+  answer, so a new one takes the place of the one before, and `instead` has the words of that. An
+  answer is not taken out where a remark that somebody typed in the file would go with it; the
+  refusal names the line.
 - `leave` records an author's decision in their name: ask them each time. A name that is not in
   `authors.yaml` is refused.
 - `digest` is of the record as it now is, for the next answer in it. `changed` is false where the

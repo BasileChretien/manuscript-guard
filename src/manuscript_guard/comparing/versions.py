@@ -347,16 +347,18 @@ def _typed(sources: list, own: set[str]) -> str:
     """The sources as they are typed, their commands taken out, for what `printed` leaves out:
     a note under a table. Where a command prints what nothing here says, a unit or one of `own`,
     the authors' macros, its name stands there, and a cross-reference or a citation is `POINTER`.
-    So does `_PRINTS` between two arguments, "1 to 2", and after a number with its unit."""
+    So does `_PRINTS` between two arguments, "1 to 2", and after a number with its unit. Each
+    heading with such a command stands once more by itself, since no blank line parts it."""
     from manuscript_guard.text.latex.printed import POINTER
 
-    def written(source: Any) -> str:
+    def written(source: Any, start: int = 0, end: int | None = None) -> str:
         def shown(found: re.Match[str]) -> str:
-            typed = source.text[found.start() : found.start(1)]
+            at = start + found.start()
+            typed = source.text[at : start + found.start(1)]
             if not typed.startswith("%"):
                 return instead(typed) + found[1]
             # A line of remarks alone goes whole, since an empty one would end the paragraph.
-            before = source.text[source.text.rfind("\n", 0, found.start()) + 1 : found.start()]
+            before = source.text[source.text.rfind("\n", 0, at) + 1 : at]
             return found[1] if before.strip() else ""
 
         def instead(typed: str) -> str:
@@ -374,9 +376,11 @@ def _typed(sources: list, own: set[str]) -> str:
                 return " " if "}{" in typed else ""  # Two arguments are not one word.
             return f" {POINTER if re.search('ref|cite', names[0]) else chr(92) + names[0]} "
 
-        return _LEFT_OUT.sub(shown, source.reading.masked)
+        return _LEFT_OUT.sub(shown, source.reading.masked[start:end])
 
-    return "\n\n".join(written(source) for source in sources)
+    titles = (written(source, one.opened + 1, one.end - 1) for source in sources
+              for one in source.reading.headings if 0 <= one.opened < one.end)  # fmt: skip
+    return "\n\n".join((*map(written, sources), *(one for one in titles if "\\" in one)))
 
 
 def _displayed(sources: list) -> Iterator[str]:

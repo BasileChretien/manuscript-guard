@@ -1,10 +1,10 @@
-"""What `check`, `audit`, `compare`, `build`, `package`, `respond`, `review`, `import` and `bind`
-print with `--json`, held to the schema a front end is given for it (`capabilities.OUTPUTS`): in
-every test that has one written, whatever it is about, so that a field added is one the schema
-names; and each finding's code to those the capabilities document lists, so that none is printed
-that a front end has no word of. A build, a package and an import are held to it whether or not they
-were asked for `--json`, and to the sentences they printed (`tells_the_same`,
-`package_tells_the_same`, `import_tells_the_same`)."""
+"""What `check`, `audit`, `compare`, `build`, `package`, `respond`, `review`, `import`, `bind`,
+`approve` and `sign` print with `--json`, held to the schema a front end is given for it
+(`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
+a field added is one the schema names; and each finding's code to those the capabilities document
+lists, so that none is printed that a front end has no word of. A build, a package and an import
+are held to it whether or not they were asked for `--json`, and to the sentences they printed
+(`tells_the_same`, `package_tells_the_same`, `import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -39,9 +39,11 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
-    among them, and those of a round, a reading and what a reader raised of `review`."""
+    among them, those of a round, a reading and what a reader raised of `review`, and those of an
+    author of `approve` and of a sign-off of `sign`."""
     letter = said.get("letter")  # `compare` has one too, a text or null
-    parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised")
+    parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
+                              "authors", "sign_offs")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
     return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
@@ -305,7 +307,15 @@ def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
 
 def hold(patch: pytest.MonkeyPatch) -> None:
     """Hold each report written from here on to its schema."""
-    from manuscript_guard import bind_told, build_told, findings, import_told, package_told
+    from manuscript_guard import (
+        approvals_told,
+        bind_told,
+        build_told,
+        findings,
+        import_told,
+        package_told,
+        sign_offs_told,
+    )
     from manuscript_guard import review_told as reviewed
     from manuscript_guard.answering import told as answered
     from manuscript_guard.auditing import editor
@@ -344,3 +354,5 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
+    patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
+    patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))

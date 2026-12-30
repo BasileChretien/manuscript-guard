@@ -10,8 +10,10 @@ writes it back drops every one of them. So `set` edits the text, in one of three
   `init` writes: that line becomes the setting;
 - neither: the setting is added at the end of the file.
 
-`review.models` is a key under another: its value is replaced, or its line is added under
-`review:`, or both lines at the end.
+`review.models` and the settings of `package` are keys under another: the value is replaced, or
+its line is added under `review:`, or both lines at the end. How to ask for the inputs a package
+withholds (`package.request`) is sentences, which a person may have written over several lines:
+those are replaced too.
 
 Then the result is read back. It has to be the settings that were there with that one key
 changed, and the schema must find nothing in it that it did not find before. Only then is
@@ -26,7 +28,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -44,13 +46,22 @@ else:
     # validates nothing: jsonschema is imported at its first call (`contracts._schema`).
     _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
-#: The models that read the panel's remits: the one key `set` writes under another.
+#: The models that read the panel's remits, a key `set` writes under another.
 MODELS = "review.models"
-#: The keys `set` writes, of them those that hold a list, and the one that is a yes or no.
+#: What a deposit is under, what of the data it may hold, how to obtain the rest, and its DOI
+#: (`deposit/settings.py` holds each to what it names).
+LICENCE, SHARE, REQUEST, DOI = PACKAGE_KEYS = (
+    "package.licence", "package.share", "package.request", "package.doi")  # fmt: skip
+#: The keys `set` writes, of them those that hold a list, the one that is a yes or no, and the
+#: one that is sentences.
 KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
-        "code_links", MODELS)  # fmt: skip
-LIST_KEYS = frozenset({"reporting_guideline", MODELS})
+        "code_links", MODELS, *PACKAGE_KEYS)  # fmt: skip
+LIST_KEYS = frozenset({"reporting_guideline", MODELS, SHARE})
 BOOLEAN_KEYS = frozenset({"code_links"})
+SENTENCES = frozenset({REQUEST})
+#: What no line of text holds: a control character, a line break, and what YAML refuses. The
+#: spaces of other scripts are text: French sets one before a colon.
+_NOT_ON_A_LINE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
 #: The top-level keys `setup` writes as values, each only where it is blank (`setup/apply.py`).
 SETUP_KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
               "title")  # fmt: skip
@@ -83,11 +94,13 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Edited:
-    """The file's text after the edit, how the key was written, and what it held."""
+    """The file's text after the edit, how the key was written, what it held, and what
+    `set_key` made of the words it was given."""
 
     text: str
     how: str  # "replaced", "uncommented", "appended" or "unchanged"
     before: Any
+    now: Any = None
 
 
 def written(value: Any) -> str:
@@ -184,8 +197,10 @@ def _line_break(text: str) -> str:
     return found[0] if found else "\n"
 
 
-def _replaced(text: str, key: yaml.Node, value: yaml.Node, new: Any) -> str:
-    """The text with the value `key` holds replaced by `new`."""
+def _replaced(text: str, key: yaml.Node, value: yaml.Node, new: Any, *,
+              sentences: bool = False) -> str:  # fmt: skip
+    """The text with the value `key` holds replaced by `new`. `sentences`: a text over several
+    lines is one a person wrote so, and is replaced as well."""
     start, end = value.start_mark.index, value.end_mark.index
     one_line = value.start_mark.line == value.end_mark.line
     if isinstance(value, yaml.ScalarNode) and value.style not in ("|", ">") and one_line:
@@ -196,10 +211,23 @@ def _replaced(text: str, key: yaml.Node, value: yaml.Node, new: Any) -> str:
         return text[:start] + written(new) + text[end:]
     if isinstance(value, yaml.SequenceNode) and not value.flow_style and isinstance(new, list):
         return _block_replaced(text, key, value, new)
+    if sentences and isinstance(value, yaml.ScalarNode):
+        return _sentences_replaced(text, value, new)
     raise Refused(
         f"`{key.value}` holds a value over several lines, which `set` does not rewrite; "
         "put it on one line, or edit it by hand"
     )
+
+
+def _sentences_replaced(text: str, value: yaml.ScalarNode, new: str) -> str:
+    """A text over several lines replaced by one on the key's line. What follows it stays: the
+    blank lines a block's end takes in, and the comment beside its `>` or `|`."""
+    start = value.start_mark.index
+    old = text[start : value.end_mark.index].rstrip(" \t\r\n")
+    beside_it = ""
+    if value.style in ("|", ">"):
+        beside_it = re.sub(r"\A[|>][-+0-9]*", "", old[: _line_end(old, 0)]).rstrip()
+    return text[:start] + written(new) + beside_it + text[start + len(old) :]
 
 
 def _block_replaced(text: str, key: yaml.Node, value: yaml.SequenceNode, new: list) -> str:
@@ -398,21 +426,43 @@ def _one_file(path: Path) -> None:
         )
 
 
-def value_of(key: str, words: list[str]) -> Any:
-    """What the words given on the command line set `key` to."""
+def _on_a_line(key: str, word: str) -> bool:
+    """Whether `word` is on one line: a sentence or a file's path in the author's language, or
+    another setting's name, which holds no space but the usual one."""
+    if key in (REQUEST, SHARE):
+        return not _NOT_ON_A_LINE.search(word)
+    return word.isprintable()
+
+
+def value_of(key: str, words: list[str], root: Path | None = None) -> Any:
+    """What the words given on the command line set `key` to. `root` is the project's, whose
+    analysis says which inputs `package.share` may list."""
     for word in words:
-        if not word or word != word.strip() or not word.isprintable():
+        if not word or word != word.strip() or not _on_a_line(key, word):
+            what = "one line" if key in (REQUEST, SHARE) else "a name"
             raise Refused(
-                f"{word!r} is not a name: a value is one line of text, with no space before "
+                f"{word!r} is not {what}: a value is one line of text, with no space before "
                 "or after it"
             )
+    if key == LICENCE:
+        from manuscript_guard.deposit import settings
+
+        return settings.licence(words)
     if key in LIST_KEYS:
         twice = sorted({word for word in words if words.count(word) > 1})
         if twice:
             raise Refused(f"{', '.join(twice)} is given twice")
+        if key == SHARE and root is not None:
+            from manuscript_guard.deposit import settings
+
+            return settings.shared(root, words)
         return list(words)
     if len(words) != 1:
         raise Refused(f"`{key}` takes one value, and {len(words)} were given")
+    if key == DOI:
+        from manuscript_guard.deposit import settings
+
+        return settings.doi(words[0])
     if key in BOOLEAN_KEYS:
         if words[0] not in ("true", "false"):
             raise Refused(f"`{key}` takes true or false, not {words[0]!r}")
@@ -475,7 +525,7 @@ def _readers(text: str, models: list[str]) -> None:
 def set_key(path: Path, key: str, words: list[str]) -> Edited:
     """Set `key` of the `paper.yaml` at `path` from the words given, and write the file;
     `Refused`, with the file as it was, where that cannot be done."""
-    new = value_of(key, words)
+    new = value_of(key, words, path.parent)
     # Before the file is read: the choices are the policy's, the schema's, and for a
     # journal the profiles and the shortlist of the project, none of them in paper.yaml.
     choices = _choices(path.parent, key)
@@ -495,7 +545,9 @@ def set_key(path: Path, key: str, words: list[str]) -> Edited:
     mark, text = read(path)
     if key == MODELS:
         _readers(text, new)
-    done = edit(text, key, new)
+    if key == LICENCE and isinstance(new, str) and _is_a_list(text, key):
+        new = [new]  # one licence of a list is written as that list's one entry
+    done = replace(edit(text, key, new), now=new)
     if done.how == "unchanged":
         return done  # nothing is written, so a read-only or linked file is no matter
     _writable(path)
@@ -505,6 +557,13 @@ def set_key(path: Path, key: str, words: list[str]) -> Edited:
     except OSError as exc:
         raise Refused(f"it could not be written: {exc.strerror or exc}") from exc
     return done
+
+
+def _is_a_list(text: str, key: str) -> bool:
+    """Whether `text` holds a list as `key`, a setting under another."""
+    parent, child = key.split(".")
+    held = _loaded(text).get(parent)
+    return isinstance(held, dict) and isinstance(held.get(child), list)
 
 
 # --------------------------------------------------------------------------- package.doi
@@ -538,7 +597,7 @@ def _child_inserted(text: str, root: yaml.Node | None, parent: str, child: str, 
         inner = [(name, held) for name, held in value.value
                  if isinstance(name, yaml.ScalarNode) and name.value == child]  # fmt: skip
         if inner:
-            return _replaced(text, *inner[0], new)
+            return _replaced(text, *inner[0], new, sentences=f"{parent}.{child}" in SENTENCES)
         indent = " " * value.value[0][0].start_mark.column
     elif isinstance(value, yaml.ScalarNode) and value.value == "" and value.style is None:
         indent = "  "  # `parent:` with nothing under it
@@ -555,9 +614,9 @@ def _child_inserted(text: str, root: yaml.Node | None, parent: str, child: str, 
 def edit_package_doi(text: str, doi: str) -> Edited:
     """`text`, a `paper.yaml`, with `package.doi` set to `doi` and nothing else changed;
     `Refused` where that cannot be done, or `doi` is a test DOI or no DOI."""
-    if doi.lower().startswith(TEST_PREFIX):
-        raise Refused(f"{doi} is a test DOI, which Zenodo's sandbox mints and no reader can "
-                      "resolve; it is never written as the package's")  # fmt: skip
+    from manuscript_guard.deposit.settings import not_a_test
+
+    not_a_test(doi)
     held = Draft202012Validator(load_schema("paper")["properties"]["package"])
     wrong = next(iter(held.iter_errors({"doi": doi})), None)
     if wrong is not None:
@@ -709,10 +768,15 @@ def _empty_list_filled(text: str, root: yaml.Node, key: str, lines: list[str], e
 
 
 __all__ = [
+    "DOI",
     "KEYS",
+    "LICENCE",
     "LIST_KEYS",
     "MODELS",
+    "PACKAGE_KEYS",
+    "REQUEST",
     "SETUP_KEYS",
+    "SHARE",
     "TEST_PREFIX",
     "Edited",
     "Refused",

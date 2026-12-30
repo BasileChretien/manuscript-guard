@@ -48,7 +48,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from manuscript_guard import hooks_base, hooks_vault, hooks_words
+from manuscript_guard import confidential, hooks_base, hooks_confidential, hooks_vault, hooks_words
 from manuscript_guard.guard_rules import _names_releases
 from manuscript_guard.hooks_base import (
     _MODULES,
@@ -58,6 +58,7 @@ from manuscript_guard.hooks_base import (
     PATCH_TOOL,
     _ask,
     _cannot_check,
+    _context,
     _deny,
     _or_nothing,
     _read_event,
@@ -105,7 +106,8 @@ def guard_submission(payload: dict) -> int:
     runs_vault, names_vault_run = _vault_runs(command)
     names_vault_run = names_vault_run if names_vault_run and _vault_here(payload) else None
     reads_vault, names_vault = _guards_vault(command, payload)
-    refused = [one for one in (publishes, posts, runs_vault, reads_vault) if one]
+    theirs = hooks_confidential.guards(command, payload)
+    refused = [one for one in (theirs, publishes, posts, runs_vault, reads_vault) if one]
     if refused:
         return _deny("PreToolUse", "\n\n".join(refused))
     asked = _questions(command, payload, (deposits, names_posting, names_vault_run, names_vault))
@@ -820,8 +822,8 @@ def _posts(command: str) -> tuple[str | None, str | None]:
 
 def _moves_stage_back(command: str, payload: dict) -> str | None:
     """Why a `set` in this command is put to the author (`set_guard`): it moves the stage
-    back, takes a guideline away or replaces the journal, or the guard cannot read what it
-    changes."""
+    back, takes a guideline away or replaces the journal, says what of the data a deposit holds,
+    its licence or its DOI, or the guard cannot read what it changes."""
     from manuscript_guard.set_guard import asks
 
     try:
@@ -1163,7 +1165,7 @@ def _status_in_time(root: Path) -> str | None:
 
     def check() -> None:
         try:
-            said.append(_status_of(root))
+            said.append(hooks_confidential.within(lambda: _status_of(root)))
         except Exception:  # noqa: BLE001 - a fault of the tool's own costs the line, and no more
             said.append(None)
 
@@ -1452,6 +1454,11 @@ def session_start(payload: dict) -> int:
     """
     import time
 
+    try:
+        theirs = hooks_confidential.session_line(payload)
+    except Exception as exc:  # noqa: BLE001 - a hook must never break the session
+        _recorded(exc, "session-start: somebody else's paper")
+        theirs = None
     # Each is guarded on its own, so that neither can cost the other: outside a project there
     # is no status line, and a manifest nobody should have written is no reason to lose it.
     source = payload.get("source") if isinstance(payload, dict) else None
@@ -1494,10 +1501,12 @@ def session_start(payload: dict) -> int:
         # Readable, it is the person's to know as well: what the agent is told to keep away
         # from is within its reach.
         shown = separation if answer == READABLE and source not in QUIET_SOURCES else None
+    if source not in QUIET_SOURCES:  # the person's to know too, who chose where it starts
+        shown = " ".join(part for part in (theirs, shown) if part) or None
     # Said once, so not where nobody reads it (`claude -p`): the next attended session says it.
     failed = None if source in QUIET_SOURCES or _unattended() else _hooks_failed()
     notice = " ".join(part for part in (notice, failed) if part) or None
-    context = " ".join(part for part in (status, separation, notice) if part)
+    context = " ".join(part for part in (theirs, status, separation, notice) if part)
     if not context:
         return 0
 
@@ -1753,6 +1762,11 @@ def stop(payload: dict) -> int:
     return hooks_base._emit({"systemMessage": status}) if status else 0
 
 
+#: The hooks whose answer a model is given, whole or as the reason a call is refused: each runs
+#: under the watch. The session's start does so for its status alone, since it also notes the
+#: digests of the project's files, and what the stop says goes to the person.
+_FOR_A_MODEL = ("guard-write", "after-edit", "guard-submission")
+
 HANDLERS = {
     "guard-write": guard_write,
     "after-edit": after_edit,
@@ -1771,8 +1785,15 @@ def dispatch(event: str, payload: dict | None = None) -> int:
     handler = HANDLERS.get(event)
     if handler is None:
         return 0
+    watch = confidential.for_a_model() if event in _FOR_A_MODEL else contextlib.nullcontext()
     try:
-        return handler(payload if payload is not None else _read_event())
+        with watch:
+            return handler(payload if payload is not None else _read_event())
+    except confidential.Confidential as stopped:
+        # A guard that could not look at the whole project does not know that the call may go.
+        if event == "after-edit":
+            return _context("PostToolUse", f"manuscript-guard: {stopped}.")
+        return _deny("PreToolUse", f"manuscript-guard could not look at this call: {stopped}.")
     except Exception as exc:  # noqa: BLE001 - a hook must never break the session
         _recorded(exc, event)
         return 0

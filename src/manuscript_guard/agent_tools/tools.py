@@ -231,7 +231,9 @@ _OF_OTHER_PAPERS = (
         Check a paper that was not written with manuscript-guard: its numbers against each
         other and against the analysis outputs, its words and its reference list. Nothing is
         sent. A number found in an output is a match of digits, not proof that it is the right
-        number.""",
+        number. Not for a paper a journal sent the person to review or to handle: it was sent in
+        confidence, and this answer quotes it to you. Tell them of `manuscript-guard confidential`,
+        which keeps such a paper from every model.""",
          "audit", {"json": True}, (
              Argument("paper", "The paper: .docx, .md, .tex or .pdf files.", list, needed=True,
                       filled=True, file=True, quoted=True),
@@ -244,7 +246,9 @@ _OF_OTHER_PAPERS = (
                       "undefined.", list, filled=True))),
     Tool("compare_versions", "Compare two versions of a paper", """\
         Compare two versions of a paper: the sections, tables, numbers and citations that
-        changed, and the sentences that now claim more, less or the opposite.""",
+        changed, and the sentences that now claim more, less or the opposite. Not for a paper a
+        journal sent the person to review or to handle: it was sent in confidence, and this answer
+        quotes it to you. Tell them of `manuscript-guard confidential`.""",
          "compare", {"json": True}, (
              Argument("old", "The version before.", needed=True, file=True, quoted=True),
              Argument("new", "The revised version.", needed=True, file=True, quoted=True),

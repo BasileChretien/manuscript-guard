@@ -11958,6 +11958,43 @@ def test_a_sentence_a_latex_file_has_out_of_its_text_does_not_pass_as_new(
         assert _said(_g13(project), found) == [(found, "fail")], quote
 
 
+def test_a_heading_a_latex_file_prints_by_a_macro_does_not_pass_as_new(
+    project: Path, tmp_path: Path
+) -> None:
+    """The heading is as it was sent, a macro of the authors' own and one word. It was said to be
+    new, and passed at submission with nothing said (third round of review of #1343)."""
+    from manuscript_guard.cli import main
+
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        "\n# Discussion", "\n## Last quarter analysis\n\nIt was as before.\n\n# Discussion", 1),
+        encoding="utf-8")  # fmt: skip
+    sent = tmp_path / "sent.tex"
+    sent.write_text("\\documentclass{article}\n\\newcommand{\\when}{Last quarter}\n"
+                    "\\begin{document}\nA text.\n\\section{\\when{} analysis}\nIt was so.\n"
+                    "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    assert main(["respond", str(project), "--open", "--sent", str(sent)]) == 0
+    note = project / "revision" / "round-1.yaml"
+    document = yaml.safe_load(note.read_text(encoding="utf-8"))
+    document["reviewers"] = [{"id": "reviewer-1", "points": [_point(
+        response="It has a heading now.",
+        changed=[{"kind": "text", "quote": "Last quarter analysis"}])]}]  # fmt: skip
+    note.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    codes = ("quoted-text-unsure", "quoted-text-absent", "quoted-text-not-new")
+    assert _said(_g13(project), *codes) == [("quoted-text-unsure", "fail")]
+
+
+def test_the_paper_as_it_is_now_does_not_pass_for_what_was_sent(project: Path) -> None:
+    """A sentence was revised, and then a round was opened from the paper itself, given as the
+    folder of what was sent: each claim was held to the text as revised, and one that a sentence
+    was new was refused for a change that is there."""
+    from manuscript_guard.cli import main
+
+    _in_the_discussion(project, "A third reader settled the last quarter.")
+    assert main(["respond", str(project), "--open", "--sent", str(project)]) == 2
+    assert not (project / "revision").exists()
+
+
 def test_a_quoted_revision_in_an_older_round_without_a_copy_warns(project: Path) -> None:
     """A round opened before the copy was kept: nobody can say whether the quote is new, and
     a paper already under revision is not blocked for it (Basile, 2026-12-26)."""

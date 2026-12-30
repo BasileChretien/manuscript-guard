@@ -62,10 +62,10 @@ SOURCES = "sources"
 #: What to do about a folder whose text is not the one a round records.
 _OPEN_AGAIN = (
     "Where the round was opened on text already revised, set its points aside, delete it, and "
-    "open it again with `manuscript-guard respond --open --sent <folder>`."
+    "open it again with `manuscript-guard respond --open --sent <folder>`, and the `--from` it had."
 )
-#: Where a project keeps what fills a binding of each kind.
-_FILLED_FROM = {"results": "`results/`", "lit": "`literature/`"}
+#: The folder, as `paths` in `paper.yaml` names them, that fills a binding of each kind.
+_FILLED_FROM = {"results": "results", "lit": "literature"}
 
 
 class NotWhatWasSent(Exception):
@@ -393,13 +393,22 @@ def fills_its_values(sent: Project) -> None:
     if not lacking:
         return
     kinds = dict.fromkeys(ref.split(".", 1)[0] for ref in lacking)
-    where = " and ".join(_FILLED_FROM.get(kind, "records") for kind in kinds)
+    where = " and ".join(_filled_from(sent, kind) for kind in kinds)
     raise NotWhatWasSent(
         f"its manuscript prints values that nothing there gives: {_some(lacking)}",
-        f"Give the folder its {where} as they were when the paper was sent, and run this "
-        f"again: a checkout has them only if they were committed. `manuscript-guard check` in "
-        f"that folder says what is wrong with a file that is there.",
+        f"Give the folder what its {where} held when the paper was sent, and run this again: a "
+        f"checkout has it only if it was committed. `manuscript-guard check` in that folder says "
+        f"what is wrong with a file that is there.",
     )
+
+
+def _filled_from(sent: Project, kind: str) -> str:
+    """What holds the values of the bindings of one kind, by the name it has in this paper."""
+    if kind not in _FILLED_FROM:
+        return "`authors.yaml`"  # a statement's (`statement.py`)
+    folder = sent.path(_FILLED_FROM[kind])
+    inside = folder.is_relative_to(sent.root)
+    return f"`{(folder.relative_to(sent.root) if inside else folder).as_posix()}/`"
 
 
 def _bound(sent: Project) -> list[Placeholder]:

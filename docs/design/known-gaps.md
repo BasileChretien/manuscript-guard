@@ -3006,7 +3006,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   added later to a provider already authorised goes unasked, and a `-cloud` model added to
   a local provider voids the sign-off with the message of any other change. The backstop
   refuses a model that has no sign-off standing. The text "manuscript-guard
-  approve" in a search draws an extra prompt. An approval that cannot be parsed stops
+  approve" in a search draws an extra prompt, and so do an agent's `approve --json` and
+  `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
   Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing
@@ -7925,16 +7926,18 @@ Open, recorded as each change landed:
   - *There, a number taken out* leaves it unsure too, with no citation near it, since a citation
     may print a number. So does another number after a word that also counts displays, "the
     videos to 30 patients"; and so is an old sentence after one that ends on a letter alone, "in
-    group A.", on a month cut short, "in Dec.", or on a number close to a citation's, "in 2019.4".
+    group A.", on a month, a unit or a company's form cut short, "in Dec.", "30 min.", "Pfizer
+    Inc.", or on a number close to a citation's, "in 2019.4".
     The number of something no name here counts, "Supplementary Data 3", makes a sentence new
     where only that number moved.
     Pinned by `tests/test_sent_file.py::test_what_the_comparison_does_not_tell`.
   - *Of a LaTeX file, what these commands print is not known, and an old sentence with one is
-    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a list
-    of numbers in one command, `\qtylist{1;2;3}{mg}`; and `\cref` to what no name here counts,
-    "Theorem 3". An interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a
-    link, so another number in that bracket is said to be old. And a sentence with a line of
-    remarks inside it, `% ...`, is put to a person though nothing in it differs.
+    said to be new*: a macro of the authors' own with a note on it, `\drug\footnote{...}`; a
+    list of numbers in one command, `\qtylist{1;2;3}{mg}`; `\cref` to what no name here counts,
+    "Theorem 3"; and a cell of a table that is a macro of several words and one more. An
+    interval with a bracket close to it, `[1.2, 3.4](n = 30)`, is read as a link, so another
+    number in that bracket is said to be old. And a sentence with a line of remarks inside it,
+    `% ...`, is put to a person though nothing in it differs.
     Pinned by `tests/test_sent_file.py::test_what_of_a_latex_file_the_comparison_does_not_tell`.
   - *There, what a command of a LaTeX file takes that prints nowhere in its text*, a list of
     keywords for instance, is not found, and is said to be new.

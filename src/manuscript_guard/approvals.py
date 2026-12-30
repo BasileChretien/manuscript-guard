@@ -12,6 +12,11 @@ person an agent's attempt to write one.
 `submit` then says which authors have not approved, and which approved a manuscript that has
 changed since. It warns and does not refuse: whether to send without an approval is the
 corresponding author's decision, and an approval given by e-mail is still one.
+
+A program that shows the author the paper and asks them, as the desktop app does, gives back
+the `fingerprint` of what it showed (`Version`), and nothing is written where the paper has
+changed since. `standing` says where an author's approval stands, for `submit` and for what
+`approve --json` prints (`approvals_told.py`).
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -32,14 +38,20 @@ from manuscript_guard.said import say
 DIRECTORY = "approvals"
 SCHEMA = "manuscript-guard/approval/1"
 
+#: Where an author's approval stands: it is of the paper as it is; there is none; it is of an
+#: earlier version; or the file that would hold it is another author's.
+APPROVED, NONE, EARLIER, ANOTHER = "approved", "none", "earlier", "another"
+#: The file is there and is no approval that can be read.
+UNREAD = "unread"
 
-def front_digest(project: Project) -> str:
-    """What `submit` prints in the authors' names: the title page but for its word counts,
-    which the manuscript decides, the CRediT statement and the declarations (round 1 of #284:
-    a new title, or an author added, left every approval of the old one standing). What none
-    of them prints, a role named to sign a warning, stales nothing (round 1 of #355). A part
-    that cannot be built from the data, with no `authors.yaml` or a field it needs missing,
-    is an empty part."""
+
+def front_of(project: Project) -> tuple[tuple[str, str], ...]:
+    """What `submit` prints in the authors' names, each part by its name: the title page but for
+    its word counts, which the manuscript decides, the CRediT statement and the declarations
+    (round 1 of #284: a new title, or an author added, left every approval of the old one
+    standing). What none of them prints, a role named to sign a warning, is not here and stales
+    nothing (round 1 of #355). A part that cannot be built from the data, with no `authors.yaml`
+    or a field it needs missing, is an empty part."""
     from manuscript_guard.build.submission import (
         SubmissionError,
         credit_statement,
@@ -47,15 +59,56 @@ def front_digest(project: Project) -> str:
         printed_front,
     )
 
-    digest = hashlib.sha256()
-    for part in (printed_front, credit_statement, declarations):
+    parts = []
+    for name, part in (("title_page", printed_front), ("credit", credit_statement),
+                       ("declarations", declarations)):  # fmt: skip
         try:
             printed = part(project)
         except (SubmissionError, KeyError, TypeError, AttributeError, IndexError):
             printed = ""
+        parts.append((name, printed))
+    return tuple(parts)
+
+
+def _digest_of(front: tuple[tuple[str, str], ...]) -> str:
+    digest = hashlib.sha256()
+    for _name, printed in front:
         # Kept apart, so that text moved from one part to the next is a change.
         digest.update(printed.encode("utf-8", "surrogatepass") + b"\x00")
     return digest.hexdigest()
+
+
+def front_digest(project: Project) -> str:
+    """The digest of `front_of`, which an approval records."""
+    return _digest_of(front_of(project))
+
+
+@dataclass(frozen=True)
+class Version:
+    """What an approval is of: the digest of what decides the built document, and what `submit`
+    prints in the authors' names, with its digest."""
+
+    document: str
+    printed: tuple[tuple[str, str], ...]
+
+    @property
+    def front(self) -> str:
+        return _digest_of(self.printed)
+
+    @property
+    def fingerprint(self) -> str:
+        """What stands for both, for a program to give back with the author's yes."""
+        return hashlib.sha256(f"{self.document} {self.front}".encode("ascii")).hexdigest()
+
+
+def version_of(project: Project) -> Version:
+    from manuscript_guard.gates.review import document_digest
+
+    return Version(document_digest(project), front_of(project))
+
+
+class ChangedSinceShown(Exception):
+    """What would be approved is no longer what the author was shown."""
 
 
 class NoSuchAuthor(Exception):
@@ -117,22 +170,35 @@ def find_author(project: Project, said: str) -> dict:
     raise NoSuchAuthor(f"{said!r} is not an author in authors.yaml (they are: {names})")
 
 
-def approve(project: Project, author: dict, note: str | None = None) -> Path:
-    """Write the author's approval of the manuscript as it stands."""
-    from manuscript_guard.gates.review import document_digest
+def path_of(project: Project, author: dict) -> Path:
+    """The file an author's approval is kept in."""
+    return project.root / DIRECTORY / f"{slug_of(author)}.yaml"
 
+
+def approve(project: Project, author: dict, note: str | None = None,
+            agreed: str | None = None) -> Path:  # fmt: skip
+    """Write the author's approval of the manuscript as it stands. With `agreed`, the
+    `fingerprint` of the version they were shown, `ChangedSinceShown` and nothing written where
+    it is no longer that one. What is written is the version compared, so a file saved
+    meanwhile leaves an approval of what was shown."""
+    version = version_of(project)
+    if agreed is not None and agreed != version.fingerprint:
+        raise ChangedSinceShown(
+            "the paper, or what is printed in the authors' names, has changed since it was "
+            "shown; read it again before you approve it"
+        )
     record = {
         "schema": SCHEMA,
         "author": name_of(author),
         "approved_on": date.today().isoformat(),
-        "document_sha256": document_digest(project),
-        "front_sha256": front_digest(project),
+        "document_sha256": version.document,
+        "front_sha256": version.front,
     }
     if author.get("orcid"):
         record["orcid"] = str(author["orcid"])
     if note:
         record["note"] = note
-    path = project.root / DIRECTORY / f"{slug_of(author)}.yaml"
+    path = path_of(project, author)
     path.parent.mkdir(exist_ok=True)
     path.write_text(
         "# Written by `manuscript-guard approve`: this author's approval of the manuscript,\n"
@@ -144,50 +210,60 @@ def approve(project: Project, author: dict, note: str | None = None) -> Path:
     return path
 
 
+@dataclass(frozen=True)
+class Standing:
+    """Where one author's approval stands: its state, the file it is or would be kept in, the
+    record where there is one of theirs, and what `submit` says of it."""
+
+    state: str
+    path: Path
+    record: dict | None
+    report: Report
+
+
+def standing(project: Project, author: dict, version: Version) -> Standing:
+    """Where the author's approval stands, the paper being `version`. A file that is no YAML
+    raises `ContractError`."""
+    name, path = name_of(author), path_of(project, author)
+    if not path.is_file():
+        return _stands(NONE, path, None, _finding(
+            "approval-missing", say("{author} has not approved the manuscript", author=name),
+            path, say('they run `manuscript-guard approve --as "{author}"` once they have '
+                      "read it", author=name)))  # fmt: skip
+    document = read_structured(path)
+    checked = validate(document, "approval", path)
+    if not checked.ok:
+        return Standing(UNREAD, path, None, checked)
+    if not _names(document, author):
+        return _stands(ANOTHER, path, None, _finding(
+            "approval-missing", say("{author} has not approved the manuscript: {file} is {other}'s",
+                                    author=name, file=path.name, other=str(document["author"])),
+            path, "they run `manuscript-guard approve` as themselves"))  # fmt: skip
+    # An approval written before the title page was held to has no `front_sha256`, and is
+    # judged by the manuscript alone, as it was given.
+    recorded = document.get("front_sha256")
+    text = document["document_sha256"] != version.document
+    if text or (recorded and recorded != version.front):
+        return _stands(EARLIER, path, document, _finding(
+            "approval-stale", say("{author} approved the manuscript on {date}, and it has "
+                                  "changed since" if text else
+                                  "{author} approved the manuscript on {date}, and its title page, "
+                                  "CRediT statement or declarations have changed since",
+                                  author=name, date=str(document["approved_on"])),
+            path, "they read it again and approve it as it stands"))  # fmt: skip
+    return _stands(APPROVED, path, document)
+
+
+def _stands(state: str, path: Path, record: dict | None, *found: Finding) -> Standing:
+    return Standing(state, path, record, Report().with_findings(*found))
+
+
 def check_approvals(project: Project) -> Report:
     """A warning for each author with no approval, or one given to an earlier manuscript."""
-    from manuscript_guard.gates.review import document_digest
-
-    current, front = document_digest(project), front_digest(project)
+    version = version_of(project)
     report = Report()
     for author in authors_of(project):
-        name = name_of(author)
-        path = project.root / DIRECTORY / f"{slug_of(author)}.yaml"
-        if not path.is_file():
-            report = report.with_findings(
-                _finding("approval-missing", say("{author} has not approved the manuscript",
-                                                 author=name), path,
-                         say('they run `manuscript-guard approve --as "{author}"` once they have '
-                             "read it", author=name))  # fmt: skip
-            )
-            continue
-        document = read_structured(path)
-        checked = validate(document, "approval", path)
-        if not checked.ok:
-            report = report.merge(checked)
-            continue
-        if not _names(document, author):
-            report = report.with_findings(
-                _finding("approval-missing",
-                         say("{author} has not approved the manuscript: {file} is {other}'s",
-                             author=name, file=path.name, other=str(document["author"])), path,
-                         "they run `manuscript-guard approve` as themselves")  # fmt: skip
-            )
-            continue
-        # An approval written before the title page was held to has no `front_sha256`, and is
-        # judged by the manuscript alone, as it was given.
-        recorded = document.get("front_sha256")
-        text = document["document_sha256"] != current
-        if text or (recorded and recorded != front):
-            report = report.with_findings(
-                _finding("approval-stale",
-                         say("{author} approved the manuscript on {date}, and it has changed since"
-                             if text else
-                             "{author} approved the manuscript on {date}, and its title page, "
-                             "CRediT statement or declarations have changed since",
-                             author=name, date=str(document["approved_on"])), path,
-                         "they read it again and approve it as it stands")  # fmt: skip
-            )
+        report = report.merge(standing(project, author, version).report)
     return report
 
 

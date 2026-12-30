@@ -34053,6 +34053,62 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "edits": edits}
 
 
+#: The keys an item of a checklist has of its answer, by what the answer is.
+CHECKLIST_ROWS = {
+    "quoted": ("where", "quote"), "excluded": ("not_applicable",), "open": ("where", "quote"),
+    "bare": (), "both": ("where", "quote", "not_applicable"),
+}  # fmt: skip
+
+
+@st.composite
+def answered_checklists(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper's answers to a guideline with a row of each kind of `CHECKLIST_ROWS`, in an order
+    drawn, its keys in any order and its words laid out in any way, remarks of the authors'
+    between them and one after the first row's first key, which is of its answer where it has one.
+    And an answer of each kind to each row, and to an item that the file has no row of. `lines`
+    gives each line with the row it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/reporting-completion/1\n"
+                    "guideline: DEMO   # the first\nitems:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(CHECKLIST_ROWS)))
+    for at, kind in enumerate(kinds):
+        remark(margin)
+        keys = draw(st.permutations(["id", "note", *CHECKLIST_ROWS[kind]]))
+        if at == 0 and CHECKLIST_ROWS[kind]:
+            first = CHECKLIST_ROWS[kind][0]
+            keys = [first, *(key for key in keys if key != first)]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": f"'{at + 1}'", "note": None}.get(key, "''" if kind == "open" else None)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.sampled_from([" ".join(one.split()) for one in SAID_OF_A_POINT])
+    answers = [(at, {
+        "quoted": lambda: {"where": draw(words), "quote": draw(words)},
+        "excluded": lambda: {"not_applicable": draw(words)},
+        "taken back": lambda: {"where": "", "quote": ""},
+    }[kind]()) for at in range(len(kinds) + 1) for kind in ("quoted", "excluded", "taken back")]
+    return {"text": text, "lines": lines, "answers": answers}
+
+
 # ------------------------------------------------------------------- a journal's letter
 
 #: One line of a letter of each kind, by what it is: `{r}` a reviewer's number, `{n}` a point's,

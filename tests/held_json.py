@@ -1,5 +1,5 @@
-"""What `check`, `audit`, `compare`, `build`, `respond`, `review`, `import`, `bind`, `approve` and
-`sign` print with `--json`, held to the schema a front end is given for it
+"""What `check`, `audit`, `compare`, `build`, `respond`, `review`, `import`, `bind`, `approve`,
+`sign` and `checklist` print with `--json`, held to the schema a front end is given for it
 (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
 a field added is one the schema names; and each finding's code to those the capabilities document
 lists, so that none is printed that a front end has no word of. A build and an import are held to
@@ -39,11 +39,12 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
-    among them, those of a round, a reading and what a reader raised of `review`, and those of an
-    author of `approve` and of a sign-off of `sign`."""
+    among them, those of a round, a reading and what a reader raised of `review`, those of an
+    author of `approve` and of a sign-off of `sign`, and those of a guideline and of an item of
+    `checklist`."""
     letter = said.get("letter")  # `compare` has one too, a text or null
     parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
-                              "authors", "sign_offs")
+                              "authors", "sign_offs", "checklists", "items")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
     return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
@@ -260,6 +261,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         approvals_told,
         bind_told,
         build_told,
+        checklist_told,
         findings,
         import_told,
         sign_offs_told,
@@ -303,3 +305,4 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
+    patch.setattr(checklist_told, "as_json", holding("checklist", checklist_told.as_json))

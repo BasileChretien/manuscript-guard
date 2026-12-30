@@ -26,6 +26,7 @@ from manuscript_guard import (
     build_told,
     cli_build,
     cli_checking,
+    cli_checklist,
     cli_data,
     cli_declare,
     cli_doctor,
@@ -54,7 +55,6 @@ from manuscript_guard.cli_checking import (  # noqa: F401
     cmd_audit,
     cmd_bind,
     cmd_check,
-    cmd_checklist,
     cmd_compare,
     cmd_explain,
     cmd_fetch,
@@ -147,7 +147,6 @@ if TYPE_CHECKING:
         manuscript_digest,  # noqa: F401  (a `cli_...` module takes it from here)
         panels,  # noqa: F401  (a `cli_...` module takes it from here)
         reconcile,  # noqa: F401  (a `cli_...` module takes it from here)
-        scaffold_completion,  # noqa: F401  (a `cli_...` module takes it from here)
         source_files,  # noqa: F401  (a `cli_...` module takes it from here)
         sync_bib,  # noqa: F401  (a `cli_...` module takes it from here)
     )
@@ -178,7 +177,6 @@ else:
                 "manuscript_digest",
                 "panels",
                 "reconcile",
-                "scaffold_completion",
                 "source_files",
                 "sync_bib",
             ),
@@ -1430,7 +1428,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cli_setup.add_style(sub)
 
-    cli_checking.add_checklist(sub)
+    cli_checklist.add_checklist(sub)
 
     cli_build.add_submit(sub)
 

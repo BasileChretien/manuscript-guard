@@ -216,6 +216,17 @@ that it is there (`gates/checklist_quotes.py`).
 - **LaTeX.** The two documents as they print in Markdown (`printed_document`, the quoting
   view), whose headings G5 already read; their captions are not read for a `where` that
   names a display (Known gaps).
+- **One answer is written by a command** (`checklist --item`, `checklist_answer.py`), so that a
+  program can take the sentence a person selects. It holds the answer to what G5 holds it to before
+  it writes, and refuses what `check` would then say is not so: the file has no use for an answer
+  that is known to be wrong. It finds `where` from the words, in the smallest place that has them,
+  and refuses rather than chooses where there are two. The file is edited as `respond --point` edits
+  a round's: the lines of that answer, and no other. A program gives back the item's `fingerprint`,
+  which is of the published item and the answer it had, so that an answer given meanwhile is not
+  written over; the paper's text is not in it, since the words are looked for in the text as it is
+  when they are written.
+- **What a program shows is what G5 found** (`checklist --json`, `checklist_told.py`): one function
+  judges an item (`gates.reporting.read_checklist`), and both the gate and the data read it.
 
 **What the Data availability statement says is the journal's rule, not the tool's.** G4 found
 the statement's heading and read nothing under it. Publishers differ on what it must hold:

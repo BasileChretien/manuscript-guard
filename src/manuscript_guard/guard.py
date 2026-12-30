@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard import guard_rules, hooks_base
+from manuscript_guard import guard_rules, hooks_base, hooks_confidential
 from manuscript_guard.hooks_base import (
     _edited_paths,
     _or_nothing,
@@ -140,6 +140,7 @@ def _answer(event: dict, look: Callable[[_Rule, Path], str | None]) -> Answer:
     projects: dict[Path, dict[str, str]] = {}
     paths = _edited_paths(event)
     refuses: tuple[_Rule, ...] = (
+        hooks_confidential.edited,
         lambda file: guard_rules._refusal(file, projects),
         lambda file: guard_rules._baseline(file, event),
         lambda file: guard_rules._records_the_assistant(file, event),

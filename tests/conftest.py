@@ -103,6 +103,10 @@ os.environ["MANUSCRIPT_GUARD_NO_UPDATES"] = "1"
 #: says its network is off stops a lookup at its first unreached host (`lookup.http.watched`),
 #: and the tests of that set it themselves.
 os.environ.pop("CODEX_SANDBOX_NETWORK_DISABLED", None)
+#: And run by an agent, it is run as by a person: these say that a model reads what a command
+#: prints, which a folder of somebody else's paper then refuses (`confidential.AGENTS`).
+os.environ.pop("CLAUDECODE", None)
+os.environ.pop("AI_AGENT", None)
 
 #: An older copy of the R package `manuscriptguard` on the machine the suite runs on would be a
 #: warning in every project of a test with an R script (`r_package`): no library is looked in. A

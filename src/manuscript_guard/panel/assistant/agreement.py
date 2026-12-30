@@ -92,7 +92,8 @@ def _fingerprint(what: str, root: Path, model: Model, terms: Mapping[str, Any] |
 
 @dataclass(frozen=True)
 class Agreement:
-    """What a conversation with `model` may send. `stops` says why it may send nothing."""
+    """What a conversation with `model` may send. `stops` says why it may send nothing. `folders`
+    are those what goes is read from, and are no part of the yes."""
 
     root: Path
     model: Model
@@ -100,6 +101,7 @@ class Agreement:
     kinds: tuple[str, ...]
     left_out: tuple[LeftOut, ...] = ()
     stops: tuple[str, ...] = ()
+    folders: tuple[Path, ...] = ()
 
     @property
     def fingerprint(self) -> str | None:
@@ -181,7 +183,8 @@ def agreement(project: Project, name: str, *, leave_out: Collection[str] = ()) -
     elif not stops and (why := code_withheld(project, model)):
         left_out = (LeftOut(CODE, CUSTODIAN, why),)
     kinds = tuple(kind for kind in KINDS if kind not in {one.kind for one in left_out})
-    return Agreement(project.root, model, terms_for(model), kinds, left_out, stops)
+    return Agreement(project.root, model, terms_for(model), kinds, left_out, stops,
+                     project.folders)  # fmt: skip
 
 
 def letter_agreement(project: Project, name: str, number: int) -> LetterAgreement:

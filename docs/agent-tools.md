@@ -75,6 +75,11 @@ by hand between two turns is counted in the next one. The comparison is kept in 
 for temporary files, one small file for each session and project: nothing is written in the
 project.
 
+**Somebody else's paper.** In a folder marked as
+[a paper a journal sent](refereeing.md#a-folder-of-its-own-that-no-model-is-given), the hooks refuse
+every shell command and every edit, and so for a command sent from elsewhere that names a path in it.
+A session that starts there is told what the folder is, and to open nothing. That holds for Codex too.
+
 **Five decisions are put to you, not taken by the agent.** Sending the manuscript to model
 providers without being asked, `review --run --yes`, naming who attested a value read in a
 source, `attested_by`, an author's approval of the manuscript, `approve`, a named person's

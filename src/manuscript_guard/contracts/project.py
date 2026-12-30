@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import yaml
 
-from manuscript_guard import _lazy
+from manuscript_guard import _lazy, confidential
 from manuscript_guard.contracts._schema import (
     ContractError,
     Unreadable,
@@ -56,6 +56,11 @@ class Project:
     def path(self, which: str) -> Path:
         configured = self.paper.get("paths", {}).get(which, DEFAULT_PATHS[which])
         return self.root / configured
+
+    @property
+    def folders(self) -> tuple[Path, ...]:
+        """The project's own folder, and each that its settings name for a part of it."""
+        return (self.root, *map(self.path, DEFAULT_PATHS))
 
     def setting(self, key: str) -> Any:
         """What a gate reads of one key of `paper.yaml`: its value as far as the schema
@@ -676,7 +681,11 @@ def _unusable_conventions(paper: dict, path: Path) -> Report:
 
 
 def find_root(start: Path) -> Path:
-    """Walk upwards for the directory holding paper.yaml."""
+    """Walk upwards for the directory holding paper.yaml. A folder marked as somebody else's paper
+    is no project and is in none, whatever `paper.yaml` is in it or above it."""
+    theirs = confidential.marked(start)
+    if theirs is not None and not theirs.why:
+        raise ContractError(f"{theirs}, and nothing works on a project there")
     current = start.resolve()
     for candidate in [current, *current.parents]:
         if (candidate / PAPER_FILE).exists():

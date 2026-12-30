@@ -2613,7 +2613,8 @@ def _add_point_options(respond: argparse.ArgumentParser) -> None:
         help="whose point it is, such as reviewer-1: for a new one, or where two have one of "
         "this name",
     )  # fmt: skip
-    point.add_argument("--round", type=int, metavar="N", help="the round (default: the last)")
+    point.add_argument("--round", type=_cli().Whole(1), metavar="N",
+                       help="the round (default: the last)")  # fmt: skip
     point.add_argument("--comment", metavar="TEXT", help="what the reviewer wrote")
     point.add_argument("--response", metavar="TEXT", help="the answer; empty takes it out")
     point.add_argument(
@@ -2641,7 +2642,7 @@ def _add_point_options(respond: argparse.ArgumentParser) -> None:
         "--note", metavar="TEXT", help="with --reads or --changed: what else to say of the change"
     )
     point.add_argument(
-        "--without", type=int, action="append", default=[], metavar="N",
+        "--without", type=_cli().Whole(1), action="append", default=[], metavar="N",
         help="take out the change the point claims in this place, counted from 1; may be given "
         "more than once",
     )  # fmt: skip

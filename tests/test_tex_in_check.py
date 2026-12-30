@@ -338,6 +338,50 @@ LOCATED = {
         (0, 2),
     ),
     "one nothing holds": (f"{B}gamma", "No such letters.", "Nor here.", None),
+    # HTML is looked for by how it opens, where the line as written prints the line as built.
+    "HTML with a value": (
+        "<b with n=12 and c>",
+        f"One line.{N}{N}Where a<b with n={{{{results.n}}}} and c>d.",
+        f"One line.{N}{N}Where a<b with n=12 and c>d.",
+        (0, 3),
+    ),
+    "HTML with a value, in a paragraph the build marks": (
+        "<b with n=12 and c>",
+        f"One line.{N}{N}Where a<b with n={{{{results.n}}}} and c>d.",
+        f"[]{{#mg-p-main1a2b3c-0}}One line.{N}{N}"
+        f"[]{{#mg-p-main1a2b3c-2}}Where a<b with n=12 and c>d.",
+        (0, 3),
+    ),
+    "HTML with a value, over the same text in a comment": (
+        "<b with n=12 and c>",
+        f"Where a<b with n={{{{results.n}}}} and c>d.{N}{N}<!-- a<b with n=12 and c>d -->",
+        f"Where a<b with n=12 and c>d.{N}{N}<!-- a<b with n=12 and c>d -->",
+        (0, 1),
+    ),
+    "the second of two pieces of HTML with a value each": (
+        "<b with n=12 and c>",
+        f"Where a<b with n={{{{results.a}}}} and c>d.{N}Or a<b with n={{{{results.n}}}} and c>d.",
+        f"Where a<b with n=426 and c>d.{N}Or a<b with n=12 and c>d.",
+        (0, 2),
+    ),
+    "HTML typed under a table that opens a tag of its name": (
+        "<b and c>",
+        f"{{{{table.t}}}}{N}{N}Where a<b and c>d.{N}Or x<b> only.",
+        f"| <b>5</b> |{N}{N}Where a<b and c>d.{N}Or x<b> only.",
+        (0, 3),
+    ),
+    "HTML that a value makes, over a tag of its name": (
+        "<b and c>",
+        f"Where {{{{results.a}}}}.{N}Or x<b> only.",
+        f"Where a<b and c>d.{N}Or x<b> only.",
+        (0, None),
+    ),
+    "HTML with a value, under a value that opens a tag of its name": (
+        "<b with n=12 and c>",
+        f"So {{{{results.a}}}}.{N}Where a<b with n={{{{results.n}}}} and c>d.",
+        f"So <b>5</b>.{N}Where a<b with n=12 and c>d.",
+        (0, 2),
+    ),
 }
 
 
@@ -495,15 +539,16 @@ def test_without_pandoc_the_example_passes_and_check_says_so_once(
     assert note["severity"] == "info"
     assert note["gate"] == "BUILD"
     assert note["message"] == (
-        "pandoc is not on PATH, so TeX in the text is not judged here: the build judges it"
+        "pandoc is not on PATH, so TeX and HTML in the text are not judged here: the build "
+        "judges them"
     )
-    assert "pandoc.org/installing" in note["hint"]
+    assert "pandoc.org/installing" in note["hint"] and "`<` right before one" in note["hint"]
     assert report["counts"]["documents_read_for_tex"] == 0
 
     capsys.readouterr()
     assert main(["check", str(project)]) == 0
     said = capsys.readouterr().out
-    assert said.count("TeX in the text is not judged here") == 1
+    assert said.count("TeX and HTML in the text are not judged here") == 1
     assert "0 failing" in said
 
 
@@ -607,6 +652,7 @@ def test_a_text_nested_too_deep_to_walk_is_a_note_and_no_crash(
     assert len(notes) == 2, "the paper and its supplement"
     assert all(note["severity"] == "info" for note in notes)
     assert "nested too deep" in notes[0]["message"]
+    assert "so TeX and HTML in it are not judged here" in notes[0]["message"]
 
 
 @needs_pandoc
@@ -639,8 +685,8 @@ def test_check_does_not_wait_for_pandoc_past_its_limit(
     [note] = of(report, "tex-not-judged")
     assert note["severity"] == "info"
     assert note["message"] == (
-        "pandoc had not read the manuscript after 1 s, so TeX in it is not judged here: "
-        "the build judges it, and waits for pandoc as long as it takes"
+        "pandoc had not read the manuscript after 1 s, so TeX and HTML in it are not judged "
+        "here: the build judges them, and waits for pandoc as long as it takes"
     )
     assert report["counts"]["documents_read_for_tex"] == 1, "the supplement was read"
 
@@ -715,7 +761,7 @@ def test_a_pandoc_that_cannot_be_started_is_a_note_and_no_crash(
     assert "pandoc could not be run on the manuscript" in notes[0]["message"]
     # The build says it in a traceback, and the note said that it "says what is wrong".
     assert notes[0]["message"].endswith(
-        "so TeX in it is not judged here: the build needs pandoc too"
+        "so TeX and HTML in it are not judged here: the build needs pandoc too"
     )
     assert report["counts"]["documents_read_for_tex"] == 0
 
@@ -760,4 +806,5 @@ def test_a_text_pandoc_cannot_read_is_a_note_and_no_crash(
     notes = of(report, "tex-not-judged")
     assert len(notes) == 2
     assert "pandoc could not read" in notes[0]["message"]
+    assert "so TeX and HTML in it are not judged here" in notes[0]["message"]
     assert report["counts"]["documents_read_for_tex"] == 0

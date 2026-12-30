@@ -37,9 +37,11 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 
 def _found(said: Any) -> list[dict]:
-    """The findings of a report, those of a round, a point and a claim of `respond` among them."""
+    """The findings of a report, those of a round, a point, a claim and the letter of `respond`
+    among them."""
+    letter = said.get("letter")  # `compare` has one too, a text or null
     parts = [*said.get("rounds", ()), *said.get("reviewers", ()), *said.get("points", ()),
-             *said.get("claims", ())]  # fmt: skip
+             *said.get("claims", ()), *([letter] if isinstance(letter, dict) else ())]  # fmt: skip
     return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
 
 
@@ -52,7 +54,7 @@ def unlisted(said: Any) -> list[str]:
 
 @cache
 def validator(name: str) -> Draft202012Validator:
-    # `build`'s refers to `check`'s for a finding, by its address.
+    # `build`'s refers to `check`'s for a finding, by its address, and `respond`'s to both.
     held = [Resource.from_contents(load_schema(one))
             for one in (*NAMES, "build", "respond", "assistant-proposal")]  # fmt: skip
     return Draft202012Validator(load_schema(name), registry=held @ Registry())

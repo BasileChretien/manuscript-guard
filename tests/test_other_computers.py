@@ -467,7 +467,7 @@ def test_the_build_stops_before_pandoc_opens_a_picture_elsewhere(
         assert ("the supplement did not build" in said) == (path == more)
     assert code != 0
     (project / "build").mkdir(exist_ok=True)
-    box = Apart("highlights", project / MAIN, UNREAD[0])
+    box = Apart("highlights", project / MAIN, UNREAD[0], UNREAD[0])
     with pytest.raises(BuildError, match=refused):
         write_boxes(load_project(project)[0], [box], project / "build" / "manuscript.docx",
                     project / "reference.docx", pandoc(), "en-GB")  # fmt: skip
@@ -997,7 +997,7 @@ def test_a_box_written_out_as_latex_opens_no_picture_elsewhere(
     from manuscript_guard.build.latex_out import _write_boxes, citations
 
     loaded = load_project(project)[0]
-    box = Apart("highlights", project / MAIN, text)
+    box = Apart("highlights", project / MAIN, text, text)
     with pytest.raises(BuildError, match="on another computer .*into the project"):
         _write_boxes(loaded, [box], project / "build", citations(loaded, None))
     assert contacts == []

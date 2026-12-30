@@ -275,6 +275,13 @@ nothing more goes, and a remark, `<!-- ask Ann -->`. An answer that is such a re
 nothing, though the check reads its file and finds an answer: it gets the mark of a point with none.
 So does a reason for not making a change, which is judged without the words the letter opens it with.
 
+`respond --word --json` says what became of the letter (`letter`): where it is, or why there is
+none, why it is a draft, and the copy kept of one somebody had changed. A program had the sentences
+alone for that, and would have put the path together by a rule of its own. The field is there
+whatever became of the letter, with no round and where pandoc is missing too, so that its absence
+says one thing, an engine that does not know it. `written` is of this command: without
+`--submission` an earlier letter is left where it stands.
+
 A citation prints its authors and its year whatever the journal's style, and the works cited are
 listed at the end. Under a numbered style the letter would count from 1, and give a work another
 number than the paper does.

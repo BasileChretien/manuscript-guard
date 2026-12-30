@@ -54,6 +54,8 @@ def test_each_number_says_its_limits() -> None:
         ("record", "records"): (0, None),
         ("references", "replaces"): (1, None),
         ("references", "reply"): (1, None),
+        ("respond", "round"): (1, None),
+        ("respond", "without"): (1, None),
         ("review", "round"): (1, None),
         ("search", "limit"): (1, 50),
         ("search", "since"): (1000, 9999),

@@ -284,7 +284,8 @@ it with `--leave` has the question put to you first: it records your decision in
 can also type `resolution` or `overridden` in the record yourself.
 
 Where the rounds stand once they are read, `review --json` says as data: each reading, what it
-raised and what was answered ([serve.md](serve.md#what-review-prints)).
+raised and what was answered, and the comments co-authors left in Word
+([serve.md](serve.md#what-review-prints)).
 
 ## Comments a co-author left in Word
 

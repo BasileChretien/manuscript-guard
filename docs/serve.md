@@ -836,7 +836,7 @@ as answered though G2 or a placeholder refuses its words.
 
 `review` with `{"json": true}` prints where the review panel stands, as `review` prints it in
 sentences: each round, its panel, each reading with its verdict and what it raised, and what G11
-says of each. Its schema is
+says of each; and beside the rounds, the comments co-authors left in Word. Its schema is
 [`review-rounds.schema.json`](../src/manuscript_guard/contracts/schemas/review-rounds.schema.json),
 which takes a finding from `check`'s by reference. It reads the project, writes nothing and sends
 nothing. `submission` is the one other argument it takes. The rounds of the analysis plan
@@ -891,11 +891,20 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
   and `figures-not-seen` in a reading's that a model passed figures it was not sent.
 - `outdated`: the text has changed since the round read it. `superseded_by` is the later round that
   read it as it is; the major findings of the earlier one still ask for an answer.
+- `comments` has a record for each co-author who commented on a document of a build, in Word or on
+  their checker page. In its `raised` is each comment, with the words it was made on (`anchored`),
+  its replies, its answer and, in `findings`, that it has none: each open one stops a submission,
+  whatever its `severity`. `at` is the file and the line of its paragraph now, or null where the
+  check does not guess. `paragraph` says `changed` where that paragraph no longer stands as it was,
+  which may be the answer: ask, and do not take it for one. A reply, or Word's Resolve
+  (`resolved_in_word`), is no answer either. A record that cannot be read is in the `findings` of
+  the whole.
 - `ok`: whether the exit status is 0, which is that of `review` without `json`. A panel or a
   reviewer's own record that is no YAML ends the command with exit status 2 and no object. A
   named reader's gives an object, with `reading-unreadable` in the round's `findings`.
 
-What the readers wrote is about an unpublished paper: show it, and send it nowhere.
+What the readers and the co-authors wrote is about an unpublished paper: show it, and send it
+nowhere.
 
 ## What `review --answer` prints
 
@@ -929,8 +938,8 @@ Its schema is
   `authors.yaml` is refused.
 - `digest` is of the record as it now is, for the next answer in it. `changed` is false where the
   finding had this answer already; it keeps its day.
-- A comment that a co-author left in Word is answered in the same way, in its own record under
-  `review/comments/`. `review` does not print those yet.
+- A comment that a co-author left in Word is answered in the same way, with the `file` and the
+  `digest` of its record in `comments`.
 - What cannot be done is said in one sentence on standard error, with exit status 2, and nothing is
   written. What a reader wrote is sealed, and an answer is outside the seal.
 

@@ -579,6 +579,37 @@ def test_an_open_major_finding_is_beside_itself_and_not_another_of_its_id(
     assert _codes(fifth) == ["open-major-finding"]
 
 
+@pytest.mark.parametrize(("id_", "filed", "today"), [
+    ("h5", "not-checked", "not-found"),  # its words are in no file
+    ("h6", "none", "none"),  # it quotes nothing
+    ("h3", "not-checked", "found"),  # a heading, which stands elsewhere than h2's words
+])  # fmt: skip
+def test_what_was_found_of_two_findings_of_one_id_is_said_of_neither(
+    project: Path, capsys, id_: str, filed: str, today: str
+) -> None:
+    """The review of #1349: a record keeps what was found of a quote by its finding's id, so of
+    two that share one it does not say which. The one whose words were not in the paper was told
+    as found, with the place of the other."""
+    shutil.rmtree(project / "review")
+    findings = yaml.safe_load(hand_findings(project))
+    findings[int(id_[1:]) - 1]["id"] = "h2"
+    file_by_hand(project, yaml.safe_dump(findings, allow_unicode=True), "--by", "Ada Example")
+    assert seal(project) == 0
+    (reading,) = _readings(_holds_every_finding(project, capsys))
+    pair = [one for one in reading["raised"] if one["id"] == "h2"]
+    assert len(pair) == 2
+    second = next(one for one in pair if one["finding"] == "Say what was counted.")
+    other = next(one for one in pair if one is not second)
+    assert (second["filed"]["quote"], second["today"]["quote"]) == ("not-checked", "found")
+    assert (other["filed"]["quote"], other["today"]["quote"]) == (filed, today)
+    assert second["filed"]["places"] is None and other["filed"]["places"] is None
+    # What stands today is looked for by the finding's place, and is each one's own.
+    assert second["today"]["places"] and second["today"]["places"] != other["today"]["places"]
+    # The findings with an id of their own are said as they were.
+    first = next(one for one in reading["raised"] if one["id"] == "h1")
+    assert first["filed"]["quote"] == "found" and first["filed"]["places"]
+
+
 def test_two_readers_filed_under_one_name_are_answered_by_one_reading_once(
     project: Path, capsys
 ) -> None:

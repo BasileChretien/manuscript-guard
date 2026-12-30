@@ -851,7 +851,8 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
   that was changed since, which does not say that the change answers the finding. Where
   `not_printed` is set, do not say so: the text could not be made as the build prints it, and a
   quote that holds a printed number is not found in the files as they are written. `not-checked`
-  is not `not-found`: nobody looked, or the record was changed after it was sealed. `too-short`
+  is not `not-found`: nobody looked, the record was changed after it was sealed, or two of its
+  findings have one `id`, and it does not say which of them was found. `too-short`
   is fewer than four words that are no heading's title; the title of a heading that is gone may
   be that in `today`. No line is given: the words are looked for in the text as the build prints it.
 - `digest` is of the record's bytes, taken before it was read, so that an answer can be held to

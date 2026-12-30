@@ -55,7 +55,7 @@
       "additionalProperties": false,
       "properties": {
         "quote": {
-          "description": "`found`: the words stand there. `not-found`: they do not. `too-short`: too few words to be looked for in a sentence, and no heading has them as its title. `none`: the finding quotes nothing. `not-checked`: nobody looked, as in a reading that was never sealed or was changed since.",
+          "description": "`found`: the words stand there. `not-found`: they do not. `too-short`: too few words to be looked for in a sentence, and no heading has them as its title. `none`: the finding quotes nothing. `not-checked`: nobody looked, as in a reading that was never sealed or was changed since; or, in `filed`, two findings of the reading have one id, and the record does not say which was found.",
           "enum": [
             "found",
             "not-found",

@@ -318,7 +318,12 @@ def _raised(
     reading: _Filed, at: int, finding: dict[str, Any], summary: ReadingSummary, found: _Said,
     today: _Standing,
 ) -> dict[str, Any]:  # fmt: skip
-    kept = None if summary.places is None else dict(summary.places).get(finding["id"], ())
+    # The record keeps what was found by the finding's id: of two that share one, it does not
+    # say which was found.
+    ids = [one["id"] for one in reading.document["findings"]]
+    unsaid = ids.count(finding["id"]) > 1
+    kept = (None if unsaid or summary.places is None
+            else dict(summary.places).get(finding["id"], ()))  # fmt: skip
     return {
         "id": finding["id"],
         "severity": finding["severity"],
@@ -328,7 +333,7 @@ def _raised(
         "ask": finding.get("ask"),
         "missing": finding.get("missing"),
         "edits": [{"old": one["old"], "new": one["new"]} for one in finding.get("edits", [])],
-        "filed": {"quote": _standing(finding, quotes_of(reading.document)),
+        "filed": {"quote": _standing(finding, None if unsaid else quotes_of(reading.document)),
                   "places": None if kept is None else [_placed(one) for one in kept]},
         "today": today[reading.path, at],
         "answered": _answered(finding),

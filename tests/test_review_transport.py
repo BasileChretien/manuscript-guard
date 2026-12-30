@@ -97,7 +97,7 @@ def test_a_request_arrives_as_it_was_built(server) -> None:
     body = client.build_body(model, "the system text", "the user text")
     server.respond = lambda path: (200, {"Content-Type": "application/json"}, chat())
 
-    reply = client.call(model, body, key=KEY)
+    reply = client.call(model, body, of=[], key=KEY)
 
     assert reply.text == '{"ok": true}'
     [(path, headers, received)] = server.seen
@@ -132,7 +132,7 @@ def test_a_redirect_is_not_followed_and_the_key_goes_nowhere_else(server, status
 
     server.respond = respond
     with pytest.raises(CallFailed) as failed:
-        client.call(model, client.build_body(model, "s", "u"), key=KEY)
+        client.call(model, client.build_body(model, "s", "u"), of=[], key=KEY)
 
     assert failed.value.kind == "rejected" and "redirect" in str(failed.value)
     assert [path for path, _headers, _body in server.seen] == ["/v1/chat/completions"]
@@ -186,7 +186,7 @@ def test_a_connection_not_opened_in_time_is_a_timeout_not_asked_again(monkeypatc
     }
     model = providers.configured_models(paper)[0]
     with pytest.raises(CallFailed) as failed:
-        client.call(model, client.build_body(model, "s", "u"), key=KEY, timeout=7)
+        client.call(model, client.build_body(model, "s", "u"), of=[], key=KEY, timeout=7)
     assert failed.value.kind == "timeout"
     assert str(failed.value) == (
         "far (api.far.example): no answer within 7 s. Not asked again: the request may "
@@ -222,7 +222,7 @@ def test_an_answer_cut_off_part_way_is_a_failure_not_a_traceback(server) -> None
     server.respond = lambda path: (200, {"Content-Length": "500"}, b'{"choices": [')
     model = local_model(server)
     with pytest.raises(CallFailed) as failed:
-        client.call(model, client.build_body(model, "s", "u"), key=KEY)
+        client.call(model, client.build_body(model, "s", "u"), of=[], key=KEY)
     assert failed.value.kind == "network"
     assert len(server.seen) == 1, "and it is not asked again"
 
@@ -237,7 +237,7 @@ def test_a_chunked_answer_cut_off_is_a_failure_not_a_traceback(server) -> None:
     )
     model = local_model(server)
     with pytest.raises(CallFailed) as failed:
-        client.call(model, client.build_body(model, "s", "u"), key=KEY)
+        client.call(model, client.build_body(model, "s", "u"), of=[], key=KEY)
     assert failed.value.kind == "network"
     assert "IncompleteRead" in str(failed.value)
     assert len(server.seen) == 1, "and it is not asked again"
@@ -259,7 +259,7 @@ def test_a_model_on_this_machine_is_not_reached_through_a_proxy(server, monkeypa
     assert model.provider.local
     body = client.build_body(model, "s", "THE UNPUBLISHED MANUSCRIPT")
     with pytest.raises(CallFailed):
-        client.call(model, body, key=None, timeout=15)
+        client.call(model, body, of=[], key=None, timeout=15)
     assert server.seen == [], "the proxy was sent the request"
 
 
@@ -273,6 +273,6 @@ def test_a_key_with_a_line_break_opens_no_connection_and_prints_nothing(
         providers.read_key(model.provider)
     assert "FIRSTHALF" not in str(refused.value) and "SECONDHALF" not in str(refused.value)
     with pytest.raises(CallFailed) as failed:
-        client.call(model, client.build_body(model, "s", "u"), key=broken)
+        client.call(model, client.build_body(model, "s", "u"), of=[], key=broken)
     assert "FIRSTHALF" not in str(failed.value) and "SECONDHALF" not in str(failed.value)
     assert server.seen == []

@@ -362,6 +362,28 @@ def test_an_old_and_a_new_client_are_given_the_same_tools(paper, mode) -> None:
             one.name for one in TOOLS[name].arguments}  # fmt: skip
 
 
+@pytest.mark.parametrize("settings", [None, "schema: manuscript-guard/paper/1\ntitle: x\n"])
+def test_in_somebody_else_s_paper_it_starts_and_each_tool_says_why_it_reads_nothing(
+    tmp_path, settings
+) -> None:
+    """A server that does not start shows no reason in the application that starts it."""
+    folder = tmp_path / "theirs"
+    folder.mkdir()
+    (folder / "confidential-paper.yaml").touch()
+    (folder / "zorvexin.md").write_text("# Zorvexin and falls\n", encoding="utf-8")
+    if settings:
+        (folder / "paper.yaml").write_text(settings, encoding="utf-8")
+
+    async def talk(client):
+        return [await client.call_tool(name, given) for name, given in (
+            ("audit_paper", {"paper": ["zorvexin.md"]}), ("check", {}), ("read_text", {}))]
+
+    for answer in _talk(folder, talk):
+        said = answer.content[0].text
+        assert answer.is_error and "somebody else's paper" in said
+        assert "zorvexin" not in said.lower()
+
+
 def _given(tmp_path) -> dict[str, dict]:
     """The tools as the kit gives them to a client, without starting the server."""
     pytest.importorskip("mcp", reason="the mcp extra is not installed")

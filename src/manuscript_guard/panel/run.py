@@ -530,7 +530,8 @@ def _one(
     reasoning: int | None = None
     try:
         with _progress(call, plan.timeout_seconds, waiting):
-            reply = client.call(call.model, call.body, key=key, transport=transport, sleep=pause,
+            reply = client.call(call.model, call.body, of=project.folders, key=key,
+                                transport=transport, sleep=pause,
                                 timeout=plan.timeout_seconds,
                                 max_output_tokens=plan.max_output_tokens)  # fmt: skip
         text = reply.text

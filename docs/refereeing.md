@@ -17,7 +17,51 @@ so on stderr, and the plugin's hook asks you before an agent runs it. The paper-
 or to handle, and to give you the commands instead. `compare`, which sets a revision beside
 the version before it, says the same every time it runs, and the hook asks about it too.
 
-What leaves the machine: nothing, unless you ask. `--lookup` asks Crossref, OpenAlex,
+### A folder of its own, that no model is given
+
+```bash
+manuscript-guard confidential start reviews/2027-a paper.docx supplement.docx
+```
+
+This makes the folder, marks it and copies the paper in. The mark is a file in it,
+`confidential-paper.yaml`. While that file is there, whatever it holds and wherever the folder is
+moved, manuscript-guard gives nothing of the folder to a review panel, to the app's assistant or to
+an agent that it recognises:
+
+- `audit`, `compare` and `screen` read the paper for you, at your terminal, as they do elsewhere.
+  Started by an agent that is recognised, each stops before it opens a file. That is Claude Code,
+  and Codex where its sandbox has no network: each sets a variable for the commands it runs.
+- No review panel is run on it, whatever model is named. The assistant of the desktop app and the
+  tools of `manuscript-guard mcp` answer that they do not read it.
+- The plugin's hooks refuse an agent's shell commands and edits that are made in the folder or name
+  a path in it, and a session that starts there is told to open nothing.
+- The commands for a paper of your own (`check`, `build`, `submit` and the rest) are refused there.
+
+Name the folder so that its name says nothing of the paper: it stands in every path to it, and it is
+not protected. `manuscript-guard confidential show reviews/2027-a` says what the folder holds and
+since when. The paper you copied is still where it was, with no mark: delete it, or keep it from
+every agent.
+
+What the mark does not stop:
+
+- **Another agent that runs `audit`, `compare` or `screen` itself**, Codex with its network on
+  included. It sets nothing to be recognised by, so it is taken for you and given the report, which
+  quotes the paper. Where it has the plugin's hooks, they refuse the command.
+- **Claude Code's own tool for reading a file, in a session that starts in another folder.** `start`
+  writes a rule in the folder for the sessions that start there, and prints the one to add to your own
+  settings for the others.
+- **An agent with neither the plugin's hooks nor that rule**, which reads the file with its own tools.
+- **A command that reads a whole folder above the marked one**, `grep -r` or `ls -R`, or names it
+  with a `*` or with braces, `{a,b}`.
+- **A copy made elsewhere**, a report you write outside the folder included, and a program that copies
+  or indexes the folder: a cloud drive, an editor.
+- **You, pasting its text.**
+
+A paper that is in no such folder is guarded by the hook's question alone.
+
+### What leaves the machine
+
+Nothing, unless you ask. `--lookup` asks Crossref, OpenAlex,
 DataCite, doi.org and PubMed about each DOI and PMID of the reference list, asks Crossref
 for each article, book, chapter or conference paper that gives neither by the words of its
 title, its first author's family name and its year, asks OpenAlex by the words of its title
@@ -534,7 +578,8 @@ What `--lookup` sends here is the report's own works, which you chose: each entr
 PMID, an entry with neither by its title, first author and year, and each work's PMID or DOI to
 Europe PMC. No sentence of the report, and nothing of the paper. `--dry-run` lists it and sends
 nothing. For a paper a journal sent you, read the panel yourself or with models that run on your
-own machine only, and keep the skeleton, which quotes the paper, away from any other.
+own machine only, and keep the skeleton, which quotes the paper, away from any other. In a
+[folder marked as somebody else's paper](#a-folder-of-its-own-that-no-model-is-given) no panel runs.
 
 ## What `--strict` counts
 

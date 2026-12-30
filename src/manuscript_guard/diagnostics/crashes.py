@@ -50,11 +50,15 @@ _TRUE = frozenset({"1", "true", "yes", "on"})
 
 #: What `main` was asked: the command, the flags' names, and the folder or file it names,
 #: which says which project's folder and authors to take out of a record. Set once per
-#: invocation.
-_invocation: dict = {"command": None, "flags": [], "words": 0, "start": None}
+#: invocation. `in_confidence` says that it was given somebody else's paper (`confidential`).
+_invocation: dict = {"command": None, "flags": [], "words": 0, "start": None,
+                     "in_confidence": False}  # fmt: skip
+#: What a record has for the message of an error met on such a paper: a message can quote it.
+NOT_KEPT = "(not kept: the command was given somebody else's paper, which a message can quote)"
 
 
-def invoked(command: str | None, argv: Sequence[str], start: Path | str | None = None) -> None:
+def invoked(command: str | None, argv: Sequence[str], start: Path | str | None = None, *,
+            in_confidence: bool = False) -> None:  # fmt: skip
     """Keep the command and the names of the flags given; their values are counted, not kept.
 
     A short option is kept as its two characters, since its value may follow with no space
@@ -73,7 +77,8 @@ def invoked(command: str | None, argv: Sequence[str], start: Path | str | None =
             words += 1
     words += len(tokens[ends + 1:])
     _invocation.update(command=command, flags=flags, words=max(words - 1, 0),
-                       start=Path(start) if start else None)  # fmt: skip
+                       start=Path(start) if start else None,
+                       in_confidence=in_confidence)  # fmt: skip
 
 
 def _set(environ: Mapping[str, str], name: str) -> bool:
@@ -220,7 +225,8 @@ def _entry(exc, kind: str, name: str | None, root: Path | None, environ) -> dict
 
     frames = _frames(exc)
     exception = _qualified(type(exc))
-    message = scrub(str(exc), root=root, environ=environ)[:LONGEST_MESSAGE]
+    message = (NOT_KEPT if _invocation.get("in_confidence") else
+               scrub(str(exc), root=root, environ=environ)[:LONGEST_MESSAGE])  # fmt: skip
     now = _now()
     return {
         "schema": SCHEMA,

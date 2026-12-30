@@ -7001,6 +7001,7 @@ SENT_SENTENCES = {
     "cited": "unsure", "cited since": "unsure", "cited no more": "unsure", "a table's": "unsure",
     "cut short": "unsure", "cut at its start": "unsure", "after a citation": "old",
     "a number, after a citation": "old", "a number gone from its start": "unsure",
+    "a note since": "unsure",
     "a heading's": "unsure", "a heading's, opening": "unsure",
     "a word since": "new", "a word since, cited": "new", "a word gone": "new",
     "a number since": "new", "a number since, cited": "new", "another": "new",
@@ -7062,6 +7063,13 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
             old.insert(0, f"{number}0")
         if kind.startswith("a number, "):
             new.insert(0, f"{number}0")
+        # What stood in a sentence, a number with no zero before its point, whose name is a cell.
+        named = draw(st.sampled_from(("P", "r", "\N{GREEK SMALL LETTER BETA}", "Score")))
+        sign = draw(st.sampled_from(tuple("<>=\N{GREATER-THAN OR EQUAL TO}")))
+        note = [named, sign, f".{number}5"]
+        if kind == "a note since":
+            old[place:place] = ["(" + note[0], note[1], note[2] + ")"]
+            new, cell = note, named
         heading = kind.startswith("a heading's")
         if heading:
             old += ["was", "told"]
@@ -7071,7 +7079,7 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
         if kind != "another":
             before = draw(st.sampled_from(CLOSED_BY)) if kind.endswith("after a citation") else ""
             printed[kind] = f"{before}{said}"
-        now[kind] = (" ".join(new) + ("" if heading else "."), answer, said)
+        now[kind] = (" ".join(new) + ("" if heading or new is note else "."), answer, said)
     lines, line = [], []
     for kind in draw(st.permutations(list(printed))):
         line.append(printed[kind])
@@ -7081,7 +7089,7 @@ def sent_sentences(draw: st.DrawFn) -> tuple[str, dict[str, tuple[str, str, str]
     lines.append(" ".join(line))
     between = [draw(st.sampled_from(("Methods", "Age (years)", "54.2", ""))) for _ in lines]
     text = "\n".join(one for pair in zip(between, lines, strict=True) for one in pair)
-    return text, now
+    return f"{cell}\n{text}", now
 
 
 #: A citation or a note as a source types it after its sentence's stop, and another there.

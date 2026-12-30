@@ -147,9 +147,9 @@ The second text is asked only of a sentence the first does not hold. Where it ha
 a command in the place of some, the sentence is unsure, and never told to be old, since what a
 command prints is not known. A command stands there by its name, and one mark stands between two
 values of a command, "1 to 2", and after a value, for its unit; an address stands as it is typed.
-A citation is of the sentence it stands after, before its stop or behind it, "in men.[4] The", and
-no word of the next one: it is taken off both, the quote and the file's sentence. A number that
-no bracket sets apart, "40 patients were seen", is the sentence's own.
+A citation behind a sentence's stop, "in men.[4] The", is of that sentence and no word of the next
+one: it is taken off both, the quote and the file's sentence. A number that no bracket sets apart,
+"40 patients were seen", is the sentence's own, and the point of "P < .05" is no stop.
 
 On 52 real papers in LaTeX, of 1,040 sentences unchanged none is new, and of as many with one
 word changed 20 are unsure, nearly all for their formulas, and none is old.

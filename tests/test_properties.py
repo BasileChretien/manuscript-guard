@@ -40463,6 +40463,8 @@ BROKEN = {
             lambda as_sent: re.compile("(?!)")),
            ("the citation before a sentence is words of it", "_past_citations",
             lambda as_sent: lambda tokens: ()),
+           ("the point of a number with no zero is a sentence's stop", "_TOKEN",
+            lambda as_sent: re.compile(as_sent._TOKEN.pattern.replace(r"\.\d+|", "(?!)|", 1))),
            ("a number a sentence opens on is the citation before it", "_cites",
             lambda as_sent: lambda token: token.kind in (as_sent._PRINTED, as_sent._NUMBER)),
        )},

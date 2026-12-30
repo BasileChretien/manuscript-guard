@@ -98,8 +98,12 @@ _UNPRINTED = re.compile(
 _FIRST = 0x100000
 _MARK = "[\U00100000-\U0010fffd]"
 #: A token; not a mark of emphasis, of code or of a raised letter, nor a backslash before a
-#: sign, which a source types and a star of significance prints.
-_TOKEN = re.compile(rf"{_MARK}|-+|[^\W\d_]+|\d+(?:[.,]\d+)*|[^\s*`~^\\]")
+#: sign, which a source types and a star of significance prints. A number may have no zero before
+#: its point, "P < .05"; after a word or what closes one, "in men.4", the point is a stop.
+_CLOSED = "\\w.)\\]}\"'%*`~^\N{RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK}"
+_TOKEN = re.compile(
+    rf"{_MARK}|-+|[^\W\d_]+|(?<![{_CLOSED}])(?<!{_MARK} )\.\d+|\d+(?:[.,]\d+)*|[^\s*`~^\\]"
+)
 #: Characters that take no room: a soft hyphen, and those that join or part letters unseen.
 _UNSEEN = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u2060\ufeff"))
 _ALIKE = str.maketrans({
@@ -204,7 +208,7 @@ def _tokens(
     for one in _TOKEN.findall(text):
         if ord(one[0]) >= _FIRST:
             found.append(Token(_PRINTED, printed[ord(one) - _FIRST]))
-        elif one[0].isdigit():
+        elif one[0].isdigit() or one[0] == "." and len(one) > 1:
             found.append(Token(_NUMBER, re.sub(r",(?=\d{3}(?!\d))", "", one)))
         elif one[0].isalpha():
             greek = unicodedata.name(one[0], "").startswith("GREEK")

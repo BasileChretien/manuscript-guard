@@ -540,6 +540,19 @@ def test_a_quote_is_new_against_what_was_printed(quote: str, says: str, why: str
     ("HIV was tested twice.", "As shown by Smith et al. (2019) HIV was tested twice.", UNSURE),
     ("HIV was tested twice.", "As shown by Smith et al. [4] HIV was tested twice.", UNSURE),
     ("HIV was tested twice.", "It rose (in men) HIV was tested twice.", UNSURE),
+    # The point of a number with no zero before it is no stop, and what is left no cell's.
+    ("P < .05", "P\nThe rate rose (P < .05) in men.", UNSURE),
+    ("*P < .05", "P\nThe rate rose (P < .05) in men.", UNSURE),
+    ("\N{GREEK SMALL LETTER BETA} = .32", "\N{GREEK SMALL LETTER BETA}\nThe slope "
+     "(\N{GREEK SMALL LETTER BETA} = .32) was steep.", UNSURE),
+    ("Age \N{GREATER-THAN OR EQUAL TO} .5",
+     "Age\nThe scale has Age \N{GREATER-THAN OR EQUAL TO} .5 in it.", UNSURE),
+    ("P < .05", "P\nP < .05\nIt rose.", OLD),
+    ("P < .01", "P\nThe rate rose (P < .05) in men.", NEW),
+    # After what closes a word it is one, and the number a citation's.
+    ("It rose by 5%.", "It rose by 5%.4 The dose was kept.", OLD),
+    ("It rose (in men).", "It rose (in men).4 The dose was kept.", OLD),
+    ("It rose in m^2^.4", "It rose in m^2^.4 The dose was kept.", UNSURE),
     # Two sentences are two where the stop is inside a bracket or a quotation.
     ("The rate rose (p < 0.05).", "The rate rose (p < 0.05), as expected.", UNSURE),
     ('They said "yes."', "They said \N{LEFT DOUBLE QUOTATION MARK}yes."

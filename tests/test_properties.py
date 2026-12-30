@@ -119,6 +119,7 @@ from generated import (
     causal_papers,
     claim_edits,
     claim_pairs,
+    closed_in_source,
     collection_plans,
     commanded,
     commented,
@@ -6874,6 +6875,26 @@ def test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is(
             assert told.answer == answer, (kind, quote, told, broken)
             told = newness(quote, f"Nothing else.\n\f\n{broken}", source=True)
             assert told.answer == ("new" if answer == "new" else "unsure"), (kind, quote, told)
+
+
+@holds(60, closed_in_source())
+def test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without(
+    drawn: tuple[str, list[dict[str, str]]],
+) -> None:
+    """In a LaTeX file, as in the manuscript, a citation may stand after the stop of its
+    sentence, and another sentence comes after it. The two are one sentence where they are the
+    same, and nobody is asked; with another citation an author is; with a word more, it is new."""
+    from manuscript_guard.gates.as_sent import newness
+    from manuscript_guard.text.once import texts_once
+
+    text, told = drawn
+    answers = {"as it is": "old", "without it": "old", "with another": "unsure",
+               "with a word more": "new"}  # fmt: skip
+    with texts_once():
+        for one in told:
+            for kind, quote in one.items():
+                said = newness(quote, text, source=True)
+                assert said.answer == answers[kind], (kind, quote, said, text)
 
 
 @holds(40, commanded())
@@ -40175,6 +40196,16 @@ def _versions_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], Non
     return break_it
 
 
+def _held_as_it_stands(as_sent: Any) -> Any:
+    """`_but_for_its_place` as it was: each sentence of the quote with the citation on it."""
+
+    def why(lone: list[str], printed: tuple[str, ...], sent: Any) -> str | None:
+        found = [as_sent._bare(as_sent._tokens(one, printed)) for one in lone]
+        return None if all(one in sent.alone for one in found) else as_sent.WITHIN
+
+    return why
+
+
 def _all_is_print_beside_a_citation(as_sent: Any) -> Any:
     """`_alike`, a word or a number beside what is printed otherwise read as part of it."""
     kept = as_sent._alike
@@ -40580,8 +40611,18 @@ BROKEN = {
            ("a citation's number close to a stop is of the next sentence", "_CLOSE",
             lambda as_sent: re.compile("(?!)")),
            ("the citation before a sentence is words of it", "_past_citations",
-            lambda as_sent: lambda tokens: 0),
+            lambda as_sent: lambda tokens: ()),
+           ("the point of a number with no zero is a sentence's stop", "_TOKEN",
+            lambda as_sent: re.compile(as_sent._TOKEN.pattern.replace(r"\.\d+|", "(?!)|", 1))),
+           ("a number a sentence opens on is the citation before it", "_cites",
+            lambda as_sent: lambda token: token.kind in (as_sent._PRINTED, as_sent._NUMBER)),
        )},
+    "a citation after a stop is words of the next sentence": (
+        _as_sent_with("_cites", lambda as_sent: lambda token: False),
+        test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without),
+    "a citation after a stop is taken from the file's sentence and not from the quote": (
+        _as_sent_with("_but_for_its_place", _held_as_it_stands),
+        test_a_sentence_with_its_citation_after_its_stop_is_told_with_it_and_without),
     **{case: (_versions_with(name, broken),
               test_a_sentence_of_a_latex_file_is_not_new_whatever_its_commands_print)
        for case, name, broken in (

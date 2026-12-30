@@ -1826,6 +1826,17 @@ def _respond(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if args.open and folder.samefile(project.root):
+            # By any name of it, a link or a drive of the network: only the system knows that
+            # two are one folder.
+            print(
+                f"manuscript-guard: {folder} is this project itself, as it is now: leave --sent "
+                f"out where its text and its results are still as they were when the paper was "
+                f"sent. Otherwise give --sent the project as it was then, such as a checkout of "
+                f"that commit, or the file the journal received",
+                file=sys.stderr,
+            )
+            return 2
         sent, _ = load_project(folder)
         if not args.open:
             return _give_sent(project, sent)

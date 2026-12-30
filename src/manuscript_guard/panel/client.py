@@ -30,12 +30,13 @@ import math
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, confidential
 from manuscript_guard.panel.providers import (
     ANTHROPIC,
     LOOPBACK,
@@ -558,6 +559,7 @@ def call(
     model: Model,
     body: bytes,
     *,
+    of: Iterable[Path],
     key: str | None,
     transport: Transport | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -565,7 +567,8 @@ def call(
     timeout: float = TIMEOUT_SECONDS,
     max_output_tokens: int | None = None,
 ) -> Reply:
-    """Send one request and return its finished reply, or raise `CallFailed`.
+    """Send one request and return its finished reply, or raise `CallFailed`. `of` are the folders
+    what is sent was read from: nothing goes where one is somebody else's paper by now.
     `max_output_tokens` is the cap the body sets, which says what a reply cut short ran
     into."""
     provider = model.provider
@@ -584,7 +587,13 @@ def call(
         )
     send = transport or default_transport
     request = build_request(model, body, key=key)
+    of = tuple(of)
     for attempt in range(retries + 1):
+        try:
+            confidential.stop_if_marked(of)
+        except confidential.Confidential as stopped:
+            raise CallFailed("confidential", f"{stopped}, and {provider.name} was not "
+                             "asked") from None  # fmt: skip
         try:
             response = send(request, timeout)
         except TransportError as exc:

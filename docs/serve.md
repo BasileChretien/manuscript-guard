@@ -1003,8 +1003,9 @@ something writes that and says the panel as it then is. Its schema is
 - `from` says whose the reviewers are. `file`: the round has a panel, and `digest` is its file's.
   `starter`, the engine's own, or `before`, those of the round `before` names: it has none yet,
   `digest` is null, and nothing is written. `starts` has the ways it can start, for `from_`. The
-  first is taken where none is given, and is what `run` asks where nobody wrote a panel. So where
-  the person was shown the other, write it (`start`) before `run`.
+  first is taken where none is given. Where nobody wrote a panel, `run` asks the engine's own and
+  refuses a round that has none. So where the person was shown those of `before`, write them
+  (`start`) before `run`.
 - One reviewer is changed at a time: `reviewer`, with any of `role`, `remit`, `why` and `read_by`,
   or `remove` alone. A name the panel does not have adds one, and needs its `remit`. Empty words
   take a `role` or a `why` out, and `read_by` given one empty name takes the list out.

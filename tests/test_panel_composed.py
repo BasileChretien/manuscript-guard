@@ -276,6 +276,60 @@ def test_what_is_changed_is_its_own_lines_and_every_other_stays(
     assert done.changed is True
 
 
+#: A panel whose last words are a block, and whose file ends on them.
+BLOCK = """\
+schema: manuscript-guard/panel/1
+round: 1
+opened_on: 2026-12-01
+reviewers:
+  - id: statistics
+    remit: Whether the analysis fits the design.
+  - id: clinic
+    remit: {mark}
+      What a clinician
+      would take away."""
+
+
+@pytest.mark.parametrize("mark", [">", "|"])
+@pytest.mark.parametrize("reviewer", ["statistics", "clinic"])
+def test_a_block_that_ends_the_file_with_no_line_end_is_left(
+    typed: Path, capsys, mark: str, reviewer: str
+) -> None:
+    """It was laid out again where its own reviewer was changed, and the change of any other was
+    refused (review of #1366)."""
+    held = BLOCK.format(mark=mark)
+    (typed / ONE).write_text(held, encoding="utf-8", newline="\n")
+    said(typed, capsys, "--round", "1", "--reviewer", reviewer, "--role", "Reader")
+    of = f"  - id: {reviewer}\n"
+    assert (typed / ONE).read_text(encoding="utf-8") == held.replace(
+        of, of + "    role: Reader\n") + "\n"  # fmt: skip
+
+
+def test_words_sent_back_as_they_were_shown_are_no_change(typed: Path, capsys) -> None:
+    """A block's words are shown with the line end they have in the file."""
+    (typed / ONE).write_text(BLOCK.format(mark="|") + "\n", encoding="utf-8", newline="\n")
+    file_reading(typed, "clinic")
+    shown = said(typed, capsys, "--round", "1")["reviewers"][1]["remit"]
+    assert shown.endswith("\n")
+    panel = said(typed, capsys, "--round", "1", "--reviewer", "clinic", "--remit", shown,
+                 "--read-by", "Ada Example")  # fmt: skip
+    assert panel["reviewers"][1]["asked"] == [{"reader": "Ada Example", "read": False}]
+    assert "      What a clinician\n      would take away.\n" in (typed / ONE).read_text(
+        encoding="utf-8")  # fmt: skip
+
+
+@pytest.mark.parametrize("options", [
+    ("--round", "2", "--from", "before"), ("--round", "1"),
+    ("--reviewer", "statistics", "--role", "X"),
+], ids=["the-round-after", "its-own", "a-change"])  # fmt: skip
+def test_a_panel_under_a_name_no_run_reads_is_said(typed: Path, capsys, options) -> None:
+    """The check takes `panel-01.yaml` for round 1, and a run looks for `panel-1.yaml`: a second
+    panel was written beside it, and the round after ended in an error of the tool's."""
+    (typed / ONE).rename(typed / "review" / "panel-01.yaml")
+    why = refused(typed, capsys, "--panel", *options)
+    assert "panel-01.yaml is the panel of round 1" in why and "name it panel-1.yaml" in why
+
+
 def test_a_reviewer_is_taken_out_with_no_line_of_another(typed: Path) -> None:
     (typed / ONE).write_text(PANEL.replace("   # Ada's words", ""), encoding="utf-8")
     change(loaded(typed), Change("statistics", remove=True), number=1, today=TODAY)

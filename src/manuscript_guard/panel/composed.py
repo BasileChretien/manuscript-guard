@@ -2,8 +2,9 @@
 
 A round's panel is `review/panel-N.yaml`, or `review/design/panel-N.yaml` for a round that reads
 the plan. Where nobody wrote one, a round starts from the engine's own reviewers
-(`plan.starter_panel`) or from those of the round before, and says which. With nothing chosen it
-is what `review --run` would ask, so that nobody is shown one panel while another is sent.
+(`plan.starter_panel`) or from those of the round before, and says which. With nothing chosen the
+first of these is what `review --run` would ask, so that nobody is shown one panel while another is
+sent; a run asks nobody of the second before the panel is written.
 
 A change is of one reviewer, or of the panel's reason, and every other line of the file stays as
 it was typed (`answering/points.py`). What a reader was asked stays once they have read it: a
@@ -156,8 +157,15 @@ def composed(
     what it would start from, which is `start` where that is given. Nothing is written."""
     number = next_round(project, design=design) if number is None else number
     path = (design_panel_path if design else panel_path)(project, number)
-    earlier = [one for one, _path in (design_panels if design else panels)(project)
-               if one < number]  # fmt: skip
+    rounds = (design_panels if design else panels)(project)
+    earlier = [one for one, _path in rounds if one < number]
+    for one, held in rounds:
+        # `panel-01.yaml` is round 1 to the check, and a run asks nobody by it.
+        name = f"panel-{one}.yaml"
+        if one in (number, number - 1) and not held.with_name(name).exists():
+            raise PointRefusedError(say(
+                "{file} is the panel of round {round} under a name that a run does not read; name "
+                "it {panel} first", file=held.name, round=one, panel=name))  # fmt: skip
     if path.exists():
         if start is not None:
             raise PointRefusedError(say(
@@ -322,7 +330,7 @@ def _done(now: Composed, asked: Change) -> dict[str, Any]:
     before = dict(held)
     for key in _WORDS:
         words = getattr(asked, key)
-        if words is not None:
+        if words is not None and words.strip() != str(held.get(key) or "").strip():
             _put(held, key, words.strip())
     if not held.get("remit"):
         raise PointRefusedError(say("say what {reviewer} looks at", reviewer=name))
@@ -393,20 +401,20 @@ def _edited(typed: str, asked: Change, wanted: dict[str, Any]) -> str:
     if not typed.endswith("\n"):
         typed += ends
     _read(typed.replace("\r\n", "\n"))
-    before = _loaded(typed)
-    if before == wanted:
+    before = _words(_loaded(typed))
+    if before == _words(wanted):
         return given
     name = (asked.reviewer or "").strip()
     try:
         # One key at a time, and the file read again before the next: each moves the others.
-        for key in _differ(before, wanted, name):
+        for key in _differ(before, _words(wanted), name):
             typed = _spliced(typed, _of_key(typed.replace("\r\n", "\n"), key, name, wanted), ends)
         after = _loaded(typed)
     except PointRefusedError:
         raise
     except (yaml.YAMLError, ContractError):
         after = None
-    if after != wanted:
+    if after is None or _words(after) != _words(wanted):
         raise PointRefusedError(say(
             "the panel is laid out in a way this cannot change without changing more; change it "
             "in the file by hand"))  # fmt: skip
@@ -416,6 +424,15 @@ def _edited(typed: str, asked: Change, wanted: dict[str, Any]) -> str:
 def _loaded(text: str) -> dict[str, Any]:
     """The panel in `text`, as `_panel` reads its file: a day is text there, and none in YAML."""
     return structured(Path("panel.yaml"), text)
+
+
+def _words(panel: dict[str, Any]) -> dict[str, Any]:
+    """`panel` without the line end that a block ends in, or not, by where it stands in the file."""
+    def bare(held: dict[str, Any]) -> dict[str, Any]:
+        return {key: value.strip() if isinstance(value, str) else value
+                for key, value in held.items()}  # fmt: skip
+
+    return {**bare(panel), "reviewers": [bare(one) for one in panel["reviewers"]]}
 
 
 def _named(panel: dict[str, Any], name: str) -> dict[str, Any] | None:

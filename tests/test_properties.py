@@ -39986,6 +39986,11 @@ def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[
     from manuscript_guard.answering.points import PointRefusedError
     from manuscript_guard.panel import composed as composing
 
+    def words_of(panel: dict[str, Any]) -> dict[str, Any]:
+        # A block that ends the file is read with a line end more once the file has one there.
+        return {key: value.strip() if isinstance(value, str) else value if key != "reviewers"
+                else [words_of(one) for one in value] for key, value in panel.items()}  # fmt: skip
+
     undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
     text, lines = drawn["text"], drawn["lines"]
     before = composing._loaded(text)
@@ -40013,7 +40018,7 @@ def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[
             assert among, (refused, at, text)
             assert f"a comment on line {among[0] + 1} of" in str(refused), (refused, text)
             continue
-        assert composing._loaded(new) == wanted, (kind, at, new)
+        assert words_of(composing._loaded(new)) == words_of(wanted), (kind, at, new)
         written = iter(new.split(ends))
         # A reviewer that opens on what is taken out has its dash moved to the line that is first.
         for place, (of, _key, line) in enumerate(lines):
@@ -40611,6 +40616,8 @@ BROKEN = {
                 next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
            ("a panel's reason ends where YAML ends the block", "_end",
             lambda points: lambda text, node: node.end_mark.index),
+           ("a line end put at the end of a panel is a change of its last words", "_words",
+            lambda points: lambda panel: panel),
        )},
     **{case: (_answers_with(name, broken),
               test_one_finding_is_answered_and_every_other_line_stays)

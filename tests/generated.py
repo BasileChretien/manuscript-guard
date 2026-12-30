@@ -34111,8 +34111,10 @@ def answered_records(draw: st.DrawFn) -> dict[str, Any]:
 def typed_panels(draw: st.DrawFn) -> dict[str, Any]:
     """The panel of a round as authors leave one: three reviewers, their keys in any order and
     their words laid out in any way, remarks of the authors' between them, and a change of each
-    kind. The first reviewer has every key, and opens on one that a change may take out. `lines`
-    gives each line with the reviewer it is of, from 0, and its key, or None for either."""
+    kind. The first reviewer has every key, and opens on one that a change may take out. The last
+    one's words end the file as a block, which YAML reads with a line end or without, by whether
+    the file has one after them. `lines` gives each line with the reviewer it is of, from 0, and
+    its key, or None for either."""
     lines: list[tuple[int | None, str | None, str]] = []
     said = st.sampled_from([words.strip() for words in SAID_OF_A_POINT])
     laid = st.sampled_from(LAID_OUT)
@@ -34143,10 +34145,17 @@ def typed_panels(draw: st.DrawFn) -> dict[str, Any]:
         if at == 0:
             first = draw(st.sampled_from(some))
             keys = [first, *(key for key in keys if key != first)]
+        ends_on = draw(st.sampled_from([one for one in keys if one not in ("id", "readers")]))
+        if at == 2:
+            keys = [*(key for key in keys if key != ends_on), ends_on]
         for place, key in enumerate(keys):
             if place:
                 remark(margin + 2, at == 0 and place == 1)
-            if key == "id":
+            if at == 2 and key == ends_on:
+                inner = "\n" + " " * (margin + 4)
+                words = f"{inner}What a clinician{inner}would take away."
+                words = draw(st.sampled_from((">", "|"))) + words
+            elif key == "id":
                 words = f"reviewer-{at + 1}"
             elif key != "readers":
                 words = _as_yaml(draw(said), margin + 2, draw(laid))

@@ -3308,6 +3308,7 @@
 "{file} is outside the project, and a package holds the project's files where they are in it",
 "{file} is read-only, so nothing was written to the text. Make it writable first if it is to be changed.",
 "{file} is shared, and is not a delimited text file the tool reads, so nothing looked in it for direct identifiers",
+"{file} is the panel of round {round} under a name that a run does not read; name it {panel} first",
 "{file} is there already",
 "{file} is there already, so round {round} starts from nothing else",
 "{file} is {called}, which is not read: open it in {program} and save it as {current}",

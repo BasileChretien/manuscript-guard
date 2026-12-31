@@ -13,10 +13,10 @@ reads. Words said to be gone that print hide it.
 
 from __future__ import annotations
 
-import html
 import re
 import unicodedata
 
+from manuscript_guard.character_references import unescaped
 from manuscript_guard.suggestions import found_in
 
 #: Each Greek letter by its name, as TeX has it: `\alpha`, and "\alpha-blocker" typed as a letter.
@@ -83,7 +83,7 @@ class Reading:
 def readings(text: str) -> tuple[Reading, Reading]:
     """The ways `text`, Markdown without its comments, is read: as it is typed, and without what
     is no word of it."""
-    typed = html.unescape(text)
+    typed = unescaped(text)
     return Reading(typed), Reading(_words_of(typed))
 
 

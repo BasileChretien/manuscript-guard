@@ -154,3 +154,9 @@ def test_a_long_row_of_signs_is_read_in_one_go(sign: str) -> None:
     """No pattern may start again from each of them: 200,000 would not end."""
     typed, words = readings(f"It asks {sign * (200_000 // len(sign))} whether so.")
     assert typed.row.startswith("Itasks") and words.row.endswith("whetherso")
+
+
+def test_a_long_character_reference_is_read_as_a_short_one_is() -> None:
+    """Python refuses a number of more than 4,300 digits, where a browser reads it."""
+    typed, words = readings(f"The &#{'0' * 5000}80; value was low.")
+    assert typed.row == words.row == "ThePvaluewaslow"

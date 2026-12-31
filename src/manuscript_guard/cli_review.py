@@ -108,7 +108,7 @@ _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
     "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
     "suggestions", "report", "report_check", "audit", "passages", "lookup", "lookup_cache",
-    "json", "agreed",
+    "json", "agreed", "panel",
 )  # fmt: skip
 
 
@@ -133,14 +133,17 @@ def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
     if args.finished is not None:
         return cmd_finished(args)
-    from manuscript_guard import cli_answer
+    from manuscript_guard import cli_answer, cli_panel
 
-    wrong = cli_answer.misused(args, (*_NOT_WITH_ROUNDS, "submission"))
+    others = (*_NOT_WITH_ROUNDS, "submission")
+    wrong = cli_answer.misused(args, others) or cli_panel.misused(args, others)
     if wrong:
         print(f"manuscript-guard: {wrong}", file=sys.stderr)
         return 2
     if args.answer is not None:
         return cli_answer.cmd_answer(args)
+    if args.panel:
+        return cli_panel.cmd_panel(args)
     if args.reading is not None and not (args.record or args.seal):
         # Ignored in silence, it looked as though a reading had been filed.
         print(
@@ -2254,7 +2257,7 @@ def _checker_status(project, items) -> int:
 
 def add_review(sub: argparse._SubParsersAction) -> None:
     """Add `review`."""
-    from manuscript_guard import cli_answer
+    from manuscript_guard import cli_answer, cli_panel
 
     review = sub.add_parser("review", help="show where the review stands")
     review.add_argument("path", nargs="?", type=Path, default=Path.cwd())
@@ -2364,7 +2367,8 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "answer; and the comments co-authors left in Word. With --providers or --run --dry-run: "
         "say the same as data, with what each provider's own pages said of what it keeps and "
         "trains on, for a program that puts the question to the person itself. With --ai-use: "
-        "what the records show, as data. With --answer: the answer as the record then has it",
+        "what the records show, as data. With --answer: the answer as the record then has it. "
+        "With --panel: who reads the round",
     )
     review.add_argument(
         "--agreed",
@@ -2428,6 +2432,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
     )
     cli_answer.add_options(review)
     cli_finished.add_option(review)
+    cli_panel.add_options(review)
     review.set_defaults(func=_cli().cmd_review)
 
 

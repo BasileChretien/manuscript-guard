@@ -515,24 +515,41 @@ only, not to a copy a repository keeps.
 ## A report draft
 
 ```bash
-manuscript-guard audit paper.docx --lookup --report-draft draft.md
-manuscript-guard compare paper-v1.docx paper-v2.docx --report-draft draft.md
+manuscript-guard audit paper.docx --lookup --report-draft report.docx
+manuscript-guard compare paper-v1.docx paper-v2.docx --report-draft report-2.docx
 ```
 
-`--report-draft FILE.md` writes, besides the report, a Markdown file to start your own report
-from. Its first line is "Draft from manuscript-guard \<version>: findings and their places only;
-the judgement is yours." It holds no opinion: what was read (the files, their format, their
-headings, tables and reference entries, the options given) and what was not checked (the
-reporting checklist, the models, the results unless outputs or a package were given, figures
-not given, citations by author and year, the registries without `--lookup`); the exact
-findings, those `--strict` counts, each with its place and the line it stands on; the further
-findings, warnings and then notes, by section; the references; G6's and G14's findings grouped
-by code, with their counts and first places; and the checks that ran and found nothing, each
-with what it read ("3 tables read, and it reported nothing"), or "read none" where it read
-nothing. It never says a paper has no problems. For `compare`, the exact findings are those of
-the revision's audit that `audit --strict` would count, each marked new in v2 or standing in
-v1. The same files give the same draft, and it is written to a file that is not there yet,
-never over one. It quotes the manuscript, so keep it as you keep the manuscript.
+`--report-draft FILE` writes, besides the report, a file to start your own report from: a Word
+file where FILE ends in `.docx`, and Markdown where it ends in `.md`. Both say the same, and
+neither needs pandoc to be written. Its first line is "Draft from manuscript-guard \<version>:
+findings and their places only; the judgement is yours." It holds no opinion: what was read
+(the files, their format, their headings, tables and reference entries, the options given) and
+what was not checked (the reporting checklist, the models, the results unless outputs or a
+package were given, figures not given, citations by author and year, the registries without
+`--lookup`); the exact findings, those `--strict` counts, each with its place and the line it
+stands on; the further findings, warnings and then notes, by section; the references; G6's and
+G14's findings grouped by code, with their counts and first places; and the checks that ran and
+found nothing, each with what it read ("3 tables read, and it reported nothing"), or "read
+none" where it read nothing. It never says a paper has no problems. For `compare`, the exact
+findings are those of the revision's audit that `audit --strict` would count, each marked new
+in v2 or standing in v1. The same files give the same draft, and it is written to a file that
+is not there yet, never over one. It quotes the manuscript, so keep it as you keep the
+manuscript.
+
+The Word file holds no name and no date. Word writes who saved a file into it, so this one asks
+Word to leave your name out each time you save it, and Word 365 does. A comment or a tracked
+change you make in it is then by "Author", in Word's own language. To have your name in it, use
+"Allow this information to be saved in your file" under File, Info in Word. Your own words can
+still say who you are, so read the report through before you send it. When the authors' revision
+comes, name the finished report as your comments:
+`compare paper-v1.docx paper-v2.docx --comments report.docx`. A line of the draft that you left
+as it was written is no comment of yours, and the comparison says how many it left out; a line
+you changed or added is, unless you changed only its spaces or copied one of the draft's. The file
+holds a short sum of each of its lines for this, in a document variable, which Word keeps and does
+not show. The sum of a line you deleted stays in the file too, so somebody who has the paper and
+the same version of the tool can find out which findings you took out: to keep that to yourself,
+send the report as a PDF. A draft in Markdown holds no sums, and another program than Word may drop
+them: every line is then read as yours, so delete the draft's own first.
 
 ## A report from a review panel
 

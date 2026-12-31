@@ -23,7 +23,8 @@ cancel does, before the process ends.
 (`texts`). A save waits for the job running in its folder where that job writes the text, and one
 save is done at a time in a folder: two against one digest are never both written.
 `letter/divide` divides a journal's letter that a person pasted (`letters`), and takes no folder;
-`letter/enter` puts its points in the open round, one save or entry at a time in a folder.
+`letter/enter` puts its points in the open round, one save or entry at a time in a folder, and
+`reading/finish` files a person's reading of the paper (`readings`), in the same turn.
 
 `assistant/...` is a conversation with a model about a paper (`assistant`).
 """
@@ -122,7 +123,15 @@ class Server(JsonRPCServer):
 def build() -> Server:
     """The server, with a handler for each request it answers."""
     from manuscript_guard import hold
-    from manuscript_guard.serve import assistant, capabilities, jobs, letters, parity, texts
+    from manuscript_guard.serve import (
+        assistant,
+        capabilities,
+        jobs,
+        letters,
+        parity,
+        readings,
+        texts,
+    )
     from manuscript_guard.serve.threads import in_thread
 
     server = Server()
@@ -215,6 +224,14 @@ def build() -> Server:
         async with ls.saving[jobs.folder_key(paper)]:
             # It writes, so a cancel waits for its end.
             return await in_thread(partial(letters.enter, entered), to_its_end=True)
+
+    @server.feature(readings.FINISH)
+    async def _finish(ls: Server, params: Any) -> dict[str, Any]:
+        reading, paper = await texts.placed(readings.asked(params))
+        if reading.look:
+            return await in_thread(partial(readings.finish, reading))
+        async with ls.saving[jobs.folder_key(paper)]:
+            return await in_thread(partial(readings.finish, reading), to_its_end=True)
 
     assistant.answer(server, server.writes)
 

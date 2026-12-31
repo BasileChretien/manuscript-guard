@@ -168,15 +168,15 @@ each marked new or standing, the letter's quotations looked for in both versions
 comment matched by what it quotes or names. Nothing in it says whether a comment was
 answered.
 
-Its report is the text the command line prints, shown in the page, with "Download the report
-as text": `compare` writes no PDF. "Also write the start of my report" is `--report-draft`,
-the findings and their places as Markdown with no opinion in it, and "Download the start of
-your report" saves it. Each version is read from a folder of its own, `v1/` and `v2/`, so that
-two versions a journal's system gives one name are both read, and the report names them so:
-`v1/paper.docx`. A LaTeX version is the command line's: the page compares no project.
-"Or try it with an example revision" compares the example paper with an earlier version of
-it, and a letter to reviewers who do not exist, written for the page (`web/example-before.md`,
-`web/example-letter.md`).
+Its report is the text the command line prints, shown in the page, with "Download the report as
+text": `compare` writes no PDF. "Also write the start of my report" is `--report-draft`, the
+findings and their places as Markdown with no opinion in it, and "Download the start of your
+report" saves it. The Word file is the command line's. Each version is read from a folder of
+its own, `v1/` and `v2/`, so that two versions a journal's system gives one name are both read,
+and the report names them so: `v1/paper.docx`. A LaTeX version is the command line's: the page
+compares no project. "Or try it with an example revision" compares the example paper with an
+earlier version of it, and a letter to reviewers who do not exist, written for the page
+(`web/example-before.md`, `web/example-letter.md`).
 
 ## How to see that nothing is uploaded
 

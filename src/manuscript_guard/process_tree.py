@@ -236,7 +236,8 @@ def within(command: Sequence[str], limit: float | None, *, given: bytes, **optio
     """`subprocess.run(command, input=given, capture_output=True, timeout=limit)`, which on Windows
     comes back past its limit. There `subprocess.run` ends the program and then waits, with no
     limit, until nothing holds its output open: a test of `check` hung for 49 minutes, until
-    GitHub stopped it (2026-12-31). Here what is still held `ENDS_IN` seconds later is left.
+    GitHub stopped it (2026-12-31). Here what is still held `ENDS_IN` seconds later is left,
+    and the `TimeoutExpired` has nothing of what was printed.
     A program has to read what it is `given`, as pandoc does before anything else: Python hands
     it over with no limit."""
     if sys.platform != "win32":

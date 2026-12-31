@@ -755,14 +755,18 @@ def test_a_program_stopped_at_its_limit_is_not_waited_for_whatever_holds_its_out
     """On Windows `subprocess.run` stops the program and then waits for the end of what it
     prints, which another can hold open: a test of `check` hung for 49 minutes. No clock is
     read: what holds the output still runs as `within` comes back."""
-    command = [sys.executable, "-c", HELD_OPEN, str(tmp_path)]
     for limit in (2.0, 10.0, 40.0):
+        # What a try before this one left running says its end in a folder of its own.
+        here = tmp_path / f"{limit:g}"
+        here.mkdir()
         with pytest.raises(subprocess.TimeoutExpired):
-            process_tree.within(command, limit, given=b"some text")
-        if (tmp_path / "started").exists():
+            process_tree.within(
+                [sys.executable, "-c", HELD_OPEN, str(here)], limit, given=b"some text"
+            )
+        if (here / "started").exists():
             break
-    assert (tmp_path / "started").exists()
-    assert not (tmp_path / "ended").exists()
+    assert (here / "started").exists()
+    assert not (here / "ended").exists()
 
 
 def test_what_a_program_prints_within_its_limit_is_given_whole() -> None:

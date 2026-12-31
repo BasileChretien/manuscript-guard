@@ -145,6 +145,13 @@ def test_no_key_is_written_in_a_draft(given: list[str], tmp_path: Path, flag: st
     _held((tmp_path / "draft.md").read_text(encoding="utf-8"))
 
 
+def test_no_key_is_written_in_a_draft_for_word(given: list[str], tmp_path: Path) -> None:
+    from manuscript_guard.text.docx import read_docx
+
+    assert main([*given, "--report-draft", "draft.docx"]) == 0
+    _held(read_docx(tmp_path / "draft.docx"))
+
+
 @pytest.mark.parametrize("details", [False, True])
 def test_no_key_is_in_what_the_page_and_the_pdf_draw(given: list[str], details: bool) -> None:
     """Both are drawn from one view of the report (`report.view`)."""

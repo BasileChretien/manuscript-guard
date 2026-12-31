@@ -424,7 +424,7 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if _DELETES_THEIRS.search(joined):
+    if _deletes_theirs(command):
         said.append(
             "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
             "all that is kept beside it. Whether it is still needed is the person's to say, and "
@@ -784,11 +784,40 @@ _COMMUNICATE_DONE = re.compile(
 _COMMUNICATE_ABANDON = re.compile(
     _TOOL + r"communicate\b" + _SAME_COMMAND + r"(?<![\w-])--abandon\b", re.IGNORECASE
 )
-#: `confidential delete`, whatever the folder: one that is named in full is refused before this
-#: (`hooks_confidential`), and one in a variable is not seen.
-_DELETES_THEIRS = re.compile(
-    _TOOL + r"[\"']?confidential\b" + _SAME_COMMAND + r"(?<![\w-])delete(?![\w-])", re.IGNORECASE
-)
+#: The word before `confidential` where the tool runs it: its name, or a variable that may hold it.
+_RUN_BY = re.compile(_TOOL + r"\Z|\$\S*\s\Z", re.IGNORECASE)
+#: `confidential` in a list of Python, `[exe, "confidential", "delete", folder]`, and whether what
+#: comes next is in quotes: a name there, `[exe, "confidential", verb, folder]`, is a variable.
+_LISTED = re.compile(r"\\?[\"']confidential\\?[\"'](?=\s*,\s*(\\?[\"'])?)", re.IGNORECASE)
+_WORD_OR_END = re.compile(r"[\n;&|]|[^\s\[\](),;&|<>]+")
+#: `delete`, or a word in which a shell or Python puts another.
+_MAY_BE_DELETE = re.compile(r"delete(?![\w-])|.*[$%*?{@]")
+
+
+def _deletes_theirs(command: str) -> bool:
+    """Whether this command may run `confidential delete`, whatever the folder: one that is named in
+    full is refused before this (`hooks_confidential`), and one in a variable is not seen. The first
+    word after `confidential` that is a verb, or may be one, tells: `start reviews/delete` deletes
+    nothing."""
+    for between in (" ", ""):  # a line that goes on, between two words or inside one
+        text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
+                           re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
+        text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", text))
+        if not _NAMES_TOOL.search(text):
+            continue
+        before, follows = "", False
+        for found in _WORD_OR_END.finditer(text):
+            word = found[0].replace("\\", "").casefold()
+            if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
+                follows = False
+            elif follows and _MAY_BE_DELETE.match(word):
+                return True
+            elif word == "confidential" and _RUN_BY.search(f"{before} "):
+                follows = True
+            before = found[0]
+    return False
+
+
 #: `--post` as a word of the command, which `communicate publish` posts with.
 _POST_FLAG = re.compile(r"--post(?:=.*)?", re.IGNORECASE | re.DOTALL)
 _POSTS = (

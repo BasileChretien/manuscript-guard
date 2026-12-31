@@ -87,7 +87,7 @@ def start(folder: Path, papers: Sequence[Path], today: date) -> Started:
         folder.mkdir(parents=True, exist_ok=True)
         with (folder / MARK).open("xb") as mark:
             mark.write((_SAYS + _written(today, versions)).encode())
-        _tell_claude_code(folder)
+        tell_claude_code(folder)
         (folder / "version-1").mkdir()
         for paper, file in zip(papers, files, strict=True):
             shutil.copyfile(paper, folder / file)
@@ -161,7 +161,7 @@ def _written(since: date | str, versions: list[dict[str, Any]]) -> str:
                           allow_unicode=True, width=1000)  # fmt: skip
 
 
-def _tell_claude_code(folder: Path) -> None:
+def tell_claude_code(folder: Path) -> None:
     """The rule by which Claude Code's own file tools stay out, in a session that starts here. A
     hook on them would start Python at each read, for everybody."""
     from manuscript_guard.vault import agent_rules

@@ -80,7 +80,7 @@ def _delete(args: argparse.Namespace) -> int:
                                 "what `--dry-run --json` gives, and give its fingerprint to "
                                 "--agreed. Nothing was deleted")  # fmt: skip
         _print(args, {}, _look(seen))
-        if not _says_yes():
+        if not _says_yes(_many(seen)):
             print("Nothing was deleted.")
             return 1
         seen, left = deleting.delete(args.folder, seen.fingerprint)
@@ -88,9 +88,9 @@ def _delete(args: argparse.Namespace) -> int:
     return 1 if left else 0
 
 
-def _says_yes() -> bool:
+def _says_yes(many: str) -> bool:
     try:
-        answer = input("Type yes to delete all of it for good, anything else to stop: ")
+        answer = input(f"Type yes to delete all of it for good ({many}), anything else to stop: ")
     except (EOFError, KeyboardInterrupt):
         print()
         return False

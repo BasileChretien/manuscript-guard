@@ -786,7 +786,8 @@ exits 2 and says so: show the new list and ask again. It exits 1 where something
 deleted, often a file that is open in Word. `left` names it with the system's own reason, and it is
 still marked: say which, and once it is closed begin again at 1, since the list is now another.
 Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
-no mark: a program is in it. Before the second step a front end closes what it has open there itself.
+no mark: a program is in it, or the person may not write in the folder above it. `why` says which, in
+the system's words. Before the second step a front end closes what it has open there itself.
 
 It is an `act`: only the person's own click starts it.
 

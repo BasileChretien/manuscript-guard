@@ -12,13 +12,14 @@ import hashlib
 import json
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.confidential import MARK, marked
-from manuscript_guard.confidential_folder import SETTINGS, above
+from manuscript_guard.confidential_folder import SETTINGS, above, tell_claude_code
 from manuscript_guard.contracts import ContractError
+from manuscript_guard.paths import file_identity
 
 FILE, LINK, FOLDER = "file", "link", "folder"
 #: The rule for Claude Code, and its folder.
@@ -29,6 +30,11 @@ _NEVER = {"paper.yaml": "a project", ".git": "a git repository", MARK: "another 
 #: What Windows sets in the tag of whatever stands for a file or a folder that is elsewhere: a
 #: junction, a link, and not a file that a cloud drive has yet to fetch.
 _ELSEWHERE = 0x2000_0000
+_CAME = "it came after the list was shown"
+#: What Windows is asked for: to open a name that is there for deletion, whoever else has it open,
+#: and not what a link leads to; then to delete it at once (0x1, 0x2), a read-only one too (0x10).
+_TO_DELETE, _SHARED, _THERE, _NOT_FOLLOWED = 0x1_0000, 0x7, 3, 0x20_0000
+_DISPOSITION, _READ_ONLY_TOO = 21, 0x1 | 0x2 | 0x10
 
 
 @dataclass(frozen=True)
@@ -82,8 +88,8 @@ class Left:
 def look(folder: Path) -> Look:
     """What would go with `folder`. An error where it is not one to be deleted whole."""
     folder = Path(os.path.abspath(folder))
-    _is_one(folder)
     try:
+        _is_one(folder)
         entries = tuple(sorted(_in(folder), key=lambda one: one.turn))
     except OSError as error:
         why = error.strerror or type(error).__name__
@@ -94,7 +100,21 @@ def look(folder: Path) -> Look:
         if name in _NEVER and entry.path.casefold() != MARK:
             raise ContractError(f"{folder} holds {_NEVER[name]}, {entry.path}: move that out "
                                 "first. Nothing was deleted")  # fmt: skip
+    for at in _bare_repositories(entries):
+        raise ContractError(f"{folder} holds a git repository, {at}: move that out first. "
+                            "Nothing was deleted")  # fmt: skip
     return Look(folder, entries, above(folder, ".git"))
+
+
+def _bare_repositories(entries: Iterable[Entry]) -> Iterator[str]:
+    """Each git repository with no working copy, by what git takes for one: `HEAD` beside `objects`
+    and `refs`. The one that is the folder itself is named by its `HEAD`."""
+    there = {entry.path for entry in entries}
+    for path in sorted(there):
+        at, _, name = path.rpartition("/")
+        beside = {f"{at}/{one}".lstrip("/") for one in ("objects", "refs")}
+        if name == "HEAD" and beside <= there:
+            yield at or name
 
 
 def _is_one(folder: Path) -> None:
@@ -108,9 +128,17 @@ def _is_one(folder: Path) -> None:
     if _is_elsewhere(os.lstat(folder)):
         raise ContractError(f"{folder} is a link to {os.path.realpath(folder)}: name that one. "
                             "Nothing was deleted")  # fmt: skip
-    home = Path(os.path.expanduser("~"))
-    if folder.parent == folder or folder in (home, *home.parents):
+    if folder.parent == folder or _holds_the_home(folder):
         raise ContractError(f"{folder} holds more than a paper. Nothing was deleted")
+
+
+def _holds_the_home(folder: Path) -> bool:
+    """By which folder it is, too: a link above it, capitals and a short name give one another
+    path."""
+    home, this = Path(os.path.expanduser("~")), file_identity(folder)
+    real = Path(os.path.realpath(home))
+    return any(folder == one or (this is not None and this == file_identity(one))
+               for one in dict.fromkeys((home, *home.parents, real, *real.parents)))  # fmt: skip
 
 
 def _in(folder: Path, under: str = "") -> Iterator[Entry]:
@@ -141,27 +169,41 @@ def delete(folder: Path, agreed: str) -> tuple[Look, list[Left]]:
     _go_out_of(seen.folder)
     left: list[Left] = []
     for entry in seen.entries:
-        if entry.turn and (left := left or _came_since(seen)):
+        if entry.turn and (left := left or _came_since(seen.folder)):
             break
         if any(one.path.startswith(f"{entry.path}/") for one in left):
             continue  # its folder: what is left in it is named
         left += _gone(seen.folder / entry.path, entry)
-    return seen, left or _gone(seen.folder, Entry(".", FOLDER))
+    return seen, left or _itself_gone(seen.folder)
+
+
+def _itself_gone(folder: Path) -> list[Left]:
+    """Delete the folder, empty by now. What came in it since the mark went is marked again."""
+    left = _gone(folder, Entry(".", FOLDER))
+    came = [Left(path, _CAME) for path in _there(folder)] if left else []
+    if came:
+        with contextlib.suppress(FileNotFoundError):  # it went after all
+            (folder / MARK).touch()
+            tell_claude_code(folder)
+    return came or left
 
 
 def _go_out_of(folder: Path) -> None:
     """Windows deletes no folder that a program is in, and `serve` starts this one in it."""
-    if Path(os.path.realpath(os.getcwd())).is_relative_to(os.path.realpath(folder)):
-        os.chdir(folder.parent)
+    with contextlib.suppress(OSError):  # the folder the command is in is gone
+        if Path(os.path.realpath(os.getcwd())).is_relative_to(os.path.realpath(folder)):
+            os.chdir(folder.parent)
 
 
-def _came_since(seen: Look) -> list[Left]:
+def _came_since(folder: Path) -> list[Left]:
     """What is there beside what goes last, when all the rest that was shown is gone."""
-    there = sorted(Path(at, name).relative_to(seen.folder).as_posix()
-                   for at, folders, files in os.walk(seen.folder)
-                   for name in folders + files)  # fmt: skip
-    return [Left(path, "it came after the list was shown") for path in there
-            if not Entry(path, FILE).turn]  # fmt: skip
+    return [Left(path, _CAME) for path in _there(folder) if not Entry(path, FILE).turn]
+
+
+def _there(folder: Path) -> list[str]:
+    return sorted(Path(at, name).relative_to(folder).as_posix()
+                  for at, folders, files in os.walk(folder)
+                  for name in folders + files)  # fmt: skip
 
 
 def _gone(path: Path, entry: Entry) -> list[Left]:
@@ -177,8 +219,37 @@ def _remove(path: Path, entry: Entry) -> None:
     remove = os.rmdir if entry.kind == FOLDER else os.unlink
     try:
         remove(path)
-    except PermissionError:
-        if os.name != "nt" or entry.kind == LINK:
+    except PermissionError:  # Windows keeps what is read-only
+        if os.name != "nt" or entry.kind == LINK or os.lstat(path).st_mode & stat.S_IWRITE:
             raise
-        os.chmod(path, stat.S_IWRITE)  # Windows keeps a file that is read-only
+        if entry.kind == FILE and _unlinked_as_it_is(path):
+            return
+        if os.lstat(path).st_nlink > 1:
+            raise  # to write to it here is to change it where its other name is
+        os.chmod(path, stat.S_IWRITE)
         remove(path)
+
+
+def _unlinked_as_it_is(path: Path) -> bool:
+    """Delete a read-only file of Windows and leave the attribute alone, which is the file's under
+    each name it has. False where the disk cannot, an older one, or another program has it open."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.HANDLE]  # fmt: skip
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID,
+                                                  wintypes.DWORD]  # fmt: skip
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    file = kernel.CreateFileW(str(path), _TO_DELETE, _SHARED, None, _THERE, _NOT_FOLLOWED, None)
+    if file == wintypes.HANDLE(-1).value:
+        return False
+    try:
+        how = wintypes.DWORD(_READ_ONLY_TOO)
+        return bool(kernel.SetFileInformationByHandle(file, _DISPOSITION, ctypes.byref(how),
+                                                      ctypes.sizeof(how)))  # fmt: skip
+    finally:
+        kernel.CloseHandle(file)

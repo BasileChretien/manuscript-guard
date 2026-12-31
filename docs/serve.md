@@ -325,7 +325,8 @@ by a path of its own, so what it may write is decided here. Each request takes t
 `folder`, as `run` does, and names a file as `text/files` lists it. They wait for no job, but for a
 save while one writes the text.
 
-**`text/files`** lists the files of the text, in the order they are printed:
+**`text/files`** lists the files of the text, in the order they are printed, and then the covering
+letter to the journal, where it is begun:
 
 ```json
 {"files": [{"file": "manuscript/main.md", "part": "main", "format": "markdown", "digest": "9f2c…",
@@ -334,7 +335,10 @@ save while one writes the text.
  "unread": {"scripts": 0, "largest": []}}
 ```
 
-- `part` is `main` or `supplement`, and `format` is `markdown` or `latex`. Where no main file says
+- `part` is `main`, `supplement` or `letter`, and `format` is `markdown` or `latex`. The letter is
+  the one of the next submission, in Markdown whatever the paper is, and no part of the paper: it is
+  read, compared and saved as the other files are. `covering-letter --begin` writes it where there
+  is none. Where no main file says
   which the paper is, as while a LaTeX one is gone or its `\documentclass` is being typed, the files
   of both are listed.
 - A file is named by its path from the project's folder, with forward slashes. Where `paper.yaml`
@@ -852,7 +856,7 @@ the stage: the capabilities document gives all three.
                      "kind": "manuscript"}]},
  "earlier_pack": null,
  "not_packed": [{"kind": "abstract", "says": "abstract.txt is not written: ..."}],
- "before_sending": [{"code": "covering-letter", "says": "Still to write by hand: ..."}],
+ "before_sending": [{"code": "covering-letter", "says": "Still to write, where ..."}],
  "kept": [], "error": null, "counts": {}, "findings": []}
 ```
 
@@ -869,7 +873,7 @@ the stage: the capabilities document gives all three.
 - `before_sending`: all that is left for a person, and nothing here stopped the pack: an author who
   has not approved this version, a co-author who last answered that something is wrong, a main
   document in a format the journal does not take, citations Zotero has yet to refresh in Word, the
-  covering letter, and the earlier outputs that letter has to declare.
+  covering letter where there is none, and the earlier outputs it has yet to declare.
 - `error`: why `submit` stopped, `null` where it ran to its end. It can stop with the pack made, where
   an approval cannot be read: **read `pack`** for whether there is one. `instead` lists what would work,
   as values to give `submit` beside those it had, as for `build`.
@@ -882,6 +886,35 @@ the stage: the capabilities document gives all three.
 Once the paper changes, the pack is of an earlier version. `check` says so by the finding
 `pack-stale`, which names what changed: a warning at `submission`, and a note at an earlier stage or
 once a revision is opened, when the pack is the one the journal has.
+
+## What `covering-letter` prints
+
+`covering-letter --json` prints where the letter to the journal stands. Its schema is
+[`covering-letter.schema.json`](../src/manuscript_guard/contracts/schemas/covering-letter.schema.json),
+which takes a finding from `check`'s by reference. Given alone it writes nothing. With `begin` it
+writes the letter first. The sentences go to standard error.
+
+```json
+{"schema": "manuscript-guard/covering-letter/1", "ok": false,
+ "letter": {"file": "covering-letters/thorax.md", "exists": true, "begun": false,
+            "journal": "thorax", "name": "Thorax", "round": null},
+ "asks": [{"rule": "cover letter", "quote": "Include a covering letter ..."}],
+ "error": null, "findings": []}
+```
+
+- `letter`: the letter of the next submission, there or not, and `null` where `paper.yaml` names no
+  journal that a file can be named after. `file` is the name `text/files` gives it once it is there,
+  and `round` the round of revision it goes with. `begun` is whether this command wrote it.
+- `asks`: what the journal's page asks of the letter, from the rules its profile keeps under
+  `manual`. No check reads them: show them beside the text.
+- `findings`: what is found in the letter, as `check` finds it at submission whatever the paper's
+  stage. A failure here stops the pack. `letter-gap` is a gap left to write, with its line.
+- `error`: `none` where there is no letter yet, which is no fault: a journal may take none. With
+  `begin`, `there` where one is written already, which is left as it is; `no-journal` and `no-file`
+  where none can be begun.
+- `ok`: whether the command ended with exit status 0. Given alone, it does where there is a letter
+  and nothing in it stops the submission. With `begin`, it does where the letter was written, gaps
+  and all.
 
 ## What `package` prints
 

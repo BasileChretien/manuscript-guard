@@ -1,6 +1,6 @@
 """Each author's approval, tied to the manuscript they approved.
 
-"All authors approved the final manuscript" is a sentence of the covering letter, typed, and
+"All authors approved the final manuscript" is a sentence of the covering letter, and
 true or not. So an author's approval is recorded where it can be held to something:
 `manuscript-guard approve --as <author>` writes `approvals/<author>.yaml`, one file per
 author, with the digest of what decides the built document, the prose and the results, as

@@ -405,6 +405,8 @@ READ = {
     "stats/interval_words.py": ("blank[max(0, at - _BRACKET_REACH):at]",),
     "text/latex/mask.py": ("self.text[at:close if close >= 0 else at + 300]",),
     "text/latex/structure.py": ("text[at:at + 300]",),
+    # What stands before the word for a telephone, looked at for a line's start or a mark.
+    "text/telephones.py": ("text[max(0, label.start() - 40):label.start()]",),
     "web.py": ("str(xhr.responseText).encode('utf-8')[:MAX_BYTES + 1]",),
 }  # fmt: skip
 

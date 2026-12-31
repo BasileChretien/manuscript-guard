@@ -156,7 +156,7 @@ of the other skills name the finding codes that should send you to them.
 | `related-outputs` | the earlier abstract, preprint or article on the same data: its numbers compared, its differences explained, the overlap disclosed |
 | `word-roundtrip` | a co-author's Word edits, back into the source |
 | `reviewer-response` | the point-by-point response to a journal, checked against the revision |
-| `submission-pack` | everything the journal asks for, and the covering letter |
+| `submission-pack` | everything the journal asks for, and the covering letter, begun with what is on record |
 | `research-communication` | the slots of a post, a press release or a lay summary filled from the paper's brief, with no number or claim the paper does not make |
 | `paper-audit` | a paper that was not written with this toolkit |
 

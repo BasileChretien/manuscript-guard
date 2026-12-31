@@ -1405,6 +1405,22 @@ features:
       - tests/test_hooks.py::test_a_message_a_shell_reads_otherwise_is_read_as_a_command
       - tests/test_properties.py::test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text
 
+  - id: covering-letter
+    stage: submit
+    title: Covering letter
+    says: >-
+      Begins the letter to the journal with what is on record (the title, who corresponds, the
+      earlier papers it overlaps with, the confirmations) and leaves a marked gap for what only
+      the authors can say. Its numbers are held to their sources as the paper's are, a gap or a
+      number typed by hand stops the submission, and it is packed as a Word document.
+    status: works
+    commands: [covering-letter]
+    skills: [submission-pack]
+    tests:
+      - tests/test_covering_letter.py
+      - tests/test_corruption.py::test_a_gap_or_a_typed_number_in_the_covering_letter_stops_the_submission
+      - tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not
+
   - id: letter-points
     stage: submit
     title: The journal's letter

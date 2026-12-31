@@ -196,6 +196,8 @@ def _project_state(project, findings, chosen, deferred, namespace, here: Path, *
         rounds_read=_kept(notes, "the review panel's rounds", lambda: _rounds_read(project), 0),
         communication=_kept(notes, "paper.yaml's communication", lambda: _communicates(project),
                             False),
+        letter_to_begin=_kept(notes, "the covering letter", lambda: _letter_to_begin(project),
+                              None),
         english_variant=_kept(notes, "paper.yaml's English",
                               lambda: project.english_variant, None),
         reporting_guidelines=_kept(notes, "paper.yaml's reporting guidelines", lambda: tuple(
@@ -251,6 +253,13 @@ def _rounds_read(project) -> int:
     from manuscript_guard.gates.review import filed_readings, panels
 
     return sum(1 for number, _path in panels(project) if filed_readings(project, number))
+
+
+def _letter_to_begin(project) -> str | None:
+    from manuscript_guard import covering_letter
+
+    letter = covering_letter.of(project)
+    return None if letter is None or letter.path.exists() else letter.file(project)
 
 
 def _communicates(project) -> bool:

@@ -459,8 +459,9 @@ _UNDERLINE = re.compile(r"^[ ]{0,3}(?:=+|-+)[ \t]*$")
 _COMMENT_LINE = re.compile(r"^[ \t]*<!--.*-->[ \t]*$")
 
 
-def _passages(project: Project) -> set[str]:
-    """The hash of every stretch of the manuscript that could be a paragraph a reviewer read.
+def _passages(project: Project, *, supplementary: bool | None = None) -> set[str]:
+    """The hash of every stretch of the manuscript that could be a paragraph a reviewer read, or of
+    the paper alone or its supplement alone with `supplementary`.
 
     Each block between blank lines, and each run of a block's lines between the headings and
     markers inside it, with any line that is a whole HTML comment left out. The tagged
@@ -471,16 +472,19 @@ def _passages(project: Project) -> set[str]:
     import hashlib
 
     from manuscript_guard.build.assemble import strip_front_matter
-    from manuscript_guard.gates.numbers import source_files
+    from manuscript_guard.gates.numbers import is_supplementary, source_files
 
     found: set[str] = set()
+    root = project.path("manuscript")
 
     def keep(lines: list[str]) -> None:
         text = "\n".join(lines).strip()
         if text:
             found.add(hashlib.sha256(text.encode("utf-8")).hexdigest())
 
-    for path in source_files(project.path("manuscript")):
+    for path in source_files(root):
+        if supplementary not in (None, is_supplementary(root, path)):
+            continue
         text, _title = strip_front_matter(read_text(path))
         for block in re.split(r"\n\s*\n", text):
             keep(block.split("\n"))

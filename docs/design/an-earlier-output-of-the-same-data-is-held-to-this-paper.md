@@ -150,8 +150,8 @@ held at that revision, which only another revision can change.
 manuscript cites the earlier output (its citekey, in a citation a reader sees, comments left
 out), or where `disclosed_by` gives the manuscript's sentence that says so, found as above,
 for an abstract a journal does not want cited. Undisclosed, it warns and fails at submission
-(`related-undisclosed`). No file holds the covering letter, so `submit` lists the outputs to
-declare there.
+(`related-undisclosed`). The covering letter is begun with each of them named, `check` warns where
+it names one no longer (`letter-overlap-undeclared`), and `submit` lists those left to declare.
 
 **The supplement is held as the main text is** (Basile, 2026-10-21): cohort counts and
 definitions often stand in an eTable or the eMethods. On this paper's side, values are

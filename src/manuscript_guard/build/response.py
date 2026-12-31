@@ -208,14 +208,13 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     """Write the letter in the build folder. `told` is what `respond --json` says of the rounds.
     `BuildError` where pandoc is not here or refuses, where an answer places a picture that would
     be fetched, and where Word holds the file open."""
-    from manuscript_guard.build import document, kept, offline, pandoc_run
+    from manuscript_guard.build import document
     from manuscript_guard.build.blinding import Quoted, check_blinded
     from manuscript_guard.build.hidden_text import check_hidden_text
     from manuscript_guard.gates.citations import bib_keys
 
     program = document.pandoc()
-    build = project.path("build")
-    output, root = build / DOCUMENT, project.root.resolve()
+    output, root = project.path("build") / DOCUMENT, project.root.resolve()
     document.refuse_held_open(output)
     said = parts(project, refused_in(told)) or []
     answers = _Answers(bib_keys(project))
@@ -229,11 +228,26 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     why = ", and ".join(one for one in (unfinished(told), prints if blank else "") if one)
     blocks = _blocks([Part(MARK, draft(why))] if why else [], {}, answers)
     blocks += _blocks(said, read, answers)
+    warned = in_word(project, program, output, blocks, answers, title=TITLE)
+    theirs = Quoted(COMMENT_ID, [one for part in said if part.kind == COMMENT
+                                 for one in _typed(part)])  # fmt: skip
+    found = (warned.merge(check_blinded(project, output, quoted=theirs))
+             .merge(check_hidden_text(output)))  # fmt: skip
+    return Made(output, found, tuple(sorted(answers.unknown)), why)
+
+
+def in_word(project: Project, program: str, output: Path, blocks: list[dict], answers: _Answers,
+            *, title: str = "") -> Report:  # fmt: skip
+    """Write a letter's `blocks` as the Word file `output`, the works it cites at its end, and give
+    what pandoc warned of."""
+    from manuscript_guard.build import document, kept, offline, pandoc_run
+
+    build, root = project.path("build"), project.root.resolve()
     if answers.cited:
-        blocks += [_heading(1, WORKS), {"t": "Div", "c": [["refs", [], []], []]}]
+        blocks = [*blocks, _heading(1, WORKS), {"t": "Div", "c": [["refs", [], []], []]}]
     letter = {
         "pandoc-api-version": _asked(program, "")["pandoc-api-version"],
-        "meta": {"title": {"t": "MetaInlines", "c": _plain(TITLE)},
+        "meta": {**({"title": {"t": "MetaInlines", "c": _plain(title)}} if title else {}),
                  "lang": {"t": "MetaString", "c": document.document_language(project)}},
         "blocks": blocks,
     }  # fmt: skip
@@ -257,12 +271,7 @@ def word(project: Project, told: Mapping[str, Any]) -> Made:
     if done.returncode != 0:
         raise document._pandoc_failed(done.stderr, output)
     kept.written(project, output)
-    theirs = Quoted(COMMENT_ID, [one for part in said if part.kind == COMMENT
-                                 for one in _typed(part)])  # fmt: skip
-    found = (document.pandoc_warned(done.stderr, output)
-             .merge(check_blinded(project, output, quoted=theirs))
-             .merge(check_hidden_text(output)))  # fmt: skip
-    return Made(output, found, tuple(sorted(answers.unknown)), why)
+    return document.pandoc_warned(done.stderr, output)
 
 
 def _reference(program: str, folder: Path) -> Path:
@@ -280,7 +289,9 @@ def _reference(program: str, folder: Path) -> Path:
     return styles.reference_with(program, folder / "reference.docx", ours)
 
 
-def _asked(program: str, text: str) -> dict[str, Any]:
+def _asked(
+    program: str, text: str, what: str = "the answers to the reviewers"
+) -> dict[str, Any]:
     """pandoc's reading of `text`, some Markdown. `BuildError` where it cannot read it."""
     from manuscript_guard.build import offline, pandoc_run
     from manuscript_guard.build.document import BuildError
@@ -288,7 +299,7 @@ def _asked(program: str, text: str) -> dict[str, Any]:
     done = pandoc_run.run([program, "-f", _READ_AS, "-t", "json"], input=text.encode("utf-8"),
                           env=offline.environment())  # fmt: skip
     if done.returncode != 0:
-        raise BuildError(f"pandoc could not read the answers to the reviewers:\n{done.stderr}")
+        raise BuildError(f"pandoc could not read {what}:\n{done.stderr}")
     return json.loads(done.stdout)
 
 
@@ -435,9 +446,11 @@ _BREAK = re.compile(r"<br\b[^<>]*>", re.IGNORECASE)
 
 @dataclass
 class _Answers:
-    """What the authors wrote, as a letter in Word can hold it, and the works it cites."""
+    """What the authors wrote, as a letter in Word can hold it, and the works it cites. `under` is
+    how many levels of heading stand over it."""
 
     held: frozenset[str]
+    under: int = 2
     cited: set[str] = field(default_factory=set)
     unknown: set[str] = field(default_factory=set)
 
@@ -458,7 +471,7 @@ class _Answers:
             return words if kind == "RawInline" else [{"t": "Para", "c": words}] if words else []
         if kind == "Header":  # under the reviewer's name, whatever its own level
             level, attributes, words = one["c"]
-            return [{"t": kind, "c": [min(level + 2, 9), attributes, self.kept(words)]}]
+            return [{"t": kind, "c": [min(level + self.under, 9), attributes, self.kept(words)]}]
         if kind == "Cite":
             keys = {citation["citationId"] for citation in one["c"][0]}
             if missing := keys - self.held:

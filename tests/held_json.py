@@ -41,13 +41,15 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
-    among them, those of a round, a reading and what a reader raised of `review`, and those of an
-    author of `approve` and of a sign-off of `sign`."""
-    letter = said.get("letter")  # `compare` has one too, a text or null
+    among them, those of a round, a reading, a record of comments and what is raised in either of
+    `review`, and those of an author of `approve` and of a sign-off of `sign`."""
+    # `compare` has these two as well, each a text or null.
+    letter, comments = said.get("letter"), said.get("comments")
     parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
                               "authors", "sign_offs")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
+    parts += comments if isinstance(comments, list) else []
     return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
 
 
@@ -363,6 +365,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         approvals_told,
         bind_told,
         build_told,
+        covering_told,
         findings,
         import_told,
         package_told,
@@ -412,3 +415,4 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
+    patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

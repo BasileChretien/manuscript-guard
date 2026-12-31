@@ -23,7 +23,7 @@ from manuscript_guard.keys import placed, statistic
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
-from manuscript_guard.text.tokens import find_atoms
+from manuscript_guard.text.tokens import Atom, find_atoms
 
 if TYPE_CHECKING:
     from manuscript_guard.gates.revision import PointRead, RoundRead
@@ -174,6 +174,46 @@ def reply_numbers(
     `reply-unbound-number`, which fails at submission, as the rest of the letter's checks
     do: an author mid-revision writes the reply before the analysis is run again.
     """
+    report = _values_said(text, path, where, namespace, refused)
+    for atom in find_atoms(text, mask(text)):
+        if classifier.classify(atom, REPLY_SECTION).kind != UNCLASSIFIED or a_place(text, atom):
+            continue
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="reply-unbound-number",
+                message=say(
+                    "{where}: {text} is not bound to any source", where=where, text=repr(atom.text)
+                ),
+                path=path,
+                context=cut(atom.line_text.strip(), 160),
+                hint=say("{bind} The letter fills a binding in as the paper does.",
+                         bind=_hint_for(atom)),  # fmt: skip
+                subject=statistic(atom.text), at=atom.start, sentence=placed(text, atom.start),
+            )
+        )
+    return report
+
+
+def a_place(text: str, atom: Atom) -> bool:
+    """Whether a number of a letter names a place in it, in the paper or in the review."""
+    return _REPLY_PLACE.search(text, 0, atom.start) is not None
+
+
+def bindings_said(
+    project: Project, text: str, path: Path, where: str, namespace: dict[str, Value],
+    refused: Mapping[str, str],
+) -> Report:  # fmt: skip
+    """What G2 says of the bindings of a text that is sent with the paper and is no part of it."""
+    return _values_said(text, path, where, namespace, refused).merge(
+        _reply_refs(project, text, path, where)
+    )
+
+
+def _values_said(
+    text: str, path: Path, where: str, namespace: dict[str, Value], refused: Mapping[str, str]
+) -> Report:
+    """Each binding of the text that would be printed as it is typed."""
     report = Report()
     placeholders, malformed = parse(text)
     for raw, offset, _line in malformed:
@@ -205,23 +245,4 @@ def reply_numbers(
                     sentence=placed(text, placeholder.start),
                 )
             )
-    for atom in find_atoms(text, mask(text)):
-        if classifier.classify(atom, REPLY_SECTION).kind != UNCLASSIFIED:
-            continue
-        if _REPLY_PLACE.search(text, 0, atom.start):
-            continue
-        report = report.with_findings(
-            Finding(
-                gate=GATE,
-                code="reply-unbound-number",
-                message=say(
-                    "{where}: {text} is not bound to any source", where=where, text=repr(atom.text)
-                ),
-                path=path,
-                context=cut(atom.line_text.strip(), 160),
-                hint=say("{bind} The letter fills a binding in as the paper does.",
-                         bind=_hint_for(atom)),  # fmt: skip
-                subject=statistic(atom.text), at=atom.start, sentence=placed(text, atom.start),
-            )
-        )
     return report

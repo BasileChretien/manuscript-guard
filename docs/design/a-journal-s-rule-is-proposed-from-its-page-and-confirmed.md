@@ -32,9 +32,9 @@ On 2026-12-31, on the engine of that day and on the instructions pages of four p
   six minutes and answered nothing. A page longer than the window is refused by Ollama, which says
   why.
 - **Asked for every type of article, it proposed 74 rules, and the words of 63 were on the page.**
-  Among those 63 were 20 abstracts whose only heading is "Abstract", and a limit of 5,000 words that
-  holds for an editorial on 50 articles or more, where the usual one is 1,000. The other 11 were
-  right, and refused: the model had smoothed the sentence it said it copied.
+  Among those 63 were 20 that took the name of the abstract for a heading inside it, and a limit of
+  5,000 words that holds for an editorial on 50 articles or more, where the usual one is 1,000. The
+  other 11 were right, and refused: the model had smoothed the sentence it said it copied.
 - **Asked for one of those types, it proposed four rules**, each word for word on the page and none
   of them wrong. The page says "a maximum word count" and not of what: the model took it for the whole
   paper's here, and for the main text's in the longer list.
@@ -211,8 +211,8 @@ Each is to be built as recommended unless he says otherwise.
    error the engine cannot see, a limit of another type of article, unsaid.
 2. **Does the type of article go to the model with the page?** Recommended: yes, in the page's own
    words, such as "Brief Research Report", and nothing else. In the try none of its four rules was
-   wrong, against a list of 74 with 32 of them wrong or refused.
-   It tells the provider what kind of paper the person is preparing. The other way sends the page
+   wrong, against at least 21 wrong and 11 refused in a list of 74. It tells the provider what kind
+   of paper the person is preparing. The other way sends the page
    alone, asks for all types, and the person picks theirs from a longer and less reliable list.
 3. **Is a model that read the journal's page named in the statement on the use of AI?** Recommended:
    no. It saw nothing of the paper and wrote nothing in it. In November he chose that every record of

@@ -79,6 +79,13 @@ Each action, and each option of a choice, says who runs it in `who`:
   person's name into a record, and never run `approve` or `sign` for anyone. You may draft
   the words where the author asks; the record is theirs.
 
+## A paper that is not theirs
+
+A folder that holds `confidential-paper.yaml` has somebody else's paper, sent in confidence: there is
+no project there, and you open, list and search nothing in it. Where the author says that a journal
+sent them a paper, offer `manuscript-guard confidential start <new folder> <paper>`, which you may
+run, and leave the reading to them (the paper-audit skill, section 0).
+
 ## A question for the authors
 
 Where the first action is `ask-authors`, its `asked` holds the questions only the authors can

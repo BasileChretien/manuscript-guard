@@ -54,7 +54,7 @@ class Runner:
 
     async def run(self, tool: Tool, ctx: Context, given: dict[str, Any]) -> dict[str, Any]:
         try:
-            job = await jobs.placed(jobs.asked({
+            job = await jobs.placed(jobs.for_a_model({
                 "command": tool.command, "values": values(tool, self.folder, given),
                 "folder": str(self.folder.root), "limit": LIMIT}))  # fmt: skip
         except (ValueError, JsonRpcException) as refused:

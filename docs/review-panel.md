@@ -153,6 +153,29 @@ the seal. A model's reading is sealed when it is filed; one written by hand is s
 once its findings are in, with `manuscript-guard review --seal <reviewer> --round <n>`
 (and `--reading <who>` for a named reading).
 
+**A person's reading can be filed whole**, with `manuscript-guard review --finished FILE`: it
+writes the record those two commands would have written, sealed. FILE is JSON or YAML:
+
+```yaml
+schema: manuscript-guard/finished-reading/1
+round: 1
+reviewer: statistics            # who they stand for, as the panel has it
+reader: Ada Example             # who read
+manuscript_sha256: 9f2c...      # what `review --digest` printed before they began
+verdict: minor-revision
+summary: The estimate is sound, and one interval has no level.
+findings:
+  - severity: major             # or minor, or comment
+    quote: a lower bound of the confidence interval   # the words it is about
+    finding: Say which level.
+```
+
+A finding may also say `where`, `ask` and `missing`, as in a record; its id is given to it. A
+reviewer who is on no panel yet needs a `remit`, what they look at. Where the manuscript has
+changed since that digest was taken, nothing is filed: read what changed, and put the new digest
+in. A seal is written once, so `--dry-run` first says which quotes would be found, and files
+nothing.
+
 **Each finding quotes what it is about.** A reader given only the title and abstract raised
 every defect the example's first panel found, so a finding is no evidence that the paper was
 read. A finding gives `quote`: at least four words copied from the manuscript, two whole

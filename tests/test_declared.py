@@ -123,6 +123,8 @@ SAID: dict[str, str] = {
     "doctor": "sends", "doctor --install": "installs sends",
     "set stage design": "act", "set reporting_guideline STROBE": "act",
     "set target_journal a-journal": "act", "set english_variant en-GB": "",
+    "set package.share data/a.csv": "act", "set package.licence MIT": "act",
+    "set package.doi 10.5281/zenodo.1234567": "act",
     "style": "sends", "style --dry-run": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
     "report-issue --title x": "", "report-issue --title x --open": "sends",
@@ -494,7 +496,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
         ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
-        ["package", "--dry-run"],
+        ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
     ],
 }  # fmt: skip
 

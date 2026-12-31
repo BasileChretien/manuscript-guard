@@ -24,7 +24,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import NamedTuple
 
-from manuscript_guard import import_told
+from manuscript_guard import cli_finished, import_told
+from manuscript_guard.cli_finished import cmd_finished
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.record import FIGURE_VERDICTS
@@ -130,6 +131,8 @@ def _given_any(args: argparse.Namespace, names: tuple[str, ...]) -> bool:
 
 def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
+    if args.finished is not None:
+        return cmd_finished(args)
     from manuscript_guard import cli_answer, cli_panel
 
     others = (*_NOT_WITH_ROUNDS, "submission")
@@ -2510,6 +2513,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         help="with --report-check --lookup: keep each answer in DIR, and read it from there",
     )
     cli_answer.add_options(review)
+    cli_finished.add_option(review)
     cli_panel.add_options(review)
     review.set_defaults(func=_cli().cmd_review)
 

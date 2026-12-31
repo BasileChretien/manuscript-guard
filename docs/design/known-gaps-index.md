@@ -7,6 +7,7 @@ hand: run it after adding an entry, closing one or changing a title.
 
 ## From the start
 
+- A folder marked as somebody else's paper keeps it from what passes this package
 - An audit reads what a paper's statements say only as far as Basile chose to
 - A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own hyphens aside
 - `pip install manuscript-guard` takes the newest release, not the named one
@@ -111,6 +112,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - At the terminal, `build` says two things of the paper and not of what goes with it.
 - A Word file edited in `build/` is kept by the commands that write it again, and not in the pack.
 - `submit --document` with `--skip-checks` packs the supplement last built, whatever its text.
+- What is said of a pack of an earlier version leaves some changes out, and says some that show nothing.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.
@@ -791,7 +793,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An interleukin is a term, and other names with digits are not.
 - A term counts directly after any other.
 - An e-mail address is one whose domain ends in letters.
-- `set` writes seven settings, and only as values.
+- `set` writes eleven settings, and only as values.
 - The guard on `set` reads shell commands only, and asks more than it must.
 - The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
 - A change of English or of study type is not asked.

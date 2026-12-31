@@ -76,6 +76,21 @@ before 2026-10-14 is unsealed. The author chose the sealing step over writing th
 case down as a gap. The example's thirteen records were sealed with the command when it was
 added.
 
+**A person's reading can come whole** (`review --finished`, and `reading/finish` of `serve`;
+`finished_reading`). Between the two commands above somebody types YAML, which the desktop app's
+readers do not, and an unsealed reading can be softened meanwhile. So a program holds the reading
+until its reader says it is finished and gives it once, and the record is the one the two
+commands write; a test files one reading both ways and compares them. Three choices:
+
+- **It carries the digest of what its reader was shown, and another text is refused.** Filed
+  with the old digest the reading would be stale from the start, and would have used the one
+  reading a reader has in a round. Filed with the new one it would claim a text they did not see.
+- **It comes as a document.** Its words in a command line could be read by any other program of
+  the computer, and Windows ends one at 32,767 characters. No message repeats a word of it, but
+  for a file that is no YAML, whose line is shown to whoever typed it.
+- **A quote that is not found, or is too short, is filed and said**, as at the seal. Nothing can
+  be put right after that, so the caller can ask first what would be found (`--dry-run`, `look`).
+
 Editing the manuscript marks the reviews stale, which is correct: a review of the old
 Results is not a review of the new ones. **What it marks stale is scoped to what each
 reviewer read.** The first version hashed every byte of every manuscript file together, so

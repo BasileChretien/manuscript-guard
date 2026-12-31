@@ -83,6 +83,8 @@ RESULTS_INPUT = say("a results file of this project, deposited with the rest")
 #: Why an input that is one of `DESIGN_FILES` goes in: as the record it is, which the package
 #: takes whoever reads it. The data checks read the data dictionary, and it is no data.
 DESIGN_INPUT = say("the analysis plan or its record, deposited with the rest")
+#: Why an input that is another name of a withheld one stays out.
+SAME_FILE = "the same file as an input that is withheld"
 #: Why a link of the project stays out.
 LINK = say("a link, whose target is outside what a package holds")
 #: The files a package writes of its own, at its root.
@@ -97,7 +99,12 @@ GIT_SECONDS = 30
 
 
 class PackageError(Exception):
-    """The package could not be planned or written at all."""
+    """The package could not be planned or written at all. `word` says why, of those
+    `package_told.ERRORS` lists."""
+
+    def __init__(self, says: str, word: str = "package") -> None:
+        super().__init__(says)
+        self.word = word
 
 
 @dataclass(frozen=True)
@@ -128,6 +135,11 @@ class Input:
     read_by: tuple[str, ...]
     included: bool
     why: str
+    #: `why` in a word, one of those packaging.schema.json lists.
+    word: str = ""
+    #: Whether listing it in `package.share` is what lets it go, and whether it is listed now.
+    shareable: bool = False
+    shared: bool = False
 
 
 @dataclass(frozen=True)
@@ -248,6 +260,18 @@ def licence_file(project: Project) -> Path | None:
 def settings(project: Project) -> dict:
     found = project.setting("package")
     return found if isinstance(found, dict) else {}
+
+
+def says_something(text: str) -> bool:
+    """Whether it holds a letter or a digit: a blank, a zero-width space or a dash says nothing."""
+    return any(one.isalnum() for one in text)
+
+
+def request_of(project: Project) -> str | None:
+    """How to obtain what the package withholds, as `package.request` says it, None where it says
+    nothing."""
+    said = settings(project).get("request")
+    return said if isinstance(said, str) and says_something(said) else None
 
 
 def _walk(folder: Path) -> Iterator[tuple[Path, str | None]]:
@@ -401,6 +425,26 @@ def _declared(results: Results) -> dict[str, dict]:
     return declared
 
 
+def share_refused(root: Path, results: Results, path: str) -> tuple[str, str | None]:
+    """The input `path` names, in the spelling a run declared it by, and why `package.share` of
+    the project at `root` may not list it: None where it may."""
+    declared = _declared(results)
+    seen = declared.get(_key(path))
+    if seen is None:
+        return canonical(path), ("no analysis declares it read it; an input is named by its path "
+                                 "from the project's root, as INPUTS.md lists it")  # fmt: skip
+    if seen["restricted"]:
+        return seen["path"], ("the analysis declares it restricted, so it stays in the "
+                              "custodian's hands")  # fmt: skip
+    if seen["outside"] or not inside(seen["path"]):
+        return seen["path"], "it is not a path inside the project"
+    other = _restricted_files(root, declared).get(_identity(root / seen["path"]))
+    if other is not None:
+        return seen["path"], (f"it is the same file as {other}, which the analysis declares "
+                              "restricted")  # fmt: skip
+    return seen["path"], None
+
+
 def _share_findings(project: Project, declared: dict[str, dict], shared: dict[str, str]) -> list:
     """`package.share` naming an input no run declared, or one declared restricted."""
     refused = []
@@ -439,6 +483,7 @@ def _inputs(project: Project, results: Results,
     out = []
     produced = {_key(f.path.relative_to(project.root).as_posix()) for f in results.fragments}
     records = {_key(f"design/{name}") for name in DESIGN_FILES}
+    restricted = _restricted_files(project.root, declared)
     for key, seen in sorted(declared.items(), key=lambda item: item[1]["path"]):
         path, record = seen["path"], seen["record"]
         digest = str(record.get("raw_sha256") or record.get("sha256") or "")
@@ -448,7 +493,7 @@ def _inputs(project: Project, results: Results,
         if seen["outside"] or not inside(path):
             # A fragment is a file anyone can write: a path out of the project would be read
             # from outside it and written outside the package.
-            included, why = False, "a path outside the project"
+            included, why, word = False, "a path outside the project", "outside"
             refused.append(Finding(GATE, "package-outside",
                                    say("a results file declares the input {file}, which is not a "
                                        "path inside the project", file=path),
@@ -457,22 +502,36 @@ def _inputs(project: Project, results: Results,
         elif seen["restricted"]:
             # Before a results file is taken as results: a declaration that it is restricted
             # is the author's, and holds (round 2 of #388).
-            included, why = False, "declared restricted"
+            included, why, word = False, "declared restricted", "restricted"
+        elif _identity(file) in restricted:
+            included, why, word = False, SAME_FILE, "same-file"
         elif key in produced:
-            included, why = True, RESULTS_INPUT
+            included, why, word = True, RESULTS_INPUT, "results"
         elif key in records and _taken_as_record(file, key, tracked):
-            included, why = True, DESIGN_INPUT
+            included, why, word = True, DESIGN_INPUT, "design"
         elif not (seen["synthetic"] or key in shared):
-            included, why = False, "not declared shareable"
+            included, why, word = False, "not declared shareable", "not-shared"
         elif not file.is_file():
-            included, why = False, "not on this computer"
+            included, why, word = False, "not on this computer", "missing"
         elif pointer_at(file) is not None:
-            included, why = False, "not fetched: a Git LFS or git-annex pointer is at its path"
+            included, word = False, "pointer"
+            why = "not fetched: a Git LFS or git-annex pointer is at its path"
         else:
-            included = True
+            included, word = True, "synthetic" if seen["synthetic"] else "shared"
             why = say("declared synthetic" if seen["synthetic"] else "listed in package.share")
-        out.append(Input(path, digest, size, read_by, included, why))
+        shareable = (word not in ("outside", "restricted", "same-file", "results", "design")
+                     and not seen["synthetic"])  # fmt: skip
+        out.append(Input(path, digest, size, read_by, included, why, word, shareable,
+                         key in shared))  # fmt: skip
     return _held_to_the_withheld(project, out), refused
+
+
+def _restricted_files(root: Path, declared: dict[str, dict]) -> dict:
+    """The files of the inputs declared restricted that are on this computer, each with the path
+    it is declared by. No list lets one go, whatever other name it has."""
+    return {found: seen["path"] for seen in declared.values()
+            if seen["restricted"] and inside(seen["path"])
+            and (found := _identity(root / seen["path"]))}  # fmt: skip
 
 
 def _held_to_the_withheld(project: Project, inputs: list[Input]) -> list[Input]:
@@ -482,7 +541,7 @@ def _held_to_the_withheld(project: Project, inputs: list[Input]) -> list[Input]:
     kept = {found for i in inputs if not i.included and inside(i.path)
             and (found := _identity(project.root / i.path))}  # fmt: skip
     return [
-        replace(i, included=False, why="the same file as an input that is withheld")
+        replace(i, included=False, word="same-file", why=SAME_FILE)
         if i.included and _identity(project.root / i.path) in kept
         else i
         for i in inputs
@@ -554,11 +613,11 @@ def plan_package(project: Project, results: Results, *, with_manuscript: bool = 
         if pandoc is None:
             raise PackageError("--companion writes the page's prose with pandoc, which is not "
                                "on PATH; install it (https://pandoc.org/installing.html), or "
-                               "package without --companion")  # fmt: skip
+                               "package without --companion", "pandoc-missing")  # fmt: skip
 
     if not results.fragments:
         raise PackageError(f"no results in {project.path('results')}: there is nothing to "
-                           "package; run the analysis first")  # fmt: skip
+                           "package; run the analysis first", "no-results")  # fmt: skip
     tracked = tracked_files(project.root)
     inputs, refused = _inputs(project, results, tracked)
     collect = _Collector(project, tracked, {i.path for i in inputs
@@ -693,7 +752,7 @@ def _notes(project: Project, inputs: list[Input], kind: str = "") -> list[Findin
 
     found = []
     away = sum(not i.included for i in inputs)
-    if away and not settings(project).get("request"):
+    if away and request_of(project) is None:
         found.append(Finding(GATE, "package-request-missing",
                              say("the package withholds {count} input(s), and paper.yaml says "
                                  "nothing of how to obtain them", count=away),
@@ -790,4 +849,5 @@ def package_signables(project: Project, results: Results,
 
 
 __all__ = ["DEPOSIT", "KINDS", "Entry", "Input", "PackageError", "Plan", "Withheld",
-           "deposit_id", "package_signables", "plan_package", "withheld_results"]  # fmt: skip
+           "deposit_id", "package_signables", "plan_package", "request_of", "share_refused",
+           "withheld_results"]  # fmt: skip

@@ -16,6 +16,36 @@ manuscript-guard package --companion    # and a page to read it by (needs pandoc
 manuscript-guard verify --package build/package/<name>.zip   # run it from the package alone
 ```
 
+## What only you can say of it
+
+Four things about a deposit are the authors' to say, and `paper.yaml` holds them under `package:`.
+`manuscript-guard set` writes each, and leaves every comment and every other line as it was:
+
+```bash
+manuscript-guard set package.licence MIT CC-BY-4.0        # or one alone
+manuscript-guard set package.share data/event_terms.txt   # every input that may go, or none
+manuscript-guard set package.request "Apply to the registry's data committee, in writing."
+manuscript-guard set package.doi https://doi.org/10.5281/zenodo.1234567
+```
+
+- `package.licence` is the licence, or both where the code and the data are under two, by its
+  identifier on the [SPDX License List](https://spdx.org/licenses/). An identifier that is not
+  there is refused; one of your own is named `LicenseRef-` and a name. The licence's text is a file
+  of the project, `LICENSE`, which the tool does not write.
+- `package.share` lists each input that may be deposited, by its path as the analysis names it. It
+  is the whole list each time. An input that no analysis declares is refused, and so is one declared
+  restricted, under any name the same file has: no list lets it go. While a results file cannot be
+  read, no input is added, since that file may declare it restricted. One declared synthetic goes
+  without being listed.
+- `package.request` says how someone obtains the inputs left out: who to apply to, on what terms.
+- `package.doi` is the DOI your repository reserved or gave, alone or as its link. A test DOI is
+  refused.
+
+`package --dry-run` lists each input with the reason it goes or stays. Where an agent runs `set` for
+you, the hooks put to you a licence it declares, an input it adds and a DOI it writes. Taking an input
+out of the list, and saying how to ask, they do not, unless they cannot read the command exactly: a
+path between quotation marks, or a sentence that holds a word they look for, such as `stage`.
+
 ## Code the scripts load from elsewhere
 
 A script that imports or sources a file outside `analysis/` and `figures/`, `lib/helpers.py`

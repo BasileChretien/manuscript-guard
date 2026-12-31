@@ -80,7 +80,9 @@ same.
 
 `journal --json` gives each rule with its value, its words and where they stand on the page, with
 the lines around them ([serve.md](serve.md#what-journal-prints)). A cell of a table is a line of its
-own in the stored text, so "250 words" says nothing without the lines before it.
+own in the stored text, so "250 words" says nothing without the lines before it. Why a rule is
+confirmed by a person, and what comes next, is in [its design
+page](design/a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md).
 
 ## A page behind a bot check
 

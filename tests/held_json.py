@@ -320,6 +320,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     )
     from manuscript_guard import review_told as reviewed
     from manuscript_guard.answering import told as answered
+    from manuscript_guard.answering.finding import Answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
@@ -356,6 +357,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
+    patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
     patch.setattr(checklist_told, "as_json", holding("checklist", checklist_told.as_json))

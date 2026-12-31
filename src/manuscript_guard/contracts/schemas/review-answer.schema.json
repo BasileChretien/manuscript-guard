@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-answer/1",
+  "title": "manuscript-guard review --answer --json",
+  "description": "What `manuscript-guard review --answer ... --json` prints once it has answered one finding of a reading, or one comment of a co-author, in the record that holds it, or taken its answer back. Where it refuses, it prints nothing on standard output, says why on standard error and ends with exit status 2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "file",
+    "digest",
+    "id",
+    "place",
+    "changed",
+    "answer",
+    "instead"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-answer/1"
+    },
+    "file": {
+      "description": "The record, from the project's root, as `--in` takes it.",
+      "type": "string"
+    },
+    "digest": {
+      "description": "SHA-256 of the record's bytes as they now are, for the next answer in it (`--record-digest`).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "id": {
+      "description": "The finding or the comment that was answered.",
+      "type": "string"
+    },
+    "place": {
+      "description": "Which of the record's findings it is, counted from 1: two may have one id.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "changed": {
+      "description": "Whether anything was written. False where the finding had this answer already, which keeps the day it was given on.",
+      "type": "boolean"
+    },
+    "answer": {
+      "description": "The answer the finding now has, by the names its record has for it, or null where it was taken back.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "resolution",
+            "resolved_on",
+            "overridden",
+            "overridden_by"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "resolution": {
+              "description": "What was done, or null where it is left as it is.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "resolved_on": {
+              "description": "The day the answer was given.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "overridden": {
+              "description": "Why it is left as it is, or null.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "overridden_by": {
+              "description": "The author who decided to leave it, by the name authors.yaml has, or null.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "instead": {
+      "description": "The words of the answer that this one took the place of, or that was taken back; null where there was none or nothing was written.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

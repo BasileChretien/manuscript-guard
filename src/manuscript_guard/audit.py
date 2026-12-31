@@ -2398,7 +2398,9 @@ def _read_numbers(
                 report.reference_like.append(candidate)
         elif matched:
             report.matched.append(candidate)
-        elif is_name(atom.text, known) or (known and is_known(written(atom, hidden), known)):
+        elif is_name(atom.text, known) or (
+            known and any(is_known(one, known) for one in written(atom, hidden))
+        ):
             # Before a rounding: no digit of a name is a quantity the outputs could round.
             report.names.append(candidate)
         elif rounded:

@@ -241,7 +241,7 @@ def problems_in(
         atoms = [
             atom
             for atom in find_atoms(text, hidden)
-            if (whole := written(atom, hidden)) == atom.text or whole not in known
+            if not any(one != atom.text and one in known for one in written(atom, hidden))
         ]
         scan = classifier.scan(text)
 

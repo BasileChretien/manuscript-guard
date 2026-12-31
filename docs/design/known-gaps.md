@@ -3561,6 +3561,18 @@ Open, recorded as each change landed:
     space before it, "46 万", it is read as 46, as "46 thousand" is in English. "46만" is "only 46"
     in Korean too, and is named then.
     Pinned by `tests/test_east_asian_numbers.py::test_what_multiplies_a_number_is_not_worked_out`.
+  - Of a range only the last number is multiplied: "10～20万人" is 100,000 to 200,000 and is read as
+    10 and 20万. With a plain hyphen, "12-15万例" is one number, and the audit finds it nowhere, not
+    even where the outputs print it so. After a letter a number is taken for a name's: "RMB50万元" is
+    RMB50, which passes as an identifier, as "RMB50 million" does in English, and "PLT5万" is PLT5.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_range_and_a_letter_before_a_multiplied_number`.
+  - The words that a multiplying character opens are a list with misses: "5千居里", 5 kCi, is read
+    as 5千 and not found as 5. What may follow a tenth is a list too: in "有6成学生", 60% of the
+    pupils, the 6 is read alone, and found in outputs that hold a 6.
+    Pinned by `tests/test_east_asian_numbers.py::test_the_words_a_multiplier_opens_are_a_list`.
+  - A list typed all in full-width digits, "１２０，１３５，１５０例", is one number of thousands,
+    120135150, in the paper and in the outputs alike.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_list_in_full_width_digits_is_one_number`.
   - The two rules are wrong in a few sentences: "在表3位患者中", of 3 patients, passes as a pointer,
     since 位, 人, 次, 组, 岁 and 张 are not among the words that count, and "结果列于表1" is named;
     "90%的置信区间覆盖了真值", the share of a simulation's intervals, passes as a level.

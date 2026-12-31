@@ -15,9 +15,12 @@ the number.
 
 **A character that multiplies the number stays in it too.** "46万" is 460,000: cut to 46, it was
 found in outputs that hold 46, and `bind` could have written the 46 of the analysis in its place. It
-is now one number, found where the outputs print "46万" and named everywhere else. A character that
-opens another word multiplies nothing: "5千克" is 5 kg, "2成分" two components, "SGLT2억제제" an
-inhibitor.
+is now one number, found where the outputs print "46万" and named everywhere else. Where the
+character opens another word that `text/east_asian.py` lists, it multiplies nothing: "5千克" is 5 kg,
+"43千道尔顿" 43 kDa, "SGLT2억제제" an inhibitor. The words "成" opens have no end, "2成分", "3成骨细胞",
+so for a tenth what may follow it is listed. A list has misses, and Known gaps names some. Nor is a
+name multiplied, "L929成纤维细胞" or "CA125만": after a letter and up to four digits the number is a
+name's.
 
 **Everything that reads a number cuts it there** (`text/east_asian.py`). The paper is read by its
 atoms, and the outputs and the Abstract by a pattern, over a text with a space in the place of each
@@ -25,7 +28,8 @@ other character (`numerals`): with "，" made a plain comma, a log's "12，15，
 the right 12, 15 and 18 of a paper in English were in no output. What a project declares is held
 to the characters beside the number as well, since it is declared as it is written: a term of
 paper.yaml, "2型糖尿病", is looked for in the text round the 2, and a figure's label or a value's
-display, "2019年", is held to all that is typed against the 2019.
+display, "2019年", is held to all that is typed against the 2019, with the marks at its ends or
+without: "对照组（n=60）" is declared with its last bracket, and "2019年" is drawn with a comma after it.
 
 **The rules see two texts.** A rule in English finds a word's edge with `\b`, and Unicode sees none
 between "の" and "95%", so "参加者の95% CI" was no interval's level; and with the characters read as

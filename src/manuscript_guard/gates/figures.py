@@ -352,7 +352,7 @@ def is_allowed(atom, text: str, allowed: set[str], declared: frozenset[str] = fr
     each sign written as `_signed` writes it: alone, or with what is typed against it in
     Chinese, Japanese or Korean, a label declared as it is drawn, "2019年"
     (`text.tokens.written`)."""
-    drawn = (_signed(atom.text), _signed(written(atom, text)))
+    drawn = [_signed(one) for one in (atom.text, *written(atom, text))]
     return any(one in allowed or one.replace(",", "") in allowed or one in declared
                for one in drawn)  # fmt: skip
 

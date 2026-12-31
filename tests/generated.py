@@ -25776,7 +25776,8 @@ EAST_ASIAN_POINTERS = (
 #: What multiplies the number before it, and so is part of it, and what looks like one and opens
 #: another word: a unit, an allocation, an adult.
 EAST_ASIAN_MULTIPLIERS = ("万", "億", "千", "百万", "割", "만", "억", "천")
-EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人")
+EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人",
+                             "千道尔顿", "成骨细胞")
 EAST_ASIAN_COUNTS = ("代表{n}个中心，", "发表{n}篇；", "を発表{n}件、", "목표 {n}명", "企图{n}次，",
                      "在表{n}名患者中，")  # fmt: skip
 

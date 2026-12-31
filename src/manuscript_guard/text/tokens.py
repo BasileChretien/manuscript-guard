@@ -156,22 +156,23 @@ _LABEL = 80
 _RUN_BEFORE, _RUN_AFTER = re.compile(r"[^\s\x00]*\Z"), re.compile(r"[^\s\x00]*")
 
 
-def written(atom: Atom, masked: str) -> str:
+def written(atom: Atom, masked: str) -> tuple[str, ...]:
     """The number with what is typed against it in Chinese, Japanese or Korean, "2019年": what a
     label or a display is declared or published as, where the number alone is cut from the
-    characters beside it. The run of `masked` between two spaces, trimmed as an atom is and of
-    its full-width brackets too; `atom.text` where the run holds none of these characters."""
+    characters beside it. The run of `masked` between two spaces as it stands, trimmed as an atom
+    is, and of its full-width marks too: "对照组（n=60）" is declared with its last bracket, and
+    "2019年" without the comma after it. `atom.text` where it holds none of these characters."""
     before = _RUN_BEFORE.search(masked, max(0, atom.start - _LABEL), atom.start)
     after = _RUN_AFTER.match(masked, atom.end, atom.end + _LABEL)
     low, high = before.start(), after.end()
     run = masked[low:high]
     if not east_asian.holds(run):
-        return atom.text
+        return (atom.text,)
     for piece, at in _pieces(run, low):
         if at <= atom.start < at + len(piece):
             shown, start = trim(east_asian.folded(piece), at)
-            return masked[start : start + len(shown)]
-    return atom.text
+            return piece, trim(piece, at)[0], masked[start : start + len(shown)]
+    return (atom.text,)
 
 
 def find_atoms(original: str, masked: str) -> list[Atom]:

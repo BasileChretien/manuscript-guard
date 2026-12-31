@@ -54,16 +54,20 @@ BESIDE = "".join(SCRIPTS.values()) + _MARKS
 #: The characters that multiply the number before them, one or several, "3百万", in Chinese,
 #: Japanese and Korean: a number cut from one is another number. Not where the character opens
 #: another word: a unit, "5千克", 5 kg; a word of allocation, "1:1割付"; "2成分", two components;
-#: "SGLT2억제제", an inhibitor. Nor after a name's digit, "IL-6만", which nothing multiplies.
+#: "SGLT2억제제", an inhibitor. The words that "成" opens have no end, so what may follow a tenth
+#: is listed instead. Nor after a name's digit, "IL-6만", which nothing multiplies.
 #: "만" is "only" in Korean too: "46만" stays whole, and is named rather than taken for 46.
 _MULTIPLIER = (
-    "(?:[万萬億亿만]|千(?![克米卡焦瓦伏帕赫])|百(?!分)|十(?!二)|兆(?![赫帕瓦焦伏字欧歐])"
-    "|割(?![合り付])|成(?![人年分功員员立为為像果熟長长本])|억(?!제)|[십백천조할])"
+    "(?:[万萬億亿만]|千(?![克米卡焦瓦伏帕赫道电電字碱鹼贝貝])|百(?!分)|十(?!二)"
+    "|兆(?![赫帕瓦焦伏字欧歐道电電碱鹼贝貝])|割(?![合り付当振])|成(?=[的以左多强強の患病受\\d]|\\W|$)"
+    "|억(?!제)|할(?!당)|[십백천조])"
 )
-MULTIPLIED = (
-    r"(?<=\d)(?<![A-Za-z]\d)(?<![A-Za-z]-\d)(?<![A-Za-z]\d\d)(?<![A-Za-z]-\d\d)"
-    f"{_MULTIPLIER}+"
+#: A look back has one width, so there is one for each: "L929", "IL-6", "PM2.5", "CA19-9".
+_NO_NAME = "".join(
+    [f"(?<![A-Za-z]{gap}\\d{{{n}}})" for gap in ("", "[-.]") for n in range(1, 5)]
+    + [f"(?<![A-Za-z]\\d{{{m}}}[-.]\\d{{{n}}})" for m in range(1, 4) for n in range(1, 4)]
 )
+MULTIPLIED = rf"(?<=\d){_NO_NAME}{_MULTIPLIER}+"
 #: And what stands in it all the same, as part of a number: what multiplies it, a point between
 #: two digits, a sign before one, a percent sign after one, and the comma of thousands where the
 #: digits are full width too. After plain digits that comma is a clause's or a list's,

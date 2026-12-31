@@ -298,11 +298,38 @@ def test_a_number_is_not_cut_from_the_character_that_multiplies_it(
     ("1:1割付、2成分、46成人", ["1:1", "2", "46"]),
     ("SGLT2억제제와 COX-2억제제", ["SGLT2", "COX-2"]),
     ("5兆赫", ["5"]),
+    ("43千道尔顿、120千电子伏、5千碱基、1800千卡路里", ["43", "120", "5", "1800"]),
+    ("6兆电子伏、370兆贝可", ["6", "370"]),
+    ("3成骨细胞、3成对、3成像", ["3", "3", "3"]),
+    ("1:1割当、2할당", ["1:1", "2"]),
 ])  # fmt: skip
 def test_a_character_that_opens_another_word_multiplies_nothing(
     sentence: str, read: list[str]
 ) -> None:
     assert numbers(sentence) == read
+
+
+@pytest.mark.parametrize(("sentence", "name"), [
+    ("小鼠L929成纤维细胞", "L929"),
+    ("CA125만 상승", "CA125"),
+    ("CD133만 양성", "CD133"),
+    ("CD34만 양성", "CD34"),
+    ("NCT1234만", "NCT1234"),
+    ("COVID-19만 포함", "COVID-19"),
+    ("CA19-9만 상승", "CA19-9"),
+    ("PM2.5만 측정", "PM2.5"),
+    ("IL-6만", "IL-6"),
+])  # fmt: skip
+def test_the_digits_of_a_name_are_multiplied_by_nothing(sentence: str, name: str) -> None:
+    """"L929成纤维细胞" was "L929成", no name, and was named."""
+    assert numbers(sentence) == [name]
+
+
+@pytest.mark.parametrize("sentence", [
+    "约3成的患者", "3成以上", "3成左右", "3成多", "3成患者", "占3成。", "（3成）", "3成", "3成5",
+])  # fmt: skip
+def test_a_tenth_is_known_by_what_follows_it(sentence: str) -> None:
+    assert numbers(sentence)[0].startswith("3成")
 
 
 def test_a_multiplied_number_is_found_where_the_outputs_print_it_so(tmp_path: Path) -> None:
@@ -412,6 +439,13 @@ def test_the_abstract_is_held_to_the_numbers_of_the_results(
     ("2019年度", "2019年", ["2019"]),
     ("2019", "2019年", ["2019"]),
     ("第1–3期", "第1-3期", []),
+    # With its last bracket or mark, or without, and a footnote's mark after it.
+    *((label, label, []) for label in (
+        "对照组（n=60）", "对照组（60例）", "（60例）", "60例，", "第3周：", "对照组(n=60)")),
+    ("对照组（60例）*", "对照组（60例）", []),
+    ("（60例）", "60例", []),
+    ("（60例）", "（61例）", ["60"]),
+    ("对照组（60例）", "对照组（60", ["60"]),
 ])  # fmt: skip
 def test_a_figure_s_label_declared_as_it_is_drawn_is_bound(
     drawn: str, declared: str, left: list[str]
@@ -442,6 +476,25 @@ def test_a_table_s_cell_is_a_value_published_with_its_counter() -> None:
     assert [(one.text, one.code) for one in said] == [("47例", "unemitted-table-number")]
 
 
+@pytest.mark.parametrize(("cell", "codes"), [
+    ("46例（38.3%）", []),
+    ("46例（38.3%）*", []),
+    ("**46例（38.3%）**", []),
+    ("（46例）", []),
+    ("47例（38.3%）", ["typed-composite-cell"]),
+    ("46例（38.4%）", ["typed-composite-cell"]),
+    ("（47例）", ["unemitted-table-number"]),
+])  # fmt: skip
+def test_a_cell_that_ends_in_a_full_width_bracket_is_the_value_published(
+    cell: str, codes: list[str]
+) -> None:
+    from manuscript_guard.tables import problems_in
+
+    table = {"columns": ["项目", "结果"], "rows": [["例数", cell]]}
+    said = problems_in("t", table, {"46例（38.3%）", "（46例）"}, Classifier.load())
+    assert [one.code for one in said] == codes
+
+
 # ---------------------------------------------------------------------- limits, as written
 
 
@@ -462,6 +515,30 @@ def test_what_multiplies_a_number_is_not_worked_out(tmp_path: Path) -> None:
 def test_where_the_two_rules_are_wrong(sentence: str, named: list[str]) -> None:
     """Known gaps ("The gates read English text")."""
     assert unbound(sentence) == named
+
+
+def test_a_range_and_a_letter_before_a_multiplied_number(tmp_path: Path) -> None:
+    """Known gaps ("The gates read English text")."""
+    assert numbers("10～20万人") == ["10", "20万"]
+    assert numbers("12-15万例") == ["12-15万"]
+    said = against(tmp_path, "共12-15万例", "共12-15万例\n", "log.txt").unmatched
+    assert [one.text for one in said] == ["12-15万"]
+    assert numbers("RMB50万元，PLT5万") == ["RMB50", "PLT5"]
+    assert unbound("费用为RMB50万元") == []
+    assert against(tmp_path, "费用为RMB50万元", "a\n7\n").unmatched == []
+
+
+def test_the_words_a_multiplier_opens_are_a_list(tmp_path: Path) -> None:
+    """Known gaps ("The gates read English text")."""
+    said = against(tmp_path, "放射源为5千居里，有6成学生参加", "a,b\n5,6\n")
+    assert [one.text for one in said.unmatched] == ["5千"]
+    assert [one.text for one in said.matched] == ["6"]
+
+
+def test_a_list_in_full_width_digits_is_one_number() -> None:
+    """Known gaps ("The gates read English text")."""
+    assert numbers("１２０，１３５，１５０例") == ["１２０，１３５，１５０"]
+    assert _numbers_in("１２０，１３５，１５０例") == {"120135150"}
 
 
 def test_marks_typed_another_way_are_not_read(tmp_path: Path) -> None:

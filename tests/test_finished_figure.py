@@ -141,14 +141,6 @@ def test_a_figure_drawn_again_while_it_is_filed_is_refused(
     assert not (unread / REVIEW).exists()
 
 
-def test_a_figure_that_has_a_reading_keeps_it(project: Path, capsys) -> None:
-    before = under(project)
-    assert filed(project, asked(project)) == 2
-    said = capsys.readouterr().err
-    assert "forest.review.yaml holds a reading of it" in said and "nothing was filed" in said
-    assert under(project) == before
-
-
 def test_a_reading_filed_by_somebody_else_meanwhile_is_kept(
     unread: Path, monkeypatch, capsys
 ) -> None:
@@ -162,7 +154,7 @@ def test_a_reading_filed_by_somebody_else_meanwhile_is_kept(
 
     monkeypatch.setattr(finished_figure, "_keeps_its_words", slow)
     assert filed(unread, given) == 2
-    assert "holds a reading of it" in capsys.readouterr().err
+    assert "somebody filed or changed forest.review.yaml meanwhile" in capsys.readouterr().err
     assert (unread / REVIEW).read_text(encoding="utf-8") == "theirs"
 
 

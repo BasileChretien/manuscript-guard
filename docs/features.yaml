@@ -1280,7 +1280,8 @@ features:
       Each figure has a current review by someone who looked at it, recorded beside the
       figure. Drawing an unchanged figure again keeps its review current, and the author
       answers a finding of it by quoting where the manuscript now meets it. Says of each figure
-      who looked at it, in sentences or as data, and files what a person saw in one write.
+      who looked at it, in sentences or as data, and files what a person saw in one write. Read
+      again, it keeps the reading it had beside the new one, which is the one that counts.
     status: works
     gates: [G10]
     skills: [figure-review]
@@ -1288,6 +1289,7 @@ features:
       - tests/test_figures_told.py
       - tests/test_finished_figure.py
       - tests/test_serve_figure_finish.py
+      - tests/test_earlier_readings.py
       - tests/test_figures.py
       - tests/test_record.py
       - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review

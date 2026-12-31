@@ -59,6 +59,6 @@ def finish(given: Asked) -> dict[str, Any]:
     except (ContractError, OSError) as error:
         raise JsonRpcInvalidParams(f"{given.request}: {error}") from None
     if isinstance(done, finished_figure.Finished):
-        return {"file": done.file, "filed": done.filed}
+        return {"file": done.file, "filed": done.filed, "earlier": done.earlier}
     return {"file": done.path.relative_to(project.root).as_posix(), "filed": done.filed,
             "findings": done.findings(), "not_printed": done.not_printed()}  # fmt: skip

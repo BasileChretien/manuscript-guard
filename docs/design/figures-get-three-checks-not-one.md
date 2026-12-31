@@ -120,3 +120,12 @@ are its own. Each of the seven questions needs an answer in the reader's words: 
 leaves the questions themselves in the record, as a list of what is left to do, and one sent back as
 its own answer is a tick. And the figure is named by the path `review --figures` gives, since two
 folders of `figures/` can each hold a `forest.svg`.
+
+A figure is read again when it is drawn again, or when somebody else looks at it, and both readings
+are kept (Basile, 2026-12-31; `earlier_readings`). The newest is `<name>.review.yaml`, as ever, so
+that everything which reads a figure's review reads the one that counts. The one before it is
+`<name>.earlier-1.review.yaml`, byte for byte, with the author's reply to it. The other way round,
+the new reading under a new name, would have had each of those readers, and each older copy of the
+tool, choose between them. The name still ends in `.review.yaml`: a deposit leaves it out, and a
+model that made it is still in the AI-use statement. A form that nobody finished is not put aside:
+it would stand on record as a reading, by a person who has not looked.

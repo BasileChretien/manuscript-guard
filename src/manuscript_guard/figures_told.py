@@ -19,6 +19,7 @@ from manuscript_guard import __version__
 from manuscript_guard.approvals_told import as_json, given_as_findings
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.earlier_readings import earlier, record_at
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.figure_alt import Shown, alt_in, figures_placed, fold
 from manuscript_guard.gates.figure_files import _files_of
@@ -63,6 +64,10 @@ _STANDS = {
 }
 
 
+#: What an earlier reading said, as a line of the terminal gives it.
+_SAID = {"pass": "passed it", "concerns": "had concerns"}
+
+
 def told(project: Project) -> dict[str, Any]:
     """The document."""
     stage = resolve_stage(project, None, False)
@@ -96,8 +101,16 @@ def lines(said: dict[str, Any]) -> list[str]:
         reading = one["reading"] or {"by": "", "on": ""}
         stands = _STANDS[one["state"]].format(
             by=reading["by"], on=reading["on"], file=one["review_file"])  # fmt: skip
+        if one["earlier"]:
+            stands += "; before that, " + ", ".join(map(_before, one["earlier"]))
         out.append(f"{one['name']}: {stands}")
     return out
+
+
+def _before(kept: dict[str, Any]) -> str:
+    was = kept["reading"]
+    return f"{was['by']} {_SAID[was['verdict']]}" if was else (
+        f"{kept['file']}, which cannot be read")  # fmt: skip
 
 
 def _read(figure: Path, name: str, built: Built) -> FigureRead:
@@ -162,6 +175,8 @@ def _figure(
         "state": one.state,
         "review_file": _named(review_path(one.figure), root),
         "reading": _reading(one),
+        "earlier": [{"file": _named(review_path(kept), root), "reading": _kept(kept)}
+                    for kept in earlier(one.figure)],
     }  # fmt: skip
 
 
@@ -182,12 +197,22 @@ def _reading(one: FigureRead) -> dict[str, Any] | None:
     """The record as it was filed, of this picture or of an earlier one, which `state` says. G10
     looks for the author's answers in a whole reading of this picture alone; they are here for
     any, for whoever reads the figure again."""
-    record = one.record
-    if record is None:
+    if one.record is None:
         return None
-    answers = one.answers
+    return _as_filed(one.figure, one.record, one.answers)
+
+
+def _kept(figure: Path) -> dict[str, Any] | None:
+    """An earlier reading, or None where its record cannot be read any more."""
+    record = record_at(review_path(figure))
+    return None if record is None else _as_filed(figure, record)
+
+
+def _as_filed(
+    figure: Path, record: dict[str, Any], answers: dict[str, dict] | None = None
+) -> dict[str, Any]:
     if answers is None:
-        answers, _unsaid = _replied(one.figure, record.get("findings") or [])
+        answers, _unsaid = _replied(figure, record.get("findings") or [])
     return {
         "by": record["reviewed_by"],
         "on": str(record["reviewed_on"]),

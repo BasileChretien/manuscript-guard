@@ -46,7 +46,7 @@ it is.
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide-letterenter) |
 | `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
 | `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings", "not_printed"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
-| `figure/finish` | `{"folder", "reading", "look"}` | `{"file", "filed"}` once a person's reading of a figure is filed, [below](#a-persons-reading-of-a-figure-figurefinish) |
+| `figure/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "earlier"}` once a person's reading of a figure is filed, [below](#a-persons-reading-of-a-figure-figurefinish) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -529,7 +529,8 @@ the picture's files, its legend, and the seven questions. `reading` is an object
 ```
 
 ```json
-{"file": "figures/forest.review.yaml", "filed": true}
+{"file": "figures/forest.review.yaml", "filed": true,
+ "earlier": "figures/forest.earlier-1.review.yaml"}
 ```
 
 - `figure` is the `file` that `review` gave of it, and `content_sha256` the digest. **Ask for them
@@ -542,7 +543,10 @@ the picture's files, its legend, and the seven questions. `reading` is an object
   question, and fill in no answer yourself.
 - A `fail` in `findings`, a question with `ok` false, or the verdict `concerns` stops the paper
   until the figure is put right and read again. The author answers a `warn` in the paper.
-- A figure that has a record keeps it: a second reading is refused.
+- **A figure can be read again, by anybody, and no reading is lost.** `check` goes by the newest.
+  The one it had is kept in `earlier`, null where it had none, with the author's reply to it. The
+  same reading sent twice is refused, and so is any while the figure's record is a form that
+  somebody began and did not finish, or cannot be read: the message says which.
 - `look` and the errors are those of `reading/finish`, and the person's words are kept from logs
   and messages in the same way.
 
@@ -1066,6 +1070,9 @@ nothing.
   and what they raised, with the words of the paper the author answered with. Where `state` is
   `stale` it is of an earlier picture: show it as that, and ask for a new one.
   [`figure/finish`](#a-persons-reading-of-a-figure-figurefinish) files one.
+- `earlier` are the readings it had before that one, the newest first, each with the file it is
+  kept in and the digest of the picture it was of. `findings` says nothing of them. Where one is of
+  this same picture and its reader had concerns, show that beside the newest: nobody else will.
 - `findings` is what `check` says of the reading at the paper's stage.
 - `content_sha256` stands for every file of the figure as it is now. Drawn again unchanged, a figure
   has the same.
@@ -1074,9 +1081,10 @@ nothing.
 say so, and it is shown.
 
 A Markdown page of the manuscript that cannot be read, as one that is not UTF-8, ends the command with
-exit status 2 and no object: which figures it places is not known, and the message names the page and
-the line. A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does
-the author's reply: `findings` says so, and the reading stands.
+exit status 2 and no object: which figures it places is not known, and the message names the page.
+A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does the
+author's reply, and the reading stands: `findings` says so where the reading is a whole one of the
+picture as it is now, and otherwise every `answer` is null.
 
 ## What `import` and `bind` print
 

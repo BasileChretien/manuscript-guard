@@ -6,10 +6,11 @@ questions unanswered, and what was seen is typed over each. A front end holds th
 the person says it is finished, and gives it here with the digest of the picture they were shown
 (`review --figures --json`). The record is the one those two steps would have filed.
 
-It holds to what `finished_reading` holds to: **a picture that is another by now is refused**, a
-record that is there is never written over, and no message repeats a word of the reading. What G10
-would call no reading is refused too: a question of the seven with no answer, or answered by the
-question itself. What it says against the figure is filed as it was said.
+It holds to what `finished_reading` holds to: **a picture that is another by now is refused**, no
+word of an earlier reading is lost (`earlier_readings` keeps the one there is), and no message
+repeats a word of the reading. What G10 would call no reading is refused too: a question of the
+seven with no answer, or answered by the question itself. What it says against the figure is filed
+as it was said.
 """
 
 from __future__ import annotations
@@ -21,11 +22,12 @@ from typing import Any
 
 from manuscript_guard.contracts import Project
 from manuscript_guard.contracts._schema import validate
+from manuscript_guard.earlier_readings import Before, before, file_over, is_the_question
 from manuscript_guard.finished_reading import NotFiledError, _is_one, _keeps_its_words
 from manuscript_guard.gates.figure_review import REQUIRED_CHECKS, review_path, reviewable
 from manuscript_guard.gates.figures import content_digest
 from manuscript_guard.said import say
-from manuscript_guard.text_files import TextChangedError, TextNotWrittenError
+from manuscript_guard.text_files import TextChangedError
 
 SCHEMA = "figure-reading"
 #: What stands at the head of a record filed so.
@@ -38,12 +40,15 @@ HEADER = (
 @dataclass(frozen=True)
 class Finished:
     """What was filed at `path`, or would be where `filed` is false. `file` is that path from the
-    project's folder; of a picture outside it, the file's name alone."""
+    project's folder; of a picture outside it, the file's name alone. `earlier` is where the
+    reading it had is kept, named in the same way, and `was` that reading's record."""
 
     path: Path
     file: str
     filed: bool
     record: dict[str, Any]
+    earlier: str | None = None
+    was: dict[str, Any] | None = None
 
 
 def finish(
@@ -52,32 +57,34 @@ def finish(
     """File `given`, somebody's reading of a figure; with `look`, say only where it would be."""
     from manuscript_guard.gates.figure_review import reply_path
     from manuscript_guard.gates.placed_figures import _named
-    from manuscript_guard.panel.run import _dump, _write_new
+    from manuscript_guard.panel.run import _dump
 
     _is_one(given, SCHEMA)
     answers = _answers(given["checks"])
     figure = _figure(project, given)
-    path = review_path(figure)
-    file = _named(path, project.root.absolute())
-    if path.exists():
-        raise _there_already(path)
+    path, root = review_path(figure), project.root.absolute()
     _is_the_picture(figure, given)
+    was = before(figure)
     record = _record(figure, given, answers, today or date.today())
     if not validate(record, "figure_review", path).ok:  # pragma: no cover - the schemas agree
         raise NotFiledError(say("the record would not fit its schema, so nothing was filed"))
     _keeps_its_words(record)
+    _is_another(record, was)
     _is_the_picture(figure, given)
-    if look:
-        return Finished(path, file, False, record)
-    try:
-        _write_new(path, HEADER.format(reply=reply_path(figure).name) + _dump(record))
-    except FileExistsError:
-        raise _there_already(path) from None
-    except OSError as error:
-        raise TextNotWrittenError(say(
-            "{file} could not be written ({why}), so nothing was filed", file=path.name,
-            why=error.strerror or "refused")) from None  # fmt: skip
-    return Finished(path, file, True, record)
+    if not look:
+        file_over(figure, HEADER.format(reply=reply_path(figure).name) + _dump(record), was)
+    return Finished(path, _named(path, root), not look, record,
+                    _named(was.path, root) if was else None,
+                    was.record if was else None)  # fmt: skip
+
+
+def _is_another(record: dict[str, Any], was: Before | None) -> None:
+    """`record` is not the reading that is there, sent a second time: that would be kept as an
+    earlier reading of itself. The day is not looked at, which is not the reader's to say."""
+    if was and {**was.record, "reviewed_on": ""} == {**record, "reviewed_on": ""}:
+        raise NotFiledError(say(
+            "{file} holds this reading already, word for word, so nothing was filed",
+            file=review_path(was.figure).name))  # fmt: skip
 
 
 def _answers(checks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -87,7 +94,7 @@ def _answers(checks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     for at, check in enumerate(checks):
         if check["id"] in answers:
             raise NotFiledError(say("{check} is answered twice", check=check["id"]))
-        if _folded(check["note"]) == _folded(REQUIRED_CHECKS[check["id"]]):
+        if is_the_question(check["id"], check["note"]):
             raise NotFiledError(say(
                 "checks/{at}/note is the question; say what was seen", at=at))  # fmt: skip
         answers[check["id"]] = check
@@ -97,10 +104,6 @@ def _answers(checks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             "{checks} has no answer: a figure's reading answers all {count} questions",
             checks=", ".join(left), count=len(REQUIRED_CHECKS)))  # fmt: skip
     return {check: answers[check] for check in REQUIRED_CHECKS}
-
-
-def _folded(words: str) -> str:
-    return " ".join(words.split()).casefold()
 
 
 def _figure(project: Project, given: dict[str, Any]) -> Path:
@@ -149,12 +152,6 @@ def _record(
                    for check, one in answers.items()],
         **({"findings": raised} if raised else {}),
     }  # fmt: skip
-
-
-def _there_already(path: Path) -> NotFiledError:
-    return NotFiledError(say(
-        "{file} holds a reading of it already, which is not written over, so nothing was filed",
-        file=path.name))  # fmt: skip
 
 
 __all__ = ["Finished", "finish"]

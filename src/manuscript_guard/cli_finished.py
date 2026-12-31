@@ -71,6 +71,12 @@ def cmd_finished(args: argparse.Namespace) -> int:
     return 0
 
 
+def kept(was: dict[str, Any], file: str, filed: bool = True) -> str:
+    """The line that says where the reading a figure had is kept."""
+    return (f"the reading it had, by {was['reviewed_by']} on {was['reviewed_on']}, "
+            f"{'is' if filed else 'would be'} kept as {file}")  # fmt: skip
+
+
 def _figure(project: Project, reading: dict[str, Any], look: bool) -> int:
     from manuscript_guard.finished_figure import finish
     from manuscript_guard.text.shown import printable
@@ -80,6 +86,8 @@ def _figure(project: Project, reading: dict[str, Any], look: bool) -> int:
     does = "passes the figure" if record["verdict"] == "pass" else "has concerns about the figure"
     print(printable(f"{'filed' if done.filed else 'would be filed as'} {done.file}: "
                     f"{record['reviewed_by']} {does}"))  # fmt: skip
+    if done.earlier:
+        print(printable(kept(done.was, done.earlier, done.filed)))
     if not done.filed:
         print(NOTHING)
     return 0

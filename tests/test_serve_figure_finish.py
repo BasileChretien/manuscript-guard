@@ -40,10 +40,15 @@ def finish(served: Serve, project: Path, reading: Any, **more: Any) -> dict[str,
 def test_a_reading_is_filed(served: Serve, unread: Path) -> None:
     before = under(unread)
     said = finish(served, unread, asked(unread), look=True)["result"]
-    assert said == {"file": REVIEW.as_posix(), "filed": False} and under(unread) == before
+    assert said == {"file": REVIEW.as_posix(), "filed": False, "earlier": None}
+    assert under(unread) == before
     said = finish(served, unread, asked(unread))["result"]
-    assert said == {"file": REVIEW.as_posix(), "filed": True}
+    assert said == {"file": REVIEW.as_posix(), "filed": True, "earlier": None}
     assert record(unread)["checks"] == seen()
+    said = finish(served, unread, asked(unread, reader="Ben Example"))["result"]
+    kept = "figures/forest.earlier-1.review.yaml"
+    assert said == {"file": REVIEW.as_posix(), "filed": True, "earlier": kept}
+    assert (unread / kept).is_file() and record(unread)["reviewed_by"] == "Ben Example"
 
 
 def test_a_figure_drawn_again_since_it_was_shown_is_refused(served: Serve, unread: Path) -> None:

@@ -1278,6 +1278,7 @@ features:
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
       - tests/test_suggestions_told.py
+      - tests/test_still_printed.py
       - tests/test_serve_suggestions.py
     docs: docs/review-panel.md
 

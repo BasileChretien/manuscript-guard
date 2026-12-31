@@ -9,17 +9,18 @@ written, and a wording in a heading, a list or a table has its place too.
 **A wording has a place, or none is given.** Its old words stand in the text once, front matter and
 comments left out, and are read as `suggestions.found_in` reads them. It is words and nothing else.
 They stand in prose, with no comment between them, and in nothing that Word shows without its
-markup, such as maths or a link, by the rule for a Word document (`suggestions._in_the_way`).
+markup, such as maths or a link, by the rule for a Word document (`suggestions._in_the_way`); a
+picture's caption is prose here, and an environment of TeX is not.
 Put in, it changes or moves no number, binding, citation, code or address (`reworded`, `verbatim`);
 nor does it make a list or a caption of its paragraph, or stand in a table whose columns are kept
-by spaces, which longer words would break. What it does to how strongly a sentence claims is told
-and holds nothing back, as in Word.
+by spaces, which longer words would break. What it does to how strongly a sentence claims, and a
+term it writes otherwise, are told and hold nothing back, as in Word.
 
 **Where the text reads so already**, the old words are gone and the new ones are there, once. Gone
-from what it prints: words with emphasis, a note or a value between them are there still, and the
-new ones have another reason to be.
-Whether somebody took the wording or wrote it themselves is not known here. Old words that stand
-inside the new ones are not a place for them: put in once more, they would be there twice.
+from what it prints (`still_printed.py`): words with emphasis, a note or a value between them are
+there still, and the new ones have another reason to be. Whether somebody took the wording or wrote
+it themselves is not known here. Old words that stand inside the new ones are not a place for them:
+put in once more, they would be there twice.
 
 **A paragraph is compared before the whole text is.** A paper of 47,000 characters takes most of a
 second to compare, and a round may ask for forty wordings. Where the paragraph alone shows nothing
@@ -31,14 +32,15 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.columns import Lines, columns
 from manuscript_guard.columns import Place as Counted
-from manuscript_guard.findings import Finding, Report
+from manuscript_guard.findings import FAIL, Finding, Report
+from manuscript_guard.still_printed import Reading, readings
 from manuscript_guard.suggestions import (
     Edit,
     SuggestionsError,
@@ -69,6 +71,13 @@ WHYS = (NOT_WORDS, NOT_THERE, A_VALUE, SEVERAL, A_TABLE, FACTS)
 #: it as a reading.
 REFUSED = "refused"
 _BLANK_LINE = re.compile(r"\n[ \t]*\n")
+#: A picture's caption, which may hold a citation or a link's words.
+_CAPTION = re.compile(r"!\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?:\(|\[(?!\]))")
+#: One end of an environment of TeX.
+_ENVIRONMENT = re.compile(r"\\(begin|end)[ \t]*\{([^{}\n]*)\}")
+#: More backticks than anybody opens code with. The pattern for a Word document reads a row of them
+#: in a time that grows with its cube: twelve seconds for five hundred.
+_ROW = re.compile(r"`{20,}")
 
 
 @dataclass(frozen=True)
@@ -103,18 +112,15 @@ class Text:
         self.raws = raws
         self._values = values
         self._prose = {path: _searchable(raw) for path, raw in raws.items()}
-        self._printed: dict[bool, list[str]] = {}
+        self._readings: dict[bool, tuple[Reading, ...]] = {}
         self._paragraphs: dict[Path, list[tuple[int, str]]] = {}
 
     @classmethod
     def of(cls, project: Project) -> Text:
-        from manuscript_guard.contracts import load_namespace
         from manuscript_guard.roundtrip import _sources
 
-        def values() -> dict[str, str]:
-            return {ref: value.display for ref, value in load_namespace(project)[0].items()}
-
-        return cls({path: raw for path, _relative, raw in _sources(project)}, values)
+        raws = {path: raw for path, _relative, raw in _sources(project)}
+        return cls(raws, lambda: _filled_in(project, raws.values()))
 
     def find(self, words: str) -> list[Place]:
         """Every place where the text reads `words`."""
@@ -152,50 +158,62 @@ class Text:
                    for start, end in table_spans(prose))  # fmt: skip
 
     def in_the_way(self, place: Place) -> str:
-        """Why the words at `place` cannot be written over, or nothing where they are prose."""
+        """Why the words at `place` cannot be written over, or nothing where they are prose. A
+        picture's caption is prose, and is asked as a paragraph of its own."""
         raw, prose = self.raws[place.path], self._prose[place.path]
         if raw[place.start : place.end] != prose[place.start : place.end]:
             return "a comment stands between its words, which writing them would delete"
+        if _in_an_environment(prose, place.start):
+            return "its words are inside raw TeX, which an edit does not change"
         start = max((one.end() for one in _BLANK_LINE.finditer(prose, 0, place.start)), default=0)
         after = _BLANK_LINE.search(prose, place.end)
-        return _in_the_way(prose[start : after.start() if after else len(prose)],
-                           place.start - start, place.end - start)  # fmt: skip
+        end = after.start() if after else len(prose)
+        for one in _CAPTION.finditer(prose, start, end):
+            if one.start(1) <= place.start and place.end <= one.end(1):
+                start, end = one.span(1)
+        paragraph = _ROW.sub(lambda row: " " * len(row[0]), prose[start:end])
+        return _in_the_way(paragraph, place.start - start, place.end - start)
 
-    def prints(self, words: str) -> str | None:
-        """How the text prints `words` that are not in it as typed: `NOT_THERE` where markup, a
-        note or a citation stands between them, `A_VALUE` where a value does, or is one of them.
-        None where it does not print them."""
+    def prints(self, words: str, instead: str) -> str | None:
+        """How the text may print `words` that are not in it as typed (`still_printed`), but for
+        those within the words given `instead`: `NOT_THERE` where markup, a note or a citation
+        stands between them, or they are typed with other signs; `A_VALUE` where a value does, or
+        is one of them. None where they are gone."""
         for filled_in, how in ((False, NOT_THERE), (True, A_VALUE)):
-            if any(found_in(prose, words) for prose in self._shown(filled_in)):
+            if any(one.prints(words, instead) for one in self._read(filled_in)):
                 return how
         return None
 
-    def _shown(self, filled_in: bool) -> list[str]:
-        """The words of each file without what is not one, each binding `filled_in` or as typed."""
+    def _read(self, filled_in: bool) -> tuple[Reading, ...]:
+        """The files of the text, each binding `filled_in` or as typed."""
         from manuscript_guard.text.placeholders import substitute
 
-        if filled_in not in self._printed:
-            values = self._values() if filled_in else None
-            self._printed[filled_in] = [
-                "\n\n".join(map(_words_alone, _BLANK_LINE.split(
-                    prose if values is None else substitute(prose, values))))
-                for prose in self._prose.values()]  # fmt: skip
-        return self._printed[filled_in]
+        if filled_in not in self._readings:
+            proses = list(self._prose.values())
+            if filled_in:
+                values = dict(self._values())
+                proses = [substitute(prose, values) for prose in proses]
+            self._readings[filled_in] = readings("\n\n".join(proses))
+        return self._readings[filled_in]
 
 
-def _words_alone(paragraph: str) -> str:
-    """The words a paragraph prints, by the rule for a Word document (`roundtrip._shows`), less its
-    citations, and the marks of emphasis."""
-    from manuscript_guard.roundtrip import _SCAN, _shows, _tokens
+def _filled_in(project: Project, texts: Iterable[str]) -> dict[str, str]:
+    """What each binding of `texts` prints, as a reader was sent it (`panel.prompt`)."""
+    from manuscript_guard.build.assemble import render_table
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.pointers import caption_label, display_numbers
+    from manuscript_guard.text.placeholders import parse
 
-    kept, at = [], 0
-    for token in _tokens(paragraph):
-        if not token.text.startswith("{{"):
-            kept.append(paragraph[at : token.at])
-            at = token.to
-    shown = _SCAN.sub(_shows, "".join([*kept, paragraph[at:]]))
-    # A citation on a line of its own would leave what reads as the end of the paragraph.
-    return " ".join(re.sub(r"[*_]", "", shown).split())
+    namespace, results, *_reports = load_namespace(project)
+    shown = {ref: value.display for ref, value in namespace.items()}
+    numbers = display_numbers(project)
+    for one in (one for text in texts for one in parse(text)[0]):
+        if one.is_ref and (number := numbers.printed(one)) is not None:
+            shown[one.ref] = number  # "Table 2"
+        elif one.namespace == "table" and one.key in results.tables:
+            table = results.tables[one.key]
+            shown[one.ref] = render_table(table, caption_label(numbers, one.key, table.caption))
+    return shown
 
 
 def placed(text: Text, edit: Edit) -> Wording:
@@ -209,19 +227,17 @@ def placed(text: Text, edit: Edit) -> Wording:
         return Wording(edit, NO_PLACE, tuple(old), (SEVERAL, (
             f"its words are in the text {len(old)} times, and nothing says which of them is "
             "meant")))  # fmt: skip
-    if not old and there:
-        return Wording(edit, READS_SO, tuple(new))
     if not old:
-        still = text.prints(edit.old)
-        if len(new) == 1 and still is None:
+        still = text.prints(edit.old, edit.new)
+        if still is None and (there or len(new) == 1):
             return Wording(edit, READS_SO, tuple(new))
         if still == A_VALUE:
             return Wording(edit, NO_PLACE, why=(A_VALUE, (
-                "its words are in the text only with a value or a table that the analysis prints, "
-                "which a wording does not change")))  # fmt: skip
+                "its words are in the text only with a value, a table or a number that the build "
+                "prints, which a wording does not change")))  # fmt: skip
         return Wording(edit, NO_PLACE, why=(NOT_THERE, (
             "its words are not in the text as it is typed: it has changed since, or has "
-            "emphasis, a link or a citation between them")))  # fmt: skip
+            "emphasis, a link, a citation or other signs among them")))  # fmt: skip
     if text.in_columns(old[0]):
         return Wording(edit, NO_PLACE, tuple(old), (A_TABLE, (
             "its words are in a table whose columns are kept by spaces, and other words would "
@@ -234,6 +250,19 @@ def placed(text: Text, edit: Edit) -> Wording:
         return Wording(edit, NO_PLACE, tuple(old), (FACTS, (
             f"it is more than a change of words: {facts}")))  # fmt: skip
     return Wording(edit, STANDS, tuple(old), report=report)
+
+
+def _in_an_environment(text: str, at: int) -> bool:
+    """Whether `at` is between the two ends of an environment of TeX. One that never ends is
+    printed, and is not one."""
+    opened: list[str] = []
+    for found in _ENVIRONMENT.finditer(text, 0, at):
+        if found[1] == "begin":
+            opened.append(found[2])
+        elif found[2] in opened:
+            del opened[len(opened) - 1 - opened[::-1].index(found[2]) :]
+    later = _ENVIRONMENT.finditer(text, at) if opened else ()
+    return any(found[1] == "end" and found[2] in opened for found in later)
 
 
 def _within(one: Place, other: Place) -> bool:
@@ -267,15 +296,19 @@ def _compared(path: Path, before: str, after: str) -> Report:
 
 
 def _of_facts(report: Report) -> list[Finding]:
-    """What is not only about how strongly a sentence claims: two numbers that change places warn,
-    since every number is there still."""
+    """What refuses a wording: each failure, and a number or a sign that is moved, which warns,
+    since it is there still. How strongly the sentence claims, and a name that is written otherwise
+    ("2-sided" to "2-tailed"), are for the person to see."""
     from manuscript_guard.reworded import CLAIM_CODES
 
-    return [one for one in report.findings if one.code not in CLAIM_CODES]
+    seen = {*CLAIM_CODES, "verbatim-lost", "verbatim-new"}
+    return [one for one in report.findings if one.severity == FAIL or one.code not in seen]
 
 
 def _claims_alone(report: Report) -> bool:
-    return not _of_facts(report)
+    from manuscript_guard.reworded import CLAIM_CODES
+
+    return all(one.code in CLAIM_CODES for one in report.findings)
 
 
 def _down(report: Report, lines: int) -> Report:

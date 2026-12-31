@@ -1297,7 +1297,8 @@ features:
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
-      program, as the desktop app, the text as it would read, and all that is left and why.
+      program, as the desktop app, those comments, the text as it would read, and all that is
+      left and why.
     status: works
     commands: [import]
     gates: [G11]
@@ -1306,6 +1307,7 @@ features:
       - tests/test_roundtrip.py
       - tests/test_import_json.py
       - tests/test_filed_comments.py
+      - tests/test_comments_told.py
       - tests/test_answer_finding.py::test_a_comment_of_a_co_author_and_a_reading_of_the_design_take_the_same
       - tests/test_import_damaged_word.py
       - tests/test_text_files.py

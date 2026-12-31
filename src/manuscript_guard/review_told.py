@@ -7,7 +7,8 @@ a reading quotes and the sentences several readers are about. It decides nothing
 
 What a reader raised is under `raised`, and what the check says is under `findings`, as in
 every other command's JSON, beside the round, the reading or the raised finding it is about.
-Each finding of the check is there once.
+Each finding of the check is there once. The comments co-authors left in Word, which G11 holds
+too, are beside the rounds, in `comments` (`comments_told.py`).
 
 One thing here `review` does not print. A record keeps where a quote stood in what its reader
 read, and the text may have changed since, so each quote is looked for again in the text as it
@@ -23,8 +24,10 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from manuscript_guard.comments_told import told
 from manuscript_guard.contracts._schema import ContractError
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.filed_comments import records
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.review import (
     ReadingSummary,
@@ -56,11 +59,13 @@ _ANSWER = ("resolution", "resolved_on", "overridden", "overridden_by")
 def document(project: Project, *, submission: bool) -> dict[str, Any]:
     """The rounds as `review --json` says them, held to what `review` holds them to."""
     # Before the records are read: of a file changed since, the digest is not the one it has.
-    digests = {path: _digest(path) for path in review_root(project).glob("round-*/*.yaml")}
+    filed = (*review_root(project).glob("round-*/*.yaml"), *records(project))
+    digests = {path: _digest(path) for path in filed}
     read = read_review(project, submission=submission)
     found = _Said(read)
     today, not_printed = _today(project, read)
     rounds = [_round(project, one, found, today, digests) for one in read.rounds]
+    comments, unread = told(project, found.of_comments, digests)
     return {
         "schema": SCHEMA,
         "ok": read.report.ok,
@@ -71,7 +76,8 @@ def document(project: Project, *, submission: bool) -> dict[str, Any]:
         "counts": dict(read.report.counts),
         "not_printed": not_printed,
         "rounds": rounds,
-        "findings": found.rest,
+        "comments": comments,
+        "findings": [*found.rest, *unread],
     }
 
 
@@ -116,7 +122,8 @@ class _Said:
             self._rounds.get(finding.path, self.rest).append(next(keyed))
         for one in read.unanswered:
             self._raised.setdefault((one.path, one.place), []).append(next(keyed))
-        self.rest += _taken(read.comments, keyed)
+        #: Those of the co-authors' comments, for `comments_told`.
+        self.of_comments = [(finding, next(keyed)) for finding in read.comments.findings]
 
     def of_round(self, panel: Path) -> list[dict[str, Any]]:
         return self._rounds.pop(panel, [])

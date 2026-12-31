@@ -2443,10 +2443,10 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="print where the rounds stand as data: each reading with its verdict, and what it "
         "raised with the words it is about, whether they still stand in the text, and its "
-        "answer. With --providers or --run --dry-run: say the same as data, with what each "
-        "provider's own pages said of what it keeps and trains on, for a program that puts the "
-        "question to the person itself. With --ai-use: what the records show, as data. With "
-        "--answer: the answer as the record then has it",
+        "answer; and the comments co-authors left in Word. With --providers or --run --dry-run: "
+        "say the same as data, with what each provider's own pages said of what it keeps and "
+        "trains on, for a program that puts the question to the person itself. With --ai-use: "
+        "what the records show, as data. With --answer: the answer as the record then has it",
     )
     review.add_argument(
         "--agreed",

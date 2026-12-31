@@ -640,6 +640,8 @@ def cmd_build(args: argparse.Namespace) -> int:
 def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]) -> int:
     """The exit status `run` ends with, recorded by `telling`, the module that keeps what the
     command tells and gives it as JSON."""
+    from manuscript_guard.confidential import Confidential
+
     as_json = getattr(args, "json", False)
     with telling.recording() as told:
         aside = contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext()
@@ -648,7 +650,7 @@ def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]
                 told.status = run(args)
         except BrokenPipeError:
             raise
-        except Exception as exc:
+        except (Exception, Confidential) as exc:
             # `cli.main` says it, and ends with 2.
             told.status = 2
             build_told.raised(exc)
@@ -658,6 +660,25 @@ def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]
         if as_json:
             print(telling.as_json(told))
         return told.status
+
+
+def told_in_confidence(args: argparse.Namespace, says: str) -> bool:
+    """`cli.main` starts no command on a paper marked as somebody else's. Of the three that promise
+    an object on every exit, asked for `--json`, that is said here, on standard error and in the
+    object. False, with nothing said, of any other."""
+    if not getattr(args, "json", False) or args.command not in ("build", "submit", "package"):
+        return False
+
+    def packaged(_args: argparse.Namespace, told: package_told.Told) -> int:
+        print(f"manuscript-guard: {says}", file=sys.stderr)
+        return told.stopped(2, package_told.IN_CONFIDENCE, says)
+
+    if args.command == "package":
+        package_told.answered(args, packaged)
+    else:
+        _told(args, build_told if args.command == "build" else submit_told,
+              lambda _args: build_told.refused(2, build_told.IN_CONFIDENCE, says))  # fmt: skip
+    return True
 
 
 def _takes_marked_up(args: argparse.Namespace) -> bool:

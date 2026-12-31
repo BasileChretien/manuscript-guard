@@ -1651,6 +1651,8 @@ def main(argv: list[str] | None = None) -> int:
         _start_daily_update(args, named)
         refused = _refused_for_latex(args)
     if refused is not None:
+        if cli_build.told_in_confidence(args, refused):
+            return 2
         print(f"manuscript-guard: {refused}", file=sys.stderr)
         return 2
     # Every error this toolkit raises on purpose says what went wrong in words. Catching

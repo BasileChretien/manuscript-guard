@@ -835,6 +835,9 @@ both, and what shows a finding of `check` shows one of `build`.
   as values to give `build` beside those it had, such as `{"offline": true}`, and is empty where
   the engine knows of nothing. Its `says` begins with "If" where it works only in one case.
   `skip_checks` is among them where the checks fail: the paper it makes is not `sendable`.
+  `code` is `in-confidence` where the folder, or a path it was given or came to, is in one
+  [marked as somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given):
+  nothing of that paper was read. Show `says`. There is no way round to offer.
 - `findings`: all that the checks found and all that the build found of what it made. The
   sentences print them only where they stop the build.
 
@@ -876,7 +879,7 @@ the stage: the capabilities document gives all three.
   covering letter where there is none, and the earlier outputs it has yet to declare.
 - `error`: why `submit` stopped, `null` where it ran to its end. It can stop with the pack made, where
   an approval cannot be read: **read `pack`** for whether there is one. `instead` lists what would work,
-  as values to give `submit` beside those it had, as for `build`.
+  as values to give `submit` beside those it had, as for `build`, and `in-confidence` is as there.
 - `mode`, `mode_why` and `kept` are as `build` gives them. `mode` is `null` where a `document` was
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the
@@ -957,7 +960,7 @@ of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and sa
 - `checked`: whether the results are what the analysis writes. A package made with `skip_checks`
   has it false, and says so in its manifest.
 - `error`: why it stopped. `instead` is as `build` gives it: with `checks-failing` it offers
-  `skip_checks`, unless the package would be refused all the same.
+  `skip_checks`, unless the package would be refused all the same. `in-confidence` is as there too.
 
 The engine sends the package nowhere. A person puts the archive on their repository's page, and
 `deposit`, which can send it, is a command of its own.

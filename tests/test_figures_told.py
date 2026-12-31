@@ -178,6 +178,7 @@ def test_a_paper_with_no_figure_says_so(project: Path, capsys) -> None:
 @pytest.mark.parametrize("more", [
     ("--submission",), ("--round", "1"), ("--digest",), ("--record-figure", "forest"),
     ("--verdict", "pass"), ("--design",), ("--answer", "r1", "--in", "a.yaml", "--done", "x"),
+    ("--panel",),
 ])  # fmt: skip
 def test_it_goes_with_nothing_that_would_be_passed_over(
     project: Path, capsys, more: tuple[str, ...]

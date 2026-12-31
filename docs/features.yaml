@@ -1252,7 +1252,9 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Keeps each reading sealed, and
+      serves on your computer runs there. Who reads is shown before that, with what each looks at
+      and why, and changed one reviewer at a time. Files a person's reading whole. Keeps each
+      reading sealed, and
       asks for each major finding to be answered, which one command does without touching the rest
       of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
@@ -1268,6 +1270,9 @@ features:
       - tests/test_review_data.py
       - tests/test_review_told.py
       - tests/test_answer_finding.py
+      - tests/test_finished_reading.py
+      - tests/test_serve_reading_finish.py
+      - tests/test_panel_composed.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1297,7 +1302,8 @@ features:
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
-      program, as the desktop app, the text as it would read, and all that is left and why.
+      program, as the desktop app, those comments, the text as it would read, and all that is
+      left and why.
     status: works
     commands: [import]
     gates: [G11]
@@ -1306,6 +1312,7 @@ features:
       - tests/test_roundtrip.py
       - tests/test_import_json.py
       - tests/test_filed_comments.py
+      - tests/test_comments_told.py
       - tests/test_answer_finding.py::test_a_comment_of_a_co_author_and_a_reading_of_the_design_take_the_same
       - tests/test_import_damaged_word.py
       - tests/test_text_files.py

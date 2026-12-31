@@ -318,7 +318,8 @@ COMMANDS: dict[str, Declared] = {
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
         "summary ai_use figures providers one_each json agreed suggestions answer in_ done as_ "
-        "take_back place record_digest",
+        "take_back place record_digest panel start from_ reviewer role why read_by remove "
+        "rationale panel_digest",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",
@@ -331,7 +332,7 @@ COMMANDS: dict[str, Declared] = {
         Effect(ACT, "Records that an author decided to leave a finding as it is, and why. "
                f"{_AS_A_PERSON}", _given("leave")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
-        lookup_cache=FOLDER,
+        lookup_cache=FOLDER, finished=READ,
     ),  # fmt: skip
     "checker": _row(
         "name every leave_out to title check",

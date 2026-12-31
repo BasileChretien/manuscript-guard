@@ -42,7 +42,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "proof": (), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),
     "review": ("review-rounds", "check", "ai-use", "figures", "review-providers",
-               "review-sending", "review-answer"),
+               "review-sending", "review-answer", "review-panel"),
     "reworded": (), "screen": (), "search": (),
     "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"),
     "submit": ("submit", "build", "check"), "trace": (),

@@ -41,13 +41,15 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
-    among them, those of a round, a reading, what a reader raised and a figure of `review`, and
-    those of an author of `approve` and of a sign-off of `sign`."""
-    letter = said.get("letter")  # `compare` has one too, a text or null
+    among them, those of a round, a reading, a record of comments, what is raised in either and a
+    figure of `review`, and those of an author of `approve` and of a sign-off of `sign`."""
+    # `compare` has these two as well, each a text or null.
+    letter, comments = said.get("letter"), said.get("comments")
     parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
                               "authors", "sign_offs", "figures")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
+    parts += comments if isinstance(comments, list) else []
     return [*said.get("findings", ()), *(one for part in parts for one in _found(part))]
 
 
@@ -376,6 +378,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
+    from manuscript_guard.panel.composed import Composed
 
     def holding(name: str, write: Callable[..., str]) -> Callable[..., str]:
         def written(*args: Any, **kwargs: Any) -> str:
@@ -411,6 +414,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
+    patch.setattr(Composed, "as_json", holding("review-panel", Composed.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(figures_told, "as_json", holding("figures", figures_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))

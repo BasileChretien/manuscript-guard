@@ -41,7 +41,8 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "package": ("packaging", "check"), "palettes": (), "passages": (),
     "proof": (), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),
-    "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending"),
+    "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending",
+               "review-answer"),
     "reworded": (), "screen": (), "search": (),
     "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"), "trace": (),
 }  # fmt: skip

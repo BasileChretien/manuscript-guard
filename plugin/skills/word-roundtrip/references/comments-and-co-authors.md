@@ -20,7 +20,9 @@ It is filed as `comment`; raise it to `minor` or `major` as you judge.
 
 G11 reports every filed comment that has neither a `resolution` nor an `overridden` reason,
 whatever its severity: a warning while you write, a failure in `check --stage submission`.
-Answer each in its record, under the finding:
+Answer each in its record, under the finding, by hand or with `manuscript-guard review
+--answer <id> --in review/comments/<document>-<build>/<commenter>.yaml` and `--done "..."`, or
+`--leave "..." --as <author>`, which leaves the rest of the file as it is:
 
 ```yaml
   resolution: Added the 2024 review to the Introduction.

@@ -40771,41 +40771,132 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(_response, "_each_whole", taken)
 
 
+from generated import LETTER_FACTS, covering_letters, telephones_and_results  # noqa: E402
+
+from manuscript_guard.classify import Classifier as _Classifier  # noqa: E402
+from manuscript_guard.gates import covering_letter as _covering_letter  # noqa: E402
+from manuscript_guard.gates import numbers_replies as _numbers_replies  # noqa: E402
+from manuscript_guard.text import telephones as _telephones  # noqa: E402
+
+
+@holds(40, covering_letters())
+def test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    """Each number the letter reports stands in a paragraph that holds one to bind, and each such
+    paragraph has one reported. The day the letter is dated, a telephone number, what the
+    journal calls the manuscript, what the record holds and a place in the review are the
+    letter's own."""
+    text, places = drawn
+    found = _covering_letter.typed_numbers(text, _Classifier.load([], []), LETTER_FACTS)
+    assert all(text[one.start : one.end] == one.text for one in found)
+    for start, end, to_bind in places:
+        inside = [one.text for one in found if start <= one.start < end]
+        assert bool(inside) == to_bind, (text[start:end], inside)
+    assert len(found) == sum(1 for one in found for start, end, _to_bind in places
+                             if start <= one.start < end)  # fmt: skip
+
+
+@holds(20, telephones_and_results())
+def test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    text, places = drawn
+    held = {at for start, end in _telephones.telephones(text) for at in range(start, end)}
+    for start, end, told in places:
+        figures = [at in held for at in range(start, end) if text[at].isdigit()]
+        said = text[text.rfind("\n\n", 0, start) + 1 : text.index("\n\n", end)].strip()
+        assert all(figures) if told else not any(figures), (text[start:end], said)
+
+
+def _letters_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_covering_letter, name, broken)
+
+
+def _telephones_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_telephones, name, broken)
+
+
+def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, int]]:
+    """The record's numbers wherever the letter has one the same."""
+    for number in re.findall(r"\d[\d,]*\d", " ".join(facts)):
+        for found in re.finditer(re.escape(number), text):
+            yield found.span()
+
+
 BROKEN = {
-    **{case: (broken, test_a_number_is_cut_from_the_characters_beside_it) for case, broken in (
-        ("a number runs on to the next space in Chinese", _with_no_edge),
-        ("a full-width mark is no edge of a number", _cut_at(
-            lambda beside, kept: rf"(?:[^\s\x00{''.join(east_asian.SCRIPTS.values())}]|{kept})+")),
-        ("a full-width sign, point or percent is no part of a number", _cut_at(
-            lambda beside, kept: rf"[^\s\x00{beside}]+")),
-        ("a number is cut from the character that multiplies it", _cut_at(
-            lambda beside, kept: (
-                rf"(?:[^\s\x00{beside}]|{kept.removeprefix(east_asian.MULTIPLIED + '|')})+"))),
-        ("what opens another word multiplies the number before it", _cut_at(
-            lambda beside, kept: rf"(?:[^\s\x00{beside}]|(?<=\d)[万億千百割成만억천]+|{kept})+")),
-        ("a rule in English reads the characters as letters", _views_of("east_asian")),
-        ("a rule in Chinese is shown an edge in place of its words", _views_of("english")),
-        ("the character of a table is a pointer inside another word",
-         _a_table_s_character_is_one_anywhere),
-        ("a share is a level in Chinese", _a_share_is_a_level),
-    )},
-    **{case: (_reads_numbers_with(name, change),
-              test_each_reader_of_these_numbers_cuts_them_the_same)
-       for case, name, change in (
-           ("a list in the outputs is one number of thousands", "audit",
-            _with_a_list_s_comma_plain),
-           ("an output in Chinese is read as it is typed", "audit", lambda text: text),
-           ("the Abstract in Chinese is read as it is typed", "abstract", lambda text: text),
+    **{case: (break_it,
+              test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
+       for case, break_it in (
+           ("a day in a sentence is the day of the letter", _letters_with(
+               "_DATED", re.compile(r"((?:\d{1,2}|[A-Z][a-z]+) (?:[A-Z][a-z]+|\d\d?,) \d{4}"
+                                    r"|\d{4}-\d\d-\d\d|\d\d/\d\d/\d{4})"))),
+           ("the day of a letter is a number typed", _letters_with(
+               "_DATED", re.compile("(?!)()"))),
+           ("the first number after a manuscript is its own", _letters_with(
+               "_NUMBERED", re.compile(r"(?i)\bmanuscript\b\D*(\S+)"))),
+           ("what the journal calls the manuscript is a number typed", _letters_with(
+               "_NUMBERED", re.compile("(?!)()"))),
+           ("a number after a word before a code is the code", _letters_with(
+               "_CODED", re.compile(r"(?i)\b(?:manuscript|submission|re|ref)\b[ \t.:*]*(\w\S*)"))),
+           ("the journal's code for the manuscript is a number typed", _letters_with(
+               "_CODED", re.compile("(?!)()"))),
+           ("a number after a telephone is one", _letters_with(
+               "telephones", lambda text: [found.span(1) for found in re.finditer(
+                   r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)", text)])),
+           ("a telephone is a number typed", _letters_with("telephones", lambda text: ())),
+           ("a result of seven figures is a telephone", lambda patch: patch.setattr(
+               _telephones, "_is_one", lambda number: True)),
+           ("a count beside a telephone is one", lambda patch: patch.setattr(
+               _telephones, "_may_be_a_count", lambda number: False)),
+           ("a telephone in an address is a count", lambda patch: patch.setattr(
+               _telephones, "_in_an_address", lambda text, label, number: False)),
+           ("an extension is a number typed", lambda patch: patch.setattr(
+               _telephones, "_EXTENSION", re.compile("(?!)"))),
+           ("a telephone is one after its word alone", lambda patch: [
+               patch.setattr(_telephones, name, re.compile("(?!)"))
+               for name in ("_BEGINS_NO_COUNT", "_NORTH_AMERICAN")]),
+           ("a manuscript's number is its revision's alone", _letters_with(
+               "_REVISION", re.compile("(?!)"))),
+           ("a day that ends a sentence begun on the line before is the letter's", _letters_with(
+               "_ends_a_sentence", lambda text, found: False)),
+           ("a number of the record is the record's wherever it stands", _letters_with(
+               "_repeated", _each_number_of)),
+           ("a fact broken over two lines is no fact", _letters_with(
+               "_repeated", lambda text, facts: [
+                   one.span() for fact in facts for one in re.finditer(re.escape(fact), text)])),
+           ("a reviewer's number is one to bind", lambda patch: patch.setattr(
+               _numbers_replies, "a_place", lambda text, atom: False)),
        )},
-    "a declared term in Chinese is looked for in the number alone": (
-        _a_term_is_looked_for_in_the_number_alone,
-        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
-    "a declared term in Chinese covers a number near it": (
-        _a_term_near_a_number_covers_it,
-        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
-    "a full-width number is compared with the outputs as typed": (
-        _a_full_width_number_is_compared_as_typed,
-        test_the_wrong_number_alone_is_named_beside_these_characters),
+    **{case: (_telephones_with(name, broken),
+              test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not)
+       for case, name, broken in (
+           ("a 0 begins a count", "_BEGINS_NO_COUNT", re.compile(r"(?=\(?\+[1-9])")),
+           ("a decimal is two groups of figures", "_DECIMAL", re.compile("(?!)")),
+           ("a day in figures is three groups", "_DATE", re.compile("(?!)")),
+           ("a run of years is groups of figures", "_YEARS", re.compile("(?!)")),
+           ("what is counted after a number is not read", "_COUNTED", re.compile("(?!)")),
+           ("the word for a telephone is an address's in any sentence", "_in_an_address",
+            lambda text, label, number: True),
+           ("a word in a bracket is an address's", "_SHORT", re.compile("")),
+           ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
+           ("a count that is so many by telephone is one", "_MINE", re.compile("")),
+           ("the end of a line hides what was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace(r"\n", "(?!)"))),
+           ("a word that goes on with the sentence was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace("in|on|at", "(?!)"))),
+           ("a number from + is a count where a word follows it", "_has_its_country",
+            lambda number: False),
+           ("months in two figures are groups of one", "_goes_up", lambda number: False),
+           ("three arms are an area code and a number", "_NORTH_AMERICAN", re.compile(
+               _telephones._NORTH_AMERICAN.pattern.replace("[2-9]", r"\d"))),
+           ("a slash joins the groups of one number", "_PARTS", re.compile("(?!)")),
+           ("any hyphen begins another number", "_PARTS", re.compile(_telephones._JOINS)),
+           ("one number follows a word", "_ANOTHER", re.compile("(?!)")),
+           ("an extension is no part of a number", "_EXTENSION", re.compile("(?!)")),
+           ("an area code stands in no brackets", "_NEXT", re.compile(
+               _telephones._NEXT.pattern.replace(_telephones._CODE, "(?!)"))),
+       )},
     **{case: (_answers_with(name, broken),
               test_one_finding_is_answered_and_every_other_line_stays)
        for case, name, broken in (
@@ -53815,6 +53906,40 @@ BROKEN = {
             _pandoc_reading, "_typed_html", lambda source, built, at, first: (
                 None if first not in source else source.find(first))),
         test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them),
+    **{case: (broken, test_a_number_is_cut_from_the_characters_beside_it) for case, broken in (
+        ("a number runs on to the next space in Chinese", _with_no_edge),
+        ("a full-width mark is no edge of a number", _cut_at(
+            lambda beside, kept: rf"(?:[^\s\x00{''.join(east_asian.SCRIPTS.values())}]|{kept})+")),
+        ("a full-width sign, point or percent is no part of a number", _cut_at(
+            lambda beside, kept: rf"[^\s\x00{beside}]+")),
+        ("a number is cut from the character that multiplies it", _cut_at(
+            lambda beside, kept: (
+                rf"(?:[^\s\x00{beside}]|{kept.removeprefix(east_asian.MULTIPLIED + '|')})+"))),
+        ("what opens another word multiplies the number before it", _cut_at(
+            lambda beside, kept: rf"(?:[^\s\x00{beside}]|(?<=\d)[万億千百割成만억천]+|{kept})+")),
+        ("a rule in English reads the characters as letters", _views_of("east_asian")),
+        ("a rule in Chinese is shown an edge in place of its words", _views_of("english")),
+        ("the character of a table is a pointer inside another word",
+         _a_table_s_character_is_one_anywhere),
+        ("a share is a level in Chinese", _a_share_is_a_level),
+    )},
+    **{case: (_reads_numbers_with(name, change),
+              test_each_reader_of_these_numbers_cuts_them_the_same)
+       for case, name, change in (
+           ("a list in the outputs is one number of thousands", "audit",
+            _with_a_list_s_comma_plain),
+           ("an output in Chinese is read as it is typed", "audit", lambda text: text),
+           ("the Abstract in Chinese is read as it is typed", "abstract", lambda text: text),
+       )},
+    "a declared term in Chinese is looked for in the number alone": (
+        _a_term_is_looked_for_in_the_number_alone,
+        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
+    "a declared term in Chinese covers a number near it": (
+        _a_term_near_a_number_covers_it,
+        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
+    "a full-width number is compared with the outputs as typed": (
+        _a_full_width_number_is_compared_as_typed,
+        test_the_wrong_number_alone_is_named_beside_these_characters),
     **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
        for case, broken in (
            ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),

@@ -20576,6 +20576,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_sent_scripts",
     # G7's of the searches: it reads literature/searches.yaml and the runs filed beside it.
     "check_searches",
+    # G4's and G2's of the covering letter, which is Markdown whatever the paper is written in.
+    "check_covering_letter",
 )  # fmt: skip
 #: The checks that read LaTeX: they run on a LaTeX manuscript as on any. G12's
 #: registration looks for an identifier and a sentence, which a `.tex` file holds
@@ -56180,3 +56182,25 @@ def test_a_file_tex_would_open_on_another_computer_fails(project: Path, named: s
                if "192.0.2.1" in one.message]  # fmt: skip
     assert (found.gate, found.code) == ("BUILD", "tex-file-on-another-computer")
     assert (found.severity, found.line) == ("fail", 2) and "copy the file" in found.hint
+
+
+def test_a_gap_or_a_typed_number_in_the_covering_letter_stops_the_submission(
+    project: Path,
+) -> None:
+    """The letter goes to the editor with the paper, and nothing read it: a sentence left to write
+    and a count that no result gives both went out (Basile, 2026-12-31)."""
+    from manuscript_guard import covering_letter
+    from manuscript_guard.running import run_all
+
+    letter = covering_letter.begin(load_project(project)[0]).path
+    text = letter.read_text(encoding="utf-8")
+    letter.write_text(text.replace("Dear Editor,", "Dear Editor,\n\nIt reports 4,217 deaths."),
+                      encoding="utf-8")  # fmt: skip
+    typed = {"letter-gap", "letter-unbound-number"}
+    submission = run_all(project, stage="submission")[0].failures
+    assert typed <= {one.code for one in submission}
+    [number] = [one for one in submission if one.code == "letter-unbound-number"]
+    assert "4,217" in number.message and number.path == letter
+    drafting = run_all(project, stage="drafting")[0]
+    assert not typed & {one.code for one in drafting.failures}
+    assert typed <= {one.code for one in drafting.findings}

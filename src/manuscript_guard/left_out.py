@@ -43,9 +43,10 @@ ABOUT_THE_FILE = frozenset({
 #: The codes whose hint says where a step's code is, which can name its function.
 AT_A_STEP = frozenset({"method-claim-changed", "method-pair-unread", "method-step-changed"})
 _FUNCTION = re.compile(r" \(\S+ at (.+)\)$")
-#: A gate that could not run, and the gates that open a file of each kind.
+#: A gate that could not run, and the gates that open a file of each kind. G4 asks a round which
+#: journal it answers, for the covering letter to that one.
 STOPPED = "gate-errored"
-READS = {LETTER: frozenset({"G2", "G13"}), CODE: frozenset({"G1", "G3", "G9", "G12"})}
+READS = {LETTER: frozenset({"G2", "G4", "G13"}), CODE: frozenset({"G1", "G3", "G9", "G12"})}
 _LETTERS_GATE = "G13"
 _ROUND = re.compile(r"round-(\d+)(?:\.yaml)?")
 _QUOTES = {LETTER: "the journal's letter or an answer to it", CODE: "a script"}

@@ -28,7 +28,7 @@ from typing import Any
 import yaml
 from pygls.exceptions import JsonRpcInvalidParams
 
-from manuscript_guard import guard
+from manuscript_guard import covering_letter, guard
 from manuscript_guard.contracts._schema import (
     read_text,
     structured,
@@ -91,6 +91,8 @@ def _no_prose(root: Path, path: Path, file: str) -> str | None:
     from manuscript_guard.contracts.project import DEFAULT_PATHS
     from manuscript_guard.gates.numbers import is_supplementary
 
+    if texts._inside(path, root / covering_letter.FOLDER):
+        return f"{file} is the covering letter, which only a person writes"
     if _TELLS_AN_AGENT.fullmatch(path.name):
         return f"{file} is what an agent is told"
     project, _said = load_paths(root)

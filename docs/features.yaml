@@ -1297,7 +1297,8 @@ features:
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
-      program, as the desktop app, the text as it would read, and all that is left and why.
+      program, as the desktop app, those comments, the text as it would read, and all that is
+      left and why.
     status: works
     commands: [import]
     gates: [G11]
@@ -1306,6 +1307,7 @@ features:
       - tests/test_roundtrip.py
       - tests/test_import_json.py
       - tests/test_filed_comments.py
+      - tests/test_comments_told.py
       - tests/test_answer_finding.py::test_a_comment_of_a_co_author_and_a_reading_of_the_design_take_the_same
       - tests/test_import_damaged_word.py
       - tests/test_text_files.py
@@ -1397,6 +1399,22 @@ features:
       - tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command
       - tests/test_hooks.py::test_a_message_a_shell_reads_otherwise_is_read_as_a_command
       - tests/test_properties.py::test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text
+
+  - id: covering-letter
+    stage: submit
+    title: Covering letter
+    says: >-
+      Begins the letter to the journal with what is on record (the title, who corresponds, the
+      earlier papers it overlaps with, the confirmations) and leaves a marked gap for what only
+      the authors can say. Its numbers are held to their sources as the paper's are, a gap or a
+      number typed by hand stops the submission, and it is packed as a Word document.
+    status: works
+    commands: [covering-letter]
+    skills: [submission-pack]
+    tests:
+      - tests/test_covering_letter.py
+      - tests/test_corruption.py::test_a_gap_or_a_typed_number_in_the_covering_letter_stops_the_submission
+      - tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not
 
   - id: letter-points
     stage: submit

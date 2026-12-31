@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/covering-letter/1",
+  "title": "manuscript-guard covering-letter --json",
+  "description": "What `manuscript-guard covering-letter --json` prints on every exit but a command line or a project it could not read: which file the covering letter of the next submission is, whether it is there, what the journal asks of it, and what in it would stop the submission. Its sentences go to standard error.",
+  "type": "object",
+  "required": [
+    "schema",
+    "ok",
+    "letter",
+    "asks",
+    "error",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/covering-letter/1"
+    },
+    "ok": {
+      "description": "Whether the command ended with 0: with `--begin`, that the letter was begun; without it, that there is a letter and nothing in it stops the submission.",
+      "type": "boolean"
+    },
+    "letter": {
+      "description": "The letter of the next submission, or null where paper.yaml names no journal a file can be named after.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "file",
+            "exists",
+            "begun",
+            "journal",
+            "name",
+            "round"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "description": "Its file, from the project's folder, with `/` between the parts on every system, as `text/files` names it.",
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            },
+            "exists": {
+              "description": "Whether it is there.",
+              "type": "boolean"
+            },
+            "begun": {
+              "description": "Whether this command wrote it.",
+              "type": "boolean"
+            },
+            "journal": {
+              "description": "The journal, as `target_journal` in paper.yaml names its profile.",
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            },
+            "name": {
+              "description": "The journal's own name, as its profile has it, or null where there is none.",
+              "oneOf": [
+                {
+                  "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "round": {
+              "description": "The round of revision the letter goes with, or null for a first submission.",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "asks": {
+      "description": "The rules of the journal's page that are about this letter, from `manual` in its profile. No check reads them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+          },
+          "quote": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+          }
+        }
+      }
+    },
+    "error": {
+      "description": "Why the command did not do what was asked, or null. none: there is no letter yet. there: one was to be begun, and is there already; it is left as it is. no-journal: paper.yaml names no journal. no-file: no file can be named after what it names.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "code",
+            "says"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "none",
+                "there",
+                "no-journal",
+                "no-file"
+              ]
+            },
+            "says": {
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            }
+          }
+        }
+      ]
+    },
+    "findings": {
+      "description": "What is found in the letter, as `check` finds it at submission, whatever the paper's stage.",
+      "type": "array",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+      }
+    }
+  }
+}

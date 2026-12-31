@@ -153,6 +153,9 @@ COMMANDS: dict[str, Declared] = {
                "replacing the journal are the author's decisions: each can make a check pass "
                "with nothing fixed.", (_is("key", "stage", "reporting_guideline",
                                            "target_journal"),)),
+        Effect(ACT, "Which of the data a deposit holds, under which licence, and the DOI the "
+               "repository gave it are the author's to say.",
+               (_is("key", "package.share", "package.licence", "package.doi"),)),
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
@@ -208,6 +211,7 @@ COMMANDS: dict[str, Declared] = {
     "screen": _row("json", files=READ),
     "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
                     report_draft=WRITE),  # fmt: skip
+    "confidential": _row("verb json", folder=FOLDER, paper=READ),
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
@@ -380,7 +384,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, csl=READ, document=READ,
     ),  # fmt: skip
     "package": _row("dry_run with_manuscript skip_checks citation ro_crate root_citation "
-                    "companion", path=FOLDER),  # fmt: skip
+                    "companion json", path=FOLDER),  # fmt: skip
     "deposit": _row(
         "target bundle retrospective",
         Effect(SENDS, "Asks Zenodo to make a draft with a DOI reserved, in the account of the "

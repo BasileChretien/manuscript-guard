@@ -115,8 +115,8 @@ features:
     stage: start
     title: Change a setting
     says: >-
-      Changes one setting of paper.yaml, such as the stage, the journal or the models that read
-      the review panel, and keeps every other line as it was.
+      Changes one setting of paper.yaml, such as the stage, the journal, the models that read
+      the review panel or the licence of a deposit, and keeps every other line as it was.
     status: works
     commands: [set]
     tests: [tests/test_set.py]
@@ -1470,10 +1470,14 @@ features:
     says: >-
       Writes the scripts, the code they load, the results and how to run them again, for
       Zenodo, OSF or a journal's repository, and never the data a custodian keeps; it says
-      what a script loads that the package would leave out.
+      what goes in, what is left out and why, and what a script loads that would be missing.
     status: works
     commands: [package]
-    tests: [tests/test_package.py, tests/test_ro_crate.py, tests/test_package_alone.py]
+    tests:
+      - tests/test_package.py
+      - tests/test_package_json.py
+      - tests/test_ro_crate.py
+      - tests/test_package_alone.py
     docs: docs/deposit.md
 
   - id: deposit
@@ -1781,6 +1785,25 @@ features:
     commands: [compare]
     tests: [tests/test_compare.py]
     docs: docs/refereeing.md
+
+  - id: confidential-paper
+    stage: others
+    title: Somebody else's paper
+    says: >-
+      Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
+      and no agent that is recognised is given anything, whatever a setting says.
+    status: works
+    commands: [confidential]
+    tests:
+      - tests/test_confidential.py
+      - tests/test_confidential_agents.py
+      - tests/test_confidential_hooks.py
+    docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
+    limits: >-
+      An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
+      sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The next versions of a
+      paper are put in the folder by hand, and the folder is deleted by hand.
 
   - id: referee-report
     stage: others

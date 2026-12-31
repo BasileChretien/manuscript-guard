@@ -88,6 +88,9 @@ MOST = 7 * 24 * 3600
 BUSY = -32001
 #: The error a job stopped at its limit is answered with.
 OVERRAN = -32002
+#: The error a request for a model is answered with where the folder is somebody else's paper
+#: (`confidential`): the assistant's, for whatever model.
+CONFIDENTIAL = -32006
 #: The most characters a key may have: the longest a provider gives are a few hundred.
 LONGEST_KEY = 4096
 #: What a request gives for each key.
@@ -136,6 +139,8 @@ class Asked:
     keys: job_keys.Keys = field(default_factory=job_keys.Keys)
     writes_text: bool = False
     paper: Path | None = None
+    #: What the command prints goes to a model (`streams.FOR_A_MODEL`).
+    for_a_model: bool = False
 
 
 def _command(command: Any) -> dict[str, Any]:
@@ -337,6 +342,13 @@ def asked(params: Any, request: str = "run") -> Asked:
                  declared.writes_text(params["command"], values))  # fmt: skip
 
 
+def for_a_model(params: Any) -> Asked:
+    """`asked`, for a command whose answer goes to a model. Every tool of an agent and of the
+    app's assistant comes here, and no request can say it or leave it out: the command then
+    reads nothing of somebody else's paper (`confidential`)."""
+    return replace(asked(params), for_a_model=True)
+
+
 def interpreter() -> list[str]:
     """What runs the command: serve's own Python, with `-P` from 3.11, so that `-m` does not put
     the folder first on the module path and a project's `yaml.py` is not imported for PyYAML,
@@ -347,7 +359,7 @@ def interpreter() -> list[str]:
     return [sys.executable, *safe, "-m", "manuscript_guard"]
 
 
-def _environment(with_keys: bool = False) -> dict[str, str]:
+def _environment(says: str = "1") -> dict[str, str]:
     # serve's own, as the terminal's would be, with `streams.JOB`: the command takes it out of
     # its environment before it starts anything, then writes UTF-8 to its pipes and says its
     # steps. Not PYTHONIOENCODING, which every program the command starts would inherit: an
@@ -356,7 +368,7 @@ def _environment(with_keys: bool = False) -> dict[str, str]:
     # since serve started, at its end, as a terminal opened now would: an app that has just
     # installed pandoc can build with it. A key the job is given is not here: `streams.JOB` says
     # only that it comes on standard input.
-    environment = {**os.environ, streams.JOB: streams.WITH_KEYS if with_keys else "1"}
+    environment = {**os.environ, streams.JOB: says}
     now = path_now()
     if now is not None:
         environment["PATH"] = _with(environment.get("PATH", ""), now)
@@ -373,6 +385,7 @@ def _with(path: str, now: str) -> str:
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
     windows = sys.platform == "win32"
+    says = streams.FOR_A_MODEL if job.for_a_model else streams.WITH_KEYS if job.keys else "1"
     ours: asyncio.StreamWriter | None = None
     end: socket.socket | None = None
     theirs: socket.socket | None = None
@@ -386,7 +399,7 @@ async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.J
             _reader, ours = await asyncio.open_connection(sock=end)
         child = await asyncio.create_subprocess_exec(
             *interpreter(), *job.line,
-            cwd=job.folder, env=_environment(bool(job.keys)),
+            cwd=job.folder, env=_environment(says),
             stdin=theirs or (subprocess.PIPE if job.keys else subprocess.DEVNULL),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,

@@ -13,8 +13,10 @@ import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+from manuscript_guard import confidential
 from manuscript_guard.panel import client
 from manuscript_guard.panel.assistant.shape import (
     NotAsDocumented,
@@ -84,7 +86,8 @@ def says_no_tools(said: str) -> bool:
 
 @dataclass(frozen=True)
 class Asking:
-    """What every request of a turn has in common. `told` is given the model's words as they come,
+    """What every request of a turn has in common. `of` are the folders the tools read, and nothing
+    is sent once one is somebody else's paper. `told` is given the model's words as they come,
     and `answered`, once an answer and before any word of it, the model that gives it. Both are
     already without the key."""
 
@@ -97,6 +100,7 @@ class Asking:
     stop: threading.Event
     transport: StreamTransport
     timeout: float
+    of: tuple[Path, ...]
     key: str | None = field(default=None, repr=False)
 
     def once(self, history: Sequence[dict[str, Any]]) -> Reply:
@@ -150,6 +154,11 @@ class Asking:
         for left in range(client.RETRIES, -1, -1):
             if self.stop.is_set():
                 raise Stopped
+            try:
+                confidential.stop_if_marked(self.of)
+            except confidential.Confidential as stopped:
+                raise Failed("confidential", f"{stopped}, and {self._name} was not "
+                             "asked") from None  # fmt: skip
             stream = self.transport(request, self.timeout, self.stop)
             if 200 <= stream.status < 300:
                 return stream

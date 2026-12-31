@@ -172,9 +172,12 @@ _OUT = "\0"
 
 #: A text in its quotes, to the line's end where it is not closed. An apostrophe after a letter
 #: opens none, `don't` and Stata's `` `pw' ``, nor does the mark of R's documentation, `#'`.
+#: What is no quote and no backslash is taken as one run: `re` keeps a place to go back to for each
+#: turn of a repeat, 380 MB for a line of a million characters taken one by one.
 _TEXTS = re.compile(
     r"\A[ \t]*#'|(?:(?<!\w)(?P<how>[rbuf]{0,2})(?=[\"'])|(?=\"))"
-    r"(?P<quote>\"{3}|'{3}|\"|')(?P<text>(?:\\.|(?!(?P=quote)).)*)(?:(?P=quote))?", re.IGNORECASE)
+    r"(?P<quote>\"{3}|'{3}|\"|')(?P<text>(?:[^\\\"'\n]+|\\.|(?!(?P=quote)).)*)(?:(?P=quote))?",
+    re.IGNORECASE)
 _BRACKETS = re.compile(r"[()\[\]{}]")
 #: How many lines of a call are read for the default of the password it asks for.
 _LINES = 20

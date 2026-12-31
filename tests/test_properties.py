@@ -135,6 +135,7 @@ from generated import (
     decimal_tables,
     decision_records,
     declared_files,
+    deposit_files,
     deposit_statements,
     design_heading_plans,
     deviation_edits,
@@ -25021,11 +25022,80 @@ def test_set_refuses_a_file_it_cannot_edit_safely_whichever_key(
                 raise AssertionError(f"with {hazard}, {key} was written")
 
 
+def _without_a_setting_of_the_deposit(text: str, key: str) -> list[str]:
+    """The lines of a `paper.yaml` but those of `key` under `package`: its own, and those after it
+    that stand further in, a blank one between two of them among them."""
+    lines = text.splitlines(keepends=True)
+    kept: list[str] = []
+    at, inside = 0, False
+    while at < len(lines):
+        inside = lines[at].startswith("package:") or (
+            inside and not re.match(r"[^\s#]", lines[at]))  # fmt: skip
+        if not (inside and lines[at].startswith(f"  {key}:")):
+            kept.append(lines[at])
+            at += 1
+            continue
+        after = at + 1
+        while after < len(lines) and (found := re.match(r"(?:[ \t]*\r?\n)*", "".join(
+                lines[after:]))) is not None:  # fmt: skip
+            blank = found[0].count("\n")
+            if after + blank >= len(lines) or not lines[after + blank].startswith("   "):
+                break
+            after += blank + 1
+        at = after
+    return kept
+
+
+@holds(5, deposit_files())
+def test_set_changes_one_setting_of_a_deposit_and_keeps_every_other_line(
+    files: list[dict[str, Any]],
+) -> None:
+    """Each setting under `package`, set on its own in files that hold it in every form, how to
+    ask for the data in sentences over several lines among them: the file reads back as it did
+    with that setting changed, every other line is there as it was, endings included, and every
+    comment, the one beside a `>` too."""
+    import yaml
+
+    for paper in files:
+        before = yaml.safe_load(paper["text"])
+        for key, value in paper["values"].items():
+            name = key.split(".")[1]
+            try:
+                after = paper_edit.edit(paper["text"], key, value).text
+            except paper_edit.Refused as refused:
+                raise AssertionError(f"{key}: {refused}\n{paper['text']}") from refused
+            assert yaml.safe_load(after) == {
+                **before, "package": {**before["package"], name: value}}, key  # fmt: skip
+            assert (_without_a_setting_of_the_deposit(after, name)
+                    == _without_a_setting_of_the_deposit(paper["text"], name)), key  # fmt: skip
+            marks = re.compile(r"# c\d+\b")
+            assert sorted(marks.findall(after)) == sorted(marks.findall(paper["text"])), key
+
+
+def _the_comment_beside_a_folded_text_is_lost(patch: pytest.MonkeyPatch) -> None:
+    def careless(text: str, value: Any, new: str) -> str:
+        start = value.start_mark.index
+        old = text[start : value.end_mark.index].rstrip()
+        return text[:start] + paper_edit.written(new) + text[start + len(old) :]
+
+    patch.setattr(paper_edit, "_sentences_replaced", careless)
+
+
+def _the_blank_lines_after_a_folded_text_go_with_it(patch: pytest.MonkeyPatch) -> None:
+    replaced = paper_edit._sentences_replaced
+
+    def careless(text: str, value: Any, new: str) -> str:
+        out, end = replaced(text, value, new), value.end_mark.index
+        return out[: len(out) - len(text) + end].rstrip("\r\n") + chr(10) + text[end:]
+
+    patch.setattr(paper_edit, "_sentences_replaced", careless)
+
+
 def _the_comment_above_goes_with_the_key(patch: pytest.MonkeyPatch) -> None:
     replaced = paper_edit._replaced
 
-    def careless(text: str, key: Any, value: Any, new: Any) -> str:
-        out = replaced(text, key, value, new)
+    def careless(text: str, key: Any, value: Any, new: Any, **how: Any) -> str:
+        out = replaced(text, key, value, new, **how)
         start = paper_edit._line_start(out, key.start_mark.index)
         # Back over the whole line break, CRLF as well as LF, to the line above.
         ended = start - (2 if out[max(start - 2, 0) : start] == chr(13) + chr(10) else 1)
@@ -51780,6 +51850,14 @@ BROKEN = {
     "set takes the spaces off the end of another list's entries": (
         _another_list_loses_its_trailing_spaces,
         test_set_changes_one_setting_and_keeps_every_other_line,
+    ),
+    "set loses the comment beside a folded text": (
+        _the_comment_beside_a_folded_text_is_lost,
+        test_set_changes_one_setting_of_a_deposit_and_keeps_every_other_line,
+    ),
+    "set takes the blank lines after a folded text": (
+        _the_blank_lines_after_a_folded_text_go_with_it,
+        test_set_changes_one_setting_of_a_deposit_and_keeps_every_other_line,
     ),
     "a declaration takes a # in a text for a comment": (
         _a_hash_in_a_text_is_a_comment,

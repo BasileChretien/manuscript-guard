@@ -68,6 +68,7 @@ manuscript-guard approve --as "<author>"
 manuscript-guard sign --as "<person>" --finding <id>
 ```
 
+A co-author can also approve [on their checker page](co-authors.md#a-co-author-approves-on-their-page).
 `approve` records an author's approval of the manuscript as it stands, and `submit` says who
 has not approved, or who approved a version that has changed since. `sign` records a named
 person's sign-off of a finding that only they may close: a warning about a fitted model, for

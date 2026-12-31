@@ -10,6 +10,9 @@ page, no attribute an author wrote. The page puts that HTML in as it is, so noth
 may run. A figure is written as an empty picture the page fills from its data, where the page
 carries it (`bundle.build_page`, which decides what fits).
 
+What `submit` prints in the authors' names is made with it, as safe: an author approves both on
+their page (`approving.py`), and the paper itself shows none of it.
+
 It is made once a build, and every co-author's page carries the same.
 """
 
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.annotate import TIERS, Mark
+from manuscript_guard.approvals import Version
 from manuscript_guard.checking.bundle import IMAGE_TYPES, MAX_IMAGE_BYTES
 from manuscript_guard.findings import cut
 from manuscript_guard.other_computers import other_computer
@@ -100,6 +104,17 @@ class Paper:
     #: are filed by and vouched for with, as a Word copy's comments are.
     built_from: str = ""
     paragraphs: tuple[tuple[str, str], ...] = ()
+    #: The version of the paper this is, which an author's approval given on the page is of, and
+    #: what `submit` prints in the authors' names, each part by its name as HTML.
+    version: Version | None = None
+    front: tuple[tuple[str, str], ...] = ()
+
+    def approves(self) -> dict | None:
+        """What the page of an author holds for them to approve the paper by."""
+        if self.version is None:
+            return None
+        return {"document_sha256": self.version.document, "front_sha256": self.version.front,
+                "front": [{"part": name, "html": html} for name, html in self.front]}
 
     def payload(self, figures: dict[str, dict], items=()) -> dict:
         """What the page's data holds of it, with `figures` as the page carries them: each a
@@ -154,6 +169,7 @@ def render(project, items=()) -> Paper:
     stands (`placing.py`). `ReadingError` where they cannot be made: no pandoc, a manuscript
     that does not assemble, pandoc failing."""
     from manuscript_guard.annotate import annotate_assembled
+    from manuscript_guard.approvals import version_of
     from manuscript_guard.build.assemble import assemble
     from manuscript_guard.build.document import BuildError, pandoc
     from manuscript_guard.checking.placing import Placing, placing, texts_of
@@ -161,7 +177,6 @@ def render(project, items=()) -> Paper:
     from manuscript_guard.checking.resting_argued import argued
     from manuscript_guard.checking.resting_code import Reviews, methods
     from manuscript_guard.contracts import ContractError, load_namespace
-    from manuscript_guard.gates.review import document_digest
     from manuscript_guard.roundtrip import paragraph_record
 
     try:
@@ -195,6 +210,8 @@ def render(project, items=()) -> Paper:
                                                 PARAGRAPH, "data-para")  # fmt: skip
         parts = [_written(project, tree, supplementary, exe, cleaner)
                  for supplementary, tree in trees]  # fmt: skip
+        version = version_of(project)
+        front = _front(project, version.printed, namespace, exe, said)
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
     shown = [(anchor, items) for anchor, items in cleaner.asked.items()
@@ -204,7 +221,25 @@ def render(project, items=()) -> Paper:
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
                  _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice),
-                 resting, document_digest(project), tuple(record.items()))  # fmt: skip
+                 resting, version.document, tuple(record.items()), version, front)  # fmt: skip
+
+
+def _front(project, printed, namespace, exe: str, said: list[str]) -> tuple[tuple[str, str], ...]:
+    """What `submit` prints in the authors' names (`approvals.front_of`), each part as HTML the
+    page puts in as it is, cleaned as the paper is; "" for one there is nothing of yet."""
+    out = []
+    for name, text in printed:
+        html = ""
+        if text.strip():
+            # Who did what is a role a line, and is read so.
+            reads = "markdown+hard_line_breaks" if name == "credit" else "markdown"
+            tree = json.loads(_pandoc(exe, project, ["-f", reads, "-t", "json"], text, said))
+            clean = _Cleaner(project, namespace, {}, said).document(tree)
+            html = _pandoc(exe, project, ["-f", "json", "-t", "html5", "--wrap=none",
+                                          f"--id-prefix=mg-front-{name}-"],
+                           json.dumps(clean), said)  # fmt: skip
+        out.append((name, html))
+    return tuple(out)
 
 
 def _paragraph_tags(project, texts: dict[Path, str]) -> dict[Path, list[tuple[int, tuple, str]]]:

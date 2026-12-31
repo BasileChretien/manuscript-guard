@@ -336,6 +336,15 @@ def checker_tells_the_same(verb: str, said: Any, printed: str) -> None:
                     assert (f"in the place of their [{counted['status']}] of "
                             f"{unbroken(counted['at'] or 'no date')}: {unbroken(answer['title'])}"
                             ) in printed, (answer, printed)  # fmt: skip
+            if (given := one["approval"]) is not None:
+                line = next(line for line in printed.splitlines()
+                            if f"their approval of {given['at']} " in line
+                            and unbroken(given["why"] or "") in line)  # fmt: skip
+                wrote = given["became"] in ("approves", "earlier")
+                assert wrote == (given["why"] is None), given
+                assert (" not recorded: " in line) == (given["became"] == "not-recorded"), line
+                assert ("of an earlier version" in line) == (given["became"] == "earlier"), line
+                assert not wrote or Path(given["file"]).name in line, (given, line)
         assert said["written"] == ("this was a look" not in printed), printed
     elif verb == "status" and not refused:
         assert (f"{said['counts']['items']} item(s); {said['counts']['outstanding']} nobody has "

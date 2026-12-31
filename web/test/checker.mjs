@@ -11,8 +11,9 @@
 // number marked: one selected says what backs it, the figure is drawn from the page's own data,
 // a link to the web opens apart, and no key records an answer until the items are shown; a
 // sentence an item asks about opens that item beside it, by a click or by Enter, answered there
-// by its buttons and by no key, and the item goes back to the second view with it. The page asks
-// no host for anything.
+// by its buttons and by no key, and the item goes back to the second view with it. Under the
+// paper an author approves it: the page says what is open first, the file saved holds when and of
+// which version, and it can be taken back until then. The page asks no host for anything.
 //
 //   node web/test/checker.mjs <page.html> chrome|firefox [executable]
 //
@@ -162,7 +163,7 @@ function differs(file, expected, where) {
   try { parsed = typeof file === "string" ? JSON.parse(file) : file; } catch (e) {
     return fail(`${where}: not an answers file: ${String(file).slice(0, 80)}`);
   }
-  if (!parsed || parsed.schema !== "manuscript-guard/checking-answers/3" ||
+  if (!parsed || parsed.schema !== "manuscript-guard/checking-answers/4" ||
       parsed.bundle !== BUNDLE.bundle || parsed.token !== BUNDLE.token || parsed.by !== BUNDLE.by) {
     return fail(`${where}: not this page's answers file: ${JSON.stringify(parsed).slice(0, 200)}`);
   }
@@ -446,7 +447,7 @@ try {
     const byText = Object.fromEntries((file.notes || []).map((n) => [n.text, n]));
     const onWords = byText["Before or after the exclusions?"] || {};
     const onHeading = byText["Rename this section."] || {};
-    check(file.schema === "manuscript-guard/checking-answers/3" &&
+    check(file.schema === "manuscript-guard/checking-answers/4" && file.approves === null &&
       file.built_from === BUNDLE.paper.notes.built_from &&
       same(Object.keys(file.paragraphs).sort(), Object.keys(BUNDLE.paper.notes.paragraphs).sort()),
       `the file's record of the paper: ${JSON.stringify({ schema: file.schema, built_from: file.built_from })}`);
@@ -471,6 +472,57 @@ try {
     check(!noting.errors.length, `the notes' script failed: ${noting.errors.join("; ")}`);
     console.log(`notes: ${file.notes.length} kept after one deleted`);
     await noting.context.close();
+
+    // The approval of the paper (approving.py), on the page of an author, which this one is: what
+    // is printed in the authors' names, what is open said before the button and kept up to date,
+    // the approval kept across a reload, taken back, and in the file saved, after which the page
+    // no longer offers to take it back. A page of another version has none of it.
+    if (check(BUNDLE.approves, "the page of an author asks for no approval")) {
+      const signing = await open("the approval", null, "/", true);
+      const shown = (page) => page.evaluate(() => ({
+        there: !document.getElementById("approving").hidden,
+        parts: [...document.querySelectorAll("#front > div")].map((one) => one.textContent.trim().length > 0),
+        open: document.getElementById("approvebefore").textContent,
+        button: document.getElementById("approve").hidden ? "" : document.getElementById("approve").textContent,
+        said: document.getElementById("approvesaid").textContent,
+      }));
+      let told = await shown(signing.page);
+      check(told.there && told.parts.length && told.parts.every(Boolean) && !told.said &&
+        told.button === "I have read this version, and it may be sent" &&
+        told.open.includes(`${items.length} questions of this page have no answer yet.`),
+        `before the approval: ${JSON.stringify(told)}`);
+      check((await saved(signing.page)).approves === null, "a file saved before the button was pressed approves");
+      await signing.page.click("#approve");
+      await signing.page.reload({ waitUntil: "load" });
+      told = await shown(signing.page);
+      check(told.button === "Take my approval back" && /^You approved this version on /.test(told.said),
+        `the approval after a reload: ${JSON.stringify(told)}`);
+      await signing.page.click("#approve");
+      check((await saved(signing.page)).approves === null, "an approval taken back is in the file");
+      await signing.page.click("#tocheck");
+      await signing.page.keyboard.press("y");
+      await signing.page.click("#toread");
+      told = await shown(signing.page);
+      check(told.open.includes(`${items.length - 1} questions`), `after one answer: ${told.open}`);
+      await signing.page.click("#approve");
+      const given = (await saved(signing.page)).approves || {};
+      check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(given.at) &&
+        given.document_sha256 === BUNDLE.approves.document_sha256 &&
+        given.front_sha256 === BUNDLE.approves.front_sha256 && Object.keys(given).length === 3,
+        `the approval in the file: ${JSON.stringify(given)}`);
+      told = await shown(signing.page);
+      check(told.button === "" && told.said.includes("To take it back, write to"),
+        `once it is saved: ${JSON.stringify(told)}`);
+      await signing.page.evaluate(() => localStorage.setItem(APPROVED_KEY, JSON.stringify(
+        { ...JSON.parse(localStorage.getItem(APPROVED_KEY)), version: "another" })));
+      await signing.page.reload({ waitUntil: "load" });
+      told = await shown(signing.page);
+      check(!told.said && (await saved(signing.page)).approves === null,
+        `an approval of another version: ${JSON.stringify(told)}`);
+      check(!signing.errors.length, `the approval's script failed: ${signing.errors.join("; ")}`);
+      console.log(`the approval: ${told.parts.length} parts shown, given and taken back`);
+      await signing.context.close();
+    }
 
     // A note kept under an earlier key (`notes_earlier`: another page the register records, or
     // the place a page of #1176 kept them under): shown, among the notes on text that has

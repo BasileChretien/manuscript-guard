@@ -37,3 +37,6 @@ pack, and the approval is of them too, so their words are given (`front`), from 
 fingerprint is made of.
 `--json` writes nothing and is refused with `--as`, so that no line that reads as an approval
 leaves none.
+
+A co-author who has nothing installed approves on their checker page, and `checker import` writes
+the same record, with the page it came by ("A co-author approves the paper on their page").

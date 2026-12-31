@@ -194,6 +194,13 @@
     border-radius: 4px; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer;
     margin-right: 6px; }
   #notesgone { max-width: 46em; margin-top: 32px; font-size: 15px; }
+  /* What an author approves the paper by (approving.py), under it. */
+  #approving { max-width: 46em; margin-top: 48px; border-top: 2px solid var(--line); padding-top: 8px; }
+  #approving h1, #approving h2, #approving h3 { font-size: 17px; margin: 18px 0 6px; }
+  #front > div { background: var(--card); border: 1px solid var(--line); border-radius: 4px;
+    padding: 2px 16px 10px; margin: 10px 0; font-size: 15px; overflow-wrap: anywhere; }
+  #approve { border: 1px solid var(--line); background: var(--card); border-radius: 4px;
+    padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
   @media (max-width: 1000px) {
     .mg-note-add { position: static; float: right; width: auto; padding: 0 0 0 6px; } }
   @media print { #side, .bar, .tabs, .views, #markinfo, .mg-rests, .mg-note-add { display: none; } }
@@ -227,6 +234,15 @@
   <div id="unmarked"></div>
   <div id="unasked"></div>
   <div id="notesgone"></div>
+  <div id="approving" hidden>
+    <h2>Before you approve</h2>
+    <p>This goes to the journal with the paper, in your name and the other authors'. An approval is
+      of the paper above and of this.</p>
+    <div id="front"></div>
+    <div id="approvebefore"></div>
+    <p><button id="approve"></button></p>
+    <p id="approvesaid" role="status"></p>
+  </div>
 </section>
 
 <div class="wrap">
@@ -496,6 +512,7 @@ function answer(status) {
   S.answers[it.id] = { id: it.id, group: it.group, digest: it.digest, title: it.title, status, note,
     at: stamp() };
   keep();
+  showApproval();
   // Read in the paper, the item stays beside its sentence, which shows it answered.
   const reading = document.body.classList.contains("reading");
   if (!reading && S.pos < S.list.length - 1) S.pos += 1;
@@ -512,7 +529,7 @@ function pressed(act) {
 function answersFile() {
   const notes = sentNotes();
   return JSON.stringify({
-    schema: "manuscript-guard/checking-answers/3",
+    schema: "manuscript-guard/checking-answers/4",
     bundle: BUNDLE.bundle, by: BUNDLE.by, built_on: BUNDLE.built_on,
     orcid: (BUNDLE.person || {}).orcid || "", token: BUNDLE.token, state: BUNDLE.state,
     saved_on: stamp(),
@@ -521,6 +538,9 @@ function answersFile() {
     // files the notes by, as a Word copy's comments are filed (notes.py).
     built_from: NOTED.built_from || "", paragraphs: notes.length ? PARAGRAPHS : {},
     notes,
+    // Their approval of the paper, and the version this page showed them (approving.py).
+    approves: APPROVAL ? { at: APPROVAL.at, document_sha256: APPROVES.document_sha256,
+      front_sha256: APPROVES.front_sha256 } : null,
   }, null, 1);
 }
 
@@ -529,9 +549,11 @@ function save() {
   const done = Object.keys(S.answers).length;
   const notes = sentNotes().length;
   $("sentwhat").textContent = `${done} of ${BUNDLE.items.length} answered` +
-    (notes ? `, and ${plural(notes, "note")} on the paper` : "") + `. The file is called ` +
+    (notes ? `, and ${plural(notes, "note")} on the paper` : "") +
+    (APPROVAL ? ". It holds your approval of this version of the paper" : "") + `. The file is called ` +
     `${BUNDLE.filename}; send it back to ${BUNDLE.to || "the corresponding author"}.`;
   $("blob").value = text;
+  approvalSaved();
   try {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
@@ -546,7 +568,9 @@ $("next").onclick = pressed(() => { S.pos = Math.min(S.list.length - 1, S.pos + 
 $("save").onclick = save;
 $("copy").onclick = () => {
   $("blob").value = answersFile();
-  $("sentwhat").textContent = "Copy everything in the box and paste it into an email.";
+  $("sentwhat").textContent = "Copy everything in the box and paste it into an email." +
+    (APPROVAL ? " It holds your approval of this version of the paper." : "");
+  approvalSaved();
   $("sent").showModal();
   $("blob").select();
   try { navigator.clipboard.writeText(answersFile()); } catch (e) {}
@@ -1162,6 +1186,83 @@ function showNotes(one, picked, editing) {
   $("notetext").focus();
 }
 
+// An author's approval of the paper (approving.py): under it, what is printed in the authors' names,
+// how much of what the page asks is still open, and the button. It is kept in the browser with the
+// version it is of, so a page of another version has none, and goes in every answers file saved.
+// It can be taken back until a file holds it: from then on the page cannot know what was sent.
+const APPROVES = PAPER.html && BUNDLE.approves ? BUNDLE.approves : null;
+const APPROVED_KEY = "mg-approves-" + (BUNDLE.notes || BUNDLE.bundle);
+const VERSION = APPROVES ? `${APPROVES.document_sha256} ${APPROVES.front_sha256}` : "";
+const PARTS = { title_page: "The title page", credit: "Who did what",
+  declarations: "The declarations" };
+const APPROVE = "I have read this version, and it may be sent";
+let APPROVAL = null;
+if (APPROVES) {
+  const kept = readStored(APPROVED_KEY, "null");
+  if (kept && kept.version === VERSION && typeof kept.at === "string") {
+    APPROVAL = { version: VERSION, at: kept.at, saved: kept.saved === true };
+  }
+}
+function keepApproval() {
+  try {
+    if (APPROVAL) localStorage.setItem(APPROVED_KEY, JSON.stringify(APPROVAL));
+    else localStorage.removeItem(APPROVED_KEY);
+  } catch (e) { /* kept while the page is open */ }
+}
+function approvalSaved() {
+  if (!APPROVAL || APPROVAL.saved) return;
+  APPROVAL.saved = true;
+  keepApproval();
+  showApproval();
+}
+function showApproval() {
+  if (!APPROVES) return;
+  const count = (...said) => BUNDLE.items.filter((it) => said.includes(statusOf(it))).length;
+  const left = count("todo");
+  const wrong = count("wrong", "code");
+  const unsure = count("unsure");
+  const open = [
+    left ? `${plural(left, "question")} of this page ${left === 1 ? "has" : "have"} no answer yet.` : "",
+    wrong ? `You answered ${plural(wrong, "question")} by saying that something needs changing.` : "",
+    unsure ? `You are not sure of ${unsure}.` : "",
+  ].filter(Boolean);
+  const gone = Object.values(PAPER.figures || {}).filter((f) => f.why)
+    .map((f) => `${f.name || "A figure"} is not in this file: ask to see it.`);
+  $("approvebefore").innerHTML =
+    (open.length ? `<p class="warn">${esc(open.join(" "))} You can approve all the same: what is ` +
+      `open stays open.</p>` : `<p>Every question of this page has an answer.</p>`) +
+    gone.map((line) => `<p class="warn">${esc(line)}</p>`).join("");
+  const to = BUNDLE.to || "the corresponding author";
+  $("approve").hidden = !!(APPROVAL && APPROVAL.saved);
+  $("approve").textContent = APPROVAL ? "Take my approval back" : APPROVE;
+  $("approvesaid").textContent = !APPROVAL ? "" : APPROVAL.saved
+    ? `You approved this version on ${spoken(APPROVAL.at)}, and the answers you saved say so. ` +
+      `To take it back, write to ${to}.`
+    : `You approved this version on ${spoken(APPROVAL.at)}. It goes with your answers: press ` +
+      `Save my answers, and send the file to ${to}.`;
+}
+// "2027-01-01T10:05:00+09:00" as "2027-01-01, 10:05".
+function spoken(at) { return `${at.slice(0, 10)}, ${at.slice(11, 16)}`; }
+function renderApproval() {
+  if (!APPROVES) return;
+  $("approving").hidden = false;
+  // HTML the toolkit made as it made the paper's.
+  $("front").innerHTML = (APPROVES.front || []).map((one) =>
+    `<h3>${esc(PARTS[one.part] || one.part)}</h3>` + (one.html ? `<div>${one.html}</div>`
+      : `<p class="warn">It is not written yet.</p>`)).join("");
+  $("front").querySelectorAll("a[href]").forEach((a) => {
+    if (/^(https?:|mailto:)/i.test(a.getAttribute("href"))) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  });
+  $("approve").onclick = pressed(() => {
+    APPROVAL = APPROVAL ? null : { version: VERSION, at: stamp(), saved: false };
+    keepApproval();
+    showApproval();
+  });
+  $("legend").innerHTML += `<span>under the paper: what is printed in the authors' names, and where ` +
+    `you can approve this version</span>`;
+  showApproval();
+}
+
 function view(reading) {
   if (!reading) {
     // The item's box goes back to the second view.
@@ -1191,7 +1292,7 @@ if (PAPER.html) {
 if (PAPER.why) { $("nopaper").hidden = false; $("nopaper").textContent = `The paper is not in this file: ${PAPER.why}.`; }
 rebuild(true);
 render();
-if (renderPaper()) { $("views").hidden = false; view(true); }
+if (renderPaper()) { renderApproval(); $("views").hidden = false; view(true); }
 </script>
 </body>
 </html>

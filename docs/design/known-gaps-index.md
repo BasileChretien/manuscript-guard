@@ -991,3 +991,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.
 - `respond --divided` and `letter/enter` take the divided letter as it was put right.
 - A covering letter is held to its numbers and its record, and to nothing it argues.
+- An approval on a checker page is of what the page carried, and by whoever held it.

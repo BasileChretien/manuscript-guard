@@ -57,9 +57,11 @@ BESIDE = "".join(SCRIPTS.values()) + _MARKS
 #: "SGLT2억제제", an inhibitor. The words that "成" opens have no end, so what may follow a tenth
 #: is listed instead. Nor after a name's digit, "IL-6만", which nothing multiplies.
 #: "만" is "only" in Korean too: "46만" stays whole, and is named rather than taken for 46.
+#: 道 and 字 count things as well, "3千道题", so a unit they open is listed whole.
+_UNITS = "道[尔爾]|[电電]子伏|字[节節]|[碱鹼]基|[贝貝]可"
 _MULTIPLIER = (
-    "(?:[万萬億亿만]|千(?![克米卡焦瓦伏帕赫道电電字碱鹼贝貝])|百(?!分)|十(?!二)"
-    "|兆(?![赫帕瓦焦伏字欧歐道电電碱鹼贝貝])|割(?![合り付当振])|成(?=[的以左多强強の患病受\\d]|\\W|$)"
+    f"(?:[万萬億亿만]|千(?![克米卡焦瓦伏帕赫]|{_UNITS})|百(?!分)|十(?!二)"
+    f"|兆(?![赫帕瓦焦伏欧歐]|{_UNITS})|割(?![合り付当振])|成(?=[的以左多强強の患病受\\d]|\\W|$)"
     "|억(?!제)|할(?!당)|[십백천조])"
 )
 #: A look back has one width, so there is one for each: "L929", "IL-6", "PM2.5", "CA19-9".

@@ -3567,8 +3567,9 @@ Open, recorded as each change landed:
     RMB50, which passes as an identifier, as "RMB50 million" does in English, and "PLT5万" is PLT5.
     Pinned by `tests/test_east_asian_numbers.py::test_a_range_and_a_letter_before_a_multiplied_number`.
   - The words that a multiplying character opens are a list with misses: "5千居里", 5 kCi, is read
-    as 5千 and not found as 5. What may follow a tenth is a list too: in "有6成学生", 60% of the
-    pupils, the 6 is read alone, and found in outputs that hold a 6.
+    as 5千 and not found as 5; and "8千克朗", 8,000 kronor, is read as the 8 of 8千克, 8 kg. What may
+    follow a tenth is a list too: in "有6成学生", 60% of the pupils, the 6 is read alone. The 8 and
+    the 6 are then found in outputs that hold them.
     Pinned by `tests/test_east_asian_numbers.py::test_the_words_a_multiplier_opens_are_a_list`.
   - A list typed all in full-width digits, "１２０，１３５，１５０例", is one number of thousands,
     120135150, in the paper and in the outputs alike.

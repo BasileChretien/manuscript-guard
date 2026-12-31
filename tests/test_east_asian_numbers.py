@@ -299,7 +299,8 @@ def test_a_number_is_not_cut_from_the_character_that_multiplies_it(
     ("SGLT2억제제와 COX-2억제제", ["SGLT2", "COX-2"]),
     ("5兆赫", ["5"]),
     ("43千道尔顿、120千电子伏、5千碱基、1800千卡路里", ["43", "120", "5", "1800"]),
-    ("6兆电子伏、370兆贝可", ["6", "370"]),
+    ("43千道爾頓、120千電子伏特、128千字节、128千字節", ["43", "120", "128", "128"]),
+    ("6兆电子伏、370兆贝可、5兆道尔顿、512兆字节", ["6", "370", "5", "512"]),
     ("3成骨细胞、3成对、3成像", ["3", "3", "3"]),
     ("1:1割当、2할당", ["1:1", "2"]),
 ])  # fmt: skip
@@ -307,6 +308,22 @@ def test_a_character_that_opens_another_word_multiplies_nothing(
     sentence: str, read: list[str]
 ) -> None:
     assert numbers(sentence) == read
+
+
+@pytest.mark.parametrize(("sentence", "read"), [
+    ("题库共3千道题，每篇约5千字。", ["3千", "5千"]),
+    ("共發放5千字的說明，抽取2千道", ["5千", "2千"]),
+    ("打了5千电话，投资3兆電力", ["5千", "3兆"]),
+    ("每年3兆字、3兆道", ["3兆", "3兆"]),
+])  # fmt: skip
+def test_a_unit_s_first_character_counts_other_things_too(
+    tmp_path: Path, sentence: str, read: list[str]
+) -> None:
+    """道 opens 道尔顿 and counts questions, 字 opens 字节 and counts characters: 3千道题 is 3,000
+    questions, and was found in outputs that hold 3."""
+    assert numbers(sentence) == read
+    report = against(tmp_path, sentence, "a,b,c\n3,5,2\n")
+    assert ([one.text for one in report.unmatched], report.matched) == (read, [])
 
 
 @pytest.mark.parametrize(("sentence", "name"), [
@@ -530,9 +547,9 @@ def test_a_range_and_a_letter_before_a_multiplied_number(tmp_path: Path) -> None
 
 def test_the_words_a_multiplier_opens_are_a_list(tmp_path: Path) -> None:
     """Known gaps ("The gates read English text")."""
-    said = against(tmp_path, "放射源为5千居里，有6成学生参加", "a,b\n5,6\n")
+    said = against(tmp_path, "放射源为5千居里，有6成学生参加，费用8千克朗", "a,b,c\n5,6,8\n")
     assert [one.text for one in said.unmatched] == ["5千"]
-    assert [one.text for one in said.matched] == ["6"]
+    assert [one.text for one in said.matched] == ["6", "8"]
 
 
 def test_a_list_in_full_width_digits_is_one_number() -> None:

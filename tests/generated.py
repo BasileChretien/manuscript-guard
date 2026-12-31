@@ -34178,6 +34178,82 @@ def answered_records(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "kinds": kinds, "answers": answers}
 
 
+@st.composite
+def typed_panels(draw: st.DrawFn) -> dict[str, Any]:
+    """The panel of a round as authors leave one: three reviewers, their keys in any order and
+    their words laid out in any way, remarks of the authors' between them, and a change of each
+    kind. The first reviewer has every key, and opens on one that a change may take out. The last
+    one's words end the file as a block, which YAML reads with a line end or without, by whether
+    the file has one after them. `lines` gives each line with the reviewer it is of, from 0, and
+    its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from([words.strip() for words in SAID_OF_A_POINT])
+    laid = st.sampled_from(LAID_OUT)
+    names = st.lists(st.sampled_from(("Ada Example", "openai/model-a", "Bo: Sample", "1")),
+                     min_size=1, max_size=3, unique=True)  # fmt: skip
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/panel/1\nround: 1   # the first\n"
+                    "opened_on: 2026-12-01")  # fmt: skip
+    put(None, "rationale", f"rationale: {_as_yaml(draw(said), 0, draw(laid))}")
+    remark(0)
+    put(None, None, "reviewers:")
+    margin = draw(st.sampled_from((0, 2)))
+    for at in range(3):
+        remark(margin)
+        some = ["role", "why", "readers"]
+        some = some if at == 0 else draw(st.lists(st.sampled_from(some), unique=True))
+        keys = draw(st.permutations(["id", "remit", *some]))
+        if at == 0:
+            first = draw(st.sampled_from(some))
+            keys = [first, *(key for key in keys if key != first)]
+        ends_on = draw(st.sampled_from([one for one in keys if one not in ("id", "readers")]))
+        if at == 2:
+            keys = [*(key for key in keys if key != ends_on), ends_on]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            if at == 2 and key == ends_on:
+                inner = "\n" + " " * (margin + 4)
+                words = f"{inner}What a clinician{inner}would take away."
+                words = draw(st.sampled_from((">", "|"))) + words
+            elif key == "id":
+                words = f"reviewer-{at + 1}"
+            elif key != "readers":
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            elif draw(st.booleans()):
+                words = json.dumps(draw(names))
+            else:
+                inner = " " * (margin + 2 + draw(st.sampled_from((0, 2))))
+                words = "".join(f"\n{inner}- {json.dumps(one)}" for one in draw(names))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}".replace(
+                ": \n", ":\n"))  # fmt: skip
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    whose = st.integers(0, 2)
+    changes: list[tuple[str, int | None, dict[str, Any]]] = [
+        ("words", draw(whose), {key: draw(said) for key in ("role", "remit", "why")}),
+        ("a word out", 0, {draw(st.sampled_from(("role", "why"))): ""}),
+        ("the first out", 0, {lines[[of for of, *_ in lines].index(0)][1]: ""}),
+        ("readers", draw(whose), {"readers": draw(names)}),
+        ("readers out", 0, {"readers": []}),
+        ("added", 3, {"remit": draw(said), "readers": draw(names)}),
+        ("removed", draw(st.integers(1, 2)), {}),
+        ("the reason", None, {"rationale": draw(said)}),
+        ("the reason out", None, {"rationale": ""}),
+    ]
+    return {"text": text, "lines": lines, "changes": changes}
+
+
 # ------------------------------------------------------------------- a journal's letter
 
 #: One line of a letter of each kind, by what it is: `{r}` a reviewer's number, `{n}` a point's,

@@ -1245,6 +1245,49 @@ Its schema is
 - What cannot be done is said in one sentence on standard error, with exit status 2, and nothing is
   written. What a reader wrote is sealed, and an answer is outside the seal.
 
+## What `review --panel` prints
+
+`review` with `panel` says who reads one round, before it has run, and with an option that changes
+something writes that and says the panel as it then is. Its schema is
+[`review-panel.schema.json`](../src/manuscript_guard/contracts/schemas/review-panel.schema.json).
+
+```json
+{"panel": true, "round": 2, "from_": "before", "reviewer": "statistics",
+ "read_by": ["Bo Sample", "openai/<model>"], "panel_digest": "none", "json": true}
+```
+
+```json
+{"schema": "manuscript-guard/review-panel/1",
+ "round": 2, "design": false, "file": "review/panel-2.yaml", "digest": "9f2c...", "changed": true,
+ "from": "file", "before": null, "starts": [], "opened_on": "2026-12-31", "blinded": true,
+ "rationale": "The reviewers of round 1, asked again, ...",
+ "reviewers": [{"id": "statistics", "role": "Statistician", "remit": "Whether the analysis ...",
+                "why": "The results are numbers.", "read": false,
+                "asked": [{"reader": "Bo Sample", "read": false},
+                          {"reader": "openai/<model>", "read": false}]}]}
+```
+
+- Without `round` it is the first round that somebody has not read, or the one after the last.
+- `from` says whose the reviewers are. `file`: the round has a panel, and `digest` is its file's.
+  `starter`, the engine's own, or `before`, those of the round `before` names: it has none yet,
+  `digest` is null, and nothing is written. `starts` has the ways it can start, for `from_`. The
+  first is taken where none is given. Where nobody wrote a panel, `run` asks the engine's own and
+  refuses a round that has none. So where the person was shown those of `before`, write them
+  (`start`) before `run`.
+- One reviewer is changed at a time: `reviewer`, with any of `role`, `remit`, `why` and `read_by`,
+  or `remove` alone. A name the panel does not have adds one, and needs its `remit`. Empty words
+  take a `role` or a `why` out, and `read_by` given one empty name takes the list out.
+  `rationale` is why the panel is what it is: the one it starts with says that it was fitted to no
+  paper, which a change of the reviewers makes untrue.
+- `panel_digest` is the `digest` the person was shown, or `none` where it was null. A panel that
+  changed since is not written to.
+- `asked` is who reads as a reviewer. One whose `reader` is null stands for no list: `run` then
+  asks every model of `review.models`, and with none it is whoever files the reading.
+- `read` says that there is a file of a reading. What that reader was asked is not changed after
+  it, and the refusal says so: show those reviewers with nothing to change but who else reads.
+- What cannot be done is said in one sentence on standard error, with exit status 2, and nothing is
+  written.
+
 ## What `import` and `bind` print
 
 Both change the paper's text. With `--json` each says what it would change, and writes nothing

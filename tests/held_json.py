@@ -1,11 +1,11 @@
 """What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
-`checker`, `bind`, `approve` and `sign` print with `--json`, held to the schema a front end is given
-for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so
-that a field added is one the schema names; and each finding's code to those the capabilities
-document lists, so that none is printed that a front end has no word of. A build, a package, a
-`submit`, an import and a `checker` are held to it whether or not they were asked for `--json`, and
-to the sentences they printed (`tells_the_same`, `package_tells_the_same`, `submit_tells_the_same`,
-`import_tells_the_same`, `checker_tells_the_same`)."""
+`checker`, `bind`, `approve`, `sign` and `proof` print with `--json`, held to the schema a front end
+is given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is
+about, so that a field added is one the schema names; and each finding's code to those the
+capabilities document lists, so that none is printed that a front end has no word of. A build, a
+package, a `submit`, an import and a `checker` are held to it whether or not they were asked for
+`--json`, and to the sentences they printed (`tells_the_same`, `package_tells_the_same`,
+`submit_tells_the_same`, `import_tells_the_same`, `checker_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -432,6 +432,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.checking import told as checking
     from manuscript_guard.comparing import report as compared
+    from manuscript_guard.proof import report as proofed
 
     def holding(name: str, write: Callable[..., str]) -> Callable[..., str]:
         def written(*args: Any, **kwargs: Any) -> str:
@@ -466,6 +467,8 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
+    patch.setattr(proofed, "as_json", holding("proof", proofed.as_json))
+    patch.setattr(proofed, "refused", holding("proof", proofed.refused))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))

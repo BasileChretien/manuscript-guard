@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from manuscript_guard.confidential import MARK, marked
+from manuscript_guard.confidential import MARK, Marked, marked, near
 from manuscript_guard.contracts import ContractError
 
 #: The kinds of file `compare` reads a letter and comments from (`comparing.letters`).
@@ -37,24 +37,40 @@ class Version:
         return path.relative_to(self.folder).as_posix()
 
 
-@contextlib.contextmanager
-def reading(args: argparse.Namespace, command: str) -> Iterator[None]:
-    """`args` of `audit` or `compare` with a marked folder in them replaced by the files its list
-    names, each said. Afterwards, what was written outside the folder."""
-    said = _audits(args) if command == "audit" else _compares(args)
-    for line in said:
+def find_files(args: argparse.Namespace, command: str) -> None:
+    """A marked folder in the `args` of `audit` or `compare` replaced by the files its list names,
+    each said. An error where the list does not say them all."""
+    for line in _audits(args) if command == "audit" else _compares(args):
         print(f"manuscript-guard {command}: {line}", file=sys.stderr)
+
+
+@contextlib.contextmanager
+def said_of_what_is_written(args: argparse.Namespace, command: str) -> Iterator[None]:
+    """Says, once `audit` or `compare` has read a paper of a marked folder, which of the files it
+    wrote are outside of it."""
     given = [path for value in vars(args).values()
              for path in (value if isinstance(value, list) else [value])
              if isinstance(path, Path)]  # fmt: skip
     there = {path for path in given if path.exists()}
-    theirs = any(marked(path) is not None for path in there)
     yield
-    for path in dict.fromkeys(given if theirs else ()):
-        if path not in there and path.exists() and marked(path) is None:
-            print(f"manuscript-guard {command}: {path} is outside the marked folder, so it "
-                  "has no mark: no agent is kept from it, and it stays when the folder is "
-                  "deleted", file=sys.stderr)  # fmt: skip
+    outside = [path for path in dict.fromkeys(given)
+               if path not in there and path.exists() and marked(path) is None]  # fmt: skip
+    if not outside or not any(map(_holds_theirs, there)):
+        return
+    for path in outside:
+        print(f"manuscript-guard {command}: {path} is outside the marked folder, so it has no "
+              "mark: no agent is kept from it, and it stays when the folder is deleted",
+              file=sys.stderr)  # fmt: skip
+
+
+def _holds_theirs(path: Path) -> bool:
+    """Whether what was read of `path` may be of a marked folder: it is in one, or one is below it,
+    since a folder is read with all that is in it."""
+    if marked(path) is not None:
+        return True
+    looked: dict[str, Marked | None] = {}
+    below = (near(str(one), looked) for one in (path.rglob("*") if path.is_dir() else ()))
+    return any(found is not None and not found.why for found in below)
 
 
 def _is_marked(path: Path) -> bool:

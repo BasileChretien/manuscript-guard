@@ -24,7 +24,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import NamedTuple
 
-from manuscript_guard import import_told
+from manuscript_guard import cli_finished, import_told
+from manuscript_guard.cli_finished import cmd_finished
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.record import FIGURE_VERDICTS
@@ -130,6 +131,8 @@ def _given_any(args: argparse.Namespace, names: tuple[str, ...]) -> bool:
 
 def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
+    if args.finished is not None:
+        return cmd_finished(args)
     from manuscript_guard import cli_answer
 
     wrong = cli_answer.misused(args, (*_NOT_WITH_ROUNDS, "submission"))
@@ -2440,10 +2443,10 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         action="store_true",
         help="print where the rounds stand as data: each reading with its verdict, and what it "
         "raised with the words it is about, whether they still stand in the text, and its "
-        "answer. With --providers or --run --dry-run: say the same as data, with what each "
-        "provider's own pages said of what it keeps and trains on, for a program that puts the "
-        "question to the person itself. With --ai-use: what the records show, as data. With "
-        "--answer: the answer as the record then has it",
+        "answer; and the comments co-authors left in Word. With --providers or --run --dry-run: "
+        "say the same as data, with what each provider's own pages said of what it keeps and "
+        "trains on, for a program that puts the question to the person itself. With --ai-use: "
+        "what the records show, as data. With --answer: the answer as the record then has it",
     )
     review.add_argument(
         "--agreed",
@@ -2506,6 +2509,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         help="with --report-check --lookup: keep each answer in DIR, and read it from there",
     )
     cli_answer.add_options(review)
+    cli_finished.add_option(review)
     review.set_defaults(func=_cli().cmd_review)
 
 

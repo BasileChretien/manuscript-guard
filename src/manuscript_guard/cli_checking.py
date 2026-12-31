@@ -27,7 +27,13 @@ from typing import TYPE_CHECKING
 from manuscript_guard import __version__, last_check, left_out, running
 from manuscript_guard.assurance import assurance
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
-from manuscript_guard.contracts import Unreadable, load_namespace, load_project, read_text
+from manuscript_guard.contracts import (
+    ContractError,
+    Unreadable,
+    load_namespace,
+    load_project,
+    read_text,
+)
 from manuscript_guard.findings import Report, lines_withheld
 from manuscript_guard.policy import DESCRIPTIONS, STAGES, summarise_deferred
 from manuscript_guard.said import anded, say
@@ -757,10 +763,21 @@ def _all_written(unwritten: list[Unwritten], code: int) -> int:
 def cmd_audit(args: argparse.Namespace) -> int:
     """Check an existing paper's numbers against existing outputs, and what needs none; and
     with `--package`, a package held to its own manifest (`auditing.package`)."""
-    from manuscript_guard.confidential_reading import reading
+    return _of_a_marked_folder(args, "audit", _audit_asked)
 
-    with reading(args, "audit"):
-        return _audit_asked(args)
+
+def _of_a_marked_folder(args: argparse.Namespace, command: str,
+                        run: Callable[[argparse.Namespace], int]) -> int:  # fmt: skip
+    """`run`, where a folder marked as somebody else's paper is given by its name alone
+    (`confidential_reading`)."""
+    from manuscript_guard import confidential_reading as theirs
+
+    try:
+        theirs.find_files(args, command)
+    except ContractError as exc:
+        return _audit_refused(args, f"manuscript-guard {command}: {exc}")
+    with theirs.said_of_what_is_written(args, command):
+        return run(args)
 
 
 def _audit_asked(args: argparse.Namespace) -> int:
@@ -1047,10 +1064,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Two versions of a manuscript side by side, for an editor or a referee reading a
     revision (`comparing`). Exit 0 once the comparison ran, whatever it found; 2 where a
     file could not be read, or the report's file is there already."""
-    from manuscript_guard.confidential_reading import reading
-
-    with reading(args, "compare"):
-        return _compare_asked(args)
+    return _of_a_marked_folder(args, "compare", _compare_asked)
 
 
 def _compare_asked(args: argparse.Namespace) -> int:
@@ -1809,9 +1823,9 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "--report-draft",
         type=Path,
         metavar="FILE",
-        help="also write the findings and their places to FILE (.md, which must not exist "
-        "yet), as the start of your report: what was read and not checked, the exact "
-        "findings, the rest by section, and each check that found nothing with what it read",
+        help="also write the findings and their places to FILE (.md or, for Word, .docx, which "
+        "must not exist yet), as the start of your report: what was read and not checked, the "
+        "exact findings, the rest by section, and each check that found nothing with what it read",
     )
     audit.add_argument(
         "--editor",
@@ -1909,8 +1923,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
         "--report-draft",
         type=Path,
         metavar="FILE",
-        help="also write the findings and their places to FILE (.md, which must not exist "
-        "yet), as the start of your report, with no opinion in it",
+        help="also write the findings and their places to FILE (.md or, for Word, .docx, which "
+        "must not exist yet), as the start of your report, with no opinion in it",
     )
     compare.set_defaults(func=_cli().cmd_compare)
 

@@ -11926,6 +11926,13 @@ Open, recorded as each change landed:
     digest nor words to find it by, and the finding names no place at all, where before
     #511 it gave the paragraph's identifier.
     Pinned by `tests/test_filed_comments.py::test_a_point_comment_on_a_changed_paragraph_is_placed_nowhere`.
+  - *A paragraph the paper has twice is taken for its copy once the one commented on is
+    reworded* (review of #1355). `review --json` then says that it stands as it was filed, and
+    names the copy's line, as the check does: the record does not keep that there were two.
+    Pinned by `tests/test_comments_told.py::test_a_paragraph_the_paper_has_twice_is_taken_for_its_copy_once_reworded`.
+  - *A comment on a caption or a table's cell is placed where the prose has its words once*,
+    even inside another word (review of #1355).
+    Pinned by `tests/test_comments_told.py::test_the_words_of_a_caption_are_placed_where_the_prose_has_them`.
   - *Words that stand twice are quoted, even where the paragraph named holds them* (round
     2 of #511). How often the words stand in the document's body is counted before the
     paragraph the identifier names is looked in, so a comment on a paragraph changed since,
@@ -14626,6 +14633,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     at all: the note that says so is a further finding, and "What was not checked" names it.
     Pinned by `tests/test_audit_package.py::test_an_abstract_matched_only_as_a_rounding_is_not_said_to_find_nothing`
     and `tests/test_audit_package.py::test_a_receipt_warning_is_not_said_to_find_nothing`.
+  - In the Word file a finding's words are set as they stand, so the name of a command that a
+    finding itself puts between backticks keeps them, as it does on the screen and in the PDF.
+    Pinned by `tests/test_audit_draft_word.py::test_what_a_finding_says_is_set_as_it_was_typed`.
+  - The Word file asks Word to leave out the name of whoever saves it. Word 365 does; no other
+    program was tried, and one may write the name all the same. Accepted.
+  - A line of the draft that the referee leaves as it was written is no comment to `compare
+    --comments`, though they may mean it as one. The comparison says how many it left out.
+    Pinned by `tests/test_audit_draft_word.py::test_the_finished_report_is_read_as_the_comments_on_the_next_version`.
+  - What tells those lines apart is a document variable of the Word file. Word 365 keeps it;
+    where a program drops it, and in a Markdown draft, which has none, each line is read as the
+    referee's. Pinned by `tests/test_audit_draft_word.py::test_a_draft_that_lost_its_mark_is_read_whole`.
+  - A draft kept in the folder given as the paper is audited as a paper, Markdown or Word.
+    Pinned by `tests/test_audit_draft_word.py::test_a_draft_kept_in_the_paper_s_folder_is_audited_as_a_paper`.
 - **A record of the tool's own failure holds what the scrub caught out of it, and no more.**
   Accepted.
   - The scrub replaces exact strings and a few patterns: the project's folder (the one the

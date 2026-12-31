@@ -24,6 +24,12 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: east asian numbers
+    why: >-
+      a new reading, the numbers of a text in Chinese, Japanese and Korean and what is set aside in
+      them: the base reads a number to the next space, "在120名参与者中，46名好转" as one, and the
+      working tree cuts it from the characters and the full-width marks beside it, and knows an
+      interval's level and a pointer to a table or a figure in those languages
   - reading: new to a sent file
     why: >-
       a citation after a sentence's stop, "in men.[@a]", is taken off the quote as it is off the

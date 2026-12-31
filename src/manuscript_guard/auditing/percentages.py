@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from manuscript_guard.auditing.abstract import _decimal
 from manuscript_guard.auditing.roundings import _STORED, Roundings
+from manuscript_guard.text.east_asian import folded
 
 #: A percent sign closing a number's text, before what a paper sets behind a value.
 _CLOSES = re.compile(r"%[^0-9A-Za-z%]*$")
@@ -39,7 +40,7 @@ _SPACED = re.compile("[*_]{0,3}\x00{0,2}[ \u00a0\u2009\u202f]?\x00{0,2}%(?![0-9A
 def typed_after(text: str, hidden: str, end: int) -> bool:
     """Whether a percent sign closes the number `text`, which ends at `end` of the masked
     text: a LaTeX comment's is blank there."""
-    return bool(_CLOSES.search(text) or _SPACED.match(hidden, end))
+    return bool(_CLOSES.search(folded(text)) or _SPACED.match(hidden, end))
 
 
 def stands_alone(text: str, hidden: str, start: int, latex: bool) -> bool:

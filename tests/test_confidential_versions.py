@@ -11,13 +11,14 @@ from pathlib import Path
 import pytest
 import yaml
 from jsonschema import Draft202012Validator
+from lsp_client import link_folder
 from test_confidential import TEXT, agent  # noqa: F401
 
 from manuscript_guard import confidential
 from manuscript_guard.cli import build_parser, main
 from manuscript_guard.confidential import MARK, marked
 from manuscript_guard.confidential_folder import show
-from manuscript_guard.confidential_reading import reading
+from manuscript_guard.confidential_reading import said_of_what_is_written
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.serve import declared
 
@@ -116,6 +117,50 @@ def test_a_file_that_is_in_the_folder_is_listed_where_it_stands(
     assert _listed(folder) == [{"files": ["version-1/paper.md"], "comments": "notes/mine.md"}]
 
 
+def test_a_name_in_other_capitals_is_the_file_that_is_there(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Listed as typed, it was said to be gone, and the file itself to be in no list."""
+    (folder / "notes").mkdir()
+    shutil.copy(sent / "mine.md", folder / "notes" / "mine.md")
+    typed = folder / "NOTES" / "MINE.md"
+    if not typed.is_file():
+        pytest.skip("here another case is another file")
+    assert _add(folder, "--comments", typed, "--json") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["gone"] == [] == said["other"] and said["added"]["copied_from"] == []
+    assert _listed(folder) == [{"files": ["version-1/paper.md"], "comments": "notes/mine.md"}]
+
+
+@pytest.mark.parametrize("linked", ["the folder", "the file"])
+def test_a_file_reached_through_a_link_to_the_folder_is_in_it(
+    linked: str, folder: Path, sent: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It was copied in a second time, and the person told to delete the one inside."""
+    shutil.copy(sent / "mine.md", folder / "mine.md")
+    link_folder(tmp_path / "link", folder)
+    one, other = tmp_path / "link", folder
+    if linked == "the file":
+        one, other = other, one
+    assert _add(one, "--comments", other / "mine.md", "--json") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["gone"] == [] == said["other"] and said["added"]["copied_from"] == []
+    assert _listed(folder) == [{"files": ["version-1/paper.md"], "comments": "mine.md"}]
+    assert _add(one, "--version", other / MARK) == 2
+    assert "is the mark" in capsys.readouterr().err
+
+
+def test_a_file_that_a_link_in_the_folder_leads_to_is_copied_in(
+    folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It is elsewhere: `show` follows no link, and would have said that it is gone."""
+    link_folder(folder / "round", sent / "2")
+    assert _add(folder, "--version", folder / "round" / "paper.md", "--json") == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["gone"] == [] and _listed(folder)[-1] == {"files": ["version-2/paper.md"]}
+    assert said["added"]["copied_from"] == [str(folder / "round" / "paper.md")]
+
+
 @pytest.mark.parametrize(("given", "says"), [
     (["--version", "2/gone.md"], "not there"),
     (["--version", "2"], "a folder"),
@@ -198,6 +243,34 @@ def test_a_copy_that_is_stopped_leaves_no_half_of_a_file(
     assert _add(folder, "--version", sent / "2" / "paper.md") == 0
 
 
+@pytest.mark.parametrize("comes", ["the file", "the list", "the list being written"])
+def test_two_at_once_lose_nothing(
+    comes: str, folder: Path, sent: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """What another `add`, or the person, puts there once this one has looked, and before it
+    writes, is not written over and not taken back."""
+    came = {"the file": folder / "version-2" / "more.md", "the list": folder / MARK,
+            "the list being written": folder / f"{MARK}.new"}[comes]  # fmt: skip
+    listed, copy = (folder / MARK).read_bytes(), shutil.copyfile
+    theirs = listed.replace(b"version-1/paper.md", b"version-1/other.md")
+    assert theirs != listed
+
+    def copyfile(source, to):
+        if Path(to).name == "paper.md":
+            came.write_bytes(theirs)
+        return copy(source, to)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "copyfile", copyfile)
+        assert _add(folder, "--version", sent / "2" / "paper.md", sent / "2" / "more.md") == 2
+    assert "Nothing was added" in capsys.readouterr().err
+    assert came.read_bytes() == theirs
+    assert (folder / MARK).read_bytes() == (theirs if comes == "the list" else listed)
+    left = {"version-2/more.md"} if comes == "the file" else set()
+    assert {name for name in _files(folder) if name.startswith("version-2")} == left
+
+
 @pytest.mark.parametrize("name", [
     "Smith: a trial.md",
     pytest.param("a\\b.md", marks=pytest.mark.skipif(os.name == "nt", reason="a folder there")),
@@ -255,11 +328,19 @@ def test_each_option_is_of_its_own_verb(folder: Path, sent: Path, capsys, tmp_pa
     capsys.readouterr()
 
 
-def test_no_agent_adds_one(folder: Path, sent: Path, agent: None, capsys) -> None:  # noqa: F811
-    """What `add` prints lists every file of the folder."""
+def test_no_agent_adds_one(
+    folder: Path, sent: Path, agent: None, monkeypatch, capsys  # noqa: F811
+) -> None:  # fmt: skip
+    """What `add` prints lists every file of the folder. The refusal at the command line stops it,
+    and with that taken away the watch does."""
     before = _files(folder)
-    assert _add(folder, "--version", sent / "2" / "paper.md") == 2
+    line = ("--version", sent / "2" / "paper.md", "--comments", sent / "mine.md")
+    assert _add(folder, *line) == 2
     assert "goes to a model" in capsys.readouterr().err and _files(folder) == before
+    monkeypatch.setattr(confidential, "refused", lambda _args: None)
+    assert _add(folder, *line) == 2
+    out, err = capsys.readouterr()
+    assert "stopped" in err and "version-" not in out + err and _files(folder) == before
 
 
 # -------------------------------------------------------------- what `audit` and `compare` read
@@ -417,6 +498,25 @@ def test_what_compare_does_not_know_is_still_refused(
     assert stopped.value.code == 2 and "unrecognized arguments" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("command", ["audit", "compare"])
+@pytest.mark.parametrize("because", ["a file is gone", "the list is not read"])
+def test_a_program_is_told_why_it_did_not_happen(
+    because: str, command: str, two: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With `--json`, as wherever else an audit did not happen (docs/audit.md)."""
+    if because == "a file is gone":
+        (two / "version-2" / "paper.md").unlink()
+    else:
+        (two / MARK).write_bytes(b"")
+    assert main([command, str(two), "--json"]) == 2
+    out, err = capsys.readouterr()
+    said = json.loads(out)
+    assert said["ok"] is False and said["error"].startswith(f"manuscript-guard {command}: {two}")
+    assert said["error"] in err
+    assert main([command, str(two)]) == 2
+    assert capsys.readouterr().out == ""
+
+
 def test_one_version_alone_has_none_to_be_compared_with(
     folder: Path, sent: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -443,7 +543,7 @@ def test_what_is_written_outside_the_folder_is_said_to_have_no_mark(
         out = where / "made.x"
         args = build_parser().parse_args([command, str(two), f"--{option.replace('_', '-')}",
                                           str(out)])  # fmt: skip
-        with reading(args, command):
+        with said_of_what_is_written(args, command):
             out.write_bytes(b"of the paper")
         said = f"{out} is outside the marked folder" in capsys.readouterr().err
         assert said is outside
@@ -456,6 +556,27 @@ def test_the_command_says_it(
     command, option = line
     assert main([command, str(two), option, str(tmp_path / "made.md")]) in (0, 1)
     assert "made.md is outside the marked folder" in capsys.readouterr().err
+
+
+def test_so_it_does_of_the_folder_above(
+    two: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A folder given is read with all that is below it, and the paper is in the report."""
+    above = tmp_path / "reviews"
+    above.mkdir()
+    shutil.move(two, above / "a")
+    out = tmp_path / "made.md"
+    assert main(["audit", str(above), "--report-draft", str(out)]) in (0, 1)
+    err = capsys.readouterr().err
+    assert "0.70" in out.read_text(encoding="utf-8")
+    assert f"{out} is outside the marked folder" in err
+    # And of one with nothing marked below it, nothing is said.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "own.md").write_text(TEXT, encoding="utf-8")
+    main(["audit", str(own), "--report-draft", str(tmp_path / "draft.md")])
+    assert (tmp_path / "draft.md").is_file()
+    assert "outside the marked folder" not in capsys.readouterr().err
 
 
 def test_a_file_that_was_there_is_not_said_to_be_written(

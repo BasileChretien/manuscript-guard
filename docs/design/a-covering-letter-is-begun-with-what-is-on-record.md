@@ -50,17 +50,20 @@ next, then a description of how one is built, and each review found ordinary num
 left out: "Tel: 912 345 678" in one, "Tel. 06.12345678" and "Tel.: 030 / 1234567" in the next. There
 is no end to those ways, nor to the words that stand before a number. The ways to write a result are
 few, and those are what is listed: a decimal, an interval, so many of so many, a date and a run of
-years are never a telephone number, whatever stands before them.
+years are no telephone number, after the word for one either. Some are written as a telephone number
+is, "3120/12045" for instance, and after "Telephone:" these are still taken for one.
 
 What else is asked depends on how the number begins. "+", or a 0 with a figure after it, begins no
 count, so nine figures are one with no word at all: "Office: 02 31 06 46 70". So are the three groups
 of North America. After the word for a telephone, seven figures are enough. Where a count is written
 the same ("1 234 567", "1200-1500"), the word has to stand as in an address ("Tel:", "Office phone:")
-or lead to the number ("by telephone at"), and nothing counted may follow it: "Telephone: 1 234 567
-calls" is a count. In a bracket the word may say how some were reached, "(telephone: 1200-1500)", and
+or lead to the number ("by telephone at", "my mobile is"), and nothing counted may follow it:
+"Telephone: 1 234 567 calls" is a count, and so is "the number reached by telephone is 1 234 567". In
+a bracket the word may say how some were reached, "(telephone: 1200-1500)", and
 a letter alone, "M:", is as often a sex: there it takes a number longer than a count of anything.
 A telephone number that is still reported passes once it is written from "+", and the finding says so
-where its line has the word for one.
+where its line has the word for one. That has to hold whatever word follows the number, so one of ten
+figures or more from "+" is never asked what was counted. A paper reports no change that large.
 
 Read over 100 published papers, 5.2 million characters, the rule took 43 numbers for one. Of these 26
 were telephone numbers, all there were after a word for one, and 17 were names made of figures: part

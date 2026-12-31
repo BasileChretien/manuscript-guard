@@ -43,8 +43,9 @@ _ALONE = r"(?<![^\W_])(?<![.,/%)+\N{EN DASH}-])"
 _GOES_ON = re.compile(r"\.\d")
 #: "+", or a 0 that is not within a count, "9 061 009".
 _BEGINS_NO_COUNT = re.compile(rf"{_ALONE}(?=\(?\+[1-9]|(?<!\d{_SPACE})\(?0\d)")
-_NORTH_AMERICAN = re.compile(rf"{_ALONE}(?:1[ .-])?(?:\(\d{{3}}\) ?|\d{{3}}[-.])\d{{3}}[-.]\d{{4}}"
-                             r"(?=x\d|[\W_]|\Z)(?!%|[.,]\d|-\d)")  # fmt: skip
+#: No area code begins with 0 or 1.
+_NORTH_AMERICAN = re.compile(rf"{_ALONE}(?:1[ .-])?(?:\([2-9]\d\d\) ?|[2-9]\d\d[-.])"
+                             r"\d{3}[-.]\d{4}(?=x\d|[\W_]|\Z)(?!%|[.,]\d|-\d)")  # fmt: skip
 
 _WORD = (r"(?:t[eé]l(?:[eé]ph?[oó]n[aeiou]?|efoon|efax|em[oó]vel)?|tlf|(?:tele)?fax|facsimile"
          r"|(?:tele|cell ?|mobile )?phone|ph|mobile|mob|m[oó]vil|cell|cellular|celular|handy"
@@ -56,12 +57,15 @@ _GAP = r"(?:[^\S\n]|[.:*_|\[\N{EN DASH}-]|\n(?![ \t]*\n))"
 _LABEL = re.compile(
     rf"(?<![^\W_])(?<!-)(?:(?i:{_WORD}(?:\.?[ \t]*(?:[/&+]|and\b|or\b)[ \t]*{_WORD})?)(?![^\W_])"
     r"(?P<told>\.?[ \t]+(?i:numbers?|no|nr)\b)?(?:[ \t]*\([A-Za-z ]{1,15}\))?"
-    rf"{_GAP}*(?P<at>(?:is|on|at)\b{_GAP}*)?|(?P<letter>[TPMF])[ \t]*:[ \t*_]*)")  # fmt: skip
+    rf"{_GAP}*(?P<at>(?:(?P<is>is)|on|at)\b{_GAP}*)?"
+    r"|(?P<letter>[TPMF])[ \t]*:[ \t*_]*)")  # fmt: skip
 #: Before the word in an address: the start of a line, or of what a mark sets apart, and at most
 #: whose telephone it is.
 _APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?[ \t]+)"
                     r"(?:(?i:office|work|home|direct|main|private|personal|business|contact"
                     r"|department|lab|laboratory|clinic|hospital|secretary|my|our)[ \t]+)?\Z")
+#: Before the word where "is" leads to the number, "my direct line is". Patients have theirs.
+_MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+\s)?\Z")
 #: Before the word in a sentence, whose line may be broken there.
 _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")
 #: A word that is an address's in a bracket or after a comma too, where "telephone" may be how some
@@ -71,8 +75,12 @@ _SHORT = re.compile(r"(?i:tel|fax|ph|mob|tlf)(?![^\W_])")
 #: the sentence or the address.
 _ON = (r"(?:or|and|if|for|when|between|from|during|until|any|e-?mail|web|https?|www|extn?"
        rf"|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@")
-_COUNTED = re.compile(rf"{_SPACE}{{0,2}}(?:\([\d.,]{{1,6}}{_SPACE}?%|/?(?!{_ON})"
+_COUNTED = re.compile(rf"[*_]{{0,2}}{_SPACE}{{0,2}}(?:\([\d.,]{{1,6}}{_SPACE}?%|/?(?!{_ON})"
                       r"(?:[a-zµß-öø-ÿ]|[kMGT]?(?:Hz|Bq|Gy|Pa|eV|IU)\b|%))")  # fmt: skip
+#: In a sentence the line may be broken before what was counted, and these go on with it.
+_IN_THE_SENTENCE = re.compile(
+    rf"[*_]{{0,2}}(?:{_SPACE}{{0,2}}\n)?(?P<on>{_SPACE}{{0,2}}(?:in|on|at|by|with|before|after|as"
+    r"|should|but|because|since|unless|whenever|where|which|outside|within|directly)\b)?")
 _EXTENSION = re.compile(r"[ \t]{0,3}[,;]?[ \t]{0,3}\(?(?i:extension|extn|ext|poste|x|#)[ \t.:]{0,3}"
                         r"\d{1,6}\b\)?")  # fmt: skip
 #: Between a number and another of the same word, with a remark on the first, "(office)".
@@ -103,7 +111,8 @@ def telephones(text: str) -> Iterator[tuple[int, int]]:
         if end is None:
             continue
         number = text[found.start() : end]
-        counted = _may_be_a_count(number) and _is_counted(text, end)
+        counted = (not _has_its_country(number) and (_may_be_a_count(number) or _goes_up(number))
+                   and _is_counted(text, end, in_a_sentence=True))  # fmt: skip
         if _figures(number) >= _WORDLESS and _is_one(number) and not counted:
             yield found.start(), _with_extension(text, end)
     for found in _NORTH_AMERICAN.finditer(text):
@@ -130,7 +139,8 @@ def _after_a_word(text: str, at: int, label: re.Match[str]) -> tuple[int, int] |
         if end is None or not _is_one(number := text[start:end]):
             continue
         if not _may_be_a_count(number) or (
-            _in_an_address(text, label, number) and not _is_counted(text, end)
+            _in_an_address(text, label, number)
+            and not _is_counted(text, end, in_a_sentence=label["at"] is not None)
         ):  # fmt: skip
             return start, _with_extension(text, end)
     return None
@@ -170,9 +180,10 @@ def _in_an_address(text: str, label: re.Match[str], number: str) -> bool:
     its line, or leads to the number, "by telephone at". In a bracket or after a comma it may say
     how some were reached, and a letter alone is as often a sex or a P value. The number is then
     longer than a count of anything, and no range."""
-    if not label["letter"] and (label["told"] or label["at"] or label[0][0].isupper()):
-        return True
     before = text[max(0, label.start() - 40) : label.start()]
+    leads = label["at"] and (label["is"] is None or _MINE.search(before))
+    if not label["letter"] and (label["told"] or leads or label[0][0].isupper()):
+        return True
     apart = _APART.search(before)
     if apart is None or _IN_A_SENTENCE.search(before):
         return False
@@ -205,10 +216,27 @@ def _may_be_a_count(number: str) -> bool:
     return _COUNTS.fullmatch(number.removeprefix("+")) is not None
 
 
-def _is_counted(text: str, end: int) -> bool:
+def _has_its_country(number: str) -> bool:
+    """Whether it is from "+" and too long for a change a paper reports. The finding says to write
+    a telephone number so, and it has to pass then, whatever word follows."""
+    return "+" in number and _figures(number) > _WORDLESS
+
+
+def _goes_up(number: str) -> bool:
+    """Whether its groups are of two figures and each is more than the last, as doses are listed."""
+    groups = re.findall(r"\d+", number)
+    return {len(one) for one in groups} == {2} and groups == sorted(set(groups))
+
+
+def _is_counted(text: str, end: int, *, in_a_sentence: bool) -> bool:
     """Whether what was counted follows the number, or the range the number begins."""
     rest = _TO_ANOTHER.match(text, end)
-    return _COUNTED.match(text, end if rest is None else rest.end()) is not None
+    at = end if rest is None else rest.end()
+    if in_a_sentence and (then := _IN_THE_SENTENCE.match(text, at)) is not None:
+        if then["on"]:
+            return False
+        at = then.end()
+    return _COUNTED.match(text, at) is not None
 
 
 def _with_extension(text: str, end: int) -> int:

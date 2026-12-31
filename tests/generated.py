@@ -34659,7 +34659,8 @@ _WORDS_FOR_ONE = (
     "Phone number: {t}", "Mobile No.- {t}", "Phone - {t}", "Tel (office): {t}", "| Phone | {t} |",
     "Telephone and fax: {t}", "Tel./Fax: {t}", "Office phone: {t}", "Cell: {t}", "M\u00f3vil: {t}",
     "Department of pharmacology\ntel. {t}", "Nagoya, Japan, tel. {t}", "Nagoya, Japan. Tel: {t}",
-    "You can reach me by telephone at {t}.", "My telephone number is {t}.",
+    "You can reach me by telephone at {t}.", "My telephone number is {t}.", "My mobile is {t}.",
+    "In the afternoon my direct line is {t}.", "I am reached by telephone on {t}\nafter noon.",
 )  # fmt: skip
 _NO_WORD_FOR_ONE = ("Office: {t}", "Direct line: {t}", "Nagoya, Japan, {t}", "T {t}", "*{t}*",
                     "You can reach me at {t}.", "Contact ({t}) us", "{t}")  # fmt: skip
@@ -34697,7 +34698,8 @@ _RESULTS_IN_A_SENTENCE = (
     "By sex (M: {r}; F: 12)",
 )  # fmt: skip
 _RESULTS_COUNTED = ("Telephone: {r} calls", "Tel: {r} calls a month", "Phone: {r} %",
-                    "By telephone at {r} sites", "GSM: {r} MHz", "Intake (M: {r} kcal)",
+                    "By telephone at {r} sites", "By telephone at {r}\nsites",
+                    "Telephone: **{r}** calls", "GSM: {r} MHz", "Intake (M: {r} kcal)",
                     "By sex, F: {r} kg", "- P: {r} patients")  # fmt: skip
 #: These are no telephone number wherever they stand.
 _NEVER_ONE = ("an interval", "a decimal", "so many of so many", "some years", "some days", "a mean")
@@ -34734,6 +34736,17 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
         put(after.replace("{l}", line),
             {"t": _in_figures(draw, shape), "u": _in_figures(draw, shape),
              "e": _in_figures(draw, "N##")}, True)  # fmt: skip
+    # What a word after the number, or the word before it, says of one that a count is written as.
+    for line, shape, told in (
+        ("You can reach me at {t} mornings only.", "+34 6## ### ###", True),
+        ("You can reach me by telephone at {t} in the morning.", "6## ### ###", True),
+        ("Please note that my mobile is {t}.", "6## ### ###", True),
+        ("The number of those reached by telephone is {t}.", "N ### ###", False),
+        ("They were reached by telephone at {t}\nsites.", "12##-15##", False),
+        ("The arms had {t} patients.", "1##-2##-3###", False),
+        ("It was measured at {t} months.", "03 06 09 12 18", False),
+    ):
+        put(line, {"t": _in_figures(draw, shape)}, told)
     # Whose groups are joined by what might part two numbers, and parted from another by a slash.
     # With no word before it, the half of one is none.
     put("Nagoya, Japan, {t} / {u}",

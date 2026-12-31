@@ -40713,6 +40713,16 @@ BROKEN = {
             lambda text, label, number: True),
            ("a word in a bracket is an address's", "_SHORT", re.compile("")),
            ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
+           ("a count that is so many by telephone is one", "_MINE", re.compile("")),
+           ("the end of a line hides what was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace(r"\n", "(?!)"))),
+           ("a word that goes on with the sentence was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace("in|on|at", "(?!)"))),
+           ("a number from + is a count where a word follows it", "_has_its_country",
+            lambda number: False),
+           ("months in two figures are groups of one", "_goes_up", lambda number: False),
+           ("three arms are an area code and a number", "_NORTH_AMERICAN", re.compile(
+               _telephones._NORTH_AMERICAN.pattern.replace("[2-9]", r"\d"))),
            ("a slash joins the groups of one number", "_PARTS", re.compile("(?!)")),
            ("any hyphen begins another number", "_PARTS", re.compile(_telephones._JOINS)),
            ("one number follows a word", "_ANOTHER", re.compile("(?!)")),

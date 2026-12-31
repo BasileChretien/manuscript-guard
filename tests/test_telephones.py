@@ -57,6 +57,12 @@ OWN = (
     "You can reach me at 02 31 06 46 70.", "T: 912 345 678 | M: 912 345 679",
     "Tel: [912 345 678](tel:+34912345678)", "Ada Lovelace (telephone: 912 345 678)",
     "Nagoya, Japan, fax 6516-8888", "phone: 555-1234", "Phone: 617/726-2000",
+    # Named by round 5, and others of the same kinds.
+    "My mobile is 912 345 678.", "In the day my direct line is 912 345 678.",
+    "Please call my mobile on 912 345 678.",
+    "I am reached by telephone at 912 345 678\nbefore noon.",
+    "Tel: 912 345 678\norcid.org", "Tel: 912 345 678\nrue des Lilas", "Call me on 212-555-1234.",
+    "Call me on 02 31 06 46 70 mornings only.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -113,6 +119,13 @@ TO_BIND = (
     "Telephone: 1 234 567 - 2 345 678 calls", "Telephone: 1 234 567 (20.5%)",
     "By telephone: 9 061 009-3 713 518.", "Telephone: 2019-2023",
     "The change was +123 456 789 cells.",
+    # Named by round 5.
+    "The number of patients reached by telephone is 1 234 567.",
+    "The number of copies per cell is 1 234 567.", "Those who gave their mobile is 1 234 567.",
+    "They were reached by telephone at 1200-1500\nsites.",
+    "They were reached by telephone at **1200-1500**\nsites.", "Telephone: **1 234 567** calls",
+    "Doses of 05 10 15 20 25 mg were given.", "Follow-up was at 03 06 09 12 18 24 months.",
+    "The arms had 100-200-3000 patients.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
 )  # fmt: skip
 
@@ -165,9 +178,20 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
                  "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
                  "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)"):  # fmt: skip
         assert _typed(line), line
-    for line in ("I am reached by telephone: +34 912 345 678.", "Office: +34 912 345 678",
-                 "T +34 912 345 678", "T: +65 6516-8888", "Tel: +61 13 12 13"):  # fmt: skip
-        assert _typed(line) == [], line
     for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "The change was +1234567890.",
+                 "The change was +1 234 567 890 cells.", "Telephone: 3120/12045",
+                 "Those with a telephone number is 1 234 567.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip
+        assert _typed(line) == [], line
+
+
+def test_a_number_from_plus_passes_whatever_word_follows_it() -> None:
+    """The finding on a telephone number says to write it so."""
+    for line in ("I am reached by telephone: +34 912 345 678.", "Office: +34 912 345 678",
+                 "T +34 912 345 678", "T: +65 6516-8888", "Tel: +61 13 12 13",
+                 "You can reach me on +34 912 345 678 in the morning.",
+                 "Please call me on +34 912 345 678 at any time.",
+                 "by telephone: +48 123 456 789 on weekdays", "Tel: +420 123 456 789\norcid.org/x",
+                 "My number is +351 912 345 678 should you need it.",
+                 "Je suis joignable au +34 912 345 678 le matin."):  # fmt: skip
         assert _typed(line) == [], line

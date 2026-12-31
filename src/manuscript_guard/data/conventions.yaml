@@ -122,6 +122,11 @@ pieces:
     - 'test-set'
     - '(?:model|design)-based'
   interval-words: '(?:<<interval-method>>|<<interval-word>>)<<space>>'
+  # The name of an interval, or of its level, in Chinese (as written in China and in Taiwan),
+  # Japanese and Korean.
+  interval-east-asian:
+    - '(?:置信|可信|信赖|信賴|信頼|预测|預測|予測)(?:区间|區間|区間|限界|限|水平|水準)'
+    - '(?:신뢰|예측)<<gap>>(?:구간|한계|수준)'
   # A bound as a text types it, or as a manuscript binds it.
   bound: '[-+−–]?(?:\d+(?:[.,·]\d+)?|\.\d+)%?|\{\{[^{}\n]{1,80}\}\}'
 
@@ -151,6 +156,14 @@ conventions:
     # bootstrap - which are written between the level and the noun. A hyphen may follow the
     # sign: "95%-CI".
     pattern: '(?i)\b<<level>>(?:-|<<gap>>)<<interval-words>>{0,4}<<interval-name>>'
+
+  - id: confidence-level-east-asian
+    why: The confidence level of an interval is conventional, in Chinese, Japanese and Korean too.
+    # Straight before the interval's name, or with the one particle that joins them, so that
+    # "95%的患者", 95% of the patients, is a result. `east_asian`: it reads the text with these
+    # words in it, where a rule in English is shown an edge in their place (`text/east_asian.py`).
+    east_asian: true
+    pattern: '(?<![\d.])<<level>><<gap>>(?:的|の|의<<gap>>)?<<interval-east-asian>>'
 
   - id: confidence-level-list
     why: Several levels of one plural, "the 90% and 95% confidence intervals", are each a level.

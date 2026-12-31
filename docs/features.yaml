@@ -1603,6 +1603,8 @@ features:
       that nothing does; with an option for an editor or a referee, and in a comparison, none
       sends an agent to the paper. A file it is asked for and cannot write, the report as a PDF
       for one, costs no finding: the audit is given, and says which file is missing and why.
+      A number in digits in a paper in Chinese, Japanese or Korean, typed with no space round
+      it or full width, is read as one in an English paper is, by the audit and by `check`.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1641,6 +1643,10 @@ features:
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
       - tests/test_corruption.py::test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_them
       - tests/test_corruption.py::test_a_paper_named_as_its_only_output_is_no_audit
+      - tests/test_east_asian_numbers.py
+      - tests/test_corruption.py::test_a_wrong_number_in_a_chinese_paper_is_named_alone_by_the_audit
+      - tests/test_properties.py::test_a_number_is_cut_from_the_characters_beside_it
+      - tests/test_properties.py::test_the_wrong_number_alone_is_named_beside_these_characters
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

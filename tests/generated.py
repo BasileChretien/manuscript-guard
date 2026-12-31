@@ -25758,6 +25758,106 @@ def interval_levels(
     return text, said
 
 
+#: What stands round a number in Chinese, Japanese and Korean, with no space typed: before it
+#: and after it. The last of each is a clause of its own.
+EAST_ASIAN_ROUND = {
+    "chinese": (("在", "名参与者中，"), ("其中", "例好转；"), ("比值比为", "。"), ("（", "）"),
+                ("均值：", "分，"), ("「", "」次、"), ("随访后", "位患者")),
+    "japanese": (("参加者", "名のうち、"), ("オッズ比は", "だった。"), ("（", "）であり、"),
+                 ("平均値は", "ミリグラム、"), ("人々", "名、"),
+                 ("『", "』件・"), ("データは", "件")),
+    "korean": (("참가자는", "명이고,"), ("오즈비는", "였다."), ("평균은", "점이며;"), ("약", "건")),
+}  # fmt: skip
+#: How a level of an interval and a pointer to a table or a figure are said, `{l}` the level and
+#: `{n}` the number, and what looks like each and is a result.
+EAST_ASIAN_LEVELS = (
+    "（{l}置信区间）", "及其{l}的可信区间，", "的{l}信賴區間為", "の{l}信頼区間は",
+    "の{l}の信頼限界は", "의 {l} 신뢰구간은", "의 {l} 신뢰 구간은",
+    "的{l} CI为", "の{l}CIは", "（{l}预测区间）",
+)
+EAST_ASIAN_SHARES = (
+    "{l}的患者好转，", "{l}の患者で信頼区間を求め、", "환자의 {l}가 신뢰구간에", "共{l}。",
+)
+EAST_ASIAN_POINTERS = (
+    "结果见表{n}，", "如图{n}所示。", "見附表{n}；", "は表{n}に示す。", "（図{n}）",
+    "由补充表{n}可知，", " 표 {n}에 제시", "（그림 {n}）",
+)
+#: What multiplies the number before it, and so is part of it, and what looks like one and opens
+#: another word: a unit, an allocation, an adult.
+EAST_ASIAN_MULTIPLIERS = ("万", "億", "千", "百万", "割", "만", "억", "천")
+EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人",
+                             "千道尔顿", "成骨细胞")
+EAST_ASIAN_COUNTS = ("代表{n}个中心，", "发表{n}篇；", "を発表{n}件、", "목표 {n}명", "企图{n}次，",
+                     "在表{n}名患者中，")  # fmt: skip
+
+
+def _full_width(typed: str) -> str:
+    """`typed` with its digits and marks full width, as a Japanese keyboard types them."""
+    return "".join(chr(ord(one) + 0xFEE0) if "!" <= one <= "~" else one for one in typed)
+
+
+@st.composite
+def east_asian_numbers(draw: st.DrawFn) -> tuple[str, list[tuple[str, int, bool]]]:
+    """A text in Chinese, Japanese and Korean with no space typed round its numbers, and each
+    number of it: as typed, where it starts, and whether it is a result, which G2 names. In it are
+    every phrase of `EAST_ASIAN_ROUND`, and with them every kind of number, plain and full width:
+    a count, a decimal, one with its sign, a percentage, thousands and a range's two ends; one
+    before each of `EAST_ASIAN_MULTIPLIERS`, which is part of it, and before each of
+    `EAST_ASIAN_NO_MULTIPLIERS`, which is not; a list of three; and every level, share, pointer
+    and count above."""
+    kinds = ("count", "decimal", "signed", "percent", "thousands", "range")
+    parts: list[list[tuple[str, bool | None]]] = []
+    rounds = [one for language in EAST_ASIAN_ROUND.values() for one in language]
+    wide = [(kind, full) for kind in kinds for full in (False, True)]
+    wide += [draw(st.sampled_from(wide)) for _more in range(max(0, len(rounds) - len(wide)))]
+    for at, (kind, full) in enumerate(draw(st.permutations(wide))):
+        before, after = rounds[at % len(rounds)]
+        whole, tenth = draw(st.integers(100, 999)), draw(st.integers(1, 99))
+        typed = {"count": f"{whole}", "decimal": f"{whole % 10}.{tenth:02d}",
+                 "signed": f"-{whole % 10}.{tenth:02d}", "percent": f"{tenth}.{whole % 10}%",
+                 "thousands": f"{tenth},{whole}", "range": f"{tenth}"}[kind]  # fmt: skip
+        typed = _full_width(typed) if full else typed
+        pieces: list[tuple[str, bool | None]] = [(before, None), (typed, True)]
+        if kind == "range":
+            pieces += [(draw(st.sampled_from("～〜至")), None),
+                       (_full_width(str(whole)) if full else str(whole), True)]  # fmt: skip
+        parts.append([*pieces, (after, None)])
+    for word in (*EAST_ASIAN_MULTIPLIERS, *EAST_ASIAN_NO_MULTIPLIERS):
+        before, after = rounds[draw(st.integers(0, len(rounds) - 1))]
+        typed = str(draw(st.integers(1, 999)))
+        typed = _full_width(typed) if draw(st.booleans()) else typed
+        if word in EAST_ASIAN_MULTIPLIERS:
+            typed += word
+        else:
+            after = word + after
+        parts.append([(before, None), (typed, True), (after, None)])
+    # A list's comma stands between two plain numbers, and is none of thousands.
+    listed: list[tuple[str, bool | None]] = [("分别为", None)]
+    for number in draw(st.lists(st.integers(100, 999), min_size=3, max_size=3)):
+        listed += [(str(number), True), ("，", None)]
+    parts.append([*listed[:-1], ("例", None)])
+    for ways, shown in ((EAST_ASIAN_LEVELS, False), (EAST_ASIAN_SHARES, True),
+                        (EAST_ASIAN_POINTERS, False), (EAST_ASIAN_COUNTS, True)):  # fmt: skip
+        for way in ways:
+            name = "{l}" if "{l}" in way else "{n}"
+            typed = (draw(st.sampled_from(("80%", "90%", "95%", "99%"))) if name == "{l}"
+                     else str(draw(st.integers(1, 20))))  # fmt: skip
+            typed = _full_width(typed) if draw(st.booleans()) else typed
+            before, after = way.split(name)
+            if after.startswith("CI"):
+                typed, after = typed + "CI", after[2:]
+            parts.append([(before, None), (typed, shown), (after, None)])
+    text, said = "", []
+    for part in draw(st.permutations(parts)):
+        for piece, result in part:
+            if result is not None:
+                said.append((piece, len(text), result))
+            text += piece
+        # A pointer's word starts after no Han character: a clause ends before the next.
+        text += draw(st.sampled_from(("。", "\n\n", "；", " ")))
+    return text, said
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {
@@ -33406,6 +33506,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
     "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
+    "east asian numbers": east_asian_numbers().map(lambda drawn: drawn[0]),
 }
 
 

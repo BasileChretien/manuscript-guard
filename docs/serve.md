@@ -256,6 +256,7 @@ The errors:
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32003 | `text/save` and `text/reworded`: the file is no longer the one that was read, and nothing was saved or compared. `data` is `{"file", "digest"}`, [below](#the-papers-text-textfiles-textread-textreworded-textsave) |
 | -32004 | `text/save` and `text/reworded`: the system does not let the file be read, or written, and nothing was saved or compared. `data` is `{"file"}` |
+| -32006 | `assistant/ask`, `assistant/ask-letter`, `assistant/begin` and `assistant/turn`: the folder is [marked as somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given), and no assistant reads it, whatever model is named. `data` is `{"why": "confidential", "folder"}`, the folder being the marked one |
 | -32800 | the job was cancelled, or the wait of a save |
 
 Only one job runs in a paper at a time, whether this `serve`, another one or `mcp` started it: two
@@ -583,7 +584,9 @@ The answer is a document of `assistant-turn.schema.json`: `how` it ended, `why` 
 provider refused, or that the person stopped, is an answer too. One is `failed` with the kind
 `record` where the record of the conversation cannot be written: then nothing goes out, and `why`
 says what to put right. Its error is -32602 for a request or a paper that cannot be read, and -32001
-while another turn of the same conversation is under way, with that one's `id` in `data`.
+while another turn of the same conversation is under way, with that one's `id` in `data`. Where the
+folder has been marked as somebody else's paper since, it is -32006 before anything is sent, or a turn
+that `failed` with the kind `confidential` where it had begun.
 
 **Meanwhile** the server sends `assistant/event`, each with the turn's `id`, its `conversation` and
 an `event`, described in `assistant-event.schema.json`:
@@ -788,6 +791,50 @@ both, and what shows a finding of `check` shows one of `build`.
   sentences print them only where they stop the build.
 
 A command line `build` cannot read prints no object, nor does a build that is cancelled.
+
+## What `package` prints
+
+`package --json` prints one object on every exit, 0, 1 or 2, and its sentences go to standard
+error. Its schema is
+[`packaging.schema.json`](../src/manuscript_guard/contracts/schemas/packaging.schema.json), which
+takes the findings, the counts and the stage from `check`'s by reference. (`package.schema.json` is
+of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and says what it would.
+
+```json
+{"ok": false, "stage": "drafting", "dry_run": true, "written": false, "checked": true,
+ "name": "liver-injury-package", "folder": "/papers/a/build/package/liver-injury-package",
+ "archive": "/papers/a/build/package/liver-injury-package.zip",
+ "files": [{"path": "analysis/01_model.py", "why": "an analysis script", "bytes": 5120}],
+ "withheld": [{"path": "data/terms.txt", "why": "not declared shareable"}],
+ "inputs": [{"path": "data/terms.txt", "included": false, "code": "not-shared",
+             "why": "not declared shareable", "shareable": true, "shared": false,
+             "read_by": ["analysis/01_model.py"], "bytes": 50}],
+ "licence": ["MIT"], "request": null, "doi": null, "root_citation": [],
+ "error": null, "counts": {}, "findings": []}
+```
+
+- `files` and `withheld`: what goes in and what is left out, each with why. `MANIFEST.yaml` and
+  `SHA256SUMS`, which list the rest, are in the package and not in `files`.
+- `inputs`: each file the analysis read. **Ask a person only about those with `shareable`**, and
+  show `shared` as their answer now. The others go or stay whatever `package.share` lists: `code`
+  says why, `restricted` or `synthetic` for instance.
+- `licence`, `request` and `doi`: what `paper.yaml` says now. `set` writes each, with `key` one of
+  `package.licence`, `package.share`, `package.request` and `package.doi`, and `value` a list of
+  texts: every input to share and not only those added, or an empty list for none. It ends with exit
+  status 2, the file as it was, where it refuses, and the sentence on standard error says why. All
+  but `package.request` are declared as a person's act. `set` takes a request on one line: where
+  the file has it on several, join them before sending it back.
+- `ok`: with `dry_run`, whether the package would be written as things stand. Where it is false,
+  the findings say what stops it, and `error` is null unless nothing could be planned.
+- `written`, `folder` and `archive`: whether this run wrote it, and where. `archive` is the file to
+  deposit. Where `written` is false, offer nothing that stands there as this run's: an earlier
+  package may stand whole, in part or not at all, since a run removes it before it writes.
+- `checked`: whether the results are what the analysis writes. A package made with `skip_checks`
+  has it false, and says so in its manifest.
+- `error`: why it stopped. `instead` is as `build` gives it.
+
+The engine sends the package nowhere. A person puts the archive on their repository's page, and
+`deposit`, which can send it, is a command of its own.
 
 ## What `respond` prints
 

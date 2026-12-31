@@ -1,10 +1,10 @@
-"""What `check`, `audit`, `compare`, `build`, `respond`, `review`, `import`, `bind`, `approve` and
-`sign` print with `--json`, held to the schema a front end is given for it
+"""What `check`, `audit`, `compare`, `build`, `package`, `respond`, `review`, `import`, `bind`,
+`approve` and `sign` print with `--json`, held to the schema a front end is given for it
 (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
 a field added is one the schema names; and each finding's code to those the capabilities document
-lists, so that none is printed that a front end has no word of. A build and an import are held to
-it whether or not they were asked for `--json`, and to the sentences they printed
-(`tells_the_same`, `import_tells_the_same`)."""
+lists, so that none is printed that a front end has no word of. A build, a package and an import
+are held to it whether or not they were asked for `--json`, and to the sentences they printed
+(`tells_the_same`, `package_tells_the_same`, `import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -204,6 +204,57 @@ def import_tells_the_same(said: Any, printed: str) -> None:
         assert left or said["changes"] or noted, (said, printed)
 
 
+def package_tells_the_same(said: Any, printed: str) -> None:
+    """The JSON of a package repeats what `package` printed: each file it listed, in or out, with
+    its reason, no more and none missing; that it wrote one only where it said so, and where; and
+    each other sentence as it was printed."""
+    lines = printed.splitlines()
+    if said["dry_run"] and said["name"] is not None:
+        into = [line for line in lines if line.startswith("  in   ")]
+        out = [line for line in lines if line.startswith("  out  ")]
+        # The last of the first says the two files the package is listed in.
+        assert [re.split(r" {2,}", line.strip(), maxsplit=2)[1:] for line in into[:-1]] == [
+            [one["path"], one["why"]] for one in said["files"]], printed  # fmt: skip
+        assert out == [f"  out  {one['path']}  {one['why']}" for one in said["withheld"]], printed
+    assert said["written"] == ("Nothing has been uploaded" in printed), printed
+    if said["written"]:
+        assert Path(said["folder"]).is_dir() and Path(said["archive"]).is_file(), said
+        assert f"{len(said['files']) + 2} files, " in printed, printed
+        assert Path(said["archive"]).name in printed, printed
+    else:
+        # A dry run ends well only where nothing stops the package.
+        failing = [one for one in said["findings"] if one["severity"] == "fail"]
+        assert said["ok"] == (said["dry_run"] and said["error"] is None and not failing), said
+    # What `cli.main` says of an error is printed once this has ended.
+    raised = said["error"] and said["error"]["code"] in ("project", "not-written", "unexpected")
+    sentences = [*said["root_citation"], *([said["error"]["says"]] if said["error"] else ())]
+    assert raised or [one for one in sentences if one not in printed] == [], (said, printed)
+    away = {one["path"] for one in said["withheld"]}
+    for one in said["inputs"]:
+        assert one["included"] == (one["path"] not in away), one
+        assert not (one["included"] and one["code"] == "restricted"), one
+
+
+def _package_as_printed(answered: Callable[..., int], args: Any, command: Any) -> int:
+    """`package_told.answered`, whose package is held to its schema and to what it printed."""
+    from manuscript_guard import package_told
+
+    seen: list[Any] = []
+
+    def watched(args: Any, told: Any) -> int:
+        seen.append(told)
+        return command(args, told)
+
+    with _kept() as kept:
+        try:
+            return answered(args, watched)
+        finally:
+            for told in seen:
+                if told.status is not None:
+                    package_tells_the_same(held("packaging", package_told.as_json(told)),
+                                           kept.getvalue())  # fmt: skip
+
+
 @contextlib.contextmanager
 def _import_as_printed(recording: Callable[..., Any], *args: Any, **kwargs: Any) -> Iterator[Any]:
     """`import_told.recording`, whose import is held to its schema and to what it printed."""
@@ -262,6 +313,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         build_told,
         findings,
         import_told,
+        package_told,
         sign_offs_told,
     )
     from manuscript_guard import review_told as reviewed
@@ -296,6 +348,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     recording = build_told.recording
     patch.setattr(build_told, "recording", lambda: _told_as_printed(recording))
     patch.setattr(import_told, "recording", partial(_import_as_printed, import_told.recording))
+    patch.setattr(package_told, "answered", partial(_package_as_printed, package_told.answered))
     patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))

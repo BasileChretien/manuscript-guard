@@ -292,8 +292,8 @@ def test_two_columns_headed_by_two_tokens_have_two_keys(project: Path) -> None:
     heads = [invented("sk_" + "live_", size) for size in (28, 29)]
     sent = Sent("data.csv", "0" * 64, data=f"{','.join(heads)}\na@b.org,c@d.org\n".encode(),
                 shared_data=True)  # fmt: skip
-    found, _ = check_sent(load_project(project)[0], [sent], gate="G", prefix="deposit")
-    keys = [one.key for one in found if one.code == "deposit-identifier"]
+    found, _ = check_sent(load_project(project)[0], [sent], gate="G", prefix="package")
+    keys = [one.key for one in found if one.code == "package-identifier"]
     assert len(set(keys)) == 2 and all(f"data.csv column '{WITHHELD}' ~" in key for key in keys)
 
 
@@ -351,6 +351,8 @@ READ = {
                           "text[end:min(closed, end + _AROUND)]"),
     "auditing/sentences.py": ("read[at:at + 200]",),
     "auditing/unnumbered.py": ("first_word(line)[:SORTED]",),
+    # Of what Python says it is about to do, the arguments that are paths.
+    "confidential.py": ("args[:_EVENTS[event]]",),
     "gates/abstracts.py": ("source.text[max(0, line.start() - _BESIDE):line.start()]",
                            "source.text[line.end():line.end() + _BESIDE]"),
     "gates/authors.py": ("families[:most]",),

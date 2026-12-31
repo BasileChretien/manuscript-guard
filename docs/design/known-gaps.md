@@ -18,6 +18,45 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A folder marked as somebody else's paper keeps it from what passes this package**
+  (`confidential.py`, `hooks_confidential.py`, docs/refereeing.md, "A folder of its own, that no
+  model is given"; 2026-12-30). It is against an agent's ordinary commands, as the vault's guard is,
+  and not against somebody who sets out to get past it. A copy made elsewhere has no mark, and the
+  folder's own name stands in every path to it. Accepted.
+  - An agent's own tool for reading files is not ours. In a session of Claude Code that starts in the
+    folder, a rule written there refuses it. One that starts elsewhere reads the file, unless the
+    person added the rule that `confidential start` prints. A hook on it would start Python at each
+    read, for everybody. Accepted.
+  - An agent is known by a variable it sets for the commands it runs: Claude Code's two, and the one
+    Codex sets where its sandbox has no network (`confidential.AGENTS`). Another that runs `audit`,
+    `compare` or `screen` itself, with none of our hooks, is taken for a person and given the report.
+    Pinned by
+    `tests/test_confidential.py::test_for_a_person_only_the_commands_that_read_such_a_paper_go_on`.
+  - The hook looks upwards from each path a shell command names. A command that reads a whole folder
+    above the marked one (`grep -r x ..`, `ls -R`), or names it with a `*` or with braces
+    (`../{a,b}/x.md`), goes.
+    Pinned by `tests/test_confidential_hooks.py::test_a_folder_above_it_is_not_searched`.
+  - The hook does not look at a path of another computer, `//host/share/x`, unless the session stands
+    there: an address without its `https:` reads as one on Windows, and to look is to ask that
+    computer. Pinned by
+    `tests/test_confidential_hooks.py::test_an_address_is_never_looked_at_as_a_path`.
+  - A command that is given a path on another computer than the folder it works in is not kept from
+    starting by a mark there: to look is to sign in to that computer, and the command may never open
+    the file. Where a model reads what it prints, the watch stops it as the file is opened. A
+    person's `explain //host/share/x` goes on. Pinned by
+    `tests/test_confidential.py::test_no_command_asks_another_computer_for_the_mark_before_it_starts` and
+    `tests/test_confidential.py::test_what_a_model_s_command_opens_on_another_computer_is_asked_about`.
+  - A disk that does not answer the hook within 15 seconds stops no command, and neither does a
+    folder it is not let look at: the guard fires on every shell command of everybody. The commands
+    of this package stop there where a model reads what they print. Pinned by
+    `tests/test_confidential_hooks.py::test_a_disk_that_does_not_answer_stops_nobody` and
+    `tests/test_confidential_hooks.py::test_a_folder_that_cannot_be_looked_at_is_let_through`.
+  - A library whose code in C opens a file says nothing to Python, so the watch does not see it:
+    `lxml.etree.parse` is one. The package imports none that reads a paper so. Pinned by
+    `tests/test_confidential_agents.py::test_no_package_opens_a_file_that_the_watch_does_not_see`.
+  - A person's own `check` of a project that a marked folder was moved into reads what is there, as it
+    reads the rest of the folder. Pinned by
+    `tests/test_confidential.py::test_a_person_s_check_reads_a_marked_folder_in_their_project`.
 - **An audit reads what a paper's statements say only as far as Basile chose to**
   (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
   a choice he made, and the notes say nothing past it. Accepted.
@@ -12608,7 +12647,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **An e-mail address is one whose domain ends in letters.** "name2@host" with no dot, or an
   address at a bare IP number, is read as a number.
   Pinned by `tests/test_corruption.py::test_an_e_mail_address_whose_domain_ends_in_no_letters_is_a_number`.
-- **`set` writes seven settings, and only as values.** It cannot take a key out, so a stage,
+- **`set` writes eleven settings, and only as values.** It cannot take a key out, so a stage,
   a journal or an English once set is changed and never unset; that is an edit by hand. It
   refuses a whole file for an anchor or an alias anywhere in it, even one in a setting it
   does not touch, and for settings written as one mapping between braces; the author writes
@@ -12616,15 +12655,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
   inside quotation marks too. A list with a comment among its entries is refused rather
   than written with the comment lost. A commented example is taken only at the left margin and only where
   it is the one such line; an indented `  # stage: …` is left, and the key added at the end.
-  One of `review.models` is never taken, and `review` between braces is refused.
+  One of `review.models`, or of a setting of `package`, is never taken, and `review` or `package`
+  between braces is refused. A licence file is not written: `package.licence` names one.
   Pinned by `tests/test_set.py::test_a_file_set_cannot_edit_safely_is_left_byte_for_byte`,
   `tests/test_set.py::test_a_line_break_only_yaml_reads_is_refused`,
   `tests/test_set.py::test_a_commented_example_inside_another_block_is_left_and_the_key_added`,
   `tests/test_set.py::test_the_panel_s_models_are_set_and_nothing_else_changes`
   and `tests/test_set.py::test_models_that_cannot_be_set_leave_the_file_as_it_was`.
 - **The guard on `set` reads shell commands only, and asks more than it must.** An agent
-  that edits `paper.yaml` itself and lowers `stage:`, takes a guideline out or changes the
-  journal is not asked, nor is one that passes a stage to `check --stage` for a run. It asks
+  that edits `paper.yaml` itself and lowers `stage:`, takes a guideline out, changes the
+  journal, lists an input under `package.share` or declares a `package.licence` is not asked
+  (one that changes `package.doi` is), nor is one that passes a stage to `check --stage` for a run. It asks
   of every command it does not read exactly, so `manuscript-guard set stage analysis && git
   status`, a quoted guideline name, or a forward move inside a script is asked, and so is any
   command that merely names the tool, `set` and a key, as `echo set stage` after `stages`. The
@@ -12636,6 +12677,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `cd` fails and nothing runs; after `;` the guard reads the folder a failed `cd` leaves as
   well, so what is left unread is a folder `papersa` that holds another project.
   Pinned by `tests/test_set.py::test_a_set_the_guard_does_not_read_exactly_is_asked`,
+  `tests/test_set.py::test_an_edit_of_the_file_is_asked_of_the_doi_alone`,
   `tests/test_set.py::test_a_set_that_may_be_the_tool_s_is_asked`
   and `tests/test_set.py::test_a_windows_folder_with_backslashes_is_read_as_one`.
 - **The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.** It

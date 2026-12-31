@@ -1,6 +1,7 @@
 # Somebody else's paper is in a folder that says so
 
-Designed 2026-12-30, not built. A journal sends a paper in confidence, and publishers forbid
+Designed 2026-12-30; the first of its three pull requests is built, and `add`, `delete` and
+the finding of the versions are not. A journal sends a paper in confidence, and publishers forbid
 giving it to an AI tool that does not keep it so. Basile decided on 2026-12-30, for release 0.3
 of the desktop app, that each such paper has a folder of its own, and that only a model on this
 computer may read it. This page is the engine's half (R2 of the app's list): the mark, what each
@@ -32,7 +33,10 @@ marked folder leads to.
 
 **Where it cannot be told, a model gets nothing.** Only "no such file" means that a folder has no
 mark. Any other answer of the system stops what was for a model, and the reason is given. A
-person's own command goes on.
+person's own command goes on. The hook on a shell command goes on too, and it alone: it fires on
+every command of everybody who has the plugin, and what it may not look into, the command it
+guards may not read either. It waits 15 seconds for the disk at most, and looks at no path of
+another computer (`//host/…`), which an address without its `https:` looks like.
 
 One module holds all of this, `confidential.py`, and nothing else looks for the file.
 
@@ -42,9 +46,11 @@ A rule that each command has to follow is one that the next command forgets. So 
 where everything passes, and each place is tested with the others taken away.
 
 1. **The command line** (`cli.main`), before a command starts: the folder it works in, and each
-   path it is given. The engine knows which arguments are paths (`serve.arguments`). A short list
-   names the commands that go on in a marked folder. A command that is not on it is refused, so a
-   new one is refused until somebody puts it there.
+   text it is given, looked at as a path would be, so that no argument has to be known for one. A
+   short list names the commands that go on in a marked folder. A command that is not on it is
+   refused, so a new one is refused until somebody puts it there. The refusal is on standard error,
+   with `--json` too, as each refusal before a command starts is. `find_root` finds no project in a
+   marked folder either, so what works on a project without the command line stops as well.
 2. **A watch on every file that is opened and every folder that is listed**, in a process that
    reads for a model: the one of a tool of `mcp` or of the assistant, and `review --run`. A file in
    a marked folder is not opened, and the folder is not listed, whichever line of code asks for it,
@@ -52,9 +58,11 @@ where everything passes, and each place is tested with the others taken away.
    authors', so a list of names alone would give it away. The watch is Python's own audit hook, and
    what it raises is no `Exception`, so that no handler on the way takes it for a file that cannot
    be read. The watch is what holds where a command is given a folder above the marked one, or
-   where a setting of `paper.yaml` leads into it.
+   where a setting of `paper.yaml` leads into it. A file that is moved or linked is looked at like
+   one that is opened, and a folder is looked at once for each run.
 3. **The two ways out.** Only `panel.client` and `panel.assistant.streaming` open a connection to
-   a provider. Each looks again, just before it sends: the mark may have been made since.
+   a provider. Each looks again, just before it sends, and before it tries again: the mark may have
+   been made since. A call has to be given the folders its text was read from.
 4. **The hooks**, for what is no command of ours: `cat`, `pdftotext`, a script.
 
 **No refusal names a file of the folder.** It names the marked folder, as it was given.
@@ -70,11 +78,12 @@ documents that is not ours, opens them in Python. The same test holds this, on t
 packages the engine imports: a new one that reads files has to be looked at first.
 
 **Who reads what a command prints.** `mcp` and the assistant say to the command they start that a
-model does (`MANUSCRIPT_GUARD_READ_BY=model`), and `serve` says that a person does, for a job
-the app asked for. Where neither is said, the command looks for the variables an agent tool sets
+model does (`MANUSCRIPT_GUARD_JOB=model`), and `serve` says in the same variable that it is a job
+of its own, which a person reads. Where neither is said, the command looks for the variables an agent tool sets
 in its own shell: `CLAUDECODE` and `AI_AGENT`, both seen in Claude Code, and the one of Codex that
-`lookup` reads already. Another tool's is added when it has been seen. So a command that an agent
-types refuses even where no hook runs.
+`lookup` reads already. Another tool's is added when it has been seen. So a command that such
+an agent types refuses even where no hook runs, and one of an agent that sets none of them is taken
+for a person's.
 
 ## What each does in a marked folder, or with a file of one
 
@@ -192,7 +201,7 @@ deleted.
   marked one: in the marked folder, given a file of it, a link into it, and the folder above it. The
   word is in no answer, a refusal included. A command the table does not have fails the test.
 - **Each of the four places alone**, the other three taken away, still stops what is its own to stop.
-- **The watch on each kind of file**, a PDF among them, with each of the two `pdftotext` programs.
+- **The watch on each kind of file**, a PDF among them, which is stopped before `pdftotext` starts.
 - **The ways out are counted.** A stand-in takes the place of the provider, for each way of starting
   a run or a turn, with the mark made before it and between the yes and the sending: no request.
   With the mark made in the middle of a run of several calls: no further one.
@@ -208,16 +217,16 @@ deleted.
 
 The first is the one that keeps the paper from a model, and the other two add no way to one.
 
-## Questions for Basile
+## Decided by Basile
 
-Each is built as recommended unless he says otherwise.
+On 2026-12-30, each as it was recommended.
 
-1. **Claude Code's own reading of a file, in a session that starts elsewhere.** Recommended: the rule
-   is printed, and the person adds it if they use Claude Code. A hook on every read would hold it for
+1. **Claude Code's own reading of a file, in a session that starts elsewhere.** The rule is
+   printed, and the person adds it if they use Claude Code. A hook on every read would hold it for
    all who have the plugin, and would slow each read for all of them.
-2. **An existing folder cannot be marked.** Recommended: only a new one, since deleting it must never
+2. **An existing folder cannot be marked.** Only a new one, since deleting it must never
    take something that was there before. The cost: who has begun already copies the files in.
-3. **A paper in no marked folder, through `mcp`.** Recommended: the tools `audit_paper` and
+3. **A paper in no marked folder, through `mcp`.** The tools `audit_paper` and
    `compare_versions` say in their description that they are not for a paper a journal sent, since what
    they answer goes to the model's provider. Refusing every paper outside a project would stop those
    who audit their own.

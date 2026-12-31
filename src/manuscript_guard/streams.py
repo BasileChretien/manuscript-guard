@@ -22,15 +22,23 @@ _SAID_BY_THE_USER = ("PYTHONIOENCODING", "PYTHONUTF8")
 #: thing either entry point does, takes it out of the environment: no program the command
 #: starts sees it, and an analysis `verify` runs sees the environment `serve` was started in,
 #: as it would at the terminal (round 3 of #1192). Its value is `WITH_KEYS` where the job's
-#: keys are on its standard input, which are read there at once (`job_keys`).
+#: keys are on its standard input, which are read there at once (`job_keys`), and `FOR_A_MODEL`
+#: where what it prints goes to a model: a tool of `mcp`'s or of the app's assistant
+#: (`confidential.read_by_a_model`).
 JOB = "MANUSCRIPT_GUARD_JOB"
 WITH_KEYS = "keys"
-_job = False
+FOR_A_MODEL = "model"
+_job = ""
+
+
+def job() -> str:
+    """What `serve` or `mcp` said of this command as it started it, or nothing where neither did."""
+    return _job
 
 
 def in_a_job() -> bool:
     """Whether `serve` runs this command as a job: `JOB` was set when it started."""
-    return _job
+    return bool(_job)
 
 
 def utf8_when_piped() -> None:
@@ -54,7 +62,7 @@ def utf8_when_piped() -> None:
     """
     global _job
     said = os.environ.pop(JOB, "")
-    _job = bool(said)
+    _job = said
     if said == WITH_KEYS:
         from manuscript_guard import job_keys
 

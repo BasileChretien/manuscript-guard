@@ -366,7 +366,6 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         bind_told,
         build_told,
         covering_told,
-        figures_told,
         findings,
         import_told,
         package_told,
@@ -379,7 +378,6 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
-    from manuscript_guard.panel.composed import Composed
 
     def holding(name: str, write: Callable[..., str]) -> Callable[..., str]:
         def written(*args: Any, **kwargs: Any) -> str:
@@ -415,8 +413,12 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
+    from manuscript_guard.panel.composed import Composed
+
     patch.setattr(Composed, "as_json", holding("review-panel", Composed.as_json))
-    patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
+    from manuscript_guard import figures_told
+
     patch.setattr(figures_told, "as_json", holding("figures", figures_told.as_json))
+    patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
     patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

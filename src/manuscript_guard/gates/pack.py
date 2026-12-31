@@ -44,6 +44,8 @@ MANIFEST = "MANIFEST.yaml"
 NO_JOURNAL = "(none chosen)"
 #: The answers to the reviewers, as the pack names them.
 RESPONSE = "response-to-reviewers.md"
+#: And the covering letter, in text: the Word document beside it is made of the same words.
+COVERING = "covering-letter.md"
 
 TEXT = say("the manuscript's text")
 VALUES = say("the values it prints")
@@ -179,7 +181,8 @@ def _changed_files(project: Project, held: dict[str, Any]) -> list[str]:
     found: list[str] = []
     if then:  # no pack is empty: one without does not say what it holds
         for is_one, packed_now in ((_is_figure, _figures), (_is_record, _records),
-                                   (RESPONSE.__eq__, _answers)):  # fmt: skip
+                                   (RESPONSE.__eq__, _answers),
+                                   (COVERING.__eq__, _covering)):  # fmt: skip
             found += _differ({name: its for name, its in then.items() if is_one(name)},
                              _read(packed_now, project))  # fmt: skip
     if "pictures" in held:
@@ -323,7 +326,14 @@ def _records(project: Project) -> dict[str, str]:
 def _answers(project: Project) -> dict[str, str]:
     from manuscript_guard.build.submission import response_letter
 
-    letter = response_letter(project)
-    if letter is None:
-        return {}
-    return {RESPONSE: hashlib.sha256(letter.encode("utf-8")).hexdigest()}
+    return _of_a_text(RESPONSE, response_letter(project))
+
+
+def _covering(project: Project) -> dict[str, str]:
+    from manuscript_guard.build import covering
+
+    return _of_a_text(COVERING, covering.text(project))
+
+
+def _of_a_text(name: str, text: str | None) -> dict[str, str]:
+    return {} if text is None else {name: hashlib.sha256(text.encode("utf-8")).hexdigest()}

@@ -202,6 +202,8 @@ COMMANDS = {
                   argv=("style", "{project}")),
     "proof": Zero("the proof given, against the document in the submission pack", exits=2,
                   argv=("proof", "{project}/paper.yaml", "{project}")),
+    "covering-letter": Zero("the covering letter to the journal", exits=1,
+                            argv=("covering-letter", "{project}")),
     "submit": Zero("every gate at the submission stage, then the build", exits=1,
                    argv=("submit", "{project}")),
     "cite": Zero("nothing: it prints the toolkit's own entry", why="it reads the package only"),
@@ -386,6 +388,8 @@ LATEX = {
     "report-issue": ("no manuscript", ("report-issue", "--list")),
     "style": ("no manuscript", ("style", "{project}")),
     # It packs the source as one folder that compiles alone (step 10).
+    # The letter is Markdown, whatever the manuscript is written in.
+    "covering-letter": ("no manuscript", ("covering-letter", "{project}")),
     "submit": ("reads", ("submit", "{project}")),
     "cite": ("no manuscript", ("cite",)),
     "sync-bib": ("reads", ("sync-bib", "{project}")),

@@ -1257,7 +1257,9 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Files a person's reading whole. Keeps each reading sealed, and
+      serves on your computer runs there. Who reads is shown before that, with what each looks at
+      and why, and changed one reviewer at a time. Files a person's reading whole. Keeps each
+      reading sealed, and
       asks for each major finding to be answered, which one command does without touching the rest
       of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
@@ -1275,6 +1277,7 @@ features:
       - tests/test_answer_finding.py
       - tests/test_finished_reading.py
       - tests/test_serve_reading_finish.py
+      - tests/test_panel_composed.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1286,11 +1289,13 @@ features:
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
       figure. Drawing an unchanged figure again keeps its review current, and the author
-      answers a finding of it by quoting where the manuscript now meets it.
+      answers a finding of it by quoting where the manuscript now meets it. Says of each figure
+      who looked at it, in sentences or as data.
     status: works
     gates: [G10]
     skills: [figure-review]
     tests:
+      - tests/test_figures_told.py
       - tests/test_figures.py
       - tests/test_record.py
       - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review
@@ -1404,6 +1409,22 @@ features:
       - tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command
       - tests/test_hooks.py::test_a_message_a_shell_reads_otherwise_is_read_as_a_command
       - tests/test_properties.py::test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text
+
+  - id: covering-letter
+    stage: submit
+    title: Covering letter
+    says: >-
+      Begins the letter to the journal with what is on record (the title, who corresponds, the
+      earlier papers it overlaps with, the confirmations) and leaves a marked gap for what only
+      the authors can say. Its numbers are held to their sources as the paper's are, a gap or a
+      number typed by hand stops the submission, and it is packed as a Word document.
+    status: works
+    commands: [covering-letter]
+    skills: [submission-pack]
+    tests:
+      - tests/test_covering_letter.py
+      - tests/test_corruption.py::test_a_gap_or_a_typed_number_in_the_covering_letter_stops_the_submission
+      - tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not
 
   - id: letter-points
     stage: submit

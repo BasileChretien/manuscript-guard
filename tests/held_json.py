@@ -1,11 +1,11 @@
 """What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
-`bind`, `approve`, `sign` and `checklist` print with `--json`, held to the schema a front end is
-given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is
-about, so that a field added is one the schema names; and each finding's code to those the
-capabilities document lists, so that none is printed that a front end has no word of. A build, a
-package, a `submit` and an import are held to it whether or not they were asked for `--json`, and
-to the sentences they printed (`tells_the_same`, `package_tells_the_same`,
-`submit_tells_the_same`, `import_tells_the_same`)."""
+`bind`, `approve` and `sign` print with `--json`, held to the schema a front end is given for it
+(`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
+a field added is one the schema names; and each finding's code to those the capabilities document
+lists, so that none is printed that a front end has no word of. A build, a package, a `submit` and
+an import are held to it whether or not they were asked for `--json`, and to the sentences they
+printed (`tells_the_same`, `package_tells_the_same`, `submit_tells_the_same`,
+`import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -41,13 +41,13 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
-    among them, those of a round, a reading, a record of comments and what is raised in either of
-    `review`, those of an author of `approve` and of a sign-off of `sign`, and those of a guideline
-    and of an item of `checklist`."""
+    among them, those of a round, a reading, a record of comments, what is raised in either and a
+    figure of `review`, those of an author of `approve` and of a sign-off of `sign`, and those of a
+    guideline and of an item of `checklist`."""
     # `compare` has these two as well, each a text or null.
     letter, comments = said.get("letter"), said.get("comments")
     parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
-                              "authors", "sign_offs", "checklists", "items")
+                              "authors", "sign_offs", "figures", "checklists", "items")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
     parts += comments if isinstance(comments, list) else []
@@ -366,7 +366,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         approvals_told,
         bind_told,
         build_told,
-        checklist_told,
+        covering_told,
         findings,
         import_told,
         package_told,
@@ -410,10 +410,19 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))
+    from manuscript_guard import checklist_told
+
+    patch.setattr(checklist_told, "as_json", holding("checklist", checklist_told.as_json))
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
+    from manuscript_guard.panel.composed import Composed
+
+    patch.setattr(Composed, "as_json", holding("review-panel", Composed.as_json))
+    from manuscript_guard import figures_told
+
+    patch.setattr(figures_told, "as_json", holding("figures", figures_told.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
-    patch.setattr(checklist_told, "as_json", holding("checklist", checklist_told.as_json))
+    patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

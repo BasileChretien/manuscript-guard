@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import copy
 import dataclasses
 import hashlib
 import importlib
@@ -262,6 +263,7 @@ from generated import (
     topic_papers,
     trace_places,
     typed,
+    typed_panels,
     typed_reference_lists,
     vault_commands,
     vector_figures,
@@ -40120,6 +40122,57 @@ def _is_a_remark(remarked: str, before: dict[str, Any]) -> bool:
         return False
 
 
+@holds(40, typed_panels())
+def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
+    """`review --panel` changes one reviewer of a round, adds one or takes one out, or says why the
+    panel is what it is: the panel is then as asked, and each line that is no part of what was
+    changed is as it was. A reviewer goes with no remark of the authors'."""
+    from manuscript_guard.answering.points import PointRefusedError
+    from manuscript_guard.panel import composed as composing
+
+    def words_of(panel: dict[str, Any]) -> dict[str, Any]:
+        # A block that ends the file is read with a line end more once the file has one there.
+        return {key: value.strip() if isinstance(value, str) else value if key != "reviewers"
+                else [words_of(one) for one in value] for key, value in panel.items()}  # fmt: skip
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines = drawn["text"], drawn["lines"]
+    before = composing._loaded(text)
+    ends = "\r\n" if "\r\n" in text else "\n"
+    for kind, at, said in drawn["changes"]:
+        wanted = copy.deepcopy(before)
+        if kind == "added":
+            wanted["reviewers"].append({"id": "reviewer-4", **said})
+        elif kind == "removed":
+            del wanted["reviewers"][at]
+        else:
+            held = wanted if at is None else wanted["reviewers"][at]
+            held.update(said)
+            for key in [key for key, value in said.items() if not value]:
+                del held[key]
+        name = {} if at is None else {"reviewer": f"reviewer-{at + 1}"}
+        asked = composing.Change(**name, **said, remove=kind == "removed")
+        goes = [place for place, (of, key, _line) in enumerate(lines)
+                if of == at and (kind == "removed" or key in said)]  # fmt: skip
+        try:
+            new = composing._edited(text, asked, wanted)
+        except PointRefusedError as refused:
+            assert kind == "removed", (refused, kind, at, text)
+            among = [place for place in range(goes[0], goes[-1]) if lines[place][0] is None]
+            assert among, (refused, at, text)
+            assert f"a comment on line {among[0] + 1} of" in str(refused), (refused, text)
+            continue
+        assert words_of(composing._loaded(new)) == words_of(wanted), (kind, at, new)
+        written = iter(new.split(ends))
+        # A reviewer that opens on what is taken out has its dash moved to the line that is first.
+        for place, (of, _key, line) in enumerate(lines):
+            assert place in goes or any(
+                line == one or of == at is not None and undashed(line) == undashed(one)
+                for one in written), (kind, at, line, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (kind, at, new)
+
+
 @holds(40, answered_records())
 def test_one_finding_is_answered_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`review --answer` writes one of the two answers of the finding named, or takes its answer
@@ -40244,6 +40297,18 @@ def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
             quote = re.sub(r"\{\{results\.\w+\}\}", "12", quote)
             assert quoted_in(quote, as_quoted(printed)), (place, quote, text)
             assert part_of(quote, [printed]) is None, (place, quote, text)
+
+
+def _panel_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`panel/composed.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.answering import points
+        from manuscript_guard.panel import composed as composing
+
+        patch.setattr(composing, name, broken(points))
+
+    return break_it
 
 
 def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
@@ -40699,20 +40764,131 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(_response, "_each_whole", taken)
 
 
+from generated import LETTER_FACTS, covering_letters, telephones_and_results  # noqa: E402
+
+from manuscript_guard.classify import Classifier as _Classifier  # noqa: E402
+from manuscript_guard.gates import covering_letter as _covering_letter  # noqa: E402
+from manuscript_guard.gates import numbers_replies as _numbers_replies  # noqa: E402
+from manuscript_guard.text import telephones as _telephones  # noqa: E402
+
+
+@holds(40, covering_letters())
+def test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    """Each number the letter reports stands in a paragraph that holds one to bind, and each such
+    paragraph has one reported. The day the letter is dated, a telephone number, what the
+    journal calls the manuscript, what the record holds and a place in the review are the
+    letter's own."""
+    text, places = drawn
+    found = _covering_letter.typed_numbers(text, _Classifier.load([], []), LETTER_FACTS)
+    assert all(text[one.start : one.end] == one.text for one in found)
+    for start, end, to_bind in places:
+        inside = [one.text for one in found if start <= one.start < end]
+        assert bool(inside) == to_bind, (text[start:end], inside)
+    assert len(found) == sum(1 for one in found for start, end, _to_bind in places
+                             if start <= one.start < end)  # fmt: skip
+
+
+@holds(20, telephones_and_results())
+def test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    text, places = drawn
+    held = {at for start, end in _telephones.telephones(text) for at in range(start, end)}
+    for start, end, told in places:
+        figures = [at in held for at in range(start, end) if text[at].isdigit()]
+        said = text[text.rfind("\n\n", 0, start) + 1 : text.index("\n\n", end)].strip()
+        assert all(figures) if told else not any(figures), (text[start:end], said)
+
+
+def _letters_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_covering_letter, name, broken)
+
+
+def _telephones_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_telephones, name, broken)
+
+
+def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, int]]:
+    """The record's numbers wherever the letter has one the same."""
+    for number in re.findall(r"\d[\d,]*\d", " ".join(facts)):
+        for found in re.finditer(re.escape(number), text):
+            yield found.span()
+
+
 BROKEN = {
-    **{case: (_checklist_with(name, broken),
-              test_one_item_of_a_checklist_is_answered_and_every_other_line_stays)
+    **{case: (break_it,
+              test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
+       for case, break_it in (
+           ("a day in a sentence is the day of the letter", _letters_with(
+               "_DATED", re.compile(r"((?:\d{1,2}|[A-Z][a-z]+) (?:[A-Z][a-z]+|\d\d?,) \d{4}"
+                                    r"|\d{4}-\d\d-\d\d|\d\d/\d\d/\d{4})"))),
+           ("the day of a letter is a number typed", _letters_with(
+               "_DATED", re.compile("(?!)()"))),
+           ("the first number after a manuscript is its own", _letters_with(
+               "_NUMBERED", re.compile(r"(?i)\bmanuscript\b\D*(\S+)"))),
+           ("what the journal calls the manuscript is a number typed", _letters_with(
+               "_NUMBERED", re.compile("(?!)()"))),
+           ("a number after a word before a code is the code", _letters_with(
+               "_CODED", re.compile(r"(?i)\b(?:manuscript|submission|re|ref)\b[ \t.:*]*(\w\S*)"))),
+           ("the journal's code for the manuscript is a number typed", _letters_with(
+               "_CODED", re.compile("(?!)()"))),
+           ("a number after a telephone is one", _letters_with(
+               "telephones", lambda text: [found.span(1) for found in re.finditer(
+                   r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)", text)])),
+           ("a telephone is a number typed", _letters_with("telephones", lambda text: ())),
+           ("a result of seven figures is a telephone", lambda patch: patch.setattr(
+               _telephones, "_is_one", lambda number: True)),
+           ("a count beside a telephone is one", lambda patch: patch.setattr(
+               _telephones, "_may_be_a_count", lambda number: False)),
+           ("a telephone in an address is a count", lambda patch: patch.setattr(
+               _telephones, "_in_an_address", lambda text, label, number: False)),
+           ("an extension is a number typed", lambda patch: patch.setattr(
+               _telephones, "_EXTENSION", re.compile("(?!)"))),
+           ("a telephone is one after its word alone", lambda patch: [
+               patch.setattr(_telephones, name, re.compile("(?!)"))
+               for name in ("_BEGINS_NO_COUNT", "_NORTH_AMERICAN")]),
+           ("a manuscript's number is its revision's alone", _letters_with(
+               "_REVISION", re.compile("(?!)"))),
+           ("a day that ends a sentence begun on the line before is the letter's", _letters_with(
+               "_ends_a_sentence", lambda text, found: False)),
+           ("a number of the record is the record's wherever it stands", _letters_with(
+               "_repeated", _each_number_of)),
+           ("a fact broken over two lines is no fact", _letters_with(
+               "_repeated", lambda text, facts: [
+                   one.span() for fact in facts for one in re.finditer(re.escape(fact), text)])),
+           ("a reviewer's number is one to bind", lambda patch: patch.setattr(
+               _numbers_replies, "a_place", lambda text, atom: False)),
+       )},
+    **{case: (_telephones_with(name, broken),
+              test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not)
        for case, name, broken in (
-           ("a checklist is written again by the library", "_with",
-            lambda checklist, points: _row_by_the_library),
-           ("an item keeps the answer it had beside the new one", "_line_out",
-            lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
-           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
-            lambda checklist, points: lambda *_given: None),
-           ("an item's reason is no part of its answer", "KEYS",
-            lambda checklist, points: ("where", "quote")),
-           ("an item's first line taken out takes the remark after it", "_line_out",
-            lambda checklist, points: _the_next_key_takes_its_place(points)),
+           ("a 0 begins a count", "_BEGINS_NO_COUNT", re.compile(r"(?=\(?\+[1-9])")),
+           ("a decimal is two groups of figures", "_DECIMAL", re.compile("(?!)")),
+           ("a day in figures is three groups", "_DATE", re.compile("(?!)")),
+           ("a run of years is groups of figures", "_YEARS", re.compile("(?!)")),
+           ("what is counted after a number is not read", "_COUNTED", re.compile("(?!)")),
+           ("the word for a telephone is an address's in any sentence", "_in_an_address",
+            lambda text, label, number: True),
+           ("a word in a bracket is an address's", "_SHORT", re.compile("")),
+           ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
+           ("a count that is so many by telephone is one", "_MINE", re.compile("")),
+           ("the end of a line hides what was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace(r"\n", "(?!)"))),
+           ("a word that goes on with the sentence was counted", "_IN_THE_SENTENCE", re.compile(
+               _telephones._IN_THE_SENTENCE.pattern.replace("in|on|at", "(?!)"))),
+           ("a number from + is a count where a word follows it", "_has_its_country",
+            lambda number: False),
+           ("months in two figures are groups of one", "_goes_up", lambda number: False),
+           ("three arms are an area code and a number", "_NORTH_AMERICAN", re.compile(
+               _telephones._NORTH_AMERICAN.pattern.replace("[2-9]", r"\d"))),
+           ("a slash joins the groups of one number", "_PARTS", re.compile("(?!)")),
+           ("any hyphen begins another number", "_PARTS", re.compile(_telephones._JOINS)),
+           ("one number follows a word", "_ANOTHER", re.compile("(?!)")),
+           ("an extension is no part of a number", "_EXTENSION", re.compile("(?!)")),
+           ("an area code stands in no brackets", "_NEXT", re.compile(
+               _telephones._NEXT.pattern.replace(_telephones._CODE, "(?!)"))),
        )},
     **{case: (_answers_with(name, broken),
               test_one_finding_is_answered_and_every_other_line_stays)
@@ -40745,6 +40921,25 @@ BROKEN = {
             lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
+       )},
+    **{case: (_panel_with(name, broken),
+              test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a panel is written again by the library", "_edited",
+            lambda points: lambda typed, asked, wanted: yaml.safe_dump(wanted, sort_keys=False)),
+           ("a remark goes with the reviewer that is taken out", "_takes_no_remark",
+            lambda points: lambda text, start, node, splice: splice),
+           ("a reviewer is added after the first", "_after",
+            lambda points: lambda text, items, new: points._after(
+                text, yaml.SequenceNode(items.tag, items.value[:1], items.start_mark,
+                                        items.end_mark), new)),
+           ("a panel's key goes without the rest of its words", "_line_out",
+            lambda points: lambda text, node, key: points._whole_lines(text, *(
+                next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
+           ("a panel's reason ends where YAML ends the block", "_end",
+            lambda points: lambda text, node: node.end_mark.index),
+           ("a line end put at the end of a panel is a change of its last words", "_words",
+            lambda points: lambda panel: panel),
        )},
     **{case: (_as_sent_with(name, broken),
               test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is)
@@ -53696,6 +53891,20 @@ BROKEN = {
            ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (_checklist_with(name, broken),
+              test_one_item_of_a_checklist_is_answered_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a checklist is written again by the library", "_with",
+            lambda checklist, points: _row_by_the_library),
+           ("an item keeps the answer it had beside the new one", "_line_out",
+            lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
+           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
+            lambda checklist, points: lambda *_given: None),
+           ("an item's reason is no part of its answer", "KEYS",
+            lambda checklist, points: ("where", "quote")),
+           ("an item's first line taken out takes the remark after it", "_line_out",
+            lambda checklist, points: _the_next_key_takes_its_place(points)),
        )},
     **{case: (_html_with_words_is(broken),
               test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them)

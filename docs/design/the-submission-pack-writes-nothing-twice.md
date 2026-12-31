@@ -1,7 +1,8 @@
 # The submission pack writes nothing twice
 
-Everything a journal asks for except the covering letter is already recorded in the project.
-`authors.yaml` becomes the title page, the CRediT statement and the declarations; the
+Everything a journal asks for is already recorded in the project. The covering letter is a text of
+its own ([A covering letter is begun with what is on
+record](a-covering-letter-is-begun-with-what-is-on-record.md)); `authors.yaml` becomes the title page, the CRediT statement and the declarations; the
 reporting completion file is copied as it stands; the build produces the document. Nothing
 is transcribed, so the title page cannot list an author who left two revisions ago and the
 funding statement cannot contradict the acknowledgements.
@@ -82,10 +83,10 @@ before the documents were built: a change made meanwhile may be in them or not, 
 said to be old. G1 holds each part to what `submit` would pack now, and names each that differs
 (`pack-stale`): the manuscript's text, each file by its place, with the packages, classes and styles
 of the author's own that a LaTeX paper is set with; the values and tables it places; the entries of the
-works it cites; the figures' alternative texts; what is printed in the authors' names; the journal's name; and
-each picture, reporting record and answer to the reviewers. A picture placed from another folder than
-`figures/`, as `init --from` places a Word file's, is in the paper and nowhere else in the pack, so
-the manifest lists it apart, under `pictures`.
+works it cites; the figures' alternative texts; what is printed in the authors' names; the journal's
+name; the covering letter; and each picture, reporting record and answer to the reviewers. A picture
+placed from another folder than `figures/`, as `init --from` places a Word file's, is in the paper and
+nowhere else in the pack, so the manifest lists it apart, under `pictures`.
 
 A value is held as it prints, and not by the file that holds it. The digest a build is stamped with
 takes the results and the ledger byte for byte, which is right where a rebuild costs nothing. Of a
@@ -110,7 +111,3 @@ what is not in it and why; what is left for a person; and why no pack was made. 
 is recorded as `build --json` records one (`build_told`), and the rest beside it (`submit_told`), each
 told where it is printed. The checks run before the pack is made, and read the one on disk: what they
 found of it is not said of the one that takes its place.
-
-The covering letter is deliberately not generated. It is the one part addressed to a
-particular editor about a particular paper at a particular moment, and a generated one reads
-exactly like a generated one.

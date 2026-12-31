@@ -7,11 +7,12 @@ covering letter. Assembling that by hand, at the end, is where the last mistakes
 the title page lists an author who left the paper two revisions ago, the funding statement
 contradicts the acknowledgements, the checklist points at a section that was renamed.
 
-Everything except the covering letter is already recorded somewhere in the project, so
-none of it is written twice. `authors.yaml` becomes the title page, the CRediT statement and
-the declarations; the reporting completion file is copied as it stands; the build produces
-the document. The manifest lists what went out, with checksums, because the question
-"which version did we actually send" has no good answer six months later otherwise.
+Everything is recorded somewhere in the project already, so none of it is written twice.
+The covering letter is a text of the project, as the paper is. `authors.yaml` becomes the
+title page, the CRediT statement and the declarations; the reporting completion file is
+copied as it stands; the build produces the document. The manifest lists what went out, with
+checksums, because the question "which version did we actually send" has no good answer six
+months later otherwise.
 
 The pack refuses to assemble while the submission check fails. That is the point of having
 the check.
@@ -217,6 +218,43 @@ def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[No
                          for one in lacks if one])  # fmt: skip
     return [], [Note(submit_told.RESPONSE, f"{response.DOCUMENT} is not packed, and "
                      f"{response.NAME}.md is: {why}", not_packed=True)]  # fmt: skip
+
+
+def _covering_letter(project: Project, directory: Path) -> tuple[list[Path], list[Note]]:
+    """The covering letter in `directory`, in text and as a Word document, with what it lacks, and
+    nothing where the authors have written none. One with a gap left, as `--skip-checks` packs it,
+    is not for a journal, and there is no Word document of it."""
+    from manuscript_guard.build import covering
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.covering_letter import gap_in
+
+    try:
+        said = covering.text(project)
+    except ContractError as exc:  # `check` fails on it, and `--skip-checks` packs the rest
+        return [], [Note(submit_told.COVERING_LETTER, f"the covering letter is not packed: {exc}",
+                         not_packed=True)]  # fmt: skip
+    if said is None:
+        return [], []
+    target = directory / covering.TEXT
+    target.write_text(said, encoding="utf-8", newline="\n")
+    why = f"a gap is left in it, {gap!r}" if (gap := gap_in(said)) else ""
+    if not why:
+        try:
+            made = covering.word(project, said)
+        except BuildError as exc:
+            why = str(exc)
+        else:
+            why = "; ".join(str(finding.message) for finding in made.report.failures)
+            if not why:
+                lacks = [str(finding.message) for finding in made.report.findings]
+                if made.unknown:
+                    lacks.append("literature/references.bib has no entry for "
+                                 f"{', '.join(made.unknown)}, so each is printed as it was typed")
+                return ([target, Path(shutil.copy2(made.path, directory))],
+                        [Note(submit_told.COVERING_LETTER, f"{covering.DOCUMENT}: {one}")
+                         for one in lacks])  # fmt: skip
+    return [target], [Note(submit_told.COVERING_LETTER, f"{covering.DOCUMENT} is not packed, and "
+                           f"{covering.TEXT} is: {why}", not_packed=True)]  # fmt: skip
 
 
 def _counts(project: Project):
@@ -884,6 +922,8 @@ def assemble_pack(
         files[target] = kind
     letters, of_the_letter = _word_letter(project, directory)
     files.update(dict.fromkeys(letters, submit_told.RESPONSE))
+    covering, of_the_covering = _covering_letter(project, directory)
+    files.update(dict.fromkeys(covering, submit_told.COVERING_LETTER))
 
     # The supplement, as its own file. Welded into the manuscript it counted against the
     # word limit and could not be uploaded to the "supplementary material" slot every
@@ -939,7 +979,7 @@ def assemble_pack(
     noted = [Note(submit_told.ABSTRACT, left_out, not_packed=True)] if left_out else []
     noted += [Note(submit_told.MAIN_DOCUMENT, wrong_format)] if wrong_format else []
     return Pack(directory, tuple(files), manifest, tuple(files.values()),
-                (*noted, *of_the_letter))  # fmt: skip
+                (*noted, *of_the_letter, *of_the_covering))  # fmt: skip
 
 
 def _main_document(project: Project, document: Path, packed_names: list[str]

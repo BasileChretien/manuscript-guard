@@ -43,6 +43,18 @@ asks before an agent runs it with `--leave`** and not with `--done`, as it does 
 for a wording taken in Word is not replaced, because the statement on how AI was used counts
 suggested wordings by it.
 
+`review --panel` says who reads a round before it has run, and changes that one reviewer at a time
+(`panel/composed.py`), since a panel is chosen before anything is sent and an author who writes no
+code could only take the engine's own. Four choices are its own. **With nothing chosen it says what
+`--run` would ask**, the engine's own reviewers in rounds one and two, so that nobody is shown one
+panel while another is sent; `--from before` is there for who wants the same reviewers again.
+**What a reader was asked stays once they have read**, because a reading answers the words it was
+given, and nothing in it would show that they were changed. The rule holds from the file being
+there, whether or not G11 counts it. **A new round takes the readers of the one before with its
+reviewers**: they are the people and the models the authors chose, and they are shown. And **the
+panel's own digest of the manuscript is left out**, since a panel may be written days before its
+round is read, and each reading has the digest of what it read.
+
 **What a reader wrote is sealed.** Answering a finding is the author's edit; what the reader
 wrote is not. Until 2026-10-14 nothing held that line: the header of a filed reading said
 "Nothing else here is yours to edit", and turning a `major` into `minor`, rewording a finding

@@ -761,13 +761,15 @@ again takes the place of what was held.
   both files are written, or neither. The answer names the reader, the words that were there and
   those the person took, and says where they took it in part or worded it themselves. Where a
   finding asks for several wordings, the first that is taken answers it, and each decided after it is
-  added. `purpose` stays null: it is other words for a passage, and no new sentence.
+  added. Where every wording in an answer is the author's own, the statement on how AI was used does
+  not count it. `purpose` stays null: it is other words for a passage, and no new sentence.
 - `assistant/refuse` with neither `why` nor `by` writes nothing: the finding stays open, since
   turning down a wording does not answer what it says, and the wording is not offered again by this
   `serve`. With both, the finding is left as it is, for the reason `why` and by the author `by`, as
   `review --answer --leave --as` writes it: ask for the name each time.
 - The error -32005 has `data.why` as `answered` where the finding has its answer already, its record
-  was changed since, or the name is no author's. The change waits on.
+  was changed since, or the name is no author's, and as `no-place` where the text changed so that
+  the wording has no place where it was shown, as in a comment. The change waits on.
 
 ## How AI was used: `review` and `declare`
 

@@ -3,7 +3,8 @@
 **Taking it is the answer.** The finding gets the `resolution` that `import` gives one accepted in
 Word, with where it was done in its first words, by which the statement on how AI was used counts it
 (`gates.ai_use.TAKEN`). A finding that asks for several wordings has its answer with the first that
-is taken, and each decided after that is said in the same answer.
+is taken, and each decided after that is said in the same answer. Its first words are others while
+every wording in it is the author's own (`OWN_HERE`): nothing of the reader's was taken.
 
 **Refusing it is one only with a reason**, as in Word: turning down a wording does not say what is
 wrong with the finding. The reason is the finding's `overridden`, with the author who gives it.
@@ -27,13 +28,15 @@ from manuscript_guard.suggestions import Edit, _quoted
 
 #: How a person took a wording that they changed: the end of its sentence.
 IN_PART, IN_THEIR_WORDS = ", taken in part", ", in the author's own words"
+#: What an answer begins with that the statement on how AI was used does not count.
+OWN_HERE = "Edited in the text after what"
 
 
 def open_to(finding: Mapping[str, Any], edit: Edit) -> bool:
     """Whether `edit` can still be decided: its finding has no answer, or one that says of its
     other wordings alone that they were taken here."""
     held = _words(finding)
-    return not held or (held.startswith(TAKEN_HERE) and _refusal(edit) not in held
+    return not held or (held.startswith((TAKEN_HERE, OWN_HERE)) and _refusal(edit) not in held
                         and _taking(edit) not in held)  # fmt: skip
 
 
@@ -44,10 +47,14 @@ def accepted(typed: str, edit: Edit, words: str, how: str, today: date,
     that the record no longer asks for is left out."""
     held = _of(typed, edit)
     said = _words(held)
+    own = how == IN_THEIR_WORDS
     if not said:
-        said = f"{TAKEN_HERE} {edit.author} suggested: {_taking(edit)} {_quoted(words)}{how}."
+        said = (f"{OWN_HERE if own else TAKEN_HERE} {edit.author} suggested: "
+                f"{_taking(edit)} {_quoted(words)}{how}.")  # fmt: skip
     else:
         said = _and(said, f"{_taking(edit)} {_quoted(words)}{how}")
+        if not own and said.startswith(OWN_HERE):
+            said = TAKEN_HERE + said.removeprefix(OWN_HERE)
     for other in refused:
         if _asks(held, other) and _refusal(other) not in said:
             said = _and(said, _refusal(other))
@@ -120,5 +127,5 @@ def _refusal(edit: Edit) -> str:
     return f"the edit to {_quoted(edit.old)} was refused"
 
 
-__all__ = ["IN_PART", "IN_THEIR_WORDS", "accepted", "has_one", "left", "open_to",
+__all__ = ["IN_PART", "IN_THEIR_WORDS", "OWN_HERE", "accepted", "has_one", "left", "open_to",
            "turned_down"]  # fmt: skip

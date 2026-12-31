@@ -51,8 +51,8 @@ its date, where it has them. Every round counts: a reading of an old draft was s
 the words `import --apply` writes for an accepted suggestion, "Edited in Word as", or those
 of one taken in the desktop app, "Edited in the text as". The edit
 is the model's, what took it answered the finding, and both are on file. Nothing else is read
-as taken: an edit the author copied into the source by hand, or accepted in Word and
-answered in their own words, is not. The reading still counts, so what is taken changes
+as taken: an edit the author copied into the source by hand, or accepted in Word or in the
+app and answered in their own words, is not. The reading still counts, so what is taken changes
 what the statement should say and not whether G4 passes.
 
 A refused reply (`review/round-<n>/refused/`) is not read. The model was sent the

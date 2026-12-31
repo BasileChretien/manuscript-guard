@@ -38,7 +38,7 @@ from manuscript_guard.serve.changes import EDITING, Edit
 from manuscript_guard.serve.proposals import NOT_TAKEN, Proposal, _alone, checked
 from manuscript_guard.suggestions import Edit as Asked
 from manuscript_guard.suggestions import SuggestionsError
-from manuscript_guard.suggestions_told import STANDS, Told, Wording
+from manuscript_guard.suggestions_told import STANDS, Place, Told, Wording
 from manuscript_guard.text_files import TextChangedError, TextNotWrittenError
 
 OFFER = "review/suggestions"
@@ -69,6 +69,7 @@ class Suggested(Proposal):
                 "`purpose` is for a change the assistant proposes: a wording a reviewer asked for "
                 "is other words for a passage")  # fmt: skip
         ready = checked(self, edit, text, digest)
+        self._still_there(ready.path, texts._as_held(text))
         how = changes.taken(self.passage, self.words, edit.words)
         words = edit.words
         if words.startswith(self.before) and words.endswith(self.after):
@@ -81,6 +82,18 @@ class Suggested(Proposal):
             {ready.path: (ready.was, ready.new)})  # fmt: skip
         return {"file": self.file, "digest": texts._digest(ready.new), "text": ready.made.text,
                 "taken": how}  # fmt: skip
+
+    def _still_there(self, path: Path, text: str) -> None:
+        """That the passage, which is looked for to the letter, is where the reader's words have
+        their place in `text` as it is now, or `jobs.Refused`: it can be in a comment since."""
+        start = text.find(self.passage) + len(self.before)
+        shown = Place(path, start, start + len(self.passage) - len(self.before) - len(self.after))
+        now = suggestions_told.placed(suggestions_told.Text({path: text}), self.asked)
+        if now.state == STANDS and now.places == (shown,):
+            return
+        said = now.why[1] if now.why else (
+            "the text has changed where the wording was shown: ask for the round's wordings again")
+        raise jobs.Refused(said, NOT_TAKEN, {"why": changes.NO_PLACE, "report": None})
 
     def refused(self, why: str | None, by: str | None) -> None:
         """Without a reason, nothing is written. With one, it is why the finding is left as it is,

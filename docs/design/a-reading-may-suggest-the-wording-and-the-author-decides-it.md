@@ -146,8 +146,14 @@ whole text. A generated property holds the two to one answer
 `assistant/refuse` answer it: one way to show a change, one rule for what may be taken, and no
 tool of a model's that takes one. Accepting is the answer, as in Word: the finding's `resolution`
 says "Edited in the text as ... suggested", with the words the person took, and the statement on
-how AI was used counts it by those first words (`answering/taken.py`). Refusing answers only with a
-reason and the author who gives it, which is Basile's rule for a refused edit (2026-10-20).
+how AI was used counts it by those first words (`answering/taken.py`). An answer in which every
+wording is the author's own begins "Edited in the text after what ... suggested" and is not counted:
+no words of the reader's were taken. Refusing answers only with a reason and the author who gives
+it, which is Basile's rule for a refused edit (2026-10-20).
+
+The passage is looked for in the text to the letter, as the assistant's is, and then held to the
+place the reader's words have there today: its sentence may have gone into a comment since the
+list was made, and the finding would have had an answer for words the paper does not print.
 
 The text and the record are put in place one after the other, the text first, and the first is put
 back where the second cannot be written. The assistant's changes go the other way, the record first

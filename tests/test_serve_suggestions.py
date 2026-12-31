@@ -33,6 +33,8 @@ from manuscript_guard.serve.proposals import NOT_TAKEN  # noqa: E402
 
 AIM = ("asks whether", "asks if")
 LAST = ("specifically", "in particular")
+#: One of two parts, each of which can be taken without the other.
+PARTS = ("asks whether the signal extends", "tests if the signal reaches")
 #: Error -32602 of JSON-RPC.
 INVALID = -32602
 
@@ -113,28 +115,61 @@ def test_a_wording_is_taken_in_the_text_and_answers_its_finding(
     assert offered(served, project) == []
 
 
-def test_the_statement_on_how_ai_was_used_counts_it(served: Serve, project: Path) -> None:
+def counted(project: Path) -> int:
+    """In how many findings of the reading the statement on how AI was used says that a wording of
+    the model's was taken."""
+    held, _ = load_project(project)
+    return sum(one.taken for one in model_work(held) if one.record == READING.as_posix())
+
+
+def read_by_a_model(project: Path) -> None:
     document = reading(project)
     document["reviewed_by"] = "openai/gpt-5.1"
     (project / READING).write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
-    with_edits(project, finding("r8-pe-02", AIM))
-    held, _ = load_project(project)
 
-    def taken() -> int:
-        return sum(one.taken for one in model_work(held)
-                   if one.record == READING.as_posix())  # fmt: skip
 
-    before = taken()
+@pytest.mark.parametrize(
+    "asked, words, more, opening",
+    [(AIM, None, 1, "Edited in the text as"),
+     (PARTS, "tests if the signal extends", 1, "Edited in the text as"),
+     (AIM, "wants to know if", 0, "Edited in the text after what")],
+    ids=["as-asked", "in-part", "in-their-own-words"],
+)  # fmt: skip
+def test_the_statement_on_how_ai_was_used_counts_the_model_s_words_and_not_the_author_s(
+    asked: tuple[str, str], words: str | None, more: int, opening: str, served: Serve,
+    project: Path,
+) -> None:  # fmt: skip
+    read_by_a_model(project)
+    with_edits(project, finding("r8-pe-02", asked))
+    before = counted(project)
     one, = offered(served, project)
-    result(accepts(served, project, one))
-    assert taken() == before + 1
+    result(accepts(served, project, one, **({"words": words} if words else {})))
+    assert counted(project) == before + more
+    assert answer(project)["resolution"].startswith(f"{opening} ")
+
+
+@pytest.mark.parametrize("own", ["first", "last", "both"])
+def test_a_finding_of_two_wordings_counts_where_one_is_the_model_s(
+    own: str, served: Serve, project: Path
+) -> None:
+    read_by_a_model(project)
+    with_edits(project, finding("r8-pe-02", AIM, LAST))
+    before = counted(project)
+    first, last = offered(served, project)
+    result(accepts(served, project, first, **(
+        {"words": "wants to know if"} if own != "last" else {})))  # fmt: skip
+    result(accepts(served, project, last, **({"words": "above all"} if own != "first" else {})))
+    assert counted(project) == before + (own != "both")
+    said = answer(project)["resolution"]
+    assert said.count("Edited in the text") == 1 and said.count(" now reads ") == 2
+    assert said.count("in the author's own words") == (2 if own == "both" else 1)
+    assert offered(served, project) == []
 
 
 @pytest.mark.parametrize(
     "asked, took, how, says",
     [
-        (("asks whether the signal extends", "tests if the signal reaches"),
-         "tests if the signal extends", "in part",
+        (PARTS, "tests if the signal extends", "in part",
          "now reads “tests if the signal extends”, taken in part."),
         (AIM, "wants to know if", "changed",
          "now reads “wants to know if”, in the author's own words."),
@@ -260,6 +295,39 @@ def test_a_text_that_changed_since_is_not_written_and_its_finding_stays_open(
     one, = offered(served, project)
     nothing_changed(project, lambda: refused(
         accepts(served, project, one, digest="0" * 64), texts.CHANGED))  # fmt: skip
+
+
+@pytest.mark.parametrize("saved", [True, False], ids=["saved", "in-the-window"])
+@pytest.mark.parametrize("elsewhere", ["", "She asks whether it works.\n\n"],
+                         ids=["there-alone", "and-elsewhere"])  # fmt: skip
+def test_a_sentence_put_in_a_comment_since_is_no_place_for_it(
+    elsewhere: str, saved: bool, served: Serve, project: Path
+) -> None:
+    """The passage is there to the letter, and what the paper prints would not change. Nor is it
+    where the words stand once more, in a sentence nobody was shown."""
+    text = on_disk(project).replace("# Methods\n", "<!-- it asks whether -->\n\n# Methods\n")
+    (project / MAIN).write_text(text, encoding="utf-8")
+    with_edits(project, finding("r8-pe-02", AIM))
+    one, = offered(served, project)
+    line = next(line for line in text.split("\n") if one["passage"] in line)
+    hidden = text.replace(line, f"{elsewhere}<!-- {line} -->")
+    assert hidden.count(one["passage"]) == 1
+    if saved:
+        (project / MAIN).write_text(hidden, encoding="utf-8")
+    said = nothing_changed(project, lambda: refused(
+        accepts(served, project, one, text=hidden), NOT_TAKEN))  # fmt: skip
+    assert said["data"]["why"] == "no-place"
+
+
+def test_a_sentence_that_moved_down_the_file_is_changed_where_it_is(
+    served: Serve, project: Path
+) -> None:
+    with_edits(project, finding("r8-pe-02", AIM))
+    one, = offered(served, project)
+    line = next(line for line in on_disk(project).split("\n") if AIM[0] in line)
+    moved = on_disk(project).replace(line, f"A paragraph of its own.\n\n{line}")
+    result(accepts(served, project, one, text=moved))
+    assert on_disk(project) == moved.replace(*AIM)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows holds an open file")

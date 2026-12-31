@@ -25289,6 +25289,118 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
     patch.setattr(ai_use_declared, "_last_line_end", careless)
 
 
+# ------------------------------------------------------ a journal's pages, and its rules' words
+
+
+from generated import journal_profiles, quoted_pages  # noqa: E402
+
+from manuscript_guard import journal_pages, journal_rules  # noqa: E402
+
+
+@holds(40, quoted_pages())
+def test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else(
+    drawn: tuple[str, list[tuple[str, str, list[tuple[int, int]]]]],
+) -> None:
+    """`journal --json` gives each place a rule's words stand, with the line and the text around
+    them, and gives one exactly where G4 finds the quote on the page: over lines and cells, in
+    other marks, letters and digits, and never inside a longer number or word."""
+    text, quotes = drawn
+    page = journal_rules._Folded(text)
+    for kind, quote, where in quotes:
+        assert journal_quotes_gate._on_page(text, quote) == bool(where), kind
+        found = page.places(None, quote)
+        assert [(one.line, one.last_line, one.words) for one in found] == [
+            (text.count("\n", 0, start) + 1, text.count("\n", 0, end) + 1, text[start:end])
+            for start, end in sorted(where)], kind  # fmt: skip
+        for one, (start, end) in zip(found, sorted(where), strict=True):
+            assert text[:start].endswith(one.before) and text[end:].startswith(one.after), kind
+            lines = text[:start].split("\n")[-1 - journal_rules.AROUND_LINES :]
+            assert one.before == "\n".join(lines)[-journal_rules.AROUND_CHARS :], kind
+            lines = text[end:].split("\n")[: 1 + journal_rules.AROUND_LINES]
+            assert one.after == "\n".join(lines)[: journal_rules.AROUND_CHARS], kind
+
+
+def _a_rule_s_words_are_looked_for_as_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_FOLD", {})
+
+
+def _a_rule_s_words_are_found_in_a_longer_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "standing", lambda page, words: [
+        found.start() for found in re.finditer(re.escape(words), page)])  # fmt: skip
+
+
+def _a_rule_s_line_is_counted_in_the_folded_page(patch: pytest.MonkeyPatch) -> None:
+    folded = journal_rules._Folded.__init__
+
+    def careless(self: Any, text: str) -> None:
+        folded(self, text)
+        self.at = list(range(len(self.at)))
+
+    patch.setattr(journal_rules._Folded, "__init__", careless)
+
+
+def _a_page_is_made_small_a_letter_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_small", lambda text: (letter.lower() for letter in text))
+
+
+@holds(8, journal_profiles())
+def test_a_page_is_added_to_a_profile_and_every_other_line_stays(
+    files: list[dict[str, Any]],
+) -> None:
+    """`journal --add`, on a profile whose `pages:` is in every form it can be in: the file is as it
+    was with the new entry's lines put in, its endings the file's, and reads back as it did with
+    one page more; and again for a second page. The entry stands right under the page before it. The
+    line of an empty list is the one line that changes, and keeps its comment."""
+    import yaml
+
+    for file in files:
+        text = file["text"]
+        for number in range(file["had"] + 1, file["had"] + 3):
+            entry = {"page_file": f"profiles/journals/sources/a-{number}.txt",
+                     "source_url": f"https://a.invalid/?p={number}#x: y", "retrieved_on":
+                     "2026-12-31", "page_sha256": f"{number}" * 64}  # fmt: skip
+            done, was = journal_pages.with_entry(text, entry), yaml.safe_load(text)
+            read_back = journal_pages._plain(yaml.safe_load(done))
+            assert read_back == {**journal_pages._plain(was), "pages": [
+                *journal_pages._plain(was.get("pages") or []), entry]}, file["form"]  # fmt: skip
+            ends = "\r\n" if "\r\n" in text else "\n"
+            assert done.count("\n") == done.count(ends), file["form"]
+            old, new = text.split(ends), done.split(ends)
+            if "pages: []" in text:
+                (at,) = [at for at, line in enumerate(old) if line.startswith("pages: []")]
+                assert new[at].replace("pages:", "pages: []", 1) == old[at], file["form"]
+                new[at] = old[at]
+            start = next((at for at, (one, other) in enumerate(zip(old, new, strict=False))
+                          if one != other), min(len(old), len(new)))  # fmt: skip
+            added = len(new) - len(old)
+            assert old[start:] == new[start + added :], file["form"]
+            assert [line for line in new[start : start + added] if "# c" in line] == []
+            if was.get("pages"):
+                # Under the last page's own last line, and not under what the author wrote below.
+                assert new[start - 1].strip() and new[start - 1].lstrip()[0] != "#", file["form"]
+            text = done
+
+
+def _the_profile_is_written_again_by_the_library(patch: pytest.MonkeyPatch) -> None:
+    import yaml
+
+    patch.setattr(journal_pages, "with_entry", lambda text, entry: yaml.safe_dump(
+        {**(was := yaml.safe_load(text)), "pages": [*(was.get("pages") or ()), dict(entry)]},
+        sort_keys=False))  # fmt: skip
+
+
+def _a_page_goes_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
+    def careless(text: str, found: Any) -> int:
+        at = found[1].end_mark.index
+        return at - len(text[:at]) + len(text[:at].rstrip("\r\n"))
+
+    patch.setattr(journal_pages, "_last_line_end", careless)
+
+
+def _a_page_is_listed_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(paper_edit, "_line_break", lambda text: "\n")
+
+
 # ------------------------------------------------------------------- a suggested edit
 
 
@@ -43512,6 +43624,26 @@ BROKEN = {
         _a_split_list_loses_its_items_after_a_title,
         test_a_paragraph_that_names_a_section_alone_is_made_a_heading,
     ),
+    **{case: (broken, test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else)
+       for case, broken in (
+           ("a journal's rule is looked for as it is typed",
+            _a_rule_s_words_are_looked_for_as_typed),
+           ("a journal's rule is found in a longer number",
+            _a_rule_s_words_are_found_in_a_longer_number),
+           ("the line of a journal's rule is counted in the folded page",
+            _a_rule_s_line_is_counted_in_the_folded_page),
+           ("a journal's page is made small a letter at a time",
+            _a_page_is_made_small_a_letter_at_a_time),
+       )},
+    **{case: (broken, test_a_page_is_added_to_a_profile_and_every_other_line_stays)
+       for case, broken in (
+           ("a journal's profile is written again by the library",
+            _the_profile_is_written_again_by_the_library),
+           ("a journal's page is added where the next key starts",
+            _a_page_goes_where_the_next_key_starts),
+           ("a journal's page is listed with the endings of this computer",
+            _a_page_is_listed_with_the_endings_of_this_computer),
+       )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
        for case, broken in _SIGNATURES_BROKEN.items()},
     "a model is named whatever its version": (

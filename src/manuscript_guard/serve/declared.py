@@ -159,7 +159,8 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
-    "journal": _row("template replace page", path=FOLDER, reread=READ, store=READ),
+    "journal": _row("template replace page begin name url json", path=FOLDER, reread=READ,
+                    store=READ, add=READ),
     "style": _row(
         "again",
         Effect(SENDS, "Asks the CSL style repository, on GitHub, for the journal's citation "

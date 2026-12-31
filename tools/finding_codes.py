@@ -58,10 +58,11 @@ ITEMS = {"Item": (1, 2)}
 REPORT = "manuscript_guard.auditing.report"
 #: The modules whose codes are no finding's: `build --json`'s reasons for a document not to be
 #: sent, or for a build that stopped, `package --json`'s for one that stopped, `submit --json`'s for
-#: what is left to do, `import --json`'s for a document it refuses, and `checker --json`'s for why
-#: it stopped, each in a list of its own in its schema.
+#: what is left to do, `import --json`'s for a document it refuses, `checker --json`'s for why it
+#: stopped, and `journal --json`'s for a page or a profile it does not write, each in a list of its
+#: own in its schema.
 NO_FINDING = frozenset({
-    "manuscript_guard.build_told", "manuscript_guard.import_told",
+    "manuscript_guard.build_told", "manuscript_guard.import_told", "manuscript_guard.journal_told",
     "manuscript_guard.package_told", "manuscript_guard.submit_told",
     "manuscript_guard.checking.told", "manuscript_guard.cli_checker",
 })  # fmt: skip

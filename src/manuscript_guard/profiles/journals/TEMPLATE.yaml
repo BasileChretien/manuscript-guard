@@ -34,8 +34,9 @@ name: "REPLACE — the journal as it prints its own name"
 publisher: "REPLACE, or delete this line"
 
 # REQUIRED. The instructions-for-authors page itself, not the journal's home page. If the
-# guidelines are split across several pages, record the one this profile mostly came from and
-# list the others under `notes`.
+# guidelines are split across several pages, record the one this profile mostly came from; once
+# this file is filled, `manuscript-guard journal --add <file> --url <address>` stores each other
+# one and lists it under `pages:`, and a quote below may then stand on any of them.
 source_url: "REPLACE — the instructions-for-authors page"
 
 # REQUIRED. The date the page was read, ISO format. Not the date the file was created.

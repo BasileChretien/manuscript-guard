@@ -1252,7 +1252,7 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Keeps each reading sealed, and
+      serves on your computer runs there. Files a person's reading whole. Keeps each reading sealed, and
       asks for each major finding to be answered, which one command does without touching the rest
       of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
@@ -1268,6 +1268,8 @@ features:
       - tests/test_review_data.py
       - tests/test_review_told.py
       - tests/test_answer_finding.py
+      - tests/test_finished_reading.py
+      - tests/test_serve_reading_finish.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1820,11 +1822,16 @@ features:
     stage: others
     title: Start a referee's report
     says: >-
-      Writes what the audit found, with each place, as the start of a report, as Word
-      comments, as tracked changes or as a PDF.
+      Writes what the audit or the comparison found, with each place, as the start of a
+      report in Word or in Markdown; and what the audit found as Word comments, as tracked
+      changes or as a PDF.
     status: works
-    commands: [audit]
-    tests: [tests/test_audit_commented.py, tests/test_audit_tracked.py, tests/test_report_pdf.py]
+    commands: [audit, compare]
+    tests:
+      - tests/test_audit_draft_word.py
+      - tests/test_audit_commented.py
+      - tests/test_audit_tracked.py
+      - tests/test_report_pdf.py
     docs: docs/refereeing.md
 
   - id: reviewers-report

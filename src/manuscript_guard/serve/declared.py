@@ -331,7 +331,7 @@ COMMANDS: dict[str, Declared] = {
         Effect(ACT, "Records that an author decided to leave a finding as it is, and why. "
                f"{_AS_A_PERSON}", _given("leave")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
-        lookup_cache=FOLDER,
+        lookup_cache=FOLDER, finished=READ,
     ),  # fmt: skip
     "checker": _row(
         "name every leave_out to title check",

@@ -22,6 +22,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.auditing.draft_word import not_the_draft_s
 from manuscript_guard.auditing.progress import step
 from manuscript_guard.auditing.report import Item, about, placed
 from manuscript_guard.comparing import differences, letters
@@ -65,9 +66,11 @@ def compare(old: Path, new: Path, letter: Path | None = None,
     was, now = read_version(old), read_version(new)
     letter_text = letters.read_text_of(letter, "the letter") if letter else None
     mine = letters.read_text_of(comments, "the comments file") if comments else None
+    # The letter may answer a line of the draft that the referee left in the report.
+    own, drafted = not_the_draft_s(comments, mine) if comments else (None, 0)
     found = Comparison(was, now, letter=letter, comments=comments)
     step("differences")
-    unmarked = [*_read(was, now, letter, comments),
+    unmarked = [*_read(was, now, letter, comments, drafted),
                 *differences.sections(was, now), *differences.tables(was, now),
                 *differences.figures(was, now), *differences.numbers(was, now),
                 *differences.claim_moves(was, now)]  # fmt: skip
@@ -76,13 +79,16 @@ def compare(old: Path, new: Path, letter: Path | None = None,
         step("letter")
         found.items += [(item, "") for item in letters.letter_items(letter, letter_text, was,
                                                                     now, mine)]  # fmt: skip
-    if mine is not None:
+    if own is not None:
         step("comments")
-        found.items += [(item, "") for item in letters.comment_items(comments, mine, was, now)]
+        found.items += [(item, "") for item in letters.comment_items(comments, own, was, now)]
     return found
 
 
-def _read(old: Version, new: Version, letter: Path | None, comments: Path | None) -> list[Item]:
+def _read(old: Version, new: Version, letter: Path | None, comments: Path | None,
+          drafted: int) -> list[Item]:  # fmt: skip
+    """What each file was read as; `drafted` is how many lines of the comments file are the
+    draft's it was begun from, and no comment."""
     from manuscript_guard.auditing.pdf import described
 
     def said(version: Version) -> str:
@@ -104,11 +110,13 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
     found += [about(Item(VERSIONS, GATE, "version-pdf", described(version.pdf), INFO, False,
                          version.path), which, NONE)
               for version, which in named if version.pdf is not None]  # fmt: skip
-    found += [about(Item(VERSIONS, GATE, "file-read",
-                         say("read as the response letter" if what == "response letter" else
-                             "read as the referee's comments"), INFO, False, path), what, NONE)
-              for what, path in (("response letter", letter), ("referee's comments", comments))
-              if path]  # fmt: skip
+    mine = (say("read as the referee's comments, without the {count} line(s) that stand as "
+                "`--report-draft` wrote them", count=drafted) if drafted else
+            say("read as the referee's comments"))  # fmt: skip
+    theirs = say("read as the response letter")
+    found += [about(Item(VERSIONS, GATE, "file-read", words, INFO, False, path), what, NONE)
+              for what, path, words in (("response letter", letter, theirs),
+                                       ("referee's comments", comments, mine)) if path]  # fmt: skip
     return found
 
 

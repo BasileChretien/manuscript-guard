@@ -87,6 +87,7 @@ comment or a test, is to the page of that title below.
 - [A sentence that rests on neither a result nor a citation](docs/design/a-sentence-that-rests-on-neither-a-result-nor-a-citation.md)
 - [Every reader can follow the paper](docs/design/every-reader-can-follow-the-paper.md)
 - [The boxes a journal prints beside the abstract](docs/design/the-boxes-a-journal-prints-beside-the-abstract.md)
+- [A journal's rule is proposed from its page and confirmed by a person](docs/design/a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md)
 - [What is said of the paper outside it](docs/design/what-is-said-of-the-paper-outside-it.md)
 - [An earlier output of the same data is held to this paper](docs/design/an-earlier-output-of-the-same-data-is-held-to-this-paper.md)
 - [The design gate warns and never blocks](docs/design/the-design-gate-warns-and-never-blocks.md)

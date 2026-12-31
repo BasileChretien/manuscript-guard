@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shutil
+import unicodedata
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -203,6 +204,7 @@ class _Listing:
 
     def __init__(self, folder: Path, versions: list[dict[str, Any]]) -> None:
         self.folder = folder
+        self.before = versions
         self.versions = [dict(version) for version in versions]
         self.copies: list[tuple[Path, str]] = []
 
@@ -217,10 +219,7 @@ class _Listing:
         """Where a file of the newest version is, from the folder, and that it can go there."""
         file = Path(os.path.abspath(file))
         _are_files([file])
-        try:
-            here = file.relative_to(self.folder).as_posix()
-        except ValueError:
-            here = None
+        here = _in_it(self.folder, file)
         at = _listable(here or f"version-{len(self.versions)}/{file.name}")
         folded = at.casefold()
         if folded == MARK or folded == str(SETTINGS).casefold():
@@ -241,7 +240,8 @@ class _Listing:
 
     def keep(self, since: str | None) -> None:
         """Copy what is to be copied, then put the list in the place of the one before. The mark is
-        there all the while."""
+        there all the while, and what another put there meanwhile is neither written over nor taken
+        back."""
         made: list[Path] = []
         new = self.folder / f"{MARK}.new"
         try:
@@ -250,10 +250,15 @@ class _Listing:
                 if not to.parent.is_dir():
                     to.parent.mkdir()
                     made.append(to.parent)
-                made.append(to)
+                with to.open("xb"):
+                    made.append(to)
                 shutil.copyfile(source, to)
-            made.append(new)
-            new.write_bytes((_SAYS + _written(_day(since), self.versions)).encode())
+            with new.open("xb") as listing:
+                made.append(new)
+                listing.write((_SAYS + _written(_day(since), self.versions)).encode())
+            if _read(self.folder / MARK)[:2] != (since, self.before):
+                raise ContractError(f"the list of {self.folder} was changed meanwhile, by another "
+                                    "add or by hand. Nothing was added: run it again")  # fmt: skip
             os.replace(new, self.folder / MARK)
         except BaseException as error:
             for path in reversed(made):
@@ -261,12 +266,31 @@ class _Listing:
                     path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
             if not isinstance(error, OSError):
                 raise
+            if isinstance(error, FileExistsError):
+                raise ContractError(f"{error.filename} is there already: another add put it there, "
+                                    "or one that was stopped left it. Nothing was "
+                                    "added") from None  # fmt: skip
             why = error.strerror or type(error).__name__
             raise ContractError(f"{self.folder} could not be written in: {why}. Nothing was "
                                 "added") from None  # fmt: skip
 
 
 _ONE = {"letter": "a letter", "comments": "comments"}
+
+
+def _in_it(folder: Path, file: Path) -> str | None:
+    """`file` as the folder itself names it, or None where it is not in there. It may be given in
+    other capitals, where the system takes them for the same, and either through a link."""
+    top, at = os.path.realpath(folder), Path(os.path.realpath(file.parent), file.name)
+    there = [(Path(top, one), one) for one in _there(folder)]
+    same = [one for path, one in there if path == at] or [
+        one for path, one in there if _folded(path) == _folded(at) and os.path.samefile(path, at)
+    ]
+    return same[0] if same else None
+
+
+def _folded(path: Path) -> str:
+    return unicodedata.normalize("NFC", str(path)).casefold()
 
 
 def _day(since: str | None) -> date | str:

@@ -315,6 +315,7 @@ NOT_CODES = {
     "placeholder-word": "a rule of G6's model-artefact (gates/writing.py)",
     "placeholder-template": "a rule of G6's model-artefact (auditing/summary.py)",
     "manuscript-guard": "the tool's name",
+    "manuscript-guard-draft": "a document variable's name (auditing/draft_word.py)",
 }
 
 

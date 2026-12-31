@@ -1873,6 +1873,7 @@
 "re-save it as UTF-8; pandoc, git diffs and every other reader of the plan expect it",
 "read as PDF: {sections} section(s), by the lines that hold a section's name alone; its tables and figures are lines of text, not read as such",
 "read as the referee's comments",
+"read as the referee's comments, without the {count} line(s) that stand as `--report-draft` wrote them",
 "read as the response letter",
 "read as {kind}: {sections} section(s), {tables} table(s), {figures} figure(s) by their captions",
 "read it against what was filed (`git log -p` on the file), then seal it: {command}",

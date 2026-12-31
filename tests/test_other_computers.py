@@ -256,6 +256,10 @@ NAMED = {
     "page": ("profiles/journals/demo-journal.yaml", "article_type:",
              "page_file: '{}/page.txt'\narticle_type:",
              "the profile names the journal's page on another computer"),
+    "further page": ("profiles/journals/demo-journal.yaml", "article_type:",
+                     "pages:\n  - page_file: '{}/further.txt'\n    source_url: https://a.invalid\n"
+                     "    retrieved_on: 2026-08-03\narticle_type:",
+                     "the profile names the journal's page on another computer"),
     "input": (RESULTS, '"path": "data/reports.csv"', '"path": "{}/reports.csv"',
               "is named on another computer, and is not looked for, so nothing says whether"),
     "script": (RESULTS, '"generated_by": "', '"generated_by": "{}/',
@@ -289,6 +293,18 @@ def test_a_file_the_paper_names_elsewhere_is_said_and_not_looked_for(
 
 
 @pytest.mark.parametrize("where", SHARED)
+def test_a_journal_s_page_elsewhere_is_told_as_not_stored(
+    project: Path, contacts: list[str], capsys, where: str
+) -> None:
+    _named(project, "page", "further page", where=where)
+    capsys.readouterr()
+    assert main(["journal", str(project), "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert [one["sha256"] for one in said["pages"]] == [None, None] and contacts == []
+    assert {one["times"] for one in said["rules"]} == {0}
+
+
+@pytest.mark.parametrize("where", SHARED)
 def test_a_file_is_refused_however_its_computer_is_written(
     project: Path, contacts: list[str], where: str
 ) -> None:
@@ -315,7 +331,7 @@ def test_a_file_is_refused_however_its_computer_is_written(
 READ_IT = [["next", "--json"], ["doctor"], ["explain", MAIN], ["verify"], ["build", "--offline"],
            ["build", "--offline", "--skip-checks"], ["build", "--offline", "--annotated"],
            ["submit"], ["package"], ["package", "--skip-checks", "--companion"], ["style"],
-           ["references"], ["trace"], ["methods"], ["values"],
+           ["journal"], ["journal", "--json"], ["references"], ["trace"], ["methods"], ["values"],
            *(["deposit", "--target", to, "--bundle", bundle, "--dry-run"] for to, bundle in (
                ("zenodo", "release"), ("osf", "preregistration"), ("medrxiv", "preprint"))),
            ["checker", "build", "--for", "A. Reader"], ["checker", "status"], ["checklist"],

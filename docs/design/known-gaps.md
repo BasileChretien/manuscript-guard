@@ -3500,11 +3500,14 @@ Open, recorded as each change landed:
 - **A journal profile's quotes prove words are on the stored page, and no more.** The page is
   what someone saved as text: that it is the journal's page, of the date recorded, rests on
   them. A rule read from the right words in the wrong way (a limit for letters given to an
-  original article) passes. A limit's number is found as digits, with or without a separator
-  of thousands, or as a word up to twenty: "three hundred words" fails its limit's check
-  until the quote holds the digits. A limit of none or one is not held to its quote's number
-  at all, only its quote to the page: "may not include figures", "Figures: none" and "a
-  single table" were each read wrong by a rule that tried, one way or the other. Accepted.
+  original article) passes. Where the instructions stand on several pages (`pages:`), a quote
+  may be on any of them. Who confirmed a rule, under `confirmed:`, is what the profile says: its
+  digest shows that the rule was not changed since, and not who wrote the name. A limit's number
+  is found as digits, with or without a separator of thousands, or as a word up to twenty:
+  "three hundred words" fails its limit's check until the quote holds the digits. A limit of
+  none or one is not held to its quote's number at all, only its quote to the page: "may not
+  include figures", "Figures: none" and "a single table" were each read wrong by a rule that
+  tried, one way or the other. Accepted.
 - **A page `journal --store` keeps holds what its hidden elements say** (`gates/journal_quotes.py`,
   `_Shown`). A saved page keeps the words of an element hidden by `hidden` or `display: none`,
   so that a section folded in an accordion, opened to copy a quote from, is on the stored page.
@@ -3513,15 +3516,15 @@ Open, recorded as each change landed:
   one whose words are in its title, a `<noscript>`, a script or a `<template>` is refused. The
   skill says to read the stored text before filling the profile from it. Accepted. Pinned by
   `tests/test_journal_saved_page.py::test_what_a_page_hides_is_stored_with_it`.
-- **A rule left out of a journal profile entirely is not seen.** Nothing reads the stored
-  page for rules that are neither a field nor under `manual:`: which sentences of a page are
-  rules is the reader's judgement, and a heuristic that guessed it would warn of every
-  sentence it misread. `journal --reread` shows a rule the page added a year on only as a
-  line of the difference, for the author to read. A profile without quotes is warned of,
-  not failed. The checklist of `manual:` rules is signed as a whole: a sign-off says the
-  corresponding author checked every rule on it, not which. It is bound to the rules and the
-  page, not to the paper: a cover letter or a title page edited after it stays signed.
-  Accepted.
+- **A rule left out of a journal profile entirely is not seen.** `journal` names the rules of
+  its own list that nobody has said anything of, and no other. Nothing reads the stored page for
+  rules that are neither a field nor under `manual:`: which sentences of a page are rules is the
+  reader's judgement, and a heuristic that guessed it would warn of every sentence it misread.
+  `journal --reread` shows a rule the page added a year on only as a line of the difference, for
+  the author to read. A profile without quotes is warned of, not failed. The checklist of
+  `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
+  rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
+  or a title page edited after it stays signed. Accepted.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template

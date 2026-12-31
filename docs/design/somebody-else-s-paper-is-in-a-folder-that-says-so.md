@@ -1,11 +1,10 @@
 # Somebody else's paper is in a folder that says so
 
-Designed 2026-12-30; the first two of its three pull requests are built, and `delete` is not. A journal sends a paper in confidence, and publishers forbid
-giving it to an AI tool that does not keep it so. Basile decided on 2026-12-30, for release 0.3
-of the desktop app, that each such paper has a folder of its own, and that only a model on this
-computer may read it. This page is the engine's half (R2 of the app's list): the mark, what each
-command does where it finds one, and the deletion. The model on this computer is R3, a page of
-its own.
+Designed 2026-12-30, and built. A journal sends a paper in confidence, and publishers forbid giving
+it to an AI tool that does not keep it so. Basile decided on 2026-12-30, for release 0.3 of the
+desktop app, that each such paper has a folder of its own, and that only a model on this computer
+may read it. This page is the engine's half (R2 of the app's list): the mark, what each command does
+where it finds one, and the deletion. The model on this computer is R3, a page of its own.
 
 **Why it is needed.** Today nothing marks such a paper. The hook asks before an agent runs
 `compare`, or `audit` with an option for a referee, and the paper-audit skill tells the agent to
@@ -145,6 +144,8 @@ that a journal sent them a paper.
   writes over nothing, and takes back what it copied where it cannot go on; the list is put in the
   place of the one before in one step, so that the mark is always there. What another `add`, or the
   person, puts there meanwhile stays as it is, and a list that was changed meanwhile is not replaced.
+- Neither copies in a file named `confidential-paper.yaml` or `paper.yaml`: it would mark the version's
+  own folder, or make a project of it, and `delete` takes neither away.
 - **`show FOLDER`**: since when it is kept, its versions, what goes with each, and what else is there.
 - **`delete FOLDER`**: below.
 
@@ -177,16 +178,24 @@ that may go without would take the folder after it for its own.)
 
 `confidential delete FOLDER` lists every file that would go, those the person put there too, with
 their number and size, and asks at the terminal. `--dry-run --json` gives the list with its
-fingerprint, and `--agreed` deletes exactly that: if a file came, went or changed since, nothing is
-deleted.
+fingerprint, and `--agreed` deletes exactly that: if a file came, went or was written since, nothing
+is deleted. The same holds at the terminal, for what changes before the yes
+(`confidential_delete.py`).
 
-- Only a folder that has the mark itself, not one below it. Never one that holds a project, a git
-  repository or another marked folder: it says which.
-- A link in it is removed and not followed.
+- Only a folder that has the mark itself, not one below it, and not a link to one. Never one that
+  holds a project, a git repository or another marked folder: it says which. Nor the person's home
+  folder or one above it, should somebody have put a mark there by hand.
+- A link in it is removed and not followed, and so is a junction of Windows.
 - The mark goes last. Where a file cannot be deleted, open in Word for instance, the command names
-  what is left and ends with exit 1, and what is left is still marked.
+  what is left and ends with exit 1, and what is left is still marked. So is a file that came while
+  the others went. An empty folder that Windows keeps, because a terminal is in it, is named too:
+  nothing marks it, and nothing of the paper is in it but its name.
 - For good, and not to the bin. It says what it cannot reach: the file that was copied, a copy made
-  elsewhere, a cloud drive's own history, a backup.
+  elsewhere, a cloud drive's own history, a backup, and a commit where the folder is in a git
+  repository.
+
+The fingerprint is made of each path, its size and when it was last written, and not of what the files
+hold: Word keeps a file beside an open document that nothing else may read.
 
 ## What it does not stop
 

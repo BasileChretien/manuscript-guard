@@ -126,6 +126,8 @@ SAID: dict[str, str] = {
     "set package.share data/a.csv": "act", "set package.licence MIT": "act",
     "set package.doi 10.5281/zenodo.1234567": "act",
     "style": "sends", "style --dry-run": "",
+    "confidential show x": "", "confidential delete x": "act",
+    "confidential delete x --dry-run": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
     "report-issue --title x": "", "report-issue --title x --open": "sends",
     "lsp": "terminal", "serve": "runs terminal", "mcp": "runs terminal",
@@ -494,6 +496,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
         ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
+        ["confidential", "delete", "{marked}"], ["confidential", "delete", "{marked}", "--dry-run"],
     ],
 }  # fmt: skip
 
@@ -535,8 +538,11 @@ def _watch(root: Path, lines: list[list[str]]) -> Iterator[dict[str, Any]]:
     paper.write_text(PAPER, encoding="utf-8")
     small = root.parent / "small"
     assert main(["init", str(small), "--title", "A small paper"]) == 0
+    marked = root.parent / "marked"
+    assert main(["confidential", "start", str(marked), str(paper)]) == 0
     listed = root.parent / "lines.json"
-    listed.write_text(json.dumps([[one.format(paper=paper, small=small) for one in line]
+    listed.write_text(json.dumps([[one.format(paper=paper, small=small, marked=marked)
+                                   for one in line]
                                   for line in lines]), encoding="utf-8")  # fmt: skip
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "CI": "true",
            "OPENAI_API_KEY": "invented-for-this-test"}  # fmt: skip
@@ -687,7 +693,8 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "hold.py",  # this computer's own name, asked of its system
     }  # fmt: skip
     assert _doors("input", ".stdin", "getpass") == {
-        "cli_editor.py", "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",
+        "cli_confidential.py", "cli_editor.py", "deposit/remote/command.py", "doctor/install.py",
+        "panel/commands.py",
         "vault/person.py",
         "hooks_base.py", "editor/spare.py",  # an agent's hook and an editor, no command here
         "gates/declarations.py",  # a file that is an input, by that name

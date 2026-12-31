@@ -211,8 +211,13 @@ COMMANDS: dict[str, Declared] = {
     "screen": _row("json", files=READ),
     "compare": _row("json", old=f"{READ} {FOLDER}", new=READ, response=READ, comments=READ,
                     out=WRITE, report_draft=WRITE),  # fmt: skip
-    "confidential": _row("verb json", folder=FOLDER, paper=READ, version=READ, letter=READ,
-                         comments=READ),  # fmt: skip
+    "confidential": _row(
+        "json",
+        Effect(ACT, "Deletes the folder for good, with all that is in it. Whether the paper is "
+               "still needed is the person's to say.", (_is("verb", "delete"),), _DRY,
+               yes="agreed"),
+        folder=FOLDER, paper=READ, version=READ, letter=READ, comments=READ,
+    ),  # fmt: skip
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),

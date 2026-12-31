@@ -300,6 +300,31 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
         assert _of_the_letter(project) == left, says
 
 
+def test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_paper(
+    project: Path,
+) -> None:
+    """A letter calls the paper itself an article (round 3 of #1365)."""
+    ours = "A cohort of one register"
+    _set(project, title=ours)
+    path = _finished(project)
+    _related(project)
+    related = project / "literature" / "related.yaml"
+    related.write_text(related.read_text(encoding="utf-8").replace("preprint", "article"),
+                       encoding="utf-8")  # fmt: skip
+    _titled(project, ours)
+    begun = path.read_text(encoding="utf-8")
+    undeclared = {"letter-overlap-undeclared": "warn"}
+    for says, left in (
+        (f"We submit an article for publication in your journal: “{ours}”", undeclared),
+        (f"We submit an article: “{ours}”", undeclared),
+        (f"We submit an article.\n\nIts title is this: “{ours}”", undeclared),
+        (f"The paper overlaps with earlier work:\n\n- an article: “{ours}”", {}),
+        (f"Earlier work:\n\n- an article, published in a journal in May: “{ours}”", {}),
+    ):
+        path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
+        assert _of_the_letter(project) == left, says
+
+
 def test_a_title_that_holds_this_papers_own_names_the_earlier_paper(project: Path) -> None:
     ours = "A cohort of one register"
     _set(project, title=ours)

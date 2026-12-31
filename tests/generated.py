@@ -34486,10 +34486,18 @@ _LETTER_COUNTS = ("4,218", "2.31", "312", "0.87", "41")
 _LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
     "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}", "**{day}**",
                      "Date: {day}", "**Date:** {day}", "*Caen, {day}*",
-                     "Department of pharmacology\n{day}"), False),
+                     "Department of pharmacology\n{day}",
+                     "Department of pharmacology  \n{day}."), False),
     "the manuscript's number": (
         ("**Manuscript number.** {id}", "Manuscript no. {id}", "This is manuscript number {id}.",
          "We send manuscript ID: {id} again.", "Manuscript number ({id})"), False),
+    "the manuscript's number in a sentence": (
+        ("The manuscript number is {id}.", "Its manuscript number was {id}."), False),
+    "the manuscript's number and its revision": (
+        ("Manuscript ID: JX26a (R1), and JX26a before it.",
+         "Manuscript ID: JX26a.R1, and JX26a before it."), False),
+    "the BMJ's code for it": (("Re: bmjopen-2026-078123", "We send jnnp-2026-331234.R1 again.",
+                               "bmjopen-2026-078123 (R2) is the paper."), False),
     "the journal's code for it": (
         ("Thank you for considering manuscript {code}.", "Re: {code}", "**Ref.:** {code}",
          "This is a revision of submission {code}.", "{code} is the paper we sent you.",
@@ -34497,7 +34505,16 @@ _LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
     "a telephone": (("Tel. +81 52 744 2111", "Phone: (02) 31 06 31 06", "Fax 02 31 06 46 73",
                      "**Telephone:** +33 2 31 06 46 70", "Tel.: +81 52 744 2111",
                      "Phone number: 052-744-2111", "Tel. (+33) 2 31 06 46 70",
-                     "Phone: (555) 123-4567"), False),
+                     "Phone: (555) 123-4567", "Phone: 1-800-555-1234", "Tel.: 030/1234567",
+                     "Tel: 0033 2 31 06 46 70", "Phone: 5551234567"), False),
+    "a telephone and its extension": (
+        ("Phone: +1 555 123 4567 ext. 89", "Phone: 555-123-4567, extension 4521"), False),
+    "a telephone with no word for one": (
+        ("Caen, France, +33 2 31 06 46 70", "O: 555-123-4567", "WhatsApp +55 11 91234-5678"),
+        False),
+    "a telephone a count is written as": (
+        ("Tel: 912 345 678", "Phone: 6516 8888", "Department of Pharmacology, tel. 6516-8888",
+         "My telephone number is 912 345 678."), False),
     "a fact": (("**Manuscript.** {fact}", "{fact}", "We write from {fact}."), False),
     "a place": (("Reviewer 2 asked for it.", "It is on line 120 now.",
                  "As Reviewer 1 says, it is there."), False),
@@ -34516,6 +34533,14 @@ _LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
     "a count and its share beside a telephone": (
         ("They were followed up by telephone. {n} (78.4%) answered.",
          "Answers by telephone: {n} (41.5%).", "By phone: {n} (0.51-1.20)."), True),
+    "a result of seven figures beside a telephone": (
+        ("The score rose most in those followed by telephone: +3.52 (1.21-5.83).",
+         "By phone: 12.51-13.20.", "They were asked by telephone: 2019-2023.",
+         "By telephone: 0.5123456."), True),
+    "a count a telephone is written as": (
+        ("By telephone: 1 234 567 calls.", "By phone: 1200-1500 calls.",
+         "Those with a mobile: 1234567."), True),
+    "a count after a telephone": (("Tel: 02 31 06 46 70. {n} patients took part.",), True),
     "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
     "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
     "a count on the line of a day": (("{day}, with {n} patients in it",), True),

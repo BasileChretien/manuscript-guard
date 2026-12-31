@@ -7,7 +7,7 @@ submission alone: one to another journal, or to this one before its revision, is
 * `letter-gap`: a gap the letter was begun with, or any other placeholder.
 * `letter-unbound-number` (G2): a number typed by hand. What the letter repeats from the record, an
   address or the title, is the record's; so is the day it is dated, on a line of its own, the
-  number the journal gave the manuscript, and a telephone number after the word for one.
+  number the journal gave the manuscript, and a telephone number (`text/telephones.py`).
 * `unresolved-binding`, `malformed-placeholder` (G2): a binding that would be printed as typed.
 * `letter-empty`, `letter-unreadable`.
 
@@ -37,6 +37,7 @@ from manuscript_guard.keys import placed, statistic
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
+from manuscript_guard.text.telephones import telephones
 from manuscript_guard.text.tokens import Atom, find_atoms
 
 GATE = "G4"
@@ -57,15 +58,14 @@ _NUMBERED = re.compile(r"(?i)\bmanuscript[ \t]+(?:number|no|id|reference|ref)\b"
                        r"(?:[ \t]+(?:is|was)\b)?[ \t.:#*(]*"
                        r"([A-Za-z0-9][\w./-]*(?:[ \t]\(?R\d{1,2}\b\)?)?)")  # fmt: skip
 #: The same by the shape journals give it, wherever it stands: capitals, then parts joined by
-#: hyphens, one of them of three figures or more, and the revision. "HR-0.87" is not one.
+#: hyphens, one of them of three figures or more, and the revision. "HR-0.87" is not one. The
+#: BMJ's journals write theirs in small letters, "bmjopen-2026-078123".
 _CODED = re.compile(r"(?<![\w./-])((?=[\w/-]*\d{3})[A-Z]{2,}\w*(?:[-/]\w+)+"
-                    r"(?:\.[A-Za-z0-9]{1,3}\b)?(?:[ \t]\(?R\d{1,2}\b\)?)?)")  # fmt: skip
-#: A telephone number after the word for one, by its own shape: from "+" or a first 0, or the
-#: three parts of one in North America. "By telephone. 312 (78.4%) answered" holds none.
-_PHONED = re.compile(r"(?i)\b(?:tel|telephone|phone|fax|mobile)\b"
-                     r"(?:[ \t]+(?:number|no)\b)?[ \t.:*_]*"
-                     r"(\(?\+[1-9](?:[ ().-]{0,2}\d){6,13}|\(?0[1-9](?:[ ().-]{0,2}\d){6,11}"
-                     r"|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?![\w%])")  # fmt: skip
+                    r"(?:\.[A-Za-z0-9]{1,3}\b)?(?:[ \t]\(?R\d{1,2}\b\)?)?"
+                    r"|[a-z]{2,}-20\d\d-(?:0\d{3,}|\d{5,})(?:\.R\d{1,2}\b)?"
+                    r"(?:[ \t]\(?R\d{1,2}\b\)?)?)")  # fmt: skip
+#: The revision at the end of it, which a letter may leave out where it gives the number again.
+_REVISION = re.compile(r"(?:[ \t]\(?|\.)R\d{1,2}\)?$")
 
 
 def check_covering_letter(
@@ -159,10 +159,12 @@ def _its_own(text: str) -> Iterable[tuple[int, int]]:
         if (any(one.precision == "day" for one in readings(found[1]))
                 and not _ends_a_sentence(text, found)):  # fmt: skip
             yield found.span(1)
-    for rule in (_PHONED, _NUMBERED, _CODED):
+    yield from telephones(text)
+    for rule in (_NUMBERED, _CODED):
         yield from (found.span(1) for found in rule.finditer(text))
     # A name of figures alone would let a result through wherever it is the same.
-    named = {found[1].rstrip("./-") for found in _NUMBERED.finditer(text)}
+    named = {name.rstrip("./-") for found in _NUMBERED.finditer(text)
+             for name in (found[1], _REVISION.sub("", found[1]))}  # fmt: skip
     yield from _repeated(text, sorted(name for name in named if re.search("[A-Za-z]", name)))
 
 

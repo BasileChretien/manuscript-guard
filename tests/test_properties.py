@@ -40516,6 +40516,7 @@ from generated import LETTER_FACTS, covering_letters  # noqa: E402
 from manuscript_guard.classify import Classifier as _Classifier  # noqa: E402
 from manuscript_guard.gates import covering_letter as _covering_letter  # noqa: E402
 from manuscript_guard.gates import numbers_replies as _numbers_replies  # noqa: E402
+from manuscript_guard.text import telephones as _telephones  # noqa: E402
 
 
 @holds(40, covering_letters())
@@ -40523,8 +40524,9 @@ def test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not(
     drawn: tuple[str, list[tuple[int, int, bool]]],
 ) -> None:
     """Each number the letter reports stands in a paragraph that holds one to bind, and each such
-    paragraph has one reported. The day the letter is dated, what the journal calls the
-    manuscript, what the record holds and a place in the review are the letter's own."""
+    paragraph has one reported. The day the letter is dated, a telephone number, what the
+    journal calls the manuscript, what the record holds and a place in the review are the
+    letter's own."""
     text, places = drawn
     found = _covering_letter.typed_numbers(text, _Classifier.load([], []), LETTER_FACTS)
     assert all(text[one.start : one.end] == one.text for one in found)
@@ -40564,8 +40566,22 @@ BROKEN = {
            ("the journal's code for the manuscript is a number typed", _letters_with(
                "_CODED", re.compile("(?!)()"))),
            ("a number after a telephone is one", _letters_with(
-               "_PHONED", re.compile(r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)"))),
-           ("a telephone is a number typed", _letters_with("_PHONED", re.compile("(?!)()"))),
+               "telephones", lambda text: [found.span(1) for found in re.finditer(
+                   r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)", text)])),
+           ("a telephone is a number typed", _letters_with("telephones", lambda text: ())),
+           ("a result of seven figures is a telephone", lambda patch: patch.setattr(
+               _telephones, "_is_one", lambda number: _telephones._figures(number) > 6)),
+           ("a count beside a telephone is one", lambda patch: patch.setattr(
+               _telephones, "_may_be_a_count", lambda number: False)),
+           ("a telephone in an address is a count", lambda patch: patch.setattr(
+               _telephones, "_in_an_address", lambda text, label: False)),
+           ("an extension is a number typed", lambda patch: patch.setattr(
+               _telephones, "_EXTENSION", re.compile("(?!)"))),
+           ("a telephone is one after its word alone", lambda patch: [
+               patch.setattr(_telephones, name, re.compile("(?!)"))
+               for name in ("_FROM_ABROAD", "_NORTH_AMERICAN")]),
+           ("a manuscript's number is its revision's alone", _letters_with(
+               "_REVISION", re.compile("(?!)"))),
            ("a day that ends a sentence begun on the line before is the letter's", _letters_with(
                "_ends_a_sentence", lambda text, found: False)),
            ("a number of the record is the record's wherever it stands", _letters_with(

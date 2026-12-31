@@ -29,7 +29,8 @@ letter at all stops nothing, since some journals take none: `submit` says so and
 Three things are warnings, because the letter may be right to differ: it does not give the title the
 paper has now, it does not name the journal, or it leaves out an earlier output the editor has to be
 told of. A preprint often has the paper's own title, which the letter gives anyway: it is then named
-where the letter says what it is, "a preprint: ...".
+where the letter says what it is, "a preprint: ...". A letter calls the paper itself an article, so for
+an earlier article or report this has to begin a paragraph or a point of a list.
 
 A gap is one for as long as the words it begins with stand there. G6's rule for a placeholder reads
 one of a line or two in its brackets, and an author who answered inside them, at some length, had a
@@ -37,10 +38,19 @@ letter that passed and said "TO BE WRITTEN" to the editor (round 1 of #1365).
 
 Some numbers in a letter are not results. What the letter repeats whole from the record, a postcode
 in an affiliation or a year in the title, is the record's. The letter's own are the day it is dated,
-where a line is that date and at most the place or "Date:" before it; a telephone number after the word
-for one; and what the journal calls the manuscript, after "manuscript number" or, where it has the shape
-journals give it ("JCE-D-26-00412"), anywhere. A telephone number has to have the shape of one as well:
-the word alone hid both results of "followed up by telephone. 312 (78.4%) answered" (round 2 of #1365).
+where a line is that date and at most the place or "Date:" before it; a telephone number; and what the
+journal calls the manuscript, after "manuscript number" or, where it has the shape journals give it
+("JCE-D-26-00412", "bmjopen-2026-078123"), anywhere.
+
+A telephone number is read by how it is built and by where it stands, and by no list of the shapes
+countries give theirs (`text/telephones.py`). The word for one was enough at first, and hid both
+results of "followed up by telephone. 312 (78.4%) answered". A list of shapes came next, and every
+country it left out was a false alarm, "Tel: 912 345 678" among them (rounds 2 and 3 of #1365). So a
+number of seven figures or more is one after the word, and with no word it is one from "+" (of nine
+figures or more) or in the three groups of North America. An interval, a decimal, a date and a run of
+years never are. Where a count is written the same ("1 234 567", "1200-1500"), the word has to stand as
+in an address, "Tel:", and not in a sentence, "by telephone:".
+
 A place in the review or in the paper, "Reviewer 2" or "line 120", is read as it is in the answers
 to the reviewers. Any other number typed is reported, "3 figures" and "3,200 words" among them: a
 count of the paper's own parts goes out of date as the title does.

@@ -416,6 +416,9 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(proofed, "refused", holding("proof", proofed.refused))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
+    from manuscript_guard.panel.composed import Composed
+
+    patch.setattr(Composed, "as_json", holding("review-panel", Composed.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
     patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

@@ -13,8 +13,9 @@ A program that can run long (an analysis, latexmk, an installer) is started by `
 a command in is not enough: inside the desktop app's package Windows starts a program that is
 not the package's outside it, and takes it out of every job its parent was in, so Stop ended
 the command and left R running (2026-12-24). A program that ends by itself within its limit
-(pandoc, git, pdftotext) is run by `subprocess.run`, and one that is to outlive the command (a
-page opened in the browser, the daily update) is never started here.
+(pandoc, git, pdftotext) is run by `subprocess.run`, or by `within` where it is known to come to
+that limit, and one that is to outlive the command (a page opened in the browser, the daily update)
+is never started here.
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ _KILL_ON_CLOSE = 0x2000
 _WAITED_FOR = 0x100000 | 0x1000
 #: The most programs of a job that are waited for once it is ended.
 _LISTED = 1024
+#: Seconds a program that was stopped at its limit is given to have ended.
+ENDS_IN = 5.0
 
 
 class Job:
@@ -226,6 +229,29 @@ def run(command: Sequence[str], *, timeout: float, check: bool = False
     if check:
         done.check_returncode()
     return done
+
+
+def within(command: Sequence[str], limit: float | None, *, given: bytes, **options
+           ) -> subprocess.CompletedProcess:  # fmt: skip
+    """`subprocess.run(command, input=given, capture_output=True, timeout=limit)`, which on Windows
+    comes back past its limit. There `subprocess.run` ends the program and then waits, with no
+    limit, until nothing holds its output open: a test of `check` hung for 49 minutes, until
+    GitHub stopped it (2026-12-31). Here what is still held `ENDS_IN` seconds later is left.
+    A program has to read what it is `given`, as pandoc does before anything else: Python hands
+    it over with no limit."""
+    if sys.platform != "win32":
+        return subprocess.run(command, input=given, capture_output=True, timeout=limit, **options)
+    pipe = subprocess.PIPE
+    process = subprocess.Popen(command, stdin=pipe, stdout=pipe, stderr=pipe, **options)
+    try:
+        out, said = process.communicate(given, timeout=limit)
+    except BaseException as error:
+        process.kill()
+        if isinstance(error, subprocess.TimeoutExpired):
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=ENDS_IN)
+        raise
+    return subprocess.CompletedProcess(process.args, process.returncode, out, said)
 
 
 @atexit.register

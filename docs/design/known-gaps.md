@@ -10738,6 +10738,12 @@ Open, recorded as each change landed:
     simplest session alone. Accepted.
   - The hard limit ends the whole run, not the one test: nothing else stops a pattern
     that is backtracking in C. Accepted.
+- **A program stopped at its limit may still be waited for on Windows, unless it is pandoc
+  reading a document for `check`.** Python ends such a program and then waits, with no limit,
+  until nothing holds its output open. Pandoc's reading, which comes to its limit on brackets
+  nested ten deep, is started by `process_tree.within` and is not waited for. The others that
+  have a limit, git and `pdftotext` among them, are started as before: none was seen to be
+  waited for in this way. Accepted.
 - **`sync-sources` copies what Zotero holds, and does not judge it.** A PDF that is a
   publisher's cover page, a paywall notice saved as a PDF, or the wrong paper attached to the
   item is copied as the work's, and G7 then fails the quotes held to it, which is how it shows.

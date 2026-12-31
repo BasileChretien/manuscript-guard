@@ -276,25 +276,48 @@ def cmd_proof(args: argparse.Namespace) -> int:
 
     Exit 1 where the proof needs a correction, 0 where it needs none, and 2 where there is
     nothing to compare: no proof that can be read, no document sent, or a proof that reads
-    as too little of it. Nothing is sent, and nothing is written but `--out`."""
+    as too little of it; and where `--out` cannot be written. Nothing is sent, and nothing is
+    written but `--out`. With `--json` one object is printed, which says why where there is no
+    report."""
+    from manuscript_guard.contracts import ContractError
     from manuscript_guard.proof import NotSent, NotThisProof, UnreadableProof, check_proof
-    from manuscript_guard.proof.report import as_json, markdown, render
+    from manuscript_guard.proof import report as told
+
+    def refused(code: str, says: object) -> int:
+        print(f"manuscript-guard proof: {says}", file=sys.stderr)
+        if args.json:
+            print(told.refused(code, str(says)))
+        return 2
 
     if not args.proof.is_file():
-        print(f"manuscript-guard proof: {args.proof} does not exist", file=sys.stderr)
-        return 2
-    project, _ = load_project(args.path)
+        return refused(told.NO_PROOF, f"{args.proof} does not exist")
+    try:
+        project, _ = load_project(args.path)
+    except ContractError as exc:
+        if args.json:
+            print(told.refused(told.NO_PROJECT, str(exc)))
+        raise  # `cli.main` says it, and ends with 2
     try:
         report = check_proof(project, args.proof, against=args.against,
                              supplementary=args.supplementary)  # fmt: skip
-    except (NotSent, UnreadableProof, NotThisProof) as exc:
-        print(f"manuscript-guard proof: {exc}", file=sys.stderr)
-        return 2
-    print(as_json(report) if args.json else render(report, project.root))
+    except NotSent as exc:
+        return refused(told.NOT_SENT, exc)
+    except UnreadableProof as exc:
+        return refused(told.UNREADABLE, exc)
+    except NotThisProof as exc:
+        return refused(told.ANOTHER_DOCUMENT, exc)
+    if not args.json:
+        print(told.render(report, project.root))
     if args.out is not None:
-        args.out.write_text(markdown(report), encoding="utf-8", newline="\n")
+        try:
+            args.out.write_text(told.markdown(report), encoding="utf-8", newline="\n")
+        except OSError as exc:
+            return refused(told.NOT_WRITTEN,
+                           f"{args.out} cannot be written: {exc.strerror or exc}")  # fmt: skip
         if not args.json:
             print(f"\nThe corrections are written to {args.out}, to paste into your reply.")
+    if args.json:
+        print(told.as_json(report, args.out))
     return 1 if report.corrections else 0
 
 

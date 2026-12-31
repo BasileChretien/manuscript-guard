@@ -19,6 +19,14 @@ _HEADINGS = (
     (MOVED, "Set elsewhere than where it stood (shown, not counted)"),
     (ADDED, "Text the proof adds (shown, not counted)"),
 )
+#: What no proof is compared for, whatever it is of. `ProofReport.not_compared` is of this one.
+NEVER_COMPARED = (
+    "figures by their captions only: a picture's numbers and labels are not read",
+    "which superscript ties an author to an affiliation, and text in a figure or an equation",
+)
+#: Why there is no report, as `--json` gives it beside the sentence.
+NO_PROOF, UNREADABLE, NOT_SENT = "no-proof", "unreadable", "not-sent"
+ANOTHER_DOCUMENT, NO_PROJECT, NOT_WRITTEN = "another-document", "no-project", "not-written"
 
 
 def place(change: Change) -> str:
@@ -88,11 +96,8 @@ def render(report: ProofReport, root: Path | None = None) -> str:
         for number, change in enumerate(found, start=1):
             lines.append(f"  {number}. {place(change)}: {_describe(change)}")
     lines += ["", "Not compared:"]
-    lines += [f"  - {item}" for item in report.not_compared]
+    lines += [f"  - {item}" for item in (*report.not_compared, *NEVER_COMPARED)]
     lines += [
-        "  - figures by their captions only: a picture's numbers and labels are not read",
-        "  - which superscript ties an author to an affiliation, and text in a figure or an "
-        "equation",
         "",
         "Nothing has been sent: the corrections are yours to send to the production office.",
     ]
@@ -106,40 +111,57 @@ def markdown(report: ProofReport) -> str:
     if not found:
         lines.append("No correction: the proof prints every number, unit, citation, reference "
                      "and name as it was sent.")  # fmt: skip
-    for number, change in enumerate(found, start=1):
-        if change.was and change.now and ", " not in change.was:
-            ask = (f'in "{change.printed}", replace "{change.now}" with "{change.was}" '
-                   f"({change.what}, {change.part})")  # fmt: skip
-        elif not change.printed:
-            ask = f'restore "{change.sent}" ({change.what}, {change.part}), which the proof omits'
-        elif not change.sent:
-            ask = f'delete "{change.printed}" ({change.what}), which the manuscript does not have'
-        else:
-            ask = f'replace "{change.printed}" with "{change.sent}" ({change.what}, {change.part})'
-        lines.append(f"{number}. {place(change).capitalize()}: {ask}.")
+    lines += [f"{number}. {asked(change)}" for number, change in enumerate(found, start=1)]
     return "\n".join(lines) + "\n"
 
 
-def as_json(report: ProofReport) -> str:
+def asked(change: Change) -> str:
+    """What to ask of the production office for a correction, as the list of `--out` says it."""
+    if change.was and change.now and ", " not in change.was:
+        ask = (f'in "{change.printed}", replace "{change.now}" with "{change.was}" '
+               f"({change.what}, {change.part})")  # fmt: skip
+    elif not change.printed:
+        ask = f'restore "{change.sent}" ({change.what}, {change.part}), which the proof omits'
+    elif not change.sent:
+        ask = f'delete "{change.printed}" ({change.what}), which the manuscript does not have'
+    else:
+        ask = f'replace "{change.printed}" with "{change.sent}" ({change.what}, {change.part})'
+    return f"{place(change).capitalize()}: {ask}."
+
+
+def refused(code: str, says: str) -> str:
+    """There is no report, and why, as `--json` prints it."""
+    return json.dumps({"ok": False, "code": code, "error": says}, indent=2, ensure_ascii=False)
+
+
+def as_json(report: ProofReport, written: Path | None = None) -> str:
+    """`written` is the file the corrections were written to, where they were (`--out`)."""
+
     def entry(change: Change) -> dict:
         return {
             "kind": change.kind, "what": change.what, "part": change.part,
             "sent": change.sent, "printed": change.printed, "page": change.page,
             "line": change.line, "source": change.source, "note": change.note,
+            "ask": asked(change) if change.kind == CORRECTION else None,
         }  # fmt: skip
 
     return json.dumps(
         {
+            "ok": True,
             "proof": str(report.proof),
             "document": str(report.document),
+            "written": None if written is None else str(written),
             "reader": report.reading.reader,
             "pages": report.reading.pages,
+            "numbered": report.reading.numbered,
+            "taken_out": list(report.reading.furniture),
             "found": report.found,
             "total": report.total,
             "provenance": list(report.provenance),
             "corrections": len(report.corrections),
             "changes": [entry(change) for change in report.changes],
             "not_compared": list(report.not_compared),
+            "never_compared": list(NEVER_COMPARED),
         },
         indent=2,
         ensure_ascii=False,

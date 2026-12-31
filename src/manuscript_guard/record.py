@@ -588,6 +588,10 @@ def look_for(
     return quotes, why
 
 
+#: What is said where the printed text could not be made, before the reason.
+NOT_PRINTED = "the manuscript as the build prints it could not be made"
+
+
 def _texts_read(
     project, names: list[str], *, every: bool
 ) -> tuple[dict[str, str], dict[str, str], bool, str]:
@@ -615,8 +619,7 @@ def _texts_read(
         printed = gather(project).texts
     except PromptError as exc:
         return written, {}, latex, (
-            f"; the manuscript as the build prints it could not be made ({exc}), so the "
-            "quotes were looked for as the files are written only"
+            f"; {NOT_PRINTED} ({exc}), so the quotes were looked for as the files are written only"
         )
     if latex:
         shown = dict(printed) if every else {}

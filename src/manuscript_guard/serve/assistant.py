@@ -58,7 +58,7 @@ from manuscript_guard.panel.assistant.turn import (
 )
 from manuscript_guard.panel.providers import ConfigError
 from manuscript_guard.said import made_of
-from manuscript_guard.serve import assistant_tools, assistant_writes, jobs
+from manuscript_guard.serve import assistant_tools, assistant_writes, jobs, suggested
 from manuscript_guard.serve.assistant_writes import Recorded, Writes, Written
 from manuscript_guard.serve.declared import ACT, SENDS, Effect
 from manuscript_guard.serve.threads import in_thread
@@ -69,11 +69,12 @@ BEGIN = "assistant/begin"
 TURN = "assistant/turn"
 STOP = "assistant/stop"
 END = "assistant/end"
-REQUESTS = (ASK, ASK_LETTER, BEGIN, TURN, STOP, END, *assistant_writes.REQUESTS)
+#: The last is a reviewer's wordings: what it offers is answered as a change of the assistant's.
+REQUESTS = (ASK, ASK_LETTER, BEGIN, TURN, STOP, END, *assistant_writes.REQUESTS, suggested.OFFER)
 #: The notification that says what a turn does.
 EVENT = "assistant/event"
 SCHEMAS = ("assistant-sending", "assistant-letter", "assistant-event", "assistant-turn",
-           *assistant_writes.SCHEMAS)  # fmt: skip
+           *assistant_writes.SCHEMAS, suggested.SCHEMA)  # fmt: skip
 
 #: Sends one event of a turn to the front end. It is called on the server's loop.
 Notify = Callable[[dict[str, Any]], None]
@@ -392,6 +393,10 @@ def answer(server: JsonRPCServer, writes: Writes, transport: StreamTransport | N
     @server.feature(assistant_writes.REFUSE)
     async def _refuse(_server: JsonRPCServer, params: Any) -> None:
         await assistant.written.refuse(params)
+
+    @server.feature(suggested.OFFER)
+    async def _suggestions(_server: JsonRPCServer, params: Any) -> dict[str, Any]:
+        return await assistant.written.suggestions(params)
 
     @server.feature(assistant_writes.UNFINISHED)
     async def _unfinished(_server: JsonRPCServer, params: Any) -> dict[str, Any]:

@@ -153,11 +153,11 @@ def _fields(project: Project, said: Answer, today: date) -> dict[str, Any]:
 
 
 def _answered(
-    typed: str, said: Answer, fields: dict[str, Any]
+    typed: str, said: Answer, fields: dict[str, Any], *, over_taken: bool = False
 ) -> tuple[str, int, dict[str, Any], str | None]:
     """`typed`, a record, with `fields` as the answer to the finding `said` names and its line
     ends as they were; which finding that is, and what it then holds; and the words of the
-    answer it had."""
+    answer it had. One that says a wording was taken is written over with `over_taken` alone."""
     from manuscript_guard.gates.ai_use import TAKEN
 
     ends = "\r\n" if "\r\n" in typed else "\n"
@@ -177,9 +177,9 @@ def _answered(
         raise PointRefusedError(say("{finding} has no answer to take back", finding=finding))
     if fields and _same(held, fields):
         return given, at, held, words
-    if str(held.get("resolution") or "").lstrip().startswith(TAKEN):
+    if not over_taken and str(held.get("resolution") or "").lstrip().startswith(TAKEN):
         raise PointRefusedError(say(
-            "the answer to {finding} says that a suggested wording was taken in Word, and the "
+            "the answer to {finding} says that a suggested wording was taken, and the "
             "statement on how AI was used counts it there; change it by hand if it is wrong",
             finding=finding))  # fmt: skip
     wanted = copy.deepcopy(before)

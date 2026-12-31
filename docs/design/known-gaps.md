@@ -11602,6 +11602,10 @@ Open, recorded as each change landed:
     in the file, other words for "the register" take the link away, and the edit is given a place.
     `reworded` does not see it either.
     Pinned by `tests/test_suggestions_told.py::test_other_words_for_a_link_s_own_label_have_a_place`.
+- **A wording that is taken as `serve` is killed can be in the text with its finding open.** The two
+  files are put in place one after the other, the text first. The list then says that the text reads
+  so, and the person answers the finding; where a model asked for the wording, the statement on how
+  AI was used does not count it, since the answer they give says nothing of it. Accepted.
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the
   source where they are, the paragraph reads as Word shows it (see "An accepted suggestion

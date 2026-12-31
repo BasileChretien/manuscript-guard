@@ -126,6 +126,14 @@ class Text:
         return next((one for one in self._paragraphs[place.path]
                      if one[0] <= place.start and place.end <= one[0] + len(one[1])), None)
 
+    def section(self, place: Place) -> str | None:
+        """The heading `place` stands under, or None before the first."""
+        from manuscript_guard.text.blocks import find_headings
+
+        above = [one.title for one in find_headings(self.raws[place.path])
+                 if one.start <= place.start]  # fmt: skip
+        return above[-1] if above else None
+
     def in_columns(self, place: Place) -> bool:
         """Whether `place` is in a table whose columns are kept by spaces: any but a pipe table."""
         from manuscript_guard.text.blocks import _TABLE_RULE
@@ -224,27 +232,43 @@ def _down(report: Report, lines: int) -> Report:
 # ------------------------------------------------------------------------------ as data
 
 
-def document(project: Project, number: int | None) -> dict[str, Any]:
-    """What `review --suggestions --json` prints of round `number`, or of the last where it is
-    None. `SuggestionsError` where that round cannot be read: an empty list says that nobody asked
-    for a wording."""
+@dataclass(frozen=True)
+class Told:
+    """The wordings of a round, or of none, with the text they were looked for in."""
+
+    number: int | None
+    text: Text
+    wordings: tuple[Wording, ...] = ()
+    #: The records whose wordings are not among them, and why.
+    left_out: tuple[tuple[Path, str], ...] = ()
+
+
+def told(project: Project, number: int | None) -> Told:
+    """What round `number` asks for, or the last where it is None. `SuggestionsError` where that
+    round cannot be read: an empty list says that nobody asked for a wording."""
     from manuscript_guard.gates.review import panels
 
     rounds = dict(panels(project))
     if number is None:
         number = max(rounds, default=None)
-    said: dict[str, Any] = {"schema": SCHEMA, "round": number, "suggestions": [], "left_out": []}
     if number is None:
-        return said
+        return Told(None, Text({}))
     if number not in rounds:
         raise SuggestionsError(f"there is no round {number} of the panel")
     refused = _refused(project, number, rounds[number])
     text, found = Text.of(project), edits_of(project, number)
     with texts_once():
-        told = [_as_data(project, text, placed(text, edit)) for edit in found.edits]
-    left_out = [*found.left_out, *((path, REFUSED) for path in refused)]
-    return {**said, "suggestions": told, "left_out": [
-        {"file": _named(project, path), "why": why} for path, why in left_out]}  # fmt: skip
+        wordings = tuple(placed(text, edit) for edit in found.edits)
+    return Told(number, text, wordings,
+                (*found.left_out, *((path, REFUSED) for path in refused)))  # fmt: skip
+
+
+def as_data(project: Project, said: Told) -> dict[str, Any]:
+    """What `review --suggestions --json` prints of it."""
+    with texts_once():
+        rows = [_as_data(project, said.text, one) for one in said.wordings]
+    return {"schema": SCHEMA, "round": said.number, "suggestions": rows, "left_out": [
+        {"file": named(project, path), "why": why} for path, why in said.left_out]}  # fmt: skip
 
 
 def _refused(project: Project, number: int, panel: Path) -> list[Path]:
@@ -281,7 +305,7 @@ def _as_data(project: Project, text: Text, one: Wording) -> dict[str, Any]:
     edit = one.edit
     at = one.places[0] if one.state == STANDS else None
     return {
-        "file": _named(project, edit.record),
+        "file": named(project, edit.record),
         "reviewer": edit.reviewer,
         "reader": edit.reader,
         "author": edit.author,
@@ -295,24 +319,22 @@ def _as_data(project: Project, text: Text, one: Wording) -> dict[str, Any]:
         "old": edit.old,
         "new": edit.new,
         "state": one.state,
-        "places": [_place(project, text.raws[place.path], place) for place in one.places],
+        "places": [_place(project, text, place) for place in one.places],
         "passage": None if at is None else text.raws[at.path][at.start : at.end],
         "why": None if one.why is None else {"code": one.why[0], "says": one.why[1]},
         "findings": json.loads(one.report.to_json())["findings"],
     }
 
 
-def _place(project: Project, raw: str, place: Place) -> dict[str, Any]:
-    from manuscript_guard.text.blocks import find_headings
-
-    above = [one.title for one in find_headings(raw) if one.start <= place.start]
+def _place(project: Project, text: Text, place: Place) -> dict[str, Any]:
+    raw = text.raws[place.path]
     line = raw.count("\n", 0, place.start) + 1
     first, last = columns(Counted(line, (place.start, place.end)), Lines(raw))
-    return {"file": _named(project, place.path), "line": line, "col": first, "last_col": last,
-            "section": above[-1] if above else None}  # fmt: skip
+    return {"file": named(project, place.path), "line": line, "col": first, "last_col": last,
+            "section": text.section(place)}  # fmt: skip
 
 
-def _named(project: Project, path: Path) -> str:
+def named(project: Project, path: Path) -> str:
     """A file by its path from the project's folder, or its whole path where `paper.yaml` keeps
     the text elsewhere, as `text/files` names it."""
     root = project.root
@@ -320,6 +342,6 @@ def _named(project: Project, path: Path) -> str:
 
 
 __all__ = [
-    "NO_PLACE", "READS_SO", "STANDS", "STATES", "WHYS", "Place", "Text", "Wording", "as_json",
-    "document", "placed",
+    "NO_PLACE", "READS_SO", "STANDS", "STATES", "WHYS", "Place", "Text", "Told", "Wording",
+    "as_data", "as_json", "named", "placed", "told",
 ]  # fmt: skip

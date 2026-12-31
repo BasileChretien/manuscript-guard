@@ -48,8 +48,9 @@ or the name after its provider); the model as the provider named it in its answe
 its date, where it has them. Every round counts: a reading of an old draft was still a use.
 
 **A model's wording taken** is a finding of a model reading whose `resolution` begins with
-the words `import --apply` writes for an accepted suggestion, "Edited in Word as". The edit
-is the model's, the import answered the finding, and both are on file. Nothing else is read
+the words `import --apply` writes for an accepted suggestion, "Edited in Word as", or those
+of one taken in the desktop app, "Edited in the text as". The edit
+is the model's, what took it answered the finding, and both are on file. Nothing else is read
 as taken: an edit the author copied into the source by hand, or accepted in Word and
 answered in their own words, is not. The reading still counts, so what is taken changes
 what the statement should say and not whether G4 passes.

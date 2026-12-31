@@ -64,7 +64,7 @@ def unlisted(said: Any) -> list[str]:
 def validator(name: str) -> Draft202012Validator:
     # `build`'s refers to `check`'s for a finding, by its address, and `respond`'s to both.
     held = [Resource.from_contents(load_schema(one))
-            for one in (*NAMES, "build", "respond", "review-rounds",
+            for one in (*NAMES, "build", "respond", "review-rounds", "review-suggestions",
                         "assistant-proposal")]  # fmt: skip
     return Draft202012Validator(load_schema(name), registry=held @ Registry())
 

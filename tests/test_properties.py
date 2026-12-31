@@ -25340,7 +25340,7 @@ def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
         assert report.findings == whole.findings, (raw[first:last], new)
 
 
-def _placed(raw: str, old: str, new: str, values: Mapping[str, str]) -> Any:
+def _wording_in(raw: str, old: str, new: str, values: Mapping[str, str]) -> Any:
     from manuscript_guard.suggestions import Edit
     from manuscript_guard.suggestions_told import Text, placed
 
@@ -25369,7 +25369,7 @@ def test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_
         between = source[at[1] : then[0]]
         numbers = [rendering for (first, _last), rendering in zip(tokens, renderings, strict=True)
                    if print_at[1] <= first < next_print[0] and rendering in RENDERED]  # fmt: skip
-        found = _placed(raw, " ".join([one, *numbers, other]), new, values)
+        found = _wording_in(raw, " ".join([one, *numbers, other]), new, values)
         alone = (not between.strip() and HARD_BREAK not in between
                  and not {kind, next_kind} & {"code", "link"})  # fmt: skip
         said = (one, between, other, found)
@@ -25397,11 +25397,11 @@ def test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number(
     groups = "{} of 30 treated and {} of 31 controls"
     raw = (f"# Methods\n\nWe say {sentence} here.\n\nWe {before} <!-- {remark} --> {after} it.\n\n"
            f"In all {groups.format(one, other)} died.\n")  # fmt: skip
-    assert _placed(raw, f"{before} {after}", "other words", {}).state == "no-place", raw
+    assert _wording_in(raw, f"{before} {after}", "other words", {}).state == "no-place", raw
     for word, kind, held in zip(beside, kinds, inside, strict=True):
-        assert _placed(raw, held, "other words", {}).state == "no-place", (kind, raw)
-        assert _placed(raw, word, "other words", {}).state == "stands", (kind, word, raw)
-    swapped = _placed(raw, groups.format(one, other), groups.format(other, one), {})
+        assert _wording_in(raw, held, "other words", {}).state == "no-place", (kind, raw)
+        assert _wording_in(raw, word, "other words", {}).state == "stands", (kind, word, raw)
+    swapped = _wording_in(raw, groups.format(one, other), groups.format(other, one), {})
     assert swapped.state == "no-place", (numbers, swapped)
 
 

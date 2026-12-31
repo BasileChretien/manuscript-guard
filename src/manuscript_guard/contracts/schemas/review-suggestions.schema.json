@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-suggestions/1",
+  "title": "manuscript-guard review --suggestions --json",
+  "description": "What `manuscript-guard review --suggestions --json` prints: each wording that a round of the review panel asks for, with where its words stand in the text as it is. It writes nothing. Where it refuses, it prints nothing on standard output, says why on standard error and ends with exit status 2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "round",
+    "suggestions",
+    "left_out"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-suggestions/1"
+    },
+    "round": {
+      "description": "The round: the one asked for, or the last. Null where there is no panel.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "suggestions": {
+      "description": "Each wording, in the order of the panel, of each reading's findings and of a finding's own.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "reviewer",
+          "reader",
+          "author",
+          "id",
+          "place",
+          "severity",
+          "finding",
+          "answered",
+          "edit",
+          "of",
+          "old",
+          "new",
+          "state",
+          "places",
+          "passage",
+          "why",
+          "findings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The record of the reading, from the project's root, as `review --json` names it and `--in` takes it.",
+            "type": "string"
+          },
+          "reviewer": {
+            "description": "The remit it was read for.",
+            "type": "string"
+          },
+          "reader": {
+            "description": "Who read it, where the panel names readers, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "description": "The reviewer and who read, as Word shows the author of the change.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The finding the wording is for.",
+            "type": "string"
+          },
+          "place": {
+            "description": "Which of the reading's findings that is, counted from 1: two may have one id.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "severity": {
+            "description": "The reader's word for how serious the finding is.",
+            "type": "string"
+          },
+          "finding": {
+            "description": "What the reader wrote.",
+            "type": "string"
+          },
+          "answered": {
+            "description": "Whether the finding has its answer.",
+            "type": "boolean"
+          },
+          "edit": {
+            "description": "Which of the finding's wordings this is, counted from 1.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "of": {
+            "description": "How many the finding has.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "old": {
+            "description": "The words to change, as the reader gave them.",
+            "type": "string"
+          },
+          "new": {
+            "description": "The words the reader asks for in their place.",
+            "type": "string"
+          },
+          "state": {
+            "description": "stands: the old words stand in the text once, and the new ones can be put in their place. reads-so: the old words are gone and the text has the new ones, whoever wrote them. no-place: it cannot be put in, and `why` says why.",
+            "enum": [
+              "stands",
+              "reads-so",
+              "no-place"
+            ]
+          },
+          "places": {
+            "description": "Where the old words stand; where the text reads so already, the new ones. One for `stands`, each of them where the words are there several times, and none where they are not there.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "file",
+                "line",
+                "col",
+                "last_col",
+                "section"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "description": "The file, by the name `text/files` gives it.",
+                  "type": "string"
+                },
+                "line": {
+                  "description": "The line the words begin on, counted as a finding's is.",
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "col": {
+                  "description": "The column they begin at.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "last_col": {
+                  "description": "The last column they have on that line. They may go on to the next.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "section": {
+                  "description": "The heading they stand under, or null before the first.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "passage": {
+            "description": "The old words to the letter, as the file has them: over a line break, or with a curly quote for the straight one the reader typed. Null unless they stand.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "description": "Why it has no place, or null.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code",
+                  "says"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "description": "not-words: it holds markup, or changes nothing. not-there: its words are not in the text as it is typed. a-value: they are, only once a value is printed among them. several: they are there more than once. a-table: they are in a table whose columns are kept by spaces, which other words would break. facts: it would change a number, a binding, a citation, code or an address, or make a list or a caption of its paragraph.",
+                    "enum": [
+                      "not-words",
+                      "not-there",
+                      "a-value",
+                      "several",
+                      "a-table",
+                      "facts"
+                    ]
+                  },
+                  "says": {
+                    "description": "The same as a sentence, in English.",
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "findings": {
+            "description": "What putting it in would do that the person is told of, as `reworded` says it: a sentence that would claim more, or less. Each is a warning, and its line is of the text with the wording in it.",
+            "type": "array",
+            "items": {
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+            }
+          }
+        }
+      }
+    },
+    "left_out": {
+      "description": "The records of the round whose wordings are not in `suggestions`: those that ask for one and cannot be gone by, and those that are no reading.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The record.",
+            "type": "string"
+          },
+          "why": {
+            "description": "not-sealed: nobody sealed it. altered: it no longer reads as it was sealed. refused: `check` does not count it as a reading, and says why.",
+            "enum": [
+              "not-sealed",
+              "altered",
+              "refused"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

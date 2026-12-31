@@ -108,3 +108,32 @@ last and changes nothing else in the file):
   to the author, with the reason.
 
 The answers are outside the seal, so the reading stays sealed.
+
+**A program that has the text is told where each wording stands in it.** The desktop app shows a
+suggested wording at its place, and needs no Word document for that. `review --suggestions --json`
+(`suggestions_told.py`) gives each edit of a round's sealed readings with the one place where its
+words stand today, or the reason there is none, and builds and writes nothing. It is the first
+part of what app 0.3 asks for; taking or refusing one there is the second.
+
+The rule is the text's own and not Word's. A tracked change has to be in a paragraph that comes
+back from Word, once in the document as printed, and ten of a reading are written. None of that
+binds a text: a heading, an item of a list and a cell of a pipe table are places, and every edit is
+told. What keeps an edit out is what keeps out a change the assistant proposes
+(`serve/changes.py`): it is more than words, by `reworded` and by `verbatim`. Two reasons more
+came from trying it: longer words in a grid table make pandoc print the table as one cell, and in
+a table of spaces they are cut between two columns, so neither is a place; and an edit that would
+make a list or a caption of its paragraph has none, as in Word.
+
+An edit whose old words are gone and whose new ones are there once is told as `reads-so`, and never
+as accepted: somebody may have written the same. Where the new words are in several places and the
+old in none, nothing is said of them, since "if" is in every text.
+
+The paragraph is compared before the whole text is, since a list of forty edits took half a minute
+on a paper of 47,000 characters and takes two seconds so. What the paragraph shows is the answer
+only where it is no more than how strongly a sentence claims; anything else is read again in the
+whole text. A generated property holds the two to one answer
+(`test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording`).
+
+Rejected: to give a place for each of several occurrences and let the reader's words be put in the
+first. Rejected as well: to say of a reading that is not sealed what it asks for, with a warning
+beside it. Its words are shown under the reader's name, and nobody can tell that they are theirs.

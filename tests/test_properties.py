@@ -25261,6 +25261,108 @@ def _a_line_break_between_an_edit_s_words_is_no_space(patch: pytest.MonkeyPatch)
     patch.setattr(suggestions, "_SPACE", "[ \\t\\u00a0]+")
 
 
+#: Few words, so that those a wording changes and those it asks for run into one another.
+_WORDING_RUNS = st.lists(st.sampled_from(("kado", "lume", "miro")), min_size=1, max_size=3)
+
+
+@holds(60, st.lists(st.sampled_from(("kado", "lume", "miro")), min_size=1, max_size=9),
+       st.lists(st.tuples(_WORDING_RUNS, _WORDING_RUNS), min_size=8, max_size=8),
+       st.booleans())  # fmt: skip
+def test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones(
+    words: list[str], asked: list[tuple[list[str], list[str]]], in_a_comment: bool
+) -> None:
+    """`review --suggestions --json` says where a wording can be put in the text. Counted here
+    word by word: its old words stand there, but for those inside the new ones, where the text
+    reads so already. Once is its place, more is none, and in a comment they are not the text's."""
+    from manuscript_guard.suggestions import Edit
+    from manuscript_guard.suggestions_told import Text, placed
+
+    path = Path("main.md")
+    before = f"<!-- {' '.join(words)} -->\n\n" if in_a_comment else ""
+    text = Text({path: before + " ".join(words)})
+
+    def runs(of: list[str]) -> list[tuple[int, int]]:
+        return [(at, at + len(of)) for at in range(len(words)) if words[at : at + len(of)] == of]
+
+    def span(run: tuple[int, int]) -> tuple[int, int]:
+        return (len(before) + len(" ".join([*words[: run[0]], ""])),
+                len(before) + len(" ".join(words[: run[1]])))  # fmt: skip
+
+    for old, new in asked:
+        edit = Edit(1, "r", None, path, "f", "minor", "", 1, 1, " ".join(old), " ".join(new), "r")
+        found = placed(text, edit)
+        there = runs(new)
+        left = [(a, b) for a, b in runs(old) if not any(c <= a and b <= d for c, d in there)]
+        so = len(there) == 1 or (there and runs(old))
+        state = ("no-place" if old == new or len(left) > 1 else "stands" if left
+                 else "reads-so" if so else "no-place")  # fmt: skip
+        assert found.state == state, (words, old, new, found)
+        if old != new:
+            at = left or (there if state == "reads-so" else [])
+            assert [(one.start, one.end) for one in found.places] == [span(run) for run in at]
+
+
+#: Words to put for others: some that say how strongly a sentence claims, some that say nothing of
+#: it, and a number, which no wording may bring.
+_ASKED_FOR = ("words", "may have caused", "clearly caused", "not", "12 of them", "was only")
+
+
+@holds(12, suggestion_paragraphs(), st.permutations(_ASKED_FOR), st.booleans())
+def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
+    paragraph: dict[str, Any], asked: list[str], again: bool
+) -> None:
+    """The paragraph is compared first, and the whole text only where that shows more than how
+    strongly it claims. The whole text, compared each time, says the same: whether the wording may
+    be put in, and each finding, at its line of the file."""
+    from manuscript_guard.suggestions_told import Place, Text, _compared, _put_in
+
+    source, _printed, words, *_rest = laid_out(paragraph)
+    path = Path("main.md")
+    # Its values, a second time in the file: how often a thing stands is counted in all of it.
+    raw = f"# Methods\n\nBefore it.\n\n{source}\n\n" + (f"## More\n\n{source}\n" if again else "")
+    text, start = Text({path: raw}), raw.index(source)
+    # The first word of each stretch: one of every kind.
+    firsts = {stretch: span for _word, kind, stretch, span, *_more in reversed(words)
+              if kind != "comment"}  # fmt: skip
+    for at, (first, last) in enumerate(firsts.values()):
+        new, first, last = asked[at % len(asked)], start + first, start + last
+        whole = _compared(path, raw, raw[:first] + new + raw[last:])
+        facts, report = _put_in(text, Place(path, first, last), new)
+        assert bool(facts) == bool(whole.failures), (raw[first:last], new, facts, whole)
+        assert report.findings == whole.findings, (raw[first:last], new)
+
+
+def _what_a_paragraph_shows_is_the_answer(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_claims_alone", lambda _report: True)
+
+
+def _a_line_is_counted_from_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_down", lambda report, _lines: report)
+
+
+def _old_words_inside_the_new_are_a_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_within", lambda _one, _other: False)
+
+
+def _the_first_of_several_places_is_the_one_meant(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    real = suggestions_told.found_in
+    patch.setattr(suggestions_told, "found_in", lambda text, words: real(text, words)[:1])
+
+
+def _words_in_a_comment_are_a_wording_s_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_searchable", lambda raw: raw)
+
+
 #: The kinds of stretch the merge refuses to rebuild from Word's text once edited: a link's
 #: address, a hard line break and a comment are not in Word's text.
 _NOT_MERGED = frozenset({"link", "lines", "comment"})
@@ -50641,6 +50743,26 @@ BROKEN = {
     "a line break between an edit's words is no space": (
         _a_line_break_between_an_edit_s_words_is_no_space,
         test_an_edit_s_words_are_found_where_they_stand_typed_or_printed_and_nowhere_else,
+    ),
+    "a wording's old words inside its new ones are a place for it": (
+        _old_words_inside_the_new_are_a_place,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "the first place of a wording that stands in several is the one meant": (
+        _the_first_of_several_places_is_the_one_meant,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "what a paragraph shows of a wording is the answer": (
+        _what_a_paragraph_shows_is_the_answer,
+        test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording,
+    ),
+    "a claim's line is counted from its paragraph": (
+        _a_line_is_counted_from_its_paragraph,
+        test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording,
+    ),
+    "a wording's words in a comment are a place for it": (
+        _words_in_a_comment_are_a_wording_s_place,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
     ),
     "a value is not moved along by the words written before it": (
         _a_value_is_not_moved_along_by_the_words_written_before_it,

@@ -149,6 +149,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.suggestions and args.json:
+        from manuscript_guard.cli_suggested import cmd_suggested
+
+        return cmd_suggested(args, (*(name for name in _NOT_WITH_ROUNDS if name not in (
+            "suggestions", "round")), "submission"))  # fmt: skip
     if args.seal and _not_sealing(args):
         print(
             "manuscript-guard: --seal seals a reading already filed, on its own: "
@@ -2462,7 +2467,8 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "build/suggestions/round-N.docx as Word tracked changes, each under its reader's "
         "name with its finding as a comment; accept or refuse them in Word, then `import` "
         "that document to record what was decided. An edit that would change a number, a "
-        "binding or a citation, or whose words are not found exactly once, is not written",
+        "binding or a citation, or whose words are not found exactly once, is not written. "
+        "With --json: write nothing, and print each edit with where its words stand in the text",
     )
     review.add_argument(
         "--report",

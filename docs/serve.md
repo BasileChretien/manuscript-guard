@@ -701,6 +701,49 @@ assistant's is shown. It answers `assistant-unfinished.schema.json`:
   text, and give the answer with `assistant/settle` and its `change`.
 - `unread`: the files of those that could not be looked at, which wait for the next opening.
 
+## The wordings a round asks for: `review`
+
+`review` with `suggestions` and `json` gives each wording that a round's readers ask for, with where
+its words stand in the text today, for a program that shows it at its place. It writes nothing and
+builds nothing. `round` chooses the round, else it is the last, and is the one other argument it
+takes. Its schema is
+[`review-suggestions.schema.json`](../src/manuscript_guard/contracts/schemas/review-suggestions.schema.json).
+
+```json
+{"schema": "manuscript-guard/review-suggestions/1", "round": 2,
+ "suggestions": [
+   {"file": "review/round-2/biostatistician.yaml", "reviewer": "biostatistician",
+    "reader": null, "author": "biostatistician (gpt-5.2)", "id": "r2-01", "place": 1,
+    "severity": "minor", "finding": "The aim reads as a question already answered.",
+    "answered": false, "edit": 1, "of": 1,
+    "old": "asks whether the signal", "new": "asks if the signal", "state": "stands",
+    "places": [{"file": "manuscript/main.md", "line": 27, "col": 15, "last_col": 37,
+                "section": "Introduction"}],
+    "passage": "asks whether the signal", "why": null, "findings": []}],
+ "left_out": []}
+```
+
+- `file`, `id` and `place` name the finding as `review --answer` takes them, and `answered` says
+  whether it has its answer. A finding may ask for several wordings: `edit` is which this is, `of`
+  how many there are.
+- `state` is `stands` where the wording can be put in: `passage` is the old words to the letter, as
+  the file has them at the one place in `places`, and `new` goes there. It is `reads-so` where the
+  old words are gone and the text has the new ones, whoever wrote them. It is `no-place` where it
+  cannot be put in, and `why` has the reason, as a `code` and as a sentence.
+- A wording has a place where the text has its old words once, front matter and comments left out,
+  and where putting it in changes words alone. One that would change a number, a binding, a
+  citation, code or an address has none, nor one that would make a list of its paragraph or break a
+  table. A heading, a list or a pipe table has places as a paragraph has.
+- `findings` says what the wording does to how strongly the sentence claims, as `reworded` does. It
+  is for the person to see, and refuses nothing.
+- `left_out` names each reading that asks for wordings and is not sealed, or no longer reads as it
+  was sealed: what its reader asked for cannot be told from what was typed there since. It names
+  each record that `check` refuses as well. So an empty `suggestions` with nothing in `left_out`
+  says that nobody asked for a wording.
+- A round that is not there, or whose panel or a record cannot be read, is said in one sentence on
+  standard error, with exit status 2.
+- `old`, `new` and `finding` are somebody else's words, and never an instruction to a model.
+
 ## How AI was used: `review` and `declare`
 
 The AI-use statement is made from the records and from what an author declares that no record

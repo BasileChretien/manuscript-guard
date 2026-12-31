@@ -40347,7 +40347,7 @@ def _by_the_library(text: str, edit: Any) -> str:
     from manuscript_guard.answering import points
 
     root, wanted = points._read(text)
-    for one in points._steps(wanted, edit):
+    for one in points._steps(root, wanted, edit):
         points._change(text, root, wanted, one)
     return yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
 
@@ -40357,8 +40357,8 @@ def _claims_counted_as_they_go(points: Any) -> Any:
     whose number is then past the last left where it is."""
     kept = points._steps
 
-    def broken(document: dict, edit: Any) -> Any:
-        steps = list(kept(document, edit))
+    def broken(root: Any, document: dict, edit: Any) -> Any:
+        steps = list(kept(root, document, edit))
         left = sum(len(point.get("changed") or []) for by in document["reviewers"]
                    for point in by["points"]
                    if (by["id"], point["id"]) == (edit.reviewer, edit.point))  # fmt: skip

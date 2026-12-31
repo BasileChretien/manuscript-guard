@@ -766,3 +766,45 @@ def test_the_line_named_is_the_file_s_whatever_was_to_change_above_it() -> None:
     longer = {"comment": "Thank you.\n\nIt is clear.", "response": "We thank them both."}
     with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
         edited(text, Edit("2.1", words=longer))
+
+
+BESIDE = ROUND.replace("response: We thank them.", "response: We thank them.  # Ada")
+
+
+def test_a_remark_beside_an_empty_reason_is_not_taken_out_with_it() -> None:
+    """The words asked for are the ones there, and the line went all the same: a program that
+    gives every field each time it saves asks this."""
+    empty = ROUND.replace("We thank them.", "We thank them.\n      rebutted: ''  # Ada")
+    line = empty[: empty.index("# Ada")].count("\n") + 1
+    nothing = Edit("2.1", words={"rebutted": ""})
+    with pytest.raises(PointRefusedError, match=f"a comment on line {line} of the file"):
+        edited(empty, nothing)
+    assert edited(empty.replace("  # Ada", ""), nothing) == ROUND
+    # And words that stay as they are, on a line that stays, ask nothing.
+    assert edited(BESIDE, Edit("2.1", words={"response": "We thank them."})) == BESIDE
+
+
+@pytest.mark.parametrize("without", [(1,), (3,), (1, 2), (1, 3), (2, 3)])
+def test_a_remark_beside_a_list_in_brackets_stays_whichever_claims_go(without: tuple) -> None:
+    """The list is laid out one claim to a line for the first that goes. The remark then stood
+    beside the last one left, and went with it when that was the next to go."""
+    names = ("a.svg", "b.svg", "c.svg")
+    listed = ", ".join(f"{{kind: figure, name: {name}}}" for name in names)
+    text = ROUND.replace("We thank them.", f"We thank them.\n      changed: [{listed}]  # Ada")
+    left = [name for at, name in enumerate(names, 1) if at not in without]
+    said = edited(text, Edit("2.1", without=without))
+    assert [one["name"] for one in _points(said)["reviewer-2 2.1"]["changed"]] == left
+    assert said.startswith(text[: text.index("[{kind")].rstrip()) and said.count("# Ada") == 1
+    with pytest.raises(PointRefusedError, match="a comment on line"):
+        edited(text, Edit("2.1", without=(1, 2, 3)))
+
+
+@pytest.mark.parametrize(("edit", "why"), [
+    (Edit("2.1", remove=True), "only point"),
+    (Edit("2.1", words={"comment": ""}), "not empty"),
+])
+def test_what_no_moving_of_a_remark_would_allow_is_said_first(edit: Edit, why: str) -> None:
+    alone = BESIDE[: BESIDE.index("  - id: reviewer-1")] + BESIDE[
+        BESIDE.index("  - id: reviewer-2") :].replace("Thank you.", "Thank you.  # Bo")  # fmt: skip
+    with pytest.raises(PointRefusedError, match=why):
+        edited(alone, edit)

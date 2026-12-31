@@ -68,22 +68,25 @@ _LABEL = re.compile(
 _APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?[ \t]+)"
                     r"(?:(?i:office|work|home|direct|main|private|personal|business|contact"
                     r"|department|lab|laboratory|clinic|hospital|secretary|my|our)[ \t]+)?\Z")
-#: Before the word where "is" leads to the number: "my direct line is", "my secretary's mobile is".
-_MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+(?:['\N{RIGHT SINGLE QUOTATION MARK}]s?)?\s)?\Z")
-#: Or somebody's, where what is said begins with whose: "The corresponding author's mobile is".
+#: Before the word where "is" leads to the number: "my direct line is".
+_MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+\s)?\Z")
+#: What is said begins here, and not in the middle of a sentence, whose line may be broken.
+_BEGINS = r"(?:\A|\n[ \t]*\n|[.;:]\s)\s{0,3}"
+#: Or somebody's, where it begins with whose: "The corresponding author's mobile is".
 _SOMEBODYS = re.compile(
-    r"(?:\A|\n[ \t]*\n|[.,;:(]\s|\bthat\s)\s{0,3}(?:(?i:the)\s)?"
+    rf"(?:{_BEGINS}|[,(]\s?|\bthat\s)(?:(?i:the|my|our|his|her)\s)?"
     r"(?:(?i:corresponding|first|last|senior)\s)?"
     r"(?:(?i:author|secretary|assistant|colleague|coordinator)"
     r"|(?:Dr|Prof|Professor|Mrs?|Ms)\.?(?:\s[\w-]+){1,2})"
     r"['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
-#: But a sentence that says how many there were has a count after "is", whatever stands before it:
-#: "the number of patients reached by WhatsApp is". It goes no further than the next thing said.
+#: But a count is what follows "is" where it begins with how many there were and has no other verb:
+#: "The number of patients reached by WhatsApp is".
 _HOW_MANY = re.compile(
-    r"\b(?i:numbers?|sum|totals?|counts?|mean|median|average)\sof\s(?:[a-z-]+\s)??"
-    r"(?!(?:his|this|its|us)\b)(?:[a-z-]*[a-rt-z]s|those|people|women|men|children)\s"
-    r"(?:(?!\b(?:is|are|was|were|has|have|had|will|can|and|but|so|as|since|because|while)\b)"
-    r"(?:(?:Dr|Prof|Mrs?|Ms)\.|[^\d.,;:?!|]))*\Z")
+    rf"{_BEGINS}(?i:the)\s(?:[a-z]+\s)?(?:number|sum|total|count|mean|median|average)\sof\s"
+    r"(?:[a-z-]+\s)??(?!(?:his|this|its|us)\b)(?:[a-z-]*[a-rt-z]s|those|people|women|men|children)\s"
+    r"(?:(?!\b(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should|do|does|did"
+    r"|and|but|so|as|since|because|while|whose|if)\b|\s-\s|\n[ \t]*(?:\n|[A-Z][a-z]*\s))"
+    r"(?:(?:Dr|Prof|Mrs?|Ms)\.|[\w\s'\N{RIGHT SINGLE QUOTATION MARK}-](?<!\d)))*\Z")
 #: Before the word in a sentence, whose line may be broken there.
 _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")
 #: A word that is an address's in a bracket or after a comma too, where "telephone" may be how some
@@ -109,13 +112,12 @@ _ANOTHER = re.compile(rf"(?:[ \t]?\([A-Za-z ]{{1,15}}\))?(?:{_JOINS}|[ \t]{{0,3}
 # ---------------------------------------------------------------- how a result is written
 _THOUSANDS = rf"[1-9]\d{{0,2}}(?:(?:{_SPACE}\d{{3}})+|(?:\.\d{{3}})+)"
 #: A series may begin with 0, "0-6-12-24 months", and none of so many may have answered, "0/1204".
-_NOUGHT = rf"0(?={_SPACE}?/|(?:{_JOINS}\d\d?)+(?!(?:{_JOINS})?\d))"
+_NOUGHT = rf"0(?={_SPACE}?/{_SPACE}?\d+(?!{_SPACE}?\d)|(?:{_JOINS}\d\d?)+(?!(?:{_JOINS})?\d))"
 _COUNT = rf"(?:{_THOUSANDS}|[1-9]\d{{0,7}}|{_NOUGHT})(?:\.\d{{1,4}})?"
 _ONE_COUNT = re.compile(_COUNT)
 _COUNTS = re.compile(rf"{_COUNT}(?:{_JOINS}{_COUNT})*")
 #: The rest of a range or of a short series, where what is counted follows the whole of it.
 _TO_ANOTHER = re.compile(rf"(?:{_JOINS}{_COUNT}){{0,4}}")
-_RANGE = re.compile(rf"\+{_SPACE}?({_COUNT}){_SPACE}?{_DASH}{_SPACE}?({_COUNT})")
 #: More than four decimals are a result's after 0 alone: "39 06.12345678" is Rome.
 _DECIMAL = re.compile(r"0\.\d+|[1-9]\d*\.\d{1,4}")
 #: And after one figure from "+", no country's number but 1 or 7: "+1.6177262000" is Boston.
@@ -265,13 +267,7 @@ def _may_be_a_count(number: str) -> bool:
 
 def _has_its_country(number: str) -> bool:
     """Whether it is from "+" and too long for a change a paper reports. The finding says to write
-    a telephone number so, and it has to pass then, whatever word follows. A range that goes up
-    between two ends of five figures, "+20 000-35 000", may be a change all the same."""
-    ends = _RANGE.fullmatch(number)
-    if ends is not None:
-        low, high = ("".join(re.findall(r"\d", end)) for end in ends.groups())
-        if len(low) == len(high) == 5 and low < high:
-            return False
+    a telephone number so, and it has to pass then, whatever word follows."""
     return "+" in number and _figures(number) > _WORDLESS
 
 

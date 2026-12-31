@@ -54,11 +54,11 @@ _KINDS = {"abstract": "an abstract", "preprint": "a preprint", "article": "an ar
 #: that have some: a paper has an abstract, and is an article.
 _NEVER_THE_PAPER = {"preprint": r"\bpre-?prints?\b|rxiv\b", "protocol": r"\bprotocols?\b",
                     "thesis": r"\b(?:thesis|dissertation)\b"}  # fmt: skip
-#: Before the paper's own abstract: "a manuscript with an abstract and three tables".
-_HAS_ONE = re.compile(r"\b(?:manuscript|paper|article|submission|text|file)s? with \Z")
-#: What says of an output, in its sentence, that it came before the paper.
-_BEFORE_IT = re.compile(r"\b(?:overlap\w*|earlier|already|before|previous\w*|given|presented|shown"
-                        r"|published|posted|printed|appeared)\b")  # fmt: skip
+#: The paper's own abstract, up to its title: "a manuscript with an abstract and three tables".
+_ITS_OWN = re.compile(r"\b(?:manuscript|paper|article|submission|text|file)s? with an abstract "
+                      r"(?:and|of) (?:[\w-]+ ){1,3}(?:tables?|figures?|words|references)\Z")
+#: Before an earlier output whose title is in a list below: "It overlaps with a preprint:".
+_OVERLAPS = re.compile(r"\boverlap\w* with [^.:;]{0,80}\Z")
 #: The kinds the paper itself may be called by: "We submit an article: ..." names no earlier one.
 _THE_PAPER_TOO = ("article", "report")
 #: What parts a letter: a line with nothing on it, and the mark or the number a point of a list
@@ -290,13 +290,10 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
     begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}(?P<then>: )"
                        rf"(?P<point>(?:[-+]|\d{{1,2}}[.)]) )?{re.escape(title)}")  # fmt: skip
     for found in begun.finditer(said) if output.kind not in _THE_PAPER_TOO else ():
-        near = max(0, found.start() - 400)
-        begins = max(near, said.rfind(". ", near, found.start()))
-        if _BEFORE_IT.search(said, begins, found.start("then")):
-            return True
-        # It is the paper in a list, "the manuscript and a protocol:", or with an abstract.
-        its_own = output.kind == "abstract" and _HAS_ONE.search(said, begins, found.start())
-        if not found["point"] and not its_own:
+        near = max(0, found.start() - 200)
+        # In a list, "the manuscript and a protocol:", it may be the paper.
+        if (_OVERLAPS.search(said, near, found.start()) if found["point"]
+                else not _ITS_OWN.search(said, near, found.start("then"))):  # fmt: skip
             return True
     return any(begun.match(part) or says and title in part
                and re.search(says, part.replace(title, " "))

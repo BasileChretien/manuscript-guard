@@ -59,14 +59,13 @@ of North America. After the word for a telephone, seven figures are enough. Wher
 the same ("1 234 567", "1200-1500"), the word has to stand as in an address ("Tel:", "Office phone:")
 or lead to the number ("by telephone at", "my mobile is"), and nothing counted may follow it:
 "Telephone: 1 234 567 calls" is a count, and so is "the number of patients reached by WhatsApp is
-1 234 567": in a sentence that says how many there were, "is" leads to a count. In a bracket the
-word may say how some were reached, "(telephone: 1200-1500)", and a letter alone, "M:", is as often
-a sex: there it takes a number longer than a count of anything.
+1 234 567", since that sentence begins with how many there were. In a bracket the word may say how
+some were reached, "(telephone: 1200-1500)", and a letter alone, "M:", is as often a sex: there it
+takes a number longer than a count of anything.
 A telephone number that is still reported passes once it is written from "+", and the finding says so
 where the word for one stands right before it. That has to hold whatever word follows the number, so
-one of ten figures or more from "+" is not asked what was counted: a paper reports no change that
-large. A range that goes up between two ends of five figures is asked, "+10 000-15 000 steps", and
-after "+1" or "+7" it takes the eleven figures that every number there has.
+one of ten figures or more from "+" is never asked what was counted: a paper reports no change that
+large. After "+1" or "+7" it takes the eleven figures that every number there has.
 
 Read over 100 published papers, 5.2 million characters, the rule took 43 numbers for one. Of these 26
 were telephone numbers, all there were after a word for one, and 17 were names made of figures: part

@@ -318,7 +318,10 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
         (f"This work overlaps with a conference paper and an abstract of May: “{ours}”", {}),
         (f"This paper has an abstract published in May: “{ours}”", {}),
         (f"We submit a paper with an abstract published in May: “{ours}”", {}),
+        (f"We share the title of this paper with an abstract of the congress: “{ours}”", {}),
         (f"We enclose the manuscript, an abstract and three figures:\n\n1. “{ours}”",
+         {"letter-overlap-undeclared": "warn"}),
+        (f"We enclose an abstract and two figures, as given in your guidelines:\n\n1. “{ours}”",
          {"letter-overlap-undeclared": "warn"}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")

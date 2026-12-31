@@ -89,6 +89,14 @@ OWN = (
     "For urgent matters a mobile number is 912 345 678.", "by telephone: 0-44-234-1344",
     "You can reach me on +49 (0)6221 / 123 456 in the morning.",
     "You can reach me on +49 (0)6221 / 123 456 mornings only.",
+    # And by the third.
+    "There are a number of ways to reach me \u2013 my mobile is 912 345 678.",
+    "I can reduce the number of tables if you prefer \u2013 my mobile is 912 345 678.",
+    "I can reduce the number of tables if you prefer (my mobile is 91234567).",
+    "Please ask about the number of patients Dr Smith whose telephone number is 912 345 678.",
+    "The number of tables fits your limits\n\nMy mobile is 912 345 678.",
+    "You can reach me on +43 512-50400 most mornings.", "Call +49 221-65432 mornings only.",
+    "I am reached by telephone: 0/221 654 321.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -155,8 +163,8 @@ TO_BIND = (
     # Recorded by rounds 5 and 6.
     "They were reached by telephone at 0-6-12-24-36 months.", "Answers by telephone: 0/1234567",
     "Enrolment: 03.2019-09.2023", "Telephone: 03.2019-09.2023", "The effect was +3.521234567.",
-    "The gain was +10 000-15 000 steps.", "The gain was +20 000-35 000 steps.",
-    "The change was +123 456 789 in both arms.", "The change was +1234567890.",
+    "The gain was +10 000-15 000 steps.", "The change was +1234567890.",
+    "The change was +123 456 789 in both arms.",
     "The number of patients reached by WhatsApp is 1 234 567.",
     # Hidden by its first version.
     "The number of calls to our telephone number is 1 234 567 a year.",
@@ -173,6 +181,10 @@ TO_BIND = (
     "The number of calls to our telephone is 1 234 567 every year.",
     "They were reached by telephone at 1200-1500 every month.",
     "Doses of 05 10 15 20 25 every morning.",
+    # Hidden by the third.
+    "The number of patients who were reached by our clinic's telephone is 1 234 567.",
+    "The number of patients and relatives who called our clinic's telephone is 1 234 567.",
+    "The number reached by our centre's telephone is 1 234 567.",
     "The number of patients with a telephone number is 1 234 567.",
     "The number of calls to each patient's mobile is 1 234 567.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
@@ -240,11 +252,13 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
                  "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
                  "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)",
                  "You can reach me by telephone at 912 345 678 every morning.",
+                 "You can reach me by telephone: 0-1-42-56-78-90.",
                  "The number of Dr Smith's direct line is 912 345 678."):  # fmt: skip
         assert _typed(line), line
     for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "Telephone: 3120/12045",
                  "The change was +34 567 890 123 cells.", "The change was +234 567 890.",
-                 "The gain was +95 000-120 000 steps.",
+                 "The gain was +20 000-35 000 steps.",
+                 "The number of patients who were reached by WhatsApp is 1 234 567.",
                  "Those with a telephone number is 1 234 567.",
                  "They were reached by telephone at 1 234 567 in each country.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip

@@ -18089,11 +18089,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     or more in groups parted by spaces, these pass, which the finding says where six figures or more
     follow the word for a telephone. The other way, a count or a range of seven figures or more,
     "3120/12045" among them, is taken for a telephone number directly after "Telephone:" or "a telephone
-    number is" where nothing says what was counted, unless the sentence says how many there were ("the
-    number of patients with a telephone number is"), and after "by telephone at" where it goes on with
-    "in". So is any number of nine figures from "+" or from 0, a product's in a catalogue for instance,
-    and one of ten or more from "+" whatever was counted: eleven after "+1" and "+7", and no range that
-    goes up between two ends of five figures. Pinned by
+    number is" where nothing says what was counted, and after "by telephone at" where the sentence goes
+    on with "in". A sentence that begins with how many there were is left out, "The number of patients
+    with a telephone number is", where it has no other verb: "who were reached by WhatsApp is" hides the
+    count. So is any number of nine figures from "+" or from 0 taken for one, a product's in a catalogue
+    for instance, and one of ten or more from "+" whatever was counted, "+20 000-35 000 steps": eleven
+    after "+1" and "+7". Pinned by
     `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell` and
     `tests/test_telephones.py::test_a_number_from_plus_passes_whatever_word_follows_it`.
   - An earlier article with the paper's own title is named only where a paragraph or a point of a

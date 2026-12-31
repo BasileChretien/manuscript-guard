@@ -40719,10 +40719,11 @@ BROKEN = {
                r"\w['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")),
            ("how many were reached is a telephone number", "_HOW_MANY", re.compile("(?!)")),
            ("what is said after how many there were is a count too", "_HOW_MANY",
-            re.compile(r"\bnumber of [^.]*\Z")),
+            re.compile(r"\bThe number of [^.]*\Z")),
+           ("a number of ways is a count wherever it stands", "_HOW_MANY",
+            re.compile(r"\bnumber of [a-z]+ [^.,\N{EN DASH}]*\Z")),
            ("a series begins with no 0", "_COUNTS", re.compile(
                _telephones._COUNTS.pattern.replace("|" + _telephones._NOUGHT, ""))),
-           ("a range from + has its country", "_RANGE", re.compile("(?!)")),
            ("nine figures follow the 1 of a country", "_ONE_OR_SEVEN", re.compile("(?!)")),
            ("a month in figures is two groups", "_DATE", re.compile(
                _telephones._DATE.pattern.replace(rf"{_telephones._DAY}\.", "(?!)"))),

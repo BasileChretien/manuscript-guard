@@ -1,11 +1,11 @@
 """What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
-`bind`, `approve` and `sign` print with `--json`, held to the schema a front end is given for it
-(`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
-a field added is one the schema names; and each finding's code to those the capabilities document
-lists, so that none is printed that a front end has no word of. A build, a package, a `submit` and
-an import are held to it whether or not they were asked for `--json`, and to the sentences they
-printed (`tells_the_same`, `package_tells_the_same`, `submit_tells_the_same`,
-`import_tells_the_same`)."""
+`bind`, `journal`, `approve` and `sign` print with `--json`, held to the schema a front end is
+given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is
+about, so that a field added is one the schema names; and each finding's code to those the
+capabilities document lists, so that none is printed that a front end has no word of. A build, a
+package, a `submit` and an import are held to it whether or not they were asked for `--json`, and
+to the sentences they printed (`tells_the_same`, `package_tells_the_same`,
+`submit_tells_the_same`, `import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -365,6 +365,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         build_told,
         findings,
         import_told,
+        journal_told,
         package_told,
         sign_offs_told,
         submit_told,
@@ -412,3 +413,4 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
+    patch.setattr(journal_told, "as_json", holding("journal-rules", journal_told.as_json))

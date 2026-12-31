@@ -25,7 +25,7 @@ from manuscript_guard.gates.citation_style import check_style
 from manuscript_guard.gates.data_statement import check_data_statement
 from manuscript_guard.gates.figure_files import check_figure_files
 from manuscript_guard.gates.journal_latex import check_latex_profile
-from manuscript_guard.gates.journal_quotes import check_quotes, manual_signable
+from manuscript_guard.gates.journal_quotes import check_quotes, further_pages, manual_signable
 from manuscript_guard.gates.numbers import printed_order, source_files
 from manuscript_guard.other_computers import other_computer
 from manuscript_guard.paths import SHIPPED_JOURNALS
@@ -437,12 +437,14 @@ def _check_abstract_found(document: dict, text: str, path: Path) -> Report:
 
 
 def _check_freshness(document: dict, path: Path) -> Report:
-    """A warning for the instructions read too long ago, and one for each block read from a
-    page of its own on a date of its own (`graphical_abstract`, `sharing`), which is held to
-    its age as the instructions' date is (round 1 of #464: it was never read)."""
-    dated = [("", document)] + [(name, document[name]) for name in ("graphical_abstract",
-             "sharing") if isinstance(document.get(name), dict)
-             and document[name].get("retrieved_on")]  # fmt: skip
+    """A warning for the instructions read too long ago, one for each further page of them, and
+    one for each block read from a page of its own on a date of its own (`graphical_abstract`,
+    `sharing`), which is held to its age as the instructions' date is (round 1 of #464: it was
+    never read)."""
+    dated = [("", document), *(("pages", page) for page in further_pages(document))]
+    dated += [(name, document[name]) for name in ("graphical_abstract", "sharing")
+              if isinstance(document.get(name), dict)
+              and document[name].get("retrieved_on")]  # fmt: skip
     findings = []
     for name, block in dated:
         try:
@@ -452,6 +454,8 @@ def _check_freshness(document: dict, path: Path) -> Report:
         if date.today() - retrieved <= STALE_AFTER:
             continue
         these = say("the {name} rules were", name=name) if name else say("these guidelines were")
+        if name == "pages":
+            these = say("the rules of {page} were", page=block.get("source_url"))
         # The block's own page where it names one and no address (round 2 of #464: the hint
         # named the instructions' address).
         source = block.get("source_url") or (

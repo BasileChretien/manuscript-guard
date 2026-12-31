@@ -904,16 +904,18 @@ of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and sa
   `package.licence`, `package.share`, `package.request` and `package.doi`, and `value` a list of
   texts: every input to share and not only those added, or an empty list for none. It ends with exit
   status 2, the file as it was, where it refuses, and the sentence on standard error says why. All
-  but `package.request` are declared as a person's act. `set` takes a request on one line: where
-  the file has it on several, join them before sending it back.
+  but `package.request` are declared as a person's act. `set` takes a request on one line and with
+  no tab: where the file has it otherwise, put a space for each before sending it back.
 - `ok`: with `dry_run`, whether the package would be written as things stand. Where it is false,
   the findings say what stops it, and `error` is null unless nothing could be planned.
 - `written`, `folder` and `archive`: whether this run wrote it, and where. `archive` is the file to
   deposit. Where `written` is false, offer nothing that stands there as this run's: an earlier
-  package may stand whole, in part or not at all, since a run removes it before it writes.
+  package may stand whole, in part or not at all, since a run removes it before it writes, and a
+  part of this run's own may stand where it failed.
 - `checked`: whether the results are what the analysis writes. A package made with `skip_checks`
   has it false, and says so in its manifest.
-- `error`: why it stopped. `instead` is as `build` gives it.
+- `error`: why it stopped. `instead` is as `build` gives it: with `checks-failing` it offers
+  `skip_checks`, unless the package would be refused all the same.
 
 The engine sends the package nowhere. A person puts the archive on their repository's page, and
 `deposit`, which can send it, is a command of its own.
@@ -1038,7 +1040,7 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
   is fewer than four words that are no heading's title; the title of a heading that is gone may
   be that in `today`. No line is given: the words are looked for in the text as the build prints it.
 - `digest` is of the record's bytes, taken before it was read, so that an answer can be held to
-  the record the person was shown.
+  the record the person was shown ([below](#what-review---answer-prints)).
 - `answer` has the four fields of the record. `overridden_by` is who decided to leave the text as
   it is, and null where the record names nobody. A record does not keep who wrote a `resolution`.
 - `round` is the number in the name of the panel's file. `panel-3.yaml` and `panel-03.yaml` are
@@ -1057,6 +1059,46 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
   named reader's gives an object, with `reading-unreadable` in the round's `findings`.
 
 What the readers wrote is about an unpublished paper: show it, and send it nowhere.
+
+## What `review --answer` prints
+
+`review` with `answer` writes the answer to one finding into the record that holds it, and leaves
+every other line of the file as it is. With `json` it prints the answer as the record then has it.
+Its schema is
+[`review-answer.schema.json`](../src/manuscript_guard/contracts/schemas/review-answer.schema.json).
+
+```json
+{"answer": "r1-01", "in_": "review/round-1/biostatistician.yaml", "place": 1,
+ "done": "The Methods now name the case definition.", "record_digest": "9f2c...", "json": true}
+```
+
+```json
+{"schema": "manuscript-guard/review-answer/1",
+ "file": "review/round-1/biostatistician.yaml", "digest": "41d0...",
+ "id": "r1-01", "place": 1, "changed": true,
+ "answer": {"resolution": "The Methods now name the case definition.",
+            "resolved_on": "2026-12-30", "overridden": null, "overridden_by": null},
+ "instead": null}
+```
+
+- `in_` is a reading's `file` in what `review` prints, `answer` the `id` of one it `raised`, and
+  `record_digest` that reading's `digest`: a record that changed since is not written to, and the
+  person has to be shown it again. `place` is which of `raised` it is, counted from 1, and is asked
+  for only where two findings of the record have one `id`.
+- One of three is given: `done`, what was done; `leave`, why the finding is left as it is, with
+  `as_`, the author who decides it; `take_back`, which opens the finding again. A finding has one
+  answer, so a new one takes the place of the one before, and `instead` has the words of that. An
+  answer is not taken out where a remark that somebody typed in the file would go with it; the
+  refusal names the line. Nor is a finding answered whose record has both answers, since `instead`
+  could give the words of one alone.
+- `leave` records an author's decision in their name: ask them each time. A name that is not in
+  `authors.yaml` is refused.
+- `digest` is of the record as it now is, for the next answer in it. `changed` is false where the
+  finding had this answer already; it keeps its day.
+- A comment that a co-author left in Word is answered in the same way, in its own record under
+  `review/comments/`. `review` does not print those yet.
+- What cannot be done is said in one sentence on standard error, with exit status 2, and nothing is
+  written. What a reader wrote is sealed, and an answer is outside the seal.
 
 ## What `import` and `bind` print
 

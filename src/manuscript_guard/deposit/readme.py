@@ -11,7 +11,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.paths import LOCKFILES
 from manuscript_guard.titles import printed_setting
 
-from .plan import Entry, Input, settings
+from .plan import Entry, Input, request_of, settings
 
 #: How each pinning file is restored, by its name.
 RESTORE = {
@@ -147,7 +147,7 @@ def _withheld(
         out.append("- Inputs the analysis read and this package does not hold: "
                    + ", ".join(f"`{found.path}` ({found.why})" for found in away)
                    + ". INPUTS.md gives the size and SHA-256 of each. To obtain them: "
-                   + str(settings(project).get("request") or "not said") + "")  # fmt: skip
+                   + (request_of(project) or "not said"))  # fmt: skip
         readers = sorted({script for found in away for script in found.read_by})
         out.append("  The scripts that read them cannot be run again from this package "
                    "alone: " + ", ".join(f"`{script}`" for script in readers) + ".")  # fmt: skip

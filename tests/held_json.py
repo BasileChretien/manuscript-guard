@@ -1,10 +1,10 @@
-"""What `check`, `audit`, `compare`, `build`, `submit`, `package`, `respond`, `review`, `import`,
+"""What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
 `bind`, `approve` and `sign` print with `--json`, held to the schema a front end is given for it
 (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
 a field added is one the schema names; and each finding's code to those the capabilities document
-lists, so that none is printed that a front end has no word of. A build, a `submit`, a package and
+lists, so that none is printed that a front end has no word of. A build, a package, a `submit` and
 an import are held to it whether or not they were asked for `--json`, and to the sentences they
-printed (`tells_the_same`, `submit_tells_the_same`, `package_tells_the_same`,
+printed (`tells_the_same`, `package_tells_the_same`, `submit_tells_the_same`,
 `import_tells_the_same`)."""
 
 from __future__ import annotations
@@ -372,6 +372,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     )
     from manuscript_guard import review_told as reviewed
     from manuscript_guard.answering import told as answered
+    from manuscript_guard.answering.finding import Answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
@@ -409,6 +410,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
+    patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
     patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

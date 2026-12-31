@@ -34115,6 +34115,60 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "edits": edits}
 
 
+#: The fields a finding may have an answer in, by what the answer is.
+ANSWERED_BY = {
+    "open": (), "done": ("resolution", "resolved_on"),
+    "left": ("overridden", "resolved_on", "overridden_by"), "left, nobody named": ("overridden",),
+}  # fmt: skip
+
+
+@st.composite
+def answered_records(draw: st.DrawFn) -> dict[str, Any]:
+    """A reader's record with a finding of each kind of `ANSWERED_BY`, in an order drawn, its
+    keys in any order and its words laid out in any way, remarks of the authors' between them;
+    the first finding opens on a field of its answer where it has one, and the last has the id
+    of the one before. And an answer of each kind to each of them. `lines` gives each line with
+    the finding it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/review/1\nreviewer: reader   # who read it\n"
+                    "findings:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(ANSWERED_BY)))
+    ids = [f"r{number}" for number in range(1, len(kinds))]
+    for at, (kind, name) in enumerate(zip(kinds, [*ids, ids[-1]], strict=True)):
+        remark(margin)
+        keys = draw(st.permutations(["id", "severity", "finding", *ANSWERED_BY[kind]]))
+        if at == 0 and kind != "open":
+            keys = [ANSWERED_BY[kind][0], *(key for key in keys if key != ANSWERED_BY[kind][0])]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": name, "severity": "major", "resolved_on": "2026-12-02"}.get(key)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    if draw(st.booleans()):
+        put(None, None, "reading_sha256: " + "a" * 64)
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    answers = [(at, kind, draw(said) if kind != "taken back" else None)
+               for at in range(len(kinds)) for kind in ("done", "left", "taken back")]  # fmt: skip
+    return {"text": text, "lines": lines, "kinds": kinds, "answers": answers}
+
+
 # ------------------------------------------------------------------- a journal's letter
 
 #: One line of a letter of each kind, by what it is: `{r}` a reviewer's number, `{n}` a point's,

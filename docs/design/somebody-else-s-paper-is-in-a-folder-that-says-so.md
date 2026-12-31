@@ -1,7 +1,6 @@
 # Somebody else's paper is in a folder that says so
 
-Designed 2026-12-30; the first of its three pull requests is built, and `add`, `delete` and
-the finding of the versions are not. A journal sends a paper in confidence, and publishers forbid
+Designed 2026-12-30; the first two of its three pull requests are built, and `delete` is not. A journal sends a paper in confidence, and publishers forbid
 giving it to an AI tool that does not keep it so. Basile decided on 2026-12-30, for release 0.3
 of the desktop app, that each such paper has a folder of its own, and that only a model on this
 computer may read it. This page is the engine's half (R2 of the app's list): the mark, what each
@@ -140,7 +139,10 @@ that a journal sent them a paper.
   its supplements. The folder must be new or empty: it is what `delete` will take away, so it holds
   nothing that was there before. It says that the file it copied is still where it was.
 - **`add FOLDER --version FILE...`**, `--letter FILE`, `--comments FILE`: the next version, the
-  authors' letter that came with it, the person's comments on the version before.
+  authors' letter that came with it, the person's comments on the version before. Each may come
+  alone, the comments before the next version does. A file that is in the folder already is listed
+  where it stands. It writes over nothing, and takes back what it copied where it cannot go on; the
+  list is put in the place of the one before in one step, so that the mark is always there.
 - **`show FOLDER`**: since when it is kept, its versions, what goes with each, and what else is there.
 - **`delete FOLDER`**: below.
 
@@ -157,13 +159,15 @@ versions:
 ```
 
 So `audit FOLDER` reads the newest version, and `compare FOLDER` the last two, with the letter and
-the comments between them. What is given by hand goes before what is listed. A listed file that is
-gone is named, and nothing is guessed in its place. Where the list cannot be read, the folder is
-still marked, and the files are to be named by hand.
+the comments between them (`confidential_reading.py`). What is given by hand goes before what is
+listed. A listed file that is gone is named, and nothing is guessed in its place. Where the list
+cannot be read, the folder is still marked, and the files are to be named by hand. `compare` takes
+the first file of each version for the paper, and names the others as not read.
 
-What is made from the paper, a report or a copy with comments, is written in the folder unless a
-path is given. With a path elsewhere it is written there, and the command says that the copy has no
-mark and that `delete` will not find it.
+What is made from the paper, a report or a copy with comments, is written where the option says, as
+elsewhere. Outside the folder the command says that the copy has no mark and stays when the folder is
+deleted. (Designed first with the folder as the place where no path is given. Each of these options
+takes a path, and one that may go without would take the folder after it for its own.)
 
 ## Deleting it
 

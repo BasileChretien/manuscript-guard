@@ -106,6 +106,8 @@ def test_the_answer_it_has_is_not_written_again(project: Path, capsys) -> None:
 
 def test_an_answer_goes_from_words_to_a_reason_to_none_and_back(project: Path, capsys) -> None:
     remarks(project)
+    path = project / ANSWERS
+    path.write_text(path.read_text("utf-8").replace("   # not the supplement", ""), "utf-8")
     before = lines_but(project, "4")
     note = {"id": "4", "note": "Measure of association"}
     why = "no measure of association is given: the study counts reports"
@@ -121,6 +123,33 @@ def test_an_answer_goes_from_words_to_a_reason_to_none_and_back(project: Path, c
     assert row(project, "4") == {**note, "where": "Methods", "quote": METHODS}
     assert (item_of(said)["state"], said["written"]["instead"]) == ("answered", None)
     assert lines_but(project, "4") == before
+
+
+@pytest.mark.parametrize(("typed", "given"), [
+    (f"where: Methods   # not the supplement\n    quote: {METHODS}\n",
+     ("--not-applicable", "no measure of association is given in this one")),
+    (f"where: Methods\n        # not the supplement\n    quote: {METHODS}\n",
+     ("--not-applicable", "no measure of association is given in this one")),
+    ("not_applicable: no measure of association is given   # agreed with Ada\n",
+     ("--quote", METHODS)),
+    ("not_applicable: no measure of association is given   # agreed with Ada\n", ("--take-back",)),
+])  # fmt: skip
+def test_a_remark_beside_an_answer_that_would_go_is_not_taken_out_with_it(
+    project: Path, capsys, typed: str, given: tuple[str, ...]
+) -> None:
+    """The first round on #1370: it was deleted, and nothing said so. Moved above, it stays."""
+    path = project / ANSWERS
+    text = path.read_text(encoding="utf-8")
+    head = text[: text.index("  - id: '4'\n")] + "  - id: '4'\n    "
+    path.write_text(head + typed, encoding="utf-8")
+    line = (head + typed[: typed.index("#")]).count("\n") + 1
+    assert f"a comment on line {line} of the file stands with the answer to take out" in refused(
+        capsys, project, "--item", "4", *given)  # fmt: skip
+    remark = typed[typed.index("#"):].partition("\n")[0]
+    above = f"{remark}\n    " + typed.replace(remark, "")
+    path.write_text(head + above, encoding="utf-8")
+    write(capsys, project, "4", *given)
+    assert f"    {remark}\n" in path.read_text(encoding="utf-8")
 
 
 def test_the_terminal_says_what_was_written_and_what_it_took_the_place_of(

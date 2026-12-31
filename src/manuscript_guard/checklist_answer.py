@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from manuscript_guard.answering.change import rewritten
+from manuscript_guard.answering.finding import _no_remark_goes
 from manuscript_guard.answering.points import (
     PointRefusedError,
     _after,
@@ -251,20 +252,27 @@ def _row_with(
 ) -> str:
     """The row at place `at`, one key at a time, and the file read again before the next: each
     moves the others."""
+    text = typed.replace("\r\n", "\n")
+    node = _row(text, at)
+    if node.flow_style:
+        raise PointRefusedError(say(
+            "item {item} is written between braces; write it one `key: value` to a line",
+            item=held["id"]))  # fmt: skip
+    _no_remark_goes(text, node, fields, KEYS)
     for key in KEYS:
         if key not in fields and key not in held:
             continue
         text = typed.replace("\r\n", "\n")
-        node = _value(yaml.compose(text, Loader=yaml.SafeLoader), "items").value[at]
-        if node.flow_style:
-            raise PointRefusedError(say(
-                "item {item} is written between braces; write it one `key: value` to a line",
-                item=held["id"]))  # fmt: skip
+        node = _row(text, at)
         pairs = {name.value: (name, value) for name, value in node.value}
         splice = (_written(text, node, pairs, key, fields[key], ROW) if key in fields
                   else _line_out(text, node, key))  # fmt: skip
         typed = _spliced(typed, splice, ends)
     return typed
+
+
+def _row(text: str, at: int) -> yaml.MappingNode:
+    return _value(yaml.compose(text, Loader=yaml.SafeLoader), "items").value[at]
 
 
 __all__ = ["Answer", "Answered", "PointRefusedError", "answer"]

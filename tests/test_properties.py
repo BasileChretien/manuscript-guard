@@ -40053,7 +40053,8 @@ def test_one_item_of_a_checklist_is_answered_and_every_other_line_stays(
 ) -> None:
     """`checklist --item` writes the answer to the item named: its row has that answer and no part
     of another, its note and every other row are as they were, and so is each line that is no part
-    of an answer to it. An item the file has no row of is given one, after the others."""
+    of an answer to it. An item the file has no row of is given one, after the others. A remark
+    beside a key of an answer, or under it, stays, or the answer is not taken out with it."""
     from manuscript_guard import checklist_answer
     from manuscript_guard.gates.reporting import UNANSWERED, Item
 
@@ -40090,6 +40091,33 @@ def test_one_item_of_a_checklist_is_answered_and_every_other_line_stays(
                    for own, line in stays), (at, fields, new)  # fmt: skip
         blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
         assert blank[1] <= blank[0], (at, fields, new)
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]) * (key in keys):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            if not _is_a_remark(remarked, before):
+                continue
+            for to, fields in drawn["answers"]:
+                if to != at or said(before["items"][at]) == said(fields):
+                    continue
+                item = Item({"id": str(at + 1), "topic": "Bias"}, None, UNANSWERED, ())
+                try:
+                    new = checklist_answer._with(remarked, item, fields)
+                except checklist_answer.PointRefusedError as refused:
+                    assert "a comment on line" in str(refused), (refused, at, fields, remarked)
+                    goes_on = [one[:2] for one in lines[number + 1 : number + 2]] == [(at, key)]
+                    assert key not in fields or goes_on, (at, key, fields, remarked)
+                else:
+                    assert with_it[-1][with_it[-1].rindex("#"):] in new, (at, key, fields, new)
+
+
+def _is_a_remark(remarked: str, before: dict[str, Any]) -> bool:
+    """Whether what was put beside or under a line changes nothing of what the file holds: within
+    words laid out over several lines it is a part of them, or no YAML."""
+    try:
+        return yaml.safe_load(remarked) == before
+    except yaml.YAMLError:
+        return False
 
 
 @holds(40, answered_records())
@@ -40679,6 +40707,8 @@ BROKEN = {
             lambda checklist, points: _row_by_the_library),
            ("an item keeps the answer it had beside the new one", "_line_out",
             lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
+           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
+            lambda checklist, points: lambda *_given: None),
            ("an item's reason is no part of its answer", "KEYS",
             lambda checklist, points: ("where", "quote")),
            ("an item's first line taken out takes the remark after it", "_line_out",

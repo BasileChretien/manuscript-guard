@@ -190,6 +190,22 @@ def test_a_checklist_comes_to_what_check_says_of_it(
         assert {item["state"] for item in one["items"]} == {"unanswered"}
 
 
+@pytest.mark.parametrize(("make", "complete", "read"), [
+    (an_item_less, 0, {"reporting_files": 1}), (an_item_too_many, 1, {"reporting_files": 1}),
+    (no_answers_yet, 0, {"reporting_files": 1}),
+    (a_list_of_another_form, 0, {"reporting_files": 1}),
+    (answers_of_another_form, 0, {"reporting_files": 1, "reporting_completion_files": 1}),
+    (no_list, 0, {}),
+])  # fmt: skip
+def test_g5_counts_the_files_it_read(
+    project: Path, make: Callable[[Path], None], complete: int, read: dict[str, int]
+) -> None:
+    """`check --json` gives them among its counts, as every gate that reads a file by its schema."""
+    make(project)
+    assert check_reporting(load_project(project)[0]).counts == {
+        "checklists": 1, "checklists_complete": complete, **read}  # fmt: skip
+
+
 @pytest.mark.parametrize("file", [ANSWERS, LIST])
 def test_a_file_that_is_no_yaml_is_said_of_its_guideline_alone(
     project: Path, capsys, file: Path

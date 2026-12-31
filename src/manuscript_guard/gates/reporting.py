@@ -20,7 +20,7 @@ is worse than none, because it produces confident coverage of the wrong things.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.contracts import ContractError
@@ -475,7 +475,7 @@ def check_reporting(
     reading = Reading(project, namespace, results, stage)
     found = [read_checklist(project, str(name), reading) for name in wanted]
     for one in found:
-        report = report.with_findings(*one.every_finding)
+        report = report.merge(Report(one.every_finding, one.counts))
     return report.with_counts(
         checklists=len(wanted), checklists_complete=sum(one.state == COMPLETE for one in found)
     )
@@ -506,13 +506,15 @@ class Item:
 
 @dataclass(frozen=True)
 class Checklist:
-    """A guideline the paper follows, as G5 finds it. `findings` are those of no one item."""
+    """A guideline the paper follows, as G5 finds it. `findings` are those of no one item, and
+    `counts` the files read by their schema, as `check` counts them."""
 
     name: str
     state: str
     published: dict | None = None
     items: tuple[Item, ...] = ()
     findings: tuple[Finding, ...] = ()
+    counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def every_finding(self) -> tuple[Finding, ...]:
@@ -543,8 +545,9 @@ def read_checklist(project: Project, name: str, reading: Reading) -> Checklist:
     document = read_structured(path)
     report = validate(document, "reporting", path, gate=GATE)
     if not report.ok or not isinstance(document, dict):
-        return Checklist(name, UNREADABLE, findings=report.findings)
-    return _answered(project, name, document, reading)
+        return Checklist(name, UNREADABLE, findings=report.findings, counts=report.counts)
+    found = _answered(project, name, document, reading)
+    return replace(found, counts={**report.counts, **found.counts})
 
 
 def _checklist_elsewhere(name: str) -> Finding:
@@ -590,7 +593,9 @@ def _answered(project: Project, name: str, checklist: dict, reading: Reading) ->
     document = read_structured(path)
     report = validate(document, "reporting_completion", path, gate=GATE)
     if not report.ok or not isinstance(document, dict):
-        return Checklist(name, UNREADABLE, checklist, findings=report.findings)
+        return Checklist(
+            name, UNREADABLE, checklist, findings=report.findings, counts=report.counts
+        )
 
     answered = {entry["id"]: entry for entry in document.get("items", [])}
     read = tuple(_item(project, name, item, answered.get(item["id"]), reading) for item in items)

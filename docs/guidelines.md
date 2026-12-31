@@ -103,6 +103,8 @@ manuscript-guard checklist STROBE --item 6b --take-back
 figure, or the title. Where they stand in more than one place, `--where` says which. Nothing is
 written, and the command exits 2, where the paper does not have the words, or not there, and where
 the reason is "n/a" or its like. The rest of the file stays as it was typed, its comments with it.
+A comment beside an answer that would be taken out is not taken out with it: the command stops, and
+says to move the comment above the answer first.
 `checklist --json` gives a program each item in the guideline's own words, its answer, and what
 `check` says of it ([docs/serve.md](serve.md)).
 

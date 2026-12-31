@@ -61,16 +61,24 @@ def _note_on(path: Path) -> str | None:
     from manuscript_guard.text.tokens import find_atoms
 
     project, said = load_paths(root)
-    if not _in_manuscript(path, project):
+    letter = _letter_at(path, project)
+    if letter is None and not _in_manuscript(path, project):
         return None
 
     classifier = Classifier.load(project.extra_conventions, project.extra_terms)
     text = path.read_text(encoding="utf-8", errors="replace")
-    loose = [
-        (atom.line, atom.text)
-        for atom in find_atoms(text, mask(text))
-        if classifier.classify(atom).kind == UNCLASSIFIED
-    ]
+    if letter is not None:
+        from manuscript_guard.covering_letter import facts
+        from manuscript_guard.gates.covering_letter import typed_numbers
+
+        loose = [(atom.line, atom.text)
+                 for atom in typed_numbers(text, classifier, facts(project, letter))]  # fmt: skip
+    else:
+        loose = [
+            (atom.line, atom.text)
+            for atom in find_atoms(text, mask(text))
+            if classifier.classify(atom).kind == UNCLASSIFIED
+        ]
     if not loose:
         return _stopped(said) or None
 
@@ -85,6 +93,16 @@ def _note_on(path: Path) -> str | None:
         f"Bind each with {{{{results.<key>}}}} or {{{{lit.<key>}}}}, or add it to "
         f"`conventions:` in paper.yaml with a reason.{name}" + _stopped(said, " ")
     )
+
+
+def _letter_at(path: Path, project):
+    """The covering letter of the next submission, where `path` is its file."""
+    from manuscript_guard import covering_letter
+
+    if path.parent.name != covering_letter.FOLDER:
+        return None
+    letter = covering_letter.of(project)
+    return letter if letter is not None and letter.path.resolve() == path.resolve() else None
 
 
 def _in_manuscript(path: Path, project) -> bool:

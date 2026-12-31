@@ -18086,12 +18086,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     does not lead to it ("by telephone: 912 345 678"), after a word that is not known as one for a
     telephone ("Office:"), and after a letter alone with no colon; "T: 6516-8888" is a range, and so
     is "(telephone: 6516-8888)". Written from "+", with ten figures or more in groups parted by spaces,
-    these pass, which the finding says where seven figures or more follow the word for a telephone. The
+    these pass, which the finding says where six figures or more follow the word for a telephone. The
     other way, a count or a range of seven figures or more, "3120/12045" among them, is taken for a
-    telephone number directly after "Telephone:" where nothing says what was counted, and after "by
-    telephone at" where the sentence goes on with "in" or "every". So is any number of nine figures from
-    "+" or from 0, a product's in a catalogue for instance, and one of ten or more from "+" whatever was
-    counted: eleven after "+1" and "+7", and a range only where its ends differ in length. Pinned by
+    telephone number directly after "Telephone:" or "the telephone number is" where nothing says what
+    was counted, and after "by telephone at" where the sentence goes on with "in" or "every". So is any
+    number of nine figures from "+" or from 0, a product's in a catalogue for instance, or "doses of
+    05 10 15 20 25 every morning", and one of ten or more from "+" whatever was counted: eleven after
+    "+1" and "+7", and no range that goes up between two ends of one length. Pinned by
     `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell` and
     `tests/test_telephones.py::test_a_number_from_plus_passes_whatever_word_follows_it`.
   - An earlier article with the paper's own title is named only where a paragraph or a point of a

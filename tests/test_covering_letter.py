@@ -311,7 +311,9 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
         # The paper's own abstract (round 5 of #1365).
         (f"We send a manuscript with an abstract and three tables: “{ours}”",
          {"letter-overlap-undeclared": "warn"}),
-        (f"It was shown before, as an abstract: “{ours}”", {}),
+        (f"It was given before, as an abstract and a poster: “{ours}”", {}),
+        (f"The paper overlaps with an abstract: “{ours}”", {}),
+        (f"It overlaps with an abstract in Circulation: “{ours}”", {}),
         (f"It overlaps with an abstract published in May:\n\n1. “{ours}”", {}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
@@ -350,6 +352,7 @@ def test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_
     for says, left in (
         (f"We submit an article for publication in your journal: “{ours}”", undeclared),
         (f"We submit an article: “{ours}”", undeclared),
+        (f"As an article of general interest, we submit: “{ours}”", undeclared),
         (f"It overlaps with an article published in May: “{ours}”", undeclared),
         (f"We submit an article.\n\nIts title is this: “{ours}”", undeclared),
         (f"The paper overlaps with earlier work:\n\n- an article: “{ours}”", {}),

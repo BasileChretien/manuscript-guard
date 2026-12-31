@@ -54,6 +54,9 @@ _KINDS = {"abstract": "an abstract", "preprint": "a preprint", "article": "an ar
 #: that have some: a paper has an abstract, and is an article.
 _NEVER_THE_PAPER = {"preprint": r"\bpre-?prints?\b|rxiv\b", "protocol": r"\bprotocols?\b",
                     "thesis": r"\b(?:thesis|dissertation)\b"}  # fmt: skip
+#: What says that an abstract named in a sentence was given before. The paper has one of its own: "a
+#: manuscript with an abstract and three tables".
+_GIVEN = re.compile(r"\Aas |\b(?:at|given|presented|published|printed|accepted|shown|in the)\b")
 #: The kinds the paper itself may be called by: "We submit an article: ..." names no earlier one.
 _THE_PAPER_TOO = ("article", "report")
 #: What parts a letter: a line with nothing on it, and the mark or the number a point of a list
@@ -282,8 +285,12 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
            for found in re.finditer(re.escape(title), said)):  # fmt: skip
         return True
     kind, says = _KINDS.get(output.kind, _OTHER), _NEVER_THE_PAPER.get(output.kind)
-    begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}: {re.escape(title)}")
-    if output.kind not in _THE_PAPER_TOO and begun.search(said):
+    # The title may be the one point of a list, "a preprint:" and "1. ...".
+    begun = re.compile(rf"(?P<how>(?:\bas )?{re.escape(kind)}\b[^.:]{{0,120}}): "
+                       rf"(?:(?:[-+]|\d{{1,2}}[.)]) )?{re.escape(title)}")  # fmt: skip
+    if output.kind not in _THE_PAPER_TOO and any(
+        output.kind != "abstract" or _GIVEN.search(found["how"]) for found in begun.finditer(said)
+    ):
         return True
     return any(begun.match(part) or says and title in part
                and re.search(says, part.replace(title, " "))

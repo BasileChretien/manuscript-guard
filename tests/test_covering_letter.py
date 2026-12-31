@@ -308,9 +308,29 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
         (f"- an abstract, given at the annual meeting: “{ours}”", {}),
         (f"This work was presented as an abstract at the annual meeting: “{ours}”", {}),
         (f"The abstract of “{ours}” is short.", {"letter-overlap-undeclared": "warn"}),
+        # The paper's own abstract (round 5 of #1365).
+        (f"We send a manuscript with an abstract and three tables: “{ours}”",
+         {"letter-overlap-undeclared": "warn"}),
+        (f"It was shown before, as an abstract: “{ours}”", {}),
+        (f"It overlaps with an abstract published in May:\n\n1. “{ours}”", {}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
         assert _of_the_letter(project) == left, says
+
+
+@pytest.mark.parametrize("says", ["\n1. “{}”", "- “{}”", "\n* “{}”", "“{}”"])
+def test_a_preprint_whose_title_is_a_point_of_a_list_is_named(project: Path, says: str) -> None:
+    """What it is stands before the list, and the point holds the title alone (round 5 of #1365)."""
+    ours = "A cohort of one register"
+    _set(project, title=ours)
+    path = _finished(project)
+    _related(project)
+    _titled(project, ours)
+    begun = path.read_text(encoding="utf-8")
+    assert _of_the_letter(project) == {"letter-overlap-undeclared": "warn"}
+    path.write_text(f"{begun}\nIt overlaps with a preprint:\n{says.format(ours)}\n",
+                    encoding="utf-8")  # fmt: skip
+    assert _of_the_letter(project) == {}
 
 
 def test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_paper(

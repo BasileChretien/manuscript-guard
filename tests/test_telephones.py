@@ -4,11 +4,13 @@ review of #1365."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from manuscript_guard.classify import Classifier
 from manuscript_guard.gates.covering_letter import typed_numbers
-from manuscript_guard.text.telephones import telephones
+from manuscript_guard.text.telephones import follows_a_word, telephones
 
 OWN = (
     # From "+", with or without a word for one.
@@ -63,6 +65,16 @@ OWN = (
     "I am reached by telephone at 912 345 678\nbefore noon.",
     "Tel: 912 345 678\norcid.org", "Tel: 912 345 678\nrue des Lilas", "Call me on 212-555-1234.",
     "Call me on 02 31 06 46 70 mornings only.",
+    # Recorded by rounds 5 and 6 of #1365, and others of the same kinds.
+    "Tel: +44 1865 270000 / 270001", "Tel. +33 2 31 06 46 70 - 14000 Caen",
+    "My secretary's telephone is 912 345 678.", "Dr Smith\u2019s direct line is 912 345 678.",
+    "The corresponding author's mobile is 912 345 678.", "The telephone number is 912 345 678.",
+    "WhatsApp is 912 345 678.", "You can reach me by telephone at 912 345 678\nevery morning.",
+    "My telephone number is 912 345 678\norcid.org/x", "Tel: +1.6177262000",
+    "You can reach me by telephone at 912 345 678\norcid.org/x",
+    "My telephone number is 912 345 678\nmy address is new.", "by telephone: 0-212-605-3344",
+    "Call me on 01 42 56 78 90 every morning.", "Call +49 221 / 654321 mornings only.",
+    "Call +46 123-456 789 mornings only.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -126,6 +138,15 @@ TO_BIND = (
     "They were reached by telephone at **1200-1500**\nsites.", "Telephone: **1 234 567** calls",
     "Doses of 05 10 15 20 25 mg were given.", "Follow-up was at 03 06 09 12 18 24 months.",
     "The arms had 100-200-3000 patients.",
+    # Recorded by rounds 5 and 6.
+    "They were reached by telephone at 0-6-12-24-36 months.", "Answers by telephone: 0/1234567",
+    "Enrolment: 03.2019-09.2023", "Telephone: 03.2019-09.2023", "The effect was +3.521234567.",
+    "The gain was +10 000-15 000 steps.", "The gain was +20 000-35 000 steps.",
+    "The change was +123 456 789 in both arms.", "The change was +1234567890.",
+    "The number of patients reached by WhatsApp is 1 234 567.",
+    "The number of calls to this telephone number is 1 234 567.",
+    "The number of patients with a telephone number is 1 234 567.",
+    "The number of calls to each patient's mobile is 1 234 567.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
 )  # fmt: skip
 
@@ -178,11 +199,28 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
                  "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
                  "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)"):  # fmt: skip
         assert _typed(line), line
-    for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "The change was +1234567890.",
-                 "The change was +1 234 567 890 cells.", "Telephone: 3120/12045",
-                 "Those with a telephone number is 1 234 567.",
+    for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "Telephone: 3120/12045",
+                 "The change was +34 567 890 123 cells.", "The change was +234 567 890.",
+                 "The gain was +95 000-120 000 steps.",
+                 "They were reached by telephone at 1 234 567 in each country.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip
         assert _typed(line) == [], line
+
+
+@pytest.mark.parametrize(("text", "told"), [
+    ("I am reached by telephone: 912 345 678.", [True, True, True]),
+    ("Fax and\ntelephone (office): 6516-8888", [True, True]),
+    ("The stem cell graft survived in 312 patients.", [False]),
+    ("The pH was 7.4 in 312.", [False, False]),
+    ("A mobile clinic saw 1204 of them.", [False]), ("By telephone: 312 (78.4%)", [False, False]),
+    ("912 345 678 is my telephone", [False, False, False]), ("By sex, M: 912 345 678", [False] * 3),
+])  # fmt: skip
+def test_a_number_is_told_how_a_telephone_number_is_written_right_after_the_word_for_one(
+    text: str, told: list[bool]
+) -> None:
+    """The line was looked at whole, and "stem cell" is on many (round 5 of #1365)."""
+    numbers = [found.start() for found in re.finditer(r"\d+(?:\.\d+)?", text)]
+    assert [follows_a_word(text, at) for at in numbers] == told
 
 
 def test_a_number_from_plus_passes_whatever_word_follows_it() -> None:

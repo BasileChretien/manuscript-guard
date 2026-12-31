@@ -40714,6 +40714,18 @@ BROKEN = {
            ("a word in a bracket is an address's", "_SHORT", re.compile("")),
            ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
            ("a count that is so many by telephone is one", "_MINE", re.compile("")),
+           ("a telephone is the letter writer's own alone", "_MINE", re.compile(
+               r"\b(?i:my|our)\s(?:\w+\s)?\Z")),
+           ("a telephone number of anybody's is one", "_ANYBODYS", re.compile("(?!)")),
+           ("a series begins with no 0", "_COUNTS", re.compile(
+               _telephones._COUNTS.pattern.replace("|" + _telephones._NOUGHT, ""))),
+           ("a range from + has its country", "_RANGE", re.compile("(?!)")),
+           ("nine figures follow the 1 of a country", "_ONE_OR_SEVEN", re.compile("(?!)")),
+           ("a month in figures is two groups", "_DATE", re.compile(
+               _telephones._DATE.pattern.replace(rf"{_telephones._DAY}\.", "(?!)"))),
+           ("a decimal has four places", "_DECIMAL", re.compile(r"0\.\d+|[1-9]\d*\.\d{1,4}")),
+           ("the name of a page was counted", "_COUNTED", re.compile(
+               _telephones._COUNTED.pattern.replace(r"|[\w-]{1,64}\.[a-z]{2}", ""))),
            ("the end of a line hides what was counted", "_IN_THE_SENTENCE", re.compile(
                _telephones._IN_THE_SENTENCE.pattern.replace(r"\n", "(?!)"))),
            ("a word that goes on with the sentence was counted", "_IN_THE_SENTENCE", re.compile(

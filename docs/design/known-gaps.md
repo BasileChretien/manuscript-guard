@@ -12701,7 +12701,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   (one that changes `package.doi` is), nor is one that passes a stage to `check --stage` for a run. It asks
   of every command it does not read exactly, so `manuscript-guard set stage analysis && git
   status`, a quoted guideline name, or a forward move inside a script is asked, and so is any
-  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`. The
+  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`, or a
+  `set package.request` whose sentence speaks of a two-stage review. The
   shell's own `set -e` is told from the tool's where the command opens with it, alone or after
   steps into a folder, and not further in: `git status; set -e; manuscript-guard check --stage
   drafting` is asked.

@@ -20,7 +20,7 @@ from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 from .helpers import WHY
-from .plan import Entry, Input, generated, settings
+from .plan import Entry, Input, generated, request_of, settings
 
 #: How each script is run from the package's root, by its suffix, as `verify` runs it.
 RUN = {
@@ -164,7 +164,7 @@ def inputs_text(project: Project, inputs: list[Input]) -> str:
         out.append(f"| `{found.path}` | {size} | {found.sha256} | {readers} | {here} |")
     if any(not found.included for found in inputs):
         out += ["", "## How to obtain the inputs that are not here", "",
-                str(settings(project).get("request") or "Not said.")]  # fmt: skip
+                request_of(project) or "Not said."]
     return "\n".join(out) + "\n"
 
 

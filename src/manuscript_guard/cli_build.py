@@ -92,8 +92,10 @@ def _package(args: argparse.Namespace, told: package_told.Told) -> int:
         print(checks.render(project.root))
         why = (f"{len(checks.failures)} failing. A package is what others will run again, so "
                "it is not written while the results are not what the analysis writes.")
-        print(f"\n{why}\n{package_told.TO_SEE_IT.says}")
-        return told.stopped(1, package_told.CHECKS, why, package_told.TO_SEE_IT)
+        # The way round is one only where nothing else stops the package.
+        ways = [package_told.TO_SEE_IT] if plan.report.ok else []
+        print("\n" + "\n".join([why, *(way.says for way in ways)]))
+        return told.stopped(1, package_told.CHECKS, why, *ways)
     if not plan.report.ok:
         why = "The package is not written."
         print(f"{plan.report.render(project.root)}\n\n{why}")

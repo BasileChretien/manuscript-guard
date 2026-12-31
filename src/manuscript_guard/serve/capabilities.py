@@ -40,7 +40,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
     "package": ("packaging", "check"), "palettes": (), "passages": (),
-    "proof": (), "read": (), "references": (), "related": (),
+    "proof": ("proof",), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),
     "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending",
                "review-answer", "review-suggestions"),

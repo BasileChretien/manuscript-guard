@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/proof/1",
+  "title": "manuscript-guard proof --json",
+  "description": "What `manuscript-guard proof --json` prints: where the publisher's proof differs from the document that was sent, or why there is no report. Nothing is sent by it: what to ask of the production office is the author's to send. The exit status is 0 where no correction is needed, 1 where one is, and 2 where there is no report. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "said": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "change": {
+      "description": "A place where the proof and the document differ.",
+      "type": "object",
+      "required": [
+        "kind",
+        "what",
+        "part",
+        "sent",
+        "printed",
+        "page",
+        "line",
+        "source",
+        "note",
+        "ask"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "`correction`: to ask for. `copy-edit`: words changed, for the author to accept or query. The other three are shown and not counted. `typography`: the same value, set otherwise. `moved`: printed elsewhere than where it stood. `added`: text the document does not have.",
+          "enum": [
+            "correction",
+            "copy-edit",
+            "typography",
+            "moved",
+            "added"
+          ]
+        },
+        "what": {
+          "description": "What changed, in a few words: \"number\", \"sign\", \"citation\", \"author's name\".",
+          "$ref": "#/$defs/text"
+        },
+        "part": {
+          "description": "The part of the document it is in, such as a cell by its table, row and column. Empty where it is in none.",
+          "type": "string"
+        },
+        "sent": {
+          "description": "The words of the document. Empty where it has none.",
+          "type": "string"
+        },
+        "printed": {
+          "description": "The words of the proof. Empty where it has none.",
+          "type": "string"
+        },
+        "page": {
+          "description": "The page of the proof's file it is on, counted from 1, which may not be the number printed on it. Null where the proof has no pages, or the place is not known.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "line": {
+          "description": "The number the proof prints beside the line, null where it prints none.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Where the number came from in the source of the paper, empty where that is not known.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What else is said of it, empty for nothing.",
+          "type": "string"
+        },
+        "ask": {
+          "description": "For a correction, what to ask of the production office, with its place: the line that `--out` writes, without its number. Null for any other kind.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "correction"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ask": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "ask": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "report": {
+      "description": "The proof was compared.",
+      "type": "object",
+      "required": [
+        "ok",
+        "proof",
+        "document",
+        "written",
+        "reader",
+        "pages",
+        "numbered",
+        "taken_out",
+        "found",
+        "total",
+        "provenance",
+        "corrections",
+        "changes",
+        "not_compared",
+        "never_compared"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "description": "True: the comparison ran, whatever it found.",
+          "const": true
+        },
+        "proof": {
+          "description": "The file of the proof.",
+          "$ref": "#/$defs/text"
+        },
+        "document": {
+          "description": "The Word document it was compared with.",
+          "$ref": "#/$defs/text"
+        },
+        "written": {
+          "description": "The file the corrections were written to (`--out`), null where none was asked for.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reader": {
+          "description": "What read the proof: a PDF is read by more than one program, and the reading that fits the document best is kept.",
+          "$ref": "#/$defs/text"
+        },
+        "pages": {
+          "description": "How many pages the proof has, 0 where its format has none.",
+          "$ref": "#/$defs/count"
+        },
+        "numbered": {
+          "description": "Whether the proof prints line numbers.",
+          "type": "boolean"
+        },
+        "taken_out": {
+          "description": "The lines left out of the comparison as what every page repeats, such as a running head.",
+          "$ref": "#/$defs/said"
+        },
+        "found": {
+          "description": "How many of the document's words and numbers the proof prints in their place.",
+          "$ref": "#/$defs/count"
+        },
+        "total": {
+          "description": "How many the document has.",
+          "$ref": "#/$defs/count"
+        },
+        "provenance": {
+          "description": "What is known of the document: whether it is the submission pack's, who approved it, and whether the paper has changed since. A sentence each.",
+          "$ref": "#/$defs/said"
+        },
+        "corrections": {
+          "description": "How many of `changes` are corrections.",
+          "$ref": "#/$defs/count"
+        },
+        "changes": {
+          "description": "In the order of the proof.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/change"
+          }
+        },
+        "not_compared": {
+          "description": "What of this document was not compared, a line each: a picture, an equation, a table whose cells could not be told apart.",
+          "$ref": "#/$defs/said"
+        },
+        "never_compared": {
+          "description": "What no proof is compared for. To be shown with the rest: no correction found says nothing of these.",
+          "$ref": "#/$defs/said"
+        }
+      }
+    },
+    "refused": {
+      "description": "No report. The exit status is 2.",
+      "type": "object",
+      "required": [
+        "ok",
+        "code",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "code": {
+          "description": "`no-proof`: there is no file of that name. `unreadable`: the proof cannot be read, or holds no text. `not-sent`: there is no document to compare it with. `another-document`: too little of the document is in it, so it is not its proof, or could not be read in order. `no-project`: the paper's folder cannot be read. `not-written`: the file of `--out` cannot be written. `latex`: the manuscript is written in LaTeX, which `proof` does not read yet. `in-confidence`: a file or a folder it was given is of somebody else's paper.",
+          "enum": [
+            "no-proof",
+            "unreadable",
+            "not-sent",
+            "another-document",
+            "no-project",
+            "not-written",
+            "latex",
+            "in-confidence"
+          ]
+        },
+        "error": {
+          "description": "Why, in a sentence, with what to do where that is known.",
+          "$ref": "#/$defs/text"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/refused"
+    }
+  ]
+}

@@ -1646,12 +1646,17 @@ def main(argv: list[str] | None = None) -> int:
     crashes.invoked(args.command, sys.argv[1:] if argv is None else argv,
                     start=named if isinstance(named, (str, Path)) else None,
                     in_confidence=confidential.concerns(args) is not None)  # fmt: skip
-    refused = confidential.refused(args)
+    refused = in_confidence = confidential.refused(args)
     if refused is None:
         _start_daily_update(args, named)
         refused = _refused_for_latex(args)
     if refused is not None:
         print(f"manuscript-guard: {refused}", file=sys.stderr)
+        if args.command == "proof" and args.json:
+            from manuscript_guard.proof import report as proof_told
+
+            code = proof_told.IN_CONFIDENCE if in_confidence else proof_told.LATEX
+            print(proof_told.refused(code, refused))
         return 2
     # Every error this toolkit raises on purpose says what went wrong in words. Catching
     # only the contract errors here meant `import` without pandoc, or `respond --from` a

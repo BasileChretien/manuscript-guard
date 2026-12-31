@@ -34,7 +34,7 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "example"
 PROFILES = Path("profiles") / "journals"
 PROFILE = PROFILES / "demo-journal.yaml"
 PAGE = PROFILES / "sources" / "demo-journal.txt"
-SECOND = PROFILES / "sources" / "demo-journal-2.txt"
+SECOND = PROFILES / "sources" / "demo-journal+2.txt"
 #: A page of article types, as a browser's table is stored: a cell to a line.
 TYPES = (
     "Article types\n\nType\nAbstract\nMain text\nTables\n"
@@ -43,6 +43,18 @@ TYPES = (
 )
 WHERE = "https://example.invalid/demo-journal/types"
 TODAY = date.today().isoformat()
+
+
+@pytest.fixture(autouse=True)
+def _one_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The day the commands write is the one these tests expect, though midnight come among them."""
+
+    class Day(date):
+        @classmethod
+        def today(cls) -> date:
+            return date.fromisoformat(TODAY)
+
+    monkeypatch.setattr("manuscript_guard.journal_pages.date", Day)
 
 
 @pytest.fixture
@@ -407,7 +419,7 @@ def test_a_further_page_is_stored_beside_the_first_and_listed(paper, types, caps
     types.write_text("Another page of theirs.\n", encoding="utf-8")
     assert main(["journal", str(paper), "--add", str(types), "--url", WHERE + "#3"]) == 0
     assert [one["page_file"][-6:] for one in read_structured(paper / PROFILE)["pages"]] == [
-        "-2.txt", "-3.txt"]  # fmt: skip
+        "+2.txt", "+3.txt"]  # fmt: skip
 
 
 def test_a_quote_is_held_to_all_the_pages_and_has_to_be_whole_on_one(paper, types, capsys) -> None:
@@ -518,7 +530,7 @@ def test_a_page_the_profile_has_is_not_added_again(paper, types, tmp_path, capsy
     assert told["error"]["code"] == "already-there"
     assert f"--replace --page {SECOND.as_posix()}" in told["error"]["says"]
     assert (paper / PROFILE).read_bytes() == before
-    assert not (paper / PROFILES / "sources" / "demo-journal-3.txt").exists()
+    assert not (paper / PROFILES / "sources" / "demo-journal+3.txt").exists()
 
 
 @pytest.mark.parametrize(
@@ -540,6 +552,53 @@ def test_a_profile_that_cannot_be_written_safely_is_left_as_it_was(
     assert told["error"]["code"] == code and said in told["error"]["says"]
     assert "`set`" not in told["error"]["says"]
     assert (paper / PROFILE).read_bytes() == before and not (paper / SECOND).exists()
+
+
+def test_no_page_is_added_to_a_profile_outside_the_project(paper, types, capsys) -> None:
+    """`target_journal` is a name, and one that leads out of the project's folder names a file that
+    is somebody else's."""
+    shared = paper.parent / "shared.yaml"
+    shared.write_bytes((paper / PROFILE).read_bytes())
+    (paper / PROFILES / "sources" / "../../../shared.txt").resolve().write_bytes(
+        (paper / PAGE).read_bytes())
+    text = (paper / "paper.yaml").read_text(encoding="utf-8")
+    (paper / "paper.yaml").write_text(
+        text.replace("target_journal: demo-journal", "target_journal: ../../../shared"),
+        encoding="utf-8")  # fmt: skip
+    before = {one: one.read_bytes() for one in paper.parent.rglob("*") if one.is_file()}
+    told = _told(paper, capsys, "--add", str(types), "--url", WHERE, ends=2)
+    assert told["error"]["code"] == "refused" and "in the project" in told["error"]["says"]
+    assert {one: one.read_bytes() for one in paper.parent.rglob("*") if one.is_file()} == before
+
+
+@pytest.mark.parametrize("added_first", [True, False])
+def test_a_further_page_and_another_profile_s_page_are_never_one_file(
+    paper, types, tmp_path, capsys, added_first
+) -> None:
+    """Whichever comes first, and whatever number the other journal's name ends with."""
+    letters = tmp_path / "letters.txt"
+    letters.write_text("A letter has at most 900 words.\n", encoding="utf-8")
+    others = ("demo-journal-2", "demo-journal_2", "demo-journal.2", "demo-journal2")
+
+    def begun() -> None:
+        for slug in others:
+            assert main(["journal", str(paper), "--begin", slug, *NAMED]) == 0
+            project, _ = load_project(paper)
+            held = read_structured(paper / PROFILES / f"{slug}.yaml")
+            assert not pages_of(project, slug, held)[0].path.exists(), slug
+
+    if not added_first:
+        begun()
+    assert _add(paper, types) == 0
+    page = Path(read_structured(paper / PROFILE)["pages"][0]["page_file"])
+    if added_first:
+        begun()
+    for slug in others:
+        (paper / PROFILES / f"{slug}.yaml").unlink()
+        said = _told(paper, capsys, "--begin", slug, *NAMED, "--store", str(letters))
+        assert said["pages"][0]["as_recorded"] is True
+    assert (paper / page).read_text(encoding="utf-8") == TYPES
+    assert _found(paper) == []
 
 
 def test_a_page_is_added_to_a_profile_and_to_a_first_page(paper, types, capsys) -> None:

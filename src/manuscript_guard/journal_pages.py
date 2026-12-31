@@ -31,6 +31,7 @@ from manuscript_guard.gates.journal import TEMPLATE, profile_path
 from manuscript_guard.gates.journal_quotes import (
     PAGES,
     Stored,
+    _inside,
     page_digest,
     pages_of,
     read_page,
@@ -127,7 +128,7 @@ def add(project: Project, slug: str, saved: Path, address: str) -> Added:
     and a ContractError where the profile cannot be written, or was changed meanwhile."""
     address = _address(address)
     path = profile_path(project, slug)
-    if path is None or not path.is_relative_to(project.root):
+    if path is None or not _inside(path, project.root):
         raise Refused(f"there is no profile of {slug} in the project to add a page to: begin one "
                       "with --begin")  # fmt: skip
     files = TextFiles.at([path], project.root)  # before anything of it is read
@@ -217,10 +218,12 @@ def _item(entry: Mapping[str, str], indent: str) -> list[str]:
 
 
 def _free(project: Project, slug: str, named: set[Path]) -> Path:
-    """The first file for a further page that is not there and that the profile does not name."""
+    """The first file for a further page that is not there and that the profile does not name. A
+    `+` stands before its number: `begin` gives no profile a name with one (`_SLUG`), so that no
+    other journal's own page has this file."""
     number = 2
     while True:
-        where = project.root / PAGES / f"{slug}-{number}.txt"
+        where = project.root / PAGES / f"{slug}+{number}.txt"
         if where not in named and not where.exists() and not where.is_symlink():
             return where
         number += 1

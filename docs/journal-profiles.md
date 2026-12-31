@@ -40,12 +40,12 @@ for `--store`:
 manuscript-guard journal --add article-types.html --url https://www.journal-of-examples.org/types
 ```
 
-The page's text is stored beside the first, as `profiles/journals/sources/<slug>-2.txt`, and listed
+The page's text is stored beside the first, as `profiles/journals/sources/<slug>+2.txt`, and listed
 in the profile, whose other lines stay as they are:
 
 ```yaml
 pages:
-  - page_file: profiles/journals/sources/journal-of-examples-2.txt
+  - page_file: profiles/journals/sources/journal-of-examples+2.txt
     source_url: https://www.journal-of-examples.org/types
     retrieved_on: 2026-12-31
     page_sha256: 5c1e...

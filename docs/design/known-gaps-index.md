@@ -420,7 +420,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The copy holds the earlier project's results as they were, unprinted ones included.
 - A copy's record does not say that its files are the commit's.
 - A sentence that explains or discloses is looked for as text, not as a sentence.
-- A disclosure is a citation or a sentence, and the covering letter is not read.
+- A disclosure is a citation or a sentence, in the paper and in the covering letter.
 - A table, a caption or a heading-styled cell ends a reference list.
 - A table row is read as gone only when it is marked the way Word 16 marks one.
 - A `References` line in code that is not fenced can start a reference list.
@@ -988,3 +988,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A response letter older than its round is not reported.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.
 - `respond --divided` and `letter/enter` take the divided letter as it was put right.
+- A covering letter is held to its numbers and its record, and to nothing it argues.

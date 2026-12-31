@@ -365,6 +365,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         approvals_told,
         bind_told,
         build_told,
+        covering_told,
         findings,
         import_told,
         package_told,
@@ -416,3 +417,4 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(Composed, "as_json", holding("review-panel", Composed.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
+    patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))

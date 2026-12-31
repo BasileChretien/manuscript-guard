@@ -299,6 +299,8 @@ pandoc `reference.docx`, where they have one.
   round kept none (`--since-supplement <file>` the supplement). The supplement is marked up
   beside the paper, by the same rules. Never send the marked-up copy as the manuscript:
   `submit --document` refuses it.
+- The revision has a covering letter of its own, where the journal takes one:
+  `manuscript-guard covering-letter --begin` (the submission-pack skill).
 - A second round: `respond --open` again, before touching anything. Earlier rounds stay
   checked against the current manuscript, so a round-1 claim can start failing later.
 

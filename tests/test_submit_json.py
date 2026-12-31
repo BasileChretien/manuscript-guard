@@ -231,7 +231,7 @@ def test_without_the_option_the_sentences_are_on_standard_output(
     capsys.readouterr()
     assert main(["submit", str(project), "--offline"]) == 0
     out, err = capsys.readouterr()
-    assert "submission pack: " in out and "Still to write by hand" in out
+    assert "submission pack: " in out and "Still to write, where the journal takes one" in out
     assert "submission pack: " not in err and '"before_sending"' not in out
 
 

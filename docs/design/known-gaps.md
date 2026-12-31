@@ -1150,7 +1150,7 @@ a fix".
   or the Results decides. A summary sentence that binds several keys is held to the Results
   sentences of all of them together, so where it claims more of one result than that
   result's sentence does, another key's sentence that claims as much keeps the warning back.
-  The title and the covering letter are not read (D3.1).
+  The title is not read (D3.1), nor is the covering letter's account of the paper.
   Pinned by `tests/test_corruption.py::test_a_summary_is_held_to_its_results_sentence_by_the_words_of_the_claim_lists`,
   `tests/test_corruption.py::test_a_summary_is_held_to_results_sentences_only`,
   `tests/test_corruption.py::test_a_results_section_of_the_supplement_is_known_by_its_heading`
@@ -5943,12 +5943,13 @@ Open, recorded as each change landed:
   Pinned by `tests/test_related.py::test_a_sentence_that_explains_or_discloses_is_found_as_words_anywhere`,
   `tests/test_related.py::test_a_disclosing_sentence_is_found_as_words_anywhere`
   and `tests/test_related.py::test_a_value_a_yaml_merge_key_brings_in_is_read_as_yaml_reads_it`.
-- **A disclosure is a citation or a sentence, and the covering letter is not read.** An
+- **A disclosure is a citation or a sentence, in the paper and in the covering letter.** An
   overlap counts as disclosed where the earlier output is cited anywhere in the manuscript
   or the declared sentence is printed anywhere: neither is checked to say that the two share
   data, and a citation in the Introduction to the abstract as a finding passes. The covering
-  letter is in no file, so what it declares is not checked; `submit` only lists what to put
-  there. Accepted.
+  letter declares it by its citation or its title, and what it says beside either is not read, but
+  for what the earlier output is, where the two have one title.
+  Accepted.
 - **A table, a caption or a heading-styled cell ends a reference list.** A cell never
   starts one, since "References" there is a column header, but a heading-styled cell after
   the list's heading ends it, as it would anywhere: Word lists such a cell as a heading in
@@ -8243,8 +8244,7 @@ Open, recorded as each change landed:
   the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
   Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
   binding of another kind, a table's or a pointer's, prints nothing there and is reported,
-  and so is any binding in a keyword. The covering letter is the author's own text, and the
-  tool prints no title into it.
+  and so is any binding in a keyword.
   Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
   and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
@@ -11503,8 +11503,8 @@ Open, recorded as each change landed:
   - A sentence is what G7's splitter cuts. An abbreviation it does not know can join two
     sentences into one claim, and an entry's words then hold both. Accepted.
   - The title, the covering letter, the response to the reviewers and the communication
-    texts are not read, though a covering letter is where "the first study" is most often
-    written. Accepted.
+    texts are not read for such a claim, though a covering letter is where "the first study" is
+    most often written. Accepted.
   - `not_searched` is the reader's words, held to a letter and to not saying "none". A list
     that leaves out what the author knows was not searched passes, and so does one that names
     a database that was searched. Accepted.
@@ -15404,7 +15404,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.
   - The covering letter and the journal's submission form, where some journals also ask for
-    the statement, are not read. Accepted.
+    the statement, are not read for it. Accepted.
   - A paper in no project has no records, so `audit --journal` does not run the check and
     says so among what G4 did not check.
     Pinned by `tests/test_audit_readers.py::test_a_journal_audit_runs_no_ai_use_check_and_says_so`.
@@ -15453,7 +15453,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A record such as "No financial interests or personal relationships, except fees from
     Pharma X." reads as none, through the tail of the record's broad form. Accepted.
   - A declaration given only on the journal's submission form, or in the covering letter, is
-    not read; with no statement of its kind in the manuscript, a recorded grant or interest
+    not found; with no statement of its kind in the manuscript, a recorded grant or interest
     is a note. Accepted.
   - A grant identifier written with a comma between its runs of digits ("Grant 12,345") is
     not found, in the record or in the text: a comma is no separator, since it separates
@@ -18081,6 +18081,44 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A point renamed in the round after it went in goes in a second time under its first name when
     the letter is given again, with nothing said. Pinned by
     `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
+- **A covering letter is held to its numbers and its record, and to nothing it argues.** `check`
+  reads the letter of the next submission (`covering-letters/`), with the limits below. Accepted.
+  - What it says the paper found is not held to the paper: a letter that calls an association a
+    cause passes, and so does a bound result the paper reports nowhere. Accepted.
+  - Its spelling, its terms and its abbreviations are not read. Accepted.
+  - A paragraph that opens as a chat assistant's answer does fails, as it does in the paper: "Here
+    is the revised manuscript" has to be put another way. Accepted.
+  - A date alone on its line is the letter's own, with a place or "Date:" before it or none. One in a
+    sentence is a number typed, though it is the day of an earlier decision, and so is one that ends a
+    sentence broken over two lines. What the journal calls the manuscript is known by its shape or by
+    the words "manuscript number" before it; one of figures alone, without them, is a number typed.
+    Pinned by
+    `tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not`.
+  - A telephone number is a number typed where the letter breaks it over two lines and where it has
+    fewer than seven figures. So is one that a count is written as, "912 345 678", in a sentence that
+    does not lead to it ("by telephone: 912 345 678"), after a word that is not known as one for a
+    telephone ("Office:"), and after a letter alone with no colon; "T: 6516-8888" is a range, and so
+    is "(telephone: 6516-8888)". Written from "+", with ten figures or more in groups parted by spaces,
+    these pass, which the finding says where the line has the word for a telephone. The other way, a
+    count or a range of seven figures or more, "3120/12045" among them, is taken for a telephone number
+    directly after "Telephone:" or "a telephone number is" where nothing says what was counted. So is
+    any number of nine figures from "+" or from 0, a product's in a catalogue for instance, and one of
+    ten or more from "+" whatever was counted. Pinned by
+    `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell` and
+    `tests/test_telephones.py::test_a_number_from_plus_passes_whatever_word_follows_it`.
+  - An earlier article with the paper's own title is named only where a paragraph or a point of a
+    list begins with what it is. Named in the middle of a sentence, it is said to be left out, as a
+    warning. Pinned by
+    `tests/test_covering_letter.py::test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_paper`.
+  - A number is the record's where the letter repeats the whole of what holds it, a title or an
+    affiliation as `authors.yaml` has it. A postcode copied without the rest is reported.
+    Pinned by `tests/test_covering_letter.py::test_a_number_of_the_record_is_no_number_typed`.
+  - A letter to another journal is not read, whether it was sent or not. Accepted.
+  - A journal is the same for a revision where the round's `journal` is the profile's name or the
+    journal's own; one written another way ("BMJ" for "bmj-open") is taken as another journal, and
+    the first letter is then the one read.
+    Pinned by `tests/test_covering_letter.py::test_a_revision_for_the_journal_has_a_letter_of_its_own`.
+  - A letter edited in Word does not come back: `import` reads the paper alone. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

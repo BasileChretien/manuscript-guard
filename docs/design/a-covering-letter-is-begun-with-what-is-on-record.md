@@ -59,9 +59,9 @@ of North America. After the word for a telephone, seven figures are enough. Wher
 the same ("1 234 567", "1200-1500"), the word has to stand as in an address ("Tel:", "Office phone:")
 or lead to the number ("by telephone at", "my mobile is"), and nothing counted may follow it:
 "Telephone: 1 234 567 calls" is a count, and so is "the number of patients reached by WhatsApp is
-1 234 567", since that sentence begins with how many there were. In a bracket the word may say how
-some were reached, "(telephone: 1200-1500)", and a letter alone, "M:", is as often a sex: there it
-takes a number longer than a count of anything.
+1 234 567", where nothing parts how many there were from "is" (Known gaps has what does). In a
+bracket the word may say how some were reached, "(telephone: 1200-1500)", and a letter alone, "M:",
+is as often a sex: there it takes a number longer than a count of anything.
 A telephone number that is still reported passes once it is written from "+", and the finding says so
 where the word for one stands right before it. That has to hold whatever word follows the number, so
 one of ten figures or more from "+" is never asked what was counted: a paper reports no change that

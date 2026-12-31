@@ -79,13 +79,13 @@ _SOMEBODYS = re.compile(
     r"(?:(?i:author|secretary|assistant|colleague|coordinator)"
     r"|(?:Dr|Prof|Professor|Mrs?|Ms)\.?(?:\s[\w-]+){1,2})"
     r"['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
-#: But a count is what follows "is" where it begins with how many there were and has no other verb:
-#: "The number of patients reached by WhatsApp is".
+#: But a count is what follows "is" where it begins with how many there were and goes on to "is"
+#: with no "and", no mark and none of these verbs: "The number of patients reached by WhatsApp is".
 _HOW_MANY = re.compile(
     rf"{_BEGINS}(?i:the)\s(?:[a-z]+\s)?(?:number|sum|total|count|mean|median|average)\sof\s"
     r"(?:[a-z-]+\s)??(?!(?:his|this|its|us)\b)(?:[a-z-]*[a-rt-z]s|those|people|women|men|children)\s"
     r"(?:(?!\b(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should|do|does|did"
-    r"|and|but|so|as|since|because|while|whose|if)\b|\s-\s|\n[ \t]*(?:\n|[A-Z][a-z]*\s))"
+    r"|and|but|so|as|since|because|while|whose|if)\b|(?<!\w)-|-(?!\w)|\n[ \t]*(?:\n|[A-Z][a-z]*\s))"
     r"(?:(?:Dr|Prof|Mrs?|Ms)\.|[\w\s'\N{RIGHT SINGLE QUOTATION MARK}-](?<!\d)))*\Z")
 #: Before the word in a sentence, whose line may be broken there.
 _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")

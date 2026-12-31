@@ -97,6 +97,10 @@ OWN = (
     "The number of tables fits your limits\n\nMy mobile is 912 345 678.",
     "You can reach me on +43 512-50400 most mornings.", "Call +49 221-65432 mornings only.",
     "I am reached by telephone: 0/221 654 321.",
+    # And by the fourth: a dash as Markdown has it.
+    "The number of tables fits your limits -- my mobile is 912 345 678.",
+    "The number of tables fits your limits---my mobile is 912 345 678.",
+    "The number of tables fits your limits\nWhatsApp is 912 345 678.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -185,6 +189,7 @@ TO_BIND = (
     "The number of patients who were reached by our clinic's telephone is 1 234 567.",
     "The number of patients and relatives who called our clinic's telephone is 1 234 567.",
     "The number reached by our centre's telephone is 1 234 567.",
+    "The number of follow-up calls to our out-patients telephone number is 1 234 567.",
     "The number of patients with a telephone number is 1 234 567.",
     "The number of calls to each patient's mobile is 1 234 567.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
@@ -259,6 +264,8 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
                  "The change was +34 567 890 123 cells.", "The change was +234 567 890.",
                  "The gain was +20 000-35 000 steps.",
                  "The number of patients who were reached by WhatsApp is 1 234 567.",
+                 "The number of men and women reached by WhatsApp is 1 234 567.",
+                 "- The number of patients reached by WhatsApp is 1 234 567.",
                  "Those with a telephone number is 1 234 567.",
                  "They were reached by telephone at 1 234 567 in each country.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip

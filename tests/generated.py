@@ -34749,6 +34749,7 @@ def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, b
         ("You can reach me on {t} mornings only.", "+49 (0)6221 / ### ###", True),
         ("The number of tables is small, and my mobile is {t}.", "6## ### ###", True),
         ("The number of tables fits your limits \u2013 my mobile is {t}.", "6## ### ###", True),
+        ("The number of tables fits your limits -- my mobile is {t}.", "6## ### ###", True),
         ("There are a number of ways to reach us and my mobile is {t}.", "6## ### ###", True),
         ("You can reach me by telephone at {t}\norcid.org", "6## ### ###", True),
         ("Tel: {t}", "+44 #### ###### / ######", True),

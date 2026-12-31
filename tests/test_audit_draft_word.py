@@ -302,6 +302,27 @@ def test_the_finished_report_is_read_as_the_comments_on_the_next_version(
     assert any(f"without the {drafted} line(s)" in one for one in said["Versions"])
 
 
+def test_the_draft_made_from_the_folder_of_a_paper_sent_is_the_comments_on_the_next_version(
+    paper: Path, capsys
+) -> None:
+    """The whole way in the folder a journal's paper is kept in: `audit` of the folder writes the
+    draft, the finished report is added with the next version, and `compare` finds all three."""
+    assert main(["confidential", "start", "kept", "v1.md"]) == 0
+    assert main(["audit", "kept", "--report-draft", "kept/report.docx"]) == 0
+    drafted = len(paragraphs(paper / "kept" / "report.docx"))
+    finished(paper / "kept" / "report.docx", *POINTS)
+    assert main(["confidential", "add", "kept", "--version", "v2.md",
+                 "--comments", "kept/report.docx"]) == 0  # fmt: skip
+    capsys.readouterr()
+    assert main(["compare", "kept", "--report-draft", "kept/second.docx", "--json"]) == 0
+    printed = capsys.readouterr()
+    assert "with report.docx" in printed.err and "has no mark" not in printed.err
+    said = [(one["section"], one["message"]) for one in json.loads(printed.out)["findings"]]
+    assert len([one for section, one in said if section == "Your comments"]) == 3
+    assert any(f"without the {drafted} line(s)" in one for _, one in said)
+    assert (paper / "kept" / "second.docx").is_file()
+
+
 def test_a_line_of_the_draft_that_was_changed_is_the_referee_s(paper: Path, capsys) -> None:
     assert main(["audit", "v1.md", "--report-draft", "report.docx"]) == 0
     was = next(words for style, words in paragraphs(paper / "report.docx") if style == "heading 1")

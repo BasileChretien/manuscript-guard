@@ -1,10 +1,11 @@
-"""What `check`, `audit`, `compare`, `build`, `package`, `respond`, `review`, `import`, `bind`,
-`approve` and `sign` print with `--json`, held to the schema a front end is given for it
+"""What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
+`bind`, `approve` and `sign` print with `--json`, held to the schema a front end is given for it
 (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is about, so that
 a field added is one the schema names; and each finding's code to those the capabilities document
-lists, so that none is printed that a front end has no word of. A build, a package and an import
-are held to it whether or not they were asked for `--json`, and to the sentences they printed
-(`tells_the_same`, `package_tells_the_same`, `import_tells_the_same`)."""
+lists, so that none is printed that a front end has no word of. A build, a package, a `submit` and
+an import are held to it whether or not they were asked for `--json`, and to the sentences they
+printed (`tells_the_same`, `package_tells_the_same`, `submit_tells_the_same`,
+`import_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import json
 import re
 from collections.abc import Callable, Iterator
 from functools import cache, partial
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
@@ -148,6 +150,36 @@ def tells_the_same(said: Any, printed: str) -> None:
         path = Path(made or marked or folder)
         gone = not marked and not path.exists()
         assert path.name in told or gone, f"made, and not told: {path}"
+
+
+def submit_tells_the_same(said: Any, printed: str, *, raised: bool = False) -> None:
+    """The JSON of a `submit` repeats what it printed: a pack where it said one was made, with
+    each file that is in the folder; and each line that says what is not in it, and what is left
+    to do. Where it `raised` an error, `cli.main` prints it once the `submit` has ended."""
+    from manuscript_guard import submit_told
+
+    pack, folded = said["pack"], " ".join(printed.split())
+    assert (pack is not None) == ("submission pack: " in printed), printed
+    for one in [*said["not_packed"], *said["before_sending"]]:
+        says = " ".join(one["says"].removeprefix(submit_told.DECLARE).split())
+        assert says in folded, (one, printed)
+    if said["error"] is not None and not raised:
+        assert " ".join(said["error"]["says"].split()) in folded, (said["error"], printed)
+    if pack is None:
+        assert not said["ok"] and not said["not_packed"], said
+        assert said["earlier_pack"] is None or Path(said["earlier_pack"]).is_dir(), said
+        return
+    folder = Path(pack["folder"])
+    assert said["earlier_pack"] is None and f"submission pack: {folder}" in printed, printed
+    there = [path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()]
+    names = [one["name"] for one in pack["files"]]
+    assert sorted(names) == sorted(there), (names, there)
+    assert pack["checked"] != ("assembled with --skip-checks" in printed), printed
+    # Each line under the files is told, as what is not packed or as what is left to do.
+    after = printed.partition(f"  {names[-1]}\n")[2]
+    told = {one["says"] for one in [*said["not_packed"], *said["before_sending"]]}
+    for line in takewhile(str.strip, after.splitlines()):
+        assert line.strip() in told, (line, told)
 
 
 #: How an import says that a paragraph is not applied, each line one of them.
@@ -305,6 +337,26 @@ def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
                 tells_the_same(held("build", build_told.as_json(told)), kept.getvalue())
 
 
+@contextlib.contextmanager
+def _submit_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
+    """`submit_told.recording`, whose `submit` is held to its schema and to what it printed."""
+    from manuscript_guard import submit_told
+
+    raised = False
+    with _kept() as kept, recording() as told:
+        try:
+            yield told
+        except Exception:
+            raised = True
+            raise
+        finally:
+            if told.status is not None:
+                said = submit_told.as_json(told)
+                # Its sentences, and not the object itself, which holds every one of them.
+                printed = kept.getvalue().replace(said, "")
+                submit_tells_the_same(held("submit", said), printed, raised=raised)
+
+
 def hold(patch: pytest.MonkeyPatch) -> None:
     """Hold each report written from here on to its schema."""
     from manuscript_guard import (
@@ -315,9 +367,11 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         import_told,
         package_told,
         sign_offs_told,
+        submit_told,
     )
     from manuscript_guard import review_told as reviewed
     from manuscript_guard.answering import told as answered
+    from manuscript_guard.answering.finding import Answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
     from manuscript_guard.comparing import report as compared
@@ -346,6 +400,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(findings.Report, "to_json", checked)
     recording = build_told.recording
     patch.setattr(build_told, "recording", lambda: _told_as_printed(recording))
+    patch.setattr(submit_told, "recording", partial(_submit_as_printed, submit_told.recording))
     patch.setattr(import_told, "recording", partial(_import_as_printed, import_told.recording))
     patch.setattr(package_told, "answered", partial(_package_as_printed, package_told.answered))
     patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
@@ -354,5 +409,6 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(reviewed, "as_json", holding("review-rounds", reviewed.as_json))
+    patch.setattr(Answered, "as_json", holding("review-answer", Answered.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))

@@ -135,6 +135,20 @@ def placed_files(project: Project) -> list[Placed]:
             for path in choose(list(links))]  # fmt: skip
 
 
+def pictures_placed(project: Project) -> dict[str, Path]:
+    """Every picture file the manuscript places the ordinary way, by the name `placed_files`
+    gives it: of any kind, and each format of a figure it places in two. What the documents hold,
+    for `gates/pack.py`; what a reader is asked to look at is `placed_files`."""
+    manuscript = project.path("manuscript")
+    if not manuscript.is_dir():
+        return {}
+    root = project.root.absolute()
+    named, _emitted, _elsewhere = _read(project, manuscript)
+    found = (_found(project, manuscript, one)[0] for one in named)
+    paths = [Path(os.path.normpath(path)) for path in found if path is not None]
+    return {_named(path, root): path for path in paths if path.is_file()}
+
+
 #: What a manuscript names as a picture: a Markdown image's path from the project's root and
 #: whether the supplement holds it, or an `\\includegraphics`'s path as written with whether
 #: the supplement's document holds it, its entry file, the folder its file was imported from

@@ -149,6 +149,7 @@ ROUTES: dict[str, Route] = {
            "cited-out-of-order", "ref-number-unknown", "caption-names-another"),
     **_all("results-binding", ("values",), "values-file-", "value-not-printable"),
     **_all(None, ("build",), "document-stale", "document-unstamped"),
+    **_all("submission-pack", ("submit",), "pack-stale"),
     # A live build cannot print what a file's `nocite` names; the offline build does.
     **_all(None, ("build", "--offline"), "nocite-not-live"),
     # The journal's own LaTeX template is the author's to give the `nocite-ids` block.

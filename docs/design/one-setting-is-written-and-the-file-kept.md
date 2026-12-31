@@ -66,10 +66,12 @@ those.
 
 The settings of a deposit are held to what they name (`deposit/settings.py`). A licence is an
 identifier of the SPDX License List, written as the list writes it, or a `LicenseRef-` of one's own.
-An input is one that the results say an analysis read, and neither one it declared restricted nor
-one outside the project: `package` refuses such a list all the same, and here it is refused before
-it is written. A DOI is taken from the link a repository's page gives, and a test DOI is refused, as
-`deposit` refuses to write one.
+An input is one that the results say an analysis read, and neither one it declared restricted, under
+any name of the same file, nor one outside the project: `package` holds such an input back all the
+same, and here it is refused before it is written. While a results file is not read none is added,
+since that file may declare it restricted. A request says something: it holds a letter or a digit. A
+DOI is taken from the link a repository's page gives, and a test DOI is refused, as `deposit`
+refuses to write one.
 
 Three of these changes can make a failing check pass with nothing fixed, and each is put to
 the author (Basile, 2026-10-28: moving the stage back is allowed, with the hook asking

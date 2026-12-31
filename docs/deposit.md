@@ -34,14 +34,17 @@ manuscript-guard set package.doi https://doi.org/10.5281/zenodo.1234567
   of the project, `LICENSE`, which the tool does not write.
 - `package.share` lists each input that may be deposited, by its path as the analysis names it. It
   is the whole list each time. An input that no analysis declares is refused, and so is one declared
-  restricted: no list lets it go. One declared synthetic goes without being listed.
+  restricted, under any name the same file has: no list lets it go. While a results file cannot be
+  read, no input is added, since that file may declare it restricted. One declared synthetic goes
+  without being listed.
 - `package.request` says how someone obtains the inputs left out: who to apply to, on what terms.
 - `package.doi` is the DOI your repository reserved or gave, alone or as its link. A test DOI is
   refused.
 
 `package --dry-run` lists each input with the reason it goes or stays. Where an agent runs `set` for
-you, the hooks put to you a licence it declares, an input it adds and a DOI it writes; taking an input
-out of the list, and saying how to ask, they do not.
+you, the hooks put to you a licence it declares, an input it adds and a DOI it writes. Taking an input
+out of the list, and saying how to ask, they do not, unless they cannot read the command exactly: a
+path between quotation marks, or a sentence that holds a word they look for, such as `stage`.
 
 ## Code the scripts load from elsewhere
 

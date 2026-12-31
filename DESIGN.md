@@ -120,6 +120,7 @@ comment or a test, is to the page of that title below.
 - [Round two, 2026-08-03](docs/design/round-two-2026-08-03.md)
 - [A unit after a binding is the unit emitted](docs/design/a-unit-after-a-binding-is-the-unit-emitted.md)
 - [A rule names values, not shapes](docs/design/a-rule-names-values-not-shapes.md)
+- [A number is cut from the Chinese, Japanese or Korean beside it](docs/design/a-number-is-cut-from-the-characters-beside-it.md)
 - [The table rule lives in the fragment, not in the emitter](docs/design/the-table-rule-lives-in-the-fragment-not-in-the-emitter.md)
 - [Round four, 2026-08-04](docs/design/round-four-2026-08-04.md)
 - [The annotated copy: four colours, and yellow is not green](docs/design/the-annotated-copy-four-colours-and-yellow-is-not-green.md)

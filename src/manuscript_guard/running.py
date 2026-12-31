@@ -46,6 +46,7 @@ if TYPE_CHECKING:
         check_boxes,
         check_citations,
         check_consistency,
+        check_covering_letter,
         check_datasets,
         check_design,
         check_figure_reviews,
@@ -130,6 +131,7 @@ else:
                 "check_boxes",
                 "check_citations",
                 "check_consistency",
+                "check_covering_letter",
                 "check_datasets",
                 "check_design",
                 "check_figure_reviews",
@@ -309,6 +311,7 @@ def gate_run(
             # The pack's main document in a format the journal takes, as the last pack's manifest
             # records it, or as `submit` will pack it.
             ("G4", lambda: check_main_document(project, chosen)),
+            ("G4", lambda: check_covering_letter(project, namespace, literature.refused)),
             ("G4", lambda: check_shortlist(project)),
             ("G4", lambda: check_package_doi(project, submission=at_submission)),
             # It reads paper.yaml, the receipts, references.bib and its lookup records, and

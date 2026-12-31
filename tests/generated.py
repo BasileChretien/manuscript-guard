@@ -33107,6 +33107,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "model names": model_statements().map(lambda drawn: drawn[0]),
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
+    "covering letter numbers": st.deferred(lambda: covering_letters()).map(
+        lambda drawn: drawn[0]),
     "quoted": texts(),
     "quoted in part": quotable().map(lambda drawn: {
         "text": drawn[0],
@@ -34521,3 +34523,237 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
                       lost))  # fmt: skip
     return texts
+
+
+# ------------------------------------------------------------------- the covering letter
+
+#: What the record holds that a covering letter repeats, each with a number in it.
+LETTER_FACTS = (
+    "Department of Pharmacology, 14000 Caen, France",
+    "Signals of 2,018 to 2,024 in a register of reports",
+    "Unit 1086, 12 rue des Carmes, Lisieux",
+)
+_LETTER_DAYS = ("12 January 2027", "January 12, 2027", "2027-01-12", "12/01/2027", "3 May 2026")
+_LETTER_COUNTS = ("4,218", "2.31", "312", "0.87", "41")
+#: What a letter says with a number in it, `{n}` where a number typed into it stands, and whether
+#: that number is one to bind. The rest are the letter's own.
+_LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
+    "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}", "**{day}**",
+                     "Date: {day}", "**Date:** {day}", "*Caen, {day}*",
+                     "Department of pharmacology\n{day}",
+                     "Department of pharmacology  \n{day}."), False),
+    "the manuscript's number": (
+        ("**Manuscript number.** {id}", "Manuscript no. {id}", "This is manuscript number {id}.",
+         "We send manuscript ID: {id} again.", "Manuscript number ({id})"), False),
+    "the manuscript's number in a sentence": (
+        ("The manuscript number is {id}.", "Its manuscript number was {id}."), False),
+    "the manuscript's number and its revision": (
+        ("Manuscript ID: JX26a (R1), and JX26a before it.",
+         "The manuscript number is JX26a.R1. We sent JX26a before it.",
+         "Manuscript ID: JX26a.R1, and JX26a before it."), False),
+    "the BMJ's code for it": (("Re: bmjopen-2026-078123", "We send jnnp-2026-331234.R1 again.",
+                               "bmjopen-2026-078123 (R2) is the paper."), False),
+    "the journal's code for it": (
+        ("Thank you for considering manuscript {code}.", "Re: {code}", "**Ref.:** {code}",
+         "This is a revision of submission {code}.", "{code} is the paper we sent you.",
+         "The manuscript number is {code}."), False),
+    "a telephone": (("Tel. +81 52 744 2111", "Phone: (02) 31 06 31 06", "Fax 02 31 06 46 73",
+                     "**Telephone:** +33 2 31 06 46 70", "Tel.: +81 52 744 2111",
+                     "Phone number: 052-744-2111", "Tel. (+33) 2 31 06 46 70",
+                     "Phone: (555) 123-4567", "Phone: 1-800-555-1234", "Tel.: 030/1234567",
+                     "Tel: 0033 2 31 06 46 70", "Phone: 5551234567"), False),
+    "a telephone and its extension": (
+        ("Phone: +1 555 123 4567 ext. 89", "Phone: 555-123-4567, extension 4521"), False),
+    "a telephone with no word for one": (
+        ("Caen, France, +33 2 31 06 46 70", "O: 555-123-4567", "WhatsApp +55 11 91234-5678"),
+        False),
+    "a telephone a count is written as": (
+        ("Tel: 912 345 678", "Phone: 6516 8888", "Department of Pharmacology, tel. 6516-8888",
+         "My telephone number is 912 345 678."), False),
+    "a fact": (("**Manuscript.** {fact}", "{fact}", "We write from {fact}."), False),
+    "a place": (("Reviewer 2 asked for it.", "It is on line 120 now.",
+                 "As Reviewer 1 says, it is there."), False),
+    "a count": (
+        ("It reports {n} patients.", "The odds ratio was {n}.", "Of them, {n} died."), True),
+    "a day in a sentence": (("We wrote to you on {day} about it.", "On {day}, you declined it.",
+                             "Last visit: {day}"), True),
+    "a day that ends a sentence broken over two lines": (
+        ("Enrolment ended on\n{day}.", "The register was read on \n{day}."), True),
+    "a count beside a word before a code": (
+        ("Re: {n} patients", "In this manuscript {n} patients are described.",
+         "The manuscript: {n} patients, one register."), True),
+    "a count beside a telephone": (
+        ("We reached by telephone {n} of them.", "By phone: {n} answers.",
+         "They were asked by telephone (2019-2023)."), True),
+    "a count and its share beside a telephone": (
+        ("They were followed up by telephone. {n} (78.4%) answered.",
+         "Answers by telephone: {n} (41.5%).", "By phone: {n} (0.51-1.20)."), True),
+    "a result of seven figures beside a telephone": (
+        ("The score rose most in those followed by telephone: +3.52 (1.21-5.83).",
+         "By phone: 12.51-13.20.", "They were asked by telephone: 2019-2023.",
+         "By telephone: 0.5123456."), True),
+    "a count a telephone is written as": (
+        ("By telephone: 1 234 567 calls.", "By phone: 1200-1500 calls.",
+         "Those with a mobile: 1234567."), True),
+    "a count after a telephone": (("Tel: 02 31 06 46 70. {n} patients took part.",), True),
+    "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
+    "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
+    "a count on the line of a day": (("{day}, with {n} patients in it",), True),
+    "a count under the words before a number": (
+        ("We give no manuscript number.\n\n{n} patients were seen.",), True),
+    "a count after the manuscript's number": (
+        ("Manuscript number {id}, with {n} patients in it",), True),
+}  # fmt: skip
+
+
+@st.composite
+def covering_letters(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]:
+    """A covering letter with one paragraph of every kind of `_LETTER_SAYS`, in an order drawn, and
+    where each stands with whether a number in it is one to bind. A fact may be broken over two
+    lines, as an editor wraps one."""
+    text, places = "Dear Editor,", []
+    for kind in draw(st.permutations(sorted(_LETTER_SAYS))):
+        forms, to_bind = _LETTER_SAYS[kind]
+        fact = draw(st.sampled_from(LETTER_FACTS))
+        words = fact.split(" ")
+        broken = draw(st.integers(0, len(words) - 1))
+        if broken:
+            fact = " ".join(words[:broken]) + "\n" + " ".join(words[broken:])
+        said = draw(st.sampled_from(forms)).format(
+            n=draw(st.sampled_from(_LETTER_COUNTS)), day=draw(st.sampled_from(_LETTER_DAYS)),
+            id=draw(st.sampled_from(("JCE-D-26-00412", "2026-1234", "26/104", "00412.R1"))),
+            code=draw(st.sampled_from(("BMJ-2026-078123", "THELANCET-D-26-01234R1",
+                                       "BMJ-2026-078123.R1", "JCE-D-26-00412 (R2)"))),
+            fact=fact)  # fmt: skip
+        text += "\n\n"
+        places.append((len(text), len(text) + len(said), to_bind))
+        text += said
+    return text + "\n", places
+
+
+#: How a telephone number is written, country by country, `#` for a figure and `N` for one but 0.
+#: The first are told by how they begin; the others need the word for a telephone before them.
+_TELEPHONES_TOLD = (
+    "+33 # ## ## ## ##", "+33 (0)# ## ## ## ##", "(+33) (0)# ## ## ## ##", "+33.#.##.##.##.##",
+    "+33#########", "0# ## ## ## ##", "0#.##.##.##.##", "0#-##-##-##-##", "0033 # ## ## ## ##",
+    "00 33 (0)# ## ## ## ##", "+49 (0) ### #######", "+49 ### / ######", "0## / #######",
+    "0##/#######", "+49 ##-#######", "+39 0#.########", "0#.########", "+39-0#-#######",
+    "+43/N/#####-####", "+41 (0)## ### ## ##", "0## ### ## ##", "+44 (0)## #### ####",
+    "0## #### ####", "+44 #### ######", "(0####) ######", "+32 (0)# ### ## ##", "+31 (0)##-#######",
+    "+34 6## ### ###", "+351 9## ### ###", "+45 ## ## ## ##", "+46 (0)#-### ### ##",
+    "+7 (###) ###-##-##", "+1 ### ### ####", "+1 (###) ###-####", "+1-###-###-####",
+    "+1.###.###.####", "+55 (##) 9####-####", "+81 ## ### ####", "+81-(0)##-###-####",
+    "0##-###-####", "0#0-####-####", "+82-2-####-####", "0#-####-####", "+86 (##) ####-####",
+    "0##-#### ####", "+91-##-#### ####", "+91 9#### #####", "+61 (0)# #### ####", "+64 # ### ####",
+    "+65 #### ####", "+27 (0)## ### ####", "0## ### ####", "+972-N-###-####",
+)  # fmt: skip
+_TELEPHONES_AFTER_A_WORD = (
+    "9## ### ###", "6#########", "6### ####", "6###-####", "6#######", "N## ## ## ##",
+    "3# ## ## ##", "8 (###) ###-##-##", "(##) 9####-####", "86-##-########", "9#### #####",
+    "5######", "555-####", "1 (800) ###-####", "(###)###-####", "555.###.####", "1-800-###-####",
+)  # fmt: skip
+#: What stands before one in an address or a sentence, and what may follow it. `{t}` is the number,
+#: `{u}` another written as it is, and `{e}` an extension.
+_WORDS_FOR_ONE = (
+    "Tel: {t}", "Tel. {t}", "TEL: {t}", "Tel.: {t}", "**Tel.** {t}", "__Phone:__ {t}", "_Tel: {t}_",
+    "Phone number: {t}", "Mobile No.- {t}", "Phone - {t}", "Tel (office): {t}", "| Phone | {t} |",
+    "Telephone and fax: {t}", "Tel./Fax: {t}", "Office phone: {t}", "Cell: {t}", "M\u00f3vil: {t}",
+    "Department of pharmacology\ntel. {t}", "Nagoya, Japan, tel. {t}", "Nagoya, Japan. Tel: {t}",
+    "You can reach me by telephone at {t}.", "My telephone number is {t}.", "My mobile is {t}.",
+    "In the afternoon my direct line is {t}.", "I am reached by telephone on {t}\nafter noon.",
+)  # fmt: skip
+_NO_WORD_FOR_ONE = ("Office: {t}", "Direct line: {t}", "Nagoya, Japan, {t}", "T {t}", "*{t}*",
+                    "You can reach me at {t}.", "Contact ({t}) us", "{t}")  # fmt: skip
+_AFTER_ONE = (
+    "{l}", "{l}.", "{l}\nNagoya, Japan", "{l} (office)", "{l} ext. {e}", "{l}, extension {e}",
+    "{l}x{e}", "{l} (ext. {e})",
+    "{l} or {u}", "{l}, {u}", "{l} / {u}", "{l}, e-mail: a.b@example.org", "{l} a.b@example.org",
+    "{l} fax {u}", "{l} (office), {u} (home)", "{l} - Caen, France", "{l}\\\nFax: {u}",
+)  # fmt: skip
+
+#: Results that have seven figures or more, or have them with the one beside them. `{n}` is a number
+#: of three figures, `{d}` of two.
+_LONG_RESULTS = {
+    "a count": ("N ### ###", "N#######", "N# ### ###", "N,###,###", "N ### ### (##.#%)",
+                "N ### ###.#"),
+    "a range": ("12##-15##", "12## - 15##", "12##\u201315##", "N ### ###-N ### ###", "12###-15###"),
+    "an interval": ("0.51##-1.20##", "12.51-13.20", "N.## (N.##-N.##)", "+N.## (N.##-N.##)",
+                    "+N.## N.##-N.##", "0.#### (0.####-0.####)", "-N.## (-N.##, N.##)"),
+    "a decimal": ("0.#######", "N###.####", "0.00012345"),
+    "a rate": ("N##/N#####", "N#.#/100000", "N#######/N#######", "N# / 100 000"),
+    "so many of so many": ("N##/N###", "N###/N###", "N## / N ###", "N ###/N ###"),
+    "a series": ("N00-N00-N00", "N#/N#/N#/N#", "N##/N##/N##"),
+    "some years": ("2019-2023", "2019/2020/2021", "2019-2020-2021"),
+    "some days": ("01/02/2020-03/04/2021", "01/2019-12/2023", "01/02/20-03/04/20",
+                  "2020-01-02/2021-03-04", "01.02.2020-03.04.2020"),
+    "a mean": ("N### (N##)", "N##.# (N#.#)", "N ### (N##)"),
+}  # fmt: skip
+#: A result stands so in a sentence, whatever it is, and so in an address where what was counted
+#: follows it.
+_RESULTS_IN_A_SENTENCE = (
+    "Answers by telephone: {r}.", "They were followed up by telephone. {r} was the result.",
+    "By phone: {r}", "They were reached by\ntelephone: {r}", "By mobile phone, {r}",
+    "By post or phone: {r} in all", "Those with a mobile: {r}", "(by telephone: {r}; by post: 12)",
+    "More of them answered (telephone: {r}; post: 12).", "Answers came by post, telephone: {r}.",
+    "By sex (M: {r}; F: 12)",
+)  # fmt: skip
+_RESULTS_COUNTED = ("Telephone: {r} calls", "Tel: {r} calls a month", "Phone: {r} %",
+                    "By telephone at {r} sites", "By telephone at {r}\nsites",
+                    "Telephone: **{r}** calls", "GSM: {r} MHz", "Intake (M: {r} kcal)",
+                    "By sex, F: {r} kg", "- P: {r} patients")  # fmt: skip
+#: These are no telephone number wherever they stand.
+_NEVER_ONE = ("an interval", "a decimal", "so many of so many", "some years", "some days", "a mean")
+_RESULTS_ALONE = ("Telephone: {r}", "Tel: {r}.", "Phone ({r})", "- P: {r}")
+
+
+def _in_figures(draw: st.DrawFn, shape: str) -> str:
+    """`shape` with a figure drawn for each `#`, and for each `N` one that is not 0."""
+    many = shape.count("#") + shape.count("N")
+    figures = iter(draw(st.lists(st.integers(0, 8), min_size=many, max_size=many)))
+    return "".join(str(next(figures) + (one == "N")) if one in "#N" else one for one in shape)
+
+
+@st.composite
+def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]:
+    """A paragraph for every way of `_TELEPHONES_TOLD` and `_TELEPHONES_AFTER_A_WORD`, and two or
+    three for every kind of result of `_LONG_RESULTS`: where each number stands, and whether it is a
+    telephone number."""
+    text, places = "", []
+
+    def put(line: str, numbers: dict[str, str], told: bool) -> None:
+        nonlocal text
+        for part in re.split(r"(\{\w\})", line):
+            said = numbers.get(part[1:-1], part) if part[:1] == "{" else part
+            if part[:1] == "{":
+                places.append((len(text), len(text) + len(said), told))
+            text += said
+        text += "\n\n"
+
+    for shape in (*_TELEPHONES_TOLD, *_TELEPHONES_AFTER_A_WORD):
+        before = _WORDS_FOR_ONE + _NO_WORD_FOR_ONE * (shape in _TELEPHONES_TOLD)
+        line = draw(st.sampled_from(before))
+        after = draw(st.sampled_from(_AFTER_ONE)) if line.endswith("{t}") else "{l}"
+        put(after.replace("{l}", line),
+            {"t": _in_figures(draw, shape), "u": _in_figures(draw, shape),
+             "e": _in_figures(draw, "N##")}, True)  # fmt: skip
+    # What a word after the number, or the word before it, says of one that a count is written as.
+    for line, shape, told in (
+        ("You can reach me at {t} mornings only.", "+34 6## ### ###", True),
+        ("You can reach me by telephone at {t} in the morning.", "6## ### ###", True),
+        ("Please note that my mobile is {t}.", "6## ### ###", True),
+        ("The number of those reached by telephone is {t}.", "N ### ###", False),
+        ("They were reached by telephone at {t}\nsites.", "12##-15##", False),
+        ("The arms had {t} patients.", "1##-2##-3###", False),
+        ("It was measured at {t} months.", "03 06 09 12 18", False),
+    ):
+        put(line, {"t": _in_figures(draw, shape)}, told)
+    # Whose groups are joined by what might part two numbers, and parted from another by a slash.
+    # With no word before it, the half of one is none.
+    put("Nagoya, Japan, {t} / {u}",
+        {one: _in_figures(draw, "0#-##-##-##-##") for one in "tu"}, True)  # fmt: skip
+    for kind, shapes in _LONG_RESULTS.items():
+        alone = (_RESULTS_ALONE,) * (kind in _NEVER_ONE)
+        for lines in (_RESULTS_IN_A_SENTENCE, _RESULTS_COUNTED, *alone):
+            result = _in_figures(draw, draw(st.sampled_from(shapes)))
+            put(draw(st.sampled_from(lines)), {"r": result}, False)
+    return text, places

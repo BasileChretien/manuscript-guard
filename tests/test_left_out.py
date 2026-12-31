@@ -310,7 +310,7 @@ def leaving(*kinds: str, rounds=(1, 2), kept=()) -> LeaveOut:
         (finding("G2", "a-code-nobody-listed", "revision/letter.md"), LETTER),
         (finding("G13", "submitted-copy-altered", "revision/round-1/submitted/main.md"), None),
         (finding("G7", "gate-errored"), None),
-        (finding("G4", "gate-errored"), None),
+        (finding("G4", "gate-errored"), LETTER),
     ],
 )
 def test_a_finding_is_left_out_by_where_its_words_come_from(one: Finding, of) -> None:

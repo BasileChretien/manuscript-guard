@@ -456,6 +456,8 @@ def _optional(state: State) -> list[Action]:
                             title="Assemble the submission pack", why=WHY["optional"],
                             skill="submission-pack", argv=argv(state, "submit"),
                             key=(0 if state.rounds_read else 4, "", "", 0)))  # fmt: skip
+        if state.letter_to_begin:
+            steps.append(_letter(state, state.letter_to_begin))
         if not latex:
             steps.append(Action(
                 id="optional:proof", rule="optional", tier=10, who=AUTHOR,
@@ -475,6 +477,21 @@ def _optional(state: State) -> list[Action]:
                 skill="research-communication", argv=argv(state, "communicate", "status"),
                 key=(8, "", "", 0)))  # fmt: skip
     return steps
+
+
+def _letter(state: State, file: str) -> Action:
+    """Beginning the covering letter: the author's, since some journals take none, and what it
+    has to say is theirs."""
+    return Action(
+        id="optional:covering-letter", rule="optional", tier=10, who=AUTHOR,
+        title="Begin the covering letter", why=WHY["optional"], skill="submission-pack",
+        key=(0 if state.rounds_read else 4, "", "", 1),
+        choice=Choice("Does the journal take a covering letter?", (
+            Option("begin", "Begin it", f"writes {file} with what is on record, and leaves a gap "
+                   "for what the paper reports and why this journal, which are yours to write",
+                   argv(state, "covering-letter", "--begin")),
+        )),
+    )  # fmt: skip
 
 
 def _deposit(state: State) -> Action:

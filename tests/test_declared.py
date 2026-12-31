@@ -478,6 +478,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["trace", "--csv", "trace.csv", "--xlsx", "trace.xlsx"],
         ["dictionary", "--csv", "dictionary.csv", "--redcap", "redcap.csv"],
         ["checker", "build", "--for", "Ada Example", "--output", "page.html"],
+        ["covering-letter", "--begin"],
     ],
     "the rest": [
         ["review", "--run", "--round", "2"], ["review", "--run", "--round", "2", "--yes"],
@@ -490,6 +491,7 @@ WATCHED: dict[str, list[list[str]]] = {
         ["explain", "manuscript/main.md"], ["bind"], ["impact", "authors.yaml"], ["reworded"],
         ["checklist"], ["transcribe"], ["harvest"], ["values"], ["trace"], ["models"],
         ["dictionary"], ["palettes"], ["checker", "status"], ["respond"], ["vault", "check"],
+        ["covering-letter"],
         ["approve", "--as", "Nobody"], ["sign", "--finding", "x", "--as", "Nobody"],
         ["approve", "--json"], ["sign", "--json"],
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],

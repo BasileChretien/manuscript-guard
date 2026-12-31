@@ -73,7 +73,9 @@ def _raised(said: dict) -> dict[str, dict]:
 def _found(said: dict) -> list[dict]:
     """Every finding of the check, wherever it is."""
     parts = [said, *said["rounds"], *_readings(said),
-             *(one for reading in _readings(said) for one in reading["raised"])]  # fmt: skip
+             *(one for reading in _readings(said) for one in reading["raised"]),
+             *said["comments"],
+             *(one for by in said["comments"] for one in by["raised"])]  # fmt: skip
     return [one for part in parts for one in part["findings"]]
 
 
@@ -190,7 +192,8 @@ def test_a_round_is_said_superseded_where_the_check_says_so(project: Path, capsy
     assert last["superseded_by"] is None and last["complete"] and not last["outdated"]
     for one in earlier:
         history = any(finding["code"] == "review-superseded"
-                      for finding in _found({"findings": [], "rounds": [one]}))  # fmt: skip
+                      for finding in _found({"findings": [], "rounds": [one],
+                                             "comments": []}))  # fmt: skip
         assert (one["superseded_by"] == last["round"]) == history, one["round"]
 
 

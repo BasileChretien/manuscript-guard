@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/submit/1",
+  "title": "manuscript-guard submit --json",
+  "description": "What `manuscript-guard submit --json` prints, on every exit but a command line it could not read: the files of the submission pack, what is not in it and why, what a person has still to do before it is sent, why no pack was made, and what was found. It repeats what `submit` says in its sentences, which go to standard error, and decides nothing they do not. What it says of the build inside it is in the shapes of build.schema.json, and the findings, the counts and the stage are those of check.schema.json, each by reference. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "file": {
+      "description": "A file of the pack.",
+      "type": "object",
+      "required": [
+        "name",
+        "path",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Its name in the pack's folder, with `/` before each part of it on every system.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "path": {
+          "description": "Its whole path, as the system writes it.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "kind": {
+          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; at a revision, a copy with its changes since the last submission shown; a file of the LaTeX source; the title page; who did what; the declarations; the answers to the reviewers, as text or as a Word document; the abstract as plain text, for the box of a submission page; the journal's rules that no check holds, for the corresponding author to read and tick; each figure's text for a reader who does not see it; what the co-authors confirmed; a completed reporting checklist or appraisal scale, as it is recorded or as a table; a figure; the list of what was packed, with checksums.",
+          "enum": [
+            "manuscript",
+            "supplement",
+            "box",
+            "marked-up",
+            "latex-source",
+            "title-page",
+            "credit-statement",
+            "declarations",
+            "response-letter",
+            "abstract",
+            "journal-checklist",
+            "alternative-text",
+            "coauthor-verification",
+            "reporting",
+            "figure",
+            "manifest"
+          ]
+        }
+      }
+    },
+    "pack": {
+      "description": "The pack that was made, in the place of any before it.",
+      "type": "object",
+      "required": [
+        "folder",
+        "checked",
+        "files"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "The whole path of its folder.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "checked": {
+          "description": "Whether the checks passed. False where `--skip-checks` had it made all the same: it shows what the pack would hold, and is not one to send.",
+          "type": "boolean"
+        },
+        "files": {
+          "description": "Each file in it, the manifest last.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        }
+      }
+    },
+    "absent": {
+      "description": "Something a pack holds that this one does not.",
+      "type": "object",
+      "required": [
+        "kind",
+        "says"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "What it is, as the kinds of file are named. abstract: the abstract cannot be written as plain text. response-letter: the answers to the reviewers are packed as text, and not as a Word document. marked-up: no copy shows what changed in the paper, or in its supplement. coauthor-verification: what the co-authors confirmed could not be written.",
+          "enum": [
+            "abstract",
+            "response-letter",
+            "marked-up",
+            "coauthor-verification"
+          ]
+        },
+        "says": {
+          "description": "The same as `submit` says it, with why.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        }
+      }
+    },
+    "before": {
+      "description": "Something for a person to do, or to know, before the pack is sent.",
+      "type": "object",
+      "required": [
+        "code",
+        "says"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "unchecked: checks were failing. refresh-in-word: Zotero has yet to fill its fields. repository-public: the links to the code open only once the repository is public. main-document: the journal does not take the paper in the format it is packed in. response-letter: what the Word document of the answers to the reviewers lacks, or was not held to. marked-up-copy: what a marked-up copy may show as a change that is none. coauthor-verification: what the table of the co-authors' answers could not be made from. approval: an author has not approved the paper, or approved an earlier version. coauthor-answer: a co-author's last answer on an item is that it is wrong. covering-letter: the covering letter is still to be written. earlier-output: an earlier output the covering letter has to declare.",
+          "enum": [
+            "unchecked",
+            "refresh-in-word",
+            "repository-public",
+            "main-document",
+            "response-letter",
+            "marked-up-copy",
+            "coauthor-verification",
+            "approval",
+            "coauthor-answer",
+            "covering-letter",
+            "earlier-output"
+          ]
+        },
+        "says": {
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        }
+      }
+    },
+    "error": {
+      "description": "Why `submit` stopped, before it made a pack or, where `pack` is not null, after.",
+      "type": "object",
+      "required": [
+        "code",
+        "says",
+        "instead"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "options: options that do not go together. project: the project's own settings cannot be read. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has a document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. latex: LaTeX stopped. build: any other reason a document could not be made, or was not made cleanly. unexpected: an error in the engine itself. hides-text: a document holds text its reader does not see. names-author: a document names an author, or could not be read for their names, and the review is blind. undefined-reference: LaTeX printed `?` for a citation or a reference. document: the document given is a marked-up copy, and not the paper. missing: a document to pack is not there. pack: a part of the pack could not be made.",
+          "enum": [
+            "options",
+            "project",
+            "checks-failing",
+            "pandoc-missing",
+            "latex-missing",
+            "zotero-not-ready",
+            "held-open",
+            "not-written",
+            "misread",
+            "latex",
+            "build",
+            "unexpected",
+            "hides-text",
+            "names-author",
+            "undefined-reference",
+            "document",
+            "missing",
+            "pack"
+          ]
+        },
+        "says": {
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "instead": {
+          "description": "What would work in its place, each with values of the arguments of `submit`.",
+          "type": "array",
+          "items": {
+            "$ref": "https://manuscript-guard.org/schemas/build/1#/$defs/instead"
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "ok",
+    "stage",
+    "mode",
+    "mode_why",
+    "pack",
+    "earlier_pack",
+    "not_packed",
+    "before_sending",
+    "kept",
+    "error",
+    "counts",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {
+      "description": "Whether `submit` ended with exit status 0: it made a pack. One made with `--skip-checks` is `ok`, and `pack.checked` is false.",
+      "type": "boolean"
+    },
+    "stage": {
+      "description": "The stage the paper was held to, null where `submit` stopped before the checks.",
+      "$ref": "https://manuscript-guard.org/schemas/build/1#/properties/stage"
+    },
+    "mode": {
+      "description": "How the citations are written: live, as Zotero's fields in Word, or offline, as text. Null where a document was given to pack, and where `submit` stopped before it had chosen.",
+      "$ref": "https://manuscript-guard.org/schemas/build/1#/properties/mode"
+    },
+    "mode_why": {
+      "$ref": "https://manuscript-guard.org/schemas/build/1#/properties/mode_why"
+    },
+    "pack": {
+      "description": "Null where none was made.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pack"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "earlier_pack": {
+      "description": "Where this run made no pack, the whole path of the one an earlier run left, which is still there and is not what was asked for. Null where there is none, where a pack was made in its place, and where the project could not be read, since nothing then says where its packs are.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "not_packed": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/absent"
+      }
+    },
+    "before_sending": {
+      "description": "All that is left for a person. The approvals and the co-authors' answers are among `findings` too.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/before"
+      }
+    },
+    "kept": {
+      "$ref": "https://manuscript-guard.org/schemas/build/1#/properties/kept"
+    },
+    "error": {
+      "description": "Null where a pack was made and `submit` ran to its end.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/error"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "counts": {
+      "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/counts"
+    },
+    "findings": {
+      "description": "What the checks found, and what was found of the documents as they were made and packed: failures first, then warnings, then notes.",
+      "type": "array",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "ok"
+    ],
+    "properties": {
+      "ok": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "pack": {
+        "type": "object"
+      },
+      "error": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "error": {
+        "type": "object"
+      }
+    }
+  }
+}

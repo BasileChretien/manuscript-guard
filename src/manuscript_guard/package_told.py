@@ -115,16 +115,17 @@ def _why(exc: Exception) -> tuple[str, str]:
 def _declared(project: Project | None) -> dict[str, Any]:
     """What `paper.yaml` says of the deposit now, for a page that lets a person change it with
     `set`: nothing of a setting of another type, which the findings name."""
-    from manuscript_guard.deposit.plan import settings
+    from manuscript_guard.deposit.plan import request_of, settings
 
-    held = settings(project) if project is not None else {}
+    if project is None:
+        return {"licence": [], "request": None, "doi": None}
+    held = settings(project)
     licence = held.get("licence")
     named = [licence] if isinstance(licence, str) else licence if isinstance(licence, list) else []
-    request, doi = held.get("request"), held.get("doi")
-    # A folded text ends with a line break, which `set` would not take back.
-    request = request.strip() if isinstance(request, str) else None
+    request, doi = request_of(project), held.get("doi")
     return {"licence": [one for one in named if isinstance(one, str) and one],
-            "request": lines_withheld(request) if request else None,
+            # A folded text ends with a line break, which `set` would not take back.
+            "request": lines_withheld(request.strip()) if request else None,
             "doi": doi if isinstance(doi, str) and doi else None}  # fmt: skip
 
 

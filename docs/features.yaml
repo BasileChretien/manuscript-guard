@@ -1252,8 +1252,11 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Files a person's reading whole. Keeps each reading sealed, and
-      asks for each major finding to be answered. Says, in sentences or as data, what each
+      serves on your computer runs there. Who reads is shown before that, with what each looks at
+      and why, and changed one reviewer at a time. Files a person's reading whole. Keeps each
+      reading sealed, and
+      asks for each major finding to be answered, which one command does without touching the rest
+      of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
       refused in Word, and what was decided there is kept when they are written again.
     status: works
@@ -1266,8 +1269,10 @@ features:
       - tests/test_review_plan.py
       - tests/test_review_data.py
       - tests/test_review_told.py
+      - tests/test_answer_finding.py
       - tests/test_finished_reading.py
       - tests/test_serve_reading_finish.py
+      - tests/test_panel_composed.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1301,7 +1306,8 @@ features:
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
-      program, as the desktop app, the text as it would read, and all that is left and why.
+      program, as the desktop app, those comments, the text as it would read, and all that is
+      left and why.
     status: works
     commands: [import]
     gates: [G11]
@@ -1310,6 +1316,8 @@ features:
       - tests/test_roundtrip.py
       - tests/test_import_json.py
       - tests/test_filed_comments.py
+      - tests/test_comments_told.py
+      - tests/test_answer_finding.py::test_a_comment_of_a_co_author_and_a_reading_of_the_design_take_the_same
       - tests/test_import_damaged_word.py
       - tests/test_text_files.py
     docs: docs/co-authors.md
@@ -1383,13 +1391,17 @@ features:
     says: >-
       Puts together what the journal asks for, with a list of its rules no gate checks,
       only once the paper passes the check at submission standards, and stops where the
-      supplement cannot be built.
+      supplement cannot be built. Says when the paper has changed since the pack was made, and
+      which part. Tells a program, as the desktop app, which files the pack holds, what is not
+      in it and why, and what a person has still to do before it is sent.
     status: works
     commands: [submit]
     hooks: [guard-submission]
     skills: [submission-pack]
     tests:
       - tests/test_submission.py
+      - tests/test_submit_json.py
+      - tests/test_pack_stale.py
       - tests/test_latex_submit.py
       - tests/test_edited_word.py::test_no_pack_is_made_where_the_supplement_does_not_build
       - tests/test_corruption.py::test_funding_none_on_an_author_declares_none
@@ -1794,19 +1806,22 @@ features:
     title: Somebody else's paper
     says: >-
       Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
-      and no agent that is recognised is given anything, whatever a setting says.
+      and no agent that is recognised is given anything, whatever a setting says. The next version,
+      the authors' letter and the person's comments are added to it, and it is all `audit` and
+      `compare` need.
     status: works
     commands: [confidential]
     tests:
       - tests/test_confidential.py
       - tests/test_confidential_agents.py
       - tests/test_confidential_hooks.py
+      - tests/test_confidential_versions.py
     docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
     limits: >-
       An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
       sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
-      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The next versions of a
-      paper are put in the folder by hand, and the folder is deleted by hand.
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The folder is
+      deleted by hand.
 
   - id: referee-report
     stage: others

@@ -19,7 +19,11 @@ where each would go. The author decided four things on 2026-10-20:
   which changes the manuscript.
 - **Every unanswered comment binds at submission, whatever its severity**
   (`comment-unanswered`, `gates/comments.py`): a warning while the paper is written, a
-  failure in `check --submission`. One line of `resolution` or `overridden` answers it.
+  failure in `check --submission`. One line of `resolution` or `overridden` answers it,
+  typed there or written by `review --answer`, which takes a comment as it takes a finding.
+  `review --json` gives a program each comment with where its paragraph is now
+  (`comments_told.py`), from the same reading as the gate's, and says of each open one what the
+  gate says of it.
 - **A comment is filed as `comment`**, and its severity is the author's to change.
 - **A thread resolved in Word is filed open**, marked `resolved_in_word`. Word records that
   it was resolved and neither who did it nor why, and either side can click it.

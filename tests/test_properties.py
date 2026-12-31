@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import copy
 import dataclasses
 import hashlib
 import importlib
@@ -109,6 +110,7 @@ from generated import (
     adjusted_papers,
     alt_texts,
     answered_papers,
+    answered_records,
     beside_edited,
     bindings,
     body_commands,
@@ -260,6 +262,7 @@ from generated import (
     topic_papers,
     trace_places,
     typed,
+    typed_panels,
     typed_reference_lists,
     vault_commands,
     vector_figures,
@@ -40045,6 +40048,123 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         assert blank[1] <= blank[0], (one, said)
 
 
+@holds(40, typed_panels())
+def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
+    """`review --panel` changes one reviewer of a round, adds one or takes one out, or says why the
+    panel is what it is: the panel is then as asked, and each line that is no part of what was
+    changed is as it was. A reviewer goes with no remark of the authors'."""
+    from manuscript_guard.answering.points import PointRefusedError
+    from manuscript_guard.panel import composed as composing
+
+    def words_of(panel: dict[str, Any]) -> dict[str, Any]:
+        # A block that ends the file is read with a line end more once the file has one there.
+        return {key: value.strip() if isinstance(value, str) else value if key != "reviewers"
+                else [words_of(one) for one in value] for key, value in panel.items()}  # fmt: skip
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines = drawn["text"], drawn["lines"]
+    before = composing._loaded(text)
+    ends = "\r\n" if "\r\n" in text else "\n"
+    for kind, at, said in drawn["changes"]:
+        wanted = copy.deepcopy(before)
+        if kind == "added":
+            wanted["reviewers"].append({"id": "reviewer-4", **said})
+        elif kind == "removed":
+            del wanted["reviewers"][at]
+        else:
+            held = wanted if at is None else wanted["reviewers"][at]
+            held.update(said)
+            for key in [key for key, value in said.items() if not value]:
+                del held[key]
+        name = {} if at is None else {"reviewer": f"reviewer-{at + 1}"}
+        asked = composing.Change(**name, **said, remove=kind == "removed")
+        goes = [place for place, (of, key, _line) in enumerate(lines)
+                if of == at and (kind == "removed" or key in said)]  # fmt: skip
+        try:
+            new = composing._edited(text, asked, wanted)
+        except PointRefusedError as refused:
+            assert kind == "removed", (refused, kind, at, text)
+            among = [place for place in range(goes[0], goes[-1]) if lines[place][0] is None]
+            assert among, (refused, at, text)
+            assert f"a comment on line {among[0] + 1} of" in str(refused), (refused, text)
+            continue
+        assert words_of(composing._loaded(new)) == words_of(wanted), (kind, at, new)
+        written = iter(new.split(ends))
+        # A reviewer that opens on what is taken out has its dash moved to the line that is first.
+        for place, (of, _key, line) in enumerate(lines):
+            assert place in goes or any(
+                line == one or of == at is not None and undashed(line) == undashed(one)
+                for one in written), (kind, at, line, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (kind, at, new)
+
+
+@holds(40, answered_records())
+def test_one_finding_is_answered_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
+    """`review --answer` writes one of the two answers of the finding named, or takes its answer
+    out: the finding has that answer and no part of another, its own words and every other
+    finding are as they were, and so is each line that is no part of an answer to it."""
+    from datetime import date
+
+    from manuscript_guard.answering import finding as answering
+    from manuscript_guard.answering.points import PointRefusedError
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines, day = drawn["text"], drawn["lines"], date(2026, 12, 30)
+    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    for at, kind, words in drawn["answers"]:
+        name = before["findings"][at]["id"]
+        fields = {} if words is None else {
+            "resolution": words.strip(), "resolved_on": day} if kind == "done" else {
+            "resolved_on": day, "overridden": words.strip(),
+            "overridden_by": "Ada Example"}  # fmt: skip
+        held = {key: str(value).strip() for key, value in before["findings"][at].items()
+                if key in answering.KEYS and key != "resolved_on"}  # fmt: skip
+        if fields and held == {k: v for k, v in fields.items() if k != "resolved_on"}:
+            # The answer it has, which keeps the day it was given on.
+            fields = {key: value for key, value in before["findings"][at].items()
+                      if key in answering.KEYS}  # fmt: skip
+        said = answering.Answer(name, place=at + 1)
+        try:
+            new, *_rest = answering._answered(text, said, fields)
+        except PointRefusedError as refused:
+            assert (kind, drawn["kinds"][at]) == ("taken back", "open"), (refused, at, kind, text)
+            continue
+        after = yaml.safe_load(new)
+        own = {key: value for key, value in before["findings"][at].items()
+               if key not in answering.KEYS}  # fmt: skip
+        assert after["findings"][at] == {**own, **fields}, (at, kind, new)
+        after["findings"][at] = before["findings"][at]
+        assert after == before, (at, kind, new)
+        ends = "\r\n" if "\r\n" in text else "\n"
+        written = iter(new.split(ends))
+        # A finding that opens on its answer has its dash moved to the line that is first then.
+        stays = [(of == at, line) for of, key, line in lines
+                 if of != at or key not in answering.KEYS]  # fmt: skip
+        assert all(any(line == one or own and undashed(line) == undashed(one) for one in written)
+                   for own, line in stays), (at, kind, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (at, kind, new)
+    # A remark beside a field of an answer, or under it, stays where the field is given anew, and
+    # the answer is not taken out with it.
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        if key != "resolved_on":
+            continue
+        said = answering.Answer(before["findings"][at]["id"], place=at + 1)
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            new, *_rest = answering._answered(remarked, said, {
+                "resolution": "Done.", "resolved_on": day})  # fmt: skip
+            assert with_it[-1].partition("#")[2] in new, (at, new)
+            try:
+                new, *_rest = answering._answered(remarked, said, {})
+            except PointRefusedError as refused:
+                assert "a comment on line" in str(refused), (refused, at, remarked)
+            else:
+                raise AssertionError((at, new))
+
+
 def _quoted_alone(quote: str, whole: str, place: str, text: str) -> None:
     """What `respond --reads` writes is what stands in the place and the marks after it: not a
     figure of the citation before it, nor the address of a picture. A label may stand with it,
@@ -40105,6 +40225,18 @@ def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
             assert part_of(quote, [printed]) is None, (place, quote, text)
 
 
+def _panel_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`panel/composed.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.answering import points
+        from manuscript_guard.panel import composed as composing
+
+        patch.setattr(composing, name, broken(points))
+
+    return break_it
+
+
 def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/points.py` with one of its rules replaced."""
 
@@ -40114,6 +40246,32 @@ def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
         patch.setattr(points, name, broken(points))
 
     return break_it
+
+
+def _answers_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`answering/finding.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.answering import finding, points
+
+        patch.setattr(finding, name, broken(finding, points))
+
+    return break_it
+
+
+def _answered_by_the_library(finding: Any, _points: Any) -> Any:
+    """The record loaded, answered and dumped, which drops what the authors remarked."""
+
+    def broken(typed: str, said: Any, fields: dict) -> Any:
+        record = yaml.safe_load(typed)
+        held = record["findings"][said.place - 1]
+        for key in finding.KEYS:
+            held.pop(key, None)
+        held.update(fields)
+        dumped = yaml.safe_dump(record, sort_keys=False, allow_unicode=True)
+        return dumped, said.place - 1, held, None
+
+    return broken
 
 
 def _as_sent_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
@@ -40512,6 +40670,41 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    **{case: (_panel_with(name, broken),
+              test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a panel is written again by the library", "_edited",
+            lambda points: lambda typed, asked, wanted: yaml.safe_dump(wanted, sort_keys=False)),
+           ("a remark goes with the reviewer that is taken out", "_takes_no_remark",
+            lambda points: lambda text, start, node, splice: splice),
+           ("a reviewer is added after the first", "_after",
+            lambda points: lambda text, items, new: points._after(
+                text, yaml.SequenceNode(items.tag, items.value[:1], items.start_mark,
+                                        items.end_mark), new)),
+           ("a panel's key goes without the rest of its words", "_line_out",
+            lambda points: lambda text, node, key: points._whole_lines(text, *(
+                next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
+           ("a panel's reason ends where YAML ends the block", "_end",
+            lambda points: lambda text, node: node.end_mark.index),
+           ("a line end put at the end of a panel is a change of its last words", "_words",
+            lambda points: lambda panel: panel),
+       )},
+    **{case: (_answers_with(name, broken),
+              test_one_finding_is_answered_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a record is written again by the library", "_answered", _answered_by_the_library),
+           ("the first finding of an id is the one named", "_place",
+            lambda finding, points: lambda document, said: next(
+                at for at, one in enumerate(document["findings"]) if one["id"] == said.finding)),
+           ("the answer before stays beside the new one", "_line_out",
+            lambda finding, points: lambda text, node, key: points._Splice(0, 0)),
+           ("an answer has no author's name", "KEYS",
+            lambda finding, points: ("resolution", "resolved_on", "overridden")),
+           ("a first line taken out takes the remark after it", "_line_out",
+            lambda finding, points: _the_next_key_takes_its_place(points)),
+           ("a remark goes with the answer that is taken out", "_no_remark_goes",
+            lambda finding, points: lambda *_given: None),
+       )},
     **{case: (_points_with(name, broken),
               test_one_point_of_a_round_changes_and_every_other_line_stays)
        for case, name, broken in (

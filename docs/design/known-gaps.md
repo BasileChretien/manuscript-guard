@@ -1415,6 +1415,39 @@ a fix".
   (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
   which document is old.
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
+- **What is said of a pack of an earlier version leaves some changes out, and says some that show
+  nothing.** `pack-stale` holds the pack to the manuscript's text, the values, the cited works and the
+  alternative texts it prints, the title page, the journal's name, the pictures, the reporting records
+  and the answers to the reviewers. The points below are those known. Accepted.
+  - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
+    nor is one of a reporting guideline's, whose items stand in each `checklist-*.md`, a further
+    answer of a co-author, which `coauthor-verification.md` holds, or a setting of `paper.yaml` that
+    changes how a document prints, such as `code_links`.
+    Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
+  - A file of the pack edited in its folder is not said: its checksum is in the manifest, and
+    nothing reads the file again.
+    Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
+  - A pack an older version made has the digest of the manuscript's words alone, and nothing is said
+    of a result or a title page changed since.
+    Pinned by `tests/test_pack_stale.py::test_a_pack_made_before_the_manifest_said_what_it_is_of`.
+  - A picture or a reporting record is held by its bytes. A figure's PDF drawn again has another date
+    in it, and is named as changed where it shows the same.
+    Pinned by `tests/test_pack_stale.py::test_a_figure_s_pdf_made_again_is_another_file`.
+  - The text and the entries of `references.bib` are held as they are written: other line ends, or the
+    entries in another order, are named as a change where they show nothing.
+    Pinned by `tests/test_pack_stale.py::test_the_text_and_the_entries_are_held_as_they_are_written`.
+  - Of the files a LaTeX paper reads, a package, a class or a style of the author's own is known by its
+    ending. A file of data that it draws a plot from is not held.
+    Pinned by `tests/test_pack_stale.py::test_a_file_a_latex_paper_draws_from_is_not_held`.
+  - A document given with `--document` that was built before a value of `attested.yaml` or a picture
+    changed is taken to be of those there are: the stamp of a build says nothing of them.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_what_its_stamp_leaves_out`.
+  - A document given with `--document` that does not say what it was built from is taken to be of the
+    text there is when it is packed.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.
+  - Of a document given that was built from other sources, which part of it is older is not said, and
+    the sources may differ in what prints nothing, such as the time an analysis ran.
+    Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_the_analysis_ran_again`.
 - **Hidden text is read where a command reads a file, or where `screen` is run on one.**
   The build reads the documents it writes, `submit` each one it packs, `audit` each one it
   is given; `import`, `respond --from`, `sync-sources` (each page it stores) and `checker
@@ -11900,6 +11933,13 @@ Open, recorded as each change landed:
     digest nor words to find it by, and the finding names no place at all, where before
     #511 it gave the paragraph's identifier.
     Pinned by `tests/test_filed_comments.py::test_a_point_comment_on_a_changed_paragraph_is_placed_nowhere`.
+  - *A paragraph the paper has twice is taken for its copy once the one commented on is
+    reworded* (review of #1355). `review --json` then says that it stands as it was filed, and
+    names the copy's line, as the check does: the record does not keep that there were two.
+    Pinned by `tests/test_comments_told.py::test_a_paragraph_the_paper_has_twice_is_taken_for_its_copy_once_reworded`.
+  - *A comment on a caption or a table's cell is placed where the prose has its words once*,
+    even inside another word (review of #1355).
+    Pinned by `tests/test_comments_told.py::test_the_words_of_a_caption_are_placed_where_the_prose_has_them`.
   - *Words that stand twice are quoted, even where the paragraph named holds them* (round
     2 of #511). How often the words stand in the document's body is counted before the
     paragraph the identifier names is looked in, so a comment on a paragraph changed since,
@@ -12681,7 +12721,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   (one that changes `package.doi` is), nor is one that passes a stage to `check --stage` for a run. It asks
   of every command it does not read exactly, so `manuscript-guard set stage analysis && git
   status`, a quoted guideline name, or a forward move inside a script is asked, and so is any
-  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`. The
+  command that merely names the tool, `set` and a key, as `echo set stage` after `stages`, or a
+  `set package.request` whose sentence speaks of a two-stage review. The
   shell's own `set -e` is told from the tool's where the command opens with it, alone or after
   steps into a folder, and not further in: `git status; set -e; manuscript-guard check --stage
   drafting` is asked.

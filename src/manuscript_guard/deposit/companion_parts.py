@@ -412,12 +412,12 @@ def _inputs(page: Page) -> list[str]:
                    f'<td><span class="digest">{esc(found.sha256)}</span></td>'
                    f"<td>{esc(here)}</td></tr>")  # fmt: skip
     out.append("</tbody></table>")
-    from .plan import settings
+    from .plan import request_of
 
     if any(not found.included for found in page.inputs):
-        request = settings(page.project).get("request") or "Not said."
+        request = request_of(page.project) or "Not said."
         out += ["<p><strong>How to obtain the inputs that are not here.</strong></p>",
-                page.prose.add(str(request))]  # fmt: skip
+                page.prose.add(request)]  # fmt: skip
     return out
 
 

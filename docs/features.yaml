@@ -1555,7 +1555,7 @@ features:
       lists each number, name or reference that changed.
     status: works
     commands: [proof]
-    tests: [tests/test_proof.py]
+    tests: [tests/test_proof.py, tests/test_proof_json.py]
 
   - id: communicate
     stage: submit

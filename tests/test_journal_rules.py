@@ -103,7 +103,7 @@ def _change(root: Path, *edits: tuple[str, str]) -> None:
 
 def _say(root: Path, block: str, key: str, **entry: str) -> None:
     """Write a person's word into the profile, as PR 2's command will."""
-    held = {"by": "Ada Example", "on": "2027-01-08", **entry}
+    held = {"by": "Ada Example", "read_on": "2027-01-08", **entry}
     with (root / PROFILE).open("a", encoding="utf-8") as out:
         out.write(yaml.safe_dump({block: {key: held}}, allow_unicode=True))
 
@@ -132,8 +132,8 @@ def test_each_rule_a_person_is_asked_about_is_given_once_stated_or_not(paper, ca
     assert {one["state"] for one in said["rules"]} == {"unconfirmed", "open"}
     assert _rule(said, "limits.abstract_words")["value"] == 300
     assert _rule(said, "limits.total_words") == {
-        "rule": "limits.total_words", "asked": True, "state": "open", "value": None, "quote": None,
-        "places": [], "times": 0, "person": None}  # fmt: skip
+        "rule": "limits.total_words", "asked": True, "state": "open", "value": None,
+        "sha256": None, "quote": None, "places": [], "times": 0, "person": None}  # fmt: skip
 
 
 def test_a_rule_a_person_confirmed_is_unconfirmed_once_its_value_or_its_words_change(

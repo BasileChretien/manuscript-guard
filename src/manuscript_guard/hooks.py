@@ -341,8 +341,8 @@ def _deposits(command: str) -> tuple[str | None, str | None]:
 
 
 def _approves(command: str) -> str | None:
-    """Why an `approve`, a `sign`, a `declare` or a `checker import` in this command is put to
-    the person:
+    """Why an `approve`, a `sign`, a `declare`, a `checker import` or a person's word on a journal's
+    rule in this command is put to the person:
     an approval is an author's statement that they read the manuscript, a sign-off a named
     person's that a finding is acceptable, and an import puts a co-author's name to the answers
     in a file. An agent that runs any of them makes the statement for them, so each has its
@@ -372,6 +372,13 @@ def _approves(command: str) -> str | None:
             "leave a finding as it is, and why, in their name. The submission pack's manifest "
             "lists each finding of a panel left so. Only that author can say so: run it yourself, "
             "as yourself."
+        )
+    if _SAYS_OF_A_RULE.search(joined):
+        said.append(
+            "`manuscript-guard journal --confirm` records that a named person read the journal's "
+            "page and says that a rule is the one for this paper, `--no-rule` that the page has no "
+            "such rule, and `--take-out` takes a rule out, which the paper is then not held to. "
+            "Only a person can say so: run it yourself, as yourself."
         )
     if _ASSESSES_REFUSAL.search(joined):
         said.append(
@@ -705,6 +712,11 @@ _REFUSES = re.compile(
 #: `review` with `--leave` in the same invocation, which leaves a finding as it is.
 _LEAVES = re.compile(
     _TOOL + r"review\b" + _SAME_COMMAND + r"(?<![\w-])--leave(?![\w-])", re.IGNORECASE
+)
+#: `journal` with what a person says of one of its rules, in the same invocation.
+_SAYS_OF_A_RULE = re.compile(
+    _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--(?:confirm|no-rule|take-out)(?![\w-])",
+    re.IGNORECASE,
 )
 #: `references` with `--says refuses` in the same invocation: an assessment of a reply in
 #: Word that answers a proposed change.

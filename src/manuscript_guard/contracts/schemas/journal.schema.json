@@ -81,11 +81,11 @@
       "description": "For each rule a person confirmed, keyed as in `quotes`: who, on which day, and the digest of the value and the words they confirmed (`journal --json`). A rule changed since is confirmed no longer.",
       "additionalProperties": {
         "type": "object",
-        "required": ["by", "on", "sha256"],
+        "required": ["by", "read_on", "sha256"],
         "additionalProperties": false,
         "properties": {
           "by": { "type": "string", "minLength": 1, "description": "The person's name." },
-          "on": { "type": "string", "format": "date" },
+          "read_on": { "type": "string", "format": "date" },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
         }
       }
@@ -95,11 +95,11 @@
       "description": "For each rule a person looked for and the pages do not have: who, on which day, and the digest of the pages they looked in. Once a page is changed or added, nobody has said it. `quote` is the pages' own sentence, where they say that there is no such rule. It is no rule, and the paper is held to nothing.",
       "additionalProperties": {
         "type": "object",
-        "required": ["by", "on", "page_sha256"],
+        "required": ["by", "read_on", "page_sha256"],
         "additionalProperties": false,
         "properties": {
           "by": { "type": "string", "minLength": 1, "description": "The person's name." },
-          "on": { "type": "string", "format": "date" },
+          "read_on": { "type": "string", "format": "date" },
           "page_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "quote": { "type": "string", "minLength": 1 }
         }

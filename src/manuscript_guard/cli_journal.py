@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from manuscript_guard import journal_pages, journal_told
+from manuscript_guard import cli_journal_confirm, journal_pages, journal_told
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.gates.journal_quotes import AnotherPageStored, PageRefused
@@ -23,8 +23,8 @@ SHOWN = 60
 
 def not_together(args: argparse.Namespace) -> str | None:
     """What is wrong with the options as given together, or None."""
-    chosen = [f"--{name}" for name in ("begin", "add", "reread")
-              if getattr(args, name) is not None]  # fmt: skip
+    chosen = [f"--{name}" for name in ("begin", "add", "reread", "confirm", "no-rule", "take-out")
+              if getattr(args, name.replace("-", "_")) is not None]  # fmt: skip
     if args.page and not (args.reread or args.store):
         return ("--page names the page --reread reads again or --store stores; give it with "
                 "--reread <file> or --store <file>")  # fmt: skip
@@ -33,9 +33,10 @@ def not_together(args: argparse.Namespace) -> str | None:
     if args.reread and args.store:
         return ("--reread reads a page against the stored one and --store stores it; give one at a "
                 "time")  # fmt: skip
-    if args.template is not None and (args.begin is not None or args.add):
+    acts = bool(cli_journal_confirm.asked(args))
+    if args.template is not None and (args.begin is not None or args.add or acts):
         chosen.insert(0, "--template")
-    if args.add and args.store:
+    if args.store and (args.add or acts):
         chosen.append("--store")
     if len(chosen) > 1:
         return f"{' and '.join(chosen)} each do a thing of their own; give one at a time"
@@ -50,8 +51,8 @@ def not_together(args: argparse.Namespace) -> str | None:
     if args.add and args.url is None:
         return "--add needs the --url of the page"
     if args.json and (args.reread or args.template is not None):
-        return "--json goes with --begin, --add or --store, or alone"
-    return None
+        return "--json goes with --begin, --add, --store or a rule, or alone"
+    return cli_journal_confirm.not_together(args)
 
 
 def page_refused(project: Project, saved: Path, exc: Exception, told: Told,
@@ -162,7 +163,15 @@ def show_rules(project: Project, args: argparse.Namespace, told: Told) -> int:
 
 def _detail(rule: Rule) -> list[str]:
     """The rule's value in a few words, and the person whose word it has."""
-    value, said = rule.value, ""
+    said = value_said(rule.value)
+    word = rule.word
+    by = f"({word.by}, {word.on})" if word is not None and word.stands else ""
+    return [one for one in (cut(said, SHOWN) if said else "", by) if one]
+
+
+def value_said(value: object) -> str:
+    """A rule's value as a line says it."""
+    said = ""
     if isinstance(value, bool):
         said = "yes" if value else "no"
     elif isinstance(value, list):
@@ -172,6 +181,4 @@ def _detail(rule: Rule) -> list[str]:
         said = str(value.get("style_name") or "")
     elif value is not None:
         said = str(value)
-    word = rule.word
-    by = f"({word.by}, {word.on})" if word is not None and word.stands else ""
-    return [one for one in (cut(said, SHOWN) if said else "", by) if one]
+    return said

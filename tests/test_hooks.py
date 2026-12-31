@@ -1982,6 +1982,78 @@ def test_a_declaration_of_ai_use_run_by_an_agent_is_put_to_the_author(
     assert decision(run("guard-submission", payload, capsys)) == "deny"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "manuscript-guard journal --confirm limits.tables --as Ada",
+        "mguard journal paper --confirm --as Ada",
+        "mguard journal --as Ada --value 4 --quote 'at most 4 tables' --confirm=limits.tables",
+        "cd paper && manuscript-guard journal --no-rule limits.keywords --as Ada --json",
+        "python -m manuscript_guard journal \\\n  --take-out limits.tables",
+        "bash -c 'mguard journal --confirm references --as Ada'",
+    ],
+)
+def test_a_person_s_word_on_a_journal_s_rule_run_by_an_agent_is_put_to_them(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    """It says, under a person's name, that they read the journal's page, or takes away a rule that
+    the paper is held to."""
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask"
+    assert "journal --confirm` records that a named person read" in reason(result)
+    payload = _shell(in_claude_code, command, turn_id="turn-1", model="gpt-test")
+    assert decision(run("guard-submission", payload, capsys)) == "deny"
+    for other in ("manuscript-guard journal --json", "mguard journal --begin a --name 'B'",
+                  "manuscript-guard journal --reread page.html",
+                  "mguard journal; echo --confirm"):  # fmt: skip
+        assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
+
+
+CONFIRMED = """confirmed:
+  limits.tables: {by: Ada Example, read_on: 2027-01-08, sha256: %s}
+""" % ("4" * 64)
+
+
+def test_a_person_s_word_on_a_journal_s_rule_written_by_an_agent_is_put_to_them(
+    in_claude_code: Path, capsys
+) -> None:
+    """An agent that writes `confirmed:` types a person's name under a page they have not read. The
+    rules themselves are its to fill."""
+    path = in_claude_code / "profiles" / "journals" / "a-journal.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bare = ("schema: manuscript-guard/journal/1\nname: A journal\nlimits:\n  tables: 4\n"
+            "artwork:\n  read_on: 2027-01-08\n  confirmed: true\n")  # fmt: skip
+
+    def said(tool: str = "Write", **fields: str) -> dict | None:
+        payload = _writes(in_claude_code, tool, file_path=str(path), **fields)
+        return run("guard-write", payload, capsys)
+
+    assert said(content=bare) is None, "a profile an agent fills"
+    added = said(content=bare + CONFIRMED)
+    assert decision(added) == "ask" and "journal --confirm <rule>" in reason(added)
+    path.write_text(bare, encoding="utf-8", newline="")
+    assert said("Edit", old_string="tables: 4", new_string="tables: 5") is None
+    assert said("Edit", old_string="confirmed: true", new_string="confirmed: false") is None
+    assert said(content=bare + "# confirmed: a note\n") is None
+    for block in ("no_rule: {limits.tables: {by: Ada}}\n", "confirmed: {limits.tables: [}\n",
+                  '"confirmed":\n  limits.tables: {by: Ada}\n'):  # fmt: skip
+        assert decision(said(content=bare + block)) == "ask", block
+
+    path.write_text(bare + CONFIRMED, encoding="utf-8", newline="")
+    assert decision(said("Edit", old_string="Ada Example", new_string="Bo Example")) == "ask"
+    assert decision(said(content=bare)) == "ask", "taken away"
+    # A rule changed beside it is confirmed no longer by itself: it is the agent's to change.
+    assert said("Edit", old_string="tables: 4", new_string="tables: 5") is None
+    patch = ["*** Begin Patch", "*** Update File: profiles/journals/a-journal.yaml", "@@",
+             "+no_rule:", "+  limits.figures: {by: Ada}", "*** End Patch"]  # fmt: skip
+    payload = {**_shell(in_claude_code, "\n".join(patch), turn_id="turn-1", model="gpt-test"),
+               "tool_name": "apply_patch"}  # fmt: skip
+    assert decision(run("guard-write", payload, capsys)) == "deny"
+    # Another file with the word in it is none of this.
+    path = in_claude_code / "notes" / "journals.yaml"
+    assert said(content=CONFIRMED) is None
+
+
 DECLARES = """ai_use:
   declared_by: Ada Example
   declared_on: 2026-12-27

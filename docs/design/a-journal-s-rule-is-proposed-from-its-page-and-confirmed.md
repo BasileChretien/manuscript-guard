@@ -1,7 +1,8 @@
 # A journal's rule is proposed from its page and confirmed by a person
 
-Designed 2026-12-31. The first of its [four pull requests](#in-four-pull-requests) is built: what is
-known of each rule, `journal --json`, `--begin` and the further pages. The rest is not.
+Designed 2026-12-31. The first two of its [four pull requests](#in-four-pull-requests) are built: what
+is known of each rule, a profile with no rule in it and its further pages, and a rule that a person
+confirms. A model does not read the page yet.
 
 The desktop app's release 0.3 has a page where a
 person saves their journal's instructions, a model proposes each rule it finds there, and the
@@ -76,9 +77,9 @@ as one this command does not write. `manual:`, the rules no check can read, is a
 
 ```yaml
 confirmed:
-  limits.abstract_words: {by: Ada Example, on: 2027-01-08, sha256: 41c0...}
+  limits.abstract_words: {by: Ada Example, read_on: 2027-01-08, sha256: 41c0...}
 no_rule:
-  limits.tables: {by: Ada Example, on: 2027-01-08, page_sha256: 3f9c...}
+  limits.tables: {by: Ada Example, read_on: 2027-01-08, page_sha256: 3f9c...}
 ```
 
 The digest of a confirmed rule is of its value and its words, so that a rule changed afterwards by
@@ -110,12 +111,20 @@ took for the whole paper's limit can be confirmed as the main text's.
 
 What `set` is made of does most of this already: tried on the template, it writes a limit under
 `limits:` and keeps every other byte. It refuses `quotes: {}`, an empty block between braces, which
-the template has, and that is to be added. A profile it cannot write safely is refused in words, as
-`paper.yaml` is.
+the template has, so this opens one (`journal_write.py`). A profile it cannot write safely is refused
+in words, as `paper.yaml` is.
 
 It is refused where the words are not on a stored page, where the number is not in them, or where
 they are fewer than three words. A statement is given by the heading the journal wants, as on the
-audit page. `manual` takes a rule in the person's words, with its quote.
+audit page. `manual` takes a rule in the person's words, with its quote. No name is kept with it, since
+the corresponding author signs those rules off together.
+
+What is left out is as the profile has it, so `--confirm <rule> --as <person>` alone confirms the rule
+an agent filled. A program that showed it to the person gives `--agreed` with the digest that
+`journal --json` gave of it, and nothing is written where the rule has changed since.
+
+Saying that there is no such rule takes the one the profile states out, with its words and who had
+confirmed it. A comment of the author's beside a line that goes stays in its place.
 
 At a terminal, `journal --confirm --as <person>` with no rule goes through those that are proposed
 or unconfirmed, one at a time, with the sentence and the lines around it. There is no "all".
@@ -166,7 +175,8 @@ pays twice for the same pages. A reading of pages that have since changed is sai
 ## What `check` says
 
 One finding is new, `journal-rule-unconfirmed`, which names the rules of the profile that no person
-has confirmed. The rest of G4 is as it is: an unconfirmed rule is still held against the paper, as
+has confirmed. It is a note while the paper is written and a warning at the submission stage, and it
+stops nothing. The rest of G4 is as it is: an unconfirmed rule is still held against the paper, as
 every rule is today. A proposal is in no profile, so `check` says nothing of it.
 
 `submit` needs no change: the rules of `manual:` are signed off by the corresponding author as they
@@ -199,30 +209,33 @@ are now, since that they were read right and that the paper follows them are two
 ## In four pull requests
 
 1. The states and `journal --json`, `--begin`, the further pages: built.
-2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill.
+2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill: built.
 3. `--propose`, and the readings.
 4. The boxes, the graphical abstract and the artwork guide, for both.
 
 The app's page can be built on the first two, for a person who has no model. The third adds the
 proposals to it.
 
-## Questions for Basile
+## What Basile decided
 
-Each is to be built as recommended unless he says otherwise.
+The design asked four questions. On 2027-01-01, shown the list of what waited for him, he answered
+"Continue as recommended with all sessions". He did not take them one by one, so each is built as it
+was recommended here, and each can still be turned round.
 
-1. **What does `check` do about a rule that nobody confirmed?** Recommended: a note while the paper
-   is written, a warning from the submission stage, and it never stops the pack. A failure would stop
-   everybody whose profile an agent filled before this existed. Nothing at all would leave the one
-   error the engine cannot see, a limit of another type of article, unsaid.
-2. **Does the type of article go to the model with the page?** Recommended: yes, in the page's own
-   words, such as "Brief Research Report", and nothing else. In the try none of its four rules was
-   wrong, against at least 21 wrong and 11 refused in a list of 74. It tells the provider what kind
-   of paper the person is preparing. The other way sends the page
-   alone, asks for all types, and the person picks theirs from a longer and less reliable list.
-3. **Is a model that read the journal's page named in the statement on the use of AI?** Recommended:
-   no. It saw nothing of the paper and wrote nothing in it. In November he chose that every record of
-   a model's work counts, so this would be the first that does not. `review --ai-use` would list it
-   apart, as one the statement does not need.
-4. **Who may confirm a rule?** Recommended: any person who gives their name. It says that a page was
-   read right, which an assistant or a librarian can do. The other way is one of the authors only, as
-   for an answer to a finding.
+1. **A rule that nobody confirmed is a note while the paper is written, a warning at the submission
+   stage, and never stops the pack.** A failure would stop everybody whose profile an agent filled
+   before this existed. Nothing at all would leave the one error the engine cannot see, a limit of
+   another type of article, unsaid.
+2. **The type of article goes to the model with the page**, in the page's own words, such as "Brief
+   Research Report", and nothing else of the paper does. In the try none of its four rules was wrong,
+   against at least 21 wrong and 11 refused in a list of 74. It tells the provider what kind of paper
+   the person is preparing. The other way sends the page alone, asks for all types, and the person
+   picks theirs from a longer and less reliable list.
+3. **A model that read the journal's page is not named in the statement on the use of AI.** It saw
+   nothing of the paper and wrote nothing in it. This is the first exception, and the only one, to his
+   rule of November 2026 that every record of a model's work counts for the statement. It is to be made
+   in one place, where the statement gathers the records, so that turning it round is one line. `review
+   --ai-use` is to list such a reading apart, as one the statement does not need.
+4. **Any person who gives their name may confirm a rule**, and not only an author. It says that a page
+   was read right, which an assistant or a librarian can do. The other way is one of the authors only,
+   as for an answer to a finding.

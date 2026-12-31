@@ -111,3 +111,12 @@ the caption of the float that holds it, and its alternative text, each with its 
 Where a float holds two figures or two captions, no legend is given: a legend shown under the wrong
 picture would have someone say that the caption does not agree with the figure. For the same reason
 "Figure 1 shows ..." under a picture is no legend, though G4, which only counts words, counts it.
+
+A person's reading of a figure can come whole too (`review --finished` with a FILE of that kind, and
+`figure/finish` of `serve`; `finished_figure`), for the reasons a reading of the manuscript can
+([review-panels-the-record-is-the-contract.md](review-panels-the-record-is-the-contract.md)). It
+carries the digest of the picture its reader was shown, and another picture is refused. Two things
+are its own. Each of the seven questions needs an answer in the reader's words: `--record-figure`
+leaves the questions themselves in the record, as a list of what is left to do, and one sent back as
+its own answer is a tick. And the figure is named by the path `review --figures` gives, since two
+folders of `figures/` can each hold a `forest.svg`.

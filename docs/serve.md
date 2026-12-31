@@ -46,6 +46,7 @@ it is.
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide-letterenter) |
 | `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
 | `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings", "not_printed"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
+| `figure/finish` | `{"folder", "reading", "look"}` | `{"file", "filed"}` once a person's reading of a figure is filed, [below](#a-persons-reading-of-a-figure-figurefinish) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -512,6 +513,38 @@ schema
   from 0. Where the system does not let the record be written, or another program is writing the
   panel, it is -32004.
 - What the person wrote is in no log and in no message of an error, and no command line holds it.
+
+## A person's reading of a figure: `figure/finish`
+
+It files what one person saw in a figure as the record G10 reads, as `review --finished` does.
+`review` with `figures` and `json` ([below](#the-figures-figures)) gives all there is to show:
+the picture's files, its legend, and the seven questions. `reading` is an object with the schema
+[`figure-reading.schema.json`](../src/manuscript_guard/contracts/schemas/figure-reading.schema.json):
+
+```json
+{"schema": "manuscript-guard/figure-reading/1", "figure": "figures/forest.svg",
+ "content_sha256": "9f2c…", "reader": "Ada Example", "verdict": "pass",
+ "checks": [{"id": "values-match-results", "ok": true, "note": "3.84 is in the table too."}],
+ "findings": [{"severity": "warn", "message": "The legend does not say what the bars are."}]}
+```
+
+```json
+{"file": "figures/forest.review.yaml", "filed": true}
+```
+
+- `figure` is the `file` that `review` gave of it, and `content_sha256` the digest. **Ask for them
+  before you show the picture**, and keep them with the reading. Where the figure has been drawn
+  again since, the error is -32003 and nothing is filed. The digest is of the picture: a legend
+  that changed since is not seen.
+- `checks` answers all seven questions, one of which is shown above, each with what was seen in
+  the person's own words. The question sent back as the answer is refused, and so is one left out.
+- **Let nobody answer without looking.** The engine cannot tell. Show the picture beside each
+  question, and fill in no answer yourself.
+- A `fail` in `findings`, a question with `ok` false, or the verdict `concerns` stops the paper
+  until the figure is put right and read again. The author answers a `warn` in the paper.
+- A figure that has a record keeps it: a second reading is refused.
+- `look` and the errors are those of `reading/finish`, and the person's words are kept from logs
+  and messages in the same way.
 
 ## Asking before an install: `doctor`
 
@@ -1032,6 +1065,7 @@ nothing.
 - `reading` is what the record holds: who, when, their verdict, what they saw under each question,
   and what they raised, with the words of the paper the author answered with. Where `state` is
   `stale` it is of an earlier picture: show it as that, and ask for a new one.
+  [`figure/finish`](#a-persons-reading-of-a-figure-figurefinish) files one.
 - `findings` is what `check` says of the reading at the paper's stage.
 - `content_sha256` stands for every file of the figure as it is now. Drawn again unchanged, a figure
   has the same.

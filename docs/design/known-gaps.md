@@ -3338,6 +3338,10 @@ Open, recorded as each change landed:
   committed review of the example read as stale on Ubuntu and macOS. Arguably correct — the
   bytes did change — but it means a review cannot be shared across machines with different
   rendering stacks, only re-stamped after re-rendering. Accepted.
+- **A figure's reading stands when its legend changes.** One of the seven questions is whether the
+  caption describes what is drawn, and the record holds the picture's digest alone. So a caption
+  rewritten since is not seen, neither by `check` nor when a reading is filed whole.
+  Pinned by `tests/test_finished_figure.py::test_a_legend_changed_since_is_not_seen`.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
   `render.record()` in Python or `mg_record()` in R, and an unrecorded one is

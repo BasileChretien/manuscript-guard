@@ -11,6 +11,7 @@ again is another.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from manuscript_guard.gates.figure_review import (
     INCOMPLETE,
     PASSED,
     REQUIRED_CHECKS,
+    REVIEWABLE,
     STALE,
     UNREAD,
     UNREADABLE,
@@ -146,7 +148,7 @@ def _figure(
     return {
         "name": one.name,
         "file": _named(one.figure, root),
-        "files": [_named(path, root) for path in _files_of(one.figure.parent, one.figure.stem)],
+        "files": [_named(path, root) for path in _files(one.figure)],
         "placed": NOT_PLACED if placed is None else BOUND if placed.bound else TYPED,
         "supplementary": None if placed is None else placed.supplementary,
         "content_sha256": content_digest(one.figure),
@@ -163,12 +165,29 @@ def _figure(
     }  # fmt: skip
 
 
+def _files(figure: Path) -> list[Path]:
+    """Every file of it, in the order a build prefers them; last, those of a format that no
+    journal's rules name, which `_files_of` leaves out: a `.webp`."""
+    known = _files_of(figure.parent, figure.stem)
+    try:
+        beside = sorted(figure.parent.iterdir())
+    except OSError:
+        beside = [figure]
+    return known + [path for path in beside if path not in known and path.is_file()
+                    and os.path.normcase(path.stem) == os.path.normcase(figure.stem)
+                    and path.suffix.lower() in REVIEWABLE]  # fmt: skip
+
+
 def _reading(one: FigureRead) -> dict[str, Any] | None:
-    """The record as it was filed, of this picture or of an earlier one, which `state` says."""
+    """The record as it was filed, of this picture or of an earlier one, which `state` says. G10
+    looks for the author's answers in a whole reading of this picture alone; they are here for
+    any, for whoever reads the figure again."""
     record = one.record
     if record is None:
         return None
-    answers = one.answers or {}
+    answers = one.answers
+    if answers is None:
+        answers, _unsaid = _replied(one.figure, record.get("findings") or [])
     return {
         "by": record["reviewed_by"],
         "on": str(record["reviewed_on"]),

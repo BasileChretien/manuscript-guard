@@ -81,7 +81,7 @@ def test_one_in_a_marked_folder_prints_its_object(
     assert str(theirs) in err and "is marked as somebody else's paper" in err
     assert ("goes to a model" in err) == (reader == "an agent")
     _says_nothing_else(said)
-    assert list(theirs.iterdir()) == [theirs / MARK, theirs / f"{WORD}.md"]
+    assert {one.name for one in theirs.iterdir()} == {MARK, f"{WORD}.md"}
 
 
 @pytest.mark.parametrize("name", LINES)

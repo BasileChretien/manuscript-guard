@@ -4599,6 +4599,23 @@ def _reply_numbers() -> Reading:
     return read
 
 
+@reading("covering letter numbers")
+def _covering_letter_numbers() -> Reading:
+    from generated import LETTER_FACTS
+
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.covering_letter import typed_numbers
+
+    classifier = Classifier.load([], [])
+
+    def read(text: str) -> list[list[Any]]:
+        """The numbers of a covering letter that are to be bound, with where each stands."""
+        return [[atom.start, atom.line, atom.text]
+                for atom in typed_numbers(text, classifier, LETTER_FACTS)]  # fmt: skip
+
+    return read
+
+
 @reading("quoted")
 def _as_quoted() -> Reading:
     from manuscript_guard.gates.revision import as_quoted

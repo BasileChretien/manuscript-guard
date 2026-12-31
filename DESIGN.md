@@ -80,6 +80,7 @@ comment or a test, is to the page of that title below.
 - [What the panel finds of the defects we know](docs/design/what-the-panel-finds-of-the-defects-we-know.md)
 - [A document reviewed blind names none of its authors](docs/design/a-document-reviewed-blind-names-none-of-its-authors.md)
 - [The submission pack writes nothing twice](docs/design/the-submission-pack-writes-nothing-twice.md)
+- [A covering letter is begun with what is on record](docs/design/a-covering-letter-is-begun-with-what-is-on-record.md)
 - [The AI-use statement names the models the records hold](docs/design/the-ai-use-statement-names-the-models-the-records-hold.md)
 - [The questions only the authors can answer](docs/design/the-questions-only-the-authors-can-answer.md)
 - [The declarations are held to authors.yaml](docs/design/the-declarations-are-held-to-authors-yaml.md)

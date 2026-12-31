@@ -150,6 +150,8 @@ ROUTES: dict[str, Route] = {
     **_all("results-binding", ("values",), "values-file-", "value-not-printable"),
     **_all(None, ("build",), "document-stale", "document-unstamped"),
     **_all("submission-pack", ("submit",), "pack-stale"),
+    # What a covering letter says is its authors'.
+    **_all("submission-pack", ("covering-letter",), "letter-", who="author"),
     # A live build cannot print what a file's `nocite` names; the offline build does.
     **_all(None, ("build", "--offline"), "nocite-not-live"),
     # The journal's own LaTeX template is the author's to give the `nocite-ids` block.

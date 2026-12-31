@@ -209,9 +209,10 @@ COMMANDS: dict[str, Declared] = {
         package=f"{READ} {FOLDER}", report_draft=WRITE, letter=WRITE,
     ),  # fmt: skip
     "screen": _row("json", files=READ),
-    "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
-                    report_draft=WRITE),  # fmt: skip
-    "confidential": _row("verb json", folder=FOLDER, paper=READ),
+    "compare": _row("json", old=f"{READ} {FOLDER}", new=READ, response=READ, comments=READ,
+                    out=WRITE, report_draft=WRITE),  # fmt: skip
+    "confidential": _row("verb json", folder=FOLDER, paper=READ, version=READ, letter=READ,
+                         comments=READ),  # fmt: skip
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
@@ -330,7 +331,7 @@ COMMANDS: dict[str, Declared] = {
         Effect(ACT, "Records that an author decided to leave a finding as it is, and why. "
                f"{_AS_A_PERSON}", _given("leave")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
-        lookup_cache=FOLDER,
+        lookup_cache=FOLDER, finished=READ,
     ),  # fmt: skip
     "checker": _row(
         "name every leave_out to title check",
@@ -378,7 +379,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
     "submit": _row(
-        "skip_checks highlight",
+        "skip_checks highlight json",
         _zotero_filter("offline", "latex", "document"),
         _picture_from_the_web("offline", "latex", "document"),
         path=FOLDER, csl=READ, document=READ,

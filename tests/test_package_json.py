@@ -9,11 +9,12 @@ their answer with `set`, and shows the file to deposit.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 from held_json import validator
-from test_package import declare_input, paper, ready, set_paper, with_package
+from test_package import declare_input, edit_fragment, paper, ready, set_paper, with_package
 
 from manuscript_guard.cli import main
 
@@ -107,6 +108,45 @@ def test_an_input_is_the_person_s_to_share_only_where_a_list_lets_it_go(
     }
 
 
+@pytest.mark.parametrize("share", [[], [TERMS]], ids=["not listed", "listed"])
+def test_another_name_of_a_restricted_file_is_not_the_person_s_to_share(
+    project: Path, share: list[str], capsys
+) -> None:
+    ready(project)
+    os.link(project / TERMS, project / "data" / "terms_kept.txt")
+
+    def declare(document: dict) -> None:
+        document["provenance"]["inputs"].append(
+            {"path": "data/terms_kept.txt", "sha256": "0" * 64, "bytes": 50, "restricted": True})
+
+    edit_fragment(project, declare)
+    with_package(project, request="Apply to the custodian.", share=share)
+    _status, said = _said(capsys, project, "--dry-run", "--skip-checks")
+    asked = _input(said, TERMS)
+    assert (asked["code"], asked["included"], asked["shareable"]) == ("same-file", False, False)
+    assert asked["shared"] is bool(share)
+
+
+def test_two_names_of_one_file_are_each_the_person_s_to_share(project: Path, capsys) -> None:
+    """Neither restricted: one alone listed stays with the other, and both listed go."""
+    ready(project)
+    os.link(project / TERMS, project / "data" / "terms_again.txt")
+
+    def declare(document: dict) -> None:
+        (held,) = [one for one in document["provenance"]["inputs"] if one["path"] == TERMS]
+        document["provenance"]["inputs"].append({**held, "path": "data/terms_again.txt"})
+
+    edit_fragment(project, declare)
+    both = [TERMS, "data/terms_again.txt"]
+    with_package(project, request="Apply to the registry.", share=[TERMS])
+    _status, said = _said(capsys, project, "--dry-run", "--skip-checks")
+    assert [_input(said, path)["code"] for path in both] == ["same-file", "not-shared"]
+    assert all(_input(said, path)["shareable"] for path in both)
+    with_package(project, share=both)
+    _status, said = _said(capsys, project, "--dry-run", "--skip-checks")
+    assert all(_input(said, path)["included"] for path in both)
+
+
 def test_every_reason_an_input_goes_or_stays_is_one_the_schema_lists(
     project: Path, capsys
 ) -> None:
@@ -147,6 +187,20 @@ def test_results_the_analysis_no_longer_writes_stop_it_and_the_way_round_is_said
     assert status == 0 and said["written"] and said["checked"] is False
 
 
+def test_a_way_round_that_would_be_refused_is_not_offered(project: Path, capsys) -> None:
+    """Results out of date, and no licence file either: `--skip-checks` gets no package."""
+    ready(project)
+    (project / "LICENSE").unlink()
+    script = project / "analysis" / "01_disproportionality.py"
+    script.write_text(script.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+    status, said = _said(capsys, project)
+    assert status == 1 and said["error"]["code"] == "checks-failing"
+    assert said["error"]["instead"] == [] and "package-licence-missing" in _codes(said)
+    assert main(["package", str(project)]) == 1
+    assert "--skip-checks" not in capsys.readouterr().out
+    assert main(["package", str(project), "--skip-checks"]) == 1
+
+
 def test_a_package_refused_for_its_own_reasons_says_so(project: Path, capsys) -> None:
     ready(project)
     (project / "LICENSE").unlink()
@@ -174,6 +228,22 @@ def test_no_results_no_pandoc_and_no_project_are_each_said(
     status, said = _said(capsys, tmp_path / "nothing", "--dry-run")
     assert (status, said["error"]["code"]) == (2, "project")
     assert said["stage"] is None and said["checked"] is None
+
+
+@pytest.mark.parametrize(
+    ("broken", "kind"),
+    [("results/broken.json", "a results file"), ("literature/ledger.yaml", "the literature")],
+)
+def test_a_file_that_cannot_be_read_is_named(
+    project: Path, broken: str, kind: str, capsys
+) -> None:
+    ready(project)
+    (project / broken).write_text("<<<<<<< HEAD\nentries: [\n", encoding="utf-8")
+    status, said = _said(capsys, project, "--dry-run")
+    assert (status, said["error"]["code"]) == (2, "project")
+    assert Path(broken).name in said["error"]["says"]
+    described = validator("packaging").schema["$defs"]["error"]["properties"]["code"]
+    assert kind in described["description"]
 
 
 @pytest.mark.parametrize("mark", [">", ">-", "|", "|-", ">+"])
@@ -212,6 +282,31 @@ def test_a_run_that_fails_as_it_writes_leaves_no_earlier_package(
     assert not Path(said["archive"]).exists() and not Path(said["folder"]).exists()
 
 
+def test_what_a_failed_run_leaves_is_not_told_as_written(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """A file held open stops the clean-up too, and a part of this run's own package stays."""
+    from manuscript_guard.deposit import write
+
+    ready(project)
+    remove = write.shutil.rmtree
+
+    def held_open(path: object, ignore_errors: bool = False, **how: object) -> None:
+        if not ignore_errors:
+            remove(path, **how)
+
+    def full(*_args: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(write, "_zip", full)
+    monkeypatch.setattr(write.shutil, "rmtree", held_open)
+    monkeypatch.delenv("MANUSCRIPT_GUARD_DEBUG", raising=False)
+    status, said = _said(capsys, project)
+    assert (status, said["written"]) == (2, False) and Path(said["folder"]).is_dir()
+    told = validator("packaging").schema["properties"]["written"]["description"]
+    assert "a part of this run's own" in told
+
+
 def test_an_error_of_the_engine_s_own_is_still_answered(
     project: Path, monkeypatch, capsys
 ) -> None:
@@ -225,6 +320,15 @@ def test_an_error_of_the_engine_s_own_is_still_answered(
     status, said = _said(capsys, ready(project), "--dry-run")
     assert status == 2 and said["error"]["code"] == "unexpected"
     assert said["error"]["says"] == "ZeroDivisionError: a fault"
+
+
+@pytest.mark.parametrize("blank", [" ", "\u200b", "..."])
+def test_a_request_that_says_nothing_is_none(project: Path, blank: str, capsys) -> None:
+    ready(project)
+    with_package(project, share=[], request=blank)
+    status, said = _said(capsys, project, "--dry-run")
+    assert said["request"] is None and "package-request-missing" in _codes(said)
+    assert status == 1 and not said["ok"]
 
 
 def test_a_setting_of_another_type_is_told_as_nothing_and_found(project: Path, capsys) -> None:

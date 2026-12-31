@@ -27,12 +27,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import yaml
 
-from manuscript_guard import __version__
+from manuscript_guard import __version__, submit_told
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.submit_told import Note
 from manuscript_guard.titles import printed_setting
 
 CREDIT_ORDER = (
@@ -62,8 +64,15 @@ class Pack:
     directory: Path
     files: tuple[Path, ...]
     manifest: Path
-    #: What the pack left out, and why: said by `submit` with the list of files.
-    notes: tuple[str, ...] = ()
+    #: What each of `files` is, in their order (`submit_told.KINDS`).
+    kinds: tuple[str, ...]
+    #: What the pack left out, and why, and what is to be known of what it holds: said by
+    #: `submit` with the list of files.
+    noted: tuple[Note, ...] = ()
+
+    @property
+    def notes(self) -> tuple[str, ...]:
+        return tuple(one.says for one in self.noted)
 
 
 def _initials(author: dict) -> str:
@@ -182,7 +191,7 @@ def response_letter(project: Project) -> str | None:
     return None if said is None else response.markdown(said)
 
 
-def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[str]]:
+def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[Note]]:
     """The response letter as a Word document in `directory`, with what it lacks, or why there is
     none: one that is not ready says so in itself, and is not for a journal, nor is one that fails
     what a built paper is held to. Neither, where no round is open."""
@@ -204,8 +213,10 @@ def _word_letter(project: Project, directory: Path) -> tuple[list[Path], list[st
             if not why:
                 lacks = [made.not_held, *(finding.message for finding in made.report.findings)]
                 return ([Path(shutil.copy2(made.path, directory))],
-                        [f"{response.DOCUMENT}: {one}" for one in lacks if one])  # fmt: skip
-    return [], [f"{response.DOCUMENT} is not packed, and {response.NAME}.md is: {why}"]
+                        [Note(submit_told.RESPONSE, f"{response.DOCUMENT}: {one}")
+                         for one in lacks if one])  # fmt: skip
+    return [], [Note(submit_told.RESPONSE, f"{response.DOCUMENT} is not packed, and "
+                     f"{response.NAME}.md is: {why}", not_packed=True)]  # fmt: skip
 
 
 def _counts(project: Project):
@@ -766,6 +777,22 @@ def plain_passage(text: str) -> str | None:
     return None if not said or any(mark in said for mark in ("{{", "}}", "[", "]")) else said
 
 
+def checklists_sent(project: Project) -> list[tuple[str, Path]]:
+    """Each reporting record the pack holds, under its name there."""
+    return [(f"{'scale' if _is_scale(project, path) else 'checklist'}-{path.name}", path)
+            for path in sorted((project.root / "reporting").glob("*.yaml"))]  # fmt: skip
+
+
+def figures_sent(project: Project) -> list[tuple[str, Path]]:
+    """Each picture the pack holds, under its name there."""
+    folder = project.path("figures")
+    if not folder.exists():
+        return []
+    return [(f"figures/{path.name}", path) for path in sorted(folder.iterdir())
+            if path.is_file()
+            and path.suffix.lower() in {".png", ".pdf", ".tif", ".tiff", ".eps"}]  # fmt: skip
+
+
 def assemble_pack(
     project: Project,
     document: Path,
@@ -774,6 +801,7 @@ def assemble_pack(
     extra: Sequence[tuple[Path, str]] = (),
     supplements: Sequence[Path] | None = None,
     coauthor_verification: str | None = None,
+    of: dict[str, Any] | None = None,
 ) -> Pack:
     """Copy or generate every part of the submission into build/submission/.
 
@@ -785,6 +813,9 @@ def assemble_pack(
     `coauthor_verification` is the publisher's copy of the co-author recap
     (`checking.recap`), written as `coauthor-verification.md` where the caller made one: the
     project has a record of co-author answers.
+
+    `of` is what the pack is of (`gates.pack.standing`), for the manifest, taken before the
+    documents were built; None takes it now.
 
     `checked=False` records in the manifest that the submission check was overridden. A
     pack assembled with `--skip-checks` was previously byte-indistinguishable from one that
@@ -808,17 +839,19 @@ def assemble_pack(
         shutil.rmtree(directory)
     directory.mkdir(parents=True)
 
-    files: list[Path] = []
+    #: Each file packed, and what it is.
+    files: dict[Path, str] = {}
 
     if document.exists():
         target = directory / document.name
         shutil.copy2(document, target)
-        files.append(target)
+        files[target] = submit_told.MANUSCRIPT
     for path, name in extra:
         target = directory / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
-        files.append(target)
+        files[target] = (submit_told.LATEX_SOURCE if name.startswith("latex/")
+                         else submit_told.MARKED_UP)  # fmt: skip
 
     from manuscript_guard.gates.journal_quotes import journal_checklist
 
@@ -826,31 +859,31 @@ def assemble_pack(
     # Society Open Science, which asks for a PDF, and nothing said so.
     main_document, wrong_format = _main_document(project, document, [name for _p, name in extra])
     generated = [
-        ("title-page.md", title_page(project)),
-        ("credit-statement.md", credit_statement(project)),
-        ("declarations.md", declarations(project)),
+        ("title-page.md", submit_told.TITLE_PAGE, title_page(project)),
+        ("credit-statement.md", submit_told.CREDIT, credit_statement(project)),
+        ("declarations.md", submit_told.DECLARATIONS, declarations(project)),
         # The document a resubmission is judged on as much as the manuscript, and the pack
         # left it out entirely: `respond` wrote it to build/ and nothing collected it, so the
         # one artefact whose claims G13 checks was the one not sent.
-        ("response-to-reviewers.md", response_letter(project)),
+        ("response-to-reviewers.md", submit_told.RESPONSE, response_letter(project)),
         # For the portal's abstract box: pasted from the .docx it carries whatever Word
         # and the clipboard make of it; this is the checked numbers and nothing else.
-        ("abstract.txt", abstract),
+        ("abstract.txt", submit_told.ABSTRACT, abstract),
         # The journal's rules no gate checks, for the corresponding author to tick and sign.
-        ("journal-checklist.md", journal_checklist(project, wrong_format)),
+        ("journal-checklist.md", submit_told.RULES, journal_checklist(project, wrong_format)),
         # For the portal's box for each figure's alternative text, where it has one.
-        ("alt-text.md", alt_texts(project)),
+        ("alt-text.md", submit_told.ALT_TEXT, alt_texts(project)),
         # What each co-author checked, item by item, with the record's chain head (Task 1).
-        ("coauthor-verification.md", coauthor_verification),
+        ("coauthor-verification.md", submit_told.COAUTHORS, coauthor_verification),
     ]
-    for name, text in generated:
+    for name, kind, text in generated:
         if text is None:
             continue
         target = directory / name
         target.write_text(text, encoding="utf-8", newline="\n")
-        files.append(target)
+        files[target] = kind
     letters, of_the_letter = _word_letter(project, directory)
-    files += letters
+    files.update(dict.fromkeys(letters, submit_told.RESPONSE))
 
     # The supplement, as its own file. Welded into the manuscript it counted against the
     # word limit and could not be uploaded to the "supplementary material" slot every
@@ -870,7 +903,7 @@ def assemble_pack(
         if supplement.exists():
             target = directory / supplement.name
             shutil.copy2(supplement, target)
-            files.append(target)
+            files[target] = submit_told.SUPPLEMENT
 
     # Each box the journal takes as a file of its own, which the build left out of the
     # manuscript and wrote beside it.
@@ -879,38 +912,34 @@ def assemble_pack(
     for box in boxes_for(project, document):
         target = directory / box.name
         shutil.copy2(box, target)
-        files.append(target)
+        files[target] = submit_told.BOX
 
-    checklists = project.root / "reporting"
-    if checklists.exists():
-        for path in sorted(checklists.glob("*.yaml")):
-            # The YAML, because it is the record and it diffs. And a table beside it,
-            # because the YAML is what the pack used to offer a journal and a journal cannot
-            # read it: an editor asking for a completed STROBE checklist wants to see the
-            # items and where each is addressed, not a serialisation of them.
-            prefix = "scale" if _is_scale(project, path) else "checklist"
-            target = directory / f"{prefix}-{path.name}"
-            shutil.copy2(path, target)
-            files.append(target)
+    for name, path in checklists_sent(project):
+        # The YAML, because it is the record and it diffs. And a table beside it,
+        # because the YAML is what the pack used to offer a journal and a journal cannot
+        # read it: an editor asking for a completed STROBE checklist wants to see the
+        # items and where each is addressed, not a serialisation of them.
+        target = directory / name
+        shutil.copy2(path, target)
+        files[target] = submit_told.REPORTING
 
-            table = directory / f"{prefix}-{path.stem}.md"
-            table.write_text(checklist_table(project, path), encoding="utf-8", newline="\n")
-            files.append(table)
+        table = target.with_suffix(".md")
+        table.write_text(checklist_table(project, path), encoding="utf-8", newline="\n")
+        files[table] = submit_told.REPORTING
 
-    figures = project.path("figures")
-    if figures.exists():
-        figure_dir = directory / "figures"
-        figure_dir.mkdir(exist_ok=True)
-        for path in sorted(figures.iterdir()):
-            if path.is_file() and path.suffix.lower() in {".png", ".pdf", ".tif", ".tiff", ".eps"}:
-                target = figure_dir / path.name
-                shutil.copy2(path, target)
-                files.append(target)
+    if project.path("figures").exists():
+        (directory / "figures").mkdir(exist_ok=True)
+    for name, path in figures_sent(project):
+        target = directory / name
+        shutil.copy2(path, target)
+        files[target] = submit_told.FIGURE
 
-    manifest = _write_manifest(project, directory, files, checked=checked,
-                               main_document=main_document)  # fmt: skip
-    notes = tuple(note for note in (left_out, wrong_format, *of_the_letter) if note)
-    return Pack(directory=directory, files=tuple(files), manifest=manifest, notes=notes)
+    manifest = _write_manifest(project, directory, [*files], checked=checked,
+                               main_document=main_document, of=of)  # fmt: skip
+    noted = [Note(submit_told.ABSTRACT, left_out, not_packed=True)] if left_out else []
+    noted += [Note(submit_told.MAIN_DOCUMENT, wrong_format)] if wrong_format else []
+    return Pack(directory, tuple(files), manifest, tuple(files.values()),
+                (*noted, *of_the_letter))  # fmt: skip
 
 
 def _main_document(project: Project, document: Path, packed_names: list[str]
@@ -998,11 +1027,20 @@ def _retrieved_on(path: Path | None) -> str:
     return str(found) if found else "not stated"
 
 
+def submission_named(project: Project) -> str:
+    """Which submission a pack made now is for."""
+    from manuscript_guard.gates.revision import rounds
+
+    revisions = rounds(project)
+    return f"revision {max(n for n, _p in revisions)}" if revisions else "first submission"
+
+
 def _write_manifest(
     project: Project, directory: Path, files: list[Path], *, checked: bool = True,
-    main_document: dict | None = None,
+    main_document: dict | None = None, of: dict[str, Any] | None = None,
 ) -> Path:
-    from manuscript_guard.gates.review import manuscript_digest, overrides
+    from manuscript_guard.gates.pack import NO_JOURNAL, standing
+    from manuscript_guard.gates.review import overrides
 
     entries = []
     for path in files:
@@ -1015,19 +1053,14 @@ def _write_manifest(
             }
         )
 
-    from manuscript_guard.gates.revision import rounds
-
-    # Which submission this is. A pack for a revision and a pack for a first submission were
-    # indistinguishable, and "which version did the journal get" is a question about a round
-    # as much as about a checksum.
-    revisions = rounds(project)
     document = {
         "schema": "manuscript-guard/submission/1",
         "title": printed_setting(project, "title"),
-        "journal": project.target_journal or "(none chosen)",
-        "submission": (
-            f"revision {max(n for n, _p in revisions)}" if revisions else "first submission"
-        ),
+        "journal": project.target_journal or NO_JOURNAL,
+        # A pack for a revision and a pack for a first submission were indistinguishable, and
+        # "which version did the journal get" is a question about a round as much as about a
+        # checksum.
+        "submission": submission_named(project),
         "assembled_on": date.today().isoformat(),
         "checks": (
             "passed"
@@ -1046,7 +1079,8 @@ def _write_manifest(
             for name in project.reporting_guidelines
         ],
         "overrides": overrides(project),
-        "manuscript_sha256": manuscript_digest(project),
+        # What the pack is of: `check` says when it is an earlier version (`gates/pack.py`).
+        **(of or standing(project)),
         # Which file is the paper, in what format, and whether the journal takes it: G4
         # reads it back (`main-document-format`), so that a pack `submit --latex` made of
         # the PDF the journal asks for is not warned of as the .docx a plain `submit` packs.

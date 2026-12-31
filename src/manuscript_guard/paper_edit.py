@@ -439,9 +439,13 @@ def value_of(key: str, words: list[str], root: Path | None = None) -> Any:
     analysis says which inputs `package.share` may list."""
     for word in words:
         if not word or word != word.strip() or not _on_a_line(key, word):
-            what = "one line" if key in (REQUEST, SHARE) else "a name"
+            if key in (REQUEST, SHARE):
+                raise Refused(
+                    f"`{key}` cannot be {word!r}: it takes one line of text, with no tab or "
+                    "other control character in it, and no space before or after it"
+                )
             raise Refused(
-                f"{word!r} is not {what}: a value is one line of text, with no space before "
+                f"{word!r} is not a name: a value is one line of text, with no space before "
                 "or after it"
             )
     if key == LICENCE:
@@ -459,10 +463,10 @@ def value_of(key: str, words: list[str], root: Path | None = None) -> Any:
         return list(words)
     if len(words) != 1:
         raise Refused(f"`{key}` takes one value, and {len(words)} were given")
-    if key == DOI:
+    if key in (REQUEST, DOI):
         from manuscript_guard.deposit import settings
 
-        return settings.doi(words[0])
+        return settings.doi(words[0]) if key == DOI else settings.request(words[0])
     if key in BOOLEAN_KEYS:
         if words[0] not in ("true", "false"):
             raise Refused(f"`{key}` takes true or false, not {words[0]!r}")

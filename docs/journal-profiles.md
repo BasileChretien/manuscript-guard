@@ -4,7 +4,8 @@ A journal profile is the journal's instructions for authors, read from its own p
 written down as data: `profiles/journals/<slug>.yaml` in the project, started from the
 annotated [template](../src/manuscript_guard/profiles/journals/TEMPLATE.yaml)
 (`manuscript-guard journal --template <slug>`) and filled by the
-[journal-profile skill](../plugin/skills/journal-profile/SKILL.md) or by hand. No profile ships with the tool, because a journal's rules
+[journal-profile skill](../plugin/skills/journal-profile/SKILL.md) or by hand, or begun with
+[no rule in it](#a-profile-with-no-rule-in-it). No profile ships with the tool, because a journal's rules
 change without notice and a rule compiled into the tool would go wrong silently. The
 template says what each field means and what to do where the page is silent: delete the
 line.
@@ -15,6 +16,73 @@ not on the stored page. A limit above 1 must state its number in its quote, and 
 each number above 1 of a box and of a graphical abstract, each of a graphical abstract's
 numbers that is not whole, and its aspect ratio. A rule no gate
 checks goes under `manual:`, quoted, and the corresponding author signs it off.
+
+## A profile with no rule in it
+
+The template's examples are rules, such as 250 words in the abstract, and each has to be replaced
+or deleted. To begin without them:
+
+```bash
+manuscript-guard journal --begin journal-of-examples --name "Journal of Examples" --url https://www.journal-of-examples.org/authors --store instructions.html
+```
+
+This writes the journal's name, the address of its page and today's date, and the page's digest
+where `--store` gives the page. The paper is held to nothing yet. It never writes over a profile that
+is there.
+
+## Instructions on several pages
+
+A journal may give its word limits on one page and its statements on another. The profile names one
+of them at its top. Once it is the target journal, add each other one, saved from your browser as
+for `--store`:
+
+```bash
+manuscript-guard journal --add article-types.html --url https://www.journal-of-examples.org/types
+```
+
+The page's text is stored beside the first, as `profiles/journals/sources/<slug>+2.txt`, and listed
+in the profile, whose other lines stay as they are:
+
+```yaml
+pages:
+  - page_file: profiles/journals/sources/journal-of-examples+2.txt
+    source_url: https://www.journal-of-examples.org/types
+    retrieved_on: 2026-12-31
+    page_sha256: 5c1e...
+```
+
+A quote may then stand on any of the pages, whole on one of them, and G4 says of each page on its
+own that it is not stored, that it has changed or that it was read more than a year ago. Read one
+again with `--reread <file> --page <its page_file>`: only the rules that stand on no other page are
+looked for on it. A page added is new to whoever signed off the rules under `manual:`, so that
+sign-off is asked for again.
+
+## What is known of each rule
+
+A quote can be on the page and the rule still be wrong, as when it is the limit of another type of
+article. So the profile can also keep who confirmed a rule, under `confirmed:`, and who looked for
+one and found that the pages have none, under `no_rule:`. Of the rules a paper is most often held
+to, `manuscript-guard journal` says which state each is in:
+
+| State | What it means |
+|---|---|
+| `confirmed` | it is in the profile, and a named person confirmed this value with these words |
+| `unconfirmed` | it is in the profile, and nobody did, or its value or its words were changed since |
+| `none` | a named person says that the pages have no such rule |
+| `open` | nobody has said anything of it, or the pages were changed since |
+
+They are the ten limits, the sections, how the abstract is set out, the statements of the back
+matter, the reference style and whether it numbers, the format of the main document, the English,
+how the review is blinded and the reporting guidelines. What else a profile states, a box or a rule
+on the figures, is listed with no state. No command writes the two blocks yet, and a profile without
+them is as valid as before: its rules are `unconfirmed`, and each is held against the paper all the
+same.
+
+`journal --json` gives each rule with its value, its words and where they stand on the page, with
+the lines around them ([serve.md](serve.md#what-journal-prints)). A cell of a table is a line of its
+own in the stored text, so "250 words" says nothing without the lines before it. Why a rule is
+confirmed by a person, and what comes next, is in [its design
+page](design/a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md).
 
 ## A page behind a bot check
 
@@ -267,6 +335,7 @@ manuscript-guard journal --reread new-sharing.txt --page profiles/journals/sourc
 ```
 
 Without `--page`, or with `--page` naming the instructions page's file, `--reread` reads the
-instructions page again, against the quotes held to it alone. `--page` without `--reread` or
+instructions page again, against the quotes held to it alone. A block that names one of the
+further pages under `pages:` is held to that page alone. `--page` without `--reread` or
 `--store` is refused. A box names its page in its own entry; two blocks may name one page. See also
 [DESIGN.md](../DESIGN.md).

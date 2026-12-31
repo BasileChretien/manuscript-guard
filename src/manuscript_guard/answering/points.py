@@ -30,7 +30,7 @@ REVIEWER = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 class PointRefusedError(ContractError):
-    """The round's file is left as it was, and the sentence says why."""
+    """The file is left as it was, and the sentence says why."""
 
 
 @dataclass(frozen=True)
@@ -175,8 +175,8 @@ def _read(text: str) -> tuple[yaml.MappingNode, dict]:
     for token in yaml.scan(text, Loader=yaml.SafeLoader):
         if isinstance(token, yaml.AnchorToken | yaml.AliasToken):
             raise PointRefusedError(say(
-                "line {line} of the round's file holds an anchor or an alias, through which one "
-                "edit can change another point; write the words out where they are used",
+                "line {line} of the file holds an anchor or an alias, through which one edit can "
+                "change another place; write the words out where they are used",
                 line=token.start_mark.line + 1))  # fmt: skip
     root = yaml.compose(text, Loader=yaml.SafeLoader)
     nodes = [root]
@@ -189,8 +189,8 @@ def _read(text: str) -> tuple[yaml.MappingNode, dict]:
             for key, value in node.value:
                 if key.value in seen:
                     raise PointRefusedError(say(
-                        "`{key}` is written twice in one place, on line {line} of the round's file "
-                        "the second time; take one out",
+                        "`{key}` is written twice in one place, on line {line} of the file the "
+                        "second time; take one out",
                         key=key.value, line=key.start_mark.line + 1))  # fmt: skip
                 seen.add(key.value)
                 nodes.append(value)
@@ -388,8 +388,10 @@ def _after(text: str, items: yaml.SequenceNode, *new: Any) -> _Splice:
     return _Splice(end, end, "".join(space + _item(value, column) for value in new))
 
 
-def _written(text: str, node: yaml.MappingNode, pairs: dict, key: str, value: Any) -> _Splice:
-    """`key: value` in the place of what the key holds, or after the key that goes before it."""
+def _written(text: str, node: yaml.MappingNode, pairs: dict, key: str, value: Any,
+             keys: tuple[str, ...] = KEYS) -> _Splice:  # fmt: skip
+    """`key: value` in the place of what the key holds, or after the one of `keys` that goes
+    before it."""
     column = node.start_mark.column
     if key in pairs:
         name, held = pairs[key]
@@ -401,7 +403,7 @@ def _written(text: str, node: yaml.MappingNode, pairs: dict, key: str, value: An
             # A comment after the old words, which would be read as the last of the new.
             lines = [f"{key}: {_lines(value, one_line=True)[0]}"]
         return _Splice(name.start_mark.index, end, _indented(lines, column))
-    before = [name for name in KEYS[: KEYS.index(key)] if name in pairs]
+    before = [name for name in keys[: keys.index(key)] if name in pairs]
     end = _line_end(text, _end(text, pairs[before[-1]][1]))
     return _Splice(end, end, "\n" + " " * column + _indented(_lines({key: value}), column))
 
@@ -424,8 +426,8 @@ def _holds_no_remark(text: str, start: int, node: yaml.Node) -> None:
         found = text.find("#", at, begins)
         if found >= 0:
             raise PointRefusedError(say(
-                "a comment on line {line} of the round's file stands among the words to replace, "
-                "and would go with them; move it above them first",
+                "a comment on line {line} of the file stands among the words to replace, and "
+                "would go with them; move it above them first",
                 line=text.count("\n", 0, found) + 1))  # fmt: skip
         at = max(at, until)
 

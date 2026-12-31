@@ -23469,6 +23469,66 @@ def set_hazards(text: str) -> dict[str, tuple[str, str]]:
     return planted
 
 
+#: The forms each setting of a deposit is in under `package`, before it is set: `{c}` is where a
+#: comment may stand beside it. How to ask for the inputs left out is sentences, which a person
+#: writes over several lines, a `#` among their words.
+DEPOSIT_REQUESTS = {
+    "absent": "",
+    "a line": "  request: Apply to the registry.{c}\n",
+    "a quoted line": "  request: 'Apply: #1 of the list'{c}\n",
+    "folded": "  request: >{c}\n    Apply to\n    # of the registry\n    and wait.\n",
+    "literal, a line left out": "  request: |-{c}\n    Apply to the registry.\n\n    Then wait.\n",
+    "two lines": "  request: Apply to\n    the registry.{c}\n",
+    "two quoted lines": '  request: "Apply: to\n    the registry"{c}\n',
+}
+_DEPOSIT_LICENCES = ("", "  licence: Apache-2.0{c}\n", "  licence: [MIT, CC0-1.0]{c}\n",
+                     "  licence:{c}\n    - Apache-2.0\n    - CC0-1.0\n")  # fmt: skip
+_DEPOSIT_SHARES = ("", "  share: []{c}\n", "  share: [data/a.csv]{c}\n",
+                   "  share:{c}\n    - data/a.csv\n    - 'data/b c.csv'\n")  # fmt: skip
+_DEPOSIT_DOIS = ("", "  doi: 10.5281/zenodo.1{c}\n", "  doi: '10.5281/zenodo.2'{c}\n")
+#: What each is set to. A sentence may read as YAML of another kind, or hold what ends one.
+DEPOSIT_VALUES = {
+    "package.request": ("Write to the registry: it's free, #1 in line.", "yes", "2026", "- none",
+                        'The "custodian" decides.', "\u767b\u9332\u7c3f\u306b\u3000\u7533\u8acb",
+                        "\u00c9crire au registre\u00a0: comit\u00e9."),
+    "package.share": (["data/new.csv"], ["data/a.csv", "data/it's here.csv"], []),
+    "package.doi": ("10.5281/zenodo.1234567", "10.17605/OSF.IO/ABCDE"),
+}  # fmt: skip
+
+
+@st.composite
+def deposit_files(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """`paper.yaml` files whose `package` says something of a deposit already, one for each form
+    of `DEPOSIT_REQUESTS`, each with the value to set each key to. Comments carry a mark of their
+    own, `cN`, above a setting, beside it and after the last; blank lines follow some; and each
+    key stands under `lookup` too, where a careless edit would take it."""
+    files = []
+    for request in DEPOSIT_REQUESTS.values():
+        marks = iter(range(100))
+        licence = draw(st.sampled_from(_DEPOSIT_LICENCES))
+        settings = [request, licence, draw(st.sampled_from(_DEPOSIT_SHARES)),
+                    draw(st.sampled_from(_DEPOSIT_DOIS)), "  date: 2026-10-28\n"]  # fmt: skip
+        inside = []
+        for setting in draw(st.permutations([one for one in settings if one])):
+            above = f"  # c{next(marks)}\n" if draw(st.booleans()) else ""
+            beside = f"  # c{next(marks)}" if draw(st.booleans()) else ""
+            blank = "\n" * draw(st.integers(0, 2))
+            inside.append(above + setting.replace("{c}", beside) + blank)
+        others = [f"stage: design  # c{next(marks)}\n", f"# c{next(marks)}\n",
+                  "lookup:\n  not_indexed:\n    request: a citekey\n    doi: another\n"]
+        blocks = draw(st.permutations([*others, "package:\n" + "".join(inside)]))
+        text = "schema: manuscript-guard/paper/1\ntitle: A paper\n" + "".join(blocks)
+        values: dict[str, Any] = {key: draw(st.sampled_from(each))
+                                  for key, each in DEPOSIT_VALUES.items()}  # fmt: skip
+        # `set` writes one licence of a list as that list's one entry (`paper_edit.set_key`).
+        values["package.licence"] = draw(st.sampled_from(
+            (["MIT"], ["MIT", "CC-BY-4.0"]) if "    - " in licence
+            else ("MIT", ["MIT", "CC-BY-4.0"])))  # fmt: skip
+        files.append({"text": text.replace("\n", "\r\n") if draw(st.booleans()) else text,
+                      "values": values})  # fmt: skip
+    return files
+
+
 # ------------------------------------------------------ `ai_use` of authors.yaml, written
 
 #: What an author may type as a tool or as what it did: words YAML reads as something else, a mark
@@ -34051,6 +34111,60 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
             else [1, 2] if kind == "first out" else [],
         })  # fmt: skip
     return {"text": text, "lines": lines, "edits": edits}
+
+
+#: The fields a finding may have an answer in, by what the answer is.
+ANSWERED_BY = {
+    "open": (), "done": ("resolution", "resolved_on"),
+    "left": ("overridden", "resolved_on", "overridden_by"), "left, nobody named": ("overridden",),
+}  # fmt: skip
+
+
+@st.composite
+def answered_records(draw: st.DrawFn) -> dict[str, Any]:
+    """A reader's record with a finding of each kind of `ANSWERED_BY`, in an order drawn, its
+    keys in any order and its words laid out in any way, remarks of the authors' between them;
+    the first finding opens on a field of its answer where it has one, and the last has the id
+    of the one before. And an answer of each kind to each of them. `lines` gives each line with
+    the finding it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/review/1\nreviewer: reader   # who read it\n"
+                    "findings:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(ANSWERED_BY)))
+    ids = [f"r{number}" for number in range(1, len(kinds))]
+    for at, (kind, name) in enumerate(zip(kinds, [*ids, ids[-1]], strict=True)):
+        remark(margin)
+        keys = draw(st.permutations(["id", "severity", "finding", *ANSWERED_BY[kind]]))
+        if at == 0 and kind != "open":
+            keys = [ANSWERED_BY[kind][0], *(key for key in keys if key != ANSWERED_BY[kind][0])]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": name, "severity": "major", "resolved_on": "2026-12-02"}.get(key)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    if draw(st.booleans()):
+        put(None, None, "reading_sha256: " + "a" * 64)
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    answers = [(at, kind, draw(said) if kind != "taken back" else None)
+               for at in range(len(kinds)) for kind in ("done", "left", "taken back")]  # fmt: skip
+    return {"text": text, "lines": lines, "kinds": kinds, "answers": answers}
 
 
 # ------------------------------------------------------------------- a journal's letter

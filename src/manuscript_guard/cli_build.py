@@ -17,12 +17,13 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from manuscript_guard import build_told, running
+from manuscript_guard import build_told, package_told, running, submit_told
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
@@ -38,6 +39,12 @@ if TYPE_CHECKING:
 # command line would import, and `cli.build_parser` imports this one to add these commands.
 
 
+#: How a line says that a file is not in the pack, which `submit --json` tells apart from what
+#: is to be known of one that is.
+_NOT_MARKED_UP = "the supplement is not marked up"
+_NO_RECAP = "no coauthor-verification.md is packed"
+
+
 def _cli() -> ModuleType:
     """`manuscript_guard.cli`, read when a command runs."""
     from manuscript_guard import cli
@@ -48,51 +55,64 @@ def _cli() -> ModuleType:
 def cmd_package(args: argparse.Namespace) -> int:
     """Write the package an author deposits: the code, the results and what they ran with,
     and never the data a custodian keeps. It refuses while G1 fails, since a package of
-    results the analysis no longer writes is the wrong package, and it uploads nothing."""
+    results the analysis no longer writes is the wrong package, and it uploads nothing. With
+    `--json` what it lists or wrote is printed as one object (`package_told`)."""
+    return package_told.answered(args, _package)
+
+
+def _package(args: argparse.Namespace, told: package_told.Told) -> int:
     from manuscript_guard.deposit import PackageError, deposit_steps, plan_package, write_package
 
     project, contract_report = load_project(args.path)
+    told.project = project
     _namespace, results, _literature, load_report = load_namespace(project)
     stage = resolve_stage(project, None, False)
     checks, _deferred = apply_stage(
         merge_all([contract_report, load_report, _cli().check_freshness(project, results),
                    _cli().check_restricted_inputs(project, results),
                    _cli().check_vault_results(project, results, stage)]), stage)  # fmt: skip
+    told.held_to(stage, checks)
     try:
         plan = plan_package(project, results, with_manuscript=args.with_manuscript,
                             citation=args.citation or args.root_citation,
                             ro_crate=args.ro_crate, companion=args.companion)  # fmt: skip
     except PackageError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return told.stopped(2, exc.word, str(exc))
+    told.planned(plan)
     if args.dry_run:
         print(_package_listing(project, plan))
         if args.root_citation:
-            print("\n".join(_root_citation(project, plan, dry_run=True)))
+            told.root = _root_citation(project, plan, dry_run=True)
+            print("\n".join(told.root))
         if not checks.ok:
             print(f"\n{checks.render(project.root)}\n\nIt would not be written while these fail.")
         return 0 if plan.report.ok and checks.ok else 1
     if not checks.ok and not args.skip_checks:
         print(checks.render(project.root))
-        print(f"\n{len(checks.failures)} failing. A package is what others will run again, so "
-              "it is not written while the results are not what the analysis writes.\n"
-              "Use --skip-checks only to see what it would hold; MANIFEST.yaml says so.")
-        return 1
+        why = (f"{len(checks.failures)} failing. A package is what others will run again, so "
+               "it is not written while the results are not what the analysis writes.")
+        # The way round is one only where nothing else stops the package.
+        ways = [package_told.TO_SEE_IT] if plan.report.ok else []
+        print("\n" + "\n".join([why, *(way.says for way in ways)]))
+        return told.stopped(1, package_told.CHECKS, why, *ways)
     if not plan.report.ok:
-        print(plan.report.render(project.root))
-        print("\nThe package is not written.")
-        return 1
+        why = "The package is not written."
+        print(f"{plan.report.render(project.root)}\n\n{why}")
+        return told.stopped(1, package_told.REFUSED, why)
     if plan.report.findings:
         print(plan.report.render(project.root))
     try:
         written = write_package(project, plan, checked=checks.ok)
     except PackageError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return told.stopped(2, exc.word, str(exc))
+    told.written = True
     print(f"{len(plan.entries) + 2} files, {sum(not i.included for i in plan.inputs)} input(s) "
           f"withheld.\n{deposit_steps(project, written)}")  # fmt: skip
     if args.root_citation:
-        print("\n" + "\n".join(_root_citation(project, plan, dry_run=False)))
+        told.root = _root_citation(project, plan, dry_run=False)
+        print("\n" + "\n".join(told.root))
     return 0
 
 
@@ -431,7 +451,7 @@ def _marked_up(
         if old_supplement is None:
             named = "name it with `--since-supplement`, or " if by_option else ""
             notes.append(
-                "the supplement is not marked up: the round kept no copy of the one the "
+                f"{_NOT_MARKED_UP}: the round kept no copy of the one the "
                 f"journal received; {named}put it at revision/round-<n>/submitted/{SUPPLEMENT}"
             )
         else:
@@ -614,12 +634,18 @@ def cmd_build(args: argparse.Namespace) -> int:
     """`build`: what it did told as it goes, and with `--json` printed as one object, on every
     exit but a command line it could not read. The sentences then go to standard error, where
     a person still reads them, so that standard output holds the object alone."""
+    return _told(args, build_told, _build)
+
+
+def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]) -> int:
+    """The exit status `run` ends with, recorded by `telling`, the module that keeps what the
+    command tells and gives it as JSON."""
     as_json = getattr(args, "json", False)
-    with build_told.recording() as told:
+    with telling.recording() as told:
         aside = contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext()
         try:
             with aside:
-                told.status = _build(args)
+                told.status = run(args)
         except BrokenPipeError:
             raise
         except Exception as exc:
@@ -627,10 +653,10 @@ def cmd_build(args: argparse.Namespace) -> int:
             told.status = 2
             build_told.raised(exc)
             if as_json:
-                print(build_told.as_json(told))
+                print(telling.as_json(told))
             raise
         if as_json:
-            print(build_told.as_json(told))
+            print(telling.as_json(told))
         return told.status
 
 
@@ -968,18 +994,28 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
 
 
 def cmd_submit(args: argparse.Namespace) -> int:
+    """`submit`: what it did told as it goes, and with `--json` printed as one object, as a
+    build's is (`cmd_build`)."""
+    return _told(args, submit_told, _submit)
+
+
+def _submit(args: argparse.Namespace) -> int:
     """Assemble everything a journal asks for, once the submission check passes."""
     from manuscript_guard.build import SubmissionError, assemble_pack
     from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError
 
-    report, project, _stage, _deferred = running.run_all(args.path, submission=True)
+    build_told.step("check")
+    report, project, stage, _deferred = running.run_all(args.path, submission=True)
+    build_told.held_to(stage, report)
+    submit_told.into(project.path("build") / "submission")
     from manuscript_guard.gates.revision import rounds
 
     # A marked-up copy given as the document is refused by name before the copies are
     # cleared: in build/marked-up/, it would be taken away first and reported missing.
-    if args.document is not None and _cli()._refused_marked_up(
-        args.document, "packed as the manuscript"
+    if args.document is not None and (
+        refused := _cli()._refused_marked_up(args.document, "packed as the manuscript")
     ):
+        build_told.stopped(submit_told.DOCUMENT, refused)
         return 1
     if rounds(project):
         # Before anything can stop the pack, as `build` does: a copy left by an earlier run
@@ -987,20 +1023,26 @@ def cmd_submit(args: argparse.Namespace) -> int:
         _cleared_marked_up(project)
     if not report.ok and not args.skip_checks:
         print(report.render(project.root))
-        print(
-            f"\n{len(report.failures)} failing. A submission pack is the version you send "
-            f"anywhere, so it is not assembled while anything is outstanding.\n"
-            f"Use --skip-checks only to see what the pack would contain."
-        )
+        says = (f"{len(report.failures)} failing. A submission pack is the version you send "
+                "anywhere, so it is not assembled while anything is outstanding.")  # fmt: skip
+        build_told.stopped(build_told.CHECKS, says, submit_told.TO_SEE_IT)
+        print(f"\n{says}\n{submit_told.TO_SEE_IT.says}")
         return 1
 
+    from manuscript_guard.gates.pack import standing
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
+    # Before the documents are built, which takes a while: a change made meanwhile may be in
+    # them or not, and the pack is then said to be of an earlier version. A document given was
+    # built before, and says of what itself.
+    of = standing(project, given=args.document)
+    build_told.step("write")
     if manuscript_format(project.path("manuscript")) == LATEX or getattr(args, "latex", False):
         _no_page_where_blind(project)
-        return _submit_latex(project, report, args)
+        return _submit_latex(project, report, args, of)
     namespace, results, _literature, _ = load_namespace(project)
     from manuscript_guard.build.code_links import code_links
+    from manuscript_guard.gates.numbers import is_supplementary
 
     # A document a co-author edited is packed as it came back: none is built here.
     links = code_links(project, results) if args.document is None else None
@@ -1008,25 +1050,26 @@ def cmd_submit(args: argparse.Namespace) -> int:
         _no_page_where_blind(project)
     assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
-        print(assemble_report.render(project.root))
-        return 1
+        return _not_assembled(project, assemble_report)
     _cli()._print_assembly_warnings(assemble_report, project)
     # As `build` does, where the document is built here.
+    by_citeproc = None
     if args.document is None:
-        args, _note = _by_citeproc(project, assembled, args)
+        args, by_citeproc = _by_citeproc(project, assembled, args)
 
     document = args.document
     if document is None:
         mode = OFFLINE if args.offline else LIVE
+        build_told.in_mode(mode, None if by_citeproc is None else by_citeproc.message)
         style = _cli()._journal_style(project, args)
         try:
             built = _cli().build_document(project, assembled, mode=mode, csl=style)
         except MisreadError as exc:
-            print(f"manuscript-guard: {exc}", file=sys.stderr)
-            return 1
+            return build_told.refused(1, build_told.MISREAD, str(exc))
         except BuildError as exc:
-            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            _said_build_error(exc, args.offline)
             return 2
+        build_told.found(built.report)
         # `build` prints this report and `submit` used to drop it, so `submit` verified
         # strictly less than an ordinary build. The finding it discarded was
         # `no-live-citations` — the case where the Zotero filter failed quietly and every
@@ -1035,22 +1078,25 @@ def cmd_submit(args: argparse.Namespace) -> int:
         if built.report.findings:
             print(built.report.render(project.root))
         if not built.report.ok:
-            print("\nThe document did not build cleanly. The pack is not assembled.")
-            return 1
+            return _no_pack(build_told.BUILD, "The document did not build cleanly.")
+        _said_live_citations(built.report.counts.get("zotero_fields"))
         document = built.output
         # Built here as well as in `build`, so the supplement in the pack is the one that
         # belongs to this manuscript. Taking whatever `supplementary.docx` happened to be
         # lying in build/ is how a supplement arrives at a journal a version behind the
         # paper it is supplementing.
+        if any(is_supplementary(project.path("manuscript"), one.path) for one in assembled):
+            build_told.step("supplement")
         try:
             _cli()._build_supplement(project, assembled, mode=mode, csl=style, needed=True)
         except MisreadError as exc:
-            print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
+            build_told.refused(1, build_told.MISREAD, f"the supplement is not built: {exc}")
             print("\nThe pack is not assembled.")
             return 1
         except BuildError as exc:
             # The one on disk is an earlier build's, and was packed as this one's.
-            print(f"manuscript-guard: {exc}", file=sys.stderr)
+            why = exc.__cause__ if isinstance(exc.__cause__, BuildError) else exc
+            build_told.refused(2, build_told.code_of(why, build_told.BUILD), str(exc))
             print(f"\nThe pack is not assembled.{_earlier_pack(project)}")
             return 2
         _said_code_links(project, links)
@@ -1058,7 +1104,6 @@ def cmd_submit(args: argparse.Namespace) -> int:
     # A build refused as a misread removes its document and its supplement, and a pack was
     # then assembled without either, and reported as made.
     from manuscript_guard.build.submission import supplement_for
-    from manuscript_guard.gates.numbers import is_supplementary
 
     supplement = supplement_for(project, document)
     wants_supplement = any(
@@ -1067,8 +1112,8 @@ def cmd_submit(args: argparse.Namespace) -> int:
     )
     for needed in [document, *([supplement] if wants_supplement else [])]:
         if not needed.is_file():
-            print(f"manuscript-guard: {needed} does not exist; build it first", file=sys.stderr)
-            return 2
+            return build_told.refused(2, submit_told.MISSING,
+                                      f"{needed} does not exist; build it first")  # fmt: skip
     # The document packed may be a copy a co-author edited in Word, which is where the
     # author fields come from; the build checked only the one it made.
     from manuscript_guard.build.blinding import check_blinded
@@ -1076,51 +1121,73 @@ def cmd_submit(args: argparse.Namespace) -> int:
     # At a revision, the copy that shows what changed since the round's document, which
     # journals ask for beside the manuscript itself.
     marked: list[tuple[Path, str]] = []
-    marked_notes: list[str] = []
+    marked_notes: list[submit_told.Note] = []
     if rounds(project):
         from manuscript_guard.markedup import MarkedUpError
 
+        build_told.step("marked-up")
         form = "highlighted" if args.highlight else "tracked"
         try:
-            made, marked_notes = _marked_up(
+            made, said = _marked_up(
                 project, document, supplement if wants_supplement else None,
                 since=None, round_number=None, form=form, by_option=False,
             )  # fmt: skip
+            marked_notes = [
+                submit_told.Note(submit_told.MARKED_UP, one, not_packed=True)
+                if _NOT_MARKED_UP in one else submit_told.Note(build_told.MARKED_UP_NOTE, one)
+                for one in said
+            ]  # fmt: skip
         except MarkedUpError as exc:
-            marked_notes = [f"no marked-up copy is packed: {exc}"]
+            marked_notes = [_no_marked_up(str(exc))]
             made = []
         suffix = "-highlighted" if form == "highlighted" else "-marked-up"
         marked = [(path, f"{path.name.split('.')[0]}{suffix}.docx") for _old, path in made]
 
+    build_told.step("look-over")
     packed = [document] if args.document is not None else []
     packed += [supplement] if wants_supplement else []
     packed += [path for path, _name in marked]
     blind = merge_all([check_blinded(project, path) for path in packed])
+    build_told.found(blind)
     if blind.findings:
         print(blind.render(project.root))
     if not blind.ok:
-        print("\nThe document names an author, or could not be read to tell, and the "
-              "journal's review is blind. The pack is not assembled.")  # fmt: skip
-        return 1
+        return _no_pack(build_told.NAMES_AUTHOR,
+                        "The document names an author, or could not be read to tell, and the "
+                        "journal's review is blind.")  # fmt: skip
     # Each document packed, as the one built was: a co-author's copy can hold what the
     # build did not write. The supplement built here was checked as it was built.
     from manuscript_guard.build.hidden_text import check_hidden_text, hides
 
     unseen = merge_all([check_hidden_text(path) for path in packed])
+    build_told.found(unseen)
     if hides(unseen):
         print(unseen.render(project.root))
-        print("\nA document holds text its reader does not see, or words to a model where "
-              "its reader does not look. The pack is not assembled.")  # fmt: skip
-        return 1
+        return _no_pack(build_told.HIDES_TEXT,
+                        "A document holds text its reader does not see, or words to a model where "
+                        "its reader does not look.")  # fmt: skip
 
+    build_told.step("pack")
     try:
         coauthors = _coauthor_verification(project)
         pack = assemble_pack(project, document, checked=report.ok, extra=marked,
-                             coauthor_verification=coauthors.text)  # fmt: skip
+                             coauthor_verification=coauthors.text, of=of)  # fmt: skip
     except SubmissionError as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return build_told.refused(2, submit_told.PACK, str(exc))
     return _packed(project, report, pack, marked_notes, coauthors)
+
+
+def _no_pack(code: str, why: str) -> int:
+    """No pack is made of what was built, and why."""
+    says = f"{why} The pack is not assembled."
+    build_told.stopped(code, says)
+    print(f"\n{says}")
+    return 1
+
+
+def _no_marked_up(why: str) -> submit_told.Note:
+    return submit_told.Note(submit_told.MARKED_UP, f"no marked-up copy is packed: {why}",
+                            not_packed=True)  # fmt: skip
 
 
 def _earlier_pack(project) -> str:
@@ -1131,7 +1198,7 @@ def _earlier_pack(project) -> str:
             if pack.is_dir() else "")  # fmt: skip
 
 
-def _submit_latex(project, report, args: argparse.Namespace) -> int:
+def _submit_latex(project, report, args: argparse.Namespace, of: dict[str, Any]) -> int:
     """`submit` for a LaTeX manuscript, or `submit --latex` for a Markdown one: the source as
     one folder, `latex/`, compiled alone, and that compile's PDFs as the documents (steps 10
     and 11)."""
@@ -1143,9 +1210,10 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
     from manuscript_guard.gates.revision import rounds
 
     if args.document is not None:
-        print("manuscript-guard: --document packs a Word document a co-author edited, and a "
-              "LaTeX manuscript is packed from its source", file=sys.stderr)  # fmt: skip
-        return 2
+        return build_told.refused(2, build_told.OPTIONS,
+                                  "--document packs a Word document a co-author edited, and a "
+                                  "LaTeX manuscript is packed from its source")  # fmt: skip
+    build_told.in_latex(args.offline)
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     if manuscript_format(project.path("manuscript")) != LATEX:
@@ -1157,43 +1225,41 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
         try:
             packed = pack_latex(project, namespace, results, engine=_cli()._latex_engine(project))
         except LatexMissing as exc:
-            print(f"manuscript-guard: {exc}", file=sys.stderr)
-            return 2
-        except BuildError as exc:
-            print(f"manuscript-guard: the pack is not assembled: {exc}", file=sys.stderr)
-            return 1
-        except OSError as exc:
-            print(f"manuscript-guard: the pack is not assembled: {exc}", file=sys.stderr)
-            return 2
+            return build_told.refused(2, build_told.NO_LATEX, str(exc))
+        except (BuildError, OSError) as exc:
+            return build_told.refused(1 if isinstance(exc, BuildError) else 2,
+                                      build_told.code_of(exc, build_told.LATEX),
+                                      f"the pack is not assembled: {exc}")  # fmt: skip
         from manuscript_guard.build.code_links import latex_code_links
 
         _said_code_links(project, latex_code_links(project, results))
     if packed.undefined:
         for left in packed.undefined:
             print(f"LaTeX left the {left} undefined")
-        print("\nAn undefined citation or reference fails at submission: the PDF prints `?` "
-              "where it stands. The pack is not assembled.")  # fmt: skip
-        return 1
+        return _no_pack(build_told.UNDEFINED,
+                        "An undefined citation or reference fails at submission: the PDF prints "
+                        f"`?` where it stands ({', '.join(packed.undefined)}).")  # fmt: skip
+    build_told.step("look-over")
     blind = check_blinded_latex(project, list(packed.files))
+    build_told.found(blind)
     if blind.findings:
         print(blind.render(project.root))
     if not blind.ok:
-        print("\nThe source names an author, and the journal's review is blind. The pack is "
-              "not assembled.")  # fmt: skip
-        return 1
+        says = "The source names an author, and the journal's review is blind."
+        return _no_pack(build_told.NAMES_AUTHOR, says)
     notes = []
     if rounds(project):
-        notes.append("no marked-up copy is packed: `build --marked-up` makes Word copies, "
-                     "and the LaTeX source is packed without one")  # fmt: skip
+        notes.append(_no_marked_up("`build --marked-up` makes Word copies, and the LaTeX source "
+                                   "is packed without one"))  # fmt: skip
+    build_told.step("pack")
     try:
         coauthors = _coauthor_verification(project)
         pack = assemble_pack(project, packed.documents[0], checked=report.ok,
                              extra=[(path, f"latex/{path.name}") for path in packed.files],
                              supplements=packed.documents[1:],
-                             coauthor_verification=coauthors.text)  # fmt: skip
+                             coauthor_verification=coauthors.text, of=of)  # fmt: skip
     except SubmissionError as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
+        return build_told.refused(2, submit_told.PACK, str(exc))
     return _packed(project, report, pack, notes, coauthors)
 
 
@@ -1225,8 +1291,7 @@ def _coauthor_verification(project) -> _Coauthors:
     if not decisions_path(project.root).is_file():
         return _Coauthors()
     if manuscript_format(project.path("manuscript")) == LATEX:
-        return _Coauthors(notes=("no coauthor-verification.md is packed: `checker` reads a "
-                                 "Markdown manuscript only",))  # fmt: skip
+        return _Coauthors(notes=(f"{_NO_RECAP}: `checker` reads a Markdown manuscript only",))
     said = io.StringIO()
     try:
         # What it prints of the items it leaves out is for `checker`; what it could not read
@@ -1234,12 +1299,12 @@ def _coauthor_verification(project) -> _Coauthors:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
             items = _cli()._checking_items(project, None)
     except ItemsError as exc:
-        return _Coauthors(notes=(f"no coauthor-verification.md is packed: {exc}",))
+        return _Coauthors(notes=(f"{_NO_RECAP}: {exc}",))
     unread = tuple(f"coauthor-verification.md: {line}" for line in said.getvalue().splitlines())
     try:
         text = make(project, items, earlier=earlier_for(project), publisher=True).text
     except RecapError as exc:
-        text, unread = None, (*unread, f"no coauthor-verification.md is packed: {exc}")
+        text, unread = None, (*unread, f"{_NO_RECAP}: {exc}")
     try:
         open_ = flags_of(project.root, items)
     except (OSError, UnicodeDecodeError, csv.Error):
@@ -1262,34 +1327,45 @@ def _coauthor_verification(project) -> _Coauthors:
     return _Coauthors(text, Report(flags), unread)
 
 
-def _packed(project, report, pack, notes: list[str], coauthors: _Coauthors | None = None) -> int:
+def _packed(project, report, pack, notes: list[submit_told.Note],
+            coauthors: _Coauthors | None = None) -> int:  # fmt: skip
     """What `submit` says of the pack it assembled."""
+    submit_told.packed(pack)
     print(f"submission pack: {pack.directory}")
     if not report.ok:
-        print(f"  assembled with --skip-checks; {pack.manifest.name} records that.")
+        submit_told.noted(submit_told.Note(
+            submit_told.UNCHECKED,
+            f"assembled with --skip-checks; {pack.manifest.name} records that."))  # fmt: skip
     for path in pack.files:
         print(f"  {path.relative_to(pack.directory)}")
     print(f"  {pack.manifest.name}")
-    for note in (*pack.notes, *notes):
-        print(f"  {note}")
+    for note in (*pack.noted, *notes):
+        submit_told.noted(note)
     # Said, and not refused: whether to send without an approval is the corresponding
     # author's call, and an approval given by e-mail is still one.
     from manuscript_guard.approvals import check_approvals
 
-    approvals = check_approvals(project)
-    if approvals.findings:
-        print()
-        print(approvals.render(project.root))
+    _said_to_settle(project, submit_told.APPROVAL, check_approvals(project))
     coauthors = coauthors or _Coauthors()
     for note in coauthors.notes:
-        print(f"  {note}")
-    if coauthors.flags.findings:
-        # As the approvals are: said, not refused (decision 7 (a) of Task 1).
-        print()
-        print(coauthors.flags.render(project.root))
-    print("\nStill to write by hand: the covering letter. No file in the project holds it.")
+        submit_told.noted(submit_told.Note(submit_told.COAUTHORS, note, _NO_RECAP in note))
+    # As the approvals are: said, not refused (decision 7 (a) of Task 1).
+    _said_to_settle(project, submit_told.COAUTHOR_ANSWER, coauthors.flags)
+    says = "Still to write by hand: the covering letter. No file in the project holds it."
+    submit_told.before_sending(submit_told.COVERING_LETTER, says)
+    print(f"\n{says}")
     _declare_in_letter(project)
     return 0
+
+
+def _said_to_settle(project, code: str, report: Report) -> None:
+    """What only a person settles, found of a pack that is made all the same."""
+    build_told.found(report)
+    for finding in report.findings:
+        submit_told.before_sending(code, finding.message)
+    if report.findings:
+        print()
+        print(report.render(project.root))
 
 
 def _declare_in_letter(project) -> None:
@@ -1305,7 +1381,9 @@ def _declare_in_letter(project) -> None:
     if overlapping:
         print("Declare in it the earlier outputs this paper overlaps with (ICMJE):")
         for output in overlapping:
-            print(f"  {output.kind}: {output.citekey or output.title}")
+            named = f"{output.kind}: {output.citekey or output.title}"
+            submit_told.before_sending(submit_told.EARLIER_OUTPUT, submit_told.DECLARE + named)
+            print(f"  {named}")
 
 
 def add_package(sub: argparse._SubParsersAction) -> None:
@@ -1352,6 +1430,9 @@ def add_package(sub: argparse._SubParsersAction) -> None:
                          "evidence for each, its figures, methods, limitations and the "
                          "co-authors' checking, made from the records with pandoc; implies "
                          "--ro-crate")  # fmt: skip
+    package.add_argument("--json", action="store_true",
+                         help="what goes in, what is left out and why, and what stops it, as "
+                         "JSON, for a program that shows them; with or without --dry-run")
     package.set_defaults(func=_cli().cmd_package)
 
     from manuscript_guard.deposit.bundles import BUNDLES, TARGETS
@@ -1616,5 +1697,11 @@ def add_submit(sub: argparse._SubParsersAction) -> None:
         "--highlight",
         action="store_true",
         help="at a revision, pack the changes highlighted and struck through, not tracked",
+    )
+    submit.add_argument(
+        "--json",
+        action="store_true",
+        help="print the files of the pack, what is not in it and why, and what is still to be "
+        "done before it is sent, for a program to read; the sentences go to standard error",
     )
     submit.set_defaults(func=_cli().cmd_submit)

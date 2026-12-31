@@ -30,20 +30,22 @@ SCHEMA = "capabilities"
 
 #: The schemas of what each command with `--json` prints, where one is written. A command
 #: with `--json` and no schema maps to an empty tuple; `tests/test_serve.py` holds every
-#: command with a `--json` option to a row here. The schemas of `build`, `respond` and
-#: `review`'s rounds refer to that of `check` for their findings, and `respond`'s to `build`'s for
-#: a letter that was changed and kept, so a front end is given each.
+#: command with a `--json` option to a row here. The schemas of `build`, `package`, `respond` and
+#: `review`'s rounds refer to that of `check` for their findings, `respond`'s to `build`'s for a
+#: letter that was changed and kept, and `submit`'s to both, so a front end is given each.
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "approve": ("approve", "check"), "audit": ("audit",),
     "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
     "communicate": (), "compare": ("compare",), "confidential": ("confidential",),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
-    "palettes": (), "passages": (),
+    "package": ("packaging", "check"), "palettes": (), "passages": (),
     "proof": (), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),
-    "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending"),
+    "review": ("review-rounds", "check", "ai-use", "review-providers", "review-sending",
+               "review-answer"),
     "reworded": (), "screen": (), "search": (),
-    "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"), "trace": (),
+    "setup": ("setup-questions", "setup-applied"), "sign": ("sign", "check"),
+    "submit": ("submit", "build", "check"), "trace": (),
 }  # fmt: skip
 
 _PACKAGE = Path(__file__).resolve().parent.parent

@@ -1,5 +1,6 @@
 """`respond --point`: one point of a revision round added, changed or taken out; and, for
-`respond --divided`, any other edit of a round's file (`changed_by`).
+`respond --divided`, any other edit of a round's file (`changed_by`); and of any other file of
+the authors' (`rewritten`), which `review --answer` writes a finding's answer through.
 
 It writes the round's file and no other, and only where the file is the one that was read
 (`text_files.TextFiles`). The rest of the file stays as it was typed (`points.edited`), what the
@@ -27,6 +28,9 @@ from manuscript_guard.gates.revision import rounds
 from manuscript_guard.said import say
 from manuscript_guard.text_files import TextChangedError, TextFiles
 
+#: The schema of a round's file.
+ROUND = "revision"
+
 
 @dataclass(frozen=True)
 class Written:
@@ -52,8 +56,16 @@ def changed_by(
     """What `new_text` makes of the file of round `number`, the last where none is given, in
     its place. With `digest`, the SHA-256 of the file as whoever asks read it, nothing is
     written to another."""
-    path = _round(project, number)
-    files = TextFiles.at([path], project.root)
+    return rewritten(_round(project, number), project.root, new_text, digest=digest)
+
+
+def rewritten(
+    path: Path, root: Path, new_text: Callable[[str], str], *, schema: str = ROUND,
+    digest: str | None = None,
+) -> Written:  # fmt: skip
+    """What `new_text` makes of the file at `path`, in its place, where it has the form
+    `schema` gives before and after. With `digest`, as `changed_by` holds it."""
+    files = TextFiles.at([path], root)
     data = files.held[path]
     if data is None:
         raise PointRefusedError(say("{file} could not be read", file=path.name))
@@ -64,16 +76,21 @@ def changed_by(
             file=path.name))  # fmt: skip
     mark = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
     text = decoded(path, data[len(mark) :])
-    said = _unlike_a_round(text, path)
+    said = _unlike(text, path, schema)
     if said:
         raise PointRefusedError(say(
-            "{file} does not have the form of a round: {why}. Put that right first",
+            "{file} does not have the form of a round: {why}. Put that right first"
+            if schema == ROUND
+            else "{file} does not have the form of a review's record: {why}. Put that right first",
             file=path.name, why=said))  # fmt: skip
     new = new_text(text)
-    said = _unlike_a_round(new, path)
+    said = _unlike(new, path, schema)
     if said:
-        raise PointRefusedError(say("nothing was written, since the round would no longer have "
-                                    "its form: {why}", why=said))  # fmt: skip
+        raise PointRefusedError(say(
+            "nothing was written, since the round would no longer have its form: {why}"
+            if schema == ROUND
+            else "nothing was written, since the record would no longer have its form: {why}",
+            why=said))  # fmt: skip
     if new == text:
         return Written(path, False, found)
     data = mark + new.encode("utf-8")
@@ -94,12 +111,12 @@ def _round(project: Project, number: int | None) -> Path:
     return held[number]
 
 
-def _unlike_a_round(text: str, path: Path) -> str | None:
-    """The first thing in `text` that no round's file holds, or None. What stands there may be
+def _unlike(text: str, path: Path, schema: str) -> str | None:
+    """The first thing in `text` that no file of `schema` holds, or None. What stands there may be
     a reviewer's words, which go into no error (`letter/enter`): the place alone is said, or
     what is missing."""
     try:
-        report = validate(structured(path, text), "revision", path)
+        report = validate(structured(path, text), schema, path)
     except ContractError as error:
         mark = getattr(error.__cause__, "problem_mark", None)
         return say("it cannot be read as YAML") if mark is None else say(
@@ -109,7 +126,8 @@ def _unlike_a_round(text: str, path: Path) -> str | None:
     message = report.findings[0].message
     where, _, said = message.partition(": ")
     return message if said.endswith("is a required property") else say(
-        "{where} is not what a round holds there", where=where)  # fmt: skip
+        "{where} is not what a round holds there" if schema == ROUND
+        else "{where} is not what a review's record holds there", where=where)  # fmt: skip
 
 
-__all__ = ["Edit", "PointRefusedError", "Written", "change", "changed_by"]
+__all__ = ["Edit", "PointRefusedError", "Written", "change", "changed_by", "rewritten"]

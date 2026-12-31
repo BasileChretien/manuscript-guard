@@ -286,6 +286,7 @@ def test_a_file_that_is_no_reading_is_refused(project: Path, capsys, given: str)
     ("--record", WHO), ("--seal", WHO), ("--round", "9"), ("--verdict", "pass"),
     ("--by", "Bo"), ("--reading", "Bo"), ("--remit", "x"), ("--summary", "x"), ("--design",),
     ("--run",), ("--json",), ("--files",), ("--submission",), ("--suggestions",),
+    ("--answer", "R1-01"), ("--done", "x"), ("--place", "1"),
 ])  # fmt: skip
 def test_it_goes_with_nothing_the_file_says(
     project: Path, capsys, options: tuple[str, ...]

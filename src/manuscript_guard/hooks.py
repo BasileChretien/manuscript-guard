@@ -366,6 +366,13 @@ def _approves(command: str) -> str | None:
             "proposed change to a citation, and why. Only that person can say so: run it "
             "yourself, as yourself."
         )
+    if _LEAVES.search(joined):
+        said.append(
+            "`manuscript-guard review --answer ... --leave` records that an author decided to "
+            "leave a finding as it is, and why, in their name. The submission pack's manifest "
+            "lists each finding of a panel left so. Only that author can say so: run it yourself, "
+            "as yourself."
+        )
     if _ASSESSES_REFUSAL.search(joined):
         said.append(
             "`manuscript-guard references --assess ... --says refuses` reads a co-author's "
@@ -695,6 +702,10 @@ def _build_folder(root: Path) -> str:
 _REFUSES = re.compile(
     _TOOL + r"references\b" + _SAME_COMMAND + r"(?<![\w-])--refuse\b", re.IGNORECASE
 )
+#: `review` with `--leave` in the same invocation, which leaves a finding as it is.
+_LEAVES = re.compile(
+    _TOOL + r"review\b" + _SAME_COMMAND + r"(?<![\w-])--leave(?![\w-])", re.IGNORECASE
+)
 #: `references` with `--says refuses` in the same invocation: an assessment of a reply in
 #: Word that answers a proposed change.
 _ASSESSES_REFUSAL = re.compile(
@@ -822,8 +833,8 @@ def _posts(command: str) -> tuple[str | None, str | None]:
 
 def _moves_stage_back(command: str, payload: dict) -> str | None:
     """Why a `set` in this command is put to the author (`set_guard`): it moves the stage
-    back, takes a guideline away or replaces the journal, or the guard cannot read what it
-    changes."""
+    back, takes a guideline away or replaces the journal, says what of the data a deposit holds,
+    its licence or its DOI, or the guard cannot read what it changes."""
     from manuscript_guard.set_guard import asks
 
     try:

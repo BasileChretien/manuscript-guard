@@ -153,6 +153,9 @@ COMMANDS: dict[str, Declared] = {
                "replacing the journal are the author's decisions: each can make a check pass "
                "with nothing fixed.", (_is("key", "stage", "reporting_guideline",
                                            "target_journal"),)),
+        Effect(ACT, "Which of the data a deposit holds, under which licence, and the DOI the "
+               "repository gave it are the author's to say.",
+               (_is("key", "package.share", "package.licence", "package.doi"),)),
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
@@ -206,9 +209,10 @@ COMMANDS: dict[str, Declared] = {
         package=f"{READ} {FOLDER}", report_draft=WRITE, letter=WRITE,
     ),  # fmt: skip
     "screen": _row("json", files=READ),
-    "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
-                    report_draft=WRITE),  # fmt: skip
-    "confidential": _row("verb json", folder=FOLDER, paper=READ),
+    "compare": _row("json", old=f"{READ} {FOLDER}", new=READ, response=READ, comments=READ,
+                    out=WRITE, report_draft=WRITE),  # fmt: skip
+    "confidential": _row("verb json", folder=FOLDER, paper=READ, version=READ, letter=READ,
+                         comments=READ),  # fmt: skip
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
@@ -313,7 +317,8 @@ COMMANDS: dict[str, Declared] = {
     # -- co-authors and review ------------------------------------------------------------
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
-        "summary ai_use providers one_each json agreed suggestions",
+        "summary ai_use providers one_each json agreed suggestions answer in_ done as_ "
+        "take_back place record_digest",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
                "round the analysis plan, to the model providers paper.yaml lists in "
                "review.models. `review --run --dry-run` says which files go to which host.",
@@ -323,6 +328,8 @@ COMMANDS: dict[str, Declared] = {
                "gives, and for a work with neither its title, first author and year. No other "
                "words of it are sent."
                + _CONTACT, _given("lookup"), _DRY),
+        Effect(ACT, "Records that an author decided to leave a finding as it is, and why. "
+               f"{_AS_A_PERSON}", _given("leave")),
         path=FOLDER, report=WRITE, audit=READ, report_check=READ, passages=READ,
         lookup_cache=FOLDER,
     ),  # fmt: skip
@@ -372,13 +379,13 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
     "submit": _row(
-        "skip_checks highlight",
+        "skip_checks highlight json",
         _zotero_filter("offline", "latex", "document"),
         _picture_from_the_web("offline", "latex", "document"),
         path=FOLDER, csl=READ, document=READ,
     ),  # fmt: skip
     "package": _row("dry_run with_manuscript skip_checks citation ro_crate root_citation "
-                    "companion", path=FOLDER),  # fmt: skip
+                    "companion json", path=FOLDER),  # fmt: skip
     "deposit": _row(
         "target bundle retrospective",
         Effect(SENDS, "Asks Zenodo to make a draft with a DOI reserved, in the account of the "

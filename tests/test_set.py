@@ -545,6 +545,8 @@ def test_moving_the_stage_on_or_setting_anything_else_is_not_asked(
         "manuscript-guard set stage submission | tee log.txt",
         "manuscript-guard set stage submission && git status",
         "manuscript-guard stages && echo set stage design",
+        # A sentence that holds a word the guard looks for.
+        'manuscript-guard set package.request "Access is granted in a two-stage review."',
     ],
 )
 def test_a_set_the_guard_does_not_read_exactly_is_asked(
@@ -993,3 +995,249 @@ def test_a_set_that_may_be_the_tool_s_is_asked(
 ) -> None:
     _project(tmp_path)
     assert _decision(_hook(tmp_path, command, monkeypatch, capsys)) == "ask", command
+
+
+# ------------------------------------------------------------ what a deposit is under and holds
+
+
+#: The inputs a made-up analysis declares it read.
+INPUTS = [
+    {"path": "data/reports.csv", "sha256": "a" * 64},
+    {"path": "data/list of terms.txt", "sha256": "b" * 64},
+    {"path": "data/patients.csv", "sha256": "c" * 64, "restricted": True},
+    {"path": "../elsewhere/other.csv", "sha256": "d" * 64},
+]
+
+
+def _results(paper: Path, **provenance) -> None:
+    (paper.parent / "results").mkdir(exist_ok=True)
+    (paper.parent / "results" / "one.json").write_text(json.dumps({
+        "schema": "manuscript-guard/results/1", "values": {},
+        "provenance": {"generated_by": "analysis/one.py", "generated_at": "2026-08-01T10:00:00Z",
+                       "inputs": INPUTS, **provenance},
+    }), encoding="utf-8")  # fmt: skip
+
+
+@pytest.fixture
+def analysed(paper: Path) -> Path:
+    """A paper whose analysis has run: its results say which inputs it read."""
+    _results(paper)
+    return paper
+
+
+#: What `package` holds before each is set, and after: every other line is kept.
+OF_PACKAGE = {
+    "a licence, first": (["package.licence", "mit"], "", "package:\n  licence: MIT\n"),
+    "a licence of one's own": (["package.licence", "LicenseRef-lab"],
+                               "package:\n  licence: MIT  # why\n",
+                               "package:\n  licence: LicenseRef-lab  # why\n"),
+    "a second licence": (["package.licence", "MIT", "cc-by-4.0"],
+                         "package:\n  licence: MIT  # why\n  doi: 10.5281/zenodo.1\n",
+                         "package:\n  licence: [MIT, CC-BY-4.0]  # why\n"
+                         "  doi: 10.5281/zenodo.1\n"),
+    "one licence of two": (["package.licence", "MIT"],
+                           "package:\n  licence:\n    - MIT\n    - CC-BY-4.0\n  share: []\n",
+                           "package:\n  licence:\n    - MIT\n  share: []\n"),
+    "an input shared": (["package.share", "data/reports.csv"],
+                        "# a deposit\npackage:\n  licence: MIT\n",
+                        "# a deposit\npackage:\n  share: ['data/reports.csv']\n  licence: MIT\n"),
+    "another input": (["package.share", "data/reports.csv", "./data/list of terms.txt"],
+                      "package:\n  share:\n    - data/reports.csv\n",
+                      "package:\n  share:\n    - 'data/reports.csv'\n"
+                      "    - 'data/list of terms.txt'\n"),
+    "none shared": (["package.share"], "package:\n  share: [data/reports.csv]  # mine\n",
+                    "package:\n  share: []  # mine\n"),
+    "how to ask": (["package.request", "Apply to the registry: it's free, #1 in line."],
+                   "package:\n  # first\n  licence: MIT\n",
+                   "package:\n  request: 'Apply to the registry: it''s free, #1 in line.'\n"
+                   "  # first\n  licence: MIT\n"),
+    "how to ask, once folded": (["package.request", "Write to the authors."],
+                                "package:\n  request: >-  # as agreed\n    Apply to the\n"
+                                "    registry.\n\n\n  # after\n  licence: MIT\n",
+                                "package:\n  request: 'Write to the authors.'  # as agreed\n\n\n"
+                                "  # after\n  licence: MIT\n"),
+    "how to ask, once over two lines": (["package.request", "Nobody"],
+                                        "package:\n  request: Apply to\n    the registry  # c\n"
+                                        "  licence: MIT\nstage: design\n",
+                                        "package:\n  request: Nobody  # c\n  licence: MIT\n"
+                                        "stage: design\n"),
+    # The space French sets before a colon, and the one Japanese sets between words.
+    "how to ask, in French": (["package.request", "S'adresser au registre\u00a0: le comit\u00e9."],
+                              "package:\n  licence: MIT\n",
+                              "package:\n  request: 'S''adresser au registre\u00a0: "
+                              "le comit\u00e9.'\n"
+                              "  licence: MIT\n"),
+    "how to ask, in Japanese": (["package.request", "\u767b\u9332\u3000\u59d4\u54e1\u4f1a"],
+                                "package:\n  request: Nobody\n",
+                                "package:\n  request: '\u767b\u9332\u3000\u59d4\u54e1\u4f1a'\n"),
+    "a DOI by its link": (["package.doi", "https://doi.org/10.5281/zenodo.1234567"],
+                          "package:\n  licence: MIT\n",
+                          "package:\n  doi: '10.5281/zenodo.1234567'\n  licence: MIT\n"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("case", OF_PACKAGE)
+def test_what_a_deposit_is_is_set_and_nothing_else_changes(
+    analysed: Path, capsys, case: str, end: str
+) -> None:
+    top = "schema: manuscript-guard/paper/1\ntitle: A  # kept\n"
+    (key, *words), was, now = OF_PACKAGE[case]
+    analysed.write_bytes((top + was).replace("\n", end).encode())
+    assert _set(analysed, key, *words) == 0, capsys.readouterr().err
+    assert analysed.read_bytes().decode() == (top + now).replace("\n", end)
+    assert f"{key} is now" in capsys.readouterr().out
+    assert _set(analysed, key, *words) == 0
+    assert "nothing written" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("words", "said"),
+    [
+        (["package.licence"], "takes the licence's SPDX identifier"),
+        (["package.licence", "CC BY 4.0"], "holds no such identifier"),
+        (["package.licence", "MIT", "mit"], "MIT is given twice"),
+        (["package.licence", "LicenseRef-"], "a name of your own after it"),
+        (["package.licence", "MIT", "LicenseRef-"], "a name of your own after it"),
+        (["package.share", "data/patients.csv"], "declares it restricted"),
+        (["package.share", "data/reports.csv", "data/patients.csv"], "declares it restricted"),
+        (["package.share", "data/typo.csv"], "no analysis declares it read it"),
+        (["package.share", "../elsewhere/other.csv"], "not a path inside the project"),
+        (["package.share", "data/reports.csv", "./data/reports.csv"], "given twice"),
+        (["package.request"], "takes one value, and 0 were given"),
+        (["package.request", "Apply", "to"], "takes one value, and 2 were given"),
+        (["package.request", "Apply\nto"], "one line of text"),
+        (["package.request", "Apply\u2028to"], "one line of text"),
+        (["package.request", "Apply\tto"], "no tab or other control character"),
+        (["package.request", "\u200b"], "says nothing"),
+        (["package.request", "\u2060\ufeff"], "says nothing"),
+        (["package.request", "- ..."], "says nothing"),
+        (["package.request", "Apply\ufffeto"], "one line of text"),
+        (["package.request", "Apply\u00a0"], "no space before or after it"),
+        (["package.doi", "zenodo.1234567"], "a DOI reads as"),
+        (["package.doi", "https://doi.org/10.5072/zenodo.12"], "is a test DOI"),
+    ],
+)  # fmt: skip
+def test_what_a_deposit_cannot_be_is_refused(
+    analysed: Path, words: list[str], said: str, capsys
+) -> None:
+    text = "schema: manuscript-guard/paper/1\ntitle: A\npackage:\n  licence: Apache-2.0\n"
+    analysed.write_bytes(text.encode())
+    assert _set(analysed, *words) == 2
+    assert said in capsys.readouterr().err
+    assert analysed.read_bytes() == text.encode()
+
+
+def test_an_input_is_shared_only_once_an_analysis_has_run(paper: Path, capsys) -> None:
+    text = b"schema: manuscript-guard/paper/1\ntitle: A\n"
+    paper.write_bytes(text)
+    assert _set(paper, "package.share", "data/reports.csv") == 2
+    assert "no analysis declares it read it" in capsys.readouterr().err
+    # A results file that cannot be read may be the one that declares it.
+    _results(paper, generated_at=None)
+    assert _set(paper, "package.share", "data/reports.csv") == 2
+    assert "`manuscript-guard check` says which results file" in capsys.readouterr().err
+    assert paper.read_bytes() == text
+
+
+def test_no_input_is_added_while_a_results_file_is_not_read(analysed: Path, capsys) -> None:
+    """The file left out may be the one that declares the input restricted."""
+    (analysed.parent / "results" / "two.json").write_text(
+        json.dumps({"schema": "manuscript-guard/results/1", "values": {}}), encoding="utf-8")
+    text = ("schema: manuscript-guard/paper/1\ntitle: A\npackage:\n"
+            "  share: [data/reports.csv, 'data/list of terms.txt']\n")  # fmt: skip
+    analysed.write_bytes(text.replace(", 'data/list of terms.txt'", "").encode())
+    assert _set(analysed, "package.share", "data/reports.csv", "data/list of terms.txt") == 2
+    said = capsys.readouterr().err
+    assert "data/list of terms.txt" in said and "two.json" in said and "restricted" in said
+    assert b"terms.txt" not in analysed.read_bytes()
+    # What is listed already may stay or go: neither lets anything more out.
+    analysed.write_bytes(text.encode())
+    assert _set(analysed, "package.share", "./data/reports.csv") == 0
+    assert b"terms.txt" not in analysed.read_bytes()
+    assert _set(analysed, "package.share") == 0
+
+
+def test_another_name_of_a_restricted_file_is_refused(analysed: Path, capsys) -> None:
+    data = analysed.parent / "data"
+    data.mkdir(exist_ok=True)
+    (data / "patients.csv").write_text("id\n1\n", encoding="utf-8")
+    os.link(data / "patients.csv", data / "reports.csv")
+    text = b"schema: manuscript-guard/paper/1\ntitle: A\n"
+    analysed.write_bytes(text)
+    assert _set(analysed, "package.share", "data/reports.csv") == 2
+    said = capsys.readouterr().err
+    assert "the same file as data/patients.csv" in said and "restricted" in said
+    assert analysed.read_bytes() == text
+
+
+@pytest.mark.parametrize(
+    ("command", "said"),
+    [
+        ("set package.share data/a.csv data/b.csv", "lets an input it did not list go"),
+        ("set package.licence CC-BY-4.0", "declares the licence"),
+        ("set package.licence MIT CC-BY-4.0", "declares the licence"),
+        ("set package.doi 10.5281/zenodo.2", "changes the DOI"),
+        ("set 'package.share' data/a.csv", "does not read exactly"),
+        ("set package.sh''are data/b.csv", "does not read exactly"),
+    ],
+)
+def test_what_only_the_author_can_say_of_a_deposit_is_asked(
+    tmp_path: Path, command: str, said: str, monkeypatch, capsys
+) -> None:
+    """An agent's edit of `package.doi` in the file is put to the author, and `set` would
+    otherwise be a way round it."""
+    _project(tmp_path, "package:\n  licence: MIT\n  share: [data/a.csv]\n"
+                       "  doi: 10.5281/zenodo.1\n")  # fmt: skip
+    asked = _hook(tmp_path, f"manuscript-guard {command}", monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    reason = asked["hookSpecificOutput"]["permissionDecisionReason"]
+    assert said in reason and "are the author's to say" in reason
+    assert "back at that stage" not in reason
+
+
+def test_an_edit_of_the_file_is_asked_of_the_doi_alone(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Known gaps: an agent that writes the line itself is asked of the DOI, and not of an input
+    it shares or a licence it declares, as it is not of the stage."""
+    root = _project(tmp_path, "stage: analysis\npackage:\n  licence: MIT\n")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    asked = {}
+    for line in ("share: [data/a.csv]", "licence: CC-BY-4.0", "doi: 10.5281/zenodo.1"):
+        edit = {"file_path": str(root / "paper.yaml"), "old_string": "  licence: MIT\n",
+                "new_string": f"  {line}\n"}  # fmt: skip
+        hooks.dispatch("guard-write", {"cwd": str(root), "tool_name": "Edit", "tool_input": edit})
+        asked[line.split(":")[0]] = "ask" in capsys.readouterr().out
+    assert asked == {"share": False, "licence": False, "doi": True}
+
+
+@pytest.mark.parametrize("command", ["set package.licence MIT", "set package.share data/a.csv",
+                                     "set package.doi 10.5281/zenodo.1"])  # fmt: skip
+def test_the_first_of_each_is_asked_too(
+    tmp_path: Path, command: str, monkeypatch, capsys
+) -> None:
+    _project(tmp_path, "stage: analysis\n")
+    assert _decision(_hook(tmp_path, f"mguard {command}", monkeypatch, capsys)) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["set package.share", "set package.share data/a.csv", "set package.licence MIT",
+     "set package.doi 10.5281/zenodo.1", 'set package.request "Apply to the registry."'],
+)  # fmt: skip
+def test_what_lets_nothing_more_out_is_not_asked(
+    tmp_path: Path, command: str, monkeypatch, capsys
+) -> None:
+    _project(tmp_path, "package:\n  licence: MIT\n  share: [data/a.csv, data/b.csv]\n"
+                       "  doi: 10.5281/zenodo.1\n")  # fmt: skip
+    assert _hook(tmp_path, f"manuscript-guard {command}", monkeypatch, capsys) is None
+
+
+def test_an_input_kept_by_a_quoted_path_is_asked(tmp_path: Path, monkeypatch, capsys) -> None:
+    """As docs/deposit.md says: the guard reads no quotation mark, and this only takes one out."""
+    _project(tmp_path, "package:\n  share: [data/a.csv, data/list of terms.txt]\n")
+    command = 'manuscript-guard set package.share "data/list of terms.txt"'
+    asked = _hook(tmp_path, command, monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    assert "does not read exactly" in asked["hookSpecificOutput"]["permissionDecisionReason"]

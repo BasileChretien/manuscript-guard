@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         check_methods,
         check_models,
         check_numbers,
+        check_pack,
         check_passages,
         check_prose_quotations,
         check_recomputed,
@@ -142,6 +143,7 @@ else:
                 "check_methods",
                 "check_models",
                 "check_numbers",
+                "check_pack",
                 "check_passages",
                 "check_prose_quotations",
                 "check_recomputed",
@@ -275,6 +277,7 @@ def gate_run(
         for name, gate in (
             ("G11", lambda: check_review(project, submission=at_submission)),
             ("G1", lambda: check_freshness(project, results)),
+            ("G1", lambda: check_pack(project, chosen)),
             ("G2", lambda: check_numbers(project, namespace, results, literature)),
             ("G2", lambda: check_bound_units(project, results)),
             ("G2", lambda: check_bound_comparisons(project, results)),

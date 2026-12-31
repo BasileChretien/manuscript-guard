@@ -188,14 +188,14 @@ def _shown(rule: Rule, at: int, of: int) -> list[str]:
         numbered = {True: "numbered", False: "not numbered"}.get(rule.value.get("numbered"), "")
         said = "; ".join(filter(None, (said, numbered, str(rule.value.get("why") or ""))))
         pattern = rule.value.get("pattern")
-    lines = [f"{at} of {of}: {rule.key}", f"  The profile: {cut(said, SHOWN)}"]
+    lines = [f"{at} of {of}: {rule.key}", "  The profile: " + cut(said, SHOWN)]
     if pattern:
-        lines.append(f"  The paper is searched for: {cut(str(pattern), SHOWN)}")
+        lines.append("  The paper is searched for: " + cut(str(pattern), SHOWN))
     if not rule.places:
         return [*lines, f'  Its words: "{rule.quote}"' if rule.quote else "  It has no words"]
     place = rule.places[0]
     lines.append(f"  The page, {place.page.path.name}, line {place.line}:")
-    lines += [f"    {mark} {cut(line, SHOWN)}" for mark, line in _lines(place) if line.strip()]
+    lines += [f"    {mark} " + cut(line, SHOWN) for mark, line in _lines(place) if line.strip()]
     if rule.times > 1:
         lines.append(f"  The same words stand {rule.times} times on the journal's pages.")
     return lines

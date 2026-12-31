@@ -66,6 +66,8 @@ CHANGED = -32003
 NOT_SAVED = -32004
 #: What was to be done with a text, as a refusal says it was not.
 SAVED, COMPARED = "saved", "compared"
+#: The part of what is sent that the covering letter is, beside "main" and "supplement".
+LETTER = "letter"
 #: Why a file in the text's folder is not one to edit: a script writes it, or it is elsewhere.
 ANALYSIS, LINK = "analysis", "link"
 
@@ -127,6 +129,8 @@ class _Own:
     path: Path
     format: str
     named_by: str | None
+    #: Set for the covering letter alone, which is in no folder of the paper's text.
+    part: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,10 +145,14 @@ class _Text:
     #: The scripts that were left unread, so that nothing is known of what they write, the
     #: smallest first.
     unread: tuple[str, ...]
+    #: The file of the covering letter to the journal, whether or not it is there.
+    letter: str | None = None
 
     def is_gone(self, name: str) -> bool:
         """Whether `name` could be a file of the text, and none is there: it is written as one
         is listed, in the text's folder or one below it, wherever a link leads."""
+        if name == self.letter:
+            return not (self.root / name).exists()
         folder = self.readers[0].manuscript_dir
         inside = name.removeprefix(_name(folder, self.root) + "/")
         parts = inside.split("/")
@@ -281,13 +289,31 @@ def _text_of(folder: Path) -> _Text:
             left_out[name] = {"file": name, "why": ANALYSIS, "script": script}
         else:  # the main file is the author's, whatever a script does to it
             own[name] = _Own(path, reader.format, script)
-    return _Text(project.root, readers, own, left_out, (*unread, *left))
+    letter = _letter(project, own)
+    return _Text(project.root, readers, own, left_out, (*unread, *left), letter)
+
+
+def _letter(project: Project, own: dict[str, _Own]) -> str | None:
+    """The covering letter of the next submission put among the files to edit, where it is written,
+    and its name, whether or not it is; None where no journal is chosen."""
+    from manuscript_guard import covering_letter
+
+    letter = covering_letter.of(project)
+    if letter is None:
+        return None
+    name = letter.file(project)
+    if letter.path.is_file() and _inside(letter.path, project.root) and name not in own:
+        if _size(letter.path, project.root) > LARGEST:
+            raise ContractError(f"{name} holds more than {LARGEST:,} bytes")
+        own[name] = _Own(letter.path, MARKDOWN, None, LETTER)
+    return name
 
 
 def files(asked: Asked) -> dict[str, Any]:
-    """The files of the text in the order they are printed, the main text first, and those in
-    its folder that are not to be edited, each with why. A digest is null where the file cannot
-    be read. And how many scripts were left unread for the limits, with the largest by name."""
+    """The files of the text in the order they are printed, the main text first, and the covering
+    letter last, where there is one; and those in the text's folder that are not to be edited, each
+    with why. A digest is null where the file cannot be read. And how many scripts were left unread
+    for the limits, with the largest by name."""
     from manuscript_guard.gates.numbers import is_supplementary
 
     assert asked.folder is not None
@@ -295,13 +321,17 @@ def files(asked: Asked) -> dict[str, Any]:
     listed = []
     for part, supplementary in (("main", False), ("supplement", True)):
         for reader in text.readers:
-            paths = [one.path for one in text.own.values() if one.format == reader.format
+            paths = [one.path for one in text.own.values()
+                     if one.format == reader.format and one.part is None
                      and is_supplementary(reader.manuscript_dir, one.path) == supplementary]
             for path in reader.printed_order(paths, supplementary=supplementary):
                 name = _name(path, text.root)
                 named_by = text.own[name].named_by
                 listed.append({"file": name, "part": part, "format": reader.format,
                                "digest": _digest_at(path), "named_by": named_by})  # fmt: skip
+    listed += [{"file": name, "part": one.part, "format": one.format,
+                "digest": _digest_at(one.path), "named_by": None}
+               for name, one in text.own.items() if one.part is not None]  # fmt: skip
     unread = {"scripts": len(text.unread), "largest": list(text.unread[: -_NAMED - 1 : -1])}
     return {"files": listed, "left_out": list(text.left_out.values()), "unread": unread}
 

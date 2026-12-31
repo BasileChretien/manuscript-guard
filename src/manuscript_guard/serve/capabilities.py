@@ -38,6 +38,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
     "communicate": (), "compare": ("compare",),
     "confidential": ("confidential", "confidential-deletion"),
+    "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",), "next": ("next",),
     "package": ("packaging", "check"), "palettes": (), "passages": (),
     "proof": (), "read": (), "references": (), "related": (),

@@ -1034,6 +1034,10 @@ saved since. What was refused is one sentence on standard error, with exit statu
 - `findings` of a round: what is about the round and none of its points, such as a copy that was
   changed. A point's are about its answer and its words, and a claim's about that claim. One
   finding is in one place.
+- `unsure` of a claim: null, or what a person needs to say that its words are new where the files
+  the journal received do not tell for sure: `why`, the words there that come `nearest`, `finding`
+  for `sign`, and who `signed` it. `filled` is the quote with its values filled in. An author's word
+  is kept for those words, so show them, and not `quote`, to whoever is asked for it.
 - `readable`: false where the note is not of the shape a round has. It then has no points, and
   `findings` says why.
 - `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim

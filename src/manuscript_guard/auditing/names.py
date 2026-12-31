@@ -97,13 +97,18 @@ def is_name(text: str, known: Iterable[str] = ()) -> bool:
     can tell from a value: "e5", "Robust04", "top-50", "recall@5", "1/G"."""
     printed = text.translate(_HYPHENS)
     plain = _POSSESSIVE.sub("", printed)
-    named = {word.translate(_HYPHENS) for word in known}
-    if _may_be_known(plain) and not named.isdisjoint((printed, plain)):
-        return True
-    return any(
+    return is_known(text, known) or any(
         _named(shape.fullmatch(plain))
         for shape in (_HYPHENATED, _CAPITAL_INSIDE, _WORD_AFTER, _ONE_DIGIT)
     )
+
+
+def is_known(text: str, known: Iterable[str]) -> bool:
+    """Whether a number's `text` is one of `known` exactly, as printed or in the possessive."""
+    printed = text.translate(_HYPHENS)
+    plain = _POSSESSIVE.sub("", printed)
+    named = {word.translate(_HYPHENS) for word in known}
+    return _may_be_known(plain) and not named.isdisjoint((printed, plain))
 
 
 def _may_be_known(plain: str) -> bool:

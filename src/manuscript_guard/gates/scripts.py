@@ -1,11 +1,11 @@
 """The gates read English, and say where a manuscript's prose is in a script they do not.
 
-A sentence in Chinese with every result bound still fails G2: Chinese puts no space between
-words, so "表1" (Table 1) and "95%置信区间" (95% CI) are read together with the characters
-round them, and match no rule. A sentence that writes its numbers in Chinese numerals, "四千",
-is not read as holding a number at all. G4 counts words between spaces, where a journal
-writing in Chinese counts characters; G6's phrasing and G14's abbreviations, terms and
-spelling are lists of English. So a manuscript file whose prose holds Han, Hiragana,
+A number in digits is read in Chinese, Japanese and Korean, cut from the characters beside it
+(`text.east_asian`), but of its words only those of an interval's level and of a pointer to a
+table or a figure are known. A sentence that writes its numbers in Chinese numerals, "四千", is
+not read as holding a number at all. G4 counts words between spaces, where a journal writing in
+Chinese counts characters; G6's phrasing and G14's abbreviations, terms and spelling are lists
+of English. So a manuscript file whose prose holds Han, Hiragana,
 Katakana or Hangul is said to, with how much of it there is and what was not read in it.
 
 It is a warning and never more. An English paper may quote a title, a name or a term in
@@ -20,31 +20,18 @@ from collections import Counter
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.vocabulary import Passage
 from manuscript_guard.said import say
+from manuscript_guard.text.east_asian import SCRIPTS
 
 GATE = "G14"
 
-
-def _span(low: int, high: int) -> str:
-    """A range of a character class, from code point to code point."""
-    return f"{chr(low)}-{chr(high)}"
-
-
-#: The scripts the gates do not read, by the blocks of Unicode that hold them.
-SCRIPTS = {
-    "Han": _span(0x3400, 0x4DBF) + _span(0x4E00, 0x9FFF) + _span(0xF900, 0xFAFF)
-    + _span(0x20000, 0x2EBEF),
-    "Hiragana": _span(0x3040, 0x309F),
-    "Katakana": _span(0x30A0, 0x30FF) + _span(0x31F0, 0x31FF) + _span(0xFF66, 0xFF9F),
-    "Hangul": _span(0x1100, 0x11FF) + _span(0x3130, 0x318F) + _span(0xAC00, 0xD7AF),
-}
 _ANY = re.compile("[" + "".join(SCRIPTS.values()) + "]")
 _EACH = {name: re.compile("[" + span + "]") for name, span in SCRIPTS.items()}
 
 _NOT_READ = say(
-    "numbers written in its numerals, which are not seen as numbers; figures run into its "
-    "characters, which G2 reads together with them and fails even where every result is "
-    "bound; the word count, which counts words between spaces; and AI phrasing, "
-    "abbreviations, terms and spelling, which are read in English"
+    "numbers written in its numerals, which are not seen as numbers; what its words make of a "
+    "number in digits, but for the level of an interval and a pointer to a table or a figure; "
+    "the word count, which counts words between spaces; and AI phrasing, abbreviations, terms "
+    "and spelling, which are read in English"
 )
 
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/confidential-told/1",
   "title": "manuscript-guard confidential --json",
-  "description": "What `manuscript-guard confidential start` and `show` print with --json: the marked folder and what is in it. Where the folder is not made, or is not marked, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "description": "What `manuscript-guard confidential start`, `add` and `show` print with --json: the marked folder and what is in it. Where the folder is not made, or is not marked, or nothing could be added, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed raises it.",
   "type": "object",
   "required": [
     "schema",
@@ -111,6 +111,29 @@
         },
         "claude_code_rules": {
           "description": "The rules that keep Claude Code's own file tools out of the folder in a session that starts elsewhere, for `permissions.deny` in the person's settings. Empty where the folder's path cannot be written as one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "added": {
+      "description": "With `add`: the version its files are of, or that the letter or the comments were added with, and what it left to the person.",
+      "type": "object",
+      "required": [
+        "version",
+        "copied_from"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "description": "The number of the newest version, from 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "copied_from": {
+          "description": "The files it copied, which are still where they were and have no mark. Empty where each was in the folder already.",
           "type": "array",
           "items": {
             "type": "string"

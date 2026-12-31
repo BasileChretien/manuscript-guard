@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.methods import check_methods, reconcile
     from manuscript_guard.gates.models import check_models
     from manuscript_guard.gates.numbers import check_numbers, source_files
+    from manuscript_guard.gates.pack import check_pack
     from manuscript_guard.gates.passages import check_passages
     from manuscript_guard.gates.quotations import check_prose_quotations
     from manuscript_guard.gates.recomputed import check_recomputed
@@ -74,6 +75,7 @@ _HOMES: dict[str, tuple[str, ...]] = {
     "manuscript_guard.gates.methods": ("check_methods", "reconcile"),
     "manuscript_guard.gates.models": ("check_models",),
     "manuscript_guard.gates.numbers": ("check_numbers", "source_files"),
+    "manuscript_guard.gates.pack": ("check_pack",),
     "manuscript_guard.gates.passages": ("check_passages",),
     "manuscript_guard.gates.quotations": ("check_prose_quotations",),
     "manuscript_guard.gates.recomputed": ("check_recomputed",),
@@ -147,6 +149,7 @@ __all__ = [
     "check_literature_chain",
     "check_methods",
     "check_numbers",
+    "check_pack",
     "reconcile",
     "check_reporting",
     "check_review",

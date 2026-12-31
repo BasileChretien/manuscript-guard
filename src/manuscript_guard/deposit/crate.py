@@ -40,7 +40,7 @@ from manuscript_guard.digests import source_digest_matches as script_matches
 from manuscript_guard.titles import printed_setting
 
 from .metadata import Person, description, keywords, people, title
-from .plan import Entry, Input, settings
+from .plan import Entry, Input, request_of, settings
 
 CRATE = "ro-crate-metadata.json"
 RELATIONS = "RELATIONS.md"
@@ -142,7 +142,7 @@ def _files(crate: _Crate, scripts: set[str]) -> None:
 
 
 def _withheld(crate: _Crate, inputs: list[Input]) -> None:
-    access = str(settings(crate.project).get("request") or "Not said.")
+    access = request_of(crate.project) or "Not said."
     for found in inputs:
         if found.included:
             continue

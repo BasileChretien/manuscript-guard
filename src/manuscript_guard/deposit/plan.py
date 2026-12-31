@@ -83,6 +83,8 @@ RESULTS_INPUT = say("a results file of this project, deposited with the rest")
 #: Why an input that is one of `DESIGN_FILES` goes in: as the record it is, which the package
 #: takes whoever reads it. The data checks read the data dictionary, and it is no data.
 DESIGN_INPUT = say("the analysis plan or its record, deposited with the rest")
+#: Why an input that is another name of a withheld one stays out.
+SAME_FILE = "the same file as an input that is withheld"
 #: Why a link of the project stays out.
 LINK = say("a link, whose target is outside what a package holds")
 #: The files a package writes of its own, at its root.
@@ -260,6 +262,18 @@ def settings(project: Project) -> dict:
     return found if isinstance(found, dict) else {}
 
 
+def says_something(text: str) -> bool:
+    """Whether it holds a letter or a digit: a blank, a zero-width space or a dash says nothing."""
+    return any(one.isalnum() for one in text)
+
+
+def request_of(project: Project) -> str | None:
+    """How to obtain what the package withholds, as `package.request` says it, None where it says
+    nothing."""
+    said = settings(project).get("request")
+    return said if isinstance(said, str) and says_something(said) else None
+
+
 def _walk(folder: Path) -> Iterator[tuple[Path, str | None]]:
     """Each file under `folder`, in order, with why it is withheld where a link withholds it."""
     if not folder.is_dir():
@@ -411,10 +425,11 @@ def _declared(results: Results) -> dict[str, dict]:
     return declared
 
 
-def share_refused(results: Results, path: str) -> tuple[str, str | None]:
-    """The input `path` names, in the spelling a run declared it by, and why `package.share` may
-    not list it: None where it may."""
-    seen = _declared(results).get(_key(path))
+def share_refused(root: Path, results: Results, path: str) -> tuple[str, str | None]:
+    """The input `path` names, in the spelling a run declared it by, and why `package.share` of
+    the project at `root` may not list it: None where it may."""
+    declared = _declared(results)
+    seen = declared.get(_key(path))
     if seen is None:
         return canonical(path), ("no analysis declares it read it; an input is named by its path "
                                  "from the project's root, as INPUTS.md lists it")  # fmt: skip
@@ -423,6 +438,10 @@ def share_refused(results: Results, path: str) -> tuple[str, str | None]:
                               "custodian's hands")  # fmt: skip
     if seen["outside"] or not inside(seen["path"]):
         return seen["path"], "it is not a path inside the project"
+    other = _restricted_files(root, declared).get(_identity(root / seen["path"]))
+    if other is not None:
+        return seen["path"], (f"it is the same file as {other}, which the analysis declares "
+                              "restricted")  # fmt: skip
     return seen["path"], None
 
 
@@ -464,6 +483,7 @@ def _inputs(project: Project, results: Results,
     out = []
     produced = {_key(f.path.relative_to(project.root).as_posix()) for f in results.fragments}
     records = {_key(f"design/{name}") for name in DESIGN_FILES}
+    restricted = _restricted_files(project.root, declared)
     for key, seen in sorted(declared.items(), key=lambda item: item[1]["path"]):
         path, record = seen["path"], seen["record"]
         digest = str(record.get("raw_sha256") or record.get("sha256") or "")
@@ -483,6 +503,8 @@ def _inputs(project: Project, results: Results,
             # Before a results file is taken as results: a declaration that it is restricted
             # is the author's, and holds (round 2 of #388).
             included, why, word = False, "declared restricted", "restricted"
+        elif _identity(file) in restricted:
+            included, why, word = False, SAME_FILE, "same-file"
         elif key in produced:
             included, why, word = True, RESULTS_INPUT, "results"
         elif key in records and _taken_as_record(file, key, tracked):
@@ -497,11 +519,19 @@ def _inputs(project: Project, results: Results,
         else:
             included, word = True, "synthetic" if seen["synthetic"] else "shared"
             why = say("declared synthetic" if seen["synthetic"] else "listed in package.share")
-        shareable = (word not in ("outside", "restricted", "results", "design")
+        shareable = (word not in ("outside", "restricted", "same-file", "results", "design")
                      and not seen["synthetic"])  # fmt: skip
         out.append(Input(path, digest, size, read_by, included, why, word, shareable,
                          key in shared))  # fmt: skip
     return _held_to_the_withheld(project, out), refused
+
+
+def _restricted_files(root: Path, declared: dict[str, dict]) -> dict:
+    """The files of the inputs declared restricted that are on this computer, each with the path
+    it is declared by. No list lets one go, whatever other name it has."""
+    return {found: seen["path"] for seen in declared.values()
+            if seen["restricted"] and inside(seen["path"])
+            and (found := _identity(root / seen["path"]))}  # fmt: skip
 
 
 def _held_to_the_withheld(project: Project, inputs: list[Input]) -> list[Input]:
@@ -511,8 +541,7 @@ def _held_to_the_withheld(project: Project, inputs: list[Input]) -> list[Input]:
     kept = {found for i in inputs if not i.included and inside(i.path)
             and (found := _identity(project.root / i.path))}  # fmt: skip
     return [
-        replace(i, included=False, word="same-file",
-                why="the same file as an input that is withheld")
+        replace(i, included=False, word="same-file", why=SAME_FILE)
         if i.included and _identity(project.root / i.path) in kept
         else i
         for i in inputs
@@ -723,7 +752,7 @@ def _notes(project: Project, inputs: list[Input], kind: str = "") -> list[Findin
 
     found = []
     away = sum(not i.included for i in inputs)
-    if away and not settings(project).get("request"):
+    if away and request_of(project) is None:
         found.append(Finding(GATE, "package-request-missing",
                              say("the package withholds {count} input(s), and paper.yaml says "
                                  "nothing of how to obtain them", count=away),
@@ -820,5 +849,5 @@ def package_signables(project: Project, results: Results,
 
 
 __all__ = ["DEPOSIT", "KINDS", "Entry", "Input", "PackageError", "Plan", "Withheld",
-           "deposit_id", "package_signables", "plan_package", "share_refused",
+           "deposit_id", "package_signables", "plan_package", "request_of", "share_refused",
            "withheld_results"]  # fmt: skip

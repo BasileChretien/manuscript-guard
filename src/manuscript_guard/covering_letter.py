@@ -290,7 +290,8 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
     begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}(?P<then>: )"
                        rf"(?P<point>(?:[-+]|\d{{1,2}}[.)]) )?{re.escape(title)}")  # fmt: skip
     for found in begun.finditer(said) if output.kind not in _THE_PAPER_TOO else ():
-        begins = said.rfind(". ", 0, found.start()) + 1
+        near = max(0, found.start() - 400)
+        begins = max(near, said.rfind(". ", near, found.start()))
         if _BEFORE_IT.search(said, begins, found.start("then")):
             return True
         # It is the paper in a list, "the manuscript and a protocol:", or with an abstract.

@@ -222,6 +222,12 @@ def test_a_row_of_area_codes_in_brackets_is_read_in_step_with_its_length() -> No
     assert list(telephones(row * 5_000)) == []
 
 
+def test_blank_lines_before_the_word_are_read_in_step_with_their_number() -> None:
+    """Each took a quarter of a second, from every blank line to every other."""
+    said = "\n" * 150 + "telephone is 912 345 678"
+    assert len(list(telephones(said * 200))) == 200
+
+
 def test_only_the_telephone_number_of_a_line_is_the_letters() -> None:
     assert _typed("Tel: +33 2 31 06 46 70 - 12 500 patients took part.") == ["12", "500"]
     assert _typed("Tel: 02 31 06 46 70. 312 patients took part.") == ["312"]

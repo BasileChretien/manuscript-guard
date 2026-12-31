@@ -72,9 +72,11 @@ _APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?
 _MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+(?:['\N{RIGHT SINGLE QUOTATION MARK}]s?)?\s)?\Z")
 #: Or somebody's, where what is said begins with whose: "The corresponding author's mobile is".
 _SOMEBODYS = re.compile(
-    r"(?:\A|\n\s*\n|[.,;:(]\s|\bthat\s)\s*(?:(?i:the)\s)?(?:(?i:corresponding|first|last|senior)\s)?"
-    r"(?:(?i:author|secretary|assistant|colleague|coordinator)|(?:Dr|Prof|Professor|Mrs?|Ms)\.?"
-    r"(?:\s[\w-]+){1,2})['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
+    r"(?:\A|\n[ \t]*\n|[.,;:(]\s|\bthat\s)\s{0,3}(?:(?i:the)\s)?"
+    r"(?:(?i:corresponding|first|last|senior)\s)?"
+    r"(?:(?i:author|secretary|assistant|colleague|coordinator)"
+    r"|(?:Dr|Prof|Professor|Mrs?|Ms)\.?(?:\s[\w-]+){1,2})"
+    r"['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
 #: But a sentence that says how many there were has a count after "is", whatever stands before it:
 #: "the number of patients reached by WhatsApp is". It goes no further than the next thing said.
 _HOW_MANY = re.compile(

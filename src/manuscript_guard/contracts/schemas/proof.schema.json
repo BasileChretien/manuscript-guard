@@ -222,14 +222,16 @@
           "const": false
         },
         "code": {
-          "description": "`no-proof`: there is no file of that name. `unreadable`: the proof cannot be read, or holds no text. `not-sent`: there is no document to compare it with. `another-document`: too little of the document is in it, so it is not its proof, or could not be read in order. `no-project`: the paper's folder cannot be read. `not-written`: the file of `--out` cannot be written.",
+          "description": "`no-proof`: there is no file of that name. `unreadable`: the proof cannot be read, or holds no text. `not-sent`: there is no document to compare it with. `another-document`: too little of the document is in it, so it is not its proof, or could not be read in order. `no-project`: the paper's folder cannot be read. `not-written`: the file of `--out` cannot be written. `latex`: the manuscript is written in LaTeX, which `proof` does not read yet. `in-confidence`: a file or a folder it was given is of somebody else's paper.",
           "enum": [
             "no-proof",
             "unreadable",
             "not-sent",
             "another-document",
             "no-project",
-            "not-written"
+            "not-written",
+            "latex",
+            "in-confidence"
           ]
         },
         "error": {

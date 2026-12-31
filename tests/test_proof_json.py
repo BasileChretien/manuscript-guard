@@ -12,6 +12,7 @@ import pytest
 from held_json import held, validator
 
 from manuscript_guard.cli import main
+from manuscript_guard.confidential import MARK
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.proof import report as told
 from manuscript_guard.proof.compare import ADDED, COPY_EDIT, CORRECTION, MOVED
@@ -116,11 +117,13 @@ def test_a_proof_that_needs_nothing_says_what_was_not_looked_at(
     title_page = [one for one in said["changes"] if one["part"] == "the title page"]
     assert said["changes"] == title_page  # the invented document has no title page
     assert code == (1 if title_page else 0)
-    assert said["found"] == said["total"] and len(said["never_compared"]) == 2
+    assert said["found"] == said["total"] and len(said["never_compared"]) == 4
+    assert any("footnotes and endnotes" in one for one in said["never_compared"])
 
 
 @pytest.mark.parametrize("code", ["no-proof", "unreadable", "not-sent", "another-document",
-                                  "no-project", "not-written"])  # fmt: skip
+                                  "no-project", "not-written", "latex",
+                                  "in-confidence"])  # fmt: skip
 def test_where_there_is_no_report_it_says_why(
     project: Path, sent: Path, tmp_path: Path, code: str, capsys
 ) -> None:
@@ -137,6 +140,11 @@ def test_where_there_is_no_report_it_says_why(
     elif code == "no-project":
         root = tmp_path / "elsewhere"
         root.mkdir()
+    elif code == "latex":
+        main_text = (project / "manuscript" / "main.md").rename(project / "manuscript" / "main.tex")
+        main_text.write_text("\\documentclass{article}", encoding="utf-8")
+    elif code == "in-confidence":
+        (project / MARK).write_bytes(b"")
     else:
         more += ["--out", project / "no such folder" / "reply.md"]
     status, said, err = asked(capsys, proof, root, *more)
@@ -148,7 +156,8 @@ def test_where_there_is_no_report_it_says_why(
 def test_every_reason_the_code_gives_is_one_of_the_schema() -> None:
     listed = load_schema("proof")["$defs"]["refused"]["properties"]["code"]["enum"]
     assert set(listed) == {told.NO_PROOF, told.UNREADABLE, told.NOT_SENT, told.ANOTHER_DOCUMENT,
-                           told.NO_PROJECT, told.NOT_WRITTEN}  # fmt: skip
+                           told.NO_PROJECT, told.NOT_WRITTEN, told.IN_CONFIDENCE,
+                           told.LATEX}  # fmt: skip
     kinds = load_schema("proof")["$defs"]["change"]["properties"]["kind"]["enum"]
     assert kinds == [kind for kind, _heading in told._HEADINGS]
 

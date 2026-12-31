@@ -23,10 +23,14 @@ _HEADINGS = (
 NEVER_COMPARED = (
     "figures by their captions only: a picture's numbers and labels are not read",
     "which superscript ties an author to an affiliation, and text in a figure or an equation",
+    "footnotes and endnotes: those of the document are not read",
+    "whether words are in italics or in bold",
 )
 #: Why there is no report, as `--json` gives it beside the sentence.
 NO_PROOF, UNREADABLE, NOT_SENT = "no-proof", "unreadable", "not-sent"
 ANOTHER_DOCUMENT, NO_PROJECT, NOT_WRITTEN = "another-document", "no-project", "not-written"
+#: Said before the command starts (`cli.main`).
+IN_CONFIDENCE, LATEX = "in-confidence", "latex"
 
 
 def place(change: Change) -> str:

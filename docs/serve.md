@@ -890,7 +890,8 @@ The engine sends the package nowhere. A person puts the archive on their reposit
 ## What `proof` prints
 
 `proof` compares the proof a publisher sends with the document of the submission pack. With `json`
-it prints one object on every exit. Its schema is
+it prints one object on every exit, but for a command line it cannot read, a run that is cancelled
+and an error it did not foresee. Its schema is
 [`proof.schema.json`](../src/manuscript_guard/contracts/schemas/proof.schema.json).
 
 ```json

@@ -1,6 +1,7 @@
 # One reading of somebody else's paper by a model that runs here
 
-Designed 2026-12-31. Nothing of it is built. A journal sends a paper in confidence, and it lies in
+Designed 2026-12-31, and built in two pull requests (#1384, #1386). A journal sends a paper in
+confidence, and it lies in
 [a folder that says so](somebody-else-s-paper-is-in-a-folder-that-says-so.md), which no model is
 given. Basile decided on 2026-12-30, for release 0.3 of the desktop app, that one kind of model may
 read it all the same: one that Ollama runs on the person's own computer. It lists its points and
@@ -190,17 +191,23 @@ is left on the disk.
 1. `confidential read` with `--dry-run`, the reading and its data.
 2. `--report-draft`.
 
-## Questions for Basile
+## Basile's answers of 2027-01-01
 
-Each is to be built as recommended unless he says otherwise.
+Each is the recommendation, and is built so.
 
-1. **How is a paragraph of the model marked in the Word file?** Recommended: with the word `[Model]`
-   at its beginning, beside a style. It has to be deleted by hand from each paragraph that is kept.
-   A colour alone asks for nothing, and is gone once the text is pasted into a journal's form.
-2. **Is the supplement read with the paper?** Recommended: yes, where both fit. Where they do not,
-   the answer says so and the paper can be given alone. The other way reads the paper alone every
-   time, which is faster on a small computer, and leaves out what the Methods often point to.
-3. **Ollama may keep the text on the disk for a day**, on a Mac that uses its MLX engine.
-   Recommended: say so before the question, and again when the folder is deleted. The text does not
-   leave the computer. The other way refuses such a computer, and whoever has only that one has no
-   reading.
+1. **A paragraph of the model begins with the word `[Model]`.** It has to be deleted by hand from each
+   paragraph that is kept. A colour alone asks for nothing, and is gone once the text is pasted into
+   a journal's form.
+2. **The style is on that word, and not on its paragraph.** With it on the paragraph, a colour would
+   stay after the word is gone, until it is changed by hand.
+3. **The supplement is read with the paper**, where both fit. Where they do not, nothing is read, and
+   the paper can be given alone with `--file`. The other way read the paper alone every time, which
+   is faster on a small computer, and left out what the Methods often point to.
+4. **Where Ollama may keep the text on the disk for a day**, on a Mac that uses its MLX engine, it is
+   said before the question, and again when the folder is deleted. The text does not leave the
+   computer. The other way refused such a computer, and whoever has only that one had no reading.
+5. **An answer may be 8,192 tokens long.** Twenty points take about 3,000, and the rest is for a model
+   that reasons although it is asked not to. A lower limit would take models that hold less, and cut
+   off more answers.
+6. **A model that cannot be used is listed with the reason**, one that Ollama passes on among them.
+   Whoever looks for a model by its name finds it.

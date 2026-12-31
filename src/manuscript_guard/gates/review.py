@@ -140,6 +140,19 @@ def document_digest(project: Project) -> str:
             digest.update(name.encode("utf-8"))
             digest.update(hashlib.sha256(path.read_bytes()).hexdigest().encode("ascii"))
 
+    # The values a person attests, which the paper prints as it does the ledger's: one corrected
+    # in `attested.yaml` left the document and every approval of it current (2026-12-30). Each by
+    # its key and as it prints, not the file's bytes, since the person may sign an entry after a
+    # co-author has approved, and a name prints nowhere. Only where there is one, so that a
+    # project without keeps the stamps and the approvals it had.
+    from manuscript_guard.contracts.literature import attested_as_printed
+
+    attested = attested_as_printed(project.path("literature"))
+    if attested:
+        digest.update(b"attested:")
+        digest.update(hashlib.sha256(json.dumps(attested).encode("ascii")).hexdigest()
+                      .encode("ascii"))  # fmt: skip
+
     # Each bound figure's alternative text, which the build writes into its picture from the
     # figure's guard file (`gates/figure_alt.py`). Only where there is one, so a project
     # without keeps the stamp it had. Not a figure placed the ordinary way: the build writes

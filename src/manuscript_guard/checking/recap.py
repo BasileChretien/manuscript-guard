@@ -488,8 +488,8 @@ def _footer_lines(manuscript: str, head: Head, earlier: Head | None, holds: bool
         before = f"- Earlier recap: {earlier.rows} row(s), chain head `{earlier.head}`; {verdict}"
     return [
         FOOTER, "",
-        f"- Manuscript: document digest `{manuscript}` (the prose, the results, the ledger and "
-        "the references, as `approve` and `build` digest them)",
+        f"- Manuscript: document digest `{manuscript}` (the prose, the results, the ledger, "
+        "the attested values and the references, as `approve` and `build` digest them)",
         f"- Record: `checks/decisions.csv`, {head.rows} row(s), chain head `{head.head}`",
         before,
         f"- Root digest: `{root}` (of the tables, the manuscript's digest and the chain head)",

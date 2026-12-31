@@ -542,14 +542,24 @@ def test_a_document_given_from_before_the_analysis_ran_again(
     assert "edited.docx" in (_said(project) or "")
 
 
-@pytest.mark.parametrize("changed", [
-    lambda root: _literature(root, "attested.yaml", "agency.withdrawn_estimate"),
-    lambda root: (root / "manuscript" / "media" / "image1.png").write_bytes(b"drawn again")])
-def test_a_document_given_from_before_what_its_stamp_leaves_out(
-    project: Path, tmp_path: Path, changed
+def test_a_document_given_from_before_an_attested_value_changed_is_said(
+    project: Path, tmp_path: Path
 ) -> None:
-    """Known gaps: the stamp of a build has no digest of a value a person attests, nor of a
-    picture, so the document is taken to be of those there are."""
+    """The stamp of a build held nothing of `attested.yaml`, and the document was taken to be of
+    the values there are."""
+    from manuscript_guard.gates.review import document_digest
+
+    edited = _word_file(tmp_path / "edited.docx", document_digest(load_project(project)[0]))
+    _literature(project, "attested.yaml", "agency.withdrawn_estimate")
+    _given(project, edited)
+    assert "edited.docx" in (_said(project) or "")
+
+
+def test_a_document_given_from_before_what_its_stamp_leaves_out(
+    project: Path, tmp_path: Path
+) -> None:
+    """Known gaps: the stamp of a build has no digest of a picture, so the document is taken to
+    be of those there are."""
     from manuscript_guard.gates.review import document_digest
 
     picture = project / "manuscript" / "media" / "image1.png"
@@ -558,7 +568,7 @@ def test_a_document_given_from_before_what_its_stamp_leaves_out(
     with (project / MAIN).open("a", encoding="utf-8") as text:
         text.write("\n![](manuscript/media/image1.png)\n")
     edited = _word_file(tmp_path / "edited.docx", document_digest(load_project(project)[0]))
-    changed(project)
+    picture.write_bytes(b"drawn again")
     _given(project, edited)
     assert _said(project) is None
 

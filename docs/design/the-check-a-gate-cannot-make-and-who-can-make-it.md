@@ -423,7 +423,8 @@ this" is answered from:
   line each of counts (decision 6 (a)): verified, flagged, not answered.
 
 Its last section holds the document digest of the manuscript (`gates.review.document_digest`:
-the prose, the results, the ledger and the references, as `approve` and `build` take it), the
+the prose, the results, the ledger, the attested values and the references, as `approve` and
+`build` take it), the
 number of rows of `checks/decisions.csv` and the head of a chain over them, the earlier recap's
 row count and head, with whether the record's first rows still give it, and a **root digest**:
 the SHA-256 of the canonical JSON of the two tables, the counts, the manuscript's digest and the

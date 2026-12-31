@@ -141,7 +141,9 @@ still printed. So the letters and figures alone are compared, in their order (`s
 in the text as typed, and without its citations, notes, addresses, tags and TeX, each with its
 bindings as typed and as a reader was sent them, "Table 2" included. A first rule read each sign as
 pandoc prints it. It missed a quotation's `>`, a curly quote, a caption and a note one after the
-other, and there would have been a next. In doubt the words print: an edit wrongly said to be taken
+other, and there would have been a next. What is taken out has to print nowhere, so a note's words
+are read below the text, a caption that names a work is no citation, and "<LOD" with a later ">" is
+no tag. In doubt the words print: an edit wrongly said to be taken
 hides an open finding, and one wrongly said to have no place hides nothing. Old words that stand
 only within the new ones are not counted, so "patients, who" taken as "patients who" reads so.
 Where the new words are in several places and the old in none, nothing is said of them, since "if"

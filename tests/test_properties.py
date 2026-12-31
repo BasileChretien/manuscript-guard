@@ -25547,7 +25547,27 @@ def _only_what_is_typed_side_by_side_prints_so(patch: pytest.MonkeyPatch) -> Non
 def _a_note_prints_in_its_sentence(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import still_printed
 
-    patch.setattr(still_printed, "_kept", lambda found: found[2])
+    patch.setattr(still_printed, "_kept", lambda found, _notes: found[2])
+
+
+def _a_note_s_words_print_nowhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    real = still_printed._kept
+    patch.setattr(still_printed, "_kept", lambda found, _notes: real(found, []))
+
+
+def _words_that_name_a_work_are_its_citation(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_LINKED", re.compile(r"(?!)"))
+
+
+def _two_signs_are_a_tag(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_NO_WORD", re.compile(
+        r"</?[A-Za-z][^<>]*>|" + still_printed._NO_WORD.pattern))  # fmt: skip
 
 
 def _a_caption_is_no_place(patch: pytest.MonkeyPatch) -> None:
@@ -51303,6 +51323,18 @@ BROKEN = {
     ),
     "a note prints in its sentence": (
         _a_note_prints_in_its_sentence,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a note's words print nowhere": (
+        _a_note_s_words_print_nowhere,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "words that name a work are its citation": (
+        _words_that_name_a_work_are_its_citation,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "two signs are a tag": (
+        _two_signs_are_a_tag,
         test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
     ),
     "a wording has no place in a caption": (

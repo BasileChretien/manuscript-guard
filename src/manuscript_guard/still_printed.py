@@ -5,6 +5,7 @@ quotes them. No sign is read here as pandoc prints it: a rule for each was tried
 quotation's `>`, a curly quote, a caption and a note one after the other. **Letters and figures
 alone are compared, in their order**, in the text as it is typed, and in the text without what
 stands between words that print side by side: citations, notes, addresses, attributes, tags and TeX.
+A note's own words are read there too, below the text, as they print.
 
 **In doubt they print.** Words said to print that do not leave a finding open that somebody then
 reads. Words said to be gone that print hide it.
@@ -32,17 +33,19 @@ _COMMAND = re.compile(r"\\([A-Za-z]+)\*?")
 # In each pattern a class leaves its own opening sign out, so that a long row of them that nothing
 # closes is read once.
 _BLANK_LINE = r"(?!\n[ \t]*\n)"
-#: Words in brackets with none within, the sign of a note before them, and the address, the
-#: attributes or the name of an address after them.
+#: Words in brackets with none within, the sign of a note or of a picture before them, and the
+#: address, the attributes or the name of an address after them.
 _BRACKETS = re.compile(
-    r"(\^?)\[([^\[\]]*)\]"
-    rf"(?:\((?:{_BLANK_LINE}[^()]|\([^()]*\))*\)|\{{[^{{}}]*\}}|\[[^\[\]]*\])?"
+    r"([\^!]?)\[([^\[\]]*)\]"
+    rf"((?:\((?:{_BLANK_LINE}[^()]|\([^()]*\))*\)|\{{[^{{}}]*\}}|\[[^\[\]]*\])?)"
 )
 _CITED = r"(?<!\w)@(?:\w[\w:.#$%&+?~/-]*|\{[^{}]*\})"
 _CITATION = re.compile(_CITED)
-_NO_WORD = re.compile(
-    r"</?[A-Za-z][^<>]*>|`[^`]*`\{=[^{}]*\}|\{\s*(?:[#.]|[\w:-]+\s*=)[^{}]*\}|" + _CITED
-)
+#: What follows the words of a link, a caption or a span. A citation or a note's mark does not.
+_LINKED = re.compile(r"[({]|\[(?!\^)[^@\]]*\]")
+_NO_WORD = re.compile(r"`[^`]*`\{=[^{}]*\}|\{\s*(?:[#.]|[\w:-]+\s*=)[^{}]*\}|" + _CITED)
+#: The tags that end a line or a cell, so that the words on their two sides are two.
+_APART = re.compile(r"</?(?:br|p|div|td|th|tr|li)\b", re.IGNORECASE)
 #: A citation in a note, in a caption.
 _DEEPEST = 3
 
@@ -85,15 +88,25 @@ def readings(text: str) -> tuple[Reading, Reading]:
 
 
 def _words_of(text: str) -> str:
+    from manuscript_guard.roundtrip import _INLINE
+
+    notes: list[str] = []
     for _deep in range(_DEEPEST):
-        text = _BRACKETS.sub(_kept, text)
+        text = _BRACKETS.sub(lambda found: _kept(found, notes), text)
+    text = "\n\n".join([text, *notes])
+    # A tag has the form of one: "<LOD" and a later ">" are signs, with words between them.
+    text = re.sub(_INLINE["html"][1], lambda tag: " " if _APART.match(tag[0]) else "", text)
     return _NO_WORD.sub("", _COMMAND.sub(_command, text))
 
 
-def _kept(found: re.Match[str]) -> str:
-    """What prints in the sentence of words in brackets: a link's, and no note's or citation's."""
-    noted = found[1] or found[2].startswith("^")
-    return "" if noted or _CITATION.search(found[2]) else found[2]
+def _kept(found: re.Match[str], notes: list[str]) -> str:
+    """What prints in the sentence of words in brackets: a link's or a caption's, though it names a
+    work, and no citation's. A note's go to `notes`, which print below the text."""
+    sign, words, after = found.groups()
+    if sign == "^":
+        notes.append(words)
+    cited = _CITATION.search(words) and sign != "!" and not _LINKED.match(after)
+    return "" if sign == "^" or words.startswith("^") or cited else words
 
 
 def _command(found: re.Match[str]) -> str:

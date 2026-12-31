@@ -40723,25 +40723,6 @@ def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, in
 
 
 BROKEN = {
-    **{case: (_panel_with(name, broken),
-              test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
-       for case, name, broken in (
-           ("a panel is written again by the library", "_edited",
-            lambda points: lambda typed, asked, wanted: yaml.safe_dump(wanted, sort_keys=False)),
-           ("a remark goes with the reviewer that is taken out", "_takes_no_remark",
-            lambda points: lambda text, start, node, splice: splice),
-           ("a reviewer is added after the first", "_after",
-            lambda points: lambda text, items, new: points._after(
-                text, yaml.SequenceNode(items.tag, items.value[:1], items.start_mark,
-                                        items.end_mark), new)),
-           ("a panel's key goes without the rest of its words", "_line_out",
-            lambda points: lambda text, node, key: points._whole_lines(text, *(
-                next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
-           ("a panel's reason ends where YAML ends the block", "_end",
-            lambda points: lambda text, node: node.end_mark.index),
-           ("a line end put at the end of a panel is a change of its last words", "_words",
-            lambda points: lambda panel: panel),
-       )},
     **{case: (break_it,
               test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not)
        for case, break_it in (
@@ -40845,6 +40826,25 @@ BROKEN = {
             lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
+       )},
+    **{case: (_panel_with(name, broken),
+              test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a panel is written again by the library", "_edited",
+            lambda points: lambda typed, asked, wanted: yaml.safe_dump(wanted, sort_keys=False)),
+           ("a remark goes with the reviewer that is taken out", "_takes_no_remark",
+            lambda points: lambda text, start, node, splice: splice),
+           ("a reviewer is added after the first", "_after",
+            lambda points: lambda text, items, new: points._after(
+                text, yaml.SequenceNode(items.tag, items.value[:1], items.start_mark,
+                                        items.end_mark), new)),
+           ("a panel's key goes without the rest of its words", "_line_out",
+            lambda points: lambda text, node, key: points._whole_lines(text, *(
+                next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
+           ("a panel's reason ends where YAML ends the block", "_end",
+            lambda points: lambda text, node: node.end_mark.index),
+           ("a line end put at the end of a panel is a change of its last words", "_words",
+            lambda points: lambda panel: panel),
        )},
     **{case: (_as_sent_with(name, broken),
               test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is)

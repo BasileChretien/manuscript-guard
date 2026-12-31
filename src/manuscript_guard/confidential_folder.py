@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import shutil
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePosixPath
@@ -35,6 +36,9 @@ _SAYS = f"""\
 # `manuscript-guard confidential show` prints it.
 schema: {SCHEMA}
 """
+#: Where what a model on this computer said of the paper is kept (`confidential_model.py`).
+READINGS = "readings"
+_READING = re.compile(rf"{READINGS}/([1-9]\d{{0,8}})\.json")
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,8 @@ class Kept:
     why: str | None = None
     gone: list[str] = field(default_factory=list)
     other: list[str] = field(default_factory=list)
+    #: What a model on this computer said of the paper, a file for each reading.
+    readings: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -326,8 +332,16 @@ def show(path: Path) -> Kept:
     since, versions, why = _read(folder / MARK)
     listed = [file for version in versions or [] for file in _files(version)]
     there = set(_there(folder))
+    readings = readings_in(there - set(listed))
     return Kept(folder, since, versions, why, gone=[one for one in listed if one not in there],
-                other=sorted(there - set(listed) - {MARK, str(SETTINGS)}))  # fmt: skip
+                other=sorted(there - {*listed, *readings, MARK, str(SETTINGS)}),
+                readings=readings)  # fmt: skip
+
+
+def readings_in(files: Iterable[str]) -> list[str]:
+    """Those of `files`, by their paths from the folder, that `confidential read` made."""
+    found = [one for one in files if _READING.fullmatch(one)]
+    return sorted(found, key=lambda one: int(_READING.fullmatch(one)[1]))
 
 
 def _read(mark: Path) -> tuple[str | None, list[dict[str, Any]] | None, str | None]:

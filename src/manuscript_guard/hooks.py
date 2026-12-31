@@ -424,7 +424,14 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if _deletes_theirs(command):
+    theirs = _acts_on_theirs(command)
+    if theirs == "read":
+        said.append(
+            "`manuscript-guard confidential read` gives a paper a journal sent to a model on this "
+            "computer. Whether that journal allows it is the person's to say, and what it prints "
+            "is not for another model: run it yourself, at a terminal."
+        )
+    elif theirs:
         said.append(
             "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
             "all that is kept beside it. Whether it is still needed is the person's to say, and "
@@ -790,15 +797,15 @@ _RUN_BY = re.compile(_TOOL + r"\Z|\$\S*\s\Z", re.IGNORECASE)
 #: comes next is in quotes: a name there, `[exe, "confidential", verb, folder]`, is a variable.
 _LISTED = re.compile(r"\\?[\"']confidential\\?[\"'](?=\s*,\s*(\\?[\"'])?)", re.IGNORECASE)
 _WORD_OR_END = re.compile(r"[\n;&|]|[^\s\[\](),;&|<>]+")
-#: `delete`, or a word in which a shell or Python puts another.
-_MAY_BE_DELETE = re.compile(r"delete(?![\w-])|.*[$%*?{@]")
+#: A verb that is a person's act, or a word in which a shell or Python puts another.
+_MAY_BE_ACT = re.compile(r"(?P<verb>delete|read)(?![\w-])|.*[$%*?{@]")
 
 
-def _deletes_theirs(command: str) -> bool:
-    """Whether this command may run `confidential delete`, whatever the folder: one that is named in
-    full is refused before this (`hooks_confidential`), and one in a variable is not seen. The first
-    word after `confidential` that is a verb, or may be one, tells: `start reviews/delete` deletes
-    nothing."""
+def _acts_on_theirs(command: str) -> str | None:
+    """`delete` or `read` where this command may run that verb of `confidential`, whatever the
+    folder: one that is named in full is refused before this (`hooks_confidential`), and one in a
+    variable is not seen. The first word after `confidential` that is a verb, or may be one, tells:
+    `start reviews/delete` deletes nothing. A word that may be either is taken for `delete`."""
     for between in (" ", ""):  # a line that goes on, between two words or inside one
         text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
                            re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
@@ -810,12 +817,12 @@ def _deletes_theirs(command: str) -> bool:
             word = found[0].replace("\\", "").casefold()
             if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
                 follows = False
-            elif follows and _MAY_BE_DELETE.match(word):
-                return True
+            elif follows and (act := _MAY_BE_ACT.match(word)):
+                return act["verb"] or "delete"
             elif word == "confidential" and _RUN_BY.search(f"{before} "):
                 follows = True
             before = found[0]
-    return False
+    return None
 
 
 #: `--post` as a word of the command, which `communicate publish` posts with.

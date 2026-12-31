@@ -128,6 +128,8 @@ SAID: dict[str, str] = {
     "style": "sends", "style --dry-run": "",
     "confidential show x": "", "confidential delete x": "act",
     "confidential delete x --dry-run": "",
+    "confidential read x --model m": "act", "confidential read x --model m --agreed 0": "act",
+    "confidential read x --model m --dry-run": "", "confidential read x --dry-run": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
     "report-issue --title x": "", "report-issue --title x --open": "sends",
     "lsp": "terminal", "serve": "runs terminal", "mcp": "runs terminal",
@@ -284,7 +286,7 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return A_YES
     if line[0] in ("approve", "sign") and "--json" in line:
         return ONLY_LOOKS
-    if line[:2] == ["confidential", "delete"] and "--dry-run" in line:
+    if line[:2] in (["confidential", "delete"], ["confidential", "read"]) and "--dry-run" in line:
         return NOT_THE_AGENTS
     return None
 
@@ -502,6 +504,8 @@ WATCHED: dict[str, list[list[str]]] = {
         ["declare", "ai-use", "--as", "Ada Example", "--none"], ["review", "--ai-use", "--json"],
         ["package", "--dry-run"], ["confidential", "start", "theirs", "{paper}"],
         ["confidential", "delete", "{marked}"], ["confidential", "delete", "{marked}", "--dry-run"],
+        # With a model it asks only where Ollama says that it runs here: `test_confidential_read`.
+        ["confidential", "read", "{marked}", "--dry-run"],
     ],
 }  # fmt: skip
 
@@ -698,8 +702,8 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "hold.py",  # this computer's own name, asked of its system
     }  # fmt: skip
     assert _doors("input", ".stdin", "getpass") == {
-        "cli_confidential.py", "cli_editor.py", "deposit/remote/command.py", "doctor/install.py",
-        "panel/commands.py",
+        "cli_confidential.py", "cli_confidential_read.py", "cli_editor.py",
+        "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",
         "vault/person.py",
         "hooks_base.py", "editor/spare.py",  # an agent's hook and an editor, no command here
         "gates/declarations.py",  # a file that is an input, by that name

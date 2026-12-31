@@ -60,10 +60,12 @@ Each of these stops a run alone, and each is tested with the others taken away.
 3. **The request asks for a model that runs here**, by the ending `:local`. The list is read before
    the paper is sent, and a name can be given to another model in between.
 4. **While the command runs, this process sends nothing to another address.** Python says where each
-   connection goes before it is made, and each packet sent without one, under two names. A watch on
-   both lets through Ollama's address on this computer and stops the rest, whichever line of code
-   asks for it. Tried on 2026-12-31 with two small servers on one computer: the second heard
-   nothing. It is the counterpart of the watch on files that the marked folder has.
+   connection goes before it is made, each packet sent without one, and each name whose address is
+   asked, under a name of its own. A watch on all of them lets through Ollama's address on this
+   computer and stops the rest, whichever line of code asks for it. The address has to be one of
+   this computer's as numbers, so a `localhost` that was led to another computer is stopped too.
+   Tried on 2026-12-31 with two small servers on one computer: the second heard nothing. It is the
+   counterpart of the watch on files that the marked folder has.
 
 What Ollama does with the text after that is Ollama's to say. The command takes its word, and says
 so.
@@ -119,8 +121,8 @@ begins with that.
 ## What is kept
 
 The reading, as `readings/1.json` in the marked folder and nowhere else: the model with its digest,
-Ollama's version, the day, the files with their digests, the day of the person's yes, the summary,
-the points, and what was set apart. So it goes with the folder when that is deleted, and no agent
+Ollama's version, the files with their digests, the day it was read on the person's yes, the
+summary, the points, and what was set apart. So it goes with the folder when that is deleted, and no agent
 opens it. A second reading is `2.json`, and none is written over. `show` lists them.
 
 A reading of a version before the newest is said to be one, in the answer and in the draft.

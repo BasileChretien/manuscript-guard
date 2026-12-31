@@ -8,6 +8,7 @@ hand: run it after adding an entry, closing one or changing a title.
 ## From the start
 
 - A folder marked as somebody else's paper keeps it from what passes this package
+- That a model read somebody else's paper on this computer is Ollama's word
 - An audit reads what a paper's statements say only as far as Basile chose to
 - A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own hyphens aside
 - `pip install manuscript-guard` takes the newest release, not the named one

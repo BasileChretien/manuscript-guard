@@ -93,6 +93,7 @@ NAMES_IT = [
     'manuscript-guard audit "../a paper/x.md"',
     'manuscript-guard confidential show "{at}"',
     'manuscript-guard confidential delete "{at}" --agreed 0123456789abcdef',
+    'manuscript-guard confidential read "{at}" --model gemma4:26b --dry-run',
     'Get-Content -LiteralPath "{at}/x.md"',
     'Set-Location -Path "../a paper"; Get-ChildItem',
 ]
@@ -137,7 +138,23 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
 
 
 @pytest.mark.parametrize("command", [
+    'manuscript-guard confidential read "$F" --model gemma4:26b --agreed 0123456789abcdef',
+    "mguard confidential --model gemma4:26b read $F", "cd $D; mguard confidential 're''ad' .",
+    "python -c \"import subprocess; subprocess.run(['mguard', 'confidential', 'read', f])\"",
+])  # fmt: skip
+def test_a_reading_by_a_model_is_the_persons_where_the_folder_cannot_be_told(
+    command: str, desk: Path, capsys, monkeypatch
+) -> None:
+    for in_claude_code, said in ((str(desk), "ask"), ("", "deny")):
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", in_claude_code)
+        found = sent(command, desk, capsys)
+        assert decision(found) == said and "`manuscript-guard confidential read`" in reason(found)
+
+
+@pytest.mark.parametrize("command", [
     "manuscript-guard confidential show $F", "mguard confidential start $F $P; git tag --delete x",
+    "mguard confidential add $F --version 'to read/x.docx'", "mguard confidential show read",
+    "mguard read $F --what results", "git commit -m 'manuscript-guard confidential: read again'",
     "mguard check; echo confidential delete", "mguard confidential show delete-me",
     "mguard confidential start reviews/delete $P", "mguard confidential --help",
     "mguard confidential add $F --letter 'to delete/letter.docx'", "mguard confidential; ls $F",
@@ -147,7 +164,8 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
 ])  # fmt: skip
 def test_another_verb_is_not_a_deletion(command: str, desk: Path, capsys) -> None:
     found = sent(command, desk, capsys)
-    assert found is None or "confidential delete" not in reason(found)
+    assert found is None or not {"confidential delete`", "confidential read`"} & {
+        one for one in ("confidential delete`", "confidential read`") if one in reason(found)}
 
 
 #: Names a folder may have that a shell takes as they stand, with a sign at which the hooks' reader

@@ -100,9 +100,9 @@ def _unwritable(node: object) -> bool:
     return False
 
 
-def _checked(document: dict) -> dict:
-    """The parsed reply if it fits the schema and can be written, or `ReplyRefused`."""
-    validator = Draft202012Validator(reply_schema())
+def fitting(document: dict, schema: dict) -> dict:
+    """The parsed reply if it fits `schema` and can be written, or `ReplyRefused`."""
+    validator = Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path))
     if errors:
         said = [
@@ -117,6 +117,12 @@ def _checked(document: dict) -> dict:
             "the reply holds a character that is not text (a NUL, or half of a surrogate "
             "pair), so it cannot be written to a record"
         )
+    return document
+
+
+def _checked(document: dict) -> dict:
+    """The parsed reply if it fits the review's schema, without the keys that say nothing."""
+    fitting(document, reply_schema())
     document["findings"] = [
         {key: value for key, value in finding.items() if not _left_out(key, value)}
         for finding in document["findings"]
@@ -149,9 +155,8 @@ def _left_out(key: str, value: object) -> bool:
     )
 
 
-def parse_reply(text: str, *, design: bool = False) -> dict:
-    """The reply as a validated dict, or `ReplyRefused`. A design reading may suggest no
-    edits."""
+def one_object(text: str) -> dict:
+    """The one JSON object that a reply is, or `ReplyRefused`."""
     body = text.strip()
     fenced = _FENCED.fullmatch(body)
     if fenced is not None:
@@ -169,6 +174,13 @@ def parse_reply(text: str, *, design: bool = False) -> dict:
         ) from None
     if not isinstance(document, dict):
         raise ReplyRefused("the reply is JSON, but not an object")
+    return document
+
+
+def parse_reply(text: str, *, design: bool = False) -> dict:
+    """The reply as a validated dict, or `ReplyRefused`. A design reading may suggest no
+    edits."""
+    document = one_object(text)
     try:
         checked = _checked(document)
     except RecursionError:
@@ -185,4 +197,5 @@ def parse_reply(text: str, *, design: bool = False) -> dict:
     return checked
 
 
-__all__ = ["NOT_SENT", "ReplyRefused", "parse_reply", "reply_schema", "sent_schema"]
+__all__ = ["NOT_SENT", "ReplyRefused", "fitting", "one_object", "parse_reply", "reply_schema",
+           "sent_schema"]  # fmt: skip

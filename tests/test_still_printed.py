@@ -63,6 +63,32 @@ STILL_PRINTED = {
     "an accent of its own": (
         "The *cafe\N{COMBINING ACUTE ACCENT}* noir, the drink.",
         "caf\N{LATIN SMALL LETTER E WITH ACUTE} noir", "the drink"),
+    "between two signs": (
+        "Values <LOD were replaced by half the limit [@doe] as usual, and those >ULOQ were left "
+        "out.", "half the limit as usual", "half the limit"),
+    "between two signs far apart": (
+        "Values <LOD were kept.\n\nWe asked all the patients [@doe] again, and patients too.\n\n"
+        "A P value >0.05 is large.", "the patients again", "patients too"),
+    "over a link in a note": (
+        "The code is public.^[It is in [the project repository](https://e.org/a) on GitHub.]",
+        "the project repository on GitHub", "the project repository"),
+    "over a link in a caption that names a work": (
+        "![Study flow. Adapted from @doe2019 under a [CC BY 4.0](https://e.org/a) licence.](f.png)",
+        "CC BY 4.0 licence", "CC BY 4.0"),
+    "over a link in a caption by its name that names a work": (
+        "![Adapted from @doe2019, [CC BY 4.0](https://e.org/a) licence.][fig]\n\n[fig]: f.png",
+        "CC BY 4.0 licence", "CC BY 4.0"),
+    "over a link in words with attributes that name a work": (
+        "[Adapted from @doe2019 under a [CC BY 4.0](https://e.org/a) licence.]{.new}",
+        "CC BY 4.0 licence", "CC BY 4.0"),
+    "two citations and a note's mark": (
+        "It asks [see @doe, p. 5][@roe][^a] whether, the question.", "asks whether",
+        "the question"),
+    "a citation before a note's mark": (
+        "It asks [see @doe, p. 5][^a] whether, the question.", "asks whether", "the question"),
+    "after a break in a cell": (
+        "| Name | Of |\n|---|---|\n| Age<br>Mean[^a] score | the score |\n\n[^a]: A note.",
+        "Mean score", "the score"),
     "within the new words, and elsewhere": (
         "The low P value is so, and a *P* value.", "P value", "low P value"),
     "with the new words in a note": (
@@ -88,6 +114,8 @@ TAKEN = {
         "It asks if. One asks a person whether.", "asks whether", "asks if"),
     "within the new words alone": ("The low P value is so.", "P value", "low P value"),
     "within a longer word": ("The nonadherence, once.", "adherence", "once"),
+    "beside a tag and two signs": (
+        "The <em>rate</em> rose [@doe], and P <0.05 or >0.1.", "level climbed", "rose"),
 }  # fmt: skip
 
 

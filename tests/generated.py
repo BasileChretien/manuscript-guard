@@ -13149,6 +13149,14 @@ PRINTED_TOGETHER = {
     "a link": "[{0}](https://example.org/{2}_(a)) {1}", "a link by its name": "[{0}][{2}] {1}",
     "code in a link": "[`{0}`](https://example.org/{2}) {1}", "a dash": "{0}---{1}",
     "a space of its own": "{0}&nbsp;{1}",
+    "between two signs": "Of <{2} the {0} [@{2}] {1}, not >{2}.",
+    "over a link in a note": "So.^[[{0}](https://example.org/{2}) {1}]",
+    "over a link in a caption that names a work":
+        "![As @{2} has it, [{0}](https://example.org/{2}) {1}](figure.png)",
+    "over a link in words with attributes that name a work":
+        "[As @{2} has it, [{0}](https://example.org/{2}) {1}]{{.new}}",
+    "after a break": "Of<br>{0}[^{2}] {1}",
+    "a citation and a note's mark": "{0} [see @{2}, p. 5][^{2}] {1}",
 }  # fmt: skip
 
 

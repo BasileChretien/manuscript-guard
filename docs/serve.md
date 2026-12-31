@@ -728,12 +728,14 @@ takes. Its schema is
   how many there are.
 - `state` is `stands` where the wording can be put in: `passage` is the old words to the letter, as
   the file has them at the one place in `places`, and `new` goes there. It is `reads-so` where the
-  old words are gone and the text has the new ones, whoever wrote them. It is `no-place` where it
-  cannot be put in, and `why` has the reason, as a `code` and as a sentence.
+  text prints the old words no longer and has the new ones, whoever wrote them. It is `no-place`
+  where it cannot be put in, and `why` has the reason, as a `code` and as a sentence.
 - A wording has a place where the text has its old words once, front matter and comments left out,
-  and where putting it in changes words alone. One that would change a number, a binding, a
+  and where putting it in changes words alone. One that would change or move a number, a binding, a
   citation, code or an address has none, nor one that would make a list of its paragraph or break a
-  table. A heading, a list or a pipe table has places as a paragraph has.
+  table. Nor have words with a comment or a hard line break between them, or that stand in maths, a
+  link, a note, a tag or raw TeX: `places` then has where they are. A heading, a list or a pipe
+  table has places as a paragraph has.
 - `findings` says what the wording does to how strongly the sentence claims, as `reworded` does. It
   is for the person to see, and refuses nothing.
 - `left_out` names each reading that asks for wordings and is not sealed, or no longer reads as it

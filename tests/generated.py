@@ -13129,6 +13129,15 @@ HARD_BREAK = "  \n"
 WRITTEN_WORDS = ("plainly", "the revised wording here", "kept  apart", "so")
 
 
+#: What a word can stand in without being one of the text's: each typed around it.
+NOT_PROSE = {
+    "maths": "$\\{}$", "displayed maths": "$$\\{} = 1$$", "raw TeX": "\\{}{{x}}", "a tag": "<{}/>",
+    "a note": "^[{}]", "code": "`{}`", "an address": "<https://example.org/{}>",
+    "a citation": "[@{}]", "a binding": "{{{{results.{}}}}}",
+    "a link": "[{}](https://example.org/page)", "a picture": "![{}](figure.png)",
+}  # fmt: skip
+
+
 @st.composite
 def suggestion_paragraphs(draw: st.DrawFn) -> dict[str, Any]:
     """A paragraph holding every kind of stretch a suggestion can be written beside or

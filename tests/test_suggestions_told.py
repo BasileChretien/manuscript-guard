@@ -16,6 +16,8 @@ import yaml
 from suggesting import READING, ROUND, finding, reading, with_edits
 
 from manuscript_guard.cli import main
+from manuscript_guard.suggestions import Edit
+from manuscript_guard.suggestions_told import Text, Wording, placed
 
 MAIN = Path("manuscript") / "main.md"
 SUPPLEMENT = Path("manuscript") / "supplementary" / "S2_controls.md"
@@ -191,7 +193,7 @@ def test_a_wording_with_no_place_says_why(
     assert (found["state"], found["why"]["code"]) == ("no-place", code)
     assert says in found["why"]["says"], found["why"]
     assert (found["passage"], found["findings"]) == (None, [])
-    assert len(found["places"]) == (2 if code == "several" else 0)
+    assert len(found["places"]) == {"several": 2, "facts": 1}.get(code, 0)
 
 
 def test_words_across_markup_are_not_in_the_text_as_typed(project: Path, capsys) -> None:
@@ -271,6 +273,101 @@ def test_words_that_are_no_prose_have_no_place(typed_in: str, project: Path, cap
     typed(project, "asks whether", f"asks {typed_in} whether")
     found = one(project, capsys, "lume", "miro")
     assert (found["state"], found["why"]["code"]) == ("no-place", "facts")
+
+
+def in_a_text(typed_in: str, old: str, new: str) -> Wording:
+    """What is told of one wording in a text of one section, whose analysis counts 412 reports."""
+    edit = Edit(1, "r", None, Path("r.yaml"), "f", "minor", "", 1, 1, old, new, "r")
+    text = Text({Path("main.md"): f"# Results\n\n{typed_in}\n"}, lambda: {"results.n": "412"})
+    return placed(text, edit)
+
+
+@pytest.mark.parametrize(
+    "typed_in, old, new, says",
+    [
+        ("The study asks <!-- check with Ann --> whether it works.", "asks whether", "asks if",
+         "a comment"),
+        ("The study asks<!-- Ann -->\nwhether it works.", "asks whether", "asks if", "a comment"),
+        ("We set $\\alpha$ at five percent.", "alpha", "the level", "an equation"),
+        ("We set $$\\alpha = 1$$ here.", "alpha", "the level", "an equation"),
+        ("We used \\textit{lume} here.", "textit", "textbf", "raw TeX"),
+        ("It was here<br>and there.", "br", "hr", "inline HTML"),
+        ("It is so^[A note of ours.] here.", "A note", "One note", "a footnote"),
+        ("The aim is this.  \nWe asked.", "this. We asked", "this. We ask", "a line break"),
+    ],
+    ids=["across-a-comment", "a-comment-at-a-line-s-end", "maths", "displayed-maths", "raw-tex",
+         "a-tag", "a-note", "across-a-hard-break"],
+)  # fmt: skip
+def test_what_the_text_s_words_stand_in_or_across_is_not_written_over(
+    typed_in: str, old: str, new: str, says: str
+) -> None:
+    """The passage a program is given would hold it, and putting the words in would delete it, or
+    break it: `$\\the level$`."""
+    found = in_a_text(typed_in, old, new)
+    assert (found.state, found.why and found.why[0]) == ("no-place", "facts")
+    assert says in found.why[1] and len(found.places) == 1
+
+
+def test_two_numbers_do_not_change_places() -> None:
+    """Every number is there still, so that what moved them only warns (`order-changed`)."""
+    found = in_a_text("In all 12 of 30 treated and 15 of 31 controls died.",
+                      "12 of 30 treated and 15 of 31 controls",
+                      "15 of 31 treated and 12 of 30 controls")  # fmt: skip
+    assert (found.state, found.why and found.why[0]) == ("no-place", "facts")
+
+
+@pytest.mark.parametrize(
+    "typed_in, old, new, code",
+    [
+        ("It asks *P* value whether the probability counts.", "P value", "probability",
+         "not-there"),
+        ("It asks[^n] whether the question counts.\n\n[^n]: A note.", "asks whether",
+         "the question", "not-there"),
+        ("It asks [@doe2019] whether the question counts.", "asks whether", "the question",
+         "not-there"),
+        ("It asks\n[@doe2019]\nwhether the question counts.", "asks whether", "the question",
+         "not-there"),
+        ("It asks [the register](https://example.org/a) whether it counts.",
+         "asks the register", "it counts", "not-there"),
+        ("H~2~O is what the water is.", "H2O is", "the water is", "not-there"),
+        ("Of {{results.n}} reports we kept most reports of adults.", "Of 412 reports",
+         "reports of adults", "a-value"),
+        ("Of *{{results.n}}* reports we kept most reports of adults.", "Of 412 reports",
+         "reports of adults", "a-value"),
+    ],
+    ids=["emphasis", "a-note", "a-citation", "a-citation-on-its-line", "a-link", "a-subscript",
+         "a-value", "a-value-in-emphasis"],
+)  # fmt: skip
+def test_a_text_that_prints_the_old_words_still_does_not_read_so(
+    typed_in: str, old: str, new: str, code: str
+) -> None:
+    """The new words are in it for a reason of their own, and the finding would look answered."""
+    found = in_a_text(typed_in, old, new)
+    assert (found.state, found.why and found.why[0], found.places) == ("no-place", code, ())
+
+
+@pytest.mark.parametrize(
+    "typed_in",
+    ["The *study asks whether* it works.", "The study asks\nwhether it works.",
+     "> She asks whether it works.", "- one asks\n- two asks whether it works",
+     "The study asks whether $x$ works.", "The study asks whether[^1] it works.\n\n[^1]: A note.",
+     "It cost $5 and asks whether $10 is more.", "The study <!-- Ann --> asks whether it works.",
+     "In 12 of 30 the study asks whether 15 of 31 did."],
+    ids=["emphasis", "over-a-line", "a-quotation", "a-list", "maths", "a-note", "dollars",
+         "a-comment", "numbers"],
+)  # fmt: skip
+def test_words_beside_what_is_not_written_over_have_their_place(typed_in: str) -> None:
+    assert in_a_text(typed_in, "asks whether", "asks if").state == "stands"
+
+
+def test_the_new_words_are_given_as_they_are_put_in(project: Path, capsys) -> None:
+    """A reading that writes them as a block ends them with a line's end, which would cut the row
+    of a table in two."""
+    typed(project, "# Methods\n\n",
+          "# Methods\n\n| Term | Mean |\n|---|---|\n| a cell of words | b |\n\n")  # fmt: skip
+    found = one(project, capsys, "a cell of words", "some words\n")
+    assert (found["state"], found["new"]) == ("stands", "some words")
+    assert "| some words | b |" in taken(project, found)
 
 
 # ------------------------------------------------------------------------- where it comes from

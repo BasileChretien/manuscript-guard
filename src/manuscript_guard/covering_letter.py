@@ -55,7 +55,10 @@ _KINDS = {"abstract": "an abstract", "preprint": "a preprint", "article": "an ar
 _NEVER_THE_PAPER = {"preprint": r"\bpre-?prints?\b|rxiv\b", "protocol": r"\bprotocols?\b",
                     "thesis": r"\b(?:thesis|dissertation)\b"}  # fmt: skip
 #: Before the paper's own abstract: "a manuscript with an abstract and three tables".
-_HAS_ONE = re.compile(r"\b(?:manuscript|paper|article|submission|text|file)s? (?:with|and|has) \Z")
+_HAS_ONE = re.compile(r"\b(?:manuscript|paper|article|submission|text|file)s? with \Z")
+#: What says of an output, in its sentence, that it came before the paper.
+_BEFORE_IT = re.compile(r"\b(?:overlap\w*|earlier|already|before|previous\w*|given|presented|shown"
+                        r"|published|posted|printed|appeared)\b")  # fmt: skip
 #: The kinds the paper itself may be called by: "We submit an article: ..." names no earlier one.
 _THE_PAPER_TOO = ("article", "report")
 #: What parts a letter: a line with nothing on it, and the mark or the number a point of a list
@@ -284,15 +287,16 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
            for found in re.finditer(re.escape(title), said)):  # fmt: skip
         return True
     kind, says = _KINDS.get(output.kind, _OTHER), _NEVER_THE_PAPER.get(output.kind)
-    # The title may be the one point of a list, "a preprint:" and "1. ...".
-    begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}: "
-                       rf"(?:(?:[-+]|\d{{1,2}}[.)]) )?{re.escape(title)}")  # fmt: skip
-    if output.kind not in _THE_PAPER_TOO and any(
-        output.kind != "abstract" or not _HAS_ONE.search(said, max(0, found.start() - 30),
-                                                         found.start())
-        for found in begun.finditer(said)
-    ):
-        return True
+    begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}(?P<then>: )"
+                       rf"(?P<point>(?:[-+]|\d{{1,2}}[.)]) )?{re.escape(title)}")  # fmt: skip
+    for found in begun.finditer(said) if output.kind not in _THE_PAPER_TOO else ():
+        begins = said.rfind(". ", 0, found.start()) + 1
+        if _BEFORE_IT.search(said, begins, found.start("then")):
+            return True
+        # It is the paper in a list, "the manuscript and a protocol:", or with an abstract.
+        its_own = output.kind == "abstract" and _HAS_ONE.search(said, begins, found.start())
+        if not found["point"] and not its_own:
+            return True
     return any(begun.match(part) or says and title in part
                and re.search(says, part.replace(title, " "))
                for part in map(folded, _PARTS.split("\n" + text)))  # fmt: skip

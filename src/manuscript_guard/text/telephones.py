@@ -68,18 +68,20 @@ _LABEL = re.compile(
 _APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?[ \t]+)"
                     r"(?:(?i:office|work|home|direct|main|private|personal|business|contact"
                     r"|department|lab|laboratory|clinic|hospital|secretary|my|our)[ \t]+)?\Z")
-#: Before the word where "is" leads to the number, "my direct line is". Patients have theirs.
-_MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+\s)?\Z")
-_REACHED = r"(?i:by|via|through|over|per|with|of|to|from|in|on|at|for|using|used?)"
-#: Or somebody's, where what is said begins so: "the corresponding author's mobile is", "Dr Smith's
-#: direct line is", and not "the number of calls to the coordinator's telephone is".
+#: Before the word where "is" leads to the number: "my direct line is", "my secretary's mobile is".
+_MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+(?:['\N{RIGHT SINGLE QUOTATION MARK}]s?)?\s)?\Z")
+#: Or somebody's, where what is said begins with whose: "The corresponding author's mobile is".
 _SOMEBODYS = re.compile(
-    rf"(?:\A|[\n.,;:(]\s?|\b(?:that|and|or|but)\s)(?:(?!{_REACHED}\b)[\w.-]+\s){{0,3}}"
-    r"(?:(?i:authors?|secretary|assistant|colleague|coordinator)|[A-Z][\w-]*)"
-    r"(?:'|\N{RIGHT SINGLE QUOTATION MARK})s?\s(?:\w+\s)?\Z")
-#: What leads to a count before "is" all the same: "reached by WhatsApp", "with a telephone number".
-_BY_IT = re.compile(rf"\b{_REACHED}\s\Z")
-_ANYBODYS = re.compile(r"\b(?i:an?|any|each|every)\s\Z")
+    r"(?:\A|\n\s*\n|[.,;:(]\s|\bthat\s)\s*(?:(?i:the)\s)?(?:(?i:corresponding|first|last|senior)\s)?"
+    r"(?:(?i:author|secretary|assistant|colleague|coordinator)|(?:Dr|Prof|Professor|Mrs?|Ms)\.?"
+    r"(?:\s[\w-]+){1,2})['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
+#: But a sentence that says how many there were has a count after "is", whatever stands before it:
+#: "the number of patients reached by WhatsApp is". It goes no further than the next thing said.
+_HOW_MANY = re.compile(
+    r"\b(?i:numbers?|sum|totals?|counts?|mean|median|average)\sof\s(?:[a-z-]+\s)??"
+    r"(?!(?:his|this|its|us)\b)(?:[a-z-]*[a-rt-z]s|those|people|women|men|children)\s"
+    r"(?:(?!\b(?:is|are|was|were|has|have|had|will|can|and|but|so|as|since|because|while)\b)"
+    r"(?:(?:Dr|Prof|Mrs?|Ms)\.|[^\d.,;:?!|]))*\Z")
 #: Before the word in a sentence, whose line may be broken there.
 _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")
 #: A word that is an address's in a bracket or after a comma too, where "telephone" may be how some
@@ -87,16 +89,15 @@ _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|
 _SHORT = re.compile(r"(?i:tel|fax|ph|mob|tlf)(?![^\W_])")
 #: A word, a unit or a share on the same line says what was counted, unless the word goes on with
 #: the sentence or the address.
-_ON = (r"(?:or|and|if|for|when|between|from|during|until|any|e-?mail|web|https?|www|extn?"
-       rf"|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@"
+_ON = (r"(?:or|and|if|for|when|between|from|during|until|any|my|our|please|e-?mail|web|https?|www"
+       rf"|extn?|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@"
        r"|[\w.-]{1,64}\.(?:org|com|net|edu|gov|eu)\b")
 _COUNTED = re.compile(rf"[*_]{{0,2}}{_SPACE}{{0,2}}(?:\([\d.,]{{1,6}}{_SPACE}?%|/?(?!{_ON})"
                       r"(?:[a-zµß-öø-ÿ]|[kMGT]?(?:Hz|Bq|Gy|Pa|eV|IU)\b|%))")  # fmt: skip
 #: In a sentence the line may be broken before what was counted, and these go on with it.
-_LINE_BROKEN = re.compile(rf"[*_]{{0,2}}{_SPACE}{{0,2}}\n")
-_GOES_ON_WITH = re.compile(
-    rf"[*_]{{0,2}}{_SPACE}{{0,2}}(?:in|on|at|by|with|before|after|as|every|my|our|please|should|but"
-    r"|because|since|unless|whenever|where|which|outside|within|directly)\b")
+_IN_THE_SENTENCE = re.compile(
+    rf"[*_]{{0,2}}(?:{_SPACE}{{0,2}}\n)?(?P<on>{_SPACE}{{0,2}}(?:in|on|at|by|with|before|after|as"
+    r"|should|but|because|since|unless|whenever|where|which|outside|within|directly)\b)?")
 _EXTENSION = re.compile(r"[ \t]{0,3}[,;]?[ \t]{0,3}\(?(?i:extension|extn|ext|poste|x|#)[ \t.:]{0,3}"
                         r"\d{1,6}\b\)?")  # fmt: skip
 #: Between a number and another of the same word, with a remark on the first, "(office)".
@@ -106,7 +107,7 @@ _ANOTHER = re.compile(rf"(?:[ \t]?\([A-Za-z ]{{1,15}}\))?(?:{_JOINS}|[ \t]{{0,3}
 # ---------------------------------------------------------------- how a result is written
 _THOUSANDS = rf"[1-9]\d{{0,2}}(?:(?:{_SPACE}\d{{3}})+|(?:\.\d{{3}})+)"
 #: A series may begin with 0, "0-6-12-24 months", and none of so many may have answered, "0/1204".
-_NOUGHT = rf"0(?={_SPACE}?/|{_JOINS}\d\d?(?!\d))"
+_NOUGHT = rf"0(?={_SPACE}?/|(?:{_JOINS}\d\d?)+(?!(?:{_JOINS})?\d))"
 _COUNT = rf"(?:{_THOUSANDS}|[1-9]\d{{0,7}}|{_NOUGHT})(?:\.\d{{1,4}})?"
 _ONE_COUNT = re.compile(_COUNT)
 _COUNTS = re.compile(rf"{_COUNT}(?:{_JOINS}{_COUNT})*")
@@ -193,13 +194,15 @@ def _built(text: str, at: int, *, first: bool = True) -> int | None:
         if mark is None and text[end - 1] != ")" and text[end] != "(":
             break
         if mark and _PARTS.fullmatch(mark) and figures >= _SHORTEST:
-            # A number of its own, or what is counted: "... 70 - 12 500 patients".
-            count = _ONE_COUNT.match(text, group.end("mark"))
+            # A number of its own, or what is counted: "... 70 - 312 patients".
             if (not first or _built(text, group.end("mark"), first=False) is not None
-                    or _COUNTED.match(text, (count or group).end())):  # fmt: skip
+                    or _COUNTED.match(text, group.end())):  # fmt: skip
                 break
-            # The last figures of another, "/ 270001", or a postcode make a whole one no longer.
-            if whole == end and figures + _figures(group[0]) > _LONGEST:
+            # Too much for one: "... 70 - 12 500 patients", or the end of another, "/ 270001".
+            rest = _ONE_COUNT.match(text, group.end("mark")) or group
+            if whole == end and figures + _figures(rest[0]) > _LONGEST:
+                if _COUNTED.match(text, rest.end()):
+                    break
                 return None if _NEXT.match(text, group.end()) else group.end()
         end, figures = group.end(), figures + _figures(group[0])
         if figures > _LONGEST:
@@ -217,12 +220,12 @@ def _in_an_address(text: str, label: re.Match[str], number: str) -> bool:
     how some were reached, and a letter alone is as often a sex or a P value. The number is then
     longer than a count of anything, and no range."""
     before = text[max(0, label.start() - 40) : label.start()]
-    leads = label["told"] or label["at"] or label[0][0].isupper()
+    leads = label["told"] or label[0][0].isupper() or label["at"]
     if label["is"]:
-        leads = (_MINE.search(before)
-                 or _SOMEBODYS.search(text, max(0, label.start() - 60), label.start())
-                 or label["told"] and not _ANYBODYS.search(before)
-                 or label[0][0].isupper() and not _BY_IT.search(before))  # fmt: skip
+        sentence = max(0, label.start() - 160), label.start()
+        leads = (_SOMEBODYS.search(text, *sentence)
+                 or (label["told"] or label[0][0].isupper() or _MINE.search(before))
+                 and not _HOW_MANY.search(text, *sentence))  # fmt: skip
     if leads and not label["letter"]:
         return True
     apart = _APART.search(before)
@@ -261,11 +264,11 @@ def _may_be_a_count(number: str) -> bool:
 def _has_its_country(number: str) -> bool:
     """Whether it is from "+" and too long for a change a paper reports. The finding says to write
     a telephone number so, and it has to pass then, whatever word follows. A range that goes up
-    between two ends of one length, "+20 000-35 000", may be a change all the same."""
+    between two ends of five figures, "+20 000-35 000", may be a change all the same."""
     ends = _RANGE.fullmatch(number)
     if ends is not None:
         low, high = ("".join(re.findall(r"\d", end)) for end in ends.groups())
-        if len(low) == len(high) and low < high:
+        if len(low) == len(high) == 5 and low < high:
             return False
     return "+" in number and _figures(number) > _WORDLESS
 
@@ -280,11 +283,10 @@ def _is_counted(text: str, end: int, *, in_a_sentence: bool) -> bool:
     """Whether what was counted follows the number, or the range the number begins."""
     rest = _TO_ANOTHER.match(text, end)
     at = end if rest is None else rest.end()
-    if in_a_sentence:
-        broken = _LINE_BROKEN.match(text, at)
-        at = at if broken is None else broken.end()
-        if _GOES_ON_WITH.match(text, at):
+    if in_a_sentence and (then := _IN_THE_SENTENCE.match(text, at)) is not None:
+        if then["on"]:
             return False
+        at = then.end()
     return _COUNTED.match(text, at) is not None
 
 

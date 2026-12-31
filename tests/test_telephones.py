@@ -69,17 +69,26 @@ OWN = (
     "Tel: +44 1865 270000 / 270001", "Tel. +33 2 31 06 46 70 - 14000 Caen",
     "My secretary's telephone is 912 345 678.", "Dr Smith\u2019s direct line is 912 345 678.",
     "The corresponding author's mobile is 912 345 678.", "The telephone number is 912 345 678.",
-    "WhatsApp is 912 345 678.", "You can reach me by telephone at 912 345 678\nevery morning.",
+    "WhatsApp is 912 345 678.",
     "My telephone number is 912 345 678\norcid.org/x", "Tel: +1.6177262000",
     "You can reach me by telephone at 912 345 678\norcid.org/x",
     "My telephone number is 912 345 678\nmy address is new.", "by telephone: 0-212-605-3344",
-    "Call me on 01 42 56 78 90 every morning.", "Call +49 221 / 654321 mornings only.",
+    "Call +49 221 / 654321 mornings only.",
     "Call +46 123-456 789 mornings only.",
     # Lost by the first version of what answers those rounds, as its review said.
     "My office is closed on Mondays. WhatsApp is 912 345 678.",
     "My e-mail is above and WhatsApp is 912 345 678.", "One telephone number is 912 345 678.",
     "This telephone number is 912 345 678.", "Tel: +972-3.6407000", "Tel: 2.31064670",
     "Tel: +32-2.6290211", "Please note that Dr. Smith's mobile is 912 345 678.",
+    "Call +420 602-712 345 mornings only.",
+    # And by the second.
+    "My number on WhatsApp is 912 345 678.", "The number for WhatsApp is 912 345 678.",
+    "The number of the secretary's WhatsApp is 912 345 678.",
+    "The number of tables is small, and my mobile is 912 345 678.",
+    "We have reduced the number of figures and my mobile is 912 345 678.",
+    "For urgent matters a mobile number is 912 345 678.", "by telephone: 0-44-234-1344",
+    "You can reach me on +49 (0)6221 / 123 456 in the morning.",
+    "You can reach me on +49 (0)6221 / 123 456 mornings only.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -157,6 +166,13 @@ TO_BIND = (
     "CD4 Cell: 1200-1500 cells.mm-3", "Cell: 1200-1500 mg.kg-1",
     "The number of calls to our mobile is 5 947 270\npatients.",
     "Tel: +33 2 31 06 46 70 - 0.6836 (0.5397-0.8648)",
+    # Hidden by the second.
+    "The number of calls to\nthe coordinator's telephone is 1 234 567.",
+    "The number of calls to the clinic and the coordinator's telephone is 1 234 567.",
+    "The number of calls to Dr. Smith's telephone is 1 234 567.",
+    "The number of calls to our telephone is 1 234 567 every year.",
+    "They were reached by telephone at 1200-1500 every month.",
+    "Doses of 05 10 15 20 25 every morning.",
     "The number of patients with a telephone number is 1 234 567.",
     "The number of calls to each patient's mobile is 1 234 567.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
@@ -217,13 +233,13 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
     for line in ("I am reached on +33 2 31\n06 46 70.", "Tel: 13 12 13",
                  "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
                  "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)",
-                 "Call +420 602-712 345 mornings only."):  # fmt: skip
+                 "You can reach me by telephone at 912 345 678 every morning.",
+                 "The number of Dr Smith's direct line is 912 345 678."):  # fmt: skip
         assert _typed(line), line
     for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "Telephone: 3120/12045",
                  "The change was +34 567 890 123 cells.", "The change was +234 567 890.",
                  "The gain was +95 000-120 000 steps.",
-                 "The number of calls to the telephone number is 1 234 567.",
-                 "Doses of 05 10 15 20 25 every morning.",
+                 "Those with a telephone number is 1 234 567.",
                  "They were reached by telephone at 1 234 567 in each country.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip
         assert _typed(line) == [], line

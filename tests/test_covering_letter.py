@@ -315,6 +315,11 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
         (f"The paper overlaps with an abstract: “{ours}”", {}),
         (f"It overlaps with an abstract in Circulation: “{ours}”", {}),
         (f"It overlaps with an abstract published in May:\n\n1. “{ours}”", {}),
+        (f"This work overlaps with a conference paper and an abstract of May: “{ours}”", {}),
+        (f"This paper has an abstract published in May: “{ours}”", {}),
+        (f"We submit a paper with an abstract published in May: “{ours}”", {}),
+        (f"We enclose the manuscript, an abstract and three figures:\n\n1. “{ours}”",
+         {"letter-overlap-undeclared": "warn"}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
         assert _of_the_letter(project) == left, says

@@ -728,16 +728,19 @@ takes. Its schema is
   how many there are.
 - `state` is `stands` where the wording can be put in: `passage` is the old words to the letter, as
   the file has them at the one place in `places`, and `new` goes there. It is `reads-so` where the
-  text prints the old words no longer and has the new ones, whoever wrote them. It is `no-place`
+  text prints the old words no longer and has the new ones, whoever wrote them. Where it may print
+  them still, typed another way (`*P* value`), it is not said to read so. It is `no-place`
   where it cannot be put in, and `why` has the reason, as a `code` and as a sentence.
 - A wording has a place where the text has its old words once, front matter and comments left out,
   and where putting it in changes words alone. One that would change or move a number, a binding, a
   citation, code or an address has none, nor one that would make a list of its paragraph or break a
   table. Nor have words with a comment or a hard line break between them, or that stand in maths, a
-  link, a note, a tag or raw TeX: `places` then has where they are. A heading, a list or a pipe
-  table has places as a paragraph has.
-- `findings` says what the wording does to how strongly the sentence claims, as `reworded` does. It
-  is for the person to see, and refuses nothing.
+  link, a note typed in the sentence, words with attributes, a tag or raw TeX: `places` then has
+  where they are. A heading, a list, a pipe table, a picture's caption or a note at the foot of the
+  text has places as a paragraph has.
+- `findings` says what the wording does to how strongly the sentence claims, as `reworded` does, and
+  names a term it writes otherwise, as "2-sided" to "2-tailed". It is for the person to see, and
+  refuses nothing.
 - `left_out` names each reading that asks for wordings and is not sealed, or no longer reads as it
   was sealed: what its reader asked for cannot be told from what was typed there since. It names
   each record that `check` refuses as well. So an empty `suggestions` with nothing in `left_out`

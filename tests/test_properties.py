@@ -80,6 +80,7 @@ from generated import (
     PARAGRAPH_WORDS,
     PLACEHOLDERS,
     PREVIEWED,
+    PRINTED_TOGETHER,
     PROOF_ABBREVIATED,
     PROOF_CORRECTIONS,
     PROOF_EDIT,
@@ -25320,8 +25321,7 @@ def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
     """The paragraph is compared first, and the whole text only where that shows more than how
     strongly it claims. The whole text, compared each time, says the same: whether the wording may
     be put in, and each finding, at its line of the file."""
-    from manuscript_guard.reworded import CLAIM_CODES
-    from manuscript_guard.suggestions_told import Place, Text, _compared, _put_in
+    from manuscript_guard.suggestions_told import Place, Text, _compared, _of_facts, _put_in
 
     source, _printed, words, *_rest = laid_out(paragraph)
     path = Path("main.md")
@@ -25335,8 +25335,7 @@ def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
         new, first, last = asked[at % len(asked)], start + first, start + last
         whole = _compared(path, raw, raw[:first] + new + raw[last:])
         facts, report = _put_in(text, Place(path, first, last), new)
-        of_facts = [one for one in whole.findings if one.code not in CLAIM_CODES]
-        assert bool(facts) == bool(of_facts), (raw[first:last], new, facts, whole)
+        assert bool(facts) == bool(_of_facts(whole)), (raw[first:last], new, facts, whole)
         assert report.findings == whole.findings, (raw[first:last], new)
 
 
@@ -25385,10 +25384,11 @@ def test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number(
     kinds: list[str], words: list[str], numbers: tuple[int, int]
 ) -> None:
     """Each kind of thing a word can stand in is in the sentence, with a word of the text before
-    it: the first has no place, the second has. And two words with a comment between them have
-    none, which would be deleted."""
+    it: the first has no place, the second has, as a picture's caption has. And two words with a
+    comment between them have none, which would be deleted, nor has one in an equation that is an
+    environment of TeX."""
     beside, inside = words[: len(kinds)], words[len(kinds) : 2 * len(kinds)]
-    before, remark, after = words[-3:]
+    before, remark, after, caption, set_apart = words[-5:]
     sentence = " ".join(
         f"{word} {NOT_PROSE[kind].format(held)}"
         for word, kind, held in zip(beside, kinds, inside, strict=True)
@@ -25396,13 +25396,58 @@ def test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number(
     one, other = numbers
     groups = "{} of 30 treated and {} of 31 controls"
     raw = (f"# Methods\n\nWe say {sentence} here.\n\nWe {before} <!-- {remark} --> {after} it.\n\n"
+           f"\\begin{{equation}}\nx = {set_apart}\n\\end{{equation}}\n\n"
+           f"![We {caption} it.](figure.png)\n\n"
            f"In all {groups.format(one, other)} died.\n")  # fmt: skip
     assert _wording_in(raw, f"{before} {after}", "other words", {}).state == "no-place", raw
+    assert _wording_in(raw, set_apart, "other words", {}).state == "no-place", raw
+    assert _wording_in(raw, caption, "other words", {}).state == "stands", raw
     for word, kind, held in zip(beside, kinds, inside, strict=True):
         assert _wording_in(raw, held, "other words", {}).state == "no-place", (kind, raw)
         assert _wording_in(raw, word, "other words", {}).state == "stands", (kind, word, raw)
     swapped = _wording_in(raw, groups.format(one, other), groups.format(other, one), {})
     assert swapped.state == "no-place", (numbers, swapped)
+
+
+@holds(12, st.permutations(sorted(PRINTED_TOGETHER)), st.permutations(PARAGRAPH_WORDS))
+def test_two_words_that_print_side_by_side_are_not_said_to_be_gone(
+    kinds: list[str], words: list[str]
+) -> None:
+    """Each way that two words can print side by side without being typed so, each with words of its
+    own. The new words are in the text, and it does not read so. Asked for in the other order, the
+    two print nowhere, and it does."""
+    new, deck = "words from elsewhere", itertools.product(words[:20], words[20:])
+    drawn = [(kind, *(f"{one}{other}" for one, other in itertools.islice(deck, 3)))
+             for kind in kinds]  # fmt: skip
+    typed = "\n\n".join(PRINTED_TOGETHER[kind].format(*three) for kind, *three in drawn)
+    raw = f"# Methods\n\n{typed}\n\nThe {new} stand here.\n"
+    for kind, one, other, _apart in drawn:
+        assert _wording_in(raw, f"{one} {other}", new, {}).state == "no-place", (kind, raw)
+        assert _wording_in(raw, f"{other} {one}", new, {}).state == "reads-so", (kind, raw)
+
+
+def _only_what_is_typed_side_by_side_prints_so(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_words_of", lambda text: text)
+
+
+def _a_note_prints_in_its_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_kept", lambda found: found[2])
+
+
+def _a_caption_is_no_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_CAPTION", re.compile(r"(?!)"))
+
+
+def _an_environment_of_tex_is_a_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_in_an_environment", lambda _text, _at: False)
 
 
 def _a_comment_between_a_wording_s_words_is_written_over(patch: pytest.MonkeyPatch) -> None:
@@ -25428,7 +25473,7 @@ def _a_wording_may_move_a_number(patch: pytest.MonkeyPatch) -> None:
 def _words_that_print_otherwise_than_typed_are_gone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.suggestions_told import Text
 
-    patch.setattr(Text, "prints", lambda _text, _words: None)
+    patch.setattr(Text, "prints", lambda *_given: None)
 
 
 def _what_a_paragraph_shows_is_the_answer(patch: pytest.MonkeyPatch) -> None:
@@ -51119,6 +51164,22 @@ BROKEN = {
     "words that print otherwise than they are typed are gone": (
         _words_that_print_otherwise_than_typed_are_gone,
         test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_while_they_print,
+    ),
+    "only words typed side by side print so": (
+        _only_what_is_typed_side_by_side_prints_so,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a note prints in its sentence": (
+        _a_note_prints_in_its_sentence,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a wording has no place in a caption": (
+        _a_caption_is_no_place,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "a wording has a place in an environment of TeX": (
+        _an_environment_of_tex_is_a_place,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
     ),
     "a wording goes in what is no prose": (
         _a_wording_goes_in_what_is_no_prose,

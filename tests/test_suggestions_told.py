@@ -294,9 +294,10 @@ def in_a_text(typed_in: str, old: str, new: str) -> Wording:
         ("It was here<br>and there.", "br", "hr", "inline HTML"),
         ("It is so^[A note of ours.] here.", "A note", "One note", "a footnote"),
         ("The aim is this.  \nWe asked.", "this. We asked", "this. We ask", "a line break"),
+        ("\\begin{equation}\nrate = dose\n\\end{equation}", "dose", "the dose", "raw TeX"),
     ],
     ids=["across-a-comment", "a-comment-at-a-line-s-end", "maths", "displayed-maths", "raw-tex",
-         "a-tag", "a-note", "across-a-hard-break"],
+         "a-tag", "a-note", "across-a-hard-break", "an-environment"],
 )  # fmt: skip
 def test_what_the_text_s_words_stand_in_or_across_is_not_written_over(
     typed_in: str, old: str, new: str, says: str
@@ -330,13 +331,34 @@ def test_two_numbers_do_not_change_places() -> None:
         ("It asks [the register](https://example.org/a) whether it counts.",
          "asks the register", "it counts", "not-there"),
         ("H~2~O is what the water is.", "H2O is", "the water is", "not-there"),
+        ("> She asks\n> whether the question counts.", "asks whether", "the question",
+         "not-there"),
+        ("The study asks\n<!-- check with Ann -->\nwhether the question counts.", "asks whether",
+         "the question", "not-there"),
+        ("![Values of *P* below it, and the level by arm.](figure.png)", "Values of P below",
+         "the level by arm", "not-there"),
+        ("It is so.^[We ask *whether* the question counts.]", "ask whether", "the question",
+         "not-there"),
+        ("The patient's consent was asked, and their consent was given.",
+         "The patient\N{RIGHT SINGLE QUOTATION MARK}s consent", "their consent", "not-there"),
+        ("The 2010--2012 period was long, and this period too.",
+         "The 2010\N{EN DASH}2012 period", "this period", "not-there"),
+        ("The patients who came. The *patients*, who came.", "patients, who came",
+         "patients who came", "not-there"),
+        ("A mass in kg/m^2^ here, and the index of it.", "kg/m\N{SUPERSCRIPT TWO}", "the index",
+         "not-there"),
+        ("See [the `lume` tool](https://example.org/a), a tool.", "the lume tool", "a tool",
+         "not-there"),
+        ("![Of {{results.n}} reports](figure.png)", "Of 412 reports", "Of the reports", "a-value"),
         ("Of {{results.n}} reports we kept most reports of adults.", "Of 412 reports",
          "reports of adults", "a-value"),
         ("Of *{{results.n}}* reports we kept most reports of adults.", "Of 412 reports",
          "reports of adults", "a-value"),
     ],
     ids=["emphasis", "a-note", "a-citation", "a-citation-on-its-line", "a-link", "a-subscript",
-         "a-value", "a-value-in-emphasis"],
+         "a-quotation", "a-comment-on-its-line", "a-caption", "in-a-note", "a-curly-quote",
+         "a-dash", "a-sign-in-emphasis", "a-raised-figure", "code-in-a-link",
+         "a-value-in-a-caption", "a-value", "a-value-in-emphasis"],
 )  # fmt: skip
 def test_a_text_that_prints_the_old_words_still_does_not_read_so(
     typed_in: str, old: str, new: str, code: str
@@ -352,12 +374,53 @@ def test_a_text_that_prints_the_old_words_still_does_not_read_so(
      "> She asks whether it works.", "- one asks\n- two asks whether it works",
      "The study asks whether $x$ works.", "The study asks whether[^1] it works.\n\n[^1]: A note.",
      "It cost $5 and asks whether $10 is more.", "The study <!-- Ann --> asks whether it works.",
-     "In 12 of 30 the study asks whether 15 of 31 did."],
+     "In 12 of 30 the study asks whether 15 of 31 did.",
+     "![The study asks whether it works [@doe2019].](figure.png)",
+     "![The study asks whether it works.][fig]\n\n[fig]: figure.png",
+     "\\begin{equation}\nrate = dose\n\\end{equation}\n\nThe study asks whether it works.",
+     "It works.[^1]\n\n[^1]: The study asks whether it works."],
     ids=["emphasis", "over-a-line", "a-quotation", "a-list", "maths", "a-note", "dollars",
-         "a-comment", "numbers"],
+         "a-comment", "numbers", "a-caption", "a-caption-by-its-name", "after-an-environment",
+         "in-a-note-at-the-foot"],
 )  # fmt: skip
 def test_words_beside_what_is_not_written_over_have_their_place(typed_in: str) -> None:
     assert in_a_text(typed_in, "asks whether", "asks if").state == "stands"
+
+
+@pytest.mark.parametrize(
+    "typed_in, old, new",
+    [
+        ("The patients who came were asked.", "patients, who came", "patients who came"),
+        ("A meta-analysis of it.", "meta analysis", "meta-analysis"),
+        ("The nonadherence was high.", "non-adherence", "nonadherence"),
+        ("We asked the patients here.", "queried the people", "asked the patients"),
+    ],
+    ids=["a-comma", "a-hyphen", "one-word", "other-words"],
+)
+def test_a_text_that_has_the_new_words_alone_reads_so(typed_in: str, old: str, new: str) -> None:
+    """The old words' letters are in it still where only a sign was changed, in the new words."""
+    assert in_a_text(typed_in, old, new).state == "reads-so"
+
+
+def test_the_old_words_in_another_file_are_seen() -> None:
+    edit = Edit(1, "r", None, Path("r.yaml"), "f", "minor", "", 1, 1, "patients, who came",
+                "patients who came", "r")  # fmt: skip
+    files = {Path("main.md"): "The patients who came.\n",
+             Path("s.md"): "The *patients*, who came.\n"}  # fmt: skip
+    assert placed(Text(files), edit).state == "no-place"
+
+
+@pytest.mark.parametrize("old, new", [("2-sided", "2-tailed"), ("IL-6", "interleukin-6")])
+def test_a_name_that_is_written_otherwise_is_told_and_refuses_nothing(old: str, new: str) -> None:
+    found = in_a_text(f"We used a {old} test.", old, new)
+    assert found.state == "stands"
+    assert [one.code for one in found.report.findings] == ["verbatim-lost", "verbatim-new"]
+
+
+@pytest.mark.parametrize("sign", ["`", "[", "<"])
+def test_a_long_row_of_signs_is_read_once(sign: str) -> None:
+    """By the patterns for a Word document, five hundred backticks took eleven seconds."""
+    assert in_a_text(f"It is {sign * 200_000} so.", "asks whether", "asks if").state == "no-place"
 
 
 def test_the_new_words_are_given_as_they_are_put_in(project: Path, capsys) -> None:

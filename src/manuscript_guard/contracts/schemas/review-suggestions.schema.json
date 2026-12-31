@@ -187,7 +187,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "code": {
-                    "description": "not-words: it holds markup, or changes nothing. not-there: its words are not in the text as it is typed. a-value: they are, only once a value is printed among them. several: they are there more than once. a-table: they are in a table whose columns are kept by spaces, which other words would break. facts: it would change or move a number, a binding, a citation, code or an address, or make a list or a caption of its paragraph; or a comment or a hard line break stands between its words, or they are in maths, a link, a note, a tag or raw TeX.",
+                    "description": "not-words: it holds markup, or changes nothing. not-there: its words are not in the text as it is typed, though it may print them. a-value: they are, only once a value is printed among them. several: they are there more than once. a-table: they are in a table whose columns are kept by spaces, which other words would break. facts: it would change or move a number, a binding, a citation, code or an address, or make a list or a caption of its paragraph; or a comment or a hard line break stands between its words, or they are in maths, a link, a note typed in the sentence, words with attributes, a tag or raw TeX.",
                     "enum": [
                       "not-words",
                       "not-there",
@@ -206,7 +206,7 @@
             ]
           },
           "findings": {
-            "description": "What putting it in would do that the person is told of, as `reworded` says it: a sentence that would claim more, or less. Each is a warning, and its line is of the text with the wording in it.",
+            "description": "What putting it in would do that the person is told of, as `reworded` says it: a sentence that would claim more, or less, or a term written otherwise, as \"2-sided\" to \"2-tailed\". Each is a warning, and its line is of the text with the wording in it.",
             "type": "array",
             "items": {
               "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"

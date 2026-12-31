@@ -156,6 +156,14 @@ def _given_any(args: argparse.Namespace, names: tuple[str, ...]) -> bool:
 
 def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
+    from manuscript_guard import cli_answer
+
+    wrong = cli_answer.misused(args, (*_NOT_WITH_ROUNDS, "submission"))
+    if wrong:
+        print(f"manuscript-guard: {wrong}", file=sys.stderr)
+        return 2
+    if args.answer is not None:
+        return cli_answer.cmd_answer(args)
     if args.reading is not None and not (args.record or args.seal):
         # Ignored in silence, it looked as though a reading had been filed.
         print(
@@ -2354,6 +2362,8 @@ def _checker_status(project, items) -> int:
 
 def add_review(sub: argparse._SubParsersAction) -> None:
     """Add `review`."""
+    from manuscript_guard import cli_answer
+
     review = sub.add_parser("review", help="show where the review stands")
     review.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     review.add_argument("--digest", action="store_true", help="print the manuscript digest only")
@@ -2468,7 +2478,8 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "raised with the words it is about, whether they still stand in the text, and its "
         "answer. With --providers or --run --dry-run: say the same as data, with what each "
         "provider's own pages said of what it keeps and trains on, for a program that puts the "
-        "question to the person itself. With --ai-use: what the records show, as data",
+        "question to the person itself. With --ai-use: what the records show, as data. With "
+        "--answer: the answer as the record then has it",
     )
     review.add_argument(
         "--agreed",
@@ -2530,6 +2541,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         type=Path,
         help="with --report-check --lookup: keep each answer in DIR, and read it from there",
     )
+    cli_answer.add_options(review)
     review.set_defaults(func=_cli().cmd_review)
 
 

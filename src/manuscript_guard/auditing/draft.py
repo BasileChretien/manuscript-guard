@@ -1,5 +1,6 @@
-"""`--report-draft FILE.md` of `audit` and of `compare`: the findings and their places as the
-start of a referee's or an editor's report, in Markdown, with no opinion in it.
+"""`--report-draft FILE` of `audit` and of `compare`: the findings and their places as the
+start of a referee's or an editor's report, in Markdown or as a Word file, by the ending of
+FILE, with no opinion in it.
 
 Its first line says so (`FIRST`). Then, in this order: what was read and what was not checked;
 the exact findings, those `--strict` counts; the further findings, by section; the references;
@@ -7,12 +8,15 @@ language and notation (G6 and G14, grouped by code); and the checks that ran and
 each with what it read, "read none" where it read nothing. It never says a paper has no
 problems: a check that found nothing says what it read. The same report gives the same bytes:
 nothing reads a clock, and the file is written once (mode "x"), never over one there.
+
+The draft is a list of paragraphs (`Block`), and both files are written from it, so that they
+say the same (`Draft`; the Word file is `draft_word`'s).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard import __version__
@@ -49,12 +53,71 @@ _KINDS = {".docx": "Word", ".md": "Markdown", ".markdown": "Markdown", ".txt": "
 
 Show = Callable[[Path], str]
 
+#: What a paragraph of the draft is: its first line, a heading and one under it, a paragraph of
+#: the draft's own, a point of a list, what is said more of the point before, and the words of
+#: the paper that point is about.
+NOTE, HEADING, UNDER, SAID, POINT, MORE, QUOTED = (
+    "note", "heading", "under", "said", "point", "more", "quoted",
+)  # fmt: skip
+_OPENS = {NOTE: "", HEADING: "## ", UNDER: "### ", SAID: "", POINT: "- ", MORE: "  ",
+          QUOTED: "  "}  # fmt: skip
+#: The kinds that follow the paragraph before with no blank line between, in Markdown: a point
+#: only where one stands before it.
+_IN_A_LIST = frozenset({POINT, MORE, QUOTED})
+
+
+@dataclass(frozen=True)
+class Block:
+    """One paragraph of the draft. `own` is whether its words are the draft's own, where what
+    stands between backticks is an option's or a code's name; a finding's words may be the
+    paper's, and in the Word file they are set as they stand."""
+
+    kind: str
+    text: str
+    own: bool = True
+
+
+class Draft(str):
+    """The draft in Markdown, and the paragraphs it is written from, for the Word file: in both
+    each key is withheld."""
+
+    blocks: tuple[Block, ...]
+
+    def __new__(cls, blocks: Sequence[Block]) -> Draft:
+        made = super().__new__(cls, lines_withheld(_markdown(blocks)))
+        made.blocks = tuple(replace(one, text=lines_withheld(one.text)) for one in blocks)
+        return made
+
+
+def _markdown(blocks: Sequence[Block]) -> str:
+    lines: list[str] = []
+    before = ""
+    for block in blocks:
+        if before and not (block.kind in _IN_A_LIST and before in _IN_A_LIST):
+            lines.append("")
+        words = _code(block.text) if block.kind == QUOTED else block.text
+        lines.append(_OPENS[block.kind] + words)
+        before = block.kind
+    return "\n".join([*lines, ""])
+
+
+def _points(lines: Iterable[str]) -> list[Block]:
+    """The draft's own lines, each a point of a list."""
+    return [Block(POINT, line) for line in lines]
+
+
+#: The endings of what is written in Markdown, and of a Word file.
+_TEXT = (".md", ".markdown")
+_WORD = ".docx"
+
 
 def refused(target: Path, given: Iterable[Path], flag: str = "--report-draft") -> str:
     """Why the draft cannot be written to `target`, or "": said of `flag`, the option that
-    names it (`--letter` writes its letter by the same rule, `auditing.letter`)."""
-    if target.suffix.lower() not in (".md", ".markdown"):
-        return f"{flag} writes Markdown: name a file ending .md, not {target.name}"
+    names it (`--letter` and `review --report` write by the same rule, in Markdown alone)."""
+    word = flag == "--report-draft"
+    if target.suffix.lower() not in (*_TEXT, *([_WORD] if word else [])):
+        what, endings = ("Markdown or a Word file", ".md or .docx") if word else ("Markdown", ".md")
+        return f"{flag} writes {what}: name a file ending {endings}, not {target.name}"
     if target.exists():
         return (f"{flag} {target}: the file is there already, and may hold your own "
                 "words; name another, or move it away")  # fmt: skip
@@ -66,7 +129,15 @@ def refused(target: Path, given: Iterable[Path], flag: str = "--report-draft") -
 
 
 def write(target: Path, text: str) -> None:
-    """Write the draft, never over a file: `FileExistsError` where one appeared meanwhile."""
+    """Write the draft, never over a file: `FileExistsError` where one appeared meanwhile. A
+    `Draft` is written as a Word file where the name ends so, and any text as it is."""
+    if isinstance(text, Draft) and target.suffix.lower() == _WORD:
+        from manuscript_guard.auditing import draft_word
+
+        made = draft_word.made(text.blocks)
+        with target.open("xb") as opened:
+            opened.write(made)
+        return
     with target.open("x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
@@ -101,97 +172,102 @@ def _place(item: Item, show: Show) -> str:
     return f"{show(item.path)}" + (f" {where}" if where else "")
 
 
-def _bullet(item: Item, show: Show, mark: str = "") -> list[str]:
+def _bullet(item: Item, show: Show, mark: str = "") -> list[Block]:
     place = _place(item, show)
     tag = f"[{mark}] " if mark else ""
     note = " (a note)" if item.severity == INFO else ""
-    lines = [f"- {place + ': ' if place else ''}{tag}{item.message}{note}"]
+    said = [Block(POINT, f"{place + ': ' if place else ''}{tag}{item.message}{note}", own=False)]
     if item.context:
-        lines.append(f"  {_code(item.context)}")
-    return lines
+        said.append(Block(QUOTED, " ".join(item.context.split()), own=False))
+    return said
 
 
-def _by_section(found: list[tuple[Item, str]], show: Show) -> list[str]:
+def _by_section(found: list[tuple[Item, str]], show: Show) -> list[Block]:
     """Warnings first, then notes, under a heading for each section in its order."""
     order: list[str] = []
     for item, _mark in found:
         if item.section not in order:
             order.append(item.section)
-    lines: list[str] = []
+    said: list[Block] = []
     for section in order:
         mine = [(i, m) for i, m in found if i.section == section]
         mine = ([(i, m) for i, m in mine if i.severity != INFO]
                 + [(i, m) for i, m in mine if i.severity == INFO])  # fmt: skip
-        lines += ["", f"### {section}", ""]
+        said.append(Block(UNDER, section))
         for item, mark in mine:
-            lines += _bullet(item, show, mark)
-    return lines
+            said += _bullet(item, show, mark)
+    return said
 
 
-def _language(found: list[Item], show: Show) -> list[str]:
+def _language(found: list[Item], show: Show) -> list[Block]:
     """G6 and G14 grouped by code: how many, and the first places."""
     groups: dict[tuple[str, str, str], list[Item]] = {}
     for item in found:
         groups.setdefault((item.gate, item.code, item.severity), []).append(item)
-    lines = []
+    said: list[Block] = []
     for (gate, code, severity), mine in groups.items():
         places = [p for p in (_place(item, show) for item in mine[:FIRST_PLACES]) if p]
         more = f", and {len(mine) - FIRST_PLACES} more" if len(mine) > FIRST_PLACES else ""
-        lines.append(f"- `{code}` ({gate}, {severity.lower()}): {len(mine)}"
-                     + (f", at {'; '.join(places)}{more}" if places else ""))  # fmt: skip
-        lines.append(f"  e.g. {mine[0].message}")
-    return lines or ["- G6 and G14 reported nothing in what they read."]
+        said += _points([f"`{code}` ({gate}, {severity.lower()}): {len(mine)}"
+                         + (f", at {'; '.join(places)}{more}" if places else "")])  # fmt: skip
+        said.append(Block(MORE, f"e.g. {mine[0].message}", own=False))
+    return said or _points(["G6 and G14 reported nothing in what they read."])
 
 
-def _ran(checks: list[tuple[str, str, int]]) -> list[str]:
+def _ran(checks: list[tuple[str, str, int]]) -> list[Block]:
     """Each check that ran and reported nothing, with what it read."""
     lines = []
     for name, said, found in checks:
         if found:
             continue
-        lines.append(f"- {name}: {said}, and it reported nothing." if said
-                     else f"- {name}: read none.")  # fmt: skip
-    return lines or ["- Each check that ran reported something: see the findings above."]
+        lines.append(f"{name}: {said}, and it reported nothing." if said
+                     else f"{name}: read none.")  # fmt: skip
+    return _points(lines or ["Each check that ran reported something: see the findings above."])
 
 
-def _compose(read: list[str], unchecked: list[str], exact: list[tuple[Item, str]],
-             further: list[tuple[Item, str]], references: list[str], language: list[str],
-             nothing: list[str], show: Show) -> str:  # fmt: skip
-    lines = [FIRST, "", "## What was read", "", *read, "", "### What was not checked", "",
-             *(f"- {line}" for line in unchecked), "", "## Exact findings", "",
-             "Those `--strict` counts: exact arithmetic, an unreadable input, and the like "
-             "(docs/refereeing.md).", ""]  # fmt: skip
-    for item, mark in exact:
-        lines += _bullet(item, show, mark)
-    if not exact:
-        lines.append("- None of what was read gave a finding `--strict` counts.")
-    lines += ["", "## Further findings", "", "Warnings, then notes, by section; none counted "
-              "by `--strict`."]  # fmt: skip
-    lines += _by_section(further, show) if further else ["", "- None."]
-    lines += ["", "## References", "", *references, "", "## Language and notation", "",
-              *language, "", "## Checks that ran and found nothing", "", *nothing, ""]
-    return lines_withheld("\n".join(lines))
+def _compose(read: list[Block], unchecked: list[str], exact: list[tuple[Item, str]],
+             further: list[tuple[Item, str]], references: list[Block], language: list[Block],
+             nothing: list[Block], show: Show) -> Draft:  # fmt: skip
+    counted = [block for item, mark in exact for block in _bullet(item, show, mark)]
+    return Draft([
+        Block(NOTE, FIRST),
+        Block(HEADING, "What was read"), *read,
+        Block(UNDER, "What was not checked"), *_points(unchecked),
+        Block(HEADING, "Exact findings"),
+        Block(SAID, "Those `--strict` counts: exact arithmetic, an unreadable input, and the like "
+                    "(docs/refereeing.md)."),
+        *(counted or _points(["None of what was read gave a finding `--strict` counts."])),
+        Block(HEADING, "Further findings"),
+        Block(SAID, "Warnings, then notes, by section; none counted by `--strict`."),
+        *(_by_section(further, show) if further else _points(["None."])),
+        Block(HEADING, "References"), *references,
+        Block(HEADING, "Language and notation"), *language,
+        Block(HEADING, "Checks that ran and found nothing"), *nothing,
+    ])  # fmt: skip
 
 
 # ----------------------------------------------------------------------------------- audit
 
 
-def _read_of_audit(report, flags: list[str], show: Show) -> list[str]:
+def _read_of_audit(report, flags: list[str], show: Show) -> list[Block]:
     counts = report.read
-    lines = [f"- {show(path)} ({_KINDS.get(path.suffix.lower(), path.suffix or 'a file')})"
+    lines = [f"{show(path)} ({_KINDS.get(path.suffix.lower(), path.suffix or 'a file')})"
              for path in report.papers]  # fmt: skip
     entries = sum(len(census.entries) for census in report.references)
-    lines.append(f"- {_n(counts.get('headings', 0), 'heading')}, "
+    lines.append(f"{_n(counts.get('headings', 0), 'heading')}, "
                  f"{_n(counts.get('tables', 0), 'table')} and "
                  f"{_n(entries, 'reference entry', 'reference entries')} read; "
                  f"{_n(report.examined, 'number')}")  # fmt: skip
     if report.package is not None:
         from manuscript_guard.auditing.package import WORDING, summary
 
-        lines.append(f"- the package {show(report.package.given)}: {summary(report.package)}. "
+        lines.append(f"the package {show(report.package.given)}: {summary(report.package)}. "
                      f"{WORDING}")  # fmt: skip
-    lines.append("- options given: " + (", ".join(f"`{flag}`" for flag in flags) or "none"))
-    return lines
+    return _points([*lines, _given(flags)])
+
+
+def _given(flags: list[str]) -> str:
+    return "options given: " + (", ".join(f"`{flag}`" for flag in flags) or "none")
 
 
 def _unchecked_of_audit(report) -> list[str]:
@@ -256,20 +332,19 @@ def _unchecked_of_audit(report) -> list[str]:
     return found
 
 
-def _references_of_audit(report, items: list[Item], show: Show) -> list[str]:
+def _references_of_audit(report, items: list[Item], show: Show) -> list[Block]:
     lines = []
     for census in report.references:
         if census.note:
-            lines.append(f"- {show(census.path)}: {census.note}")
+            lines.append(f"{show(census.path)}: {census.note}")
         else:
-            lines.append(f"- {show(census.path)}: {len(census.entries)} entries, {census.dois} "
+            lines.append(f"{show(census.path)}: {len(census.entries)} entries, {census.dois} "
                          f"with a DOI, {census.pmids} with a PMID; {census.style}")  # fmt: skip
     # What was asked is the report's to list; what a dry run would ask is listed, once.
     shown = [item for item in items if item.section in REFERENCE_SECTIONS
              and item.code != "looked-up"]  # fmt: skip
-    for item in shown:
-        lines += _bullet(item, show)
-    return lines or ["- No reference list was read."]
+    said = [*_points(lines), *(block for item in shown for block in _bullet(item, show))]
+    return said or _points(["No reference list was read."])
 
 
 def _read(count: int, one: str, many: str | None = None, more: str = "read") -> str:
@@ -395,23 +470,24 @@ def _package_checks(package) -> list[tuple[str, str, int]]:
     ]  # fmt: skip
 
 
-def for_package(package, flags: list[str], show: Show) -> str:
+def for_package(package, flags: list[str], show: Show) -> Draft:
     """The draft of `audit --package` with no paper: the package alone."""
     from manuscript_guard.auditing.package import WORDING, summary
 
-    read = [f"- the package {show(package.given)}: {summary(package)}. {WORDING}",
-            "- options given: " + (", ".join(f"`{flag}`" for flag in flags) or "none")]
+    read = _points([f"the package {show(package.given)}: {summary(package)}. {WORDING}",
+                    _given(flags)])  # fmt: skip
     unchecked = ["No manuscript was read: name one before `--package` to have its numbers "
                  "looked for among the package's results.",
                  "The package's analysis: nothing in it was run; `verify` re-runs it, in a "
                  "container or a virtual machine."]  # fmt: skip
     exact = [(item, "") for item in package.found if item.counted]
     further = [(item, "") for item in package.found if not item.counted]
-    return _compose(read, unchecked, exact, further, ["- No manuscript was read."],
-                    ["- No manuscript was read."], _ran(_package_checks(package)), show)
+    none = _points(["No manuscript was read."])
+    return _compose(read, unchecked, exact, further, none, none,
+                    _ran(_package_checks(package)), show)  # fmt: skip
 
 
-def for_audit(report, flags: list[str], show: Show) -> str:
+def for_audit(report, flags: list[str], show: Show) -> Draft:
     """The draft of an audit's report (`auditing.report.items`), each question asked of a
     number said as a referee is told it (`Item.refereed`)."""
     items = [replace(item, message=item.refereed) if item.refereed else item
@@ -430,7 +506,7 @@ def for_audit(report, flags: list[str], show: Show) -> str:
 # --------------------------------------------------------------------------------- compare
 
 
-def for_compare(found, flags: list[str], show: Show) -> str:
+def for_compare(found, flags: list[str], show: Show) -> Draft:
     """The draft of a comparison (`comparing.report.Comparison`)."""
     from manuscript_guard.comparing import differences
     from manuscript_guard.comparing.differences import _pdf_of
@@ -438,13 +514,13 @@ def for_compare(found, flags: list[str], show: Show) -> str:
 
     read = []
     for name, version in (("v1", found.old), ("v2", found.new)):
-        read.append(f"- {name}: {show(version.path)} ({version.kind}), "
+        read.append(f"{name}: {show(version.path)} ({version.kind}), "
                     f"{_n(sum(1 for h in version.sections if h.level), 'section')}, "
                     f"{_n(len(version.tables), 'table')}, "
                     f"{_n(len(version.figures), 'figure')}")  # fmt: skip
-    read += [f"- {what}: {show(path)}" for what, path in (("the response letter", found.letter),
+    read += [f"{what}: {show(path)}" for what, path in (("the response letter", found.letter),
              ("your comments", found.comments)) if path is not None]  # fmt: skip
-    read.append("- options given: " + (", ".join(f"`{flag}`" for flag in flags) or "none"))
+    read.append(_given(flags))
     unchecked = [*NEVER_CHECKED,
                  "The results: no number was compared with the analysis's outputs.",
                  "The figures' pictures: a figure is compared by its caption only.",
@@ -463,9 +539,9 @@ def for_compare(found, flags: list[str], show: Show) -> str:
                if not (item.section == AUDITED and item.gate in ("G6", "G14", "G7"))]
     language = _language([item for item, _m in rest if item.section == AUDITED
                           and item.gate in ("G6", "G14")], show)  # fmt: skip
-    references = [line for item, mark in rest if item.section == AUDITED and item.gate == "G7"
-                  for line in _bullet(item, show, mark)] or [
-        "- v2's audit reported nothing of its reference list."]
+    references = [block for item, mark in rest if item.section == AUDITED and item.gate == "G7"
+                  for block in _bullet(item, show, mark)] or _points(
+        ["v2's audit reported nothing of its reference list."])
     counted = {section: sum(1 for item, _m in rest if item.section == section)
                for section in (differences.SECTIONS, differences.TABLES, differences.FIGURES,
                                differences.NUMBERS, differences.CLAIMS, AUDITED)}  # fmt: skip
@@ -493,7 +569,9 @@ def for_compare(found, flags: list[str], show: Show) -> str:
     if pdf is not None:  # the tables and the figures were not compared at all
         checks = [check for check in checks if check[0] not in (
             "Tables, cell by cell", "Figures, by their captions")]  # fmt: skip
-    return _compose(read, unchecked, exact, further, references, language, _ran(checks), show)
+    return _compose(_points(read), unchecked, exact, further, references, language,
+                    _ran(checks), show)  # fmt: skip
 
 
-__all__ = ["FIRST", "for_audit", "for_compare", "for_package", "refused", "write"]
+__all__ = ["FIRST", "Block", "Draft", "for_audit", "for_compare", "for_package", "refused",
+           "write"]  # fmt: skip

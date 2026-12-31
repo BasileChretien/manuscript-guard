@@ -1821,11 +1821,16 @@ features:
     stage: others
     title: Start a referee's report
     says: >-
-      Writes what the audit found, with each place, as the start of a report, as Word
-      comments, as tracked changes or as a PDF.
+      Writes what the audit or the comparison found, with each place, as the start of a
+      report in Word or in Markdown; and what the audit found as Word comments, as tracked
+      changes or as a PDF.
     status: works
-    commands: [audit]
-    tests: [tests/test_audit_commented.py, tests/test_audit_tracked.py, tests/test_report_pdf.py]
+    commands: [audit, compare]
+    tests:
+      - tests/test_audit_draft_word.py
+      - tests/test_audit_commented.py
+      - tests/test_audit_tracked.py
+      - tests/test_report_pdf.py
     docs: docs/refereeing.md
 
   - id: reviewers-report

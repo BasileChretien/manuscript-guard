@@ -25,6 +25,7 @@ from pathlib import Path
 
 from manuscript_guard.findings import cut
 from manuscript_guard.shipped import shipped_yaml
+from manuscript_guard.text import east_asian
 from manuscript_guard.text.attributes import without_spans
 from manuscript_guard.text.blocks import Unprinted, read_blocks
 from manuscript_guard.text.masking import comparison_escapes
@@ -80,6 +81,12 @@ class Rule:
     # A rule whose match is a list of labels, taken only where its labels are in order
     # (`labels_in_order`): a pattern cannot compare the numbers it reads.
     in_order: bool = False
+    # A rule in the words of Chinese, Japanese or Korean, which reads the text with those words
+    # in it (`_Views`); a rule in English reads them as an edge.
+    east_asian: bool = False
+    # A project's own rule, which reads the text as it is written: its pattern may name what a
+    # shipped one is not shown.
+    as_written: bool = False
 
 
 @dataclass(frozen=True)
@@ -131,6 +138,7 @@ def _rules_of(document: dict, section: str, kind: str) -> tuple[Rule, ...]:
             heading_only=bool(item.get("heading_only", False)),
             list_only=bool(item.get("list_only", False)),
             in_order=bool(item.get("in_order", False)),
+            east_asian=bool(item.get("east_asian", False)),
         )
         for item in document[section]
     )
@@ -210,6 +218,7 @@ class Classifier:
                 why=item["why"],
                 pattern=re.compile(item["pattern"], re.MULTILINE),
                 kind=CONVENTION,
+                as_written=True,
             )
             for item in extra_conventions
         )
@@ -645,10 +654,32 @@ def _the_next(before: tuple[int, str], after: tuple[int, str]) -> bool:
     return after[0] == before[0] + 1 or (after[0] == before[0] and after[1] > before[1])
 
 
+@dataclass(frozen=True)
+class _Views:
+    """A text that holds Chinese, Japanese or Korean, as each kind of rule reads it
+    (`text.east_asian`). One that holds none is one text to every rule."""
+
+    written: str
+    english: str
+    east_asian: str
+
+    @classmethod
+    def of(cls, text: str) -> _Views | None:
+        if not east_asian.holds(text):
+            return None
+        return cls(text, east_asian.apart(text), east_asian.folded(text))
+
+    def read_by(self, rule: Rule) -> str:
+        if rule.as_written:
+            return self.written
+        return self.east_asian if rule.east_asian else self.english
+
+
 def _scan(
     rules: Iterable[Rule], text: str, *, lines_are_blocks: bool = False, blanked: bool = False
 ) -> Scan:
     printed, origin = _printed(text, blanked=blanked)
+    views = _Views.of(printed)
     starts: dict[str, list[int]] = {}
     reach: dict[str, list[int]] = {}
     ends: dict[str, list[int]] = {}
@@ -662,7 +693,10 @@ def _scan(
         # carry a style, not a `#`, so a heading rule holds nowhere in it.
         if rule.heading_only and lines_are_blocks:
             continue
-        for match in rule.pattern.finditer(printed):
+        if rule.east_asian and views is None:
+            continue
+        read = printed if views is None else views.read_by(rule)
+        for match in rule.pattern.finditer(read):
             if rule.in_order and not labels_in_order(match[0]):
                 continue
             start, end = match.span()

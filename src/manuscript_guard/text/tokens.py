@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from manuscript_guard.text import east_asian
+
 # `\d` is Unicode Nd, which is the right default and misses two families of character that
 # render as numbers and read as numbers. A manuscript writing "½ of the cohort" or "④ events"
 # said something numeric that no gate saw, because no Nd digit was present anywhere in the
@@ -40,7 +42,9 @@ _UNIT_EXPONENT = re.compile(r"((?<![^\W\d_])[^\W\d_]{1,3}[*_]{0,3})\^[-+−]?\d\
 # a citation, a footnote marker, inline code or a pandoc attribute disappeared from the gate
 # that carries the core invariant. Splitting at the mask boundary instead keeps the claim and
 # drops only the masked part, which is what masking was always supposed to mean.
-_ATOM = re.compile(r"[^\s\x00]+")
+# A third boundary is a character of Chinese, Japanese or Korean, which put no space round a
+# number: read to the next space, "在120名参与者中，46名好转" was one number (`text.east_asian`).
+_ATOM = re.compile(rf"(?:[^\s\x00{east_asian.BESIDE}]|{east_asian.KEPT})+")
 
 # Characters of context kept either side of an atom for rule matching. Generous enough for
 # the longest shipped pattern and its keyword; small enough that cost is linear in the text.

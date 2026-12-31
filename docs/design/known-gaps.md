@@ -3507,14 +3507,23 @@ Open, recorded as each change landed:
   which quotes the operative sentence for each. Accepted.
 - **The gates read English text.** Measured 2026-10-14 on a copy of the example with its
   scripts run, `check` clean before the edit: Accepted.
-  - G2: Chinese puts no space between words, so in
-    "结果见表1，比值比为{{results.ror.point}}（95%置信区间…）。" the tokens "结果见表1，比值比为" and
-    "（95%置信区间" are read whole and match no rule, and the sentence fails with every result
-    bound; in English it passes. Numbers written in Chinese numerals, "共纳入四千份报告，
+  - G2 and `audit`: numbers written in Chinese numerals, "共纳入四千份报告，
     其中一百二十三份为肝损伤，比值比约为三点四", are not read as numbers, and nothing is
-    found in that sentence. Full-width digits in English prose ("Of ４０００ reports") are
-    read as digits and caught.
-    Pinned by `tests/test_corruption.py::test_g2_reads_chinese_prose_as_unspaced_tokens_and_its_numerals_as_words`.
+    found in that sentence. A number in digits is, cut from the characters beside it.
+    Pinned by `tests/test_corruption.py::test_g2_names_a_number_typed_in_chinese_alone_and_reads_its_numerals_as_words`.
+  - G2 and `audit`: of what stands beside a number in Chinese, Japanese and Korean, only an
+    interval's level ("95%置信区间") and a pointer to a table or a figure ("见表1", "図2") are
+    known. A grade, a visit, a month, a heading numbered by hand and the end of a range of
+    figures are named as numbers, where in English most are not.
+    Pinned by `tests/test_east_asian_numbers.py::test_of_a_number_s_words_only_a_level_and_a_pointer_are_known`.
+  - Such a pointer is let through and held to nothing: "见表9" passes in a paper of two tables,
+    where "Table 9" is said to point at no table.
+    Pinned by `tests/test_corruption.py::test_a_pointer_in_chinese_is_let_through_and_held_to_no_table`.
+  - `audit`: a bracket, a comma, a colon or a tilde of a plain keyboard with no space at it does
+    not end a number, in these languages as in English: "OR=1.82(95%CI:1.10-3.01)" and
+    "1.10~3.01" are read whole and not found. Typed full width, "OR=1.82（95%CI：1.10～3.01）",
+    each number is found.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_plain_mark_closed_up_to_a_number_does_not_end_it`.
   - G4: words are counted between spaces, so six short Chinese paragraphs added 18 to
     `main_text_words`. A journal that publishes in Chinese counts characters, and the limits
     mean nothing for Chinese text. Accepted.
@@ -3523,7 +3532,8 @@ Open, recorded as each change landed:
   - `reworded`: a number in numerals is no fact, so one changed passes.
     Pinned by `tests/test_corruption.py::test_prose_in_a_script_the_gates_do_not_read_is_said`.
 
-  Japanese and Korean fare the same where they are written without spaces or in numerals.
+  Japanese and Korean fare the same where they are written in numerals. Thai, which puts no space
+  between words either, is not read: "46ราย" is one number.
   Each manuscript file whose prose holds Han, Hiragana, Katakana or Hangul is said
   (`script-not-read`, a warning and never a failure, since an English paper may quote a
   title or a name in another script), with how many characters of each and what was not

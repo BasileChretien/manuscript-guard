@@ -1650,7 +1650,7 @@
 "number tables and figures as the document captions them, or point at one with `\\ref` to its `\\label`, and LaTeX prints its number; a table or figure moved to the supplement is Table S1 or Figure S1 there; one sent to the journal as a file of its own is declared in paper.yaml, `displays: {{{name}: 1}}`",
 "number tables and figures as the document places them, or name one by its key, `{{{{ref.table.<key>}}}}`, and the build prints its number; a table or figure moved to the supplement is Table S1 or Figure S1 there; one sent to the journal as a file of its own is declared in paper.yaml, `displays: {{{name}: 1}}`",
 "number the references under a References heading and cite each by its number in brackets, [3]",
-"numbers written in its numerals, which are not seen as numbers; figures run into its characters, which G2 reads together with them and fails even where every result is bound; the word count, which counts words between spaces; and AI phrasing, abbreviations, terms and spelling, which are read in English",
+"numbers written in its numerals, which are not seen as numbers; what its words make of a number in digits, but for the level of an interval and a pointer to a table or a figure; the word count, which counts words between spaces; and AI phrasing, abbreviations, terms and spelling, which are read in English",
 "numeric",
 "observation period",
 "of {year}, after it was looked up",

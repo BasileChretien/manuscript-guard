@@ -61,6 +61,7 @@ from manuscript_guard.stats.margins import said as said_recovered
 from manuscript_guard.stats.reported import described, judge, reported_tests
 from manuscript_guard.stats.shares import described as described_share
 from manuscript_guard.stats.shares import off, table_shares
+from manuscript_guard.text import east_asian
 from manuscript_guard.text import reference_lists as _reference_lists
 from manuscript_guard.text.blocks import Unprinted, heading_shaped, scannable, section_breaks
 from manuscript_guard.text.comments import unclear_comment_lines
@@ -382,9 +383,8 @@ def normalise_number(text: str) -> str:
     `-0.00` — and never the sign itself. -0.51 and 0.51 are different numbers, and a paper
     printing one for the other is exactly what an audit is for.
     """
-    cleaned = (
-        text.replace(",", "").replace(" ", "").replace("\xa0", "").replace("−", "-")
-    ).rstrip("%")
+    cleaned = east_asian.folded(text).replace(",", "").replace(" ", "")
+    cleaned = cleaned.replace("\xa0", "").replace("−", "-").rstrip("%")
     cleaned = re.sub(r"^\u2013(?=\.?\d)", "-", cleaned)
     if len(cleaned) > _MAX_DIGITS:
         return cleaned
@@ -453,7 +453,8 @@ def parts_of(text: str) -> list[str]:
 def _as_printed(text: str) -> list[str]:
     """`parts_of` before it normalises them: a printed zero is a place of the number's, which
     a rounding of the outputs is held to."""
-    stripped = _FOLD.sub("", _LABELLED.sub("", text.strip().strip("()[]"), count=1))
+    plain = east_asian.folded(text)
+    stripped = _FOLD.sub("", _LABELLED.sub("", plain.strip().strip("()[]"), count=1))
     stripped = stripped.lstrip(_MARK_BEFORE).rstrip(_MARK_AFTER)
     stripped = _TO.sub("–", _FOLD.sub("", stripped))
     if not _COMPOUND.match(stripped):
@@ -462,7 +463,8 @@ def _as_printed(text: str) -> list[str]:
 
 
 def _numbers_in(text: str) -> set[str]:
-    shown = _IDENTIFIER_OR_DECIMAL.sub(lambda found: found["decimal"] or " ", text)
+    plain = east_asian.apart(text, " ")
+    shown = _IDENTIFIER_OR_DECIMAL.sub(lambda found: found["decimal"] or " ", plain)
     return {normalise_number(m.group(0)) for m in _NUMBER.finditer(shown)}
 
 

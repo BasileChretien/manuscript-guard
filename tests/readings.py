@@ -999,6 +999,13 @@ def _interval_levels() -> Reading:
     return levels
 
 
+@reading("east asian numbers")
+def _east_asian_numbers() -> Reading:
+    """The same of a text in Chinese, Japanese and Korean: a number cut from the characters
+    beside it, and what is set aside in those languages (`text/east_asian.py`)."""
+    return _interval_levels()
+
+
 @reading("typed citations")
 def _typed_citations() -> Reading:
     from manuscript_guard.gates.typed_citations import typed_citation

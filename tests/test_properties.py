@@ -38487,6 +38487,96 @@ def _r_markdown_is_read_from_the_root_first(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(code_loads, "_KNITTED", frozenset())
 
 
+from generated import east_asian_numbers  # noqa: E402
+
+from manuscript_guard import classify as classify_module  # noqa: E402
+from manuscript_guard.text import east_asian  # noqa: E402
+
+
+@holds(10, east_asian_numbers())
+def test_a_number_is_cut_from_the_characters_beside_it(
+    drawn: tuple[str, list[tuple[str, int, bool]]],
+) -> None:
+    """In Chinese, Japanese and Korean, where no space is typed, every number is read as it is
+    typed and where it stands, none of them with a character beside it; an interval's level and a
+    pointer to a table or a figure are let through, and a share or a count that is written like
+    one is named."""
+    text, said = drawn
+    atoms = find_atoms(text, mask(text))
+    assert [(atom.text, atom.start) for atom in atoms] == [one[:2] for one in said]
+    classifier = Classifier.load()
+    scan = classifier.scan(text)
+    for atom, (_text, at, result) in zip(atoms, said, strict=True):
+        rule = classifier.classify(atom, None, scan).rule
+        assert (rule is None) is result, (atom.text, rule, text[max(0, at - 20) : at + 20])
+
+
+@holds(10, east_asian_numbers(), st.data())
+def test_the_wrong_number_alone_is_named_beside_these_characters(
+    drawn: tuple[str, list[tuple[str, int, bool]]], data: st.DataObject
+) -> None:
+    """The audit finds every number of such a text in outputs that hold them all, and with one
+    result taken out of the outputs names every place that prints it and no other."""
+    from manuscript_guard.audit import audit, normalise_number
+
+    text, said = drawn
+    results = [(normalise_number(number), at) for number, at, result in said if result]
+    held = {number for number, _at in results}
+    gone = data.draw(st.sampled_from(sorted(held)))
+    with tempfile.TemporaryDirectory() as folder:
+        paper, outputs = Path(folder) / "paper.md", Path(folder) / "results.csv"
+        paper.write_text(text, encoding="utf-8", newline="\n")
+        for left_out in (None, gone):
+            outputs.write_text("value\n" + "".join(f"{one}\n" for one in sorted(held - {left_out})),
+                               encoding="utf-8")  # fmt: skip
+            report = audit([paper], [outputs])
+            missing = [one.at for one in (*report.unmatched, *report.rounded,
+                                          *(one for one, _said in report.as_percentage))]
+            assert sorted(missing) == [at for number, at in results if number == left_out]
+
+
+def _with_no_edge(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tokens, "_ATOM", re.compile(r"[^\s\x00]+"))
+
+
+def _cut_at(change: Callable[[str, str], str]) -> Callable[[pytest.MonkeyPatch], None]:
+    """The reader with its boundary written by `change`, of what it cuts at and what it keeps."""
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        patch.setattr(tokens, "_ATOM", re.compile(change(east_asian.BESIDE, east_asian.KEPT)))
+
+    return broken
+
+
+def _views_of(name: str) -> Callable[[pytest.MonkeyPatch], None]:
+    """Every shipped rule given one view of the text, `name`, whichever language it is in."""
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        patch.setattr(classify_module._Views, "read_by", lambda views, _rule: getattr(views, name))
+
+    return broken
+
+
+def _a_table_s_character_is_one_anywhere(patch: pytest.MonkeyPatch) -> None:
+    conventions, structural, terms = classify_module._shipped()
+    loose = tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?:表|图|図|표|그림)[^\S\n]*\d{1,2}(?!\d)"))
+        if rule.id == "cross-reference-east-asian" else rule for rule in structural)  # fmt: skip
+    patch.setattr(classify_module, "_shipped", lambda: (conventions, loose, terms))
+
+
+def _a_share_is_a_level(patch: pytest.MonkeyPatch) -> None:
+    conventions, structural, terms = classify_module._shipped()
+    loose = tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?<![\d.])(?:80|9[059])%"))
+        if rule.id == "confidence-level-east-asian" else rule for rule in conventions)  # fmt: skip
+    patch.setattr(classify_module, "_shipped", lambda: (loose, structural, terms))
+
+
+def _a_full_width_number_is_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit as audited
+
+    patch.setattr(audited.east_asian, "folded", lambda text: text)
+
+
 from generated import interval_levels  # noqa: E402
 
 
@@ -40512,6 +40602,21 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    **{case: (broken, test_a_number_is_cut_from_the_characters_beside_it) for case, broken in (
+        ("a number runs on to the next space in Chinese", _with_no_edge),
+        ("a full-width mark is no edge of a number", _cut_at(
+            lambda beside, kept: rf"(?:[^\s\x00{''.join(east_asian.SCRIPTS.values())}]|{kept})+")),
+        ("a full-width sign, point or percent is no part of a number", _cut_at(
+            lambda beside, kept: rf"[^\s\x00{beside}]+")),
+        ("a rule in English reads the characters as letters", _views_of("east_asian")),
+        ("a rule in Chinese is shown an edge in place of its words", _views_of("english")),
+        ("the character of a table is a pointer inside another word",
+         _a_table_s_character_is_one_anywhere),
+        ("a share is a level in Chinese", _a_share_is_a_level),
+    )},
+    "a full-width number is compared with the outputs as typed": (
+        _a_full_width_number_is_compared_as_typed,
+        test_the_wrong_number_alone_is_named_beside_these_characters),
     **{case: (_points_with(name, broken),
               test_one_point_of_a_round_changes_and_every_other_line_stays)
        for case, name, broken in (

@@ -15265,6 +15265,14 @@ def test_a_pointer_to_what_the_document_does_not_carry_is_said(
     assert f"points at {names}," in said[0][1], said
 
 
+def test_a_pointer_in_chinese_is_let_through_and_held_to_no_table(project: Path) -> None:
+    """Known gaps ("The gates read English text"): the paper carries no Table 9, and only the
+    sentence in English is told so."""
+    _add_to_results(project, "结果见表9。")
+    assert _pointer_findings(project) == []
+    assert not [f for f in gate_report(project).findings if "表9" in f.message]
+
+
 def _all_pointer_findings(root: Path) -> list[tuple[str, str, str]]:
     from manuscript_guard.contracts import load_project
     from manuscript_guard.gates.pointers import check_pointers
@@ -49423,9 +49431,8 @@ def test_the_example_is_spelt_as_it_declares(project: Path) -> None:
     assert spelling_findings(project) == []
 
 
-# Prose in a script the gates do not read. A Chinese sentence with every result bound still
-# failed G2, and one that wrote its numbers in Chinese numerals had nothing found in it: the
-# gates read English, and nothing said so.
+# Prose in a script the gates do not read. A Chinese sentence that wrote its numbers in Chinese
+# numerals had nothing found in it: the gates read English, and nothing said so.
 
 _CHINESE = (
     "结果见表1，比值比为{{results.ror.point}}（95%置信区间{{results.ror.ci_low}}～"
@@ -49455,29 +49462,47 @@ _BOUND_CHINESE, _NUMERALS_CHINESE = (part.strip() for part in _CHINESE.split("\n
 @pytest.mark.parametrize(
     ("sentence", "unbound"),
     [
-        (_BOUND_CHINESE,
-         ["'结果见表1，比值比为'",
-          "'（95%置信区间'"]),
-        # The other side: the same sentence in English passes.
+        (_BOUND_CHINESE, []),
+        # One of its results typed: it is named, and nothing beside it.
+        (_BOUND_CHINESE.replace("{{results.ror.point}}", "9.99"), ["'9.99'"]),
+        (_BOUND_CHINESE.replace("{{results.ror.ci_low}}", "９．９９"), ["'９．９９'"]),
+        # The same sentence in English passes too.
         ("Results are in Table 1: the reporting odds ratio was {{results.ror.point}} (95% CI "
          "{{results.ror.ci_low}} to {{results.ror.ci_high}}).", []),
         (_NUMERALS_CHINESE, []),
         ("Of ４０００ reports, most were hepatic.", ["'４０００'"]),
     ],
-    ids=["chinese, every result bound", "english, every result bound", "chinese numerals",
+    ids=["chinese, every result bound", "chinese, one result typed",
+         "chinese, one typed full width", "english, every result bound", "chinese numerals",
          "full-width digits in english"],
 )
-def test_g2_reads_chinese_prose_as_unspaced_tokens_and_its_numerals_as_words(
+def test_g2_names_a_number_typed_in_chinese_alone_and_reads_its_numerals_as_words(
     project: Path, sentence: str, unbound: list[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The gates read English text", G2): with no space
-    between words, the tokens holding the Table's 1 and the 95% are read whole and match no
-    rule, so a sentence with every result bound fails; Chinese numerals are not read as
-    numbers; full-width digits in English prose are read as digits and caught."""
+    """With no space between words, "结果见表1，比值比为" was one number to G2, so a sentence with
+    every result bound failed. A number is cut from the characters beside it, and the one that
+    was typed is named alone. Chinese numerals are still not read as numbers (DESIGN.md, Known
+    gaps, "The gates read English text"); full-width digits are, in any prose."""
     main = main_md(project)
     main.write_text(main.read_text(encoding="utf-8") + "\n" + sentence + "\n", encoding="utf-8")
     found = [f.message.split(" is ")[0] for f in gate_report(project).failures if f.gate == "G2"]
     assert found == unbound
+
+
+def test_a_wrong_number_in_a_chinese_paper_is_named_alone_by_the_audit(tmp_path: Path) -> None:
+    """Four right numbers were one line, "not found in any output", and with one of them wrong
+    the line was the same. 46万 is 460,000, and no 46 of the outputs."""
+    from manuscript_guard.audit import audit
+
+    outputs = tmp_path / "results.csv"
+    outputs.write_text("n,improved,or,low,high\n120,46,1.82,1.10,3.01\n", encoding="utf-8")
+    right = "在120名参与者中，46名好转，比值比为1.82（95% CI 1.10–3.01）。\n"
+    for name, text, named in (("right.md", right, []),
+                              ("wrong.md", right.replace("46", "47"), ["47"]),
+                              ("10_000s.md", right.replace("46", "46万"), ["46万"])):  # fmt: skip
+        paper = tmp_path / name
+        paper.write_text(text, encoding="utf-8")
+        assert [one.text for one in audit([paper], [outputs]).unmatched] == named, name
 
 
 def test_a_title_quoted_in_another_script_warns_and_fails_nothing(project: Path) -> None:

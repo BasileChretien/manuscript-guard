@@ -118,14 +118,22 @@ The rule is the text's own and not Word's. A tracked change has to be in a parag
 back from Word, once in the document as printed, and ten of a reading are written. None of that
 binds a text: a heading, an item of a list and a cell of a pipe table are places, and every edit is
 told. What keeps an edit out is what keeps out a change the assistant proposes
-(`serve/changes.py`): it is more than words, by `reworded` and by `verbatim`. Two reasons more
-came from trying it: longer words in a grid table make pandoc print the table as one cell, and in
-a table of spaces they are cut between two columns, so neither is a place; and an edit that would
-make a list or a caption of its paragraph has none, as in Word.
+(`serve/changes.py`): it is more than words, by `reworded` and by `verbatim`. Here two numbers that
+change places are more than words too, though the assistant's own change is only told of them: a
+reader who asks for a wording asks for no other result. Reasons more came from trying it. Longer
+words in a grid table make pandoc print the table as one cell, and in a table of spaces they are
+cut between two columns, so neither is a place. An edit that would make a list or a caption of its
+paragraph has none, as in Word. And its words are not written over a comment, a hard line break,
+maths, a link, a note, a tag or raw TeX, by the rule for a Word document
+(`suggestions._in_the_way`): the text is searched with its comments blanked, so "asks whether" is
+found across one, and the passage a program was told to replace held the authors' remark.
 
 An edit whose old words are gone and whose new ones are there once is told as `reads-so`, and never
-as accepted: somebody may have written the same. Where the new words are in several places and the
-old in none, nothing is said of them, since "if" is in every text.
+as accepted: somebody may have written the same. Gone means from what the text prints, without its
+marks of emphasis, notes and citations and with its values filled in: "P value" is not in the text
+as typed where it says `*P* value`, and the edit had read as taken while the words still printed.
+Where the new words are in several places and the old in none, nothing is said of them, since "if"
+is in every text.
 
 The paragraph is compared before the whole text is, since a list of forty edits took half a minute
 on a paper of 47,000 characters and takes two seconds so. What the paragraph shows is the answer

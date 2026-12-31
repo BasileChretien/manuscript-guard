@@ -1252,7 +1252,9 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Files a person's reading whole. Keeps each reading sealed, and
+      serves on your computer runs there. Who reads is shown before that, with what each looks at
+      and why, and changed one reviewer at a time. Files a person's reading whole. Keeps each
+      reading sealed, and
       asks for each major finding to be answered, which one command does without touching the rest
       of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
@@ -1271,6 +1273,7 @@ features:
       - tests/test_answer_finding.py
       - tests/test_finished_reading.py
       - tests/test_serve_reading_finish.py
+      - tests/test_panel_composed.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py

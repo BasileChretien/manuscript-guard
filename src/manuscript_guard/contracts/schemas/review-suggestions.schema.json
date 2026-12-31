@@ -105,11 +105,11 @@
             "type": "string"
           },
           "new": {
-            "description": "The words the reader asks for in their place.",
+            "description": "The words the reader asks for in their place, without the spaces and line ends around them.",
             "type": "string"
           },
           "state": {
-            "description": "stands: the old words stand in the text once, and the new ones can be put in their place. reads-so: the old words are gone and the text has the new ones, whoever wrote them. no-place: it cannot be put in, and `why` says why.",
+            "description": "stands: the old words stand in the text once, and the new ones can be put in their place. reads-so: the text prints the old words no longer and has the new ones, whoever wrote them. no-place: it cannot be put in, and `why` says why.",
             "enum": [
               "stands",
               "reads-so",
@@ -117,7 +117,7 @@
             ]
           },
           "places": {
-            "description": "Where the old words stand; where the text reads so already, the new ones. One for `stands`, each of them where the words are there several times, and none where they are not there.",
+            "description": "Where the old words stand; where the text reads so already, the new ones. One for `stands`, the one place too where they are there and `why` is `a-table` or `facts`, each of them where the words are there several times, and none where they are not there.",
             "type": "array",
             "items": {
               "type": "object",
@@ -187,7 +187,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "code": {
-                    "description": "not-words: it holds markup, or changes nothing. not-there: its words are not in the text as it is typed. a-value: they are, only once a value is printed among them. several: they are there more than once. a-table: they are in a table whose columns are kept by spaces, which other words would break. facts: it would change a number, a binding, a citation, code or an address, or make a list or a caption of its paragraph.",
+                    "description": "not-words: it holds markup, or changes nothing. not-there: its words are not in the text as it is typed. a-value: they are, only once a value is printed among them. several: they are there more than once. a-table: they are in a table whose columns are kept by spaces, which other words would break. facts: it would change or move a number, a binding, a citation, code or an address, or make a list or a caption of its paragraph; or a comment or a hard line break stands between its words, or they are in maths, a link, a note, a tag or raw TeX.",
                     "enum": [
                       "not-words",
                       "not-there",

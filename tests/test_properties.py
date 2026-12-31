@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import bisect
 import contextlib
+import copy
 import dataclasses
 import hashlib
 import importlib
@@ -37,7 +38,7 @@ import tempfile
 import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
@@ -67,13 +68,16 @@ from generated import (
     FOLDED,
     G8_ASKED,
     G8_WARNED,
+    HARD_BREAK,
     HELD,
     INCH_MARK,
     INPUTS,
     LOOKALIKES,
     LOWERED,
+    NOT_PROSE,
     NOTATED,
     OPENER_LOOKALIKES,
+    PARAGRAPH_WORDS,
     PLACEHOLDERS,
     PREVIEWED,
     PROOF_ABBREVIATED,
@@ -84,6 +88,7 @@ from generated import (
     QUOTABLE_ABOVE,
     RELAID,
     RELAID_IN_LATEX,
+    RENDERED,
     REPRINTED,
     RESIDUE,
     RESIDUE_LOOKALIKES,
@@ -261,6 +266,7 @@ from generated import (
     topic_papers,
     trace_places,
     typed,
+    typed_panels,
     typed_reference_lists,
     vault_commands,
     vector_figures,
@@ -25314,6 +25320,7 @@ def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
     """The paragraph is compared first, and the whole text only where that shows more than how
     strongly it claims. The whole text, compared each time, says the same: whether the wording may
     be put in, and each finding, at its line of the file."""
+    from manuscript_guard.reworded import CLAIM_CODES
     from manuscript_guard.suggestions_told import Place, Text, _compared, _put_in
 
     source, _printed, words, *_rest = laid_out(paragraph)
@@ -25328,8 +25335,100 @@ def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
         new, first, last = asked[at % len(asked)], start + first, start + last
         whole = _compared(path, raw, raw[:first] + new + raw[last:])
         facts, report = _put_in(text, Place(path, first, last), new)
-        assert bool(facts) == bool(whole.failures), (raw[first:last], new, facts, whole)
+        of_facts = [one for one in whole.findings if one.code not in CLAIM_CODES]
+        assert bool(facts) == bool(of_facts), (raw[first:last], new, facts, whole)
         assert report.findings == whole.findings, (raw[first:last], new)
+
+
+def _placed(raw: str, old: str, new: str, values: Mapping[str, str]) -> Any:
+    from manuscript_guard.suggestions import Edit
+    from manuscript_guard.suggestions_told import Text, placed
+
+    path = Path("main.md")
+    return placed(Text({path: raw}, lambda: values),
+                  Edit(1, "r", None, path, "f", "minor", "", 1, 1, old, new, "r"))  # fmt: skip
+
+
+@holds(12, suggestion_paragraphs())
+def test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_while_they_print(
+    paragraph: dict[str, Any],
+) -> None:
+    """Every two words that print one after the other are asked for, a value that prints between
+    them with them, as a reader of what was printed gives them. They have a place where nothing but
+    a space or the end of a line stands between them, and in no code, link or hard line break: there
+    is no comment, mark, value or citation that the words put in would take away. And while they
+    print, the text does not read so, though the new words are in it."""
+    source, _printed, words, tokens, renderings = laid_out(paragraph)
+    new = "words from elsewhere"
+    raw = f"# Methods\n\n{source}\n\n## More\n\nThe {new} stand here.\n"
+    start = raw.index(source)
+    values = {f"results.value_{letter}": shown
+              for letter, shown in zip("abcde", RENDERED, strict=True)}  # fmt: skip
+    seen = [(word, kind, typed, shown) for word, kind, _at, typed, shown, *_more in words if shown]
+    for (one, kind, at, print_at), (other, next_kind, then, next_print) in itertools.pairwise(seen):
+        between = source[at[1] : then[0]]
+        numbers = [rendering for (first, _last), rendering in zip(tokens, renderings, strict=True)
+                   if print_at[1] <= first < next_print[0] and rendering in RENDERED]  # fmt: skip
+        found = _placed(raw, " ".join([one, *numbers, other]), new, values)
+        alone = (not between.strip() and HARD_BREAK not in between
+                 and not {kind, next_kind} & {"code", "link"})  # fmt: skip
+        said = (one, between, other, found)
+        assert found.state == ("stands" if alone else "no-place"), said
+        if alone:
+            place, = found.places
+            assert (place.start, place.end) == (start + at[0], start + then[1]), said
+
+
+@holds(12, st.permutations(sorted(NOT_PROSE)), st.permutations(PARAGRAPH_WORDS),
+       st.tuples(st.integers(2, 29), st.integers(2, 29)).filter(lambda two: two[0] != two[1]))
+def test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number(
+    kinds: list[str], words: list[str], numbers: tuple[int, int]
+) -> None:
+    """Each kind of thing a word can stand in is in the sentence, with a word of the text before
+    it: the first has no place, the second has. And two words with a comment between them have
+    none, which would be deleted."""
+    beside, inside = words[: len(kinds)], words[len(kinds) : 2 * len(kinds)]
+    before, remark, after = words[-3:]
+    sentence = " ".join(
+        f"{word} {NOT_PROSE[kind].format(held)}"
+        for word, kind, held in zip(beside, kinds, inside, strict=True)
+    )
+    one, other = numbers
+    groups = "{} of 30 treated and {} of 31 controls"
+    raw = (f"# Methods\n\nWe say {sentence} here.\n\nWe {before} <!-- {remark} --> {after} it.\n\n"
+           f"In all {groups.format(one, other)} died.\n")  # fmt: skip
+    assert _placed(raw, f"{before} {after}", "other words", {}).state == "no-place", raw
+    for word, kind, held in zip(beside, kinds, inside, strict=True):
+        assert _placed(raw, held, "other words", {}).state == "no-place", (kind, raw)
+        assert _placed(raw, word, "other words", {}).state == "stands", (kind, word, raw)
+    swapped = _placed(raw, groups.format(one, other), groups.format(other, one), {})
+    assert swapped.state == "no-place", (numbers, swapped)
+
+
+def _a_comment_between_a_wording_s_words_is_written_over(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.suggestions_told import Text
+
+    real = Text.in_the_way
+    patch.setattr(Text, "in_the_way", lambda text, place: (
+        "" if "a comment" in (said := real(text, place)) else said))  # fmt: skip
+
+
+def _a_wording_goes_in_what_is_no_prose(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_in_the_way", lambda *_given: "")
+
+
+def _a_wording_may_move_a_number(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_of_facts", lambda report: report.failures)
+
+
+def _words_that_print_otherwise_than_typed_are_gone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.suggestions_told import Text
+
+    patch.setattr(Text, "prints", lambda _text, _words: None)
 
 
 def _what_a_paragraph_shows_is_the_answer(patch: pytest.MonkeyPatch) -> None:
@@ -40148,6 +40247,57 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         assert blank[1] <= blank[0], (one, said)
 
 
+@holds(40, typed_panels())
+def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
+    """`review --panel` changes one reviewer of a round, adds one or takes one out, or says why the
+    panel is what it is: the panel is then as asked, and each line that is no part of what was
+    changed is as it was. A reviewer goes with no remark of the authors'."""
+    from manuscript_guard.answering.points import PointRefusedError
+    from manuscript_guard.panel import composed as composing
+
+    def words_of(panel: dict[str, Any]) -> dict[str, Any]:
+        # A block that ends the file is read with a line end more once the file has one there.
+        return {key: value.strip() if isinstance(value, str) else value if key != "reviewers"
+                else [words_of(one) for one in value] for key, value in panel.items()}  # fmt: skip
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines = drawn["text"], drawn["lines"]
+    before = composing._loaded(text)
+    ends = "\r\n" if "\r\n" in text else "\n"
+    for kind, at, said in drawn["changes"]:
+        wanted = copy.deepcopy(before)
+        if kind == "added":
+            wanted["reviewers"].append({"id": "reviewer-4", **said})
+        elif kind == "removed":
+            del wanted["reviewers"][at]
+        else:
+            held = wanted if at is None else wanted["reviewers"][at]
+            held.update(said)
+            for key in [key for key, value in said.items() if not value]:
+                del held[key]
+        name = {} if at is None else {"reviewer": f"reviewer-{at + 1}"}
+        asked = composing.Change(**name, **said, remove=kind == "removed")
+        goes = [place for place, (of, key, _line) in enumerate(lines)
+                if of == at and (kind == "removed" or key in said)]  # fmt: skip
+        try:
+            new = composing._edited(text, asked, wanted)
+        except PointRefusedError as refused:
+            assert kind == "removed", (refused, kind, at, text)
+            among = [place for place in range(goes[0], goes[-1]) if lines[place][0] is None]
+            assert among, (refused, at, text)
+            assert f"a comment on line {among[0] + 1} of" in str(refused), (refused, text)
+            continue
+        assert words_of(composing._loaded(new)) == words_of(wanted), (kind, at, new)
+        written = iter(new.split(ends))
+        # A reviewer that opens on what is taken out has its dash moved to the line that is first.
+        for place, (of, _key, line) in enumerate(lines):
+            assert place in goes or any(
+                line == one or of == at is not None and undashed(line) == undashed(one)
+                for one in written), (kind, at, line, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (kind, at, new)
+
+
 @holds(40, answered_records())
 def test_one_finding_is_answered_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`review --answer` writes one of the two answers of the finding named, or takes its answer
@@ -40272,6 +40422,18 @@ def test_a_sentence_is_quoted_with_the_value_or_the_link_it_opens_or_ends_on(
             quote = re.sub(r"\{\{results\.\w+\}\}", "12", quote)
             assert quoted_in(quote, as_quoted(printed)), (place, quote, text)
             assert part_of(quote, [printed]) is None, (place, quote, text)
+
+
+def _panel_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`panel/composed.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.answering import points
+        from manuscript_guard.panel import composed as composing
+
+        patch.setattr(composing, name, broken(points))
+
+    return break_it
 
 
 def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
@@ -40863,6 +41025,25 @@ BROKEN = {
             lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
+       )},
+    **{case: (_panel_with(name, broken),
+              test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a panel is written again by the library", "_edited",
+            lambda points: lambda typed, asked, wanted: yaml.safe_dump(wanted, sort_keys=False)),
+           ("a remark goes with the reviewer that is taken out", "_takes_no_remark",
+            lambda points: lambda text, start, node, splice: splice),
+           ("a reviewer is added after the first", "_after",
+            lambda points: lambda text, items, new: points._after(
+                text, yaml.SequenceNode(items.tag, items.value[:1], items.start_mark,
+                                        items.end_mark), new)),
+           ("a panel's key goes without the rest of its words", "_line_out",
+            lambda points: lambda text, node, key: points._whole_lines(text, *(
+                next(one for one, _ in node.value if one.value == key).start_mark.index,) * 2)),
+           ("a panel's reason ends where YAML ends the block", "_end",
+            lambda points: lambda text, node: node.end_mark.index),
+           ("a line end put at the end of a panel is a change of its last words", "_words",
+            lambda points: lambda panel: panel),
        )},
     **{case: (_as_sent_with(name, broken),
               test_a_sentence_is_new_to_a_printed_paper_where_a_word_or_a_number_of_it_is)
@@ -50763,6 +50944,22 @@ BROKEN = {
     "a wording's words in a comment are a place for it": (
         _words_in_a_comment_are_a_wording_s_place,
         test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "a comment between a wording's words is written over": (
+        _a_comment_between_a_wording_s_words_is_written_over,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "words that print otherwise than they are typed are gone": (
+        _words_that_print_otherwise_than_typed_are_gone,
+        test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_while_they_print,
+    ),
+    "a wording goes in what is no prose": (
+        _a_wording_goes_in_what_is_no_prose,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "a wording may move a number": (
+        _a_wording_may_move_a_number,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
     ),
     "a value is not moved along by the words written before it": (
         _a_value_is_not_moved_along_by_the_words_written_before_it,

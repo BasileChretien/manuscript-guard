@@ -1,8 +1,8 @@
 """Deleting the folder of somebody else's paper: what would go, and that no more than that goes.
 
 `look` lists all that is in the folder, what the person put there too. `delete` looks again, and
-deletes nothing where what is there is not what was shown. The mark goes last, so that what could
-not be deleted is still marked.
+deletes nothing where what is there is not what was shown. What could not be deleted is kept from
+an agent as before: the rule for Claude Code goes when nothing else is left, and then the mark.
 """
 
 from __future__ import annotations
@@ -17,10 +17,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard.confidential import MARK, marked
-from manuscript_guard.confidential_folder import above
+from manuscript_guard.confidential_folder import SETTINGS, above
 from manuscript_guard.contracts import ContractError
 
 FILE, LINK, FOLDER = "file", "link", "folder"
+#: The rule for Claude Code, and its folder.
+_RULE = (str(SETTINGS), str(SETTINGS.parent))
 
 #: What a folder that is deleted whole never holds, by the name it goes by.
 _NEVER = {"paper.yaml": "a project", ".git": "a git repository", MARK: "another marked folder"}
@@ -40,8 +42,11 @@ class Entry:
     changed: int = 0
 
     @property
-    def of_the_mark(self) -> bool:
-        return self.path.split("/", 1)[0].casefold() == MARK
+    def turn(self) -> int:
+        """When it goes: 1, the rule for Claude Code and its folder, once all else is gone; 2, the
+        mark."""
+        path = self.path.casefold()
+        return 2 if path.split("/", 1)[0] == MARK else int(path in _RULE)
 
 
 @dataclass(frozen=True)
@@ -79,7 +84,7 @@ def look(folder: Path) -> Look:
     folder = Path(os.path.abspath(folder))
     _is_one(folder)
     try:
-        entries = tuple(sorted(_in(folder), key=lambda one: one.of_the_mark))
+        entries = tuple(sorted(_in(folder), key=lambda one: one.turn))
     except OSError as error:
         why = error.strerror or type(error).__name__
         raise ContractError(f"what is in {error.filename or folder} could not be looked at: {why}. "
@@ -136,7 +141,7 @@ def delete(folder: Path, agreed: str) -> tuple[Look, list[Left]]:
     _go_out_of(seen.folder)
     left: list[Left] = []
     for entry in seen.entries:
-        if entry.of_the_mark and (left := left or _came_since(seen)):
+        if entry.turn and (left := left or _came_since(seen)):
             break
         if any(one.path.startswith(f"{entry.path}/") for one in left):
             continue  # its folder: what is left in it is named
@@ -151,9 +156,12 @@ def _go_out_of(folder: Path) -> None:
 
 
 def _came_since(seen: Look) -> list[Left]:
-    """What is beside the mark when all that was shown is gone."""
-    there = [name for name in os.listdir(seen.folder) if name.casefold() != MARK]
-    return [Left(name, "it came after the list was shown") for name in sorted(there)]
+    """What is there beside what goes last, when all the rest that was shown is gone."""
+    there = sorted(Path(at, name).relative_to(seen.folder).as_posix()
+                   for at, folders, files in os.walk(seen.folder)
+                   for name in folders + files)  # fmt: skip
+    return [Left(path, "it came after the list was shown") for path in there
+            if not Entry(path, FILE).turn]  # fmt: skip
 
 
 def _gone(path: Path, entry: Entry) -> list[Left]:

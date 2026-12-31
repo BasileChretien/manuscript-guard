@@ -22,7 +22,8 @@ from manuscript_guard.cli import main
 from manuscript_guard.confidential import MARK, marked
 from manuscript_guard.contracts._schema import load_schema
 
-LISTED = {MARK, ".claude/settings.json", "version-1/paper.md", "version-1/more.md", "report.md",
+RULE = ".claude/settings.json"
+LISTED = {MARK, RULE, "version-1/paper.md", "version-1/more.md", "report.md",
           "notes/mine.md"}  # fmt: skip
 
 
@@ -361,14 +362,19 @@ def test_a_command_that_runs_in_the_folder_deletes_it(
 # ------------------------------------------------------------------------------- what is left
 
 
-def test_what_cannot_go_is_named_and_is_still_marked(
-    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("held_open", ["version-1/paper.md", ".claude/settings.local.json"])
+def test_what_cannot_go_is_named_and_kept_from_an_agent_as_before(
+    held_open: str,
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    (folder / held_open).write_text("{}", encoding="utf-8")
     shown, unlink = _shown(folder, capsys), os.unlink
 
     def held(path, *args, **kwargs):
-        assert marked(folder) is not None
-        if Path(path).name == "paper.md":
+        assert marked(folder) is not None and (folder / RULE).is_file()
+        if Path(path) == folder / held_open:
             raise PermissionError(13, "it is open in another program")
         return unlink(path, *args, **kwargs)
 
@@ -376,13 +382,12 @@ def test_what_cannot_go_is_named_and_is_still_marked(
         patched.setattr(os, "unlink", held)
         assert _delete(folder, "--agreed", shown, "--json") == 1
         said = _said(capsys)
-        assert said["left"] == [{"path": "version-1/paper.md",
-                                 "why": "it is open in another program"}]  # fmt: skip
+        assert said["left"] == [{"path": held_open, "why": "it is open in another program"}]
         assert said["deleted"] is False
-        assert _files(folder).keys() == {"version-1/paper.md", MARK}
+        assert _files(folder).keys() == {held_open, RULE, MARK}
         assert _delete(folder, "--agreed", _shown(folder, capsys)) == 1
         out = capsys.readouterr().out
-        assert "version-1/paper.md: it is open" in out and "still marked" in out
+        assert f"{held_open}: it is open" in out and "still marked" in out
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
 
 
@@ -395,22 +400,23 @@ def test_a_file_that_is_open_on_windows(folder: Path, capsys: pytest.CaptureFixt
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
 
 
-@pytest.mark.parametrize("where", ["", "version-1"])
+@pytest.mark.parametrize("where", ["", "version-1", ".claude"])
 def test_what_comes_while_it_is_deleted_stays_and_is_marked(
     where: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    late = (Path(where) / "late.md").as_posix()
     shown, unlink = _shown(folder, capsys), os.unlink
 
     def comes(path, *args, **kwargs):
-        (folder / where / "late.md").write_text("late", encoding="utf-8")
+        (folder / late).write_text("late", encoding="utf-8")
         return unlink(path, *args, **kwargs)
 
     with monkeypatch.context() as patched:
         patched.setattr(os, "unlink", comes)
         assert _delete(folder, "--agreed", shown, "--json") == 1
-    assert [one["path"] for one in _said(capsys)["left"]] == [where or "late.md"]
-    late = (Path(where) / "late.md").as_posix()
-    assert _files(folder).keys() == {late, MARK}
+    assert [one["path"] for one in _said(capsys)["left"]] == [
+        "version-1" if where == "version-1" else late]  # fmt: skip
+    assert _files(folder).keys() == {late, RULE, MARK}
 
 
 def test_an_empty_folder_that_stays_is_named(

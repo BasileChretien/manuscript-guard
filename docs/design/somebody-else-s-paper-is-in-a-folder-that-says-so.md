@@ -186,9 +186,9 @@ is deleted. The same holds at the terminal, for what changes before the yes
   holds a project, a git repository or another marked folder: it says which. Nor the person's home
   folder or one above it, should somebody have put a mark there by hand.
 - A link in it is removed and not followed, and so is a junction of Windows.
-- The mark goes last. Where a file cannot be deleted, open in Word for instance, the command names
-  what is left and ends with exit 1, and what is left is still marked. So is a file that came while
-  the others went. An empty folder that Windows keeps, because a terminal is in it, is named too:
+- The rule for Claude Code goes when nothing else is left, and then the mark. Where a file cannot be
+  deleted, open in Word for instance, the command names what is left and ends with exit 1, and what is
+  left is still marked, with that rule. So is a file that came while the others went. An empty folder that Windows keeps, because a terminal is in it, is named too:
   nothing marks it, and nothing of the paper is in it but its name.
 - For good, and not to the bin. It says what it cannot reach: the file that was copied, a copy made
   elsewhere, a cloud drive's own history, a backup, and a commit where the folder is in a git

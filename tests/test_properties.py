@@ -16525,7 +16525,8 @@ from generated import RETURNED, returned_files  # noqa: E402
 def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -> None:
     """`checker import --dry-run` writes nothing, and says of each answer and each note what
     the import then does with it: what it is known to be here, an answer or a note of both files
-    recorded with the first and there already for the second. The import does what the look said,
+    recorded with the first and there already for the second, and an answer given anew with the
+    one whose place it takes, and no other with one. The import does what the look said,
     and leaves the same files as an import of each file by itself, one after the other."""
     import shutil
     import tempfile
@@ -16567,19 +16568,26 @@ def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -
             return {path.relative_to(where).as_posix(): path.read_bytes()
                     for path in where.rglob("*") if path.is_file()}  # fmt: skip
 
-        for one in incoming.plan(project, items, files[:1]):
-            assert not any(filing.refused for filing in incoming.write(project, one).filings)
+        for one in incoming.write(project, incoming.plan(project, items, files[:1])):
+            assert not any(filing.refused for filing in one.filings)
         shutil.copytree(root, one_by_one)
         before, rows = files_in(root), len(read_decisions(root))
 
         planned = incoming.plan(project, items, files[1:])
         look = told.incoming(project, planned, {}, items)
         assert files_in(root) == before, "a look wrote something"
+        first = {answer["id"]: answer for _kind, answer in answers[0]}
         for number, one in enumerate(look):
             again = {"both files have it"} if number else set()
             assert [answer["became"] for answer in one["answers"]] == [
                 "already" if kind in again else RETURNED[kind]
                 for kind, _answer in answers[number + 1]
+            ], drawn  # fmt: skip
+            assert [answer["replaces"] for answer in one["answers"]] == [
+                {name: given[name] for name in ("status", "note", "at")}
+                if kind == "it answers anew" else None
+                for kind, answer in answers[number + 1]
+                for given in [first.get(answer["id"], {})]
             ], drawn  # fmt: skip
             assert not any(filing["refused"] for filing in one["comments"]), one
             fresh = [words for kind, (_id, _at, words) in notes[number + 1]
@@ -16589,7 +16597,7 @@ def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -
             assert sum(filing["already"] for filing in one["comments"]) == len(
                 notes[number + 1]) - len(fresh), drawn  # fmt: skip
 
-        done = [incoming.write(project, one) for one in planned]
+        done = list(incoming.write(project, planned))
         assert told.incoming(project, done, {}, items) == look, "it did not do what it said"
         assert [(row.id, row.status, row.note) for row in read_decisions(root)[rows:]] == [
             (answer["id"], answer["status"], answer["note"]) for one in look
@@ -16597,8 +16605,7 @@ def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -
         ], drawn  # fmt: skip
         apart = load_project(one_by_one)[0]
         for one in files[1:]:
-            for alone in incoming.plan(apart, items, [one]):
-                incoming.write(apart, alone)
+            list(incoming.write(apart, incoming.plan(apart, items, [one])))
         assert files_in(one_by_one) == files_in(root), drawn
 
 
@@ -33614,6 +33621,16 @@ def _a_look_says_a_changed_items_answer_counts(patch: pytest.MonkeyPatch) -> Non
     patch.setattr(store, "CHANGED", store.COUNTS)
 
 
+def _a_look_does_not_say_what_it_replaces(patch: pytest.MonkeyPatch) -> None:
+    import dataclasses
+
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        dataclasses.replace(one, replaces=None) for one in real(*args)))  # fmt: skip
+
+
 def _a_look_records_the_answers(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.checking import store
 
@@ -44199,6 +44216,10 @@ BROKEN = {
     ),
     "a look says that an answer about an old text counts": (
         _a_look_says_a_changed_items_answer_counts,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look does not say whose place an answer takes": (
+        _a_look_does_not_say_what_it_replaces,
         test_a_look_at_returned_files_says_what_their_import_records,
     ),
     "a look at a co-author's file records its answers": (

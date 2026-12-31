@@ -62,6 +62,7 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
     from manuscript_guard.checking.answers import NoOnePerson, Refused
     from manuscript_guard.checking.register import read_register
     from manuscript_guard.checking.store import COUNTS, DECISIONS, AnswersError, read_answers
+    from manuscript_guard.text.shown import unbroken
 
     if not args.answers:
         # Without this the missing flag reached `Path.read_text` on `None` and the author
@@ -81,7 +82,8 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
         except AnswersError as exc:
             code = (told.NOT_ITS_PAGE if isinstance(exc, Refused) else
                     told.WHO if isinstance(exc, NoOnePerson) else told.UNREAD)  # fmt: skip
-            return stops(code, str(exc), file=os.path.abspath(path))
+            # It can hold the name the file gives.
+            return stops(code, unbroken(str(exc)), file=os.path.abspath(path))
     files = incoming.plan(project, items, zip(read, screened, strict=True))
     planned = told.incoming(project, files, register, items)
     stands = told.fingerprint(planned)
@@ -94,8 +96,8 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
     if not args.dry_run:
         done: list[Incoming] = []
         try:
-            for one in files:
-                done.append(incoming.write(project, one))
+            for one in incoming.write(project, files):
+                done.append(one)
         except OSError as exc:
             # A spreadsheet that has the record open, as Excel holds it on Windows.
             told.said(written=bool(done), files=told.incoming(project, done, register, items))
@@ -124,7 +126,9 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
 
 
 def _say(project: Project, one: Incoming, *, dry_run: bool) -> None:
-    """What importing one file did, or, with `dry_run`, would do."""
+    """What importing one file did, or, with `dry_run`, would do. Each sentence is one line,
+    whatever the name, the title or the note in it holds: they are the file's, and a line of
+    theirs would read as the tool's own."""
     from manuscript_guard.checking.store import (
         ALREADY,
         CHANGED,
@@ -133,7 +137,10 @@ def _say(project: Project, one: Incoming, *, dry_run: bool) -> None:
         GONE,
         NOT_RECORDED,
     )
-    from manuscript_guard.text.shown import printable
+    from manuscript_guard.text.shown import unbroken
+
+    def under(line: str) -> None:
+        print(f"  {unbroken(line)}")
 
     answers = one.answers
     recorded, filed = ("to record", "to file") if dry_run else ("recorded", "filed")
@@ -144,33 +151,40 @@ def _say(project: Project, one: Incoming, *, dry_run: bool) -> None:
     elif answers.author is False:
         said.append("not an author in authors.yaml")
     marks = f" ({'; '.join(said)})" if said else " (from the page built for them)"
-    print(f"{answers.path.name}: {len(one.became(COUNTS))} decision(s) {recorded} for "
-          f"{answers.by}{marks}")  # fmt: skip
+    print(unbroken(f"{answers.path.name}: {len(one.became(COUNTS))} decision(s) {recorded} for "
+                   f"{answers.by}{marks}"))  # fmt: skip
     if already := one.became(ALREADY):
-        print(f"  {len(already)} answer(s) already recorded, not written again")
+        under(f"{len(already)} answer(s) already recorded, not written again")
+    for outcome in one.became(COUNTS):
+        if (counted := outcome.replaces) is not None:
+            given = outcome.answer.get("at") or "no date"
+            under(f"{recorded} in the place of their [{counted.status}] of "
+                  f"{counted.when or 'no date'}: "
+                  f"{outcome.called}, now [{outcome.decision.status}] of {given}"
+                  + (f"; the note was: {counted.note}" if counted.note else ""))  # fmt: skip
     for outcome in one.became(CHANGED):
-        print(f"  {recorded}, counting for nothing: {outcome.called} — {outcome.why}; the note is "
+        under(f"{recorded}, counting for nothing: {outcome.called} — {outcome.why}; the note is "
               "kept")  # fmt: skip
     for outcome in one.became(GONE):
-        print(f"  {recorded}, counting for nothing: {outcome.called} — {outcome.why}")
+        under(f"{recorded}, counting for nothing: {outcome.called} — {outcome.why}")
     for outcome in one.became(NOT_RECORDED):
-        print(f"  not recorded: {outcome.called} — {outcome.why}")
+        under(f"not recorded: {outcome.called} — {outcome.why}")
     if dry_run:
         for outcome in one.outcomes:
             status = str(outcome.answer.get("status") or "").strip()
             if status in FLAGS:
                 note = str(outcome.answer.get("note") or "").strip()
-                print(printable(f"  [{status}] {outcome.called}: {note or '—'}"))
+                under(f"[{status}] {outcome.called}: {note or '—'}")
     for filing in one.filings:
         where = filing.path.relative_to(project.root).as_posix()
         if filing.refused:
-            print(f"  notes from the page not filed in {where}: {filing.refused}.")
+            under(f"notes from the page not filed in {where}: {filing.refused}.")
             continue
         if filing.document is not None:
-            print(f"  {len(filing.added)} note(s) from the page {filed} in {where}: "
+            under(f"{len(filing.added)} note(s) from the page {filed} in {where}: "
                   f"{', '.join(filing.added)}")  # fmt: skip
         if filing.kept:
-            print(f"  {filing.kept} note(s) from the page filed already in {where}, not again")
+            under(f"{filing.kept} note(s) from the page filed already in {where}, not again")
         for identifier in filing.reworded:
-            print(f"  {identifier} reads differently in {answers.path.name}; the record keeps "
+            under(f"{identifier} reads differently in {answers.path.name}; the record keeps "
                   f"the words it was filed with.")  # fmt: skip

@@ -34418,6 +34418,7 @@ RETURNED = {
     "the paper has no such item": "gone",
     "an earlier import recorded it": "already",
     "both files have it": "counts",
+    "it answers anew": "counts",
     "it is no answer": "not-recorded",
     "it is a flag without a reason": "not-recorded",
 }
@@ -34433,7 +34434,8 @@ def returned_files(
     items they were asked, the answers of the three files with what each is (`RETURNED`), and
     their notes as `(what it is, identifier, paragraph, words)`, the paragraph by its number.
     Every example has one of every kind, in an order drawn and in a file drawn; what an earlier
-    import holds is in the first file, and in one of the two."""
+    import holds is in the first file, and in one of the two. Of an answer given anew the first
+    file has the one before it."""
 
     def shared(kinds: list[str], entry: Callable[[int, str], Any]) -> list[list[Any]]:
         files: list[list[Any]] = [[], [], []]
@@ -34441,6 +34443,8 @@ def returned_files(
             made = kind, entry(at, kind)
             if kind.startswith("an earlier import"):
                 files[0].append(made)
+            if kind == "it answers anew":
+                files[0].append((kind, before(made[1])))
             if kind == "both files have it":
                 files[1].append(made)
                 files[2].append(made)
@@ -34467,6 +34471,11 @@ def returned_files(
             "note": note if status != "ok" and "without" not in kind else "",
             "at": f"2026-10-{at + 1:02d}T09:00:00+09:00",
         }
+
+    def before(anew: dict[str, str]) -> dict[str, str]:
+        """The answer they gave before: another one, or the same for another reason."""
+        status = draw(st.sampled_from(("wrong", "unsure")))
+        return {**anew, "status": status, "note": "Before.", "at": "2026-09-01T09:00:00+09:00"}
 
     def note(at: int, _kind: str) -> tuple[str, int, str]:
         words = f"{draw(st.sampled_from(FILLER))}, or {draw(st.sampled_from(FILLER))}?"

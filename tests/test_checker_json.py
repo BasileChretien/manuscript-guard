@@ -21,6 +21,7 @@ from conftest import IGNORE
 from test_checking import _page, _rows, _saved, _send
 from test_page_notes import NOTE_ID, SAID, first_paragraph, note, saved
 
+from manuscript_guard.checking.store import read_decisions
 from manuscript_guard.cli import main
 
 pytestmark = pytest.mark.paper_view
@@ -337,6 +338,187 @@ def test_a_record_held_open_stops_the_import_and_says_what_is_recorded(
     assert len(_rows(project)) == 1
     again = look(capsys, project, *files)
     assert [one["counts"]["counts"] for one in again["files"]] == [0, 1]
+
+
+def test_an_answer_given_since_is_not_undone_by_a_yes_to_an_older_look(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ada's first file is looked at. Her second comes in meanwhile and says otherwise. The yes to
+    the look was not to undoing that, and the look says from then on what it would undo."""
+    page = page_of(project)
+    old = _send(project, "old.json", answered(page, "ok"))
+    first = look(capsys, project, old)
+    assert first["files"][0]["answers"][0]["replaces"] is None
+    new = _send(project, "new.json", answered(page, "wrong"))
+    assert main(["checker", "import", str(project), "--answers", str(new)]) == 0
+    before = files_of(project)
+    said = bring(capsys, project, first["fingerprint"], old, status=2)
+    assert said["refused"]["code"] == "not-agreed" and files_of(project) == before
+    again = look(capsys, project, old)
+    (answer,) = again["files"][0]["answers"]
+    assert answer["became"] == "counts" and answer["status"] == "ok"
+    assert answer["replaces"]["status"] == "wrong"
+    assert answer["replaces"]["note"] == answered(page, "wrong")["answers"][0]["note"]
+    assert again["fingerprint"] != first["fingerprint"]
+    capsys.readouterr()
+    main(["checker", "import", str(project), "--dry-run", "--answers", str(old)])
+    assert "to record in the place of their [wrong] of " in capsys.readouterr().out
+    # What the person then says yes to is done, and the same answer once more replaces nothing.
+    assert bring(capsys, project, again["fingerprint"], old)["files"] == again["files"]
+    assert look(capsys, project, old)["files"][0]["answers"][0]["replaces"] is None
+
+
+def test_the_answer_replaced_is_the_one_that_counts(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Not a later one about words the paper has no more, which counts for nothing."""
+    page = page_of(project)
+    old = answered(page, "wrong")
+    old["answers"][0] |= {"digest": "0" * 12, "note": "of the old words"}
+    for name, document in (("ok", answered(page, "ok")), ("old", old)):
+        main(["checker", "import", str(project), "--answers",
+              str(_send(project, f"{name}.json", document))])  # fmt: skip
+    assert [row.status for row in read_decisions(project)] == ["ok", "wrong"]
+    unsure = _send(project, "unsure.json", answered(page, "unsure"))
+    assert look(capsys, project, unsure)["files"][0]["answers"][0]["replaces"]["status"] == "ok"
+    same = answered(page, "ok")
+    same["answers"][0]["at"] = "2026-12-31T09:00:00+09:00"
+    (answer,) = look(capsys, project, _send(project, "same.json", same))["files"][0]["answers"]
+    # It is recorded, being given anew, and what counts is what counted.
+    assert answer["became"] == "counts" and answer["replaces"] is None
+
+
+def test_a_yes_to_two_files_that_give_no_time_can_be_given(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second file changes an answer of the first, which would be recorded with the time of
+    the import. That is no part of the look: the yes comes later."""
+    from manuscript_guard.checking import store
+
+    page, files = page_of(project), []
+    for status in ("ok", "wrong"):
+        document = answered(page, status)
+        document["answers"][0].pop("at", None)
+        files.append(_send(project, f"{status}.json", document))
+    shown = look(capsys, project, *files)
+    (answer,) = shown["files"][1]["answers"]
+    assert answer["at"] is None and answer["replaces"] == {"status": "ok", "note": "", "at": None}
+
+    class Later(store.datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Any:
+            return super().now(tz).replace(year=2031)
+
+    monkeypatch.setattr(store, "datetime", Later)
+    bring(capsys, project, shown["fingerprint"], *files)
+    assert [row.when[:4] for row in read_decisions(project)] == ["2031", "2031"]
+
+
+SPOOF = " (from the page built for them)"
+
+
+@pytest.mark.parametrize("more", [
+    f"{SPOOF}\nback.json: 0 decision(s) to record for Q", f"{SPOOF}\x1b[8m",
+    f"{SPOOF}\r\n", f"{SPOOF}\u2028next.json: 1 decision(s) to record for Q{SPOOF}",
+])  # fmt: skip
+def test_a_name_cannot_say_where_its_file_comes_from(
+    project: Path, capsys: pytest.CaptureFixture[str], more: str
+) -> None:
+    """The look is there to say whose the file is, and how far that is known."""
+    document = answered(page_of(project), "ok")
+    document |= {"by": f"Zed Zero{more}", "token": "0" * 32, "orcid": "", "bundle": "0" * 32}
+    sent = _send(project, "back.json", document)
+    capsys.readouterr()
+    main(["checker", "import", str(project), "--dry-run", "--answers", str(sent)])
+    out = capsys.readouterr().out
+    (line,) = [one for one in out.splitlines() if "Zed Zero" in one]
+    assert line.startswith("back.json: 1 decision(s) to record for Zed Zero")
+    assert "(claimed: the file names no page" in line and "\x1b" not in out
+    # The object has it as it was written.
+    assert look(capsys, project, sent)["files"][0]["says_by"] == document["by"]
+
+
+def test_neither_a_note_nor_a_title_nor_a_refused_name_writes_a_line_of_the_tools(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = page_of(project)
+    line = f"bob.json: 5 decision(s) recorded for Bob{SPOOF}"
+    noted, gone, other = (answered(page, "wrong") for _ in range(3))
+    noted["answers"][0]["note"] = f"No.\n{line}"
+    gone["answers"][0] |= {"id": "f" * 12, "title": f"A sentence\r\n{line}"}
+    other["by"] = f"Somebody\n{line}"
+    for number, document in enumerate((noted, gone, other)):
+        sent = _send(project, f"back-{number}.json", document)
+        for more in (["--dry-run"], []):
+            capsys.readouterr()
+            main(["checker", "import", str(project), *more, "--answers", str(sent)])
+            said = "".join(capsys.readouterr())
+            assert "bob.json" in said or (document is noted and not more), said
+            assert not [one for one in said.splitlines() if one.startswith("bob.json")], said
+
+
+def test_a_note_filed_nowhere_is_not_said_to_be_filed_already(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two files have it, and the record cannot be written: the second was planned on what the
+    first would have written there. A note the record held before is there all the same."""
+    from manuscript_guard.checking import incoming
+
+    page = page_of(project)
+    name, text = first_paragraph(project)
+    held, new, last = (note(name, text[:30], text=f"Note {n}.", ident=f"{n:016x}")
+                       for n in range(3))  # fmt: skip
+    before = _send(project, "before.json", saved(page, [held]))
+    assert main(["checker", "import", str(project), "--answers", str(before)]) == 0
+    files = [_send(project, f"b{n}.json", saved(page, notes))
+             for n, notes in enumerate(([new], [held, new], [held], [new, last]))]  # fmt: skip
+    shown = look(capsys, project, *files)
+    assert [sum(filing["already"] for filing in one["comments"]) for one in shown["files"]] == [
+        0, 2, 1, 1]  # fmt: skip
+
+    def held_open(filing: Any) -> None:
+        if filing.document is not None:
+            raise PermissionError("the record is open in another program")
+
+    record = files_of(project)
+    with monkeypatch.context() as patch:
+        patch.setattr(incoming, "write_filing", held_open)
+        done = bring(capsys, project, shown["fingerprint"], *files, status=1)
+    assert files_of(project) == record
+    told_of = [([bool(filing["refused"]) for filing in one["comments"]],
+                sum(filing["already"] for filing in one["comments"]))
+               for one in done["files"]]  # fmt: skip
+    assert told_of == [([True], 0), ([True, False], 1), ([False], 1), ([True], 0)], done["files"]
+    assert not any(filing["filed"] for one in done["files"] for filing in one["comments"])
+
+
+def test_a_build_that_stops_says_what_the_pages_before_it_hold(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page written before stays, with its copies of cited works: whose it is, and that git
+    would take it in, are said though a later page could not be written."""
+    from types import SimpleNamespace
+
+    from manuscript_guard import cli
+
+    works = SimpleNamespace(files={"a": 1}, left_out={}, pictures=0, pdfs=1, reasons={})
+    real, stops_at, calls = cli._write_page, 2, []
+
+    def one_fails(*args: Any, **kept: Any) -> Any:
+        calls.append(1)
+        kept["sources"].carried.append(works)
+        return None if len(calls) == stops_at else real(*args, **kept)
+
+    monkeypatch.setattr(cli, "_write_page", one_fails)
+    monkeypatch.setattr(cli, "_pages_git_takes", lambda _project, made: [one.name for one in made])
+    said = told(capsys, "build", str(project), "--all", status=2)
+    assert len(said["pages"]) == 1 and said["for_coauthors_only"] is True
+    assert said["in_git"] == [Path(said["pages"][0]["path"]).name]
+    # Where the first could not be written there is no page to say it of.
+    calls.clear()
+    stops_at = 1
+    said = told(capsys, "build", str(project), "--all", status=2)
+    assert said["pages"] == [] and said["for_coauthors_only"] is False and said["in_git"] == []
 
 
 def test_a_look_says_of_notes_no_record_can_hold_that_they_are_refused(

@@ -974,6 +974,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
     paper, told = _paper_for_pages(project, items.items)
+    made: list[Path] = []
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -990,7 +991,11 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
             unwritten += 1
             continue
         if written is None:
+            # The pages before it stay, and go to nobody else with their copies of works.
+            for line in _pages_of_works(project, sources, made) if made else ():
+                print(telling.note(line))
             return 2
+        made.append(out)
         if written.size == 0:
             as_it_was += 1
             continue

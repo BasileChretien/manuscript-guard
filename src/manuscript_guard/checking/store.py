@@ -15,8 +15,8 @@ saw, because the note in it may be the one thing that says what is wrong.
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -75,6 +75,9 @@ class Outcome:
     why: str = ""
     #: The row, where one is written.
     decision: Decision | None = None
+    #: The person's own answer that counts until now, where this one says something else and
+    #: takes its place. Without its time where that is the import's own.
+    replaces: Decision | None = None
 
 
 @dataclass(frozen=True)
@@ -206,9 +209,9 @@ def write(project_root: Path, outcomes: Iterable[Outcome]) -> None:
 
 
 def plan(project_root: Path, answers: Answers, items: Items,
-         after: Iterable[Decision] = ()) -> tuple[Outcome, ...]:  # fmt: skip
+         after: Sequence[Outcome] = ()) -> tuple[Outcome, ...]:  # fmt: skip
     """What recording one answers file does with each of its answers, in its order. Nothing is
-    written. `after` are the rows of the files before it in one import, not in the record yet.
+    written. `after` are the answers of the files before it in one import, not in the record yet.
 
     An answer about an item that has changed since it was answered is recorded with the digest
     its maker saw, and so is one about an item this project no longer has: both count for
@@ -220,8 +223,10 @@ def plan(project_root: Path, answers: Answers, items: Items,
     known = {str(item["id"]): item for item in items.items}
     when = datetime.now().astimezone().isoformat(timespec="seconds")
     history: dict[tuple[str, str], list[Decision]] = {}
-    for held in (*read_decisions(project_root), *after):
+    for held in (*read_decisions(project_root), *rows_of(after)):
         history.setdefault((held.by, held.id), []).append(held)
+    # Recorded with the time of the import, which a look before it cannot say.
+    undated = [one.decision for one in after if not one.answer.get("at")]
     out: list[Outcome] = []
 
     for answer in answers.document.get("answers") or ():
@@ -277,14 +282,22 @@ def plan(project_root: Path, answers: Answers, items: Items,
             out.append(Outcome(called, answer, NOT_RECORDED,
                                f"answered {status!r} with no note saying why"))  # fmt: skip
             continue
-        earlier.append(decision)
+        replaces = None
         if item is None:
             became, why = GONE, SINCE_GONE
         elif seen != item["digest"]:
             became, why = CHANGED, SINCE_CHANGED
         else:
             became, why = COUNTS, ""
-        out.append(Outcome(called, answer, became, why, decision))
+            # As `_latest` counts them: the last one about the item as it is now.
+            counted = next((one for one in reversed(earlier) if one.digest == seen), None)
+            if counted is not None and _said(counted) != _said(decision):
+                replaces = (replace(counted, when="")
+                            if any(one is counted for one in undated) else counted)  # fmt: skip
+        earlier.append(decision)
+        if not answer.get("at"):
+            undated.append(decision)
+        out.append(Outcome(called, answer, became, why, decision, replaces))
     return tuple(out)
 
 

@@ -166,6 +166,9 @@ def incoming(project: Project, files: Iterable[Incoming], register: dict[str, Ro
             "note": str(outcome.answer.get("note") or ""),
             "became": outcome.became,
             "why": outcome.why or None,
+            "at": str(outcome.answer.get("at") or "") or None,
+            "replaces": None if (counted := outcome.replaces) is None else {
+                "status": counted.status, "note": counted.note, "at": counted.when or None},
         } for outcome in one.outcomes],
         "comments": [_filing(project, filing) for filing in one.filings],
         "screened": _screened(one),

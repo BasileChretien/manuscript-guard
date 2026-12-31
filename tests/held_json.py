@@ -231,16 +231,24 @@ def checker_tells_the_same(verb: str, said: Any, printed: str) -> None:
     elif verb == "import" and refused:
         assert said["written"] is False or refused["code"] == "not-written", said
     elif verb == "import":
-        lines = re.findall(r"^(.+): (\d+) decision\(s\) (?:to record|recorded) for (.+?) \((.+)\)$",
-                           printed, re.MULTILINE)  # fmt: skip
-        assert [(Path(one["file"]).name, str(one["counts"]["counts"]), one["by"],
+        from manuscript_guard.text.shown import unbroken
+
+        whose = r"^(\S.*?): (\d+) decision\(s\) (?:to record|recorded) for (.+) \((.+)\)$"
+        lines = re.findall(whose, printed, re.MULTILINE)
+        assert [(Path(one["file"]).name, str(one["counts"]["counts"]), unbroken(one["by"]),
                  one["page"] is None) for one in said["files"]] == [
             (name, number, by, "claimed: " in marks) for name, number, by, marks in lines
         ], (said, printed)  # fmt: skip
         for one in said["files"]:
             assert sum(one["counts"].values()) == len(one["answers"]), one
-            assert all(answer["title"] in printed for answer in one["answers"]
+            assert all(unbroken(answer["title"]) in printed for answer in one["answers"]
                        if answer["became"] not in ("counts", "already")), printed  # fmt: skip
+            for answer in one["answers"]:
+                if (counted := answer["replaces"]) is not None:
+                    assert answer["became"] == "counts", answer
+                    assert (f"in the place of their [{counted['status']}] of "
+                            f"{unbroken(counted['at'] or 'no date')}: {unbroken(answer['title'])}"
+                            ) in printed, (answer, printed)  # fmt: skip
         assert said["written"] == ("this was a look" not in printed), printed
     elif verb == "status" and not refused:
         assert (f"{said['counts']['items']} item(s); {said['counts']['outstanding']} nobody has "

@@ -11,7 +11,7 @@ of one person record an answer once, as they do imported one at a time.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -53,12 +53,12 @@ def plan(project: Project, items: Items,
     """What importing `files`, each with what it hides, does, in this order. Nothing is
     written."""
     out: list[Incoming] = []
-    rows: list[store.Decision] = []
+    before: list[Outcome] = []
     records: dict[Path, dict] = {}
     for answers, screened in files:
-        outcomes = store.plan(project.root, answers, items, rows)
+        outcomes = store.plan(project.root, answers, items, before)
         filings = [_as_written(one) for one in notes.plan(project, answers, pending=records)]
-        rows += store.rows_of(outcomes)
+        before += outcomes
         records |= {one.path: one.document for one in filings if one.document is not None}
         out.append(Incoming(answers, hashlib.sha256(answers.path.read_bytes()).hexdigest(),
                             screened, outcomes, tuple(filings)))  # fmt: skip
@@ -75,15 +75,31 @@ def _as_written(filing: Filing) -> Filing:
     return filing
 
 
-def write(project: Project, one: Incoming) -> Incoming:
-    """Record one file as it was planned. Gives it back as it was written: a record of notes
-    that could not be is refused, with why."""
-    store.write(project.root, one.outcomes)
-    filings = []
-    for filing in one.filings:
-        try:
-            write_filing(filing)
-        except (FilingError, OSError) as exc:
-            filing = Filing(filing.path, filing.commenter, refused=str(exc))
-        filings.append(filing)
-    return replace(one, filings=tuple(filings))
+def write(project: Project, files: Iterable[Incoming]) -> Iterator[Incoming]:
+    """Record the files of one import in their order, each as it was planned. Gives each back as
+    it was written, once it is: a record of notes that could not be is refused, with why."""
+    unfiled: dict[Path, str] = {}
+    for one in files:
+        store.write(project.root, one.outcomes)
+        filings = [_written(filing) for filing in _left(project, one, unfiled)]
+        unfiled |= {filing.path: filing.refused for filing in filings if filing.refused}
+        yield replace(one, filings=tuple(filings))
+
+
+def _written(filing: Filing) -> Filing:
+    try:
+        write_filing(filing)
+    except (FilingError, OSError) as exc:
+        return Filing(filing.path, filing.commenter, refused=str(exc))
+    return filing
+
+
+def _left(project: Project, one: Incoming, unfiled: dict[Path, str]) -> Iterable[Filing]:
+    """What is left to file of a file's notes, where the records in `unfiled` could not be
+    written for one before it. It was planned on what that one would have written there. So a
+    note such a record held before is there already, and any other is filed nowhere."""
+    if unfiled.keys().isdisjoint(filing.path for filing in one.filings):
+        return one.filings
+    return [Filing(filing.path, filing.commenter, refused=unfiled[filing.path])
+            if filing.document is not None and filing.path in unfiled else filing
+            for filing in notes.plan(project, one.answers)]  # fmt: skip

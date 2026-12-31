@@ -86,7 +86,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "title", "status", "note", "became", "why"],
+              "required": ["id", "title", "status", "note", "became", "why", "at", "replaces"],
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
@@ -94,7 +94,24 @@
                 "status": { "description": "`ok`, `wrong`, `code` (the code is what needs changing) or `unsure`. A file changed by hand may give another, which is not recorded.", "type": "string" },
                 "note": { "description": "What they wrote of it, or an empty text.", "type": "string" },
                 "became": { "$ref": "#/$defs/became" },
-                "why": { "description": "Why it is not recorded or counts for nothing, or null.", "type": ["string", "null"] }
+                "why": { "description": "Why it is not recorded or counts for nothing, or null.", "type": ["string", "null"] },
+                "at": { "description": "When they gave it, as the file says, or null.", "type": ["string", "null"] },
+                "replaces": {
+                  "description": "Their own answer that counts until now, whose place this one takes: another status or another note. Null where they gave none, or where this one does not count. It can be the later of the two, where an older file is imported after a newer one: compare `at`.",
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "required": ["status", "note", "at"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": { "type": "string" },
+                        "note": { "type": "string" },
+                        "at": { "description": "When they gave it, or when it was recorded where its file did not say. Null where that file is another of this import.", "type": ["string", "null"] }
+                      }
+                    }
+                  ]
+                }
               }
             }
           },

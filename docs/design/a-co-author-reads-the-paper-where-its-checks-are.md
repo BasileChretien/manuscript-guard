@@ -234,11 +234,19 @@ recorded with the first and is there already for the second, as when they are im
 property holds the two to each other over generated files (`returned_files`).
 
 **A yes is to what was shown.** The look gives a fingerprint of all it said: the files' digests, whose
-they are, what becomes of each answer, where each note goes. `--agreed` with it records exactly that.
-Where a file was saved again, the paper edited or another file imported in between, nothing is
-recorded, and the command says what it would do now. Without `--agreed`, `checker import` records as
-it always did. Rejected: a file of what was agreed to, kept in the project between the two commands,
+they are, what becomes of each answer, which earlier answer of theirs it takes the place of, where
+each note goes. `--agreed` with it records exactly that. Where a file was saved again, or the paper
+edited or another file imported in between so that the import would do anything else, nothing is
+recorded, and `--json` says what it would do now. A change that alters nothing of what was shown does
+not stop it. The answer replaced is said because the last file imported counts, whichever was
+written first: a yes to an older file, given before a newer one came in, would have undone the newer
+answer unseen. Without `--agreed`, `checker import` records as it always did. Rejected: a file of what was agreed to, kept in the project between the two commands,
 which would be one more thing to clean up and to trust.
+
+**What a file says is printed on one line.** Its name, its titles and its notes are shown with their
+line breaks as spaces and their control characters as `?`, as everywhere (`text/shown.py`). A
+break in a name would otherwise begin a line that reads as the command's own, such as one that says
+the file comes from a page made here. The object has them as they were written.
 
 **How far the name can be trusted is said, not judged.** A file saved from a page made here holds that
 page's token, and its name is the page's. One that names no page is recorded, as before, under the

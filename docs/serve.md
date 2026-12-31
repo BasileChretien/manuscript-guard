@@ -1040,7 +1040,10 @@ record it on a person's yes:
                      "file": "checks/check-ada-example.html", "asks_now": true},
             "counts": {"counts": 2, "changed": 0, "gone": 0, "already": 0, "not-recorded": 0},
             "answers": [{"id": "1cab95912ebd", "title": "2.6 — lit.background.class_ror",
-                         "status": "wrong", "note": "no", "became": "counts", "why": null}],
+                         "status": "wrong", "note": "no", "became": "counts", "why": null,
+                         "at": "2026-12-30T18:30:02+09:00",
+                         "replaces": {"status": "ok", "note": "",
+                                      "at": "2026-12-29T09:12:40+09:00"}}],
             "comments": [], "screened": {"found": [], "unread": [], "more": 0, "notes": [],
                                          "said": []}}],
  "notes": []}
@@ -1048,8 +1051,9 @@ record it on a person's yes:
 
 - `dry_run` writes nothing, and says of each file what the import would do with it. Show it, then
   run the same command with `agreed` set to its `fingerprint` in place of `dry_run`. It records
-  exactly that, or, where the files, the paper or the record changed since, nothing, with the
-  code `not-agreed` and what it would do now: show that and ask again.
+  exactly that. Where a change of the files, the paper or the record since would have it do
+  anything else, it records nothing, with the code `not-agreed` and what it would do now: show
+  that and ask again.
 - `by` is whom the answers are recorded under, and `says_by` the name in the file. `page` is the
   page the file was saved from, known by its token in `checks/bundles.csv`: the name is then that
   page's. **Where `page` is null, the name is only what the file says**: say so beside it. `author`
@@ -1060,6 +1064,9 @@ record it on a person's yes:
   `changed`, its item reads otherwise now, or `gone`, the paper has no such item, both kept with
   their note and counting for nothing; `already` in the record; or `not-recorded`. `why` says so in
   a sentence.
+- `replaces` is the answer of theirs that counts until now, where this one says something else and
+  takes its place. **Show it, with both `at`:** an older file imported after a newer one takes the
+  later answer's place.
 - `comments` are the notes written on the paper in the page, each record with what is `filed` in it,
   how many are there `already`, and those `reworded` since, which keep their first words.
 - `screened` is what the file holds that its reader does not see, or says to a model, as

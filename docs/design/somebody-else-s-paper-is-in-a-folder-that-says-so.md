@@ -194,6 +194,9 @@ is deleted. The same holds at the terminal, for what changes before the yes
   elsewhere, a cloud drive's own history, a backup, and a commit where the folder is in a git
   repository.
 
+The hook asks before an agent runs `delete`, and says that it is the person's to run, where it
+cannot tell from the command which folder is meant: one in a variable. Where it can, it refuses.
+
 The fingerprint is made of each path, its size and when it was last written, and not of what the files
 hold: Word keeps a file beside an open document that nothing else may read.
 

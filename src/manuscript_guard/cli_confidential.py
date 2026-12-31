@@ -56,8 +56,8 @@ def _print(args: argparse.Namespace, told: dict[str, Any], lines: list[str]) -> 
     if args.json:
         print(json.dumps(told, indent=2, ensure_ascii=True))
         return
-    for line in lines:
-        print(printable(line))
+    for line in lines:  # on Linux a file's name may be no text, which no terminal takes
+        print(printable(line.encode("utf-8", "replace").decode()))
 
 
 def _delete(args: argparse.Namespace) -> int:

@@ -262,6 +262,7 @@ CONFIDENTIAL = "an agent would read a manuscript the journal sent in confidence"
 READ_AS_A_POST = "the hook takes any `communicate` with these for one that posts"
 A_YES = "a fingerprint stands for the person's yes, whatever else the line has"
 ONLY_LOOKS = "with --json the command says how things stand and writes nothing"
+NOT_THE_AGENTS = "what --dry-run lists is of a paper a journal sent, and a model is told none of it"
 
 
 def _stopped(line: list[str], folder: Path, capsys) -> bool:
@@ -283,6 +284,8 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return A_YES
     if line[0] in ("approve", "sign") and "--json" in line:
         return ONLY_LOOKS
+    if line[:2] == ["confidential", "delete"] and "--dry-run" in line:
+        return NOT_THE_AGENTS
     return None
 
 

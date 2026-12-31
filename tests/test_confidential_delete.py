@@ -142,9 +142,11 @@ def test_a_name_that_is_no_text_is_shown_and_goes(
         Path(os.fsdecode(os.fsencode(folder) + b"/\xff.md")).write_bytes(b"mine")
     except (OSError, UnicodeError):
         pytest.skip("this system has no such name")
-    assert main(["confidential", "show", str(folder), "--json"]) == 0
-    capsys.readouterr()
-    assert _delete(folder, "--dry-run") == 0 and "deleted" in capsys.readouterr().out
+    for how in ([], ["--json"]):
+        assert main(["confidential", "show", str(folder), *how]) == 0
+        capsys.readouterr().out.encode()
+    assert _delete(folder, "--dry-run") == 0
+    assert "  ?.md (4 bytes)" in capsys.readouterr().out.splitlines()
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
 
 

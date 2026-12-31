@@ -545,6 +545,8 @@ def test_moving_the_stage_on_or_setting_anything_else_is_not_asked(
         "manuscript-guard set stage submission | tee log.txt",
         "manuscript-guard set stage submission && git status",
         "manuscript-guard stages && echo set stage design",
+        # A sentence that holds a word the guard looks for.
+        'manuscript-guard set package.request "Access is granted in a two-stage review."',
     ],
 )
 def test_a_set_the_guard_does_not_read_exactly_is_asked(
@@ -1095,6 +1097,8 @@ def test_what_a_deposit_is_is_set_and_nothing_else_changes(
         (["package.licence"], "takes the licence's SPDX identifier"),
         (["package.licence", "CC BY 4.0"], "holds no such identifier"),
         (["package.licence", "MIT", "mit"], "MIT is given twice"),
+        (["package.licence", "LicenseRef-"], "a name of your own after it"),
+        (["package.licence", "MIT", "LicenseRef-"], "a name of your own after it"),
         (["package.share", "data/patients.csv"], "declares it restricted"),
         (["package.share", "data/reports.csv", "data/patients.csv"], "declares it restricted"),
         (["package.share", "data/typo.csv"], "no analysis declares it read it"),
@@ -1104,7 +1108,10 @@ def test_what_a_deposit_is_is_set_and_nothing_else_changes(
         (["package.request", "Apply", "to"], "takes one value, and 2 were given"),
         (["package.request", "Apply\nto"], "one line of text"),
         (["package.request", "Apply\u2028to"], "one line of text"),
-        (["package.request", "Apply\tto"], "one line of text"),
+        (["package.request", "Apply\tto"], "no tab or other control character"),
+        (["package.request", "\u200b"], "says nothing"),
+        (["package.request", "\u2060\ufeff"], "says nothing"),
+        (["package.request", "- ..."], "says nothing"),
         (["package.request", "Apply\ufffeto"], "one line of text"),
         (["package.request", "Apply\u00a0"], "no space before or after it"),
         (["package.doi", "zenodo.1234567"], "a DOI reads as"),
@@ -1131,6 +1138,37 @@ def test_an_input_is_shared_only_once_an_analysis_has_run(paper: Path, capsys) -
     assert _set(paper, "package.share", "data/reports.csv") == 2
     assert "`manuscript-guard check` says which results file" in capsys.readouterr().err
     assert paper.read_bytes() == text
+
+
+def test_no_input_is_added_while_a_results_file_is_not_read(analysed: Path, capsys) -> None:
+    """The file left out may be the one that declares the input restricted."""
+    (analysed.parent / "results" / "two.json").write_text(
+        json.dumps({"schema": "manuscript-guard/results/1", "values": {}}), encoding="utf-8")
+    text = ("schema: manuscript-guard/paper/1\ntitle: A\npackage:\n"
+            "  share: [data/reports.csv, 'data/list of terms.txt']\n")  # fmt: skip
+    analysed.write_bytes(text.replace(", 'data/list of terms.txt'", "").encode())
+    assert _set(analysed, "package.share", "data/reports.csv", "data/list of terms.txt") == 2
+    said = capsys.readouterr().err
+    assert "data/list of terms.txt" in said and "two.json" in said and "restricted" in said
+    assert b"terms.txt" not in analysed.read_bytes()
+    # What is listed already may stay or go: neither lets anything more out.
+    analysed.write_bytes(text.encode())
+    assert _set(analysed, "package.share", "./data/reports.csv") == 0
+    assert b"terms.txt" not in analysed.read_bytes()
+    assert _set(analysed, "package.share") == 0
+
+
+def test_another_name_of_a_restricted_file_is_refused(analysed: Path, capsys) -> None:
+    data = analysed.parent / "data"
+    data.mkdir(exist_ok=True)
+    (data / "patients.csv").write_text("id\n1\n", encoding="utf-8")
+    os.link(data / "patients.csv", data / "reports.csv")
+    text = b"schema: manuscript-guard/paper/1\ntitle: A\n"
+    analysed.write_bytes(text)
+    assert _set(analysed, "package.share", "data/reports.csv") == 2
+    said = capsys.readouterr().err
+    assert "the same file as data/patients.csv" in said and "restricted" in said
+    assert analysed.read_bytes() == text
 
 
 @pytest.mark.parametrize(
@@ -1194,3 +1232,12 @@ def test_what_lets_nothing_more_out_is_not_asked(
     _project(tmp_path, "package:\n  licence: MIT\n  share: [data/a.csv, data/b.csv]\n"
                        "  doi: 10.5281/zenodo.1\n")  # fmt: skip
     assert _hook(tmp_path, f"manuscript-guard {command}", monkeypatch, capsys) is None
+
+
+def test_an_input_kept_by_a_quoted_path_is_asked(tmp_path: Path, monkeypatch, capsys) -> None:
+    """As docs/deposit.md says: the guard reads no quotation mark, and this only takes one out."""
+    _project(tmp_path, "package:\n  share: [data/a.csv, data/list of terms.txt]\n")
+    command = 'manuscript-guard set package.share "data/list of terms.txt"'
+    asked = _hook(tmp_path, command, monkeypatch, capsys)
+    assert _decision(asked) == "ask"
+    assert "does not read exactly" in asked["hookSpecificOutput"]["permissionDecisionReason"]

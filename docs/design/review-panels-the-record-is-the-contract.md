@@ -43,6 +43,18 @@ asks before an agent runs it with `--leave`** and not with `--done`, as it does 
 for a wording taken in Word is not replaced, because the statement on how AI was used counts
 suggested wordings by it.
 
+`review --panel` says who reads a round before it has run, and changes that one reviewer at a time
+(`panel/composed.py`), since a panel is chosen before anything is sent and an author who writes no
+code could only take the engine's own. Four choices are its own. **With nothing chosen it says what
+`--run` would ask**, the engine's own reviewers in rounds one and two, so that nobody is shown one
+panel while another is sent; `--from before` is there for who wants the same reviewers again.
+**What a reader was asked stays once they have read**, because a reading answers the words it was
+given, and nothing in it would show that they were changed. The rule holds from the file being
+there, whether or not G11 counts it. **A new round takes the readers of the one before with its
+reviewers**: they are the people and the models the authors chose, and they are shown. And **the
+panel's own digest of the manuscript is left out**, since a panel may be written days before its
+round is read, and each reading has the digest of what it read.
+
 **What a reader wrote is sealed.** Answering a finding is the author's edit; what the reader
 wrote is not. Until 2026-10-14 nothing held that line: the header of a filed reading said
 "Nothing else here is yours to edit", and turning a `major` into `minor`, rewording a finding
@@ -63,6 +75,21 @@ without one, is `reading-unsealed`, a warning and never more, because every reco
 before 2026-10-14 is unsealed. The author chose the sealing step over writing the hand-filed
 case down as a gap. The example's thirteen records were sealed with the command when it was
 added.
+
+**A person's reading can come whole** (`review --finished`, and `reading/finish` of `serve`;
+`finished_reading`). Between the two commands above somebody types YAML, which the desktop app's
+readers do not, and an unsealed reading can be softened meanwhile. So a program holds the reading
+until its reader says it is finished and gives it once, and the record is the one the two
+commands write; a test files one reading both ways and compares them. Three choices:
+
+- **It carries the digest of what its reader was shown, and another text is refused.** Filed
+  with the old digest the reading would be stale from the start, and would have used the one
+  reading a reader has in a round. Filed with the new one it would claim a text they did not see.
+- **It comes as a document.** Its words in a command line could be read by any other program of
+  the computer, and Windows ends one at 32,767 characters. No message repeats a word of it, but
+  for a file that is no YAML, whose line is shown to whoever typed it.
+- **A quote that is not found, or is too short, is filed and said**, as at the seal. Nothing can
+  be put right after that, so the caller can ask first what would be found (`--dry-run`, `look`).
 
 Editing the manuscript marks the reviews stale, which is correct: a review of the old
 Results is not a review of the new ones. **What it marks stale is scoped to what each

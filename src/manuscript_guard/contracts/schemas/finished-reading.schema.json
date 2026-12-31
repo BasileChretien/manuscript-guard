@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BasileChretien/manuscript-guard/schemas/finished-reading/1",
+  "title": "A person's finished reading",
+  "description": "What one reader made of the manuscript, given whole to `manuscript-guard review --finished FILE` or to the request `reading/finish` of `serve`, which file it as a review record and seal it. The engine gives each finding its id and looks for its quote.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "round",
+    "reviewer",
+    "reader",
+    "manuscript_sha256",
+    "verdict",
+    "findings"
+  ],
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/finished-reading/1"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The round of the panel it belongs to."
+    },
+    "reviewer": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The reviewer they stand for, by the id the panel has."
+    },
+    "reader": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Who read, by name; an agent as provider/model. It becomes part of the record's file name, and the panel lists it among the reviewer's readers."
+    },
+    "remit": {
+      "type": "string",
+      "description": "What the reviewer looks at. Needed only where the round's panel does not have the reviewer and no earlier panel had them."
+    },
+    "manuscript_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The digest of the text they were shown, which `review --json` gives as `manuscript_sha256`. Ask for it before the text is shown. Where the text has another by now, nothing is filed."
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "minor-revision",
+        "major-revision",
+        "reject"
+      ],
+      "description": "Their overall judgement. It decides nothing by itself."
+    },
+    "summary": {
+      "type": "string",
+      "description": "What the paper claims and whether the evidence supports it, in their words."
+    },
+    "findings": {
+      "type": "array",
+      "description": "What they found, in their order. None is a claim too: they read it and found nothing.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "finding"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "major",
+              "minor",
+              "comment"
+            ],
+            "description": "A major one blocks a submission until it is answered."
+          },
+          "where": {
+            "type": "string",
+            "description": "Where in the paper it is, in their words."
+          },
+          "quote": {
+            "type": "string",
+            "description": "The words of the paper it is about, as they stand: at least four in a row, or a heading's title, or two whole cells of a table's row. One that is not found is filed and said not to be found."
+          },
+          "ask": {
+            "enum": [
+              "disclosure",
+              "computation",
+              "new-data"
+            ],
+            "description": "What it asks of the authors: to report what they have, to compute something new, or to collect new data."
+          },
+          "missing": {
+            "type": "string",
+            "description": "A subject the paper leaves out and should cover, in a few words, where the finding is that."
+          },
+          "finding": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "What they have to say."
+          }
+        }
+      }
+    }
+  }
+}

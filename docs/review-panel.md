@@ -38,6 +38,9 @@ review:
       json_schema: true    # its API takes the reply's JSON schema; off unless said
 ```
 
+**Who reads is yours to say too, before anything is sent.** `review --panel` shows it, and
+[Choosing who reads](#choosing-who-reads) says how to change it.
+
 **Your manuscript is unpublished, and sending it to a provider is your decision.** Before
 anything is sent, the command says which files go to which host and how many calls that is,
 and waits for you to type yes. `--dry-run` shows the same statement, writes the exact
@@ -149,6 +152,29 @@ deleted afterwards is `reading-altered`, which fails a submission. The answers a
 the seal. A model's reading is sealed when it is filed; one written by hand is sealed
 once its findings are in, with `manuscript-guard review --seal <reviewer> --round <n>`
 (and `--reading <who>` for a named reading).
+
+**A person's reading can be filed whole**, with `manuscript-guard review --finished FILE`: it
+writes the record those two commands would have written, sealed. FILE is JSON or YAML:
+
+```yaml
+schema: manuscript-guard/finished-reading/1
+round: 1
+reviewer: statistics            # who they stand for, as the panel has it
+reader: Ada Example             # who read
+manuscript_sha256: 9f2c...      # what `review --digest` printed before they began
+verdict: minor-revision
+summary: The estimate is sound, and one interval has no level.
+findings:
+  - severity: major             # or minor, or comment
+    quote: a lower bound of the confidence interval   # the words it is about
+    finding: Say which level.
+```
+
+A finding may also say `where`, `ask` and `missing`, as in a record; its id is given to it. A
+reviewer who is on no panel yet needs a `remit`, what they look at. Where the manuscript has
+changed since that digest was taken, nothing is filed: read what changed, and put the new digest
+in. A seal is written once, so `--dry-run` first says which quotes would be found, and files
+nothing.
 
 **Each finding quotes what it is about.** A reader given only the title and abstract raised
 every defect the example's first panel found, so a finding is no evidence that the paper was
@@ -264,6 +290,37 @@ A program that puts the question to you itself, the desktop app for one, gets th
 `review --providers --json` and `review --run --dry-run --json`, with who receives what and how
 much ([serve.md](serve.md#asking-before-the-panel-sends-review)).
 
+## Choosing who reads
+
+`review --panel` says who reads the round that is to come: each reviewer, what they look at, why
+the paper needs them, and who reads as them. It sends nothing and writes nothing.
+
+```bash
+manuscript-guard review --panel                     # who reads the round, or whom it would start from
+manuscript-guard review --panel --start             # writes review/panel-1.yaml as it was shown
+manuscript-guard review --panel --reviewer statistics --read-by "Bo Sample"
+manuscript-guard review --panel --reviewer ethics --remit "Whether consent is said." \
+  --why "The data are of patients."
+manuscript-guard review --panel --reviewer adversarial --remove
+```
+
+A first round starts from the engine's own four reviewers, who assume no field. A second starts
+from three others of its own, or with `--from before` from the reviewers of the first, and any
+later one from those of the round before. A panel fitted to your paper sees more, so say with
+`--rationale` why it is what it is.
+
+- `--reviewer` changes the one it names, or adds one, which needs `--remit`. Every other line of
+  the file stays as it is, comments included. A round with no panel yet gets its file with the
+  change in it.
+- `--read-by` says who reads as that reviewer, once for each: a model of `review.models`, or a
+  person's name. An empty one takes the list out, and then every model of `review.models` reads.
+- **Once somebody has read, what they were asked stays.** Their reading answers the words it was
+  given, so the reviewer is neither reworded nor taken out, nor is a reader who has read. Somebody
+  else can still be asked.
+- With `--design` it is the panel of a round that reads the analysis plan.
+
+G11 then asks for a reading by each reader the panel names. You can also write the file by hand.
+
 ## Answering a finding
 
 Say what was done, or why the finding is left as it is and which author decides that:
@@ -286,7 +343,8 @@ records your decision in your name. You can also type `resolution` or `overridde
 yourself.
 
 Where the rounds stand once they are read, `review --json` says as data: each reading, what it
-raised and what was answered ([serve.md](serve.md#what-review-prints)).
+raised and what was answered, and the comments co-authors left in Word
+([serve.md](serve.md#what-review-prints)).
 
 ## Comments a co-author left in Word
 

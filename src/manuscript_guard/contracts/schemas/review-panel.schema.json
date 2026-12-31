@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-panel/1",
+  "title": "manuscript-guard review --panel --json",
+  "description": "What `manuscript-guard review --panel --json` prints: who reads one round of the review, as the round's panel has it or, where nobody wrote one, as the round would start; and, with an option that changes it, the panel once that is written. Where it refuses, it prints nothing on standard output, says why on standard error and ends with exit status 2.",
+  "type": "object",
+  "required": [
+    "schema",
+    "round",
+    "design",
+    "file",
+    "digest",
+    "changed",
+    "from",
+    "before",
+    "starts",
+    "opened_on",
+    "blinded",
+    "rationale",
+    "reviewers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/review-panel/1"
+    },
+    "round": {
+      "description": "The number of the round: the one asked for, or the first that somebody has not read.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "design": {
+      "description": "Whether it is a round that reads the analysis plan, not the manuscript.",
+      "type": "boolean"
+    },
+    "file": {
+      "description": "Where the panel is, or would be, from the project's root.",
+      "type": "string"
+    },
+    "digest": {
+      "description": "SHA-256 of the file's bytes, for the next change (`--panel-digest`), or null where there is no file: then `none` is what that option takes.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "changed": {
+      "description": "Whether something was written, or null where nothing was asked to be. False where the file said so already.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "from": {
+      "description": "Where the reviewers come from: `file`, the round's panel; `starter`, the engine's own; `before`, those of the round before. The last two are of a round with no file, and nothing of it is written.",
+      "enum": [
+        "file",
+        "starter",
+        "before"
+      ]
+    },
+    "before": {
+      "description": "The round whose reviewers these are, where `from` is `before`; else null.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "starts": {
+      "description": "What a round with no file can start from (`--from`), the first being what is taken where nothing is chosen. Empty where there is a file.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "starter",
+          "before"
+        ]
+      }
+    },
+    "opened_on": {
+      "description": "The day the panel was written, or null where it is not.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "blinded": {
+      "description": "Whether these reviewers are kept from what the rounds before found.",
+      "type": "boolean"
+    },
+    "rationale": {
+      "description": "Why this panel, for this paper and this journal, or null where nobody said.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reviewers": {
+      "description": "Each reviewer, in the panel's order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "remit",
+          "why",
+          "asked",
+          "read"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The name the reviewer's readings are filed under.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Who the reviewer is, or null where nobody said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remit": {
+            "description": "What the reviewer looks at.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why the paper needs this reviewer, or null where nobody said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asked": {
+            "description": "Who reads as this reviewer: each reader the panel names, or one whose `reader` is null where it names none, and then `review --run` asks every model of review.models, or whoever files the reading is the reader.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "reader",
+                "read"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "reader": {
+                  "description": "`provider/model` for a model, any name for a person, or null.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "read": {
+                  "description": "Whether there is a file of what this reader read. Whether it counts is `review --json`'s to say.",
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "read": {
+            "description": "Whether somebody has read as this reviewer. The reviewer is then not taken out, nor is what they look at changed, nor a reader who has read taken from the list.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

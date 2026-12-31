@@ -34725,6 +34725,115 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
     return texts
 
 
+#: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else
+#: on the page has: what is typed, what the page has, and whether those are the same words.
+PROFILE_QUOTES = {
+    "as they are typed": ("no more than {n} words", "no more than {n} words", True),
+    "over two lines": ("should not exceed {n} words", "should not exceed\n  {n} words", True),
+    "over two cells of a table": ("Original research {n}", "Original research\n\n{n}", True),
+    "in other marks": ('"at most {n}-9{n}"', "\u201cat most {n}\u20139{n}\u201d", True),
+    "with an ellipsis": ("give {n}...", "give {n}\u2026", True),
+    "in capitals": ("Tables: {n}", "TABLES: {n}", True),
+    "with a ligature": ("first {n} figures", "\ufb01rst {n} \ufb01gures", True),
+    "in wide digits": ("{n} lines", "{w} lines", True),
+    "with a no-break space": ("{n} pages", "{n}\u00a0pages", True),
+    "with a small letter of its own at a word's end": (
+        "\u03bf\u03b4\u03bf\u03c2 {n}", "\u039f\u0394\u039f\u03a3 {n}", True),
+    "with a letter whose small form is two": ("\u0130zmir {n}", "\u0130zmir {n}", True),
+    "in a longer number": ("{n} characters", "1{n} characters", False),
+    "in a longer word": ("{n} author", "{n} authors", False),
+    "of another number": ("{n} keywords", "1{n} keywords", False),
+}  # fmt: skip
+
+
+@st.composite
+def quoted_pages(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, list[tuple[int, int]]]]]:
+    """A journal's page as it is stored, and quotes of a profile, one of every kind of
+    `PROFILE_QUOTES`, each with where its words stand on the page: nowhere, once or several times.
+    The page has a cell of a table to a line, blank lines, and long ones."""
+    numbers = iter(draw(st.permutations(range(10, 90))))
+    quotes: list[tuple[str, str, bool]] = []
+    pieces: list[tuple[int, str]] = []
+    for kind in draw(st.permutations(sorted(PROFILE_QUOTES))):
+        typed, there, same = PROFILE_QUOTES[kind]
+        number = str(next(numbers))
+        wide = "".join(chr(ord(digit) + 0xFEE0) for digit in number)
+        pieces += [(len(quotes), there.format(n=number, w=wide))] * draw(st.integers(1, 3))
+        quotes.append((kind, typed.format(n=number), same))
+    text = ""
+    where: list[list[tuple[int, int]]] = [[] for _one in quotes]
+    for at, there in draw(st.permutations(pieces)):
+        text += draw(st.sampled_from(FILLER)) * draw(st.sampled_from((0, 1, 1, 90)))
+        text += draw(st.sampled_from((" ", "\n", "\n\n", "\n \n\t", "  ", " (")))
+        where[at].append((len(text), len(text) + len(there)))
+        text += there + draw(st.sampled_from((" ", "\n", ".\n\n", ", ", ")\n")))
+    return text, [(kind, typed, where[at] if same else [])
+                  for at, (kind, typed, same) in enumerate(quotes)]  # fmt: skip
+
+
+#: The forms `pages:` can be in, in a journal's profile, before a page is added to it: `{c}` is
+#: where a comment may stand, and the pages it lists already.
+PAGES_FORMS = {
+    "absent": ("", 0),
+    "an example": ("# pages:{c}\n#   - page_file: a.txt\n", 0),
+    "empty": ("pages: []{c}\n", 0),
+    "further in": (
+        "pages:{c}\n  - page_file: p-2.txt{c}\n    source_url: https://a.invalid/2\n"
+        "    retrieved_on: 2026-01-02{c}\n", 1),
+    "at the margin": (
+        "pages:{c}\n- source_url: 'https://a.invalid/2#b'{c}\n  retrieved_on: 2026-01-02\n"
+        "  page_file: p-2.txt{c}\n", 1),
+    "far in, a comment between two": (
+        "pages:{c}\n      - page_file: p-2.txt\n        source_url: https://a.invalid/2\n"
+        "        retrieved_on: 2026-01-02{c}\n{l}\n      - page_file: \"p-3.txt\"\n"
+        "        source_url: >-{c}\n          https://a.invalid/3\n"
+        "        retrieved_on: 2026-01-03{c}\n", 2),
+    "a mapping between braces to an item": (
+        "pages:{c}\n  - {{page_file: p-2.txt, source_url: https://a.invalid/2, "
+        "retrieved_on: 2026-01-02}}{c}\n", 1),
+}  # fmt: skip
+
+_PROFILE_BLOCKS = (
+    "limits:{c}\n  tables: 4{c}\n  # keywords: 5\n",
+    "quotes:\n  limits.tables: >-{c}\n    No more than\n    four tables.\n",
+    "manual:{c}\n  - rule: cover letter\n    quote: \"A letter, # 1, with it.\"{c}\n",
+    "blinding: 'none'{c}\n",
+    "article_type: Original research{c}\n",
+    "english_variant: en-GB\n",
+)
+
+
+@st.composite
+def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A journal's profile in every form of `PAGES_FORMS`, the block at a place drawn among the
+    others, with comments of their own, blank lines, either line ending, and a last line that is
+    not ended in some: each with how many pages it lists."""
+    files = []
+    for form in sorted(PAGES_FORMS):
+        block, had = PAGES_FORMS[form]
+        blocks = [*draw(st.lists(st.sampled_from(_PROFILE_BLOCKS), unique=True))]
+        blocks.insert(draw(st.integers(0, len(blocks))), block)
+        text, marks = "", iter(range(1, 100))
+        for one in ("schema: manuscript-guard/journal/1\nname: A journal{c}\n", *blocks):
+            filled = ""
+            for piece in re.split(r"(\{[cl]\})", one):
+                if piece == "{l}":
+                    filled += f"{draw(st.sampled_from(('', '      ')))}# c{next(marks)}"
+                elif piece == "{c}":
+                    filled += f"  # c{next(marks)}" if draw(st.booleans()) else ""
+                else:
+                    filled += piece.replace("{{", "{").replace("}}", "}")
+            text += filled
+            text += draw(st.sampled_from(("", "", "\n", f"# c{next(marks)}\n",
+                                          f"\n# c{next(marks)}\n\n")))  # fmt: skip
+        if draw(st.booleans()):
+            text = text.rstrip("\n")
+        if draw(st.booleans()):
+            text = text.replace("\n", "\r\n")
+        files.append({"form": form, "text": text, "had": had})
+    return files
+
+
 # ------------------------------------------------------------------- the covering letter
 
 #: What the record holds that a covering letter repeats, each with a number in it.

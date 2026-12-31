@@ -368,6 +368,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         covering_told,
         findings,
         import_told,
+        journal_told,
         package_told,
         sign_offs_told,
         submit_told,
@@ -426,3 +427,5 @@ def hold(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr(suggestions_told, "as_json",
                   holding("review-suggestions", suggestions_told.as_json))  # fmt: skip
+    # `journal --json`: the rules of the target journal's profile.
+    patch.setattr(journal_told, "as_json", holding("journal-rules", journal_told.as_json))

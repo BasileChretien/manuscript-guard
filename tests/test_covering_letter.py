@@ -15,6 +15,7 @@ import pytest
 import yaml
 from build_runs import main_text
 from held_json import held
+from test_build import docx_text
 
 from manuscript_guard import covering_letter
 from manuscript_guard.cli import main
@@ -62,6 +63,17 @@ def _of_the_letter(root: Path, stage: str = "submission") -> dict[str, str]:
     report = run_all(root, stage=stage)[0]
     return {one.code: one.severity for one in report.findings
             if one.path is not None and one.path.parent.name == "covering-letters"}  # fmt: skip
+
+
+def test_a_number_beside_the_word_for_a_telephone_is_told_how_one_is_written(project: Path) -> None:
+    """No rule knows every telephone number, so what to do of one is in the finding."""
+    from manuscript_guard.running import run_all
+
+    _finished(project, "I am reached by telephone: 912 345 678.\n\nWe followed 312 patients.")
+    hints = [one.hint for one in run_all(project, stage="submission")[0].findings
+             if one.code == "letter-unbound-number"]  # fmt: skip
+    assert ['from "+"' in hint for hint in hints] == [True, True, True, False]
+    assert all("`submit` fills it in" in hint for hint in hints)
 
 
 @pytest.fixture
@@ -294,6 +306,7 @@ def test_an_abstract_of_the_same_title_is_named_with_where_it_was_given(project:
     begun = path.read_text(encoding="utf-8")
     for says, left in (
         (f"- an abstract, given at the annual meeting: “{ours}”", {}),
+        (f"This work was presented as an abstract at the annual meeting: “{ours}”", {}),
         (f"The abstract of “{ours}” is short.", {"letter-overlap-undeclared": "warn"}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
@@ -317,9 +330,11 @@ def test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_
     for says, left in (
         (f"We submit an article for publication in your journal: “{ours}”", undeclared),
         (f"We submit an article: “{ours}”", undeclared),
+        (f"It overlaps with an article published in May: “{ours}”", undeclared),
         (f"We submit an article.\n\nIts title is this: “{ours}”", undeclared),
         (f"The paper overlaps with earlier work:\n\n- an article: “{ours}”", {}),
         (f"Earlier work:\n\n- an article, published in a journal in May: “{ours}”", {}),
+        (f"Earlier work:\n\n1. an article: “{ours}”\n2) a letter", {}),
     ):
         path.write_text(f"{begun}\n{says}\n", encoding="utf-8")
         assert _of_the_letter(project) == left, says
@@ -466,8 +481,6 @@ def test_a_paper_with_no_letter_is_packed_and_it_is_said(said: Callable[..., Sai
 def test_the_letter_is_packed_as_a_word_file_with_its_numbers_filled_in(
     said: Callable[..., Said], project: Path
 ) -> None:
-    from docx import Document
-
     _finished(project)
     _related(project)
     build_runs.add(project / LETTER, "It follows our preprint, An earlier look at hepatic injury.")
@@ -478,7 +491,7 @@ def test_the_letter_is_packed_as_a_word_file_with_its_numbers_filled_in(
     assert not {"covering-letter", "earlier-output"} & {
         one["code"] for one in told["before_sending"]}  # fmt: skip
     pack = project / "build" / "submission"
-    words = "\n".join(one.text for one in Document(pack / "covering-letter.docx").paragraphs)
+    words = docx_text(pack / "covering-letter.docx")
     value = load_values(project)["results.ror.point"].display
     for text in (words, (pack / "covering-letter.md").read_text(encoding="utf-8")):
         assert f"an odds ratio of {value}." in text and "{{" not in text

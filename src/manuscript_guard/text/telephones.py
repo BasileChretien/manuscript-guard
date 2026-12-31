@@ -1,14 +1,19 @@
 """Where a text gives a telephone number.
 
-A country writes its own in its own shape, so no list of shapes holds them all. What is read is
-three things. How a number is built: groups of figures with one mark between two, an area code in
-brackets, seven figures or more. Where it stands: after "+", in the three groups of North America
-joined by hyphens or points, or after the word for a telephone. And what a result can be: an
-interval, a decimal, a date, a run of years are never one.
+There is no end to the ways one is written: each country has its groups, its marks between them and
+its words before them. There are few ways to write a result. So a telephone number is read as what
+is no result: groups of figures, seven to fifteen in all, joined by a space, a point, a hyphen, a
+slash or an area code in brackets, that are no decimal, no interval of two, no date and no years.
 
-Some shapes are a count's as well: "1 234 567", "1200-1500", "98765432". One of these is a telephone
-number where the word for one stands as in an address, "Tel: 912 345 678", and not in a sentence,
-"by telephone: 1 234 567 calls".
+What more is asked depends on what stands before it:
+
+* "+", or a 0 with a figure after it, begins no count. Nine figures are enough, with no word.
+* The three groups of North America, 555-123-4567, need no word either.
+* After the word for a telephone, seven figures are enough.
+
+A count may be written as a telephone number is: "1 234 567", "1200-1500", "98765432". One of these
+is a telephone number after the word as an address has it, "Tel: 912 345 678", or "reached by
+telephone at", and with nothing counted after it, as in "Telephone: 1 234 567 calls".
 """
 
 from __future__ import annotations
@@ -18,73 +23,164 @@ from collections.abc import Iterator
 
 from manuscript_guard.dates import readings
 
-#: The figures of the shortest and of the longest, and of the shortest from "+" with no word.
-_SHORTEST, _LONGEST, _ABROAD = 7, 15, 9
+#: The figures of the shortest and of the longest, and of the shortest with no word before it.
+_SHORTEST, _LONGEST, _WORDLESS = 7, 15, 9
 _SPACE = "[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]"
 _DASH = "[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]"
-#: What stands between two groups.
-_BETWEEN = (rf"(?:{_SPACE}{{1,2}}|[./]"
-            rf"|{_SPACE}?{_DASH}{_SPACE}?)")
-#: What cannot follow one: the rest of a word or of a number, or a per cent.
-_ENDS = r"(?![\w%]|[.,]\d)"
-_NUMBER = re.compile(rf"(?:\+?\(\+?\d{{1,5}}\){_BETWEEN}?|\+)?\d+"
-                     rf"(?:{_BETWEEN}?\(\d{{1,5}}\){_BETWEEN}?\d+)?(?:{_BETWEEN}\d+)*{_ENDS}")
-_FROM_ABROAD = re.compile(r"(?<![\w.,/%)-])(?=\(?\+[1-9])")
-_NORTH_AMERICAN = re.compile(r"(?<![\w.,/+-])(?:1[ .-])?(?:\(\d{3}\) ?|\d{3}[-.])\d{3}[-.]\d{4}"
-                             rf"{_ENDS}(?!-\d)")  # fmt: skip
-_WORD = (r"(?:t[eé]l(?:[eé]phone|efax|efon[eo]?|éfono)?|(?:mobile |cell ?)?phone|(?:tele)?fax"
-         r"|facsimile|mobile|mob|gsm|whatsapp|ph)")  # fmt: skip
+#: What joins two counts, "1200-1500", and of these, what may part two telephone numbers.
+_JOINS = rf"{_SPACE}?(?:/|{_DASH}){_SPACE}?"
+_PARTS = re.compile(rf"{_SPACE}?/{_SPACE}?|{_SPACE}{_DASH}{_SPACE}")
+#: Figures that are no part of a word, "4B", nor a per cent. An extension may touch them, "4567x89".
+_FIGURES = r"\d+(?=x\d|[\W_]|\Z)(?!%)"
+#: An area code in brackets, "(06-1)" in Budapest.
+_CODE = rf"\(\+?{_SPACE}?\d{{1,5}}(?:[ -]\d)?\)"
+_FIRST = re.compile(rf"(?:\+{_SPACE}?)?(?:{_CODE}|{_FIGURES})")
+#: The next group. Only beside a bracket may nothing stand between two.
+_NEXT = re.compile(rf"(?P<mark>{_JOINS}|{_SPACE}{{1,2}}|\.)?(?:{_CODE}|{_FIGURES})")
+#: What stands before one with no word: no part of a word or of a longer number.
+_ALONE = r"(?<![^\W_])(?<![.,/%)+\N{EN DASH}-])"
+#: The rest of a number, which what is read cannot be a part of.
+_GOES_ON = re.compile(r"\.\d")
+#: "+", or a 0 that is not within a count, "9 061 009".
+_BEGINS_NO_COUNT = re.compile(rf"{_ALONE}(?=\(?\+[1-9]|(?<!\d{_SPACE})\(?0\d)")
+_NORTH_AMERICAN = re.compile(rf"{_ALONE}(?:1[ .-])?(?:\(\d{{3}}\) ?|\d{{3}}[-.])\d{{3}}[-.]\d{{4}}"
+                             r"(?=x\d|[\W_]|\Z)(?!%|[.,]\d|-\d)")  # fmt: skip
+
+_WORD = (r"(?:t[eé]l(?:[eé]ph?[oó]n[aeiou]?|efoon|efax|em[oó]vel)?|tlf|(?:tele)?fax|facsimile"
+         r"|(?:tele|cell ?|mobile )?phone|ph|mobile|mob|m[oó]vil|cell|cellular|celular|handy"
+         r"|gsm|whatsapp|(?:direct|land) ?line)")  # fmt: skip
 #: What may stand between the word and the number, a line's end among it and no paragraph's.
-_GAP = r"(?:[^\S\n]|[.:*_|]|\n(?![ \t]*\n))"
+_GAP = r"(?:[^\S\n]|[.:*_|\[\N{EN DASH}-]|\n(?![ \t]*\n))"
 #: The word for one, or two of them, and what may stand before the number: "Tel./Fax:", "Phone
 #: number:", "Tel (office):", "| Phone |", "by telephone at". A letter alone needs its colon.
-_LABEL = re.compile(rf"(?<![\w-])(?:(?i:{_WORD}(?:\.?[ \t]*[/&][ \t]*{_WORD})?)\b"
-                    r"(?P<told>\.?[ \t]+(?i:numbers?|no|nr)\b)?(?:[ \t]*\([A-Za-z ]{1,15}\))?"
-                    rf"{_GAP}*(?:(?:is|on|at)\b{_GAP}*)?|[TPMF][ \t]*:[ \t*_]*)")  # fmt: skip
-#: Before the word for one in an address: the start of a line, or of what a mark sets apart.
-_APART = re.compile(r"(?:\A|[\n,;|·•/(])[ \t*_>|-]*\Z")
-_EXTENSION = re.compile(r"[ \t]*[,;]?[ \t]*\(?(?i:extension|extn|ext|poste|x)[ \t.:]*\d{1,6}\b\)?")
-_ANOTHER = re.compile(r"[ \t]*(?:[,;/&]|(?:or|and)\b)[ \t]*")
-#: A number whose thousands are set apart, and a run of years.
-_THOUSANDS = re.compile(rf"[1-9]\d{{0,2}}(?:(?:{_SPACE}\d{{3}})+|(?:\.\d{{3}})+)")
-_YEARS = re.compile(r"(?:19|20)\d\d\D+(?:19|20)\d\d")
+_LABEL = re.compile(
+    rf"(?<![^\W_])(?<!-)(?:(?i:{_WORD}(?:\.?[ \t]*(?:[/&+]|and\b|or\b)[ \t]*{_WORD})?)(?![^\W_])"
+    r"(?P<told>\.?[ \t]+(?i:numbers?|no|nr)\b)?(?:[ \t]*\([A-Za-z ]{1,15}\))?"
+    rf"{_GAP}*(?P<at>(?:is|on|at)\b{_GAP}*)?|(?P<letter>[TPMF])[ \t]*:[ \t*_]*)")  # fmt: skip
+#: Before the word in an address: the start of a line, or of what a mark sets apart, and at most
+#: whose telephone it is.
+_APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?[ \t]+)"
+                    r"(?:(?i:office|work|home|direct|main|private|personal|business|contact"
+                    r"|department|lab|laboratory|clinic|hospital|secretary|my|our)[ \t]+)?\Z")
+#: Before the word in a sentence, whose line may be broken there.
+_IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")
+#: A word that is an address's in a bracket or after a comma too, where "telephone" may be how some
+#: were reached.
+_SHORT = re.compile(r"(?i:tel|fax|ph|mob|tlf)(?![^\W_])")
+#: A word, a unit or a share on the same line says what was counted, unless the word goes on with
+#: the sentence or the address.
+_ON = (r"(?:or|and|if|for|when|between|from|during|until|any|e-?mail|web|https?|www|extn?"
+       rf"|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@")
+_COUNTED = re.compile(rf"{_SPACE}{{0,2}}(?:\([\d.,]{{1,6}}{_SPACE}?%|/?(?!{_ON})"
+                      r"(?:[a-zµß-öø-ÿ]|[kMGT]?(?:Hz|Bq|Gy|Pa|eV|IU)\b|%))")  # fmt: skip
+_EXTENSION = re.compile(r"[ \t]{0,3}[,;]?[ \t]{0,3}\(?(?i:extension|extn|ext|poste|x|#)[ \t.:]{0,3}"
+                        r"\d{1,6}\b\)?")  # fmt: skip
+#: Between a number and another of the same word, with a remark on the first, "(office)".
+_ANOTHER = re.compile(rf"(?:[ \t]?\([A-Za-z ]{{1,15}}\))?(?:{_JOINS}|[ \t]{{0,3}}(?:[,;&]"
+                      r"|(?:or|and)\b)[ \t]{0,3})")  # fmt: skip
+
+# ---------------------------------------------------------------- how a result is written
+_THOUSANDS = rf"[1-9]\d{{0,2}}(?:(?:{_SPACE}\d{{3}})+|(?:\.\d{{3}})+)"
+_COUNT = rf"(?:{_THOUSANDS}|[1-9]\d{{0,7}})(?:\.\d{{1,4}})?"
+_COUNTS = re.compile(rf"{_COUNT}(?:{_JOINS}{_COUNT})*")
+#: The rest of a range or of a short series, where what is counted follows the whole of it.
+_TO_ANOTHER = re.compile(rf"(?:{_JOINS}{_COUNT}){{0,4}}")
+#: More than four decimals are a result's after 0 alone: "39 06.12345678" is Rome.
+_DECIMAL = re.compile(r"0\.\d+|[1-9]\d*\.\d{1,4}")
+#: So many of so many. "617/726-2000" has more figures.
+_OF_SO_MANY = re.compile(rf"{_COUNT}{_SPACE}?/{_SPACE}?{_COUNT}")
+_YEARS = re.compile(r"(?:19|20)\d\d(?:\D+(?:19|20)\d\d)+")
+#: A day in figures, or a month, wherever it stands in what is read. "82-2-2072" is Seoul.
+_DAY, _YEAR = r"(?:0?[1-9]|[12]\d|3[01])", r"(?:19\d|20[0-3])\d"
+_DATE = re.compile(rf"(?<!\d)(?:{_DAY}([/.-]){_DAY}\1{_YEAR}|{_YEAR}([/.-]){_DAY}\2{_DAY}"
+                   rf"|{_DAY}/{_DAY}/\d\d(?!/)|{_DAY}/{_YEAR})(?!\d)")  # fmt: skip
 
 
 def telephones(text: str) -> Iterator[tuple[int, int]]:
     """Where each telephone number stands, with its extension. Two may overlap."""
-    for found in _FROM_ABROAD.finditer(text):
-        number = _NUMBER.match(text, found.start())
-        if number and _figures(number[0]) >= _ABROAD and _is_one(number[0]):
-            yield number.start(), _with_extension(text, number.end())
+    for found in _BEGINS_NO_COUNT.finditer(text):
+        end = _built(text, found.start())
+        if end is None:
+            continue
+        number = text[found.start() : end]
+        counted = _may_be_a_count(number) and _is_counted(text, end)
+        if _figures(number) >= _WORDLESS and _is_one(number) and not counted:
+            yield found.start(), _with_extension(text, end)
     for found in _NORTH_AMERICAN.finditer(text):
         yield found.start(), _with_extension(text, found.end())
     for label in _LABEL.finditer(text):
-        told = label["told"] is not None or _in_an_address(text, label)
         at = label.end()
-        while (number := _after_a_word(text, at, told)) is not None:
-            end = _with_extension(text, number.end())
-            yield number.start(), end
-            another = _ANOTHER.match(text, end)
+        while (span := _after_a_word(text, at, label)) is not None:
+            yield span
+            another = _ANOTHER.match(text, span[1])
             if another is None:
                 break
             at = another.end()
 
 
-def _after_a_word(text: str, at: int, told: bool) -> re.Match[str] | None:
-    """The telephone number that begins at `at`, in brackets of its own or none."""
+def is_named(line: str) -> bool:
+    """Whether a line has the word for a telephone, whatever stands after it."""
+    return any(label["letter"] is None for label in _LABEL.finditer(line))
+
+
+def _after_a_word(text: str, at: int, label: re.Match[str]) -> tuple[int, int] | None:
+    """Where the telephone number that begins at `at` stands, in brackets of its own or none."""
     for start in (at, at + 1) if text[at : at + 1] == "(" else (at,):
-        number = _NUMBER.match(text, start)
-        if number and _is_one(number[0]) and (told or not _may_be_a_count(number[0])):
-            return number
+        end = _built(text, start)
+        if end is None or not _is_one(number := text[start:end]):
+            continue
+        if not _may_be_a_count(number) or (
+            _in_an_address(text, label, number) and not _is_counted(text, end)
+        ):  # fmt: skip
+            return start, _with_extension(text, end)
     return None
 
 
-def _in_an_address(text: str, label: re.Match[str]) -> bool:
-    """Whether the word for one is written as an address has it: with a capital, or set apart. A
-    letter alone, "P:", has to be set apart."""
+def _built(text: str, at: int, *, first: bool = True) -> int | None:
+    """Where the groups of figures that begin at `at` end, or None where they are too few or too
+    many. A slash, or a dash between spaces, may begin another number after a whole one,
+    which is looked for from the `first` alone, so that a row of them is not read from each."""
+    group = _FIRST.match(text, at)
+    if group is None:
+        return None
+    end, figures = group.end(), _figures(group[0])
+    whole = None if group[0].endswith(")") else end
+    while (group := _NEXT.match(text, end)) is not None:
+        mark = group["mark"]
+        if mark is None and text[end - 1] != ")" and text[end] != "(":
+            break
+        if mark and _PARTS.fullmatch(mark) and figures >= _SHORTEST and (
+            # A number of its own, or what is counted: "... 70 - 312 patients".
+            not first or _built(text, group.end("mark"), first=False) is not None
+            or _COUNTED.match(text, group.end())
+        ):  # fmt: skip
+            break
+        end, figures = group.end(), figures + _figures(group[0])
+        if figures > _LONGEST:
+            return None
+        if text[end - 1] != ")":
+            whole = end
+    if whole is None or _GOES_ON.match(text, whole) or _figures(text[at:whole]) < _SHORTEST:
+        return None
+    return whole
+
+
+def _in_an_address(text: str, label: re.Match[str], number: str) -> bool:
+    """Whether the word for one is written as an address has it, with a capital or at the start of
+    its line, or leads to the number, "by telephone at". In a bracket or after a comma it may say
+    how some were reached, and a letter alone is as often a sex or a P value. The number is then
+    longer than a count of anything, and no range."""
+    if not label["letter"] and (label["told"] or label["at"] or label[0][0].isupper()):
+        return True
     before = text[max(0, label.start() - 40) : label.start()]
-    return (label[0][0].isupper() and label[0][1:2].isalpha()
-            or _APART.search(before) is not None)  # fmt: skip
+    apart = _APART.search(before)
+    if apart is None or _IN_A_SENTENCE.search(before):
+        return False
+    begins = apart["line"] is not None
+    if begins and label["letter"] is None or _SHORT.match(label[0]):
+        return True
+    return ((begins or label["letter"] is None) and _figures(number) >= _WORDLESS
+            and re.search(rf"/|{_DASH}", number) is None)  # fmt: skip
 
 
 def _figures(number: str) -> int:
@@ -92,25 +188,27 @@ def _figures(number: str) -> int:
 
 
 def _is_one(number: str) -> bool:
-    """Whether what is built as a telephone number can be one, and is no result and no date."""
-    if not _SHORTEST <= _figures(number) <= _LONGEST or number.count("/") > 1:
+    """Whether what is built as a telephone number is no decimal, no rate, no date and no years."""
+    parts = re.findall(r"[\d.]+", number)
+    decimals = sum(_DECIMAL.fullmatch(one) is not None for one in parts)
+    # "+33.2 31 06 46 70" has a decimal's shape in it, and "12.5/100000" is a rate.
+    if decimals > 1 or decimals and (len(parts) == 1 or len(parts) == 2
+                                     and re.search(rf"/|{_DASH}", number)):  # fmt: skip
         return False
-    if "." in number:
-        # Points join every group from the first of them on; a decimal has one, an interval two
-        # with something else between.
-        joined = re.sub(r"[\d()]+", "", number[number.index(".") :])
-        if len(joined) < 2 or joined.strip("."):
-            return False
-    return not _YEARS.fullmatch(number) and not readings(number)
+    if _OF_SO_MANY.fullmatch(number) and _figures(number) < _WORDLESS:
+        return False
+    return not (_YEARS.fullmatch(number) or _DATE.search(number) or readings(number))
 
 
 def _may_be_a_count(number: str) -> bool:
-    """Whether a count, or two with a dash between, is written the same."""
-    if number[0] in "+(0" or "(" in number:
-        return False
-    groups = re.findall(r"\d+", number)
-    return (len(groups) == 2 or len(groups) == 1 and len(number) < _ABROAD
-            or _THOUSANDS.fullmatch(number) is not None)  # fmt: skip
+    """Whether a count, or several with a hyphen or a slash between, is written the same."""
+    return _COUNTS.fullmatch(number.removeprefix("+")) is not None
+
+
+def _is_counted(text: str, end: int) -> bool:
+    """Whether what was counted follows the number, or the range the number begins."""
+    rest = _TO_ANOTHER.match(text, end)
+    return _COUNTED.match(text, end if rest is None else rest.end()) is not None
 
 
 def _with_extension(text: str, end: int) -> int:

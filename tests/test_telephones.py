@@ -37,7 +37,46 @@ OWN = (
     "Phone: +1 555 123 4567 ext. 89", "Phone: 555-123-4567, extension 4521",
     "Phone: 555-123-4567 x89", "Tel. +81 52 744 2111 (ext. 2345)",
     "Tel: 02 31 06 46 70 or 02 31 06 46 71", "Tel: 02 31 06 46 70, fax: 02 31 06 46 73",
+    # Named by round 4.
+    "Tel. 06.12345678", "Tel. +39 06.12345678", "Tel. +33.2 31 06 46 70", "Tel.: 030 / 1234567",
+    "Tel.: +49 551 / 391234", "Tel: + 33 2 31 06 46 70", "Tel: (+33) (0)2 31 06 46 70",
+    "Tel: 00 33 (0)2 31 06 46 70", "Phone: 555-123-4567x89", "Phone: (555) 123-4567x89",
+    "__Telephone:__ 02 31 06 46 70", "_Tel: +33 2 31 06 46 70_", "Cell: 082 123 4567",
+    "Direct line: 020 7946 0958", "Contact number: 080-1234-5678", "Office: 02 31 06 46 70",
+    "Tél. portable : 06 12 34 56 78", "Office phone: 912 345 678", "Telephone and fax: 6516 8888",
+    "Mobile No.- 9876543210", "Phone - 912 345 678", "Tel: 02 31 06 46 70/02 31 06 46 71",
+    "Tel: 02 31 06 46 70 / 71", "Tel: 912 345 678 (office), 912 345 679 (home)",
+    "Tel. +43/1/40400-1234", "T 020 7946 0958", "Tel. +39 06.49911234", "Tel. 06.49911234",
+    "Tel.: +49 (0)30 / 1234567", "Tel. +49 (0)30 / 123 45 67", "Tel: +39 02.12345678",
+    "Tel: [02 31 06 46 70](tel:+33231064670)",
+    # And others of the same kinds.
+    "Tel. 912 345 678 fax 912 345 679", "Tel. 912 345 678 e-mail: a.b@example.org",
+    "Tel. 02 31 06 46 70 - 14000 Caen", "Tel: 6516 8888x12", "Tel: 912 345 678x12",
+    "Phone: 514-934-1934 #34567", "Tel: +82-2-2072-2114",
+    "You can reach me by telephone at 912 345 678 if you need more.", "My mobile is 912 345 678.",
+    "You can reach me at 02 31 06 46 70.", "T: 912 345 678 | M: 912 345 679",
+    "Tel: [912 345 678](tel:+34912345678)", "Ada Lovelace (telephone: 912 345 678)",
+    "Nagoya, Japan, fax 6516-8888", "phone: 555-1234", "Phone: 617/726-2000",
 )  # fmt: skip
+
+#: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
+ELSEWHERE = """
+011 4959-0200, (011) 4959-0200, +54 9 11 2345-6789, 0261 15-444-5678, +56 2 2354 3000, 9 6123 4567
++57 601 316 5000, (601) 316 5000, 55 5622 1234, +52 (55) 5622-1234, (01) 619-7000, 2487 1515
+0212-605 3344, 7 878 1234, 02 297 6300, 2 244 1234, 02 2368 9711, 05 37 77 27 45, 71 578 000
+33 824 69 81, 27 22 48 10 00, 2 22 23 45 67, 0803 123 4567, 01-545 4400, 030 266 5401, 0722 123456
+0211 252641, (021) 406-6911, 02-6777111, 050-123-4567, 01 350 000, 021 6649 1070, (0212) 414 20 00
+2498 5000, 011-2658 8500, 098765 43210, +91-9876543210, 0300-1234567, 01711-123456, 02 419 7000
+024 3852 3798, 03-7949 4422, 021-31930373, 0812-3456-7890, (02) 8554 8400, 0571-87236114
+138 0013 8000, 13800138000, 400-810-8888, (02) 2312-3456, 0912-345-678, 0422-33-1234, 0120-123-456
+031-787-7114, 1588-5700, 1800 123 456, 331 1700, 01 40400-12345, 0664 1234567, 0475 12 34 56
+01 2388 888, 22 892 000, 224 961 111, 737 5111, 0761 270-0, (0761) 270 12345, 030-450-500000
++49 (0)6221 56-8611, 210 746 2000, (06-1) 459-1500, 06-20-123-4567, 525 4000, 01 896 1000
+02 5503 1234, 02-23901, 06.30151, 347 123 4567, 347.1234567, 67 061 000, (8 5) 236 5000, 2545 0000
+06-12345678, 911 23 456, (22) 572-03-02, 501 234 567, 21 780 50 00, 8-495-622-61-28, (044) 234-13-44
+93.227.54.00, 08-517 700 00, 0920-43 80 00, 031/632 21 11, 01865 270000, 0161-306-6000
+617.726.2000, 617 726 2000, 1 617 726 2000, 617/726-2000, 1 (617) 726.2000, 1(617)726-2000
+""".replace("\n", ", ").strip(", ").split(", ")
 
 TO_BIND = (
     "They were followed up by telephone. 312 (78.4%) answered.",
@@ -56,6 +95,25 @@ TO_BIND = (
     "The change was +12 345 678 cells.", "The effect was +3.5212345.", "p: 0.00012345",
     "Tel: 02 31 06 46 70. 312 patients took part.", "Phone: 555-123-4567, with 312 patients",
     "Tel: 912 345 678.\n\n312 patients took part.", "Of 312-415 calls, 1200 were answered.",
+    # Named by round 4.
+    "Energy intake differed by sex (M: 2200-2500 kcal, F: 1800-2000 kcal).",
+    "The records were M: 1 234 567, F: 1 345 678.", "By post, telephone: 1200-1500 calls.",
+    "They were reached by\ntelephone: 1 234 567 calls.",
+    "More of them answered (telephone: 312/1204; post: 298/1198).", "(M: 1234/2456; F: 1345/2301)",
+    "They were reached by\ntelephone: 312/1204 answered.",
+    "Follow-up was mostly remote (phone: 1200-1500 calls).",
+    "Answers came by post, telephone: 1200-1500 a month.",
+    # And others of the same kinds.
+    "More of them answered (telephone: 1200-1500; post: 300-400).", "Telephone: 312/1204",
+    "Energy intake (M: 2200-2500; F: 1800-2000).", "GSM: 1800-1900 MHz",
+    "CD4 Cell: 1200-1500/\u00b5L", "Doses by telephone: 100-200-300 mg.",
+    "By telephone: 12.5/100000 a year.",
+    "By telephone: 01/02/2020-03/04/2021.", "By telephone: 01/02/20-03/04/20.",
+    "By telephone: 2019/2020/2021.", "Telephone: 1 234 567 to 2 345 678 calls",
+    "Telephone: 1 234 567 - 2 345 678 calls", "Telephone: 1 234 567 (20.5%)",
+    "By telephone: 9 061 009-3 713 518.", "Telephone: 2019-2023",
+    "The change was +123 456 789 cells.",
+    "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
 )  # fmt: skip
 
 
@@ -73,6 +131,24 @@ def test_a_result_beside_the_word_for_a_telephone_is_a_number_typed(line: str) -
     assert _typed(line)
 
 
+@pytest.mark.parametrize("line", (
+    "Tel: {}", "**Tel.** {}, Fax {}", "Phone: {} | E-mail: a.b@example.org", "Phone: {} (office)",
+    "You can reach me by telephone at {}.",
+))  # fmt: skip
+def test_a_telephone_number_is_one_wherever_it_is_from(line: str) -> None:
+    for number in ELSEWHERE:
+        said = line.replace("{}", number)
+        held = {at for start, end in telephones(said) for at in range(start, end)}
+        assert {at for at, one in enumerate(said) if one.isdigit()} <= held, said
+
+
+def test_a_long_row_of_numbers_with_slashes_between_is_read_to_its_end() -> None:
+    """The first reader to look past a slash looked past each one from the one before it, and ended
+    in a RecursionError here."""
+    assert list(telephones("Tel: " + "02 / " * 5_000))
+    assert list(telephones("Tel: 912 345 678" + " / 912 345 678" * 5_000))[-1][1] == 16 + 14 * 5_000
+
+
 def test_a_count_with_points_between_its_thousands_is_no_telephone_number() -> None:
     """Asked of the reader itself, since the letter's numbers have "1.234.567" for a version."""
     assert list(telephones("By phone: 1.234.567 calls")) == []
@@ -86,6 +162,12 @@ def test_only_the_telephone_number_of_a_line_is_the_letters() -> None:
 def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
     """The limits written in `docs/design/known-gaps.md`."""
     for line in ("I am reached on +33 2 31\n06 46 70.", "Tel: 13 12 13",
-                 "I am reached by telephone: 912 345 678."):  # fmt: skip
+                 "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
+                 "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)"):  # fmt: skip
         assert _typed(line), line
-    assert _typed("Telephone: 1 234 567 calls") == []
+    for line in ("I am reached by telephone: +34 912 345 678.", "Office: +34 912 345 678",
+                 "T +34 912 345 678", "T: +65 6516-8888", "Tel: +61 13 12 13"):  # fmt: skip
+        assert _typed(line) == [], line
+    for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "The change was +1234567890.",
+                 "It is in the catalogue as 04693132001."):  # fmt: skip
+        assert _typed(line) == [], line

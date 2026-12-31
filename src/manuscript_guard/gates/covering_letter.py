@@ -37,7 +37,7 @@ from manuscript_guard.keys import placed, statistic
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
-from manuscript_guard.text.telephones import telephones
+from manuscript_guard.text.telephones import is_named, telephones
 from manuscript_guard.text.tokens import Atom, find_atoms
 
 GATE = "G4"
@@ -163,8 +163,8 @@ def _its_own(text: str) -> Iterable[tuple[int, int]]:
     for rule in (_NUMBERED, _CODED):
         yield from (found.span(1) for found in rule.finditer(text))
     # A name of figures alone would let a result through wherever it is the same.
-    named = {name.rstrip("./-") for found in _NUMBERED.finditer(text)
-             for name in (found[1], _REVISION.sub("", found[1]))}  # fmt: skip
+    whole = [found[1].rstrip("./-") for found in _NUMBERED.finditer(text)]
+    named = {*whole, *(_REVISION.sub("", name) for name in whole)}
     yield from _repeated(text, sorted(name for name in named if re.search("[A-Za-z]", name)))
 
 
@@ -180,14 +180,17 @@ def _ends_a_sentence(text: str, dated: re.Match[str]) -> bool:
 def _typed(letter: Letter, text: str, atom: Atom) -> Finding:
     from manuscript_guard.gates.numbers_said import _hint_for
 
+    hint = say("{bind} `submit` fills it in, in the letter as in the paper.", bind=_hint_for(atom))
+    if is_named(atom.line_text):
+        hint = say('if this is a telephone number, write it from "+" and its country\'s number. '
+                   "Otherwise {hint}", hint=hint)  # fmt: skip
     return Finding(
         gate=NUMBERS,
         code="letter-unbound-number",
         message=say("{text} is typed in the covering letter, and bound to nothing",
                     text=repr(atom.text)),
         path=letter.path, line=atom.line, context=cut(atom.line_text.strip(), 160),
-        hint=say("{bind} `submit` fills it in, in the letter as in the paper.",
-                 bind=_hint_for(atom)),
+        hint=hint,
         subject=statistic(atom.text), at=atom.start, span=(atom.start, atom.end),
         sentence=placed(text, atom.start),
     )  # fmt: skip
@@ -247,6 +250,7 @@ def _of_the_record(
             say("the covering letter does not name {output}, an earlier output this paper "
                 "overlaps with", output=output.name), severity=WARN, subject=output.id,
             hint="declare it to the editor (ICMJE: overlapping publications), by its citation "
-            "or its title, and where this paper has the same title, with what it is",
+            "or its title. Where this paper has the same title, say what the earlier one is, in a "
+            "paragraph or a point of a list that begins so: \"an article: ...\"",
         ))  # fmt: skip
     return Report(tuple(found))

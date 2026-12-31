@@ -18061,11 +18061,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the words "manuscript number" before it; one of figures alone, without them, is a number typed.
     Pinned by
     `tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not`.
-  - A telephone number is a number typed where the letter breaks it over two lines, where it has fewer
-    than seven figures, and in a sentence where a count is written the same ("by telephone: 912 345
-    678"): written from "+", it passes. A count of seven figures or more directly after "Tel:" or
-    "Telephone:", with no comma in it, is taken for a telephone number. Pinned by
+  - A telephone number is a number typed where the letter breaks it over two lines and where it has
+    fewer than seven figures. So is one that a count is written as, "912 345 678", in a sentence that
+    does not lead to it ("by telephone: 912 345 678"), after a word that is not known as one for a
+    telephone ("Office:"), and after a letter alone with no colon; "T: 6516-8888" is a range, and so
+    is "(telephone: 6516-8888)". Written from "+", these pass, which the finding says where the line has
+    the word for a telephone. The other way, a count or a range of seven figures or more directly after "Telephone:" is taken for a
+    telephone number where nothing says what was counted, and so is any number of nine figures from
+    "+" or from 0, a product's in a catalogue for instance. Pinned by
     `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell`.
+  - An earlier article with the paper's own title is named only where a paragraph or a point of a
+    list begins with what it is. Named in the middle of a sentence, it is said to be left out, as a
+    warning. Pinned by
+    `tests/test_covering_letter.py::test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_paper`.
   - A number is the record's where the letter repeats the whole of what holds it, a title or an
     affiliation as `authors.yaml` has it. A postcode copied without the rest is reported.
     Pinned by `tests/test_covering_letter.py::test_a_number_of_the_record_is_no_number_typed`.

@@ -40604,7 +40604,7 @@ def _answers_read_as_one_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(_response, "_each_whole", taken)
 
 
-from generated import LETTER_FACTS, covering_letters  # noqa: E402
+from generated import LETTER_FACTS, covering_letters, telephones_and_results  # noqa: E402
 
 from manuscript_guard.classify import Classifier as _Classifier  # noqa: E402
 from manuscript_guard.gates import covering_letter as _covering_letter  # noqa: E402
@@ -40630,8 +40630,24 @@ def test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not(
                              if start <= one.start < end)  # fmt: skip
 
 
+@holds(20, telephones_and_results())
+def test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not(
+    drawn: tuple[str, list[tuple[int, int, bool]]],
+) -> None:
+    text, places = drawn
+    held = {at for start, end in _telephones.telephones(text) for at in range(start, end)}
+    for start, end, told in places:
+        figures = [at in held for at in range(start, end) if text[at].isdigit()]
+        said = text[text.rfind("\n\n", 0, start) + 1 : text.index("\n\n", end)].strip()
+        assert all(figures) if told else not any(figures), (text[start:end], said)
+
+
 def _letters_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
     return lambda patch: patch.setattr(_covering_letter, name, broken)
+
+
+def _telephones_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    return lambda patch: patch.setattr(_telephones, name, broken)
 
 
 def _each_number_of(text: str, facts: tuple[str, ...]) -> Iterator[tuple[int, int]]:
@@ -40663,16 +40679,16 @@ BROKEN = {
                    r"(?i)\b(?:tel|telephone|phone|fax)\b\W*(\d[\d ,.()]*)", text)])),
            ("a telephone is a number typed", _letters_with("telephones", lambda text: ())),
            ("a result of seven figures is a telephone", lambda patch: patch.setattr(
-               _telephones, "_is_one", lambda number: _telephones._figures(number) > 6)),
+               _telephones, "_is_one", lambda number: True)),
            ("a count beside a telephone is one", lambda patch: patch.setattr(
                _telephones, "_may_be_a_count", lambda number: False)),
            ("a telephone in an address is a count", lambda patch: patch.setattr(
-               _telephones, "_in_an_address", lambda text, label: False)),
+               _telephones, "_in_an_address", lambda text, label, number: False)),
            ("an extension is a number typed", lambda patch: patch.setattr(
                _telephones, "_EXTENSION", re.compile("(?!)"))),
            ("a telephone is one after its word alone", lambda patch: [
                patch.setattr(_telephones, name, re.compile("(?!)"))
-               for name in ("_FROM_ABROAD", "_NORTH_AMERICAN")]),
+               for name in ("_BEGINS_NO_COUNT", "_NORTH_AMERICAN")]),
            ("a manuscript's number is its revision's alone", _letters_with(
                "_REVISION", re.compile("(?!)"))),
            ("a day that ends a sentence begun on the line before is the letter's", _letters_with(
@@ -40684,6 +40700,25 @@ BROKEN = {
                    one.span() for fact in facts for one in re.finditer(re.escape(fact), text)])),
            ("a reviewer's number is one to bind", lambda patch: patch.setattr(
                _numbers_replies, "a_place", lambda text, atom: False)),
+       )},
+    **{case: (_telephones_with(name, broken),
+              test_a_telephone_number_is_one_in_any_country_and_a_result_beside_one_is_not)
+       for case, name, broken in (
+           ("a 0 begins a count", "_BEGINS_NO_COUNT", re.compile(r"(?=\(?\+[1-9])")),
+           ("a decimal is two groups of figures", "_DECIMAL", re.compile("(?!)")),
+           ("a day in figures is three groups", "_DATE", re.compile("(?!)")),
+           ("a run of years is groups of figures", "_YEARS", re.compile("(?!)")),
+           ("what is counted after a number is not read", "_COUNTED", re.compile("(?!)")),
+           ("the word for a telephone is an address's in any sentence", "_in_an_address",
+            lambda text, label, number: True),
+           ("a word in a bracket is an address's", "_SHORT", re.compile("")),
+           ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
+           ("a slash joins the groups of one number", "_PARTS", re.compile("(?!)")),
+           ("any hyphen begins another number", "_PARTS", re.compile(_telephones._JOINS)),
+           ("one number follows a word", "_ANOTHER", re.compile("(?!)")),
+           ("an extension is no part of a number", "_EXTENSION", re.compile("(?!)")),
+           ("an area code stands in no brackets", "_NEXT", re.compile(
+               _telephones._NEXT.pattern.replace(_telephones._CODE, "(?!)"))),
        )},
     **{case: (_answers_with(name, broken),
               test_one_finding_is_answered_and_every_other_line_stays)

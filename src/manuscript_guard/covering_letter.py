@@ -56,8 +56,10 @@ _NEVER_THE_PAPER = {"preprint": r"\bpre-?prints?\b|rxiv\b", "protocol": r"\bprot
                     "thesis": r"\b(?:thesis|dissertation)\b"}  # fmt: skip
 #: The kinds the paper itself may be called by: "We submit an article: ..." names no earlier one.
 _THE_PAPER_TOO = ("article", "report")
-#: What parts a letter: a line with nothing on it, and the mark a point of a list begins with.
-_PARTS = re.compile(r"\n[ \t]*\n(?:[ \t]*[-*+][ \t]+)?|\n[ \t]*[-*+][ \t]+")
+#: What parts a letter: a line with nothing on it, and the mark or the number a point of a list
+#: begins with.
+_POINT = r"[ \t]*(?:[-*+]|\d{1,2}[.)])[ \t]+"
+_PARTS = re.compile(rf"\n[ \t]*\n(?:{_POINT})?|\n{_POINT}")
 #: What a gap begins with, to the end of its brackets, or of its paragraph where they are gone.
 _GAP = re.compile(r"(?:\[\s*TO\s+BE\s+WRITTEN\b|\bTO\s+BE\s+WRITTEN[ \t]*:)"
                   r"(?:[^\]\n]|\n(?![ \t]*\n))*\]?")  # fmt: skip
@@ -270,8 +272,9 @@ def undeclared(project: Project, text: str) -> list[Output]:
 def _titled(output: Output, text: str, ours: list[str]) -> bool:
     """Whether the letter names an earlier output by its title. The letter gives the paper's own
     too, and a preprint has the same one, or a part of it: read there, it names the paper. What
-    says that the earlier one is meant is then what it is: `a preprint: ...`, or a paragraph or a
-    point of a list that begins so, "an article, published in May: ..."."""
+    says that the earlier one is meant is then what it is, "a preprint: ...". A letter may call the
+    paper an article: a paragraph or a point of a list has to begin so, "an article, published in
+    May: ..."."""
     title = folded(output.title or "")
     said = folded(text)
     own = [found.span() for one in ours for found in re.finditer(re.escape(one), said)]
@@ -279,9 +282,9 @@ def _titled(output: Output, text: str, ours: list[str]) -> bool:
            for found in re.finditer(re.escape(title), said)):  # fmt: skip
         return True
     kind, says = _KINDS.get(output.kind, _OTHER), _NEVER_THE_PAPER.get(output.kind)
-    if output.kind not in _THE_PAPER_TOO and f"{kind}: {title}" in said:
-        return True
     begun = re.compile(rf"{re.escape(kind)}\b[^.:]{{0,120}}: {re.escape(title)}")
+    if output.kind not in _THE_PAPER_TOO and begun.search(said):
+        return True
     return any(begun.match(part) or says and title in part
                and re.search(says, part.replace(title, " "))
                for part in map(folded, _PARTS.split("\n" + text)))  # fmt: skip

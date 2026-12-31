@@ -30,7 +30,8 @@ Three things are warnings, because the letter may be right to differ: it does no
 paper has now, it does not name the journal, or it leaves out an earlier output the editor has to be
 told of. A preprint often has the paper's own title, which the letter gives anyway: it is then named
 where the letter says what it is, "a preprint: ...". A letter calls the paper itself an article, so for
-an earlier article or report this has to begin a paragraph or a point of a list.
+an earlier article or report this has to begin a paragraph or a point of a list, and the finding
+says so.
 
 A gap is one for as long as the words it begins with stand there. G6's rule for a placeholder reads
 one of a line or two in its brackets, and an author who answered inside them, at some length, had a
@@ -42,14 +43,28 @@ where a line is that date and at most the place or "Date:" before it; a telephon
 journal calls the manuscript, after "manuscript number" or, where it has the shape journals give it
 ("JCE-D-26-00412", "bmjopen-2026-078123"), anywhere.
 
-A telephone number is read by how it is built and by where it stands, and by no list of the shapes
-countries give theirs (`text/telephones.py`). The word for one was enough at first, and hid both
-results of "followed up by telephone. 312 (78.4%) answered". A list of shapes came next, and every
-country it left out was a false alarm, "Tel: 912 345 678" among them (rounds 2 and 3 of #1365). So a
-number of seven figures or more is one after the word, and with no word it is one from "+" (of nine
-figures or more) or in the three groups of North America. An interval, a decimal, a date and a run of
-years never are. Where a count is written the same ("1 234 567", "1200-1500"), the word has to stand as
-in an address, "Tel:", and not in a sentence, "by telephone:".
+A telephone number is read as groups of figures that are no result (`text/telephones.py`). Three rules
+before this one were wrong. The word for a telephone was enough at first, and hid both results of
+"followed up by telephone. 312 (78.4%) answered". A list of the shapes countries give theirs came
+next, then a description of how one is built, and each review found ordinary numbers that either
+left out: "Tel: 912 345 678" in one, "Tel. 06.12345678" and "Tel.: 030 / 1234567" in the next. There
+is no end to those ways, nor to the words that stand before a number. The ways to write a result are
+few, and those are what is listed: a decimal, an interval, so many of so many, a date and a run of
+years are never a telephone number, whatever stands before them.
+
+What else is asked depends on how the number begins. "+", or a 0 with a figure after it, begins no
+count, so nine figures are one with no word at all: "Office: 02 31 06 46 70". So are the three groups
+of North America. After the word for a telephone, seven figures are enough. Where a count is written
+the same ("1 234 567", "1200-1500"), the word has to stand as in an address ("Tel:", "Office phone:")
+or lead to the number ("by telephone at"), and nothing counted may follow it: "Telephone: 1 234 567
+calls" is a count. In a bracket the word may say how some were reached, "(telephone: 1200-1500)", and
+a letter alone, "M:", is as often a sex: there it takes a number longer than a count of anything.
+A telephone number that is still reported passes once it is written from "+", and the finding says so
+where its line has the word for one.
+
+Read over 100 published papers, 5.2 million characters, the rule took 43 numbers for one. Of these 26
+were telephone numbers, all there were after a word for one, and 17 were names made of figures: part
+of a DOI, an article's pages, a product's number or a grant's. None was a result.
 
 A place in the review or in the paper, "Reviewer 2" or "line 120", is read as it is in the answers
 to the reviewers. Any other number typed is reported, "3 figures" and "3,200 words" among them: a

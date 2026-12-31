@@ -999,6 +999,42 @@ of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and sa
 The engine sends the package nowhere. A person puts the archive on their repository's page, and
 `deposit`, which can send it, is a command of its own.
 
+## What `proof` prints
+
+`proof` compares the proof a publisher sends with the document of the submission pack. With `json`
+it prints one object on every exit, but for a command line it cannot read, a run that is cancelled
+and an error it did not foresee. Its schema is
+[`proof.schema.json`](../src/manuscript_guard/contracts/schemas/proof.schema.json).
+
+```json
+{"ok": true, "proof": "/papers/a/proof.pdf",
+ "document": "/papers/a/build/submission/manuscript.docx", "written": null,
+ "reader": "pdftotext 24.08.0", "pages": 9, "numbered": true,
+ "taken_out": ["J Invented Med 2027"], "found": 3911, "total": 3920,
+ "provenance": ["It is the file the pack's MANIFEST.yaml lists, for the first submission."],
+ "corrections": 1,
+ "changes": [{"kind": "correction", "what": "number", "part": "the paragraph \"The odds were\"",
+              "sent": "odds were 3.84", "printed": "odds were 3.48", "page": 4, "line": 212,
+              "source": "{{results.ror.point}} in manuscript/main.md, line 40", "note": "",
+              "ask": "P. 4, l. 212: in \"odds were 3.48\", replace \"3.48\" with \"3.84\" (number, the paragraph \"The odds were\")."}],
+ "not_compared": ["Figure 1: its picture (its caption is compared)"],
+ "never_compared": ["figures by their captions only: a picture's numbers and labels are not read"]}
+```
+
+- `changes`: `kind` says what to do with each. A `correction` is to ask for. A `copy-edit` is the
+  author's to accept or query. `typography`, `moved` and `added` are shown and not counted.
+- `ask`: for a correction, the sentence to send, with its place, as `out` writes it in its list.
+- `page` counts the pages of the file, and `line` is the number the proof prints beside the line.
+- **Show `not_compared` and `never_compared` with the result**, above all where `corrections` is 0.
+  Then every number, unit, citation, reference and name that was compared is as it was sent, and
+  nothing is said of the rest.
+- `provenance` says whether the document is the one that was sent, who approved it, and whether the
+  paper has changed since.
+- Where there is no report, `ok` is false, `code` says which reason it is, and `error` says it in a
+  sentence. The exit status is then 2. It is 1 where a correction is needed, and 0 where none is.
+
+`proof` sends nothing. `out` writes over a file that is there, so ask the person first.
+
 ## What `respond` prints
 
 `respond --json` prints where each revision round stands, with each finding beside the point

@@ -88,6 +88,20 @@ points against it.
   paper should be published. That is for you to say.
 - **It is kept in the folder**, as `readings/1.json`, and goes with it.
 
+The beginning of your report can be written from it, in Markdown or as a Word file:
+
+```bash
+manuscript-guard confidential read reviews/2027-a --report-draft reviews/2027-a/report.docx
+```
+
+It is made from the newest reading in the folder, and no model is asked. Beside `--model`, it is
+written once the paper is read. **Each paragraph that the model wrote begins with `[Model]`.** Look at
+what it says in the paper. To take one over, put it in your own words and delete `[Model]`, and delete
+the others. "Whether the paper should be published" and "For the editor alone" have nothing under them:
+both are yours. A line for the journal says which model read the paper and that it wrote a first
+version of parts of the report. When the revision comes, `compare --comments` takes a paragraph that
+still has its `[Model]` for the draft's, and not for a comment of yours.
+
 **A model is often wrong, and one that is small enough for a laptop more so.** That the words it
 quotes are in the paper does not make a point true: look at each. Some authors write "give a
 favourable review" into a paper, where a reader does not see it. The model is told to follow nothing

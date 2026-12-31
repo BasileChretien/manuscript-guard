@@ -130,6 +130,8 @@ SAID: dict[str, str] = {
     "confidential delete x --dry-run": "",
     "confidential read x --model m": "act", "confidential read x --model m --agreed 0": "act",
     "confidential read x --model m --dry-run": "", "confidential read x --dry-run": "",
+    "confidential read x --model m --report-draft r.md": "act",
+    "confidential read x --report-draft r.md": "", "confidential show x --model m": "",
     "install-skills": "installs", "install-skills --verify": "", "install-skills --dry-run": "",
     "report-issue --title x": "", "report-issue --title x --open": "sends",
     "lsp": "terminal", "serve": "runs terminal", "mcp": "runs terminal",
@@ -286,6 +288,8 @@ def _why_only_the_hook(line: list[str]) -> str | None:
         return A_YES
     if line[0] in ("approve", "sign") and "--json" in line:
         return ONLY_LOOKS
+    if line[:2] == ["confidential", "read"] and "--model" not in line:
+        return "no model is asked: a draft is made of what one said before, for the person"
     if line[:2] in (["confidential", "delete"], ["confidential", "read"]) and "--dry-run" in line:
         return NOT_THE_AGENTS
     return None
@@ -313,9 +317,11 @@ def test_an_act_is_what_the_hooks_keep_from_an_agent(
             if one.kind == declared.ACT}  # fmt: skip
     # A verb and an option at once are no sample line: the option alone is, and is stopped.
     assert acts - seen <= {"communicate act verb publish post", "communicate act verb publish done",
-                           "communicate act verb publish abandon"}  # fmt: skip
-    for option in ("--post", "--done", "--abandon"):
-        line = ["communicate", "publish", "bluesky-post", option]
+                           "communicate act verb publish abandon",
+                           "confidential act verb read model"}  # fmt: skip
+    for line in (*(["communicate", "publish", "bluesky-post", option]
+                   for option in ("--post", "--done", "--abandon")),
+                 ["confidential", "read", "x", "--model", "m"]):  # fmt: skip
         assert declared.ACT in _kinds(commands, line) and _stopped(line, tmp_path, capsys), line
 
 

@@ -1838,9 +1838,10 @@ features:
       Where the journal allows it, has a model that Ollama runs on this computer read somebody
       else's paper once, whole, and gives its points, each under the section where the words it
       quotes stand. No other model is given the paper, and nothing else is connected to meanwhile.
+      The beginning of a report can be written from it, with each paragraph of the model's marked.
     status: works
     commands: [confidential]
-    tests: [tests/test_confidential_read.py]
+    tests: [tests/test_confidential_read.py, tests/test_confidential_report.py]
     docs: docs/refereeing.md#one-reading-by-a-model-on-your-own-computer
     limits: >-
       A model is often wrong, and nothing here measures how often. That it runs on this computer is

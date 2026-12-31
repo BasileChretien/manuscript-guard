@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
+from collections.abc import Mapping
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.cli_confidential import OLLAMA_KEEPS, say_it, says_yes
@@ -18,6 +21,8 @@ if TYPE_CHECKING:
 
 READ = "manuscript-guard/confidential-read/1"
 MINUTES = 60
+#: Why a run whose reading is there ends as failed: its draft could not be written.
+NO_DRAFT = "no-draft"
 _QUESTION = ("Many journals forbid this, or want to be asked first, even for a model on your own "
              "computer. Has this journal allowed it? Type yes to go on, anything else to "
              "stop: ")  # fmt: skip
@@ -30,6 +35,10 @@ def cmd_read(args: argparse.Namespace) -> int:
 
     if args.dry_run and args.agreed is not None:
         raise ContractError("--dry-run reads nothing, and --agreed reads: give one of them")
+    if args.report_draft is not None:
+        _may_be_written(args)
+        if args.model is None:
+            return _from_what_is_kept(args)
     if args.model is None and not args.dry_run:
         raise ContractError("read takes the name of a model that runs on this computer, after "
                             "--model. `--dry-run` lists them")  # fmt: skip
@@ -70,8 +79,81 @@ def _read(args: argparse.Namespace, minutes: float) -> int:
     except KeyboardInterrupt:
         print("Stopped. Nothing was kept.", file=sys.stderr)
         return 1
-    say_it(args, _told(paper, said, model, done), _said(paper, done))
-    return 1 if done.failed else 0
+    told, lines = _told(paper, said, model, done), _said(paper, done)
+    if args.report_draft is not None and done.record is not None:
+        why = _drafted(args, done.record, paper.newest)
+        told["draft"] = None if why else str(args.report_draft)
+        if why and not done.failed:
+            told["failed"] = {"why": NO_DRAFT, "said": why}
+        lines += _of_the_draft(args, paper.folder, why)
+    say_it(args, told, lines)
+    return 1 if told["failed"] else 0
+
+
+def _may_be_written(args: argparse.Namespace) -> None:
+    """An error where the draft cannot be: better before an hour of reading than after it."""
+    from manuscript_guard.auditing.draft import refused
+
+    if args.dry_run:
+        raise ContractError("--dry-run writes nothing, and --report-draft writes: give one of them")
+    if why := refused(args.report_draft, args.file or []):
+        raise ContractError(f"{why}. Nothing was read, and nothing was written")
+    beside = [name for name in ("file", "minutes", "agreed")
+              if args.model is None and getattr(args, name) is not None]  # fmt: skip
+    if beside:
+        raise ContractError(f"--{beside[0]} goes with --model. Without it the draft is made from "
+                            "the reading that is kept. Nothing was written")  # fmt: skip
+
+
+def _from_what_is_kept(args: argparse.Namespace) -> int:
+    """The draft from the newest reading in the folder. No model is asked."""
+    from manuscript_guard.confidential_report import kept
+
+    found = kept(args.folder)
+    record = found.record
+    why = _drafted(args, record, found.newest)
+    told = {
+        "schema": READ, "folder": str(found.folder), "version": record["version"],
+        "newest": found.newest,
+        "files": record["files"], "not_read": record["not_read"], "notes": record["notes"],
+        "words": record["words"], "to_a_model": record["to_a_model"], "ollama": None,
+        "silent": None, "models": [], "model": None, "fingerprint": None, "reading": record,
+        "kept": found.name, "draft": None if why else str(args.report_draft),
+        "failed": {"why": NO_DRAFT, "said": why} if why else None,
+    }  # fmt: skip
+    source = f"{found.name}, of {record['day']}"
+    say_it(args, told, _of_the_draft(args, found.folder, why, source))
+    return 1 if why else 0
+
+
+def _drafted(args: argparse.Namespace, record: Mapping[str, Any], newest: int | None) -> str:
+    """Write the draft, and why it could not be, or ""."""
+    from manuscript_guard.auditing.draft import write
+    from manuscript_guard.confidential_report import draft
+
+    try:
+        write(args.report_draft, draft(record, newest))
+    except FileExistsError:
+        return f"{args.report_draft} is there already, and was not written over"
+    except OSError as error:
+        what = error.strerror or type(error).__name__
+        return f"{args.report_draft} could not be written ({what})"
+    return ""
+
+
+def _of_the_draft(args: argparse.Namespace, folder: Path, why: str, source: str = "") -> list[str]:
+    from manuscript_guard.auditing.draft import MODEL_S
+
+    if why:
+        return [f"No draft was written: {why}."]
+    at = Path(os.path.realpath(args.report_draft))
+    inside = at.is_relative_to(os.path.realpath(folder))
+    where = ("It is deleted with the folder." if inside else
+             f"It is outside {folder}: it has words of the paper in it, no mark keeps it from a "
+             "model, and it stays when the folder is deleted.")  # fmt: skip
+    made = f"{args.report_draft}{f', from {source}' if source else ''}"
+    return [f"The draft of a report is in {made}. {where}",
+            f"Each paragraph that the model wrote begins with {MODEL_S}."]  # fmt: skip
 
 
 def _what(args: argparse.Namespace) -> tuple[Paper, Models, Chosen | None]:
@@ -106,6 +188,7 @@ def _told(paper: Paper, said: Models, model: Chosen | None,
         "fingerprint": model and paper.fingerprint(model),
         "reading": done and done.record,
         "kept": done and done.kept,
+        "draft": None,
         "failed": {"why": done.failed[0], "said": done.failed[1]}
                   if done and done.failed else None,
     }  # fmt: skip

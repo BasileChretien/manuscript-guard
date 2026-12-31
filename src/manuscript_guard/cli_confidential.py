@@ -53,6 +53,7 @@ def cmd_confidential(args: argparse.Namespace) -> int:
 #: The verbs that take each option.
 _TAKEN_BY = {"version": ("add",), "letter": ("add",), "comments": ("add",),
              "model": ("read",), "file": ("read",), "minutes": ("read",),
+             "report_draft": ("read",),
              "dry_run": ("delete", "read"), "agreed": ("delete", "read")}  # fmt: skip
 
 
@@ -304,6 +305,12 @@ def add_confidential(sub: argparse._SubParsersAction) -> None:
     parser.add_argument(
         "--minutes", type=float, metavar="N",
         help="read: how long the model may take (60 where you do not say)",
+    )  # fmt: skip
+    parser.add_argument(
+        "--report-draft", type=Path, metavar="FILE",
+        help="read: write the beginning of your report from the reading, in Markdown (.md) or as a "
+        "Word file (.docx), each paragraph of the model's marked; without --model, from the "
+        "reading that is kept",
     )  # fmt: skip
     parser.add_argument("--dry-run", action="store_true",
                         help="delete: list what would go, and delete nothing; read: say what would "

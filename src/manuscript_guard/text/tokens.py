@@ -44,6 +44,7 @@ _UNIT_EXPONENT = re.compile(r"((?<![^\W\d_])[^\W\d_]{1,3}[*_]{0,3})\^[-+−]?\d\
 # drops only the masked part, which is what masking was always supposed to mean.
 # A third boundary is a character of Chinese, Japanese or Korean, which put no space round a
 # number: read to the next space, "在120名参与者中，46名好转" was one number (`text.east_asian`).
+# What is declared or published with one, "2019年", is held to the run (`written`).
 _ATOM = re.compile(rf"(?:[^\s\x00{east_asian.BESIDE}]|{east_asian.KEPT})+")
 
 # Characters of context kept either side of an atom for rule matching. Generous enough for
@@ -148,6 +149,29 @@ def trim(text: str, start: int) -> tuple[str, int]:
     while trail > lead and text[trail - 1] in _TRAIL:
         trail -= 1
     return text[lead:trail], start + lead
+
+
+#: The longest run of a text a label is looked for in, on each side of its number.
+_LABEL = 80
+_RUN_BEFORE, _RUN_AFTER = re.compile(r"[^\s\x00]*\Z"), re.compile(r"[^\s\x00]*")
+
+
+def written(atom: Atom, masked: str) -> str:
+    """The number with what is typed against it in Chinese, Japanese or Korean, "2019年": what a
+    label or a display is declared or published as, where the number alone is cut from the
+    characters beside it. The run of `masked` between two spaces, trimmed as an atom is and of
+    its full-width brackets too; `atom.text` where the run holds none of these characters."""
+    before = _RUN_BEFORE.search(masked, max(0, atom.start - _LABEL), atom.start)
+    after = _RUN_AFTER.match(masked, atom.end, atom.end + _LABEL)
+    low, high = before.start(), after.end()
+    run = masked[low:high]
+    if not east_asian.holds(run):
+        return atom.text
+    for piece, at in _pieces(run, low):
+        if at <= atom.start < at + len(piece):
+            shown, start = trim(east_asian.folded(piece), at)
+            return masked[start : start + len(shown)]
+    return atom.text
 
 
 def find_atoms(original: str, masked: str) -> list[Atom]:

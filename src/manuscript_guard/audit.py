@@ -77,7 +77,7 @@ from manuscript_guard.text.reference_lists import (
     is_no_entry,
 )
 from manuscript_guard.text.tables import Table, markdown_tables
-from manuscript_guard.text.tokens import DIGIT, Atom, find_atoms, trim
+from manuscript_guard.text.tokens import DIGIT, Atom, find_atoms, trim, written
 
 PAPER_SUFFIXES = {".docx", ".md", ".txt", ".markdown", ".tex", ".pdf"}
 #: What a folder given as a paper is searched for: a PDF in a folder is a figure, or a
@@ -107,6 +107,9 @@ _SIGN_MAY_FOLLOW = r"\s(\[{|*=:;,<>~/$\u00b1\u2264\u2265\u2013\u2014\"'\u201c\u2
 _NUMBER = re.compile(
     rf"(?:(?<![^{_SIGN_MAY_FOLLOW}])[-\u2013]|\u2212)?"
     r"(?:\d[\d,\u202f\xa0]*(?:\.\d+)?|(?<![\w.])\.\d+)(?:[eE][+-]?\d+)?"
+    # And what multiplies it in Chinese, Japanese or Korean, "46万", with what follows, "3万5千":
+    # as printed it is another number than 46, and found where the outputs print it so.
+    rf"(?:{east_asian.MULTIPLIED}(?:\d[\d,]*(?:\.\d+)?)?)*"
 )
 
 # `--` between digits is a separator and a minus in every format, Markdown included,
@@ -453,7 +456,7 @@ def parts_of(text: str) -> list[str]:
 def _as_printed(text: str) -> list[str]:
     """`parts_of` before it normalises them: a printed zero is a place of the number's, which
     a rounding of the outputs is held to."""
-    plain = east_asian.folded(text)
+    plain = east_asian.numerals(text)
     stripped = _FOLD.sub("", _LABELLED.sub("", plain.strip().strip("()[]"), count=1))
     stripped = stripped.lstrip(_MARK_BEFORE).rstrip(_MARK_AFTER)
     stripped = _TO.sub("–", _FOLD.sub("", stripped))
@@ -463,7 +466,7 @@ def _as_printed(text: str) -> list[str]:
 
 
 def _numbers_in(text: str) -> set[str]:
-    plain = east_asian.apart(text, " ")
+    plain = east_asian.numerals(text)
     shown = _IDENTIFIER_OR_DECIMAL.sub(lambda found: found["decimal"] or " ", plain)
     return {normalise_number(m.group(0)) for m in _NUMBER.finditer(shown)}
 
@@ -2306,7 +2309,7 @@ def _read_numbers(
     `adjusted` is where its paper says its P values are adjusted, `one_sided` where it says
     its tests are one-sided, None where it does not. A number not found that is a name with a
     digit in it, one of `known` among them, is listed apart (`auditing.names`)."""
-    from manuscript_guard.auditing.names import is_name
+    from manuscript_guard.auditing.names import is_known, is_name
 
     rendered_only = {
         rule.id for rule in (*classifier.structural, *classifier.conventions) if rule.audit_only
@@ -2395,7 +2398,7 @@ def _read_numbers(
                 report.reference_like.append(candidate)
         elif matched:
             report.matched.append(candidate)
-        elif is_name(atom.text, known):
+        elif is_name(atom.text, known) or (known and is_known(written(atom, hidden), known)):
             # Before a rounding: no digit of a name is a quantity the outputs could round.
             report.names.append(candidate)
         elif rounded:

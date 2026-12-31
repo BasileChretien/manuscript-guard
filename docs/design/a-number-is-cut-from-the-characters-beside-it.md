@@ -11,8 +11,21 @@ A number now ends at a character of these scripts, as it ends at a space, and at
 "（" or "，". A mark that is part of the number stays in it: the sign of "－0.51", the point of
 "１．８２", the "％" of "38.3％", and the comma of thousands where the digits are full width too.
 After plain digits the full-width comma is a clause's or a list's, "分别为12，15，18例", and ends
-the number. The audit reads the outputs with the same boundary, and full-width digits, signs and
-points as the plain ones (`text/east_asian.py`).
+the number.
+
+**A character that multiplies the number stays in it too.** "46万" is 460,000: cut to 46, it was
+found in outputs that hold 46, and `bind` could have written the 46 of the analysis in its place. It
+is now one number, found where the outputs print "46万" and named everywhere else. A character that
+opens another word multiplies nothing: "5千克" is 5 kg, "2成分" two components, "SGLT2억제제" an
+inhibitor.
+
+**Everything that reads a number cuts it there** (`text/east_asian.py`). The paper is read by its
+atoms, and the outputs and the Abstract by a pattern, over a text with a space in the place of each
+other character (`numerals`): with "，" made a plain comma, a log's "12，15，18例" was 121518, and
+the right 12, 15 and 18 of a paper in English were in no output. What a project declares is held
+to the characters beside the number as well, since it is declared as it is written: a term of
+paper.yaml, "2型糖尿病", is looked for in the text round the 2, and a figure's label or a value's
+display, "2019年", is held to all that is typed against the 2019.
 
 **The rules see two texts.** A rule in English finds a word's edge with `\b`, and Unicode sees none
 between "の" and "95%", so "参加者の95% CI" was no interval's level; and with the characters read as

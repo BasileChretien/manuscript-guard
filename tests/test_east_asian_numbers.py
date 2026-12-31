@@ -9,11 +9,12 @@ for word. Every sentence here is invented.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
-from manuscript_guard.audit import AuditReport, audit
+from manuscript_guard.audit import AuditReport, _numbers_in, audit
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.text import east_asian
 from manuscript_guard.text.masking import mask
@@ -257,3 +258,215 @@ def test_each_view_keeps_every_character_in_its_place(sentence: str) -> None:
     for view in (east_asian.apart(sentence), east_asian.folded(sentence)):
         assert len(view) == len(sentence)
         assert all(new == old for new, old in zip(view, sentence, strict=True) if old.isascii())
+
+
+# ------------------------------------------- what else reads a number (round 1 of #1373)
+
+
+def against(folder: Path, paper: str, outputs: str, name: str = "results.csv") -> AuditReport:
+    (folder / "paper.md").write_text(f"# Results\n\n{paper}\n", encoding="utf-8")
+    (folder / name).write_text(outputs, encoding="utf-8")
+    return audit([folder / "paper.md"], [folder / name])
+
+
+@pytest.mark.parametrize(("sentence", "whole"), [
+    ("共纳入46万名患者。", "46万"),
+    ("46万人が参加した。", "46万"),
+    ("46만 명이 참여하였다.", "46만"),
+    ("全国１２０万例。", "１２０万"),
+    ("約1.2億円であった。", "1.2億"),
+    ("3百万人、5千例、3割の患者", "3百万"),
+    ("3万5千名が参加した。", "3万5千"),
+    ("3천 명과 2억 명", "3천"),
+    ("每10万人年有3例", "10万"),
+    ("8成患者好转", "8成"),
+])  # fmt: skip
+def test_a_number_is_not_cut_from_the_character_that_multiplies_it(
+    tmp_path: Path, sentence: str, whole: str
+) -> None:
+    """46万 is 460,000: cut from it, 46 was found in the outputs, and `bind` could write the 46
+    of the analysis in its place."""
+    assert numbers(sentence)[0] == whole
+    report = against(tmp_path, sentence, "a,b,c\n46,120,1.2\n3,5,35000\n10,8,2\n")
+    assert whole in [one.text for one in report.unmatched]
+    assert unbound(sentence)[0] == whole
+
+
+@pytest.mark.parametrize(("sentence", "read"), [
+    ("体重5千克、身長1.7千米、13千帕", ["5", "1.7", "13"]),
+    ("下降了5百分点", ["5"]),
+    ("1:1割付、2成分、46成人", ["1:1", "2", "46"]),
+    ("SGLT2억제제와 COX-2억제제", ["SGLT2", "COX-2"]),
+    ("5兆赫", ["5"]),
+])  # fmt: skip
+def test_a_character_that_opens_another_word_multiplies_nothing(
+    sentence: str, read: list[str]
+) -> None:
+    assert numbers(sentence) == read
+
+
+def test_a_multiplied_number_is_found_where_the_outputs_print_it_so(tmp_path: Path) -> None:
+    assert against(tmp_path, "共纳入46万名患者。", "共46万例\n", "log.txt").unmatched == []
+    assert _numbers_in("共46万例，3万5千名") == {"46万", "3万5千"}
+
+
+@pytest.mark.parametrize(("log", "held"), [
+    ("分别为12，15，18例", {"12", "15", "18"}),
+    ("n=120，46例好转", {"120", "46"}),
+    ("１２，１５，１８例", {"12", "15", "18"}),
+    ("共１，２０４例", {"1204"}),
+    ("差值为－0.51，（-0.12）；１．８２", {"-0.51", "-0.12", "1.82"}),
+    ("比值比1.82（1.10～3.01）", {"1.82", "1.1", "3.01"}),
+])  # fmt: skip
+def test_a_list_in_the_outputs_is_the_numbers_of_the_list(log: str, held: set[str]) -> None:
+    """The comma between two clauses was made a comma of thousands: 12，15，18 was 121518."""
+    assert _numbers_in(log) == held
+
+
+def test_an_english_paper_is_held_to_a_chinese_log(tmp_path: Path) -> None:
+    said = "The groups had 12, 15 and 18 patients."
+    assert against(tmp_path, said, "分别为12，15，18例\n", "log.txt").unmatched == []
+
+
+@pytest.mark.parametrize(("term", "sentence", "left"), [
+    ("2型糖尿病", "患者为（2型糖尿病）的成人。", []),
+    ("2型糖尿病", "2型糖尿病患者接受了治疗。", []),
+    ("2型糖尿病", "成人为2型糖尿病。", []),
+    ("2型糖尿病", "２型糖尿病の患者", []),
+    ("제2형", "제2형 당뇨병 환자를 포함하였다.", []),
+    ("第2次随访", "在第2次随访时", []),
+    ("CO2分压", "测定CO~2~分压。", []),
+    ("白介素-6", "血清白介素-6水平", []),
+    ("2型3期", "2型3期患者", []),
+    ("100名", "１～１００名、１～９名", ["１", "１", "９"]),
+    # And nothing beside it, nor a longer number that ends or starts as it does.
+    ("2型糖尿病", "2型糖尿病120例", ["120"]),
+    ("2型糖尿病", "12型糖尿病", ["12"]),
+    ("2型糖尿病", "2型肝炎", ["2"]),
+    ("2型糖尿病", "1-2型糖尿病", ["1-2"]),
+    ("第2", "第20次", ["20"]),
+    ("nt-9x水平", "测定NT-9X水平46例", ["46"]),
+])  # fmt: skip
+def test_a_term_the_project_declares_is_known(term: str, sentence: str, left: list[str]) -> None:
+    classifier = Classifier.load((), (term,))
+    scan = classifier.scan(sentence)
+    judged = [(atom.text, classifier.classify(atom, ("Results",), scan))
+              for atom in find_atoms(sentence, mask(sentence))]  # fmt: skip
+    assert [text for text, verdict in judged if verdict.kind == UNCLASSIFIED] == left
+    # Said to be the project's own word, as any declared term's is.
+    known = [verdict for _text, verdict in judged if verdict.kind != UNCLASSIFIED]
+    assert all(classifier.is_project_exemption(verdict) for verdict in known)
+
+
+def test_a_name_the_reader_gives_the_audit_is_known(tmp_path: Path) -> None:
+    paper, outputs = tmp_path / "paper.md", tmp_path / "results.csv"
+    paper.write_text("# Results\n\n제2형 환자 46명, 제3형 9명\n", encoding="utf-8")
+    outputs.write_text("n\n46\n", encoding="utf-8")
+    report = audit([paper], [outputs], known=("제2형",))
+    assert [one.text for one in report.names] == ["2"]
+    assert [one.text for one in report.unmatched] == ["3", "9"]
+
+
+@pytest.mark.parametrize(("sentence", "read"), [
+    ("差值为-0.51。", ["-0.51"]),
+    ("差值为0.51。", ["0.51"]),
+    ("共１２０例，比值比为１．８２。", ["120", "1.82"]),
+    ("分别为12，15，18例", ["12", "15", "18"]),
+    ("共46万名", ["46万"]),
+])  # fmt: skip
+def test_the_abstract_reads_the_numbers_the_audit_does(sentence: str, read: list[str]) -> None:
+    from manuscript_guard.auditing.abstract import _numbers
+
+    assert _numbers(sentence) == read
+
+
+@pytest.mark.parametrize(("abstract", "named"), [
+    ("共120例，两组差值为-0.51，PD-L1表达为46万。", []),
+    ("共１２０例，两组差值为－0.51，结论明确。", []),
+    ("共120例，两组差值为0.51，结论明确。", ["0.51"]),
+    ("共121例，两组差值为-0.51，结论明确。", ["121"]),
+    ("共120例，两组差值为-0.51，表达为46。", ["46"]),
+])  # fmt: skip
+def test_the_abstract_is_held_to_the_numbers_of_the_results(
+    tmp_path: Path, capsys, abstract: str, named: list[str]
+) -> None:
+    from manuscript_guard.cli import main
+
+    paper, outputs = tmp_path / "paper.md", tmp_path / "results.csv"
+    results = "共120例。差值为-0.51。检测PD-L1表达46万次。"
+    paper.write_text(f"# 研究\n\n## Abstract\n\n{abstract}\n\n## Results\n\n{results}\n",
+                     encoding="utf-8")  # fmt: skip
+    outputs.write_text("n,d\n120,-0.51\n", encoding="utf-8")
+    main(["audit", str(paper), "--against", str(outputs), "--json"])
+    said = json.loads(capsys.readouterr().out)["findings"]
+    missing = [one["message"].split()[0] for one in said if one["code"] == "abstract-not-found"]
+    assert missing == named
+
+
+@pytest.mark.parametrize(("drawn", "declared", "left"), [
+    ("2019年", "2019年", []),
+    ("2019年", "2019", []),
+    ("２０１９年", "2019年", []),
+    ("（2019年）", "2019年", []),
+    ("2019年1月", "2019年1月", []),
+    ("2019年度", "2019年", ["2019"]),
+    ("2019", "2019年", ["2019"]),
+    ("第1–3期", "第1-3期", []),
+])  # fmt: skip
+def test_a_figure_s_label_declared_as_it_is_drawn_is_bound(
+    drawn: str, declared: str, left: list[str]
+) -> None:
+    from manuscript_guard.gates.figures import _allowed_ticks, _unbound
+
+    text = f"Reports\n{drawn}\n"
+    found = _unbound(find_atoms(text, text), text, set(), _allowed_ticks([declared]),
+                     Classifier.load(), None)  # fmt: skip
+    assert [atom.text for atom in found] == left
+
+
+def test_a_figure_draws_a_result_with_its_counter() -> None:
+    from manuscript_guard.gates.figures import _allowed, _unbound
+
+    text = "46例\n47例\n"
+    found = _unbound(find_atoms(text, text), text, _allowed(["46例"]), frozenset(),
+                     Classifier.load(), None)  # fmt: skip
+    assert [atom.text for atom in found] == ["47"]
+
+
+def test_a_table_s_cell_is_a_value_published_with_its_counter() -> None:
+    from manuscript_guard.tables import problems_in
+
+    table = {"caption": "患者", "columns": ["项目", "结果"],
+             "rows": [["例数", "46例"], ["日期", "2019年1月"], ["人数", "47例"]]}  # fmt: skip
+    said = problems_in("t", table, {"46例", "2019年1月"}, Classifier.load())
+    assert [(one.text, one.code) for one in said] == [("47例", "unemitted-table-number")]
+
+
+# ---------------------------------------------------------------------- limits, as written
+
+
+def test_what_multiplies_a_number_is_not_worked_out(tmp_path: Path) -> None:
+    """Known gaps ("The gates read English text")."""
+    held = "n,m\n460000,46\n"
+    assert [one.text for one in against(tmp_path, "共46万名", held).unmatched] == ["46万"]
+    assert against(tmp_path, "共 46 万名", held).unmatched == []
+    assert against(tmp_path, "There were 46 thousand.", held).unmatched == []
+    assert [one.text for one in against(tmp_path, "46만 호전되었다.", held).unmatched] == ["46만"]
+
+
+@pytest.mark.parametrize(("sentence", "named"), [
+    ("在表3位患者中", []),
+    ("结果列于表1", ["1"]),
+    ("90%的置信区间覆盖了真值", []),
+])  # fmt: skip
+def test_where_the_two_rules_are_wrong(sentence: str, named: list[str]) -> None:
+    """Known gaps ("The gates read English text")."""
+    assert unbound(sentence) == named
+
+
+def test_marks_typed_another_way_are_not_read(tmp_path: Path) -> None:
+    """Known gaps ("The gates read English text")."""
+    assert numbers("共1，234例") == ["1", "234"]
+    assert against(tmp_path, "差はー0.51であった。", "d\n0.51\n").unmatched == []
+    said = against(tmp_path, "改善率は61.2 ％であった。", "share\n0.612\n")
+    assert [one.text for one in said.unmatched] == ["61.2"]

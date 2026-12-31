@@ -3557,6 +3557,18 @@ Open, recorded as each change landed:
     "1.10~3.01" are read whole and not found. Typed full width, "OR=1.82（95%CI：1.10～3.01）",
     each number is found.
     Pinned by `tests/test_east_asian_numbers.py::test_a_plain_mark_closed_up_to_a_number_does_not_end_it`.
+  - `audit`: "46万" is found where the outputs print "46万", and not where they hold 460000. With a
+    space before it, "46 万", it is read as 46, as "46 thousand" is in English. "46만" is "only 46"
+    in Korean too, and is named then.
+    Pinned by `tests/test_east_asian_numbers.py::test_what_multiplies_a_number_is_not_worked_out`.
+  - The two rules are wrong in a few sentences: "在表3位患者中", of 3 patients, passes as a pointer,
+    since 位, 人, 次, 组, 岁 and 张 are not among the words that count, and "结果列于表1" is named;
+    "90%的置信区间覆盖了真值", the share of a simulation's intervals, passes as a level.
+    Pinned by `tests/test_east_asian_numbers.py::test_where_the_two_rules_are_wrong`.
+  - `audit`: a full-width comma between plain digits always ends the number, so "1，234例" is 1 and
+    234. The mark of a long vowel typed for a minus, "ー0.51", is no sign, and "61.2 ％", with a
+    space, is not looked for as the 0.612 of the outputs.
+    Pinned by `tests/test_east_asian_numbers.py::test_marks_typed_another_way_are_not_read`.
   - G4: words are counted between spaces, so six short Chinese paragraphs added 18 to
     `main_text_words`. A journal that publishes in Chinese counts characters, and the limits
     mean nothing for Chinese text. Accepted.

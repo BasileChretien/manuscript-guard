@@ -175,6 +175,8 @@ class Classifier:
     project_terms: frozenset[str] = frozenset()
     # Those of them that are a bracket and no more, in the letters they were declared in.
     bracketed: frozenset[str] = frozenset()
+    # And those written with Chinese, Japanese or Korean, longest first (`_is_in_a_term`).
+    beside: tuple[str, ...] = ()
     # One-entry scan memo for callers that pass no scan of their own. A dict rather than a
     # field on a frozen dataclass because its *contents* are what change.
     _memo: dict = field(default_factory=dict, repr=False, compare=False)
@@ -229,7 +231,10 @@ class Classifier:
             sorted({*terms, *project_terms}, key=lambda term: (-len(term), term))
         )
         bracketed = frozenset(str(t) for t in extra_terms if _IN_BRACKETS.fullmatch(str(t)))
-        return cls(conventions + project_rules, structural, merged_terms, project_terms, bracketed)
+        beside = tuple(term for term in merged_terms
+                       if term in project_terms and east_asian.holds(term))  # fmt: skip
+        return cls(conventions + project_rules, structural, merged_terms, project_terms, bracketed,
+                   beside)  # fmt: skip
 
     def scan(
         self,
@@ -292,6 +297,8 @@ class Classifier:
             matched = _names_covering(
                 bare, raised, self.terms, sunk=sunk, declared=self.project_terms
             )
+        if matched is None and self.beside:
+            matched = self._is_in_a_term(atom)
         if matched is not None:
             return Verdict(TERM, rule="terms", detail=", ".join(matched), terms=tuple(matched))
         if scan is None:
@@ -314,6 +321,39 @@ class Classifier:
             return None
         named = {f"[{text}]" for text in (atom.text, unsigned(atom)) if text} & self.bracketed
         return sorted(name.lower() for name in named) or None
+
+    def _is_in_a_term(self, atom: Atom) -> list[str] | None:
+        """The declared terms that between them hold every digit of an atom, where one of them
+        is written with Chinese, Japanese or Korean, "2型糖尿病", and the atom, cut from those
+        characters, is its 2 alone. Such a term is looked for in the text round the atom, its
+        subscripts' and superscripts' signs taken out; what digits it leaves are held to the
+        terms as any atom's are, and those of "2型糖尿病120例" are named."""
+        reach = 2 * max(map(len, self.beside))
+        low = max(0, atom.start - reach)
+        # The signs as they are typed: folded first, the two "～" of "1～100名、1～" were a pair.
+        lowered, _sunk, kept = _signs_out(_SUBSCRIPT, atom.source[low : atom.end + reach])
+        raised, _raised, kept_again = _signs_out(_SUPERSCRIPT, lowered)
+        bare = east_asian.folded(raised)
+        small = "".join(ch.lower() if len(ch.lower()) == 1 else ch for ch in bare)
+        held: dict[int, str] = {}
+        for term in self.beside:
+            spelled = east_asian.folded(term)
+            at = small.find(spelled)
+            while at >= 0:
+                if _term_may_start(bare, at) or east_asian.holds(bare[at - 1]):
+                    held.update(dict.fromkeys(range(at, at + len(spelled)), term))
+                at = small.find(spelled, at + 1)
+        left, used = [], []
+        for offset, character in enumerate(atom.text, atom.start - low):
+            place = kept_again[kept[offset]] if kept[offset] >= 0 else -1
+            term = held.get(place) if character.isdigit() else None
+            left.append(character if term is None else " ")
+            used += [] if term is None else [term]
+        if not used:
+            return None
+        rest = "".join(left)
+        others = _terms_covering(rest, self.terms) if any(ch.isdigit() for ch in rest) else []
+        return None if others is None else list(dict.fromkeys((*used, *others)))
 
     def classify_under(
         self, atom: Atom, sections: Sequence[Sequence[str]], scan: Scan | None = None

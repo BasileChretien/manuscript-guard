@@ -140,7 +140,7 @@ def problems_in(
     """
     from manuscript_guard.classify import UNCLASSIFIED
     from manuscript_guard.text.masking import mask
-    from manuscript_guard.text.tokens import find_atoms
+    from manuscript_guard.text.tokens import find_atoms, written
 
     composed = composition_of(spec)
     found: list[Problem] = []
@@ -235,7 +235,14 @@ def problems_in(
                 )
                 continue
 
-        atoms = find_atoms(text, mask(text))
+        hidden = mask(text)
+        # A value published with what is typed against it in Chinese, Japanese or Korean,
+        # "46例" or "2019年1月", is one display, whatever numbers are cut from it.
+        atoms = [
+            atom
+            for atom in find_atoms(text, hidden)
+            if (whole := written(atom, hidden)) == atom.text or whole not in known
+        ]
         scan = classifier.scan(text)
 
         # Two or more claims in one cell must have been composed, not typed.

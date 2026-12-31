@@ -725,7 +725,8 @@ hold 0.51. A word closed up between two numbers, "2to3", is a name, a mark insid
 In a paper in Chinese, Japanese or Korean, a number is cut from the characters and the
 full-width marks beside it, and full-width digits are read as the plain ones: of
 "在120名参与者中，46名好转，比值比为１．８２", each of the three is looked for. The level of an
-interval and "表1" are set aside. A number written in Chinese numerals is not read.
+interval and "表1" are set aside. "46万" is one number, found where the outputs print it so and
+not where they hold 46. A number written in Chinese numerals is not read.
 
 The bibliography is found by its title in English, Spanish, Portuguese, French, German,
 Italian, Turkish and Indonesian ("References", "Literature cited", "Reference list",

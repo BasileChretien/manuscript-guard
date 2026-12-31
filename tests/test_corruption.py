@@ -49489,14 +49489,15 @@ def test_g2_names_a_number_typed_in_chinese_alone_and_reads_its_numerals_as_word
 
 def test_a_wrong_number_in_a_chinese_paper_is_named_alone_by_the_audit(tmp_path: Path) -> None:
     """Four right numbers were one line, "not found in any output", and with one of them wrong
-    the line was the same."""
+    the line was the same. 46万 is 460,000, and no 46 of the outputs."""
     from manuscript_guard.audit import audit
 
     outputs = tmp_path / "results.csv"
     outputs.write_text("n,improved,or,low,high\n120,46,1.82,1.10,3.01\n", encoding="utf-8")
     right = "在120名参与者中，46名好转，比值比为1.82（95% CI 1.10–3.01）。\n"
     for name, text, named in (("right.md", right, []),
-                              ("wrong.md", right.replace("46", "47"), ["47"])):  # fmt: skip
+                              ("wrong.md", right.replace("46", "47"), ["47"]),
+                              ("10_000s.md", right.replace("46", "46万"), ["46万"])):  # fmt: skip
         paper = tmp_path / name
         paper.write_text(text, encoding="utf-8")
         assert [one.text for one in audit([paper], [outputs]).unmatched] == named, name

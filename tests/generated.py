@@ -25773,6 +25773,10 @@ EAST_ASIAN_POINTERS = (
     "结果见表{n}，", "如图{n}所示。", "見附表{n}；", "は表{n}に示す。", "（図{n}）",
     "由补充表{n}可知，", " 표 {n}에 제시", "（그림 {n}）",
 )
+#: What multiplies the number before it, and so is part of it, and what looks like one and opens
+#: another word: a unit, an allocation, an adult.
+EAST_ASIAN_MULTIPLIERS = ("万", "億", "千", "百万", "割", "만", "억", "천")
+EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人")
 EAST_ASIAN_COUNTS = ("代表{n}个中心，", "发表{n}篇；", "を発表{n}件、", "목표 {n}명", "企图{n}次，",
                      "在表{n}名患者中，")  # fmt: skip
 
@@ -25787,8 +25791,10 @@ def east_asian_numbers(draw: st.DrawFn) -> tuple[str, list[tuple[str, int, bool]
     """A text in Chinese, Japanese and Korean with no space typed round its numbers, and each
     number of it: as typed, where it starts, and whether it is a result, which G2 names. In it are
     every phrase of `EAST_ASIAN_ROUND`, and with them every kind of number, plain and full width:
-    a count, a decimal, one with its sign, a percentage, thousands and a range's two ends; and
-    every level, share, pointer and count above."""
+    a count, a decimal, one with its sign, a percentage, thousands and a range's two ends; one
+    before each of `EAST_ASIAN_MULTIPLIERS`, which is part of it, and before each of
+    `EAST_ASIAN_NO_MULTIPLIERS`, which is not; a list of three; and every level, share, pointer
+    and count above."""
     kinds = ("count", "decimal", "signed", "percent", "thousands", "range")
     parts: list[list[tuple[str, bool | None]]] = []
     rounds = [one for language in EAST_ASIAN_ROUND.values() for one in language]
@@ -25806,6 +25812,20 @@ def east_asian_numbers(draw: st.DrawFn) -> tuple[str, list[tuple[str, int, bool]
             pieces += [(draw(st.sampled_from("～〜至")), None),
                        (_full_width(str(whole)) if full else str(whole), True)]  # fmt: skip
         parts.append([*pieces, (after, None)])
+    for word in (*EAST_ASIAN_MULTIPLIERS, *EAST_ASIAN_NO_MULTIPLIERS):
+        before, after = rounds[draw(st.integers(0, len(rounds) - 1))]
+        typed = str(draw(st.integers(1, 999)))
+        typed = _full_width(typed) if draw(st.booleans()) else typed
+        if word in EAST_ASIAN_MULTIPLIERS:
+            typed += word
+        else:
+            after = word + after
+        parts.append([(before, None), (typed, True), (after, None)])
+    # A list's comma stands between two plain numbers, and is none of thousands.
+    listed: list[tuple[str, bool | None]] = [("分别为", None)]
+    for number in draw(st.lists(st.integers(100, 999), min_size=3, max_size=3)):
+        listed += [(str(number), True), ("，", None)]
+    parts.append([*listed[:-1], ("例", None)])
     for ways, shown in ((EAST_ASIAN_LEVELS, False), (EAST_ASIAN_SHARES, True),
                         (EAST_ASIAN_POINTERS, False), (EAST_ASIAN_COUNTS, True)):  # fmt: skip
         for way in ways:

@@ -5,11 +5,15 @@ width. "在120名参与者中，46名好转，比值比为1.82（95%" was read a
 to the next space: the audit said of four right numbers that they were in no output, and said the
 same, word for word, of the sentence with one of them wrong.
 
-A number ends where one of these characters stands (`BESIDE`), but for a full-width mark that is
-part of it, the sign of "－0.51", the point of "１．８２", "38.3％" (`KEPT`). A rule written for
-English then reads the text with an edge there and each full-width form as the plain one
-(`apart`): "\\b" sees no edge between a Han character and a digit, so "参加者の95% CI" was no
-interval's level. A rule written for these languages needs their words, and reads the text with
+A number ends where one of these characters stands (`BESIDE`), but for what is part of it
+(`KEPT`): a full-width mark, the sign of "－0.51", the point of "１．８２", "38.3％"; and the
+character that multiplies it, "46万", which is 460,000 and no 46. What reads numbers out of a text,
+the outputs' and the Abstract's, reads it with a space in the place of each other character
+(`numerals`), so that it finds the numbers `tokens.find_atoms` does.
+
+A rule written for English reads the text with an edge there and each full-width form as the
+plain one (`apart`): "\\b" sees no edge between a Han character and a digit, so "参加者の95% CI" was
+no interval's level. A rule written for these languages needs their words, and reads the text with
 its full-width forms as the plain ones and no more (`folded`).
 
 Each view is as long as the text, character for character, and a text with none of these
@@ -47,16 +51,32 @@ _FULL_WIDTH = _span(0xFF01, 0xFF5E)
 
 #: What a number is cut from, the inside of a character class.
 BESIDE = "".join(SCRIPTS.values()) + _MARKS
-#: And what stands in it all the same, as part of a number: a point between two digits, a sign
-#: before one, a percent sign after one, and the comma of thousands where the digits are full
-#: width too. After plain digits that comma is a clause's or a list's, "分别为12，15，18例".
+#: The characters that multiply the number before them, one or several, "3百万", in Chinese,
+#: Japanese and Korean: a number cut from one is another number. Not where the character opens
+#: another word: a unit, "5千克", 5 kg; a word of allocation, "1:1割付"; "2成分", two components;
+#: "SGLT2억제제", an inhibitor. Nor after a name's digit, "IL-6만", which nothing multiplies.
+#: "만" is "only" in Korean too: "46만" stays whole, and is named rather than taken for 46.
+_MULTIPLIER = (
+    "(?:[万萬億亿만]|千(?![克米卡焦瓦伏帕赫])|百(?!分)|十(?!二)|兆(?![赫帕瓦焦伏字欧歐])"
+    "|割(?![合り付])|成(?![人年分功員员立为為像果熟長长本])|억(?!제)|[십백천조할])"
+)
+MULTIPLIED = (
+    r"(?<=\d)(?<![A-Za-z]\d)(?<![A-Za-z]-\d)(?<![A-Za-z]\d\d)(?<![A-Za-z]-\d\d)"
+    f"{_MULTIPLIER}+"
+)
+#: And what stands in it all the same, as part of a number: what multiplies it, a point between
+#: two digits, a sign before one, a percent sign after one, and the comma of thousands where the
+#: digits are full width too. After plain digits that comma is a clause's or a list's,
+#: "分别为12，15，18例".
 KEPT = (
-    f"(?<=\\d){chr(0xFF0E)}(?=\\d)|[{chr(0xFF0B)}{chr(0xFF0D)}](?=\\d)|(?<=\\d){chr(0xFF05)}"
+    f"{MULTIPLIED}"
+    f"|(?<=\\d){chr(0xFF0E)}(?=\\d)|[{chr(0xFF0B)}{chr(0xFF0D)}](?=\\d)|(?<=\\d){chr(0xFF05)}"
     f"|(?<=[{_span(0xFF10, 0xFF19)}]){chr(0xFF0C)}(?=[{_span(0xFF10, 0xFF19)}]{{3}}(?!\\d))"
 )
 
 _ANY = re.compile(f"[{BESIDE}{_FULL_WIDTH}]")
-_CUT = re.compile(f"[{BESIDE}]")
+_CUT = re.compile(f"(?P<kept>{MULTIPLIED})|[{BESIDE}]")
+_NOT_A_NUMBER_S = re.compile(f"(?P<kept>{KEPT})|[{BESIDE}]")
 #: An edge to every rule: no letter, no digit, no space, and in no rule's pattern. A space would
 #: be a gap, and "grade为3" the label "grade 3".
 EDGE = "\x02"
@@ -72,10 +92,24 @@ def folded(text: str) -> str:
     return text.translate(_PLAIN) if holds(text) else text
 
 
-def apart(text: str, edge: str = EDGE) -> str:
+def apart(text: str) -> str:
     """`folded`, with an edge in the place of each character a word of these languages is
-    written in, and of each of their marks that has no plain form."""
-    return _CUT.sub(edge, text.translate(_PLAIN)) if holds(text) else text
+    written in, and of each of their marks that has no plain form. What multiplies a number
+    stays, a letter to every rule: "2000万" is no year."""
+    if not holds(text):
+        return text
+    return _CUT.sub(lambda found: found["kept"] or EDGE, text.translate(_PLAIN))
 
 
-__all__ = ["BESIDE", "EDGE", "KEPT", "SCRIPTS", "apart", "folded", "holds"]
+def numerals(text: str) -> str:
+    """`text` for what looks numbers up in it by a pattern: each number as `tokens.find_atoms`
+    cuts it, folded, and a space in the place of every other character of these languages and
+    of each of their marks, "，" among them: made a comma, "12，15，18例" was 121518."""
+    if not holds(text):
+        return text
+    return _NOT_A_NUMBER_S.sub(lambda found: found["kept"] or " ", text).translate(_PLAIN)
+
+
+__all__ = [
+    "BESIDE", "EDGE", "KEPT", "MULTIPLIED", "SCRIPTS", "apart", "folded", "holds", "numerals",
+]  # fmt: skip

@@ -1,4 +1,4 @@
-"""The folder of somebody else's paper: how one is made, and what is in it.
+"""The folder of somebody else's paper: how one is made, what is added to it, and what is in it.
 
 `confidential` finds the mark and stops what is for a model. Here the mark is written, and the
 versions it lists are read. Nothing else rests on that list: a folder whose list cannot be read is
@@ -7,6 +7,7 @@ marked all the same.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 from collections.abc import Iterator, Sequence
@@ -59,6 +60,16 @@ class Started:
     repository: Path | None
 
 
+@dataclass(frozen=True)
+class Added:
+    """What `add` put in the list: the version its files are of, or that the letter or the comments
+    go with, and the files it copied, still where they were."""
+
+    kept: Kept
+    version: int
+    copied_from: list[Path]
+
+
 # ------------------------------------------------------------------------------------ start
 
 
@@ -69,7 +80,7 @@ def start(folder: Path, papers: Sequence[Path], today: date) -> Started:
     papers = [Path(os.path.abspath(paper)) for paper in papers]
     _can_be_taken(papers)
     _can_be_made(folder)
-    files = [f"version-1/{paper.name}" for paper in papers]
+    files = [_listable(f"version-1/{paper.name}") for paper in papers]
     versions = [{"files": files}]
     try:
         folder.mkdir(parents=True, exist_ok=True)
@@ -90,15 +101,19 @@ def start(folder: Path, papers: Sequence[Path], today: date) -> Started:
 def _can_be_taken(papers: Sequence[Path]) -> None:
     if not papers:
         raise ContractError("name the paper: a file, or several with its supplements")
+    _are_files(papers)
+
+
+def _are_files(papers: Sequence[Path]) -> None:
     for paper in papers:
         if not paper.is_file():
             what = "a folder: name the files in it" if paper.is_dir() else "not there"
-            raise ContractError(f"{paper} is {what}. Nothing was made")
+            raise ContractError(f"{paper} is {what}. Nothing was changed")
     names = [paper.name.casefold() for paper in papers]
     twice = next((paper for paper in papers if names.count(paper.name.casefold()) > 1), None)
     if twice is not None:
         raise ContractError(f"two of the files are named {twice.name}, and they would be one in "
-                            "the folder. Nothing was made")  # fmt: skip
+                            "the folder. Nothing was changed")  # fmt: skip
 
 
 def _can_be_made(folder: Path) -> None:
@@ -127,10 +142,10 @@ def _above(folder: Path, name: str) -> Path | None:
                  if os.path.lexists(one / name)), None)  # fmt: skip
 
 
-def _written(today: date, versions: list[dict[str, Any]]) -> str:
+def _written(since: date | str, versions: list[dict[str, Any]]) -> str:
     import yaml
 
-    return yaml.safe_dump({"since": today, "versions": versions}, sort_keys=False,
+    return yaml.safe_dump({"since": since, "versions": versions}, sort_keys=False,
                           allow_unicode=True, width=1000)  # fmt: skip
 
 
@@ -152,6 +167,113 @@ def rules_elsewhere(folder: Path) -> list[str]:
         return agent_rules.rules(folder)
     except agent_rules.Unspellable:
         return []
+
+
+# ------------------------------------------------------------------------------------- add
+
+
+def add(path: Path, files: Sequence[Path], letter: Path | None,
+        comments: Path | None) -> Added:  # fmt: skip
+    """Add to the list of the marked folder that `path` is, or is in: `files` as its next version,
+    the authors' `letter` to the newest version once they are, and the person's `comments` to the
+    newest before them. A file that is in the folder is listed where it stands, and another is
+    copied in. Nothing there is written over, and what fails on the way is taken back."""
+    kept = show(path)
+    if kept.versions is None:
+        raise ContractError(f"{kept.folder}: {kept.why}. Nothing was added")
+    if not files and letter is None and comments is None:
+        raise ContractError("there is nothing to add: name the next version's files with "
+                            "--version, or a --letter or --comments")  # fmt: skip
+    listing = _Listing(kept.folder, kept.versions)
+    if comments is not None:
+        listing.goes_with("comments", comments)
+    if files:
+        listing.versions.append({"files": []})
+        listing.versions[-1]["files"] = [listing.place(file) for file in files]
+    if letter is not None:
+        listing.goes_with("letter", letter)
+    of = len(listing.versions)
+    listing.keep(kept.since)
+    return Added(show(kept.folder), of, [source for source, _file in listing.copies])
+
+
+class _Listing:
+    """The list as it is to be, and what is to be copied for it. Nothing is written before
+    `keep`."""
+
+    def __init__(self, folder: Path, versions: list[dict[str, Any]]) -> None:
+        self.folder = folder
+        self.versions = [dict(version) for version in versions]
+        self.copies: list[tuple[Path, str]] = []
+
+    def goes_with(self, what: str, file: Path) -> None:
+        """`file` is the newest version's letter or comments."""
+        if what in self.versions[-1]:
+            raise ContractError(f"version {len(self.versions)} has {_ONE[what]} already, "
+                                f"{self.versions[-1][what]}. Nothing was added")  # fmt: skip
+        self.versions[-1][what] = self.place(file)
+
+    def place(self, file: Path) -> str:
+        """Where a file of the newest version is, from the folder, and that it can go there."""
+        file = Path(os.path.abspath(file))
+        _are_files([file])
+        try:
+            here = file.relative_to(self.folder).as_posix()
+        except ValueError:
+            here = None
+        at = _listable(here or f"version-{len(self.versions)}/{file.name}")
+        folded = at.casefold()
+        if folded == MARK or folded == str(SETTINGS).casefold():
+            raise ContractError(f"{file} is the mark, or a setting that goes with it. Nothing was "
+                                "added")  # fmt: skip
+        if folded in {to.casefold() for _source, to in self.copies}:
+            raise ContractError(f"two of the files are named {file.name}, and they would be one in "
+                                "the folder. Nothing was added")  # fmt: skip
+        if here and folded in {one.casefold() for version in self.versions
+                               for one in _files(version)}:  # fmt: skip
+            raise ContractError(f"{at} is in the list already. Nothing was added")
+        if not here:
+            if os.path.lexists(self.folder / at):
+                raise ContractError(f"{at} is there already, and add writes over nothing. Nothing "
+                                    "was added")  # fmt: skip
+            self.copies.append((file, at))
+        return at
+
+    def keep(self, since: str | None) -> None:
+        """Copy what is to be copied, then put the list in the place of the one before. The mark is
+        there all the while."""
+        made: list[Path] = []
+        new = self.folder / f"{MARK}.new"
+        try:
+            for source, at in self.copies:
+                to = self.folder / at
+                if not to.parent.is_dir():
+                    to.parent.mkdir()
+                    made.append(to.parent)
+                made.append(to)
+                shutil.copyfile(source, to)
+            made.append(new)
+            new.write_bytes((_SAYS + _written(_day(since), self.versions)).encode())
+            os.replace(new, self.folder / MARK)
+        except BaseException as error:
+            for path in reversed(made):
+                with contextlib.suppress(OSError):
+                    path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
+            if not isinstance(error, OSError):
+                raise
+            why = error.strerror or type(error).__name__
+            raise ContractError(f"{self.folder} could not be written in: {why}. Nothing was "
+                                "added") from None  # fmt: skip
+
+
+_ONE = {"letter": "a letter", "comments": "comments"}
+
+
+def _day(since: str | None) -> date | str:
+    try:
+        return date.fromisoformat(since or "")
+    except ValueError:
+        return since or ""
 
 
 # ------------------------------------------------------------------------------------- show
@@ -195,6 +317,13 @@ def _read(mark: Path) -> tuple[str | None, list[dict[str, Any]] | None, str | No
 def _files(version: dict[str, Any]) -> list[str]:
     """The files of a version: the paper's, then the letter and the comments that go with it."""
     return [*version["files"], *(version[one] for one in ("letter", "comments") if one in version)]
+
+
+def _listable(at: str) -> str:
+    if _inside(at):
+        return at
+    raise ContractError(f"{at} has a colon or a backslash in it, which the folder's list cannot "
+                        "hold: name a copy without it. Nothing was changed")  # fmt: skip
 
 
 def _inside(file: str) -> bool:

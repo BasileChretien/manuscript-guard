@@ -209,9 +209,10 @@ COMMANDS: dict[str, Declared] = {
         package=f"{READ} {FOLDER}", report_draft=WRITE, letter=WRITE,
     ),  # fmt: skip
     "screen": _row("json", files=READ),
-    "compare": _row("json", old=READ, new=READ, response=READ, comments=READ, out=WRITE,
-                    report_draft=WRITE),  # fmt: skip
-    "confidential": _row("verb json", folder=FOLDER, paper=READ),
+    "compare": _row("json", old=f"{READ} {FOLDER}", new=READ, response=READ, comments=READ,
+                    out=WRITE, report_draft=WRITE),  # fmt: skip
+    "confidential": _row("verb json", folder=FOLDER, paper=READ, version=READ, letter=READ,
+                         comments=READ),  # fmt: skip
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),

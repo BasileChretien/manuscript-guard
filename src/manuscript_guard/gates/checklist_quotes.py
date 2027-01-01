@@ -67,6 +67,8 @@ __all__ = [
 _CLOSING = " .:;,"
 #: What `where` says, case aside, of an item addressed in the paper's title.
 _TITLE_WHERE = frozenset({"title", "the title"})
+#: How an answer that is written for the author says it.
+PAPER_TITLE = "Title"
 #: How a finding names the paper's title, where a quote is looked for or stands.
 TITLE_SHOWN = say("the title in paper.yaml")
 
@@ -109,6 +111,13 @@ class _Part:
             return say("the caption of {display}",
                        display=Caption(kind, supplementary, number, "").label)  # fmt: skip
         return repr(self.title) if self.title else say("the text before the first heading")
+
+    @property
+    def where(self) -> str:
+        """What an answer's `where` says to name it; nothing before the first heading."""
+        if self.paper_title:
+            return PAPER_TITLE
+        return Caption(*self.caption, "").label if self.caption is not None else self.title
 
 
 @dataclass(frozen=True)
@@ -186,6 +195,16 @@ class Manuscript:
         if words(quote) < QUOTE_WORDS:
             return None
         return self.place(quote, where)
+
+    def places(self, quote: str) -> tuple[str, ...]:
+        """What `where` would say of each place `quote` stands in: the sections and captions whose
+        own text holds it, or else, for one that runs on into a subsection, the smallest section
+        that holds it whole."""
+        own = [part.where for part in self.parts if _stands(quote, part.own)]
+        if own:
+            return tuple(dict.fromkeys(own))
+        whole = [part for part in self.parts if _stands(quote, part.enclosed)]
+        return (min(whole, key=lambda part: len(part.enclosed[0])).where,) if whole else ()
 
     def place(self, quote: str, where: str) -> Placed:
         """Whether `quote` stands under what `where` names; and if not, where it does: the

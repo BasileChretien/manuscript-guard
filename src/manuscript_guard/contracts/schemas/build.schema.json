@@ -115,10 +115,11 @@
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "options: options that do not go together. project: the project's own settings cannot be read. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has the document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. marked-up: the paper was made and its marked-up copy was not. latex: LaTeX stopped. build: any other reason the document could not be made. unexpected: an error in the engine itself.",
+          "description": "options: options that do not go together. project: the project's own settings cannot be read. in-confidence: the folder it works in, or a path it was given or came to, is in a folder marked as somebody else's paper. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has the document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. marked-up: the paper was made and its marked-up copy was not. latex: LaTeX stopped. build: any other reason the document could not be made. unexpected: an error in the engine itself.",
           "enum": [
             "options",
             "project",
+            "in-confidence",
             "checks-failing",
             "pandoc-missing",
             "latex-missing",

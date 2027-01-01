@@ -165,6 +165,10 @@ xfail_strict = true
 # parallel runs need one each, and a full run writes some three hundred thousand files.
 # tests/test_temp_folders.py holds this.
 tmp_path_retention_policy = "failed"
+# A test that has run for a quarter of an hour says where it stands, every thread of it, and goes
+# on, but for one that `stopped_if_stuck` ends (tests/conftest.py). One that hung was stopped by
+# GitHub after 49 minutes with one line of its stack (2026-12-31).
+faulthandler_timeout = 900
 
 [tool.ruff]
 line-length = 100

@@ -21,7 +21,7 @@ from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.findings import FAIL, INFO, WARN
 from manuscript_guard.gates.as_sent import NEW, OLD, TYPED, UNSURE, newness
-from manuscript_guard.gates.revision import check_revision
+from manuscript_guard.gates.revision import check_revision, displays
 from manuscript_guard.sent_copy import read_sent
 from manuscript_guard.text.latex.printed import POINTER
 
@@ -111,12 +111,28 @@ def test_what_differs_by_its_citation_alone_waits_for_an_author(sent: Path, caps
     _claims(sent, *_quotes(CITED))
     told = _said(sent, capsys)
     (claim,) = told["reviewers"][0]["points"][0]["claims"]
-    assert claim["unsure"] == {"why": "printed", "nearest": PRINTED, "signed": None,
-                               "finding": claim["unsure"]["finding"]}  # fmt: skip
+    assert claim["unsure"] == {"why": "printed", "filled": CITED, "nearest": PRINTED,
+                               "finding": claim["unsure"]["finding"], "signed": None}  # fmt: skip
     assert [one["code"] for one in claim["findings"]] == ["quoted-text-unsure"]
     assert told["sent"]["files"] == ["As sent.docx"]
     assert _found(sent) == {"quoted-text-unsure": WARN}
     assert _found(sent, submission=True) == {"quoted-text-unsure": FAIL}
+
+
+def test_an_author_is_shown_the_numbers_that_they_vouch_for(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """The claim's own quote holds a binding where the paper prints a number, and the word is
+    kept for the number. A finding shows a part of so long a sentence alone."""
+    value, number = "{{results.ror.point}}", displays(load_project(project)[0])["results.ror.point"]
+    said = "The class is known for it, as " + "one report and " * 12 + "another said, with {}."
+    _write(project, said.format(value))
+    assert _opened(project, _word(tmp_path, said.format(number).replace("it, as", "it as"))) == 0
+    _claims(project, *_quotes(said.format(value).replace(" and another", "\nand another")))
+    (claim,) = _said(project, capsys)["reviewers"][0]["points"][0]["claims"]
+    assert value in claim["quote"]
+    assert claim["unsure"]["filled"] == said.format(number)
+    assert claim["findings"][0]["context"] != claim["unsure"]["filled"]
 
 
 def _signed(root: Path, capsys) -> int:

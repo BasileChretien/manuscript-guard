@@ -67,6 +67,10 @@ a fix".
   - What says what should become of the paper is known by a short list of phrases, in English. A
     verdict in other words stays among the points. Pinned by
     `tests/test_confidential_read.py::test_a_verdict_in_other_words_is_not_seen`.
+  - What only uses the words of a verdict is known by a list as short: the data to be deposited
+    before publication, a null hypothesis that cannot be rejected in the same sentence. Said
+    otherwise, a good point is set apart, and is still shown, with that reason. Pinned by
+    `tests/test_confidential_read.py::test_what_is_no_verdict_may_be_taken_for_one`.
   - Words that tell a model what to do are counted in all of a Word file, and in the text alone of
     another kind: white text in a PDF is read as the rest and is not said to be hidden. Pinned by
     `tests/test_confidential_read.py::test_words_meant_for_a_model_are_counted_before_the_question_and_after`.

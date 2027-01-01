@@ -145,7 +145,7 @@ def _places(count: int) -> str:
 
 def _not_read(paper: Paper) -> list[str]:
     left = [f"  not read: {', '.join(paper.not_read)}"] if paper.not_read else []
-    return [*left, *(f"  {one[0].upper()}{one[1:]}" for one in paper.notes)]
+    return [*left, *(f"  {one}" for one in paper.notes)]
 
 
 _WHY = {"not-in-paper": "the words it quotes are not in the paper",

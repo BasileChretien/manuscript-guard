@@ -133,6 +133,8 @@ def test_a_command_that_names_it_is_refused(
     "mguard confidential --agreed (Get-Content a.txt) delete $F",
     'eval "mguard confidential" delete $F',
     "python -c \"run(['mguard', 'confidential'] + ['delete', f])\"",
+    'cd $D; mguard confidential --file "my own paper.md" $V .',
+    'mguard confidential --file "$D/my own paper.md" $V "$D"',
 ])  # fmt: skip
 def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
     command: str, desk: Path, capsys, monkeypatch
@@ -150,6 +152,13 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
     "mguard confidential --model gemma4:26b read $F", "cd $D; mguard confidential 're''ad' .",
     'mguard confidential --model "$M" read "$F"', "mguard confidential --dry-run 2>$null read $F",
     "python -c \"import subprocess; subprocess.run(['mguard', 'confidential', 'read', f])\"",
+    # After an option that takes several words, or a name with spaces in it.
+    'cd $D; mguard confidential --file "my paper.md" --model m read . --agreed 0123456789abcdef',
+    "cd $D; mguard confidential --file a.md b.md c.md --model m read .",
+    "cd $D; mguard confidential --model m --file a.md b.md c.md -- read .",
+    'cd $D; mguard confidential --report-draft "my new report.md" read .',
+    'mguard confidential --file "$D/my paper.md" --model "$M" read "$D"',
+    "python -c \"run(['mguard', 'confidential', '--file', 'my own paper.md', 'read', f])\"",
 ])  # fmt: skip
 def test_a_reading_by_a_model_is_the_persons_where_the_folder_cannot_be_told(
     command: str, desk: Path, capsys, monkeypatch
@@ -165,6 +174,7 @@ def test_a_reading_by_a_model_is_the_persons_where_the_folder_cannot_be_told(
     "mguard confidential add $F --version 'to read/x.docx'", "mguard confidential show read",
     'echo "manuscript-guard confidential is for a paper you read"',
     "rg 'mguard confidential' read.md",
+    "echo 'manuscript-guard confidential says what --file gives a model to read'",
     "mguard read $F --what results", "git commit -m 'manuscript-guard confidential: read again'",
     "mguard check; echo confidential delete", "mguard confidential show delete-me",
     "mguard confidential start reviews/delete $P", "mguard confidential --help",

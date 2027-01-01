@@ -82,7 +82,8 @@ points against it.
   provider can be named. While the command runs, it can connect to nothing but that Ollama.
 - **The whole paper, or nothing.** It reads the newest version in the folder and the supplement with
   it. Where the model cannot hold all of it, nothing is read: name a model that holds more, or the
-  paper's file alone with `--file`. No figure is read, and it says which files were not.
+  paper's file alone with `--file`. No figure is read, nor an equation made in Word. It says so,
+  and which files were not.
 - **Each point quotes words of the paper**, and is put under the file and the section where they
   stand. A point whose words are not in the paper is set apart, and so is one that says whether the
   paper should be published. That is for you to say.

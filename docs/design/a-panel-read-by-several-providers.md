@@ -79,8 +79,10 @@ alone, since Ollama passes such a name on by the name. The question:
 - holds nothing of the paper, not even a model's name, and uses no key;
 - goes to the built-in Ollama's address and to no other. A provider the author adds is never
   asked, because its address may be a tunnel to a machine that is not theirs;
-- takes five seconds at most in all, since Windows needs about four to say that nothing listens
-  at `localhost`.
+- takes a minute at most in all. Where nothing listens at `localhost` the system says so, on Windows
+  in about four seconds. An Ollama that is there can be slow: on a busy computer one took three
+  seconds for its list, and 31 to say what a model holds (2027-01-02). Five seconds was the limit
+  before, and such a one was said not to answer.
 
 What Ollama does not say is not known: that it is off, does not list the model, or answers in
 a way that cannot be read is said as such, and the model is never said to stay. What was asked

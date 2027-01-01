@@ -75,12 +75,15 @@ so.
 
 It reads the newest version in the folder's list, the supplement with it, as `audit` does: Word,
 PDF, LaTeX and Markdown. A file given by hand goes before the list. What it does not read is named
-in the answer and in the draft: figures, a file of another kind, and that the tables of a PDF are
-lines and not cells.
+in the answer and in the draft: figures, a file of another kind, a `.tex` that the paper does not
+input, how many equations a Word file has that were made in Word, and that the tables of a PDF are
+lines and not cells. What a paper in LaTeX inputs is among its files, so the yes is for it too.
 
 - The window is set for the text and the answer together. Nothing here counts a model's tokens
-  exactly, so the first size is an estimate. Where Ollama says that the text is too long, it is
-  asked again with a larger one, up to the most the model holds.
+  exactly, so the first size is an estimate. Where Ollama says that the text is too long, or the
+  answer was cut because the text had left too little of the window for it, it is asked again with a
+  larger one, up to the most the model holds. A paper full of numbers needs this: a token may be
+  one digit, and the estimate is three bytes.
 - Where that is not enough, **nothing is read**, and the answer says how long the paper is, how
   much the model holds, and that the paper can be given without its supplement. No part is ever
   read in the place of the whole.
@@ -113,7 +116,9 @@ one, so this is a shape of its own. The engine then does the rest:
 - **The section is where the words stand**, and not what the model says.
 - **A point or a summary that says what should become of the paper is set apart too**: "should be
   rejected", "major revision", "suitable for publication". This is a short list of phrases, and one
-  that it does not have goes through.
+  that it does not have goes through. What a review says in the same words of something else stays:
+  the data to be deposited before publication, a hypothesis that cannot be rejected, the code of
+  the study that should be published. That list is short too.
 
 What is set apart is given with its reason, and is in no draft. A point that is not set apart may be
 wrong all the same: its words are in the paper, and what it says of them is the model's. The answer
@@ -183,6 +188,23 @@ A stand-in takes Ollama's place, as in the panel's tests, and no test asks a rea
 By hand, before a release, on a paper that may be used for it: two models on a real Ollama, one of
 them passed on under another name; a paper that is too long; and on a Mac with the MLX engine, what
 is left on the disk.
+
+**Tried by hand on 2027-01-02**, on Windows with Ollama 0.40.26, on an invented paper with 14 faults
+put into it. All but the Mac was tried.
+
+- `gemma4:26b-a4b` and `qwen3.8:27b` each read it whole, in one and a half and three minutes, most
+  of it to load the model, and each named 12 of the 14. That is one reading each, and no measure of
+  a model. A point of Gemma's that copied the paper's words with one left out was set apart.
+- A second Ollama passed a model on to a small server on the same computer. Asked by the model's
+  plain name, that server heard the text. Through the command it heard nothing, and nothing either
+  where the list was made to say that the model runs here.
+- A supplement full of numbers was refused at the first size, and read at the second. One that just
+  fitted left 679 tokens for the answer, which was then said to come from a model that reasons at
+  length: it is now asked again.
+- Ollama took 31 seconds to say what a model holds, and was said after five not to answer: it now has
+  a minute.
+- A PDF, white words that tell a model to praise, a limit of six seconds, and Ctrl-C while it read:
+  each as it is written here, and the model stopped with the command.
 
 ## In two pull requests
 

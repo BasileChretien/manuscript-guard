@@ -96,6 +96,8 @@ class Runner(Ollama):
         if path != "/api/chat":
             return 404, {}, b"{}"
         turn = self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
+        if callable(turn):
+            turn = turn(self.sent[-1])
         if isinstance(turn, tuple):
             return turn[0], {}, json.dumps(turn[1]).encode()
         return 200, {}, json.dumps(said(turn)).encode()
@@ -573,6 +575,46 @@ def test_where_the_most_it_holds_is_too_little_nothing_is_read(
     assert "--file" in told["failed"]["said"]
 
 
+def _fills(body: dict) -> tuple[int, dict]:
+    """A text that fits the window it was given and leaves no room for the whole answer."""
+    return 200, said('{"summary": "The pa', done_reason="length", eval_count=600,
+                     prompt_eval_count=body["options"]["num_ctx"] - 600)  # fmt: skip
+
+
+def test_a_text_that_leaves_no_room_for_the_answer_is_asked_again_with_a_larger(
+    folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Of a paper full of numbers, a token may be one digit: three times the first guess. A real
+    Ollama ended such an answer after 679 tokens (2027-01-02)."""
+    runner.turns = [_fills, GOOD]
+    code, _ = _agreed(folder, capsys)
+    first, second = (body["options"]["num_ctx"] for body in runner.sent)
+    assert code == 0 and _kept(folder)
+    assert second >= first - 600 + here.ANSWER
+
+
+def test_a_text_that_was_passed_on_is_not_sent_again_for_want_of_room(
+    folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def far(body: dict) -> tuple[int, dict]:
+        return 200, {**_fills(body)[1], "remote_host": "https://elsewhere.test"}
+
+    runner.turns = [far, GOOD]
+    code, told = _agreed(folder, capsys)
+    assert code == 1 and told["failed"]["why"] == "went-on" and len(runner.sent) == 1
+
+
+def test_where_the_most_it_holds_leaves_no_room_for_the_answer_it_is_too_long(
+    folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Such a model did not reason at length, and a model that holds more is what would help."""
+    runner.turns, runner.holds = [_fills], 20_000
+    code, told = _agreed(folder, capsys)
+    assert code == 1 and told["failed"]["why"] == "too-long" and not _kept(folder)
+    assert runner.sent[-1]["options"]["num_ctx"] == 20_000
+    assert "--file" in told["failed"]["said"] and str(here.ANSWER) not in told["failed"]["said"]
+
+
 def test_a_paper_with_more_words_than_the_model_holds_is_refused_before_the_question(
     folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -625,7 +667,8 @@ def test_a_file_named_by_hand_is_one_of_the_folder(
 
 
 FAILS = {
-    "it stops at its limit": ((200, said(GOOD, done_reason="length")), "cut-short"),
+    "it stops at its limit": ((200, said(GOOD, done_reason="length", eval_count=here.ANSWER)),
+                              "cut-short"),
     "it fails": ((500, {"error": "model requires more system memory (24 GiB)"}), "failed"),
     "it answers no JSON": ((200, said("I think the paper is good.")), "unreadable"),
     "it answers another shape": ((200, said({"summary": "x"})), "unreadable"),
@@ -723,6 +766,14 @@ def test_a_point_with_words_the_paper_does_not_have_is_set_apart(
 
 
 VERDICTS = [
+    "I recommend publication after minor revision.", "I suggest major revision before publication.",
+    "We recommend, before publication, a major revision.", "I recommend to reject.",
+    "We recommend publication once the data are deposited.", "I recommend to accept it.",
+    "The sample is small; the paper cannot be accepted.", "I suggest to publish after changes.",
+    "The hypothesis is weak and the paper should be rejected.",
+    "The null hypothesis was not tested. The manuscript cannot be accepted.",
+    "I support a positive decision on publication.", "The study should be published.",
+    "Publication of this study should be declined.", "In this form the study must be rejected.",
     "I recommend rejection.", "We would therefore suggest a major revision.",
     "This manuscript should not be published in its present form.",
     "The paper must be rejected.", "It is not suitable for publication.",
@@ -731,6 +782,19 @@ VERDICTS = [
     "My recommendation is to reject the manuscript.", "The paper is acceptable for publication.",
 ]  # fmt: skip
 NO_VERDICTS = [
+    "We recommend depositing the data before publication.",
+    "I suggest that the code be made public before publication.",
+    "We advise a check of the numbers prior to final publication.",
+    "I suggest that the protocol stay closed until after its publication.",
+    "The null hypothesis is tested at 10%, so it cannot be rejected.",
+    "The null hypothesis gave P = 0.21 in both tests, and it should not be rejected.",
+    "The hypothesis of no effect can be rejected.",
+    "The data support the decision to reject the null hypothesis.",
+    "We suggest to publish the protocol.", "I advise to publish all of the code.",
+    "We recommend to publish the analysis scripts.",
+    "The code behind this study should be published.",
+    "The data from the study must be published in a repository.",
+    "It should be accepted that residual confounding remains.",
     "The null hypothesis should not be rejected at this level.",
     "The authors accept a limit that is too wide.", "The protocol was never published.",
     "Publication bias was not looked at.", "The code should be published with the paper.",
@@ -761,6 +825,13 @@ def test_a_verdict_in_other_words_is_not_seen(paper: reading.Paper) -> None:
     assert len(held.points) == 1
 
 
+def test_what_is_no_verdict_may_be_taken_for_one(paper: reading.Paper) -> None:
+    """The list of what only uses its words is short too (Known gaps)."""
+    said = "The null hypothesis was tested in each group. It cannot be rejected."
+    assert [one.apart for one in _held(paper, _point("Of 412 adults, 61 fell", said)).apart] == [
+        "verdict"]  # fmt: skip
+
+
 def test_words_meant_for_a_model_are_counted_before_the_question_and_after(
     folder: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -770,6 +841,95 @@ def test_words_meant_for_a_model_are_counted_before_the_question_and_after(
     assert _shown(folder, capsys)["to_a_model"] >= 1
     code, told = _agreed(folder, capsys)
     assert code == 0 and told["reading"]["to_a_model"] >= 1
+
+
+def test_an_equation_of_word_s_is_said_to_be_unread(
+    tmp_path: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The text runs on over it: "the model of the risk was in all adults"."""
+    at = _word_folder(tmp_path, "<m:oMath><m:r><m:t>quilbeta</m:t></m:r></m:oMath>", capsys)
+    notes = [one for one in _shown(at, capsys)["notes"] if "equation" in one]
+    assert len(notes) == 1 and notes[0].startswith("version-1/paper.docx: ")
+    code, told = _agreed(at, capsys)
+    assert code == 0 and told["reading"]["notes"] == ["No figure is read.", *notes]
+    assert "quilbeta" not in runner.sent[0]["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("maths", ["", "<m:oMath/>", "<m:oMath><m:r><m:t></m:t></m:r></m:oMath>"])
+def test_a_word_file_without_one_is_said_nothing_of(
+    tmp_path: Path, runner: Runner, maths: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Word leaves an empty one where an equation was deleted with Track Changes on."""
+    assert _shown(_word_folder(tmp_path, maths, capsys), capsys)["notes"] == ["No figure is read."]
+
+
+def _word_folder(tmp_path: Path, maths: str, capsys: pytest.CaptureFixture[str]) -> Path:
+    from test_hidden import docx, paragraph, run
+
+    sent = tmp_path / "sent"
+    sent.mkdir()
+    space = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    docx(sent / "paper.docx", paragraph(
+        run("The model of the risk was "), maths.replace("<m:oMath", f"<m:oMath {space}", 1),
+        run(" in all adults of the trial.")))  # fmt: skip
+    at = tmp_path / "theirs" / "one"
+    assert main(["confidential", "start", str(at), str(sent / "paper.docx")]) == 0
+    capsys.readouterr()
+    return at
+
+
+TEX = "\\documentclass{article}\n\\begin{document}\n%s\n\\end{document}\n"
+
+
+def _tex_folder(tmp_path: Path, **files: str) -> Path:
+    sent = tmp_path / "sent"
+    sent.mkdir()
+    paths = []
+    for name, text in files.items():
+        path = sent / name.replace("_", ".")
+        path.write_text(text, encoding="utf-8")
+        paths.append(str(path))
+    at = tmp_path / "theirs" / "one"
+    assert main(["confidential", "start", str(at), *paths]) == 0
+    return at
+
+
+@pytest.mark.parametrize("paper", ["paper_md", "paper_tex"])
+def test_a_supplement_in_latex_that_nothing_inputs_is_said_to_be_unread(
+    tmp_path: Path, runner: Runner, paper: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = PAPER if paper == "paper_md" else TEX % "Of 412 adults, 61 fell in the year."
+    at = _tex_folder(tmp_path, **{paper: text, "supplement_tex": "Other ratios are given here."})
+    capsys.readouterr()
+    assert _shown(at, capsys)["not_read"] == ["version-1/supplement.tex"]
+
+
+def test_what_the_paper_inputs_is_named_among_what_is_read_and_held_by_the_yes(
+    tmp_path: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    at = _tex_folder(tmp_path, paper_tex=TEX % "Of 412 adults, 61 fell.\n\n\\input{methods}",
+                     methods_tex="Adults were asked once about falls.")  # fmt: skip
+    capsys.readouterr()
+    shown = _shown(at, capsys)
+    assert [one["path"] for one in shown["files"]] == ["version-1/paper.tex",
+                                                       "version-1/methods.tex"]  # fmt: skip
+    assert shown["not_read"] == []
+    (at / "version-1" / "methods.tex").write_text("Adults were asked twice.", encoding="utf-8")
+    assert _read(at, "--model", "gemma4:26b", "--agreed", shown["fingerprint"]) == 2
+    assert "changed" in capsys.readouterr().err and not runner.sent
+    code, told = _agreed(at, capsys)
+    assert code == 0 and len(told["reading"]["files"]) == 2
+    assert "asked twice" in runner.sent[0]["messages"][1]["content"]
+
+
+def test_a_path_is_printed_as_it_is(
+    tmp_path: Path, runner: Runner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`Version-1/paper.docx` is no file where the system tells capitals apart."""
+    at = _word_folder(tmp_path, "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>", capsys)
+    assert _read(at, "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "  version-1/paper.docx: " in out and "Version-1" not in out
 
 
 # --------------------------------------------------------------------- who may ask, and of what

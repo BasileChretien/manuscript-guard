@@ -24,6 +24,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import puppeteer from "puppeteer-core";
+import { everyOrder } from "./approval-orders.mjs";
 
 const [pagePath, browserName, given] = process.argv.slice(2);
 const KNOWN = {
@@ -536,7 +537,8 @@ try {
       await signing.page.click("#approve");
       const again = (await saved(signing.page)).approves || {};
       check(again.at >= given.at, `given again: ${JSON.stringify(again)}`);
-      // The page open twice: what one does, the other knows before it saves or takes one back.
+      // The page open twice: what one does, the other knows before it saves. Every other order of
+      // what the two can do is walked below.
       const second = await signing.context.newPage();
       await second.goto(origin + "/", { waitUntil: "load" });
       await signing.page.bringToFront();
@@ -562,6 +564,14 @@ try {
       check(!signing.errors.length, `the approval's script failed: ${signing.errors.join("; ")}`);
       console.log(`the approval: ${told.parts.length} parts shown, given and taken back`);
       await signing.context.close();
+      const orders = await open("every order of an approval", null, "/", true);
+      const walked = await orders.page.evaluate(everyOrder);
+      check(!walked.wrong.length,
+        `${walked.wrong.length} orders go wrong, such as: ${walked.wrong.slice(0, 5).join("\n  ")}`);
+      check(walked.states > 40 && walked.unkept > 10, `the walk met few states: ${JSON.stringify(walked)}`);
+      console.log(`every order of an approval: ${walked.states} states of two tabs, ${walked.unkept} of one whose browser stops keeping it`);
+      check(!orders.errors.length, `the walk's script failed: ${orders.errors.join("; ")}`);
+      await orders.context.close();
     }
 
     // A note kept under an earlier key (`notes_earlier`: another page the register records, or

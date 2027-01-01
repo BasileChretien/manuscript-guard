@@ -227,10 +227,10 @@ page, who did what, and the declarations. Then it says how many of its questions
 yet and how many they answered by saying that something needs changing, and offers one button: "I
 have read this version, and it may be sent". They can approve with questions open; what is open
 stays open, and `submit` goes on saying it. The approval goes in the answers file they send back.
-They can take it back on the page, and no file they save after that holds it: its name ends in
-`-no-approval.json`. If they have sent you one that does hold it, they write to you: delete their
-file under `approvals/`, and that answers file, which would bring the approval back if you
-imported it again.
+They can take it back on the page, and no file they save after that holds it. Where they had saved
+one that does, the name of the next ends in `-no-approval.json`. If they have sent you the one
+that does, they write to you: delete their file under `approvals/`, and that answers file, which
+would bring the approval back if you imported it again.
 
 `checker import` records it in `approvals/`, as `approve` would, with the page it came by. If the
 paper or the title page has changed since that page was made, it is recorded as an approval of the

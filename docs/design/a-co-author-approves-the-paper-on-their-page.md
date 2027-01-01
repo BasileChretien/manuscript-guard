@@ -52,12 +52,14 @@ every recap.
 **It can be taken back.** The browser keeps the approval with the version it is of, so a page
 written again for another version starts with none. The button takes it back at any time, and no
 file saved after that holds it. Where one was saved with it before, the page cannot know whether it
-was sent: it says that the file still holds the approval, and whom to write to. A file saved after
-an approval was taken back ends in `-no-approval.json`, since a browser would only have numbered it
-beside the one that holds it. The page may be open twice, so the approval is read again before it is
-given, taken back, saved or copied. The first design took the button away once a file was saved, and
-every later file then brought back an approval that its author had withdrawn by e-mail (rounds 2 and
-3 of #1393).
+was sent: it says that the file still holds the approval, and whom to write to. The name of the next
+file then ends in `-no-approval.json`, since a browser would only have numbered it beside the one
+that holds the approval. The page may be open twice, so the approval is read again before it is
+given, taken back, saved or copied. One taken back is kept as that: an approval that is no longer in
+the browser was cleared with its data, and stands while the page is open. The first design took the
+button away once a file was saved, and every later file then brought back an approval that its author
+had withdrawn by e-mail. Rounds 2 to 4 of #1393 each found one more order of these steps that went
+wrong, so `web/test/approval-orders.mjs` walks every one.
 
 **An author's page is written again whenever the version changes.** A page was kept where it would
 show the same, results written again with the same values included (round 1 of #1176). An approval

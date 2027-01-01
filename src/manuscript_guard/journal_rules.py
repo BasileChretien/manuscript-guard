@@ -16,7 +16,9 @@ There is a closed list of the rules a person is asked about (`ASKED`). Each is i
 
 So what is confirmed is held to a digest of the value and the words (`rule_digest`), and what is
 said not to be there to one of the pages (`pages_digest`). A rule the profile states beside the
-list, a box or one of the artwork guide's, has no state here.
+list, a statement or a box of another name, has no state here. That the pages have no rule may be
+said of a whole block too, the boxes, the graphical abstract or the figures' files
+(`journal_blocks`), and is then said of each of its rules that the profile does not state.
 
 What a model proposed is in no profile (`journal_proposals`). It is given beside a rule that no
 person has settled, which is one that is open or unconfirmed.
@@ -28,14 +30,16 @@ person's word (`journal_confirm`), and G4 names the rules nobody confirmed
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from manuscript_guard import journal_blocks
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.gates.journal_quotes import (
     Page,
+    artwork_of,
     page_digest,
     pages_of,
     rules_of,
@@ -70,15 +74,14 @@ ASKED: tuple[str, ...] = (
     "english_variant",
     "blinding",
     "reporting_guidelines",
+    *(key for keys in journal_blocks.KEYS.values() for key in keys),
 )
 #: Of `references:`, what a journal's page says of its style: its name, and whether it numbers. The
 #: file of the style and the heading of the list are chosen for the build.
 STYLE = ("style_name", "numbered")
 
-#: The blocks `rules_of` leaves out, since `quotes:` has no key for what they hold, each with what
-#: it says of the page it was read from, which is no rule.
-_UNQUOTED = {"figures": ("source_url", "read_on", "confirmed"),
-             "data_availability": ("source", "retrieved_on")}  # fmt: skip
+#: Of `data_availability:`, which `quotes:` has no key for, where it was read, which is no rule.
+_SHARING_READ = ("source", "retrieved_on")
 
 #: What `normalise` reads each character as, where that is not itself.
 _FOLD = {**{chr(wide): chr(plain) for wide, plain in _WIDE.items()}, **_EQUIVALENT}
@@ -113,6 +116,8 @@ class Word:
     by: str
     on: str
     stands: bool
+    #: The block it was said of as a whole (`journal_blocks.KEYS`), None for the rule alone.
+    of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -167,15 +172,14 @@ def read(project: Project, slug: str, document: dict) -> Read:
 
     pages = tuple((page, stored_text(page)) for page in pages_of(project, slug, document))
     folded = [(page, _Folded(text)) for page, text in pages if text is not None]
-    stated = {key: said for key, value in {**rules_of(document), **_unquoted(document)}.items()
+    stated = {key: said for key, value in {**stated_by(document), **_unquoted(document)}.items()
               if (said := _stated(key, value)) is not None}  # fmt: skip
     keys = [*ASKED, *(key for key in stated if key not in ASKED)]
-    looked_in = pages_digest(pages)
     path = profile_path(project, slug)
     kept = readings(project, slug, path, pages) if path is not None else []
     by = {key: [Proposed(one, *_places(folded, key, one.held.quote)) for one in found]
           for key, found in proposals(kept, stated).items()}  # fmt: skip
-    rules = tuple(_with(_rule(key, stated.get(key), document, folded, looked_in), by.get(key, ()))
+    rules = tuple(_with(_rule(key, stated.get(key), document, folded, pages), by.get(key, ()))
                   for key in keys)  # fmt: skip
     manual = tuple(
         Rule(str(entry["rule"]), False, None, None, str(entry["quote"]),
@@ -200,40 +204,51 @@ def _with(rule: Rule, proposed: Iterable[Proposed]) -> Rule:
 def unconfirmed(document: dict) -> list[str]:
     """The rules of the profile that a person is asked about and nobody has confirmed as they are,
     in the order of `ASKED`. It reads no page."""
-    held, rules = document.get("confirmed") or {}, rules_of(document)
+    held, rules = document.get("confirmed") or {}, stated_by(document)
     found = [(key, said) for key in ASKED if (said := _stated(key, rules.get(key))) is not None]
     return [key for key, value in found
             if key not in held or held[key]["sha256"] != rule_digest(
                 key, value, (document.get("quotes") or {}).get(key))]  # fmt: skip
 
 
+def stated_by(document: dict) -> dict[str, object]:
+    """Each rule of the profile that may have a quote, by its key, as the profile writes it."""
+    return {**rules_of(document), **artwork_of(document)}
+
+
 def _unquoted(document: Mapping) -> dict[str, object]:
-    return {f"{block}.{name}": value for block, not_rules in _UNQUOTED.items()
-            for name, value in (document.get(block) or {}).items()
-            if name not in not_rules}  # fmt: skip
+    return {f"data_availability.{name}": value
+            for name, value in (document.get("data_availability") or {}).items()
+            if name not in _SHARING_READ}  # fmt: skip
 
 
 def _stated(key: str, value: object) -> object:
     """What the profile says of the rule; None where it says nothing. Of `references:`, the style
-    alone (`STYLE`): one that names only the style's file says nothing of what the page asks."""
+    alone (`STYLE`): one that names only the style's file says nothing of what the page asks. Of a
+    box, what the page says of it."""
     if key != REFERENCES or not isinstance(value, Mapping):
-        return value
+        return journal_blocks.of_the_page(key, value)
     return {name: value[name] for name in STYLE if name in value} or None
 
 
-def _rule(key: str, value: object, document: dict, folded: list, looked_in: str | None) -> Rule:
+def _rule(key: str, value: object, document: dict, folded: list, pages: Sequence) -> Rule:
     asked = key in ASKED
     quote = (document.get("quotes") or {}).get(key) if value is not None else None
     yes = (document.get("confirmed") or {}).get(key)
-    no = (document.get("no_rule") or {}).get(key)
+    absent = document.get("no_rule") or {}
+    no, of = absent.get(key), None
+    if no is None and value is None:
+        of = journal_blocks.block_of(key)
+        no = absent.get(of)
     word = None
     digest = rule_digest(key, value, quote) if value is not None else None
     if yes and (value is not None or not no):
         same = value is not None and yes["sha256"] == digest
         word = Word(CONFIRMED, yes["by"], yes["read_on"], same)
     elif no:
-        same = value is None and looked_in is not None and no["page_sha256"] == looked_in
-        word = Word(NONE, no["by"], no["read_on"], same)
+        now = pages_digest(pages, key) if value is None else None
+        same = now is not None and no["page_sha256"] == now
+        word = Word(NONE, no["by"], no["read_on"], same, of)
         quote = quote if value is not None else no.get("quote")
     if value is not None:
         state = CONFIRMED if word and word.stands else UNCONFIRMED
@@ -249,13 +264,21 @@ def rule_digest(key: str, value: object, quote: str | None) -> str:
     return digest_of(key, _stated(key, value), " ".join((quote or "").split()))
 
 
-def pages_digest(pages: Iterable[tuple[Page, str | None]]) -> str | None:
+def looked_in(pages: Iterable[tuple[Page, str | None]], key: str | None = None
+              ) -> list[tuple[Page, str | None]]:  # fmt: skip
+    """The pages that somebody looks in for the rule `key`: those of the instructions, or the one
+    that its block names for itself."""
+    return [(page, text) for page, text in pages
+            if (page.general if key is None else page.holds(key))]  # fmt: skip
+
+
+def pages_digest(pages: Iterable[tuple[Page, str | None]], key: str | None = None) -> str | None:
     """The digest of the pages of the instructions, which somebody who says that they have no such
-    rule looked in: the page's own where there is one. A page that is not stored here, as in a copy
-    of the project that leaves the journal's text out, is taken as the profile records it; None
-    where it records none, since nobody can say then that the pages are the same."""
+    rule looked in (`looked_in`): the page's own where there is one. A page that is not stored here,
+    as in a copy of the project that leaves the journal's text out, is taken as the profile records
+    it; None where it records none, since nobody can say then that the pages are the same."""
     digests = [page_digest(text) if text is not None else page.recorded[0][1]
-               for page, text in pages if page.general]  # fmt: skip
+               for page, text in looked_in(pages, key)]  # fmt: skip
     if None in digests:
         return None
     return digests[0] if len(digests) == 1 else digest_of(*sorted(digests))
@@ -330,5 +353,5 @@ def _places(folded: list, key: str, quote: str | None) -> tuple[tuple[Place, ...
 
 
 __all__ = ["ASKED", "CONFIRMED", "NONE", "OPEN", "PROPOSED", "STATES", "UNCONFIRMED", "Place",
-           "Proposed", "Read", "Rule", "Word", "pages_digest", "read", "rule_digest",
-           "unconfirmed"]  # fmt: skip
+           "Proposed", "Read", "Rule", "Word", "looked_in", "pages_digest", "read", "rule_digest",
+           "stated_by", "unconfirmed"]  # fmt: skip

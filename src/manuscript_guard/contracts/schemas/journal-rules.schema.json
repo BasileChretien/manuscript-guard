@@ -63,9 +63,9 @@
       "additionalProperties": false,
       "properties": {
         "rule": { "description": "Its key, as in the profile's `quotes`.", "$ref": "#/$defs/text" },
-        "asked": { "description": "Whether it is one of the closed list a person is asked about. False for a box, a rule on the figures' files, a statement of another name and the like, which are in the profile and are filled there.", "type": "boolean" },
+        "asked": { "description": "Whether it is one of the closed list a person is asked about. False for a statement or a box of another name, the figures of the supplement and the like, which are in the profile and are filled there.", "type": "boolean" },
         "state": { "description": "confirmed: it is in the profile, and a named person confirmed this value with these words. unconfirmed: it is in the profile, and nobody did, or it was changed since. proposed: it is not in the profile, and a model proposed it from the pages, in `proposals`. none: a named person says that the pages have no such rule. open: nobody has said anything of it, or the pages were changed since. Null for a rule that is not asked about.", "enum": ["confirmed", "unconfirmed", "proposed", "none", "open", null] },
-        "value": { "description": "What the profile says, as it writes it: a number, a text, a list, a statement with its `id` and `pattern`, or the style's `style_name` and `numbered`. Null where it does not state the rule." },
+        "value": { "description": "What the profile says, as it writes it: a number, a text, a list, a statement with its `id` and `pattern`, a box with its `id`, its `heading` and its numbers, the resolution of each kind of figure, or the style's `style_name` and `numbered`. Null where it does not state the rule." },
         "sha256": { "description": "The digest of its value and its words, null where the profile does not state it. Given back as `agreed`, it confirms the rule that was shown and no other.", "anyOf": [
           { "$ref": "#/$defs/digest" },
           { "type": "null" }
@@ -76,13 +76,14 @@
         "person": {
           "description": "What a named person said of it, null where nobody did.",
           "type": ["object", "null"],
-          "required": ["says", "by", "on", "stands"],
+          "required": ["says", "by", "on", "stands", "of"],
           "additionalProperties": false,
           "properties": {
             "says": { "description": "confirmed: this value, with these words. none: the pages have no such rule.", "enum": ["confirmed", "none"] },
             "by": { "$ref": "#/$defs/text" },
             "on": { "description": "The day, as YYYY-MM-DD.", "$ref": "#/$defs/text" },
-            "stands": { "description": "False once the value, the words or, for `none`, the pages were changed.", "type": "boolean" }
+            "stands": { "description": "False once the value, the words or, for `none`, the pages were changed.", "type": "boolean" },
+            "of": { "description": "The block the word was said of as a whole: `boxes`, `graphical_abstract` or `figures`. Null where it was said of this rule alone.", "type": ["string", "null"] }
           }
         },
         "proposals": {

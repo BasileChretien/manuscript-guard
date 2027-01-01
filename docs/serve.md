@@ -1691,12 +1691,14 @@ Five more things are done with `json`, each answered with the same object once i
   it. It does not choose the journal: `set` with `target_journal` does.
 - `add` with `url` stores a further page of the target journal's instructions and lists it.
 - `confirm` with `as_` says, in a person's name, that a rule is the journal's for this paper, with
-  the `value` (a list, one for each entry) and the `quote` they gave, or as the profile has it. **Give
+  the `value` (a list, one for each entry, and for a box or the figures' resolution one `name=value`
+  for each field) and the `quote` they gave, or as the profile has it. **Give
   the `sha256` of the rule you showed as `agreed`**: where the rule is another by then, `changed` is
   the answer and nothing is written.
 - `no_rule` with `as_`, and `quote` where a page says so itself, says that the pages have no such
-  rule, and takes out the one the profile states.
-- `take_out` leaves a rule open again.
+  rule, and takes out the one the profile states. It takes the name of a whole block too, `boxes`,
+  `graphical_abstract` or `figures`, and the `person` of each of its rules then has it as `of`.
+- `take_out` leaves a rule open again, or a block.
 
 These three are a person's acts: `capabilities` gives each as an `act`, and no agent's tool does
 them. A `confirm` of `each`, which `--confirm` with no rule stands for, asks at a terminal, and with

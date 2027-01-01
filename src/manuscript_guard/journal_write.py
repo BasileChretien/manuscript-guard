@@ -7,6 +7,9 @@ it again from what it holds. A rule stands in up to four places of it: its value
 stands, added after the last of its block, or taken out with its lines, and the rest of the file
 keeps its bytes. A comment beside a line that goes stays, on a line of its own.
 
+Of a box, where it was read and how LaTeX writes it are no part of the rule, and stay with it. A
+word on a whole block, `--no-rule figures`, goes once a rule of the block is given.
+
 A block that is not there is added at the end of the file. An empty one between braces, `quotes: {}`
 in the template, is opened. What `set` refuses of `paper.yaml` is refused here (`paper_edit`): an
 anchor, a key written twice, a list with a comment among its entries; and so is an entry added to a
@@ -21,7 +24,7 @@ from typing import Any
 
 import yaml
 
-from manuscript_guard import paper_edit
+from manuscript_guard import journal_blocks, paper_edit
 from manuscript_guard.ai_use_declared import _ends_in_a_comment, _last_line_end, comments_in
 from manuscript_guard.paper_edit import Refused, written
 
@@ -29,10 +32,12 @@ STATEMENTS, MANUAL = "required_statements", "manual"
 QUOTES, CONFIRMED, NO_RULE = "quotes", "confirmed", "no_rule"
 REFERENCES = "references"
 #: The lists whose items are found by a name of theirs, and which.
-NAMED_BY = {STATEMENTS: "id", MANUAL: "rule"}
-#: The blocks that go with the last of what they hold: the schema takes no empty `submission`, and
-#: the other two are written by this alone. Another is left as `{}`, or `[]`, with its comments.
-_GO_WHEN_EMPTY = frozenset({"submission", CONFIRMED, NO_RULE})
+NAMED_BY = {STATEMENTS: "id", MANUAL: "rule", journal_blocks.BOXES: "id"}
+#: The blocks that go with the last of what they hold: the schema takes no empty `submission`,
+#: `boxes` or `graphical_abstract`, and the other two are written by this alone. Another is left as
+#: `{}`, or `[]`, with its comments.
+_GO_WHEN_EMPTY = frozenset({"submission", CONFIRMED, NO_RULE, journal_blocks.BOXES,
+                            journal_blocks.GRAPHICAL})  # fmt: skip
 #: Written as they are, and not in quotation marks: a day, which YAML reads as one.
 _BARE = frozenset({"read_on"})
 
@@ -42,8 +47,11 @@ Where = tuple[str, ...]
 def places_of(key: str, value: object) -> dict[Where, object]:
     """Where the rule filed under `key` stands in the profile, and what it has there where its
     value is `value`: None for nothing. Of `references:` its style alone, since the rest of it is
-    chosen for the build."""
+    chosen for the build. A whole block, of which a person says that the pages have no rule, has no
+    value, and what it says of its page stays."""
     block, dot, name = key.partition(".")
+    if key in journal_blocks.KEYS:
+        return {}
     if key == REFERENCES:
         held = value if isinstance(value, Mapping) else {}
         return {(REFERENCES, one): held.get(one) for one in ("style_name", "numbered")}
@@ -52,18 +60,37 @@ def places_of(key: str, value: object) -> dict[Where, object]:
 
 def with_rule(text: str, key: str, *, value: object = None, quote: str | None = None,
               confirmed: Mapping[str, str] | None = None,
-              no_rule: Mapping[str, str] | None = None) -> str:  # fmt: skip
+              no_rule: Mapping[str, str] | None = None,
+              read_at: Mapping[str, object] | None = None) -> str:  # fmt: skip
     """`text`, a profile, where the rule `key` has this value, these words and this word of a
-    person's, each None for none, and nothing else is changed. Raises `paper_edit.Refused` where
-    that cannot be done."""
-    wanted = {**places_of(key, value), (QUOTES, key): quote, (CONFIRMED, key): confirmed,
-              (NO_RULE, key): no_rule}  # fmt: skip
+    person's, each None for none, and nothing else is changed. `read_at` is what a block that is
+    not there yet says of its page, before its first rule. Raises `paper_edit.Refused` where that
+    cannot be done."""
+    block, had = journal_blocks.block_of(key), paper_edit._loaded(text)
+    if block == journal_blocks.BOXES and isinstance(value, Mapping):
+        was = _at(had, (block, str(value["id"])))
+        value = _with_its_own(value, was if isinstance(was, Mapping) else {})
+    wanted: dict[Where, object] = {}
+    if read_at and value is not None and block is not None and block not in had:
+        wanted = {(block, name): held for name, held in read_at.items()}
+    wanted |= {**places_of(key, value), (QUOTES, key): quote, (CONFIRMED, key): confirmed,
+               (NO_RULE, key): no_rule}  # fmt: skip
+    if block is not None and (value is not None or _at(had, (block, key[len(block) + 1 :]))):
+        # Nor does it stand where somebody wrote the rule beside it by hand.
+        wanted[(NO_RULE, block)] = None
     if value is None and key == REFERENCES and quote is None:
         # The file of the style and the heading of the list are held to the words as well.
-        rest = (paper_edit._loaded(text).get(REFERENCES) or {}).keys() - {"style_name", "numbered"}
+        rest = (had.get(REFERENCES) or {}).keys() - {"style_name", "numbered"}
         if rest:
             del wanted[(QUOTES, key)]
     return _with(text, wanted, key)
+
+
+def _with_its_own(box: Mapping, was: Mapping) -> dict[str, object]:
+    """The box as the profile has it, each field where it was, with what is no rule of the page."""
+    kept = {name: box.get(name, was[name]) for name in was
+            if name in box or name in journal_blocks.NOT_THE_PAGE_S}  # fmt: skip
+    return {**kept, **box}
 
 
 def with_manual(text: str, rule: str, quote: str | None) -> str:
@@ -214,9 +241,14 @@ def _each_over(text: str, held: yaml.Node, new: Mapping[str, str]) -> str:
         key = there[0].value
         if key not in new:
             text = _gone(text, there[0].start_mark.index, there)
-        elif there[1].value != new[key]:
+        elif _read(there[1]) != new[key]:
             text = paper_edit._replaced(text, *there, new[key], sentences=True)
     return text
+
+
+def _read(held: yaml.Node) -> object:
+    """What a value of the file is, as the profile reads it."""
+    return paper_edit._plain(yaml.SafeLoader("").construct_document(held))
 
 
 def _after(text: str, block: tuple[yaml.Node, yaml.Node], indent: str,

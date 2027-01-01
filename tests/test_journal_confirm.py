@@ -48,6 +48,24 @@ Send the main document as a Word file or in PDF.
 Cite in the Harvard style, by author and year. Write in American English.
 Follow the STROBE checklist. Review is double-blind.
 Say who paid for the work. Say what interests each author has. Say where the data are.
+
+Beside the abstract
+Every paper has three to five highlights, each of at most 85 characters with the spaces.
+The key points, under Question and Answer, are no longer than 90 words.
+Research in context takes up to 250 words. A plain language summary is welcome.
+
+The graphical abstract
+The graphical abstract must be sent. Draw it 1,200 pixels wide and 675 pixels high.
+It is never smaller than 800 by 450 pixels, its sides are as 16:9, and it has 300 dpi or more.
+Save it in PNG or TIFF, in 2.5 MB at most, with no more than 40 words and six labels.
+Describe it in 250 characters or fewer. Its letters are of 8 points at least.
+
+The files of the figures
+Send each figure in EPS or TIFF. Photographs need 300 dpi, mixed art 600 and line art 1,200.
+Nothing goes over 2,400 dpi. A figure is 8.5 cm or 17.5 cm wide, and 230 mm high at most.
+A file has at most 20 MB. Letters are of 7 points or more, and lines of half a point, 0.5 pt.
+A legend has up to 300 words. Alternative text is asked for, in 150 characters.
+Figures are printed in grey. All of this applies once a paper is accepted.
 """
 
 
@@ -133,7 +151,7 @@ def test_a_rule_an_agent_filled_is_confirmed_as_it_stands(paper, capsys) -> None
     said = _run(paper, capsys, "--confirm", "limits.abstract_words", "--as", WHO)
     rule = _rule(said, "limits.abstract_words")
     assert rule["state"] == "confirmed" and rule["person"] == {
-        "says": "confirmed", "by": WHO, "on": TODAY, "stands": True}  # fmt: skip
+        "says": "confirmed", "by": WHO, "on": TODAY, "stands": True, "of": None}  # fmt: skip
     assert said["wrote"] == [{"what": "profile", "path": PROFILE.as_posix()}]
     # The file has the one entry more, and every line it had.
     assert _text(paper) == before + (
@@ -214,6 +232,53 @@ TYPED: dict[str, tuple[tuple[str, ...], str, object]] = {
     "english_variant": (("en-us",), "Write in American English", "en-US"),
     "reporting_guidelines": (("STROBE",), "Follow the STROBE checklist", ["STROBE"]),
     "blinding": (("double",), "Review is double-blind", "double"),
+    "boxes.highlights": (
+        ("items_min=3", "items_max = 5", "item_max_chars=85", "required=yes"),
+        "Every paper has three to five highlights, each of at most 85 characters",
+        {"id": "highlights", "heading": "^highlights$", "items_min": 3, "items_max": 5,
+         "item_max_chars": 85, "required": True}),
+    "boxes.key-points": (
+        ("headings=Question", "headings=Answer", "max_words=90"),
+        "The key points, under Question and Answer, are no longer than 90 words",
+        {"id": "key-points", "heading": "^key points$", "max_words": 90,
+         "headings": ["Question", "Answer"]}),
+    "boxes.research-in-context": (
+        ("heading=Research in context", "max_words=250", "file=Separate"),
+        "Research in context takes up to 250 words",
+        {"id": "research-in-context", "heading": "^Research in context$", "max_words": 250,
+         "file": "separate"}),
+    "boxes.plain-language-summary": (
+        ("required=no",), "A plain language summary is welcome",
+        {"id": "plain-language-summary", "heading": "^plain[- ]language summary$",
+         "required": False}),
+    "graphical_abstract.required": (("yes",), "The graphical abstract must be sent", True),
+    "graphical_abstract.width_px": (("1,200",), "Draw it 1,200 pixels wide", 1200),
+    "graphical_abstract.height_px": (("675",), "and 675 pixels high", 675),
+    "graphical_abstract.min_width_px": (("800",), "never smaller than 800 by 450 pixels", 800),
+    "graphical_abstract.min_height_px": (("450",), "never smaller than 800 by 450 pixels", 450),
+    "graphical_abstract.aspect_ratio": (("16 by 9",), "its sides are as 16:9", "16:9"),
+    "graphical_abstract.min_dpi": (("300",), "it has 300 dpi or more", 300),
+    "graphical_abstract.formats": (("PNG", ".tiff"), "Save it in PNG or TIFF", ["png", "tiff"]),
+    "graphical_abstract.max_file_mb": (("2,5",), "in 2.5 MB at most", 2.5),
+    "graphical_abstract.max_words": (("40",), "no more than 40 words", 40),
+    "graphical_abstract.max_labels": (("6",), "40 words and six labels", 6),
+    "graphical_abstract.alt_text_max_chars": (("250",), "Describe it in 250 characters", 250),
+    "graphical_abstract.min_text_pt": (("8.0",), "Its letters are of 8 points", 8),
+    "figures.formats": (("eps", "TIFF"), "Send each figure in EPS or TIFF", ["eps", "tiff"]),
+    "figures.min_dpi": (("halftone=300", "combination=600", "line_art=1,200"),
+                        "Photographs need 300 dpi, mixed art 600 and line art 1,200",
+                        {"halftone": 300, "combination": 600, "line_art": 1200}),
+    "figures.max_dpi": (("2400",), "Nothing goes over 2,400 dpi", 2400),
+    "figures.widths_mm": (("85", "175"), "A figure is 8.5 cm or 17.5 cm wide", [85, 175]),
+    "figures.max_height_mm": (("230",), "and 230 mm high at most", 230),
+    "figures.max_file_mb": (("20",), "A file has at most 20 MB", 20),
+    "figures.min_text_pt": (("7",), "Letters are of 7 points or more", 7),
+    "figures.min_line_pt": (("0.5",), "lines of half a point, 0.5 pt", 0.5),
+    "figures.legend_words": (("300",), "A legend has up to 300 words", 300),
+    "figures.alt_text": (("Requested",), "Alternative text is asked for", "requested"),
+    "figures.alt_text_max_chars": (("150",), "asked for, in 150 characters", 150),
+    "figures.print": (("greyscale",), "Figures are printed in grey", "greyscale"),
+    "figures.applies_from": (("acceptance",), "applies once a paper is accepted", "acceptance"),
 }  # fmt: skip
 
 
@@ -476,7 +541,11 @@ def test_every_rule_can_be_taken_out_and_the_profile_stays_one(begun, capsys) ->
     held = _held(begun)
     assert held["quotes"] == held["limits"] == held["structure"] == held["references"] == {}
     assert held["required_statements"] == []
-    assert not {"confirmed", "no_rule", "submission", "blinding"} & set(held)
+    assert not {"confirmed", "no_rule", "submission", "blinding", "boxes", "graphical_abstract"
+                } & set(held)  # fmt: skip
+    # Where the rules of the figures' files were read is no rule, and stays.
+    assert held["figures"] == {"source_url": "https://example.invalid/brief", "read_on": TODAY,
+                               "confirmed": True}  # fmt: skip
 
 
 # ------------------------------------------------------------------------------- `manual`

@@ -9,7 +9,9 @@ the least, since "250" stands on a page wherever a number does. That the words a
 this paper is what the person says, and nothing here can tell.
 
 `none` says that the pages have no such rule, and is held to the pages as they are stored. The rule
-the profile states goes with it, since nobody can say both.
+the profile states goes with it, since nobody can say both. It is said of a whole block too, the
+boxes, the graphical abstract or the figures' files (`journal_blocks`), where the profile states no
+rule of it, and no longer stands once a rule of the block is given.
 
 Any person who gives a name may say either (Basile, 2027-01-01), and a model's name is refused, as
 for every signature (`signatures`). A program that showed the person a rule gives the digest it had
@@ -30,7 +32,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from manuscript_guard import journal_pages, journal_write, paper_edit
+from manuscript_guard import journal_blocks, journal_pages, journal_write, paper_edit
 from manuscript_guard.contracts._schema import load_schema, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.journal import profile_path
@@ -40,9 +42,8 @@ from manuscript_guard.gates.journal_quotes import (
     _inside,
     _numbers_of,
     _on_page,
-    _states,
     pages_of,
-    rules_of,
+    says_number,
     stored_text,
 )
 from manuscript_guard.journal_form import STATEMENTS, headings_of, statement
@@ -55,9 +56,11 @@ from manuscript_guard.journal_rules import (
     REFERENCES,
     Word,
     _stated,
+    looked_in,
     pages_digest,
     read,
     rule_digest,
+    stated_by,
 )
 from manuscript_guard.journal_told import CHANGED, PERSON, PROFILE, REFUSED, RULE, VALUE, WORDS
 from manuscript_guard.journal_write import MANUAL
@@ -123,7 +126,7 @@ class _Profile:
     pages: Pages
 
     def value(self, key: str) -> object:
-        return _stated(key, rules_of(self.held).get(key))
+        return _stated(key, stated_by(self.held).get(key))
 
     def quote(self, key: str) -> str | None:
         return (self.held.get("quotes") or {}).get(key)
@@ -167,7 +170,7 @@ def confirm(project: Project, slug: str, key: str, person: str, values: Sequence
     elif agreed is None and was is None and not values and quote is None:
         offered = _the_one(key, _offered(project, slug, profile, key))
     as_it_is = (offered.value, offered.quote) if offered is not None else (was, had)
-    value = value_of(key, values, rules_of(profile.held).get(key)) if values else as_it_is[0]
+    value = value_of(key, values, stated_by(profile.held).get(key)) if values else as_it_is[0]
     if value is None:
         raise NotSaid(VALUE, f"the profile states no {key}: give what the page says with --value")
     said = _one_line(quote if quote is not None else as_it_is[1] or "")
@@ -184,9 +187,20 @@ def confirm(project: Project, slug: str, key: str, person: str, values: Sequence
     kept = had if " ".join((had or "").split()) == said else said
     _write(profile, project, lambda text: journal_write.with_rule(
         text, key, value=value, quote=kept,
-        confirmed={"by": name, "read_on": day, "sha256": digest}))  # fmt: skip
+        confirmed={"by": name, "read_on": day, "sha256": digest},
+        read_at=_read_at(profile, key, said, day)))  # fmt: skip
     return Said(profile.path, key, CONFIRMED, value, said, Word(CONFIRMED, name, day, True), True,
                 was if was != value else None)  # fmt: skip
+
+
+def _read_at(profile: _Profile, key: str, said: str, day: str) -> dict[str, object] | None:
+    """Where the words stand, for the rules of the figures' files, whose block says it of itself."""
+    if journal_blocks.block_of(key) != journal_blocks.ARTWORK:
+        return None
+    page = next(page for page, text in profile.pages
+                if page.holds(key) and text is not None and _on_page(text, said))  # fmt: skip
+    return {"source_url": page.url or profile.held["source_url"], "read_on": page.read_on or day,
+            "confirmed": True}  # fmt: skip
 
 
 def _offered(project: Project, slug: str, profile: _Profile, key: str) -> list[Held]:
@@ -205,19 +219,24 @@ def _the_one(key: str, offered: Sequence[Held]) -> Held | None:
 
 def none(project: Project, slug: str, key: str, person: str, quote: str | None = None) -> Said:
     """Write that `person` found no such rule on the pages of the journal, in the words of the page
-    where it says so itself, and take out the rule the profile states. Raises as `confirm` does."""
-    _asked(key)
+    where it says so itself, and take out the rule the profile states. `key` may name a whole block
+    (`journal_blocks.KEYS`) of which the profile states no rule. Raises as `confirm` does."""
+    _asked(key, whole=True)
     name, profile = a_person(person), _profile(project, slug)
-    general = [(page, text) for page, text in profile.pages if page.general]
-    absent = [page for page, text in general if text is None]
+    _states_none(profile, key, "say it of each rule by its name, or take those out first")
+    # A box goes with the page of its own that it may name, and the instructions are what is left.
+    of_a_box = journal_blocks.block_of(key) == journal_blocks.BOXES
+    place = "" if of_a_box else f"{key}." if key in journal_blocks.KEYS else key
+    looked = looked_in(profile.pages, place)
+    absent = [page for page, text in looked if text is None]
     if absent:
         raise NotSaid(REFUSED, f"{_names(project, absent)} is not stored here, so nobody can say "
                                "what it does not have: store the page with --store")  # fmt: skip
     said = _one_line(quote or "")
     if quote is not None:
-        _held(profile, key, None, said)
-    looked_in = pages_digest(general)
-    entry = {"by": name, "read_on": date.today().isoformat(), "page_sha256": str(looked_in),
+        held(tuple(looked), profile.path, place, None, said)
+    entry = {"by": name, "read_on": date.today().isoformat(),
+             "page_sha256": str(pages_digest(looked, place)),
              **({"quote": said} if said else {})}  # fmt: skip
     was = profile.value(key)
     before = (profile.held.get("no_rule") or {}).get(key)
@@ -230,10 +249,16 @@ def none(project: Project, slug: str, key: str, person: str, quote: str | None =
 
 
 def take_out(project: Project, slug: str, key: str) -> Said:
-    """Take the rule out of the profile, with its words and what anybody said of it. Raises as
-    `confirm` does."""
-    _asked(key)
+    """Take the rule out of the profile, with its words and what anybody said of it; of a whole
+    block, what was said of it. Raises as `confirm` does."""
+    _asked(key, whole=True)
     profile = _profile(project, slug)
+    _states_none(profile, key, "take each out by its name")
+    block, absent = journal_blocks.block_of(key), profile.held.get("no_rule") or {}
+    if block in absent and key not in absent and profile.value(key) is None:
+        raise NotSaid(REFUSED, f"{absent[block]['by']} said of {journal_blocks.NAMED[block]} as a "
+                               f"whole that the pages have no rule of it: --take-out {block} "
+                               "leaves each of its rules open")  # fmt: skip
     written = _write(profile, project, lambda text: journal_write.with_rule(text, key))
     return Said(profile.path, key, OPEN, None, None, None, written, profile.value(key))
 
@@ -289,8 +314,15 @@ def _write(profile: _Profile, project: Project, edit: Callable[[str], str]) -> b
 # -------------------------------------------------------------------------- what is given
 
 
-def _asked(key: str) -> None:
-    if key in ASKED:
+def _states_none(profile: _Profile, key: str, instead: str) -> None:
+    """Refuse a word on a whole block of which the profile states a rule."""
+    there = [one for one in stated_by(profile.held) if journal_blocks.block_of(one) == key]
+    if there:
+        raise NotSaid(RULE, f"the profile states {', '.join(there)}: {instead}")
+
+
+def _asked(key: str, whole: bool = False) -> None:
+    if key in ASKED or (whole and key in journal_blocks.KEYS):
         return
     raise NotSaid(RULE, f"{key!r} is not a rule this command writes, which are "
                         f"{', '.join(ASKED)}, and manual for a rule no check reads. Another rule "
@@ -337,7 +369,7 @@ def held(pages: Pages, path: Path, key: str, value: object, said: str) -> None:
                          "--store" if absent else ": copy the words as the page writes "
                          "them"), NOT_THERE)  # fmt: skip
     for named, number in _numbers_of(key, value):
-        if not _states(said, number):
+        if not says_number(key, said, number):
             raise NotSaid(WORDS, f'{named} is {number}, and "{said}" does not say {number}: give '
                                  "the words that state it, or the number they state",
                           NO_NUMBER)  # fmt: skip
@@ -365,6 +397,11 @@ def value_of(key: str, typed: Sequence[str], was: object = None) -> object:
     given = [one for one in map(_one_line, typed) if one]
     if not given:
         raise NotSaid(VALUE, f"{key} is given no value")
+    if journal_blocks.block_of(key) is not None:
+        try:
+            return journal_blocks.value_of(key, given, was)
+        except journal_blocks.Wrong as exc:
+            raise NotSaid(VALUE, str(exc)) from None
     block, _dot, name = key.partition(".")
     if key == REFERENCES:
         return _style(given, _stated(key, was))

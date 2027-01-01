@@ -163,6 +163,8 @@ SAID: dict[str, str] = {
     "review --panel --reviewer r --read-by openai/x": "",
     "review --panel --reviewer r --remove": "",
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
+    "checker import --answers a.json --dry-run": "",
+    "checker import --answers a.json --agreed 0": "act",
     "import a.docx": "sends",
     "approve --as Ada": "act", "approve --json": "", "approve --as Ada --agreed 0": "act",
     "sign --json": "", "sign --json --finding x": "", "sign --as Ada --finding x": "act",

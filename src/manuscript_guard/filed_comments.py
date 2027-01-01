@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -323,16 +323,19 @@ def plan_filing(
     printed: str | None,
     supplementary: bool,
     today: str,
+    pending: Mapping[Path, dict] | None = None,
 ) -> list[Filing]:
     """What filing `threads` would do to the records, one `Filing` per commenter. Nothing
-    is written: `write_filing` writes one."""
+    is written: `write_filing` writes one. A record in `pending` is taken as it is there, not
+    as it is on disk."""
     grouped: dict[Path, list[Thread]] = {}
     for thread in threads:
         path = record_path(project, stamp, supplementary, thread.commenter)
         grouped.setdefault(path, []).append(thread)
     return [
         _plan_one(
-            path, group, stamp=stamp, printed=printed, supplementary=supplementary, today=today
+            path, group, stamp=stamp, printed=printed, supplementary=supplementary, today=today,
+            pending=(pending or {}).get(path),
         )  # fmt: skip
         for path, group in grouped.items()
     ]
@@ -346,10 +349,11 @@ def _plan_one(
     printed: str | None,
     supplementary: bool,
     today: str,
+    pending: dict | None,
 ) -> Filing:
     commenter = threads[0].commenter
     document_kind = SUPPLEMENTARY if supplementary else MANUSCRIPT
-    if not path.exists():
+    if pending is None and not path.exists():
         document = {
             "schema": SCHEMA,
             "commenter": commenter,
@@ -363,7 +367,7 @@ def _plan_one(
         added = tuple(f["id"] for f in document["findings"])
         return Filing(path, commenter, added=added, document=document)
 
-    existing, why = _readable(path)
+    existing, why = (pending, "") if pending is not None else _readable(path)
     if existing is None:
         return Filing(path, commenter, refused=why)
     if (
@@ -475,12 +479,11 @@ def _holds_comment(text: str) -> bool:
     return False
 
 
-def write_filing(filing: Filing) -> None:
-    """Write the record `filing` holds, and read it back: it must say exactly that."""
+def written(filing: Filing) -> str:
+    """The record `filing` holds as it is written, which reads back as exactly that.
+    `FilingError` where it cannot be: nothing is written of it."""
     import yaml
 
-    if filing.document is None:
-        return
     # Checked as G11 will read it: a record that does not fit its schema is counted by
     # nothing, its unanswered comments included, and import would add nothing to it.
     checked = validate(filing.document, "comments", filing.path, gate="G11")
@@ -490,6 +493,14 @@ def write_filing(filing: Filing) -> None:
     text = yaml.safe_dump(filing.document, sort_keys=False, allow_unicode=True, width=88)
     if yaml.safe_load(text) != filing.document:
         raise FilingError(f"{filing.path.name} would not read back as written; nothing written")
+    return text
+
+
+def write_filing(filing: Filing) -> None:
+    """Write the record `filing` holds, where it holds one."""
+    if filing.document is None:
+        return
+    text = written(filing)
     filing.path.parent.mkdir(parents=True, exist_ok=True)
     filing.path.write_bytes(text.encode("utf-8"))
 

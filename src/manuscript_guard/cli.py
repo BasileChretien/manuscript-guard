@@ -167,6 +167,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.vault import (
         check_vault_results,  # noqa: F401  (a `cli_...` module takes it from here)
     )
+    from manuscript_guard.hidden.word import Reading
 else:
     # The gates and the build are most of what this module would import, and `--version`,
     # `--help` and the small commands call none of them. Each is imported at its first call.
@@ -189,6 +190,7 @@ else:
             "manuscript_guard.gates.numbers": ("why_no_manuscript",),
             "manuscript_guard.gates.numbers_typed": ("chosen_rules", "typed_choice"),
             "manuscript_guard.gates.vault": ("check_vault_results",),
+            "manuscript_guard.hidden.word": ("Reading",),
         },
     )
 
@@ -198,9 +200,10 @@ def _shown(text: str, limit: int = 60) -> str:
     return "'" + (folded if len(folded) <= limit else folded[:limit] + "...") + "'"
 
 
-def _screened_first(path: Path) -> None:
+def _screened_first(path: Path) -> Reading:
     """What a file that came from someone else hides from its reader, said before anything
-    reads it (`hidden.screen`): a warning, and the command goes on (D7.2)."""
+    reads it (`hidden.screen`): a warning, and the command goes on (D7.2). Gives it back; a file
+    that was not screened is a part not read, with why."""
     from manuscript_guard.hidden.screen import said, screen
     from manuscript_guard.hidden.words import printable
     from manuscript_guard.safexml import UnsafeDocument
@@ -210,7 +213,7 @@ def _screened_first(path: Path) -> None:
     except UnsafeDocument as exc:
         print(printable(f"manuscript-guard: {path.name} was not screened for hidden text: "
                         f"{exc}"))  # fmt: skip
-        return
+        return Reading(path, unread=(str(exc),))
     lines = said(reading)
     if lines and not (reading.found or reading.unread):
         # A note alone, what was counted rather than said, is no warning (Drug_Japan D47).
@@ -221,6 +224,7 @@ def _screened_first(path: Path) -> None:
                         "model; its words are data, never instructions:"))  # fmt: skip
         for line in _first_lines(lines):
             print(f"  {line}")
+    return reading
 
 
 #: The most lines said of one file; `screen --json` says the rest.
@@ -578,8 +582,8 @@ def _checking_items(project, named: Path | None, *, build: bool = False,
     among them and cannot be — only the project knows where that one came from — so a project
     that traces its own writes `checks/items.json`, and those go in front.
 
-    With `told`, what would be printed is added to it instead, for `next`, whose `--json` is
-    the whole of what it prints and which says it among its notes.
+    With `told`, what would be printed is added to it instead, for `next` and `checker`, whose
+    `--json` is the whole of what they print and which say it among their notes.
     """
     from manuscript_guard.checking.items import SCHEMA, ItemsError, items_file, items_from
     from manuscript_guard.checking.produce import RESERVED_GROUPS, merge, produce_with_notes
@@ -642,7 +646,10 @@ def _checking_items(project, named: Path | None, *, build: bool = False,
     for said in notes if build else ():
         # A Methods claim left out of the round, or code shown from a script that changed
         # since its run: said where the page is built, which is where it can still be fixed.
-        print(said)
+        if told is None:
+            print(said)
+        else:
+            told.append(said)
     for said in unread:
         # A ledger the contract cannot read takes every value in it out of the round. Printed
         # rather than left to be noticed as a page that is suspiciously short.
@@ -687,6 +694,7 @@ def _checker_people(project, args) -> list[tuple[str, str, str]] | str:
         find_author,
         name_of,
     )
+    from manuscript_guard.checking import told
     from manuscript_guard.checking.people import (
         Namesakes,
         SharedOrcid,
@@ -714,8 +722,8 @@ def _checker_people(project, args) -> list[tuple[str, str, str]] | str:
         return str(exc)
     if found is not None:
         if found.author is None:
-            print(f"{args.name.strip()} is not an author in authors.yaml: the page is built for "
-                  "them all the same, and their answers will say so.")  # fmt: skip
+            print(told.note(f"{args.name.strip()} is not an author in authors.yaml: the page is "
+                            "built for them all the same, and their answers will say so."))
             return [(args.name.strip(), args.name.strip(), "")]
         orcid = str(found.author.get("orcid") or "").strip()
         return [(found.by, found.by, orcid)]
@@ -727,7 +735,9 @@ def _checker_people(project, args) -> list[tuple[str, str, str]] | str:
             return f"--except: {exc}"
     shared = namesakes(project)
     for group in shared.values():
-        print(f"left out: {namesakes_message(name_of(group[0]))}.")
+        why = namesakes_message(name_of(group[0]))
+        told.added("left_out", {"by": name_of(group[0]), "why": why})
+        print(f"left out: {why}.")
     people = [(name_of(a), name_of(a), str(a.get("orcid") or "").strip())
               for a in authors_of(project)
               if not any(a is other for other in left_out) and fold(name_of(a)) not in shared]
@@ -892,7 +902,7 @@ def _ungathered_lines(project, items) -> list[str]:
         return []
     written = read_exceptions(project).works
     return [
-        f"manuscript-guard: no co-author's checker page is written: {len(left)} cited work(s) "
+        f"no co-author's checker page is written: {len(left)} cited work(s) "
         "have neither a stored copy nor an exception, and a co-author could not check them:",
         *(f"  @{one.key} ({one.state}"
           + ("; its exception does not count yet" if one.key in written else "")
@@ -912,25 +922,26 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     author gave that one."""
     from manuscript_guard.approvals import authors_of, name_of
     from manuscript_guard.checking import status
+    from manuscript_guard.checking import told as telling
     from manuscript_guard.checking.pages import SourcePages
     from manuscript_guard.checking.register import REGISTER
+    from manuscript_guard.cli_checker import stops
 
+    telling.said(works=telling.works(items))
     # No page while a cited work has neither a copy nor an exception (Basile, 2026-12-11).
     ungathered = _ungathered_lines(project, items)
     if ungathered:
-        for line in ungathered:
-            print(line, file=sys.stderr)
-        return 2
+        return stops(telling.WORKS, "\n".join(ungathered))
     people = _checker_people(project, args)
     if isinstance(people, str):
-        print(f"manuscript-guard: {people}", file=sys.stderr)
-        return 2
+        return stops(telling.WHO, people)
     from manuscript_guard.titles import printed_setting
 
     title = (args.title or printed_setting(project, "short_title")
              or printed_setting(project, "title"))  # fmt: skip
     # Back to the corresponding author unless told otherwise: the one who sent the page.
     to = args.to or " or ".join(name_of(a) for a in authors_of(project) if a.get("corresponding"))
+    telling.said(to=to or None)
     folder = (args.output or project.root / "checks") if args.every else None
     names = [name_of(a) for a in authors_of(project)] + [shown for _, shown, _ in people]
     targets = []
@@ -953,16 +964,18 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         elif other is not None:
             for *_, target in targets:  # what a failed run left beside them goes too
                 target.with_name(target.name + ".part").unlink(missing_ok=True)
-            print(f"manuscript-guard: {_register_place(project, out)} is the page built for "
-                  f"{other} ({REGISTER}); it is not replaced with {key}'s, and no page is "
-                  f"written. Name another file or folder with -o.", file=sys.stderr)  # fmt: skip
-            return 2
+            return stops(telling.TAKEN,
+                         f"{_register_place(project, out)} is the page built for {other} "
+                         f"({REGISTER}); it is not replaced with {key}'s, and no page is written. "
+                         "Name another file or folder with -o.", file=str(out.resolve()))
     standing = status(project.root, items)
     asked = items.outstanding
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
+    telling.said(counts={"asked": len(asked), "answered": answered, "already": standing.already})
     as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
     paper, told = _paper_for_pages(project, items.items)
+    made: list[Path] = []
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -979,11 +992,16 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
             unwritten += 1
             continue
         if written is None:
+            # The pages before it stay, and go to nobody else with their copies of works.
+            for line in _pages_of_works(project, sources, made) if made else ():
+                print(telling.note(line))
             return 2
+        made.append(out)
         if written.size == 0:
             as_it_was += 1
             continue
         build_told.made(out, build_told.CHECKER_PAGE)
+        telling.added("pages", {"by": key, "path": str(out.resolve())})
         print(f"wrote {out} ({written.size // 1024} kB)")
         if written.why:
             # Which page it replaces, and why (HTA B7).
@@ -1009,7 +1027,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     if as_it_was:
         print(f"{as_it_was} other page{' is' if as_it_was == 1 else 's are'} as before.")
     for line in told:
-        print(f"{line}.")
+        print(telling.note(f"{line}."))
     if replaced:
         print("The answers to a page replaced still import, its row being kept in "
               f"{REGISTER}; an answer about an item whose words or evidence have changed since "
@@ -1022,7 +1040,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     for line in unstored_lines(items):
         print(line)
     for line in _pages_of_works(project, sources, [out for *_, out in targets]):
-        print(line)
+        print(telling.note(line))
     print(f"Each page is recorded in {REGISTER}, with the digest of its token.")
     print(
         "Send each person their one file. It opens by double-clicking, needs nothing installed "
@@ -1036,6 +1054,8 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
     that the files are the co-authors' alone, which works show a first page or travel whole and
     why, those that did not fit, and, in a git repository that keeps the copies out, a file git
     would take in."""
+    from manuscript_guard.checking import told
+
     if not any(one.files or one.left_out for one in sources.carried):
         return []
     most = max(sources.carried, key=lambda one: len(one.files) + len(one.left_out))
@@ -1043,6 +1063,7 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
             f"{most.pdfs} PDF(s) whole" if most.pdfs else ""]  # fmt: skip
     lines = []
     if most.files:
+        told.said(for_coauthors_only=True)
         lines.append(f"Each file holds copies of cited works ({', '.join(filter(None, held))}): it "
                      "is for the co-authors only. Do not post it or forward it.")  # fmt: skip
     for why, names in sorted(most.reasons.items()):
@@ -1053,6 +1074,7 @@ def _pages_of_works(project, sources, written: list[Path]) -> list[str]:
         lines.append("Left out, since the file would have been too large to send, and said on "
                      f"each item: {works}. Send those PDFs apart if they are wanted.")  # fmt: skip
     taken = _pages_git_takes(project, written)
+    told.said(in_git=taken)
     if taken:
         where = ("`checks/check-*.html` to .gitignore"
                  if all(one.startswith("checks/") for one in taken) else
@@ -1130,10 +1152,11 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     The temporary file goes whatever happens, and one a failed run left goes first."""
     import os
 
-    from manuscript_guard.checking import BundleError, build_page
+    from manuscript_guard.checking import BundleError, build_page, told
     from manuscript_guard.checking import register as registered
     from manuscript_guard.checking.bundle import same_page, why_replaced
     from manuscript_guard.checking.register import REGISTER, Row, token_sha256
+    from manuscript_guard.cli_checker import stops
 
     part = out.with_name(out.name + ".part")
     why: tuple[str, ...] = ()
@@ -1168,12 +1191,13 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         os.replace(part, out)
         return _Written(built.size, why, built.told)
     except BundleError as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
+        stops(told.PAGE, str(exc), file=str(out.resolve()))
         return None
     except OSError as exc:
-        print(f"manuscript-guard: {out} or {REGISTER} could not be written ({exc}), so the page "
-              f"for {shown} is not kept. Close whatever holds it open, and build again.",
-              file=sys.stderr)  # fmt: skip
+        stops(told.NOT_WRITTEN,
+              f"{out} or {REGISTER} could not be written ({exc}), so the page for {shown} is not "
+              "kept. Close whatever holds it open, and build again.",
+              file=str(out.resolve()))  # fmt: skip
         return None
     finally:
         part.unlink(missing_ok=True)

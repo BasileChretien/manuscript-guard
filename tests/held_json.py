@@ -1,11 +1,11 @@
 """What `check`, `audit`, `compare`, `build`, `package`, `submit`, `respond`, `review`, `import`,
-`bind`, `approve`, `sign` and `proof` print with `--json`, held to the schema a front end is
-given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is
+`checker`, `bind`, `approve`, `sign` and `proof` print with `--json`, held to the schema a front end
+is given for it (`capabilities.OUTPUTS`): in every test that has one written, whatever the test is
 about, so that a field added is one the schema names; and each finding's code to those the
 capabilities document lists, so that none is printed that a front end has no word of. A build, a
-package, a `submit` and an import are held to it whether or not they were asked for `--json`, and
-to the sentences they printed (`tells_the_same`, `package_tells_the_same`,
-`submit_tells_the_same`, `import_tells_the_same`)."""
+package, a `submit`, an import and a `checker` are held to it whether or not they were asked for
+`--json`, and to the sentences they printed (`tells_the_same`, `package_tells_the_same`,
+`submit_tells_the_same`, `import_tells_the_same`, `checker_tells_the_same`)."""
 
 from __future__ import annotations
 
@@ -301,6 +301,59 @@ def _import_as_printed(recording: Callable[..., Any], *args: Any, **kwargs: Any)
         import_tells_the_same(held("import", import_told.as_json(told)), kept.getvalue())
 
 
+def checker_tells_the_same(verb: str, said: Any, printed: str) -> None:
+    """The JSON of a `checker` repeats what it printed: why it stopped; the pages it wrote; whose
+    each file is, how many answers of each kind it has and what is filed; and who flagged what."""
+    refused = said["refused"]
+    assert not (refused and said["ok"]), said
+    if refused:
+        assert " ".join(refused["says"].split()) in " ".join(printed.split()), (refused, printed)
+    if verb == "build":
+        wrote = re.findall(r"^wrote (.+) \(\d+ kB\)$", printed, re.MULTILINE)
+        assert [Path(one["path"]).name for one in said["pages"]] == [
+            Path(one).name for one in wrote], printed  # fmt: skip
+        assert all(Path(one["path"]).is_file() for one in said["pages"]), said
+        assert said["for_coauthors_only"] == ("is for the co-authors only" in printed), printed
+    elif verb == "import" and refused:
+        assert said["written"] is False or refused["code"] == "not-written", said
+    elif verb == "import":
+        from manuscript_guard.text.shown import unbroken
+
+        whose = r"^(\S.*?): (\d+) decision\(s\) (?:to record|recorded) for (.+) \((.+)\)$"
+        lines = re.findall(whose, printed, re.MULTILINE)
+        assert [(Path(one["file"]).name, str(one["counts"]["counts"]), unbroken(one["by"]),
+                 one["page"] is None) for one in said["files"]] == [
+            (name, number, by, "claimed: " in marks) for name, number, by, marks in lines
+        ], (said, printed)  # fmt: skip
+        for one in said["files"]:
+            assert sum(one["counts"].values()) == len(one["answers"]), one
+            assert all(unbroken(answer["title"]) in printed for answer in one["answers"]
+                       if answer["became"] not in ("counts", "already")), printed  # fmt: skip
+            for answer in one["answers"]:
+                if (counted := answer["replaces"]) is not None:
+                    assert answer["became"] == "counts", answer
+                    assert (f"in the place of their [{counted['status']}] of "
+                            f"{unbroken(counted['at'] or 'no date')}: {unbroken(answer['title'])}"
+                            ) in printed, (answer, printed)  # fmt: skip
+        assert said["written"] == ("this was a look" not in printed), printed
+    elif verb == "status" and not refused:
+        assert (f"{said['counts']['items']} item(s); {said['counts']['outstanding']} nobody has "
+                "answered") in printed, printed  # fmt: skip
+        for one in said["flags"]:
+            assert f"[{one['status']}] {one['by']}" in printed, (one, printed)
+
+
+@contextlib.contextmanager
+def _checker_as_printed(recording: Callable[..., Any], verb: str) -> Iterator[Any]:
+    """`checking.told.recording`, whose command is held to its schema and to what it printed."""
+    from manuscript_guard.checking import told
+
+    with _kept() as kept, recording(verb) as said:
+        yield said
+    if verb in told.VERBS:
+        checker_tells_the_same(verb, held(f"checker-{verb}", told.as_json(said)), kept.getvalue())
+
+
 @contextlib.contextmanager
 def _kept() -> Iterator[io.StringIO]:
     """What is printed inside, on either stream, which it still reaches."""
@@ -380,6 +433,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.answering.finding import Answered
     from manuscript_guard.auditing import editor
     from manuscript_guard.auditing import report as audited
+    from manuscript_guard.checking import told as checking
     from manuscript_guard.comparing import report as compared
     from manuscript_guard.proof import report as proofed
 
@@ -409,6 +463,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(build_told, "recording", lambda: _told_as_printed(recording))
     patch.setattr(submit_told, "recording", partial(_submit_as_printed, submit_told.recording))
     patch.setattr(import_told, "recording", partial(_import_as_printed, import_told.recording))
+    patch.setattr(checking, "recording", partial(_checker_as_printed, checking.recording))
     patch.setattr(package_told, "answered", partial(_package_as_printed, package_told.answered))
     patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))

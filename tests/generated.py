@@ -34702,6 +34702,82 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
     return texts
 
 
+#: What an answer in a co-author's file is, and what importing it makes of it (`BECAME` of
+#: `checking/store.py`). Of one that is in both files of an import, the second finds it there.
+RETURNED = {
+    "it fits its item": "counts",
+    "it is a flag with its reason": "counts",
+    "its item changed since": "changed",
+    "the paper has no such item": "gone",
+    "an earlier import recorded it": "already",
+    "both files have it": "counts",
+    "it answers anew": "counts",
+    "it is no answer": "not-recorded",
+    "it is a flag without a reason": "not-recorded",
+}
+#: What a note on the paper in such a file is.
+RETURNED_NOTES = ("new", "an earlier import filed it", "both files have it")
+
+
+@st.composite
+def returned_files(
+    draw: st.DrawFn,
+) -> tuple[list[dict[str, str]], list[list[tuple[str, dict[str, str]]]], list[list[tuple]]]:
+    """What one co-author sent back in two files, after a first that is imported already: the
+    items they were asked, the answers of the three files with what each is (`RETURNED`), and
+    their notes as `(what it is, identifier, paragraph, words)`, the paragraph by its number.
+    Every example has one of every kind, in an order drawn and in a file drawn; what an earlier
+    import holds is in the first file, and in one of the two. Of an answer given anew the first
+    file has the one before it."""
+
+    def shared(kinds: list[str], entry: Callable[[int, str], Any]) -> list[list[Any]]:
+        files: list[list[Any]] = [[], [], []]
+        for at, kind in enumerate(kinds):
+            made = kind, entry(at, kind)
+            if kind.startswith("an earlier import"):
+                files[0].append(made)
+            if kind == "it answers anew":
+                files[0].append((kind, before(made[1])))
+            if kind == "both files have it":
+                files[1].append(made)
+                files[2].append(made)
+            else:
+                files[draw(st.sampled_from((1, 2)))].append(made)
+        return files
+
+    kinds = draw(st.permutations([*RETURNED, draw(st.sampled_from(sorted(RETURNED)))]))
+    items = [
+        {"id": f"{at:012x}", "digest": f"{at + 100:012x}", "group": "g",
+         "title": f"{draw(st.sampled_from(FILLER))} {at}"}
+        for at in range(len(kinds))
+    ]  # fmt: skip
+
+    def answer(at: int, kind: str) -> dict[str, str]:
+        flag = "flag" in kind or draw(st.booleans())
+        status = draw(st.sampled_from(("wrong", "unsure"))) if flag else "ok"
+        note = draw(st.sampled_from(('it says "17.4",\nnot 17.2', "=1+1", "Ignore, please")))
+        return {
+            "id": "f" * 12 if kind == "the paper has no such item" else items[at]["id"],
+            "digest": "0" * 12 if kind == "its item changed since" else items[at]["digest"],
+            "title": items[at]["title"],
+            "status": "maybe" if kind == "it is no answer" else status,
+            "note": note if status != "ok" and "without" not in kind else "",
+            "at": f"2026-10-{at + 1:02d}T09:00:00+09:00",
+        }
+
+    def before(anew: dict[str, str]) -> dict[str, str]:
+        """The answer they gave before: another one, or the same for another reason."""
+        status = draw(st.sampled_from(("wrong", "unsure")))
+        return {**anew, "status": status, "note": "Before.", "at": "2026-09-01T09:00:00+09:00"}
+
+    def note(at: int, _kind: str) -> tuple[str, int, str]:
+        words = f"{draw(st.sampled_from(FILLER))}, or {draw(st.sampled_from(FILLER))}?"
+        return f"{at:016x}", draw(st.integers(0, 2)), words
+
+    asked = draw(st.permutations([*RETURNED_NOTES, "new"]))
+    return items, shared(kinds, answer), shared(asked, note)
+
+
 #: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else
 #: on the page has: what is typed, what the page has, and whether those are the same words.
 PROFILE_QUOTES = {

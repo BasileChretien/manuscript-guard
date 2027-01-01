@@ -326,7 +326,7 @@ def _value(key: str, typed: Sequence[str], profile: _Profile) -> object:
         raise NotSaid(VALUE, f"{key} is given no value")
     block, _dot, name = key.partition(".")
     if key == REFERENCES:
-        return _style(given)
+        return _style(given, profile.value(key))
     if block == "submission" or key in ("reporting_guidelines", "structure.required_sections",
                                         "structure.abstract_headings"):  # fmt: skip
         return _list(key, given)
@@ -372,14 +372,18 @@ def _list(key: str, typed: Sequence[str]) -> list[str]:
     return list(typed)
 
 
-def _style(typed: Sequence[str]) -> dict[str, object]:
-    """The style's name, whether it numbers, or both."""
+def _style(typed: Sequence[str], was: object) -> dict[str, object]:
+    """The style's name, whether it numbers, or both. The one that is not typed is as the profile
+    has it (`was`), but that another style numbers is nothing of this one's."""
     said = [one for one in typed if one.casefold() in NUMBERED]
     names = [one for one in typed if one.casefold() not in NUMBERED]
     if len(said) > 1 or len(names) > 1:
         raise NotSaid(VALUE, "references takes the style's name, once, and whether it numbers, "
                              f"{' or '.join(NUMBERED)}")  # fmt: skip
-    return {**({"style_name": names[0]} if names else {}),
+    had = dict(was) if isinstance(was, dict) else {}
+    if names and str(had.get("style_name") or names[0]).casefold() != names[0].casefold():
+        had = {}
+    return {**had, **({"style_name": names[0]} if names else {}),
             **({"numbered": NUMBERED[said[0].casefold()]} if said else {})}  # fmt: skip
 
 

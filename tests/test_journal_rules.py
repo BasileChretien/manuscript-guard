@@ -644,7 +644,7 @@ def test_the_rules_are_said_in_lines(paper, types, capsys) -> None:
     out = capsys.readouterr().out
     assert "demo-journal states 12 rule(s), 1 of them confirmed by a person" in out
     assert "  confirmed    limits.abstract_words  300  (Ada Example, 2027-01-08)" in out
-    assert "  unconfirmed  references  Vancouver\n" in out
+    assert "  unconfirmed  references  Vancouver, numbered\n" in out
     assert "nobody has said anything of: limits.total_words, " in out
 
 

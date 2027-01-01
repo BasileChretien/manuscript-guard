@@ -1988,6 +1988,13 @@ def test_a_declaration_of_ai_use_run_by_an_agent_is_put_to_the_author(
         "manuscript-guard journal --confirm limits.tables --as Ada",
         "mguard journal paper --confirm --as Ada",
         "mguard journal --as Ada --value 4 --quote 'at most 4 tables' --confirm=limits.tables",
+        # A sign that ends a command ends none in quotes, and a page's words hold them.
+        'manuscript-guard journal --as Ada --value 4 --quote "Tables & figures: no more than 4" '
+        "--confirm limits.display_items",
+        'manuscript-guard journal "C:/R&D/paper" --confirm limits.tables --as Ada',
+        'manuscript-guard journal --as "Ada; Example" --confirm limits.tables',
+        "mguard journal --as Ada --quote 'one | two\nthree four' --no-rule limits.tables",
+        'uv run mguard journal --as "A; B" --take-out limits.tables',
         "cd paper && manuscript-guard journal --no-rule limits.keywords --as Ada --json",
         "python -m manuscript_guard journal \\\n  --take-out limits.tables",
         "bash -c 'mguard journal --confirm references --as Ada'",

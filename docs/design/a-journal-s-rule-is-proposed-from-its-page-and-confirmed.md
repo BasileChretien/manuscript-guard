@@ -181,10 +181,12 @@ proposals down.
 **Each proposal is held before it is given**, by the rules of G4 and some of its own:
 
 - its words are on a page, at least three of them, and its number is in them. A limit of 0 or 1 has
-  to be said too, "a single table" or "no figures", though a person's own word is not held to that;
+  to be said of what it counts too, "no more than one table" or "no figures", though a person's own
+  word is not held to that;
 - the name of a style is in the words, and the words say whether it numbers, how the review is
   blinded, which spelling it is, or whether the abstract is structured. Each is a closed list of
-  ways to say it, in English, and a value that the words rule out is not said by them;
+  ways to say it, in English, and a value with a "not" or its like before it in its sentence, or one
+  after it that turns it down, is not said by them;
 - each heading of a list is in the words, and "Abstract" is no heading of an abstract;
 - a statement's words name it: a sentence that asks for a funding statement says something of
   funding, a grant or support. The words looked for are English ones (Known gaps);
@@ -196,6 +198,14 @@ how many there were. The engine does not look for the sentence the model may hav
 limits were lost that way in the try that asked for every type, and none in the one that asked for one.
 A person finds such a sentence on the page in a moment, while a rule matched by likeness would carry
 words that nobody wrote.
+
+In doubt nothing is proposed. A right sentence with a "not" about something else in it is refused, and
+costs the person a look at the page. That is the cheaper of the two mistakes: a wrong value beside
+real words of the page looks borne out by them.
+
+What the profile has already is laid beside a proposal only where it is of the same style, and where
+the words do not say the other thing. Where it is not, the question shows it as what a yes takes the
+place of.
 
 **The reading is kept**, in `profiles/journals/readings/`: the model, the day, the digests of the
 pages and of the request, the tokens, each proposal, and each one refused with its reason. So nobody

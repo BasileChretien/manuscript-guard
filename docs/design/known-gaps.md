@@ -3539,9 +3539,14 @@ Open, recorded as each change landed:
   structured, whether the references are numbered, and a limit of 0 or 1 are looked for the same way,
   each in a closed list of English words. "Neither the authors nor the reviewers are named" says a
   double-blind review in none of them, so the rule is refused (`not-said`, or `number` for a limit).
+  A value is ruled out by a "not" or its like before it in its sentence, and by one after it with a
+  word such as "required" or "offered". Words that rule it out in another way are not seen:
+  "Double-blind review was dropped in 2020" proposes a double-blind review, with those words beside
+  it for the person to read.
   Pinned by
-  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed` and
-  `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed`.
+  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`,
+  `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed` and
+  `tests/test_journal_propose.py::test_a_value_ruled_out_in_other_words_is_proposed`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template

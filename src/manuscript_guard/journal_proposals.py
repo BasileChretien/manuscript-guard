@@ -189,12 +189,24 @@ def over(one: Held, was: object) -> Held:
     same thing stays. A statement that it gives no heading stays as it is, with the page's words."""
     value = one.value
     if one.rule == REFERENCES and isinstance(value, dict):
-        value = style_over(value, was)
+        value = _style_over(value, was, one.quote)
     elif one.rule.startswith(_STATEMENT) and isinstance(value, dict) and isinstance(was, Mapping):
         value = dict(was) if one.usual else {**was, **value}
     if value == one.value:
         return one
     return replace(one, value=value, digest=rule_digest(one.rule, value, one.quote))
+
+
+def _style_over(said: dict[str, object], was: object, quote: str) -> dict[str, object]:
+    """The proposal with what the profile has beside it of the same style. Of a profile that names
+    no style, or where the quote says the other thing, nothing is laid beside it: the question then
+    gives what the profile has as what it takes the place of."""
+    had = was if isinstance(was, Mapping) else {}
+    numbered = had.get("numbered")
+    is_other = said.get("style_name") and not had.get("style_name")
+    is_contrary = isinstance(numbered, bool) and says(
+        REFERENCES, {"numbered": not numbered}, quote)  # fmt: skip
+    return said if is_other or is_contrary else style_over(said, was)
 
 
 def _in_words(values: Sequence[str]) -> str:

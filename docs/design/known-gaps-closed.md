@@ -3,6 +3,9 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`import --json` said nothing of what the document hides from its reader (2027-01-01).** It went
+  to standard error alone, so a page that showed what a Word file brings had to run `screen --json`
+  beside it. `screened` has it now, as `checker import` has it of a file of answers.
 - **The assistant checked no paper with a round whose letter was not agreed to (2026-12-29).** `check`
   and `next` quote a reviewer's comment and a line of a script, so they were not run at all before the
   person said yes to every round, nor where the code was left out. They leave those findings out now,

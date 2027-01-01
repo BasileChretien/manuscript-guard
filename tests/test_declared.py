@@ -166,7 +166,7 @@ SAID: dict[str, str] = {
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "checker import --answers a.json --dry-run": "",
     "checker import --answers a.json --agreed 0": "act",
-    "import a.docx": "sends",
+    "import a.docx": "sends", "import a.docx --apply --agreed 0": "sends",
     "approve --as Ada": "act", "approve --json": "", "approve --as Ada --agreed 0": "act",
     "sign --json": "", "sign --json --finding x": "", "sign --as Ada --finding x": "act",
     "declare ai-use --as Ada --none": "act",

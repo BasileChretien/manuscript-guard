@@ -1311,8 +1311,8 @@ features:
     says: >-
       Brings a co-author's Word edits back into the source without losing a number, or
       anything you save meanwhile, and files each Word comment as a point to answer. Shows a
-      program, as the desktop app, those comments, the text as it would read, and all that is
-      left and why.
+      program, as the desktop app, those comments, whose they are, the text as it would read,
+      and all that is left and why, and writes exactly that on a yes, or nothing.
     status: works
     commands: [import]
     gates: [G11]

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import io
 import re
 import shutil
 import sys
@@ -758,19 +759,63 @@ def _style_built_with(
 def cmd_import(args: argparse.Namespace) -> int:
     """`import`, or with `--json` what the document changes and what is left of it, as one
     object. The sentences then go to standard error, so that standard output holds the object
-    alone; and nothing is there where the import could not be made (exit status 2)."""
+    alone; and nothing is there where the import could not be made (exit status 2).
+
+    With `--agreed` it looks first, as without `--apply`, and writes only where what it would do
+    is what was shown and agreed to."""
+    look = None
+    if args.agreed is not None:
+        if not args.apply:
+            print("manuscript-guard: --agreed goes with --apply: without it nothing is written",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        look = _looked_at(args)
+        if look.status == 2:
+            return 2
+        if args.agreed != import_told.fingerprint(look):
+            return _not_agreed(args, look)
     with (
         import_told.recording(args.document, applied=args.apply) as told,
         contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext(),
     ):
-        told.status = _import(args)
+        told.agreed = None if look is None else True
+        told.status = _import(args, look)
     if args.json and told.status != 2:
         print(import_told.as_json(told))
     return told.status
 
 
-def _import(args: argparse.Namespace) -> int:
-    """Bring a co-author's edits back from Word, without losing the bindings.
+def _looked_at(args: argparse.Namespace) -> import_told.Told:
+    """What the import would do now. Nothing is written, and nothing is printed of it, but why
+    where it cannot be made."""
+    said = io.StringIO()
+    look = argparse.Namespace(**{**vars(args), "apply": False})
+    with (
+        contextlib.redirect_stdout(said),
+        contextlib.redirect_stderr(said),
+        import_told.recording(args.document, applied=False) as told,
+    ):
+        told.status = _import(look)
+    if told.status == 2:
+        print(said.getvalue(), end="", file=sys.stderr)
+    return told
+
+
+def _not_agreed(args: argparse.Namespace, look: import_told.Told) -> int:
+    """The import stops, and with `--json` says what it would do now, to be shown and asked about
+    again."""
+    look.agreed, look.status = False, 1
+    print(f"manuscript-guard: what the import of {args.document.name} would do is not what was "
+          f"agreed to: the document, the manuscript or a record it goes in changed since. Nothing "
+          f"is written; look again without --apply", file=sys.stderr)  # fmt: skip
+    if args.json:
+        print(import_told.as_json(look))
+    return 1
+
+
+def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> int:
+    """Bring a co-author's edits back from Word, without losing the bindings. Where it follows a
+    `look`, it is held to the document and the text which that one read.
 
     Everything is keyed on the invisible identifier each paragraph carries, so "which
     paragraph is this" is an exact question. That makes moves and wording changes orthogonal:
@@ -807,7 +852,15 @@ def _import(args: argparse.Namespace) -> int:
     if not edited.exists():
         print(f"manuscript-guard: {edited} does not exist", file=sys.stderr)
         return 2
-    _cli()._screened_first(edited)
+    # As it is before anything of it is read: what is agreed to is of this document.
+    try:
+        as_read = hashlib.sha256(edited.read_bytes()).hexdigest()
+    except OSError:
+        as_read = ""  # What reads it next says why.
+    import_told.asked(as_read, *(["--force"] if args.force else ()))
+    if look is not None:
+        look.holds(as_read)
+    import_told.hides(_cli()._screened_first(edited))
 
     try:
         carried = stamp_of(edited)
@@ -829,12 +882,20 @@ def _import(args: argparse.Namespace) -> int:
     # A document of a review panel's suggested edits (`review --suggestions`): each is a
     # tracked change, and one still undecided is neither accepted nor refused. Read as
     # accepted, as every other tracked change is, a suggestion nobody looked at would merge.
-    from manuscript_guard.tracked import TrackedError, currency_offered_of, offered_of, pending
+    from manuscript_guard.tracked import (
+        TrackedError,
+        changed_by,
+        currency_offered_of,
+        offered_of,
+        pending,
+    )
 
     try:
         offered = offered_of(edited) or []
         undecided = pending(edited, {entry["author"] for entry in offered}) if offered else 0
         currency = currency_offered_of(edited) or []
+        if not undecided:
+            import_told.whose(changed_by(edited))
     except TrackedError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
@@ -852,7 +913,8 @@ def _import(args: argparse.Namespace) -> int:
     if currency and not _currency_replies(project, edited, currency, applying=args.apply):
         return 2
     # The text as it is before anything of it is read: `--apply` writes only where it still is.
-    found = TextFiles.of(project)
+    found = TextFiles.of(project) if look is None or look.text is None else look.text
+    import_told.over(found)
     # Before the digest, and past --force: under other numbering an edit has no hunk to
     # check by hand, only a paragraph that is not the one it was made in.
     stale = carried != document_digest(project)
@@ -2547,6 +2609,11 @@ def add_import(sub: argparse._SubParsersAction) -> None:
         "--json", action="store_true",
         help="print what the document changes, what is left and why, and its comments, as data; "
         "with --apply, what was changed",
+    )  # fmt: skip
+    importer.add_argument(
+        "--agreed", metavar="FINGERPRINT",
+        help="with --apply, write only if the import would still do exactly what --json gave this "
+        "fingerprint of",
     )  # fmt: skip
     importer.set_defaults(func=_cli().cmd_import)
 

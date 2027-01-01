@@ -1355,8 +1355,9 @@ text in the same way:
 **`import --json`** says what the edits of a returned Word document come to:
 
 ```json
-{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "document": "back.docx",
- "part": "main", "refused": null, "files": ["…"],
+{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "agreed": null,
+ "fingerprint": "7c1f0e5a93b2d846", "document": "back.docx", "part": "main", "refused": null,
+ "changed_by": ["Ada Example"], "files": ["…"],
  "changes": [{"paragraph": "mg-p-main-12", "file": "manuscript/main.md", "line": 31,
               "was": "…", "now": "…", "moved": false, "plain": []}],
  "left": [{"kind": "reworded", "why": ["…"],
@@ -1366,6 +1367,14 @@ text in the same way:
  "notes": ["…"]}
 ```
 
+- **Show it, then write exactly that on a person's yes**: the same command with `apply`, and
+  `agreed` set to its `fingerprint`. Where a change of the document, the text or a record since
+  would have it do anything else, it writes nothing and ends with exit status 1, with `agreed` and
+  `applied` false and what it would do now: show that and ask again. It looks once more before it
+  writes, so it takes about twice as long as `apply` alone.
+- `changed_by` are the names on the document's tracked changes, and each comment has its own in
+  `by`. They are what Word wrote, which nothing here can vouch for, and a change made with Track
+  Changes off has no name.
 - `changes` are the paragraphs that `files` holds in other words or in another place, `was` and
   `now` as the source has them, with the bindings.
 - `left` is everything else that came back: a number changed in Word, a paragraph deleted, a
@@ -1383,7 +1392,8 @@ text in the same way:
   with each in Word, and what each finding's record gets.
 - `notes` says what was not compared, an edit inside a table among them, and what could not be
   filed that no record speaks of: the comments of a document that carries no identifier, for one.
-- What the document hides from its reader is not here. `screen --json` says it.
+- `screened` is what the document hides from its reader, or says to a model, as `letter/divide`
+  gives it.
 - `ok` is whether the command ended with exit status 0: every edit it compared is in the text, and
   no comment was refused. **It does not say that everything is filed.** Before `apply` it is true of
   a document that brings comments or answers alone: go by `records`, `answers` and

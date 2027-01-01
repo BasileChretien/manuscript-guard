@@ -24,6 +24,10 @@ is named, with its key where `references.bib` holds it, and not merged as text. 
 moved in Word is moved in the source. A LaTeX manuscript has no round trip yet: `import`
 refuses it.
 
+To have written exactly what you saw, take the `fingerprint` that `import --json` prints and give
+it to `--apply` as `--agreed`. Where the document, the text or a record changed since so that it
+would do anything else, nothing is written.
+
 Where you save a file of the text while `--apply` runs, nothing is written and none of the
 document's comments is filed: the command names the file and ends with 2. Run it again, with
 `--force` since the text is no longer the one the document was built from. `bind --apply` and

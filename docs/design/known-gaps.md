@@ -17659,8 +17659,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     document's edits as made against another text, and files its comments. A review panel's
     suggestion taken so leaves its finding open. Pinned by
     `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
-  - `import --json` says nothing of what the document hides from its reader, which goes to standard
-    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:

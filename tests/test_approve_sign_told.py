@@ -264,24 +264,60 @@ def test_two_authors_of_one_address_each_keep_their_approval(project: Path, caps
 def test_an_approval_from_while_the_address_was_shared_still_stands(
     project: Path, capsys
 ) -> None:
-    """The other author gives an address of his own, and nothing that is printed has changed."""
+    """One of them gives an address of his own, and nothing that is printed has changed: each has
+    theirs, in the file it was given in."""
     one_address(project, "Ada Example", "Blaise Sample")
     for name in ("Ada Example", "Blaise Sample"):
         assert main(["approve", str(project), "--as", name]) == 0
     document_of(project / "authors.yaml",
                 lambda held: held["authors"][1].update(email="blaise@example.org"))  # fmt: skip
-    (ada, _blaise) = told(capsys, "approve", project)["authors"]
-    assert ada["state"] == "approved"
-    # It is renewed where it is, so that no author has two.
+    assert set(states(told(capsys, "approve", project)).values()) == {"approved"}
+    # Renewed where they are, so that no author has two. So too once he gives an ORCID iD.
     there = sorted((project / "approvals").iterdir())
-    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    document_of(project / "authors.yaml",
+                lambda held: held["authors"][1].update(orcid=BLAISE))  # fmt: skip
+    for name in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", name]) == 0
     assert sorted((project / "approvals").iterdir()) == there
+
+
+def test_an_address_that_goes_to_another_author_leaves_the_approval_of_who_had_it(
+    project: Path, capsys
+) -> None:
+    """Blaise approves by the laboratory's address, which is then Ada's alone. Hers took the place
+    of his (round 2 of #1394)."""
+    one_address(project, "Blaise Sample")
+    assert main(["approve", str(project), "--as", "Blaise Sample"]) == 0
+    one_address(project, "Ada Example", "Blaise Sample")
+    document_of(project / "authors.yaml",
+                lambda held: held["authors"][1].update(email="blaise@example.org"))  # fmt: skip
+    assert states(told(capsys, "approve", project)) == {"Ada Example": "none",
+                                                        "Blaise Sample": "earlier"}  # fmt: skip
+    for name in ("Blaise Sample", "Ada Example"):
+        assert main(["approve", str(project), "--as", name]) == 0
+    said = told(capsys, "approve", project)
+    assert set(states(said).values()) == {"approved"}
+    assert len({one["file"] for one in said["authors"]}) == 2
+
+
+def test_an_approval_of_a_namesake_is_not_looked_for_elsewhere(project: Path, capsys) -> None:
+    """Of two authors of one name, each with an address, only the file says whose it is."""
+    def alike(document: dict) -> None:
+        for author, address in zip(document["authors"], ("a@x.org", "b@x.org"), strict=False):
+            author.update(given="Wei", family="Zhang", email=address)
+            author.pop("orcid", None)
+
+    document_of(project / "authors.yaml", alike)
+    assert main(["approve", str(project), "--as", "b@x.org"]) == 0
+    assert [one["state"] for one in told(capsys, "approve", project)["authors"]] == [
+        "none", "approved"]  # fmt: skip
 
 
 def test_two_of_one_name_and_one_address_are_told_apart_by_their_ids(
     project: Path, capsys
 ) -> None:
-    """The address was taken for the first one's, whoever gave it."""
+    """The address was taken for the first one's, whoever gave it. Where one has no iD, what there
+    is to do is said."""
     def alike(document: dict) -> None:
         for author, orcid in zip(document["authors"], (ADA, "0000-0001-5109-3700"), strict=False):
             author.update(given="Wei", family="Zhang", email=SHARED, orcid=orcid)
@@ -289,20 +325,44 @@ def test_two_of_one_name_and_one_address_are_told_apart_by_their_ids(
     document_of(project / "authors.yaml", alike)
     assert "is given for 2 authors" in refused(capsys, project, "approve", "--as", SHARED)
     assert not list((project / "approvals").glob("*"))
+    document_of(project / "authors.yaml", lambda held: held["authors"][0].pop("orcid"))
+    assert "in authors.yaml first" in refused(capsys, project, "approve", "--as", SHARED)
 
 
-def test_a_file_of_a_shared_address_that_cannot_be_read_is_said(project: Path, capsys) -> None:
-    """Whose it was, nobody can tell: neither is told that there is none."""
+@pytest.mark.parametrize("held", ["author: [unclosed\n", "", "note: whose is this\n"])
+def test_a_file_of_a_shared_address_that_cannot_be_read_is_said_and_left(
+    project: Path, capsys, held: str
+) -> None:
+    """Whose it was, nobody can tell: neither is told that there is none, and neither writes over
+    what the other may mend. `submit` goes on, as it does where there is none."""
     one_address(project, "Ada Example", "Blaise Sample")
     (project / "approvals").mkdir(exist_ok=True)
     damaged = project / "approvals" / "statistics@example.org.yaml"
-    damaged.write_text("author: [unclosed\n", encoding="utf-8")
-    assert set(states(told(capsys, "approve", project)).values()) == {"unread"}
-    for name in ("Ada Example", "Blaise Sample"):
-        assert main(["approve", str(project), "--as", name]) == 0
+    damaged.write_text(held, encoding="utf-8")
     said = told(capsys, "approve", project)
-    assert set(states(said).values()) == {"approved"}
-    assert len({one["file"] for one in said["authors"]}) == 2
+    assert set(states(said).values()) == {"unread"}
+    assert {one["file"] for one in said["authors"]} == {"approvals/statistics@example.org.yaml"}
+    found = check_approvals(load_project(project)[0]).findings
+    assert [(one.code, one.severity) for one in found] == [("approval-missing", "warn")] * 2
+    assert all(damaged.name in one.message for one in found)
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    assert states(told(capsys, "approve", project)) == {"Ada Example": "approved",
+                                                        "Blaise Sample": "unread"}  # fmt: skip
+    assert damaged.read_text(encoding="utf-8") == held
+    assert main(["approve", str(project), "--as", "Blaise Sample"]) == 0
+    assert set(states(told(capsys, "approve", project)).values()) == {"approved"}
+    assert damaged.read_text(encoding="utf-8") == held
+
+
+def test_a_damaged_file_from_while_the_address_was_shared_is_said(project: Path, capsys) -> None:
+    one_address(project, "Ada Example", "Blaise Sample")
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    (kept,) = (project / "approvals").iterdir()
+    kept.write_text("author: [unclosed\n", encoding="utf-8")
+    document_of(project / "authors.yaml",
+                lambda held: held["authors"][1].update(email="blaise@example.org"))  # fmt: skip
+    assert states(told(capsys, "approve", project)) == {"Ada Example": "unread",
+                                                        "Blaise Sample": "none"}  # fmt: skip
 
 
 def test_an_address_two_authors_give_names_neither(project: Path, capsys) -> None:

@@ -69,6 +69,8 @@ BUILT_FROM = "built_from_sha256"
 #: was built from. A plain `submit` puts a document of its own in the place of one that was given.
 DOCUMENT = "document"
 BUILT, GIVEN, UNSTAMPED = "built", "given", "given, and it does not say what it was built from"
+#: The names `submit` packs a document of its own by.
+_BUILT_NAMES = ("manuscript.docx", "manuscript.pdf")
 #: Where it has the digest of the text, each file of it by its place (`_text`).
 TEXT_OF = "text_sha256"
 #: The files of the author's own, beside the `.tex` ones, that a LaTeX paper is set with.
@@ -143,27 +145,35 @@ def said_stale(project: Project, held: dict[str, Any], changed: list[str], stage
                 changed=changed,
             ),
             path=project.path("build") / "submission" / MANIFEST,
-            hint=made_again(project, held)[0],
+            hint=made_again(project, held, changed=True)[0],
         ),
     ))  # fmt: skip
 
 
-def made_again(project: Project, held: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+def made_again(project: Project, held: dict[str, Any], *, changed: bool
+               ) -> tuple[str, dict[str, Any] | None]:  # fmt: skip
     """The command that makes this pack again, and the values of its arguments, None where no
     `submit` alone does. A plain `submit` puts a Word pack in the place of a Markdown paper's
-    LaTeX one, and builds a document without what a co-author wrote in the one that was given."""
+    LaTeX one, and builds a document without what a co-author wrote in the one that was given.
+    That one is packed again only while the paper has not `changed`: it would be called a pack of
+    the paper as it is now."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
-    if BUILT_FROM in held:
-        return say("`manuscript-guard import` takes the edits of the document that was packed into "
-                   "the manuscript, and `manuscript-guard submit` then makes the pack again, in "
-                   "place of this one: keep a copy first if this is the one the journal has"), None
-    if held.get(DOCUMENT) in (GIVEN, UNSTAMPED):
+    names = _listed(held.get("files"))
+    latex = any(name.startswith("latex/") for name in names)
+    # A list from before it said so is known by the document's name alone.
+    given = (held[DOCUMENT] != BUILT if DOCUMENT in held
+             else not latex and next(iter(names), "") not in _BUILT_NAMES)  # fmt: skip
+    if BUILT_FROM in held or (given and changed):
+        return say("what was written in the document that was packed has to be taken into the "
+                   "manuscript, as `manuscript-guard import` does of one that `build` made, and "
+                   "`manuscript-guard submit` then makes the pack again, in place of this one: "
+                   "keep a copy first if this is the one the journal has"), None
+    if given:
         return say("`manuscript-guard submit --document` with the document that was given makes it "
                    "again, in place of this one: keep a copy first if this is the one the journal "
                    "has. `manuscript-guard submit` alone builds another document, without what was "
                    "written in that one"), None
-    latex = any(name.startswith("latex/") for name in _listed(held.get("files")))
     if latex and manuscript_format(project.path("manuscript")) != LATEX:
         return say("`manuscript-guard submit --latex` makes it again, in place of this one: keep a "
                    "copy first if this is the one the journal has"), {"latex": True}

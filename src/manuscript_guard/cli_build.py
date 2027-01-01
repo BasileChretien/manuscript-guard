@@ -626,11 +626,11 @@ def _left_stale(project, before, after) -> Report:
     once the paper has it no more, and the pack takes each box that is there."""
     from manuscript_guard.gates.freshness import _check_built_document
 
-    aside = {f.path for f in before.findings if f not in after.findings}
+    aside = tuple(f for f in before.findings if f not in after.findings)
     if not aside:
         return Report()
-    return Report(tuple(f for f in _check_built_document(project).findings
-                        if f.code == "document-stale" and f.path in aside))  # fmt: skip
+    still = {f.path for f in _check_built_document(project).findings if f.code == "document-stale"}
+    return Report(tuple(f for f in aside if f.path in still))
 
 
 def _superseded_unchecked(project) -> None:
@@ -1173,12 +1173,14 @@ def _submit(args: argparse.Namespace) -> int:
             print(f"\nThe pack is not assembled.{_earlier_pack(project)}")
             return 2
         left = _left_stale(project, found, report)
-        if report.ok and left.findings:
-            build_told.found(left)
+        if left.findings:
+            report = report.merge(left)
+            build_told.held_to(stage, report)
             print(left.render(project.root))
-            return _no_pack(build_told.CHECKS,
-                            "A document in the build folder is of an earlier version, and this "
-                            "build did not write it again: move it out.")  # fmt: skip
+            if not args.skip_checks:
+                return _no_pack(build_told.CHECKS,
+                                "A document in the build folder is of an earlier version, and this "
+                                "build did not write it again: move it out.")  # fmt: skip
         _said_code_links(project, links)
 
     # A build refused as a misread removes its document and its supplement, and a pack was

@@ -115,7 +115,8 @@ def look(project: Project) -> Stands:
     return Stands(
         folder, MADE, held, files, tuple(one for one in there if one not in listed),
         tuple(map(str, now.changed)), tuple(map(str, now.untold)),
-        for_this_submission(project, held), made_again(project, held),
+        for_this_submission(project, held),
+        made_again(project, held, changed=bool(now.changed)),
         apply_stage(said, SUBMISSION)[0],
     )  # fmt: skip
 

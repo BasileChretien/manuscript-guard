@@ -992,7 +992,8 @@ its checks. It exits 0 whatever is there, and its schema is
   these go.
 - `again`: the values to give `submit` for a pack of the same kind, beside those the program chooses,
   or `null` where `submit` alone would make another, as it would of a document that was given, and
-  `says` what to do first.
+  `says` what to do first. In a pack made before the list said whether its document was given, only
+  the document's name can tell.
 - `findings`: what `check` finds of this pack at submission, `pack-stale` and `main-document-format`.
 
 It goes without the options that make a pack, and exits 2 with one. It writes nothing and sends

@@ -206,6 +206,10 @@ def test_a_box_that_no_build_writes_again_stops_the_pack_while_it_is_old(
     assert code == 1 and said["pack"] is None, err
     assert said["error"]["code"] == "checks-failing"
     assert "highlights.docx was built from a different manuscript" in err
+    # Where the person has it packed all the same, the pack says that its checks did not pass.
+    capsys.readouterr()
+    assert main(["submit", str(project), "--offline", "--skip-checks"]) == 0
+    assert "SKIPPED" in (_folder(project) / "MANIFEST.yaml").read_text(encoding="utf-8")
     for one in (box, record):
         one.unlink()
     code, said, err = _submit(project, capsys)
@@ -427,7 +431,7 @@ def test_how_it_is_made_again_is_how_it_was_made(project: Path, look: Look) -> N
     # another.
     _list_of(project, lambda held: held.update(built_from_sha256="0" * 64))
     again = look()["pack"]["again"]
-    assert again["values"] is None and again["says"].startswith("`manuscript-guard import`")
+    assert again["values"] is None and "`manuscript-guard import`" in again["says"]
 
 
 def test_a_document_that_was_given_is_not_taken_for_one_that_was_built(
@@ -444,7 +448,13 @@ def test_a_document_that_was_given_is_not_taken_for_one_that_was_built(
     assert pack["not_compared"] == ["what typed.docx was built from"]
     assert pack["again"]["values"] is None and "--document" in pack["again"]["says"]
     _word_changed(project)
-    assert look()["pack"]["version"] == "earlier"
+    # To pack it again would call it a pack of the paper as it is now, and it is not.
+    pack = look()["pack"]
+    assert pack["version"] == "earlier" and pack["again"]["values"] is None
+    assert "--document" not in pack["again"]["says"]
+    assert "into the manuscript" in pack["again"]["says"]
+    (finding,) = look()["findings"]
+    assert finding["hint"] == pack["again"]["says"]
     # One that says so, with a co-author's edits in it.
     stamp = document_digest(load_project(project)[0])
     _given(project, _word_file(tmp_path / "edited.docx", stamp))
@@ -454,14 +464,18 @@ def test_a_document_that_was_given_is_not_taken_for_one_that_was_built(
 
 
 def test_a_list_that_does_not_say_whether_its_document_was_given_is_not_called_current(
-    project: Path, look: Look
+    project: Path, look: Look, tmp_path: Path
 ) -> None:
     """As each pack of 0.2.583 and before."""
     _pack(project)
     _list_of(project, lambda held: held.pop("document"))
     pack = look()["pack"]
-    assert pack["version"] == "unknown"
+    assert pack["version"] == "unknown" and pack["again"]["values"] == {}
     assert pack["not_compared"] == ["what manuscript.docx was built from"]
+    # Its name can tell: no build writes this one.
+    _given(project, _word_file(tmp_path / "typed.docx", None))
+    _list_of(project, lambda held: held.pop("document"))
+    assert look()["pack"]["again"]["values"] is None
 
 
 def test_that_the_journal_does_not_take_the_document_is_said_of_a_pack_alone(

@@ -164,7 +164,9 @@ def find_author(project: Project, said: str) -> dict:
         if len({name_of(a) for a in found}) > 1:
             raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors; give the full name")
         if len({slug_of(a) for a in found}) > 1:  # one name too, and an ORCID iD each
-            raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors; give the ORCID iD")
+            raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors of one name; give "
+                                  "the ORCID iD, which goes in authors.yaml first where one of "
+                                  "them has none there")  # fmt: skip
         if found:
             return found[0]
     for test in (
@@ -181,38 +183,56 @@ def find_author(project: Project, said: str) -> dict:
 
 
 def path_of(project: Project, author: dict) -> Path:
-    """The file an author's approval is kept in. Two authors who give one e-mail address, as a
-    laboratory's, and no ORCID iD had one file, and the second approval took the first one's place
-    without a word (2027-01-01): each has a file of their own, named by the address and their
-    name. An approval given before the address was shared, while it was, or before this is where
-    it was, so that no author has two."""
-    folder, name, slug = project.root / DIRECTORY, name_of(author), slug_of(author)
-    others = {name_of(one) for one in authors_of(project) if slug_of(one) == slug} - {name}
-    named = _name_slug(name)
-    told = f"{named}-{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
-    alone, apart, apart_told = (folder / f"{one}.yaml"
-                                for one in (slug, f"{slug}-{named}", f"{slug}-{told}"))  # fmt: skip
-    if not others:
-        own = alone
-    elif named in map(_name_slug, others):  # "Li Wei" and "Li-Wei"
-        own = apart_told
-    else:
-        own = apart
-    kept = next((one for one in (alone, apart, apart_told) if _holds(one, author)), None)
+    """The file an author's approval is kept in: where it is, or else where it would be.
+
+    Two authors who give one e-mail address, as a laboratory's, and no ORCID iD had one file, and
+    the second approval took the first one's place without a word (2027-01-01): each has a file of
+    their own, named by the address and their name. An approval stays where it was given when an
+    address or an iD changes, so that no author has two."""
+    kept = _kept(project, author)
     if kept is not None:
         return kept
-    # One nobody can read may be theirs as well as the other's, which is said.
-    return alone if _holds(alone, author) is None else own
+    alone, apart, apart_told = _places(project, author)
+    slug, name = slug_of(author), name_of(author)
+    others = [one for one in authors_of(project) if name_of(one) != name]
+    sharing = [_name_slug(name_of(one)) for one in others if slug_of(one) == slug]
+    # An address that was another author's before has their approval in the file it names.
+    if not sharing and not (alone.is_file() and any(_kept(project, one) == alone
+                                                    for one in others)):  # fmt: skip
+        return alone
+    return apart_told if _name_slug(name) in sharing else apart  # "Li Wei" and "Li-Wei"
+
+
+def _places(project: Project, author: dict) -> tuple[Path, Path, Path]:
+    """The files an author's approval may be given in: named by what `slug_of` says, by that and
+    their name, and by both and what tells the name from one written nearly alike."""
+    folder, slug, name = project.root / DIRECTORY, slug_of(author), name_of(author)
+    apart = f"{slug}-{_name_slug(name)}"
+    told = hashlib.sha256(name.encode("utf-8", "surrogatepass")).hexdigest()[:8]
+    return folder / f"{slug}.yaml", folder / f"{apart}.yaml", folder / f"{apart}-{told}.yaml"
+
+
+def _kept(project: Project, author: dict) -> Path | None:
+    """The file that has this author's approval, or None. It is looked for in every file where
+    nobody else has their name: of two namesakes, only the file says whose an approval is."""
+    places = list(_places(project, author))
+    if sum(name_of(one) == name_of(author) for one in authors_of(project)) == 1:
+        places += sorted((project.root / DIRECTORY).glob("*.yaml"))
+    return next((one for one in places if _holds(one, author)), None)
 
 
 def _holds(path: Path, author: dict) -> bool | None:
     """Whether the file is there and its approval is this author's; None where it is there and
-    nobody can read whose it is."""
+    does not say whose it is."""
+    if not path.is_file():
+        return False
     try:
-        document = read_structured(path) if path.is_file() else None
+        document = read_structured(path)
     except ContractError:
         return None
-    return isinstance(document, dict) and _names(document, author)
+    if not isinstance(document, dict) or not document.get("author"):
+        return None
+    return _names(document, author)
 
 
 def approve(project: Project, author: dict, note: str | None = None,
@@ -266,6 +286,17 @@ def standing(project: Project, author: dict, version: Version) -> Standing:
     raises `ContractError`."""
     name, path = name_of(author), path_of(project, author)
     if not path.is_file():
+        # Whose it is, nobody can tell, and it may be theirs. Their own goes in another file, so
+        # that what may be another author's can still be mended.
+        unread = next((one for one in _places(project, author) if _holds(one, author) is None),
+                      None)  # fmt: skip
+        if unread is not None:
+            return _stands(UNREAD, unread, None, _finding(
+                "approval-missing", say("nobody can tell whether {author} has approved the "
+                                        "manuscript: {file} cannot be read", author=name,
+                                        file=unread.name),
+                unread, say('mend that file or take it out, or they run `manuscript-guard approve '
+                            '--as "{author}"` once they have read it', author=name)))  # fmt: skip
         return _stands(NONE, path, None, _finding(
             "approval-missing", say("{author} has not approved the manuscript", author=name),
             path, say('they run `manuscript-guard approve --as "{author}"` once they have '

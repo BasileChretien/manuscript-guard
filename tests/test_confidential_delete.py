@@ -461,6 +461,24 @@ def test_what_cannot_go_is_named_and_kept_from_an_agent_as_before(
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
 
 
+def test_settings_that_have_the_rule_are_left_as_they_are(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A person may have written in them, in their own way."""
+    settings = json.loads((folder / RULE).read_text("utf-8"))
+    (folder / RULE).write_text(mine := json.dumps({"model": "a", **settings}), encoding="utf-8")
+    shown, unlink = _shown(folder, capsys), os.unlink
+
+    def held(path, *args, **kwargs):
+        if Path(path) == folder / "report.md":
+            raise PermissionError(13, "it is open in another program")
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", held)
+    assert _delete(folder, "--agreed", shown) == 1 and "still marked" in capsys.readouterr().out
+    assert (folder / RULE).read_text("utf-8") == mine
+
+
 @pytest.mark.skipif(os.name != "nt", reason="elsewhere an open file is deleted")
 def test_a_file_that_is_open_on_windows(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
     shown = _shown(folder, capsys)
@@ -508,6 +526,124 @@ def test_what_comes_when_the_mark_is_gone_is_marked_again(
     assert _files(folder).keys() == {"version-2/late.md", RULE, MARK}
     assert marked(folder) is not None and "Read(/**)" in (folder / RULE).read_text("utf-8")
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
+
+
+@pytest.mark.parametrize("held", ["a file that came", "the mark"])
+def test_what_stays_once_the_rule_is_gone_has_it_again(
+    held: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The rule goes before the mark, and something is seen between the two."""
+    shown, rmdir, unlink = _shown(folder, capsys), os.rmdir, os.unlink
+
+    def comes(path, *args, **kwargs):
+        if held != "the mark" and Path(path) == folder / ".claude":
+            assert not (folder / RULE).exists()
+            (folder / "late.md").write_text("late", encoding="utf-8")
+        return rmdir(path, *args, **kwargs)
+
+    def is_open(path, *args, **kwargs):
+        if held == "the mark" and Path(path) == folder / MARK:
+            assert not (folder / ".claude").exists()
+            raise PermissionError(13, "it is open in another program")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "rmdir", comes)
+        patched.setattr(os, "unlink", is_open)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    left = MARK if held == "the mark" else "late.md"
+    assert [one["path"] for one in _said(capsys)["left"]] == [left]
+    assert _files(folder).keys() == {left, RULE, MARK}
+    assert "Read(/**)" in (folder / RULE).read_text("utf-8")
+    assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
+
+
+def _comes_last(folder: Path, comes, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`comes` is called once the mark is gone too, as the folder itself is to go."""
+    rmdir = os.rmdir
+
+    def then(path, *args, **kwargs):
+        if Path(path) == folder:
+            comes()
+        return rmdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rmdir", then)
+
+
+@pytest.mark.parametrize("written", ["{", '{"model": "a"}'])
+def test_settings_that_come_last_are_kept_and_have_the_rule_where_they_can(
+    written: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Half written, they are left as they are, and the command still says what is left."""
+
+    def comes() -> None:
+        (folder / ".claude").mkdir()
+        (folder / RULE).write_text(written, encoding="utf-8")
+
+    shown = _shown(folder, capsys)
+    with monkeypatch.context() as patched:
+        _comes_last(folder, comes, patched)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    assert [one["path"] for one in _said(capsys)["left"]] == [".claude", RULE]
+    assert _files(folder).keys() == {RULE, MARK}
+    settings = (folder / RULE).read_text("utf-8")
+    if written == "{":
+        assert settings == written
+    else:
+        assert json.loads(settings)["model"] == "a" and "Read(/**)" in settings
+
+
+def test_no_rule_is_written_through_a_link_that_came(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """The settings it leads to are another folder's, a person's own for instance."""
+    (own := tmp_path / "own" / "settings.json").parent.mkdir()
+    own.write_text('{"model": "a"}', encoding="utf-8")
+    shown = _shown(folder, capsys)
+    with monkeypatch.context() as patched:
+        _comes_last(folder, lambda: link_folder(folder / ".claude", own.parent), patched)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    assert ".claude" in [one["path"] for one in _said(capsys)["left"]]
+    assert own.read_text("utf-8") == '{"model": "a"}' and marked(folder) is not None
+
+
+def test_a_mark_that_cannot_be_put_back_is_said(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def full(_path, *_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+
+    def comes() -> None:
+        (folder / "late.md").write_text("late", encoding="utf-8")
+        monkeypatch.setattr(Path, "touch", full)
+
+    shown = _shown(folder, capsys)
+    _comes_last(folder, comes, monkeypatch)
+    assert _delete(folder, "--agreed", shown) == 1
+    out = capsys.readouterr().out
+    assert "late.md: it came after" in out and f"{MARK}: it could not be put back: No space" in out
+    assert "no longer marked" in out and "still marked" not in out
+
+
+def test_a_folder_that_goes_after_all_is_deleted(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A file comes as it is to go, and another program takes the whole away before the mark is
+    put back."""
+    touch = Path.touch
+
+    def goes(path, *args, **kwargs):
+        os.rename(folder, folder.parent.parent / "moved")
+        return touch(path, *args, **kwargs)
+
+    def comes() -> None:
+        (folder / "late.md").write_text("late", encoding="utf-8")
+        monkeypatch.setattr(Path, "touch", goes)
+
+    shown = _shown(folder, capsys)
+    _comes_last(folder, comes, monkeypatch)
+    assert _delete(folder, "--agreed", shown) == 0 and not folder.exists()
+    assert "is deleted" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("when", ["as it is looked at", "as it is deleted"])

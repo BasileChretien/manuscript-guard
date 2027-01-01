@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/checker-build/1",
+  "title": "manuscript-guard checker build --json",
+  "description": "What `manuscript-guard checker build --json` prints: the pages it wrote for the co-authors, or why it wrote none. The command sends nothing: the author sends each person their file. Where the project itself cannot be read it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "$defs": { "count": { "type": "integer", "minimum": 0 } },
+  "type": "object",
+  "required": ["schema", "ok", "refused", "to", "counts", "pages", "left_out", "works", "for_coauthors_only", "in_git", "notes"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/checker-build/1" },
+    "ok": { "description": "Whether the command ended with exit status 0: every page asked for was written.", "type": "boolean" },
+    "refused": {
+      "description": "Why it stopped; null where it did not. The pages written before that are in `pages`, and are kept.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["code", "says", "file"],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "description": "items: what a co-author is asked could not be made, or there is nothing to ask yet. works: a cited work has neither a stored copy nor an exception that counts, and `works` says which. who: nobody was named, or a name is no one person's. another-s-page: the file is the page built for another person. page: the page could not be made. not-written: the page or the record of the pages could not be written, being open in another program for one.",
+              "enum": ["items", "works", "who", "another-s-page", "page", "not-written"]
+            },
+            "says": { "type": "string" },
+            "file": { "description": "The page it is about, or null.", "type": ["string", "null"] }
+          }
+        }
+      ]
+    },
+    "to": { "description": "Whom each page asks to send the answers back to, or null where nobody is named.", "type": ["string", "null"] },
+    "counts": {
+      "description": "What each page asks: how many items are to be confirmed, how many of those somebody has settled already, and how many more are shown as checked before this round. Null where it stopped before.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["asked", "answered", "already"],
+          "additionalProperties": false,
+          "properties": {
+            "asked": { "$ref": "#/$defs/count" },
+            "answered": { "$ref": "#/$defs/count" },
+            "already": { "$ref": "#/$defs/count" }
+          }
+        }
+      ]
+    },
+    "pages": {
+      "description": "Each page written, in order. One that was there for the same person is replaced; the answers to it can still be imported.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "by": { "description": "Whom it is for: their answers are recorded under this name.", "type": "string" },
+          "path": { "description": "The file, in full.", "type": "string" }
+        }
+      }
+    },
+    "left_out": {
+      "description": "With --all, the authors no page is written for because two of them have one name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "why"],
+        "additionalProperties": false,
+        "properties": { "by": { "type": "string" }, "why": { "type": "string" } }
+      }
+    },
+    "works": {
+      "description": "Each cited work of which this computer holds no full copy. An item that cites one says so to the co-author.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "state", "link", "items", "stops", "save_as"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "description": "Its citation key.", "type": "string" },
+          "state": { "description": "What is held of it, in words.", "type": "string" },
+          "link": { "description": "Its DOI's address, or null where references.bib gives none.", "type": ["string", "null"] },
+          "items": { "description": "How many items cite it.", "$ref": "#/$defs/count" },
+          "stops": { "description": "Whether no page is written while it is so.", "type": "boolean" },
+          "save_as": { "description": "The name its PDF is to be saved under, from the project's folder.", "type": "string" }
+        }
+      }
+    },
+    "for_coauthors_only": { "description": "Whether the pages hold copies of cited works, or of pages of them. Such a page is for the co-authors alone, and is not to be posted or passed on.", "type": "boolean" },
+    "in_git": { "description": "The pages with such copies that git would take into the repository, though the project keeps the copies out of it.", "type": "array", "items": { "type": "string" } },
+    "notes": { "description": "What else was said of what is asked and of the pages, in sentences: a part left out, code that changed since it ran, a page of a work that did not fit.", "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/checklist/1",
+  "title": "manuscript-guard checklist --json",
+  "description": "What `manuscript-guard checklist --json` prints: each reporting guideline the paper follows, its items in the guideline's own words, and what the paper answers to each, as `check` judges it at the paper's stage. It writes nothing, unless it is given with an answer to one item, and then it says how that item stands after it. A field added, or a state, keeps the schema at /1; a field renamed or removed makes it /2.",
+  "$defs": {
+    "words": { "type": ["string", "null"], "minLength": 1 },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding" }
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id", "section", "topic", "text", "applies_to", "clarification", "options", "state",
+        "where", "quote", "not_applicable", "note", "findings", "fingerprint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "The guideline's own number for it, such as 6a.", "type": "string" },
+        "section": {
+          "description": "The heading it is under in the guideline, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "topic": { "type": "string" },
+        "text": { "description": "The item in the guideline's own words.", "type": "string" },
+        "applies_to": {
+          "description": "The study designs the guideline keeps it to, empty where it is for all.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "clarification": {
+          "description": "The line a scale prints under the item's title, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "options": {
+          "description": "A scale's scored options, in the order it prints them; empty for a guideline.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["score", "statement"],
+            "additionalProperties": false,
+            "properties": {
+              "score": { "type": "string" },
+              "statement": { "type": "string" }
+            }
+          }
+        },
+        "state": {
+          "description": "answered where the sentence it quotes stands where the answer says; excluded where the answer says why the item does not apply; unanswered where there is neither; no-reason where the answer is \"n/a\" or its like, which says that and not why; unquoted where it names a place and quotes nothing there, or too few words to show anything; misplaced where what it quotes is not in that place, or the place cannot be told.",
+          "enum": ["answered", "excluded", "unanswered", "no-reason", "unquoted", "misplaced"]
+        },
+        "where": {
+          "description": "The heading, table or figure the answer names, `Title` for the paper's title, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "quote": {
+          "description": "The words of the paper that answer the item, as they are kept: with bindings as written, or the values the build prints. Null where there are none.",
+          "$ref": "#/$defs/words"
+        },
+        "not_applicable": {
+          "description": "Why the item does not apply, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "note": { "$ref": "#/$defs/words" },
+        "findings": {
+          "description": "What `check` says of the answer.",
+          "$ref": "#/$defs/findings"
+        },
+        "fingerprint": {
+          "description": "Stands for the item as it is published and the answer it had. Give it back with the person's answer, and nothing is written where either has changed since.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "checklist": {
+      "type": "object",
+      "required": [
+        "name", "long_name", "version", "applies_to", "source_url", "retrieved_on", "licence",
+        "kind", "superseded_by", "state", "can_fetch", "file", "findings", "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "As paper.yaml names it, or as it was asked for.", "type": "string" },
+        "long_name": { "$ref": "#/$defs/words" },
+        "version": { "$ref": "#/$defs/words" },
+        "applies_to": {
+          "description": "The studies it is for, in its own words, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "source_url": {
+          "description": "The page the items were taken from.",
+          "$ref": "#/$defs/words"
+        },
+        "retrieved_on": { "$ref": "#/$defs/words" },
+        "licence": {
+          "description": "What the guideline's document says of its use. Show it where the items are shown.",
+          "$ref": "#/$defs/words"
+        },
+        "kind": {
+          "description": "scale for an appraisal scale, whose items an editor or a reviewer scores.",
+          "enum": ["guideline", "scale"]
+        },
+        "superseded_by": {
+          "description": "The guideline that replaced it, as its authors say, or null.",
+          "$ref": "#/$defs/words"
+        },
+        "state": {
+          "description": "not-retrieved where the list of its items is not here; unreadable where its list, or the paper's answers, cannot be read; not-started where the paper has no file of answers to it; open where an item has no answer, or none that is a reason; complete where each has one, as `check` counts it, whatever is said of a quote.",
+          "enum": ["not-retrieved", "unreadable", "not-started", "open", "complete"]
+        },
+        "can_fetch": {
+          "description": "Whether `fetch` and then `transcribe` get the list, which is not here: there is a recipe for it. Where there is none, a person has to write one.",
+          "type": "boolean"
+        },
+        "file": {
+          "description": "The file the answers are kept in, or would be, from the project's folder; null where the list is not here.",
+          "type": ["string", "null"]
+        },
+        "findings": {
+          "description": "What `check` says of the checklist and of no one item.",
+          "$ref": "#/$defs/findings"
+        },
+        "items": {
+          "description": "In the guideline's order. Empty where the list is not here, or a file cannot be read.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/item" }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "tool_version", "project", "stage", "findings", "checklists"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/checklist/1" },
+    "tool_version": { "type": "string" },
+    "project": { "description": "The project's folder.", "type": "string" },
+    "stage": {
+      "description": "The stage paper.yaml has the paper at, which says what fails now and what is not due yet.",
+      "type": "string"
+    },
+    "findings": {
+      "description": "What `check` says of which guidelines paper.yaml names: one the text says was followed and it does not name, one that fits the design, one that has been replaced. Empty where one guideline was asked for by name.",
+      "$ref": "#/$defs/findings"
+    },
+    "checklists": {
+      "description": "Those paper.yaml names, in its order, or the one asked for, with the one item that was named where one was. Empty where it names none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/checklist" }
+    },
+    "written": {
+      "description": "Only with an answer: what was done.",
+      "type": "object",
+      "required": ["changed", "instead"],
+      "additionalProperties": false,
+      "properties": {
+        "changed": {
+          "description": "Whether the file was written. False where it had this answer.",
+          "type": "boolean"
+        },
+        "instead": {
+          "description": "The answer that this one took the place of, or that was taken back. Null where there was none, and where nothing was written.",
+          "type": ["object", "null"],
+          "required": ["where", "quote", "not_applicable"],
+          "additionalProperties": false,
+          "properties": {
+            "where": { "$ref": "#/$defs/words" },
+            "quote": { "$ref": "#/$defs/words" },
+            "not_applicable": { "$ref": "#/$defs/words" }
+          }
+        }
+      }
+    }
+  }
+}

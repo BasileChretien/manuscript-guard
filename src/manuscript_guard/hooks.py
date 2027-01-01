@@ -198,7 +198,7 @@ _SIGN = re.compile(_TOOL + r"sign\b", re.IGNORECASE)
 _DECLARE = re.compile(_TOOL + r"declare\b", re.IGNORECASE)
 #: The options of `checker` that take a value: what follows one is its value, not the verb.
 _CHECKER_VALUED = ("--for", "--to", "-o", "--output", "--title", "--items", "--except",
-                   "--answers", "--check")  # fmt: skip
+                   "--answers", "--check", "--agreed")  # fmt: skip
 _CHECKER_WORD = re.compile(r"\bchecker\b", re.IGNORECASE)
 _IMPORT_WORD = re.compile(r"\bimport\b", re.IGNORECASE)
 #: What `checker` does that records nothing: the verbs that may stand where `import` is an
@@ -796,31 +796,49 @@ _RUN_BY = re.compile(_TOOL + r"\Z|\$\S*\s\Z", re.IGNORECASE)
 #: `confidential` in a list of Python, `[exe, "confidential", "delete", folder]`, and whether what
 #: comes next is in quotes: a name there, `[exe, "confidential", verb, folder]`, is a variable.
 _LISTED = re.compile(r"\\?[\"']confidential\\?[\"'](?=\s*,\s*(\\?[\"'])?)", re.IGNORECASE)
-_WORD_OR_END = re.compile(r"[\n;&|]|[^\s\[\](),;&|<>]+")
-#: A verb that is a person's act, or a word in which a shell or Python puts another.
-_MAY_BE_ACT = re.compile(r"(?P<verb>delete|read)(?![\w-])|.*[$%*?{@]")
+#: `confidential` at the end of more words in quotes, as a search or a message has it: a command in
+#: quotes has its verb there, so what follows the quotes is none.
+_QUOTED = re.compile(r"(\\?[\"'])((?:(?!\1).)*\sconfidential)\1", re.IGNORECASE | re.DOTALL)
+#: A word, where output goes or input comes from, or where a command ends.
+_WORD_OR_END = re.compile(
+    r"(?P<flow>[\d&*]?[<>]{1,3}&?[ \t]*[^\s\[\](),;&|<>]*)|[\n;&|]|@\(|[^\s\[\](),;&|<>]+"
+)
+_DELETE = re.compile(r"delete(?![\w-])")
+_READ = re.compile(r"\s*read(?![\w-])", re.IGNORECASE)
+#: A word in which a shell or Python puts another.
+_FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
 
 
 def _acts_on_theirs(command: str) -> str | None:
     """`delete` or `read` where this command may run that verb of `confidential`, whatever the
     folder: one that is named in full is refused before this (`hooks_confidential`), and one in a
-    variable is not seen. The first word after `confidential` that is a verb, or may be one, tells:
-    `start reviews/delete` deletes nothing. A word that may be either is taken for `delete`."""
+    variable is not seen. The first word after `confidential` that is a verb tells: `start
+    reviews/delete` deletes nothing. A word that is filled in may be one where the verb stands,
+    after the options, and nowhere else; it is taken for `delete`, unless `read` comes next. `read`
+    too counts there alone: a message may have the word."""
     for between in (" ", ""):  # a line that goes on, between two words or inside one
         text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
                            re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
-        text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", text))
+        text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", _QUOTED.sub(r"\2 .", text)))
         if not _NAMES_TOOL.search(text):
             continue
-        before, follows = "", False
+        before, follows, within = "", False, 0  # the verb is within so many words
         for found in _WORD_OR_END.finditer(text):
             word = found[0].replace("\\", "").casefold()
+            if follows and found["flow"]:
+                continue
             if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
                 follows = False
-            elif follows and (act := _MAY_BE_ACT.match(word)):
-                return act["verb"] or "delete"
+            elif follows and _DELETE.match(word):
+                return "delete"
+            elif follows and within > 0 and _FILLED_IN.match(word):
+                return "read" if _READ.match(text, found.end()) else "delete"
+            elif follows and within > 0 and _READ.match(word):
+                return "read"
             elif word == "confidential" and _RUN_BY.search(f"{before} "):
-                follows = True
+                follows, within = True, 1
+            elif follows:  # an option may have a value, and then comes the verb
+                within = 2 if within > 0 and word.startswith("-") else within - 1
             before = found[0]
     return None
 

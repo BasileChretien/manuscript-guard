@@ -7918,6 +7918,12 @@ Open, recorded as each change landed:
   heading, whatever case: a quote under the supplement's methods answers `where: Methods`,
   and a not-found finding lists both headings as searched.
   Pinned by `tests/test_compliance.py::test_a_quote_under_another_heading_says_which`.
+- **`checklist --item` writes no answer for words before the first heading, nor into a row it
+  could not change alone.** An answer names a heading, a caption or the title, and words above
+  the first heading stand under none. A row written between braces, one with an anchor, one
+  whose key is written twice, and one with a remark between a key and its words are left as
+  they are, with why: the answer is written in the file by hand.
+  Pinned by `tests/test_checklist_answer.py::test_words_before_the_first_heading_have_no_place_an_answer_can_name` and `tests/test_checklist_answer.py::test_a_row_laid_out_so_that_an_edit_could_lose_something_is_left_alone`.
 - **A quote copied across a printed citation, or a printed cross-reference, is not found.**
   The build prints `[@key]` as "(1)" or "(Smith, 2020)" and `{{ref.table.x}}` as "Table 1";
   a quote is read against the source as written and against it with each value binding's

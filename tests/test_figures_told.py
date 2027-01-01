@@ -167,6 +167,35 @@ def test_the_picture_stands_for_what_it_shows(project: Path, capsys) -> None:
         "stale", before["content_sha256"])  # fmt: skip
 
 
+def test_a_reading_of_an_earlier_picture_keeps_what_was_answered(project: Path, capsys) -> None:
+    """Whoever reads the figure again asks what became of each point raised before."""
+    message = yaml.safe_load((project / REVIEW).read_text("utf-8"))["findings"][0]["message"]
+    words = "Reporting of hepatic injury was disproportionate for example-drug"
+    reply = project / "figures" / "forest.reply.yaml"
+    reply.write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/figure-review-reply/1", "figure": "forest.svg",
+        "answers": [{"finding": message, "quote": words}],
+    }), "utf-8")  # fmt: skip
+    edited(project / REVIEW, lambda kept: kept["checks"].pop())
+    for state in ("incomplete", "stale"):
+        one = only(told(capsys, project))
+        assert (one["state"], one["reading"]["raised"][0]["answer"]) == (state, words)
+        assert {found["code"] for found in one["findings"]} <= {
+            "figure-review-stale", "figure-review-incomplete", "figure-alt-missing"}  # fmt: skip
+        drawn_again(project)
+    reply.write_text("answers: [\n", "utf-8")
+    assert only(told(capsys, project))["reading"]["raised"][0]["answer"] is None
+
+
+def test_each_file_of_a_figure_is_there_whatever_a_journal_takes(project: Path, capsys) -> None:
+    (project / "figures" / "map.webp").write_bytes(b"RIFF")
+    (project / "figures" / "forest.webp").write_bytes(b"RIFF")
+    files = {one["name"]: one["files"] for one in told(capsys, project)["figures"]}
+    assert files == {"forest.svg": ["figures/forest.png", "figures/forest.svg",
+                                    "figures/forest.webp"],
+                     "map.webp": ["figures/map.webp"]}  # fmt: skip
+
+
 def test_a_paper_with_no_figure_says_so(project: Path, capsys) -> None:
     for path in (project / "figures").iterdir():
         path.unlink()
@@ -333,15 +362,32 @@ LATEX = r"""\documentclass{article}
 """
 
 
-def test_a_float_s_caption_is_the_legend_of_the_one_figure_it_holds(project: Path) -> None:
-    """Of two figures with one caption, which it is of is not guessed at."""
+def in_latex(project: Path, text: str) -> dict[str, tuple[str, int]]:
+    """The legends of the paper `text`, in LaTeX, beside its pictures one, two and three."""
     folder = project / "manuscript"
     for path in folder.rglob("*.md"):
         path.unlink()
-    (folder / "main.tex").write_text(LATEX, "utf-8")
+    (folder / "main.tex").write_text(text, "utf-8")
     for name in ("one", "two", "three"):
         (folder / f"{name}.png").write_bytes(b"\x89PNG")
     loaded, _ = load_project(project)
-    found = legends(loaded)
-    assert {figure: (one.text, one.line) for figure, one in found.items()} == {
-        named(folder / "one.png"): ("The first, at {{results.ror.point}}.", 7)}  # fmt: skip
+    return {name: (one.text, one.line) for (_folder, name), one in legends(loaded).items()}
+
+
+def test_a_float_s_caption_is_the_legend_of_the_one_figure_it_holds(project: Path) -> None:
+    """Of two figures with one caption, which it is of is not guessed at."""
+    assert in_latex(project, LATEX) == {"one": ("The first, at {{results.ror.point}}.", 7)}
+
+
+@pytest.mark.parametrize("more", [
+    r"\includegraphics{lost}", r"\caption*{Of something else.}", r"\caption{A second.}",
+    r"\captionof{figure}{Another.}", r"\captionof*{figure}{Another.}",
+])  # fmt: skip
+def test_a_second_picture_or_caption_leaves_a_float_with_no_legend(
+    project: Path, more: str
+) -> None:
+    """A picture that is not found is one too, and so is a caption that LaTeX does not number."""
+    line = r"\includegraphics{one}"
+    assert in_latex(project, LATEX.replace(line, line + "\n" + more)) == {}
+    assert in_latex(project, LATEX.replace(line, line + " % " + more)) == {
+        "one": ("The first, at {{results.ror.point}}.", 7)}  # fmt: skip

@@ -3371,6 +3371,19 @@ Open, recorded as each change landed:
   committed review of the example read as stale on Ubuntu and macOS. Arguably correct — the
   bytes did change — but it means a review cannot be shared across machines with different
   rendering stacks, only re-stamped after re-rendering. Accepted.
+- **A figure's reading stands when its legend changes.** One of the seven questions is whether the
+  caption describes what is drawn, and the record holds the picture's digest alone. So a caption
+  rewritten since is not seen, neither by `check` nor when a reading is filed whole.
+  Pinned by `tests/test_finished_figure.py::test_a_legend_changed_since_is_not_seen`.
+- **Of a figure read more than once, `check` goes by the newest reading alone.** The earlier ones
+  are kept beside it, and `review --figures` says who made each and what they thought.
+  Accepted.
+  - Somebody who had concerns about the picture is not named by `check` once another reader has
+    passed that same picture.
+    Pinned by `tests/test_earlier_readings.py::test_check_does_not_say_that_an_earlier_reader_had_concerns`.
+  - A figure drawn back as it was before its newest reading is asked for again, though an earlier
+    reading is of that very picture.
+    Pinned by `tests/test_earlier_readings.py::test_a_figure_drawn_back_as_it_was_is_asked_for_again`.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
   `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
@@ -17700,8 +17713,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     document's edits as made against another text, and files its comments. A review panel's
     suggestion taken so leaves its finding open. Pinned by
     `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
-  - `import --json` says nothing of what the document hides from its reader, which goes to standard
-    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:
@@ -18200,6 +18211,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the first letter is then the one read.
     Pinned by `tests/test_covering_letter.py::test_a_revision_for_the_journal_has_a_letter_of_its_own`.
   - A letter edited in Word does not come back: `import` reads the paper alone. Accepted.
+- **An approval on a checker page is of what the page carried, and by whoever held it.** The limits
+  below are those of a file that is sent and comes back. Accepted.
+  - The page can be forwarded, and whoever has it can press its button: the token shows which page
+    a file was saved from, not who sat before it, as for the answers. Accepted.
+  - An approval taken back after a file was saved with it is in no later file of theirs, and the one
+    already sent still holds it. The import does not know that it was withdrawn. The author deletes
+    the file under `approvals/`, and that answers file with it: imported again, it approves again.
+    Accepted.
+  - When it was given is the clock of the co-author's computer, and of two approvals of earlier
+    versions the later is known by it. Accepted.
+  - A figure the page could not carry is named above the button, and the approval is of its number
+    and its alternative text, as every approval is, and not of its picture. So one given and not yet
+    sent when a figure is drawn again with the same values is still there on the page written since.
+    Accepted.
+  - An approval typed with `approve` stands before one of another earlier version given on a page the
+    same day, whichever was first: `approve` keeps the day alone. Pinned by
+    `tests/test_approval_by_page.py::test_one_typed_on_the_same_day_stands`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

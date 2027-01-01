@@ -737,6 +737,17 @@ def pending(document: Path, authors: Iterable[str]) -> int:
     )
 
 
+def changed_by(document: Path) -> list[str]:
+    """The names on the tracked changes of the document's text, each once, in the order they
+    come. A change made with Track Changes off has none."""
+    data = _parts(document, _DOCUMENT).get(_DOCUMENT)
+    if data is None:
+        return []
+    named = (node.get(W + "author") for node in parsed(document, data, _DOCUMENT).iter()
+             if node.tag in _REVISIONS)  # fmt: skip
+    return list(dict.fromkeys(name for name in named if name and name.strip()))
+
+
 @dataclass(frozen=True)
 class Comment:
     """A comment in the document, with the ids of its paragraphs, which a reply's

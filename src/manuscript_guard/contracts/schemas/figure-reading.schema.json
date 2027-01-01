@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BasileChretien/manuscript-guard/schemas/figure-reading/1",
+  "title": "A person's finished reading of a figure",
+  "description": "What one reader saw in a figure as it is drawn, given whole to `manuscript-guard review --finished FILE` or to the request `figure/finish` of `serve`, which file it as the figure's review record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "figure",
+    "content_sha256",
+    "reader",
+    "verdict",
+    "checks"
+  ],
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/figure-reading/1"
+    },
+    "figure": {
+      "type": "string",
+      "description": "The figure's file, by its path from the project's folder, which `review --figures --json` gives as `file`."
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The digest of the picture they were shown, which `review --figures --json` gives as `content_sha256`. Ask for it before the picture is shown. Where the figure has been drawn again by now, nothing is filed."
+    },
+    "reader": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Who looked, by name; an agent as provider/model."
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "concerns"
+      ],
+      "description": "Their overall judgement. With concerns, the paper does not pass until the figure is put right and read again."
+    },
+    "checks": {
+      "type": "array",
+      "description": "An answer to each of the seven questions that `review --figures --json` lists as `questions`, each once, in any order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "ok",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "values-match-results",
+              "axes-labelled-and-scaled",
+              "caption-agrees",
+              "legend-and-marks-explained",
+              "no-unexplained-number",
+              "scale-not-misleading",
+              "readable-and-accessible"
+            ]
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the figure does what the question asks. One that does not fails the paper."
+          },
+          "note": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "What was seen, in their words. The question itself is no answer."
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "What they raise, in their order. The author answers each by its words.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "fail",
+              "warn",
+              "info"
+            ],
+            "description": "`fail`: the figure is wrong, and only a further reading says that it no longer is. `warn`: the author answers it. `info`: a remark."
+          },
+          "message": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "What is wrong, and what would put it right."
+          },
+          "where": {
+            "type": "string",
+            "description": "Which part of the figure it is about."
+          }
+        }
+      }
+    }
+  }
+}

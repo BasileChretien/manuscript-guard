@@ -29,6 +29,7 @@ from manuscript_guard.journal_blocks import ARTWORK, BOXES, GRAPHICAL
 from manuscript_guard.journal_words import _said
 from manuscript_guard.literature.sources import normalise
 from manuscript_guard.text.measures import (
+    _COUNTS,
     CHARACTERS,
     DPI,
     HEIGHT,
@@ -66,6 +67,8 @@ _NAMES = {
     r"|\bhalf-?tones?\b|\bline[ -](?:art|drawings?)\b|\bgraphs?\b",
 }
 _NAMED = {own: _re(name) for own, name in _NAMES.items()}
+#: A number as a page writes a few of something, "3" or "three".
+_A_NUMBER = rf"(?:[0-9]+|{'|'.join(_COUNTS)})\b"
 #: How far before its words what they are about may have been named.
 AROUND = 600
 #: The figures, where the words of another block name them. "One figure" may be what a graphical
@@ -102,6 +105,8 @@ _BESIDE_FIGURES = _re(rf"{_PARTS.pattern}|\btables?\b|\bvideos?\b|\baudio\b|\bmu
 #: The most words of a line that is a heading, and what none has in it.
 _HEADING_WORDS = 7
 _NO_HEADING = re.compile(r"[0-9.;:,!?\u2022*]")
+#: What a heading has about it: "3.2 Running title", "Running title:".
+_ABOUT_HEADING = re.compile(r"^(?:[0-9]{1,2}(?:\.[0-9]{1,2}){0,3}[.)]? )?(.*?) ?:?$")
 _PLACED = _re(r"\b(?:of|for|with|in|to|from|by|beside|after|before|and|or|than)"
               r" (?:(?:the|an?|your|its|their) )?"
               rf"(?:[a-z-]+ )?(?:{_PARTS.pattern})")
@@ -146,12 +151,16 @@ _EACH = _re(r"\b(?:each|per|every)\b"
             r"|(?<!of )(?<!in )\ban? (?:sentence|statement|point|bullet|item|highlight|message)\b")
 #: An item that has the number that follows: "bullet points of no more than 20 words", "bullets must
 #: not exceed 20 words". After a comma the number may be of them all.
-_ITEM_OF = _re(r"(?:\bbullets?|(?<!key )\bpoints?|\bstatements?|\bmessages?|\bsentences?|\bitems?)"
+_ITEM_OF = _re(r"(?:\bbullets?|(?<!key )\bpoints?|\bstatements?|(?<!key )\bmessages?|\bsentences?"
+               r"|\bitems?)"
                r" (?:of|with|having|containing|have|has|contain|must|should|may|can|need|is|are)\b"
                r"[^,;:]*$")
 _ONE_ITEM = _re(r"\b(?:each|every|per|an?) (?:[a-z-]+ )?(?:bullet|point|item|highlight|statement"
                 r"|message|one)\b|\bsentences? each\b")
-_SENTENCES = _re(r"^\W*(?:[a-z]+ )?sentences?\b")
+#: What the words count, past the second number of a pair: "one to two sentences".
+_SENTENCES = _re(rf"^\W*(?:(?:(?:to|or|and) )?{_A_NUMBER} )?(?:[a-z]+ )?sentences?\b")
+#: What stands between the two numbers of a pair.
+_OF_A_PAIR = _re(r"^\W*(?:to|or|and)?\W*$")
 _ALL = _re(r"\b(?:in total|in all|altogether|together|overall|total)\b")
 _LETTERS = _re(r"\b(?:text|fonts?|letter(?:s|ing)?|type ?(?:size|face)?|characters?|labels?)\b")
 _LINES = _re(r"\b(?:lines?|rules?|strokes?)\b(?![ -](?:art|drawings?|illustrations?))")
@@ -194,7 +203,8 @@ _ONLY = _re(r"\b(?:only|if|unless|on request)\b")
 _GIVEN = r"(?:submitted|provided|included|supplied|uploaded|sent|given|added)"
 #: Up to five words between a verb and what it is about: "provide three to five highlights", and not
 #: "provide alt text for the graphical abstract".
-_FEW = (r"(?: (?!(?:for|in|of|on|by|with|as|from|beside|after|before|describing)\b)"
+_FEW = (r"(?: (?!(?:for|in|of|on|by|with|as|from|beside|after|before|describing)\b"
+        rf"|to (?!{_A_NUMBER}|{_GIVE}\b))"
         r"[^ .;:!?]+){0,5}? ")
 #: A word before "required" that leaves it what it says.
 _HOW = r"(?:(?!(?:not|never|no|rarely|seldom|hardly|nor)\b)\w+ )?"
@@ -293,7 +303,7 @@ def _about(own: str, text: str, before: str) -> bool:
         return True
     flat = before.replace("\n", " ")
     at, last = _last_named(flat)
-    if last is not None and _under_another_heading(own, before, at):
+    if _under_another_heading(own, before, at if last is not None else None):
         return False
     if own == ARTWORK:
         return last in (own, None)
@@ -308,20 +318,21 @@ def _by_lines(text: str) -> str:
     return "\n".join(lines) + ("\n" if lines and re.search(r"\n\s*\Z", text) else "")
 
 
-def _under_another_heading(own: str, before: str, at: int) -> bool:
-    """Whether a heading stands after the line on which the block was named last, at `at`. Any ends
-    a box. Under the figures a page has headings of their own, "Resolution", and there only that of
-    another part of the paper does."""
-    line = before.find("\n", at)
-    if line < 0:
+def _under_another_heading(own: str, before: str, at: int | None) -> bool:
+    """Whether a heading stands after the line on which the block was named last, at `at`, or
+    anywhere where none was. Any ends a box. Under the figures a page has headings of their own,
+    "Resolution", and there only that of another part of the paper does."""
+    line = before.find("\n", at) if at is not None else -1
+    if line < 0 and at is not None:
         return False
     return any(_is_heading(one) and (own != ARTWORK or _BESIDE_FIGURES.search(one))
                for one in before[line + 1 :].split("\n")[:-1])  # fmt: skip
 
 
 def _is_heading(line: str) -> bool:
-    """Whether a line is a few words with a capital first, no number and no stop. "Three to five
-    bullet points" is a line of a list."""
+    """Whether a line is a few words with a capital first, no number and no stop, but for a number
+    before them and a colon after. "Three to five bullet points" is a line of a list."""
+    line = _ABOUT_HEADING.sub(r"\1", line)
     return (line[:1].isupper() and len(line.split()) <= _HEADING_WORDS
             and _NO_HEADING.search(line) is None and not measures(line))  # fmt: skip
 
@@ -403,16 +414,17 @@ def _along(name: str, one: Measure, axis: str | None) -> bool:
 
 def _of_the_rule(name: str, one: Measure, text: str) -> bool:
     """Whether the number is of what the rule counts, where its unit can be of two things."""
-    beside = f"{one.before} {one.after}"
-    of_an_item = _ITEM_OF.search(one.before) is not None and _ALL.search(one.after) is None
+    lead = one.opening if _OF_A_PAIR.match(one.before) else one.before
+    beside = f"{lead} {one.after}"
+    of_an_item = _ITEM_OF.search(lead) is not None and _ALL.search(beside) is None
     if name in ("items_min", "items_max"):  # "no more than two sentences" of each
-        return _SENTENCES.match(one.after) is None or not (
+        return _SENTENCES.match(one.closing) is None or not (
             of_an_item or _ITEM_OF.search(one.opening) or _ONE_ITEM.search(beside))
     if name == "item_max_words":
         return of_an_item or _EACH.search(beside) is not None
     if name == "max_words":  # "four or five words per label": the four as well
         return not of_an_item and (
-            _EACH.search(f"{one.before} {re.split('[,:]', one.closing)[0]}") is None)
+            _EACH.search(f"{lead} {re.split('[,:]', one.closing)[0]}") is None)
     if name in ("item_max_chars", "max_file_mb"):
         return _ALL.search(beside) is None
     if name == "min_dpi":

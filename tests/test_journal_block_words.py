@@ -1194,7 +1194,45 @@ ALIKE = [
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize(("rule", "value", "words", "before", "said"), [*REVIEWED, *ALIKE])
+#: The sentences of the round after that repair, and the pages they stand on.
+_BOX = "4. Highlights\nThree to five bullet points.\n"
+_H, _K, _G = "boxes.highlights", "boxes.key-points", "graphical_abstract.required"
+AFTER_THE_REPAIR = [
+    # 1. The box by another of its names, and a total said before the number.
+    (_K, {"item_max_words": 100}, "Key messages should have no more than 100 words.", "", False),
+    (_K, {"max_words": 100}, "Key messages should have no more than 100 words.", "", True),
+    (_H, {"item_max_words": 100},
+     "Include three bullet points with a total of no more than 100 words.", _BOX, False),
+    (_H, {"max_words": 100},
+     "Include three bullet points with a total of no more than 100 words.", _BOX, True),
+    # 2. A heading with a number before it or a colon after it.
+    (_H, {"item_max_chars": 50},
+     "No more than 50 characters.", f"{_BOX}5. Running title\n", False),
+    (_H, {"item_max_chars": 50}, "No more than 50 characters.", f"{_BOX}Running title:\n", False),
+    (_H, {"item_max_chars": 85}, "No more than 85 characters each.", _BOX, True),
+    # 3. Figures, under another part's heading and with no block named before.
+    ("figures.widths_mm", [170], "At most 170 mm wide.", "Tables\n", False),
+    ("figures.widths_mm", [170], "At most 170 mm wide.", "Figures\nSize\n", True),
+    ("figures.widths_mm", [170], "At most 170 mm wide.", "", True),
+    # 4. The first number of a pair is of what the second is.
+    (_H, {"items_min": 1}, "Each highlight is one to two sentences.", _BOX, False),
+    (_H, {"items_max": 2}, "Each highlight is 1-2 sentences.", _BOX, False),
+    (_H, {"items_max": 1}, "Bullets have one or two sentences.", _BOX, False),
+    (_H, {"max_words": 20}, "Each bullet has 10 to 20 words.", _BOX, False),
+    (_H, {"item_max_words": 20}, "Bullets should have 10 to 20 words.", _BOX, True),
+    (_H, {"items_min": 3, "items_max": 4}, "Three or four short statements.", _BOX, True),
+    # 5. What goes with the graphical abstract, or is done with it.
+    (_G, True, "Authors must provide alternative text to accompany the graphical abstract.", "",
+     False),
+    (_G, True, "You must include permission to use the graphical abstract.", "", False),
+    (_H, {"required": True}, "Authors must submit three to five highlights.", "", True),
+    (_G, False, "We encourage authors to submit a graphical abstract.", "", True),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("rule", "value", "words", "before", "said"), [*REVIEWED, *ALIKE, *AFTER_THE_REPAIR]
+)
 def test_the_words_say_it_or_do_not(rule, value, words, before, said) -> None:
     assert says(rule, value, words, before) is said
 

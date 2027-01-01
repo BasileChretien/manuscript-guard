@@ -1,5 +1,6 @@
 """`journal --confirm`, `--no-rule` and `--take-out`: a person's word on one rule of the target
-journal's, or, at a terminal, on each that nobody has confirmed, one at a time.
+journal's, or, at a terminal, on each that nobody has confirmed, one at a time: those the profile
+states, then those a model proposed.
 
 There is no "all". Each rule is shown with its sentence and the lines around it on the journal's
 page, and each yes is written before the next is asked. An agent is never the one to answer: the
@@ -10,12 +11,23 @@ name its rule.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 from manuscript_guard import journal_confirm, journal_told
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.journal_confirm import MANUAL, NotSaid, Said
-from manuscript_guard.journal_rules import CONFIRMED, NONE, UNCONFIRMED, Place, Rule, read
+from manuscript_guard.journal_rules import (
+    CONFIRMED,
+    NONE,
+    UNCONFIRMED,
+    Place,
+    Proposed,
+    Read,
+    Rule,
+    read,
+)
 from manuscript_guard.journal_told import Told
 from manuscript_guard.text.shown import printable
 
@@ -43,8 +55,8 @@ def not_together(args: argparse.Namespace) -> str | None:
         return "--quote goes with --confirm <rule> or --no-rule <rule>"
     if args.as_ is not None and act not in ("confirm", "no_rule"):
         return "--as goes with --confirm or --no-rule <rule>"
-    if args.agreed is not None and act != "confirm":
-        return "--agreed goes with --confirm <rule>"
+    if args.agreed is not None and act != "confirm" and not args.propose:
+        return "--agreed goes with --confirm <rule>, or with --propose --yes"
     if act in ("confirm", "no_rule") and args.as_ is None:
         return "say who read the journal's page, with --as <name>"
     if act == "confirm" and args.confirm == EACH:
@@ -133,71 +145,135 @@ def _said(project: Project, done: Said) -> list[str]:
 # ----------------------------------------------------------------------- one at a time
 
 
+@dataclass(frozen=True)
+class _Asked:
+    """A rule that the person is asked about, as the profile states it or as a model proposed it."""
+
+    key: str
+    value: object
+    quote: str
+    digest: str
+    places: tuple[Place, ...]
+    times: int
+    #: Whose it is: the profile's, or each model's with its day.
+    whose: str
+    says: str
+
+    @property
+    def name(self) -> tuple[str, str]:
+        """The rule it is. Of `manual` there are as many as the page has."""
+        return self.key, str(self.value) if self.key == MANUAL else ""
+
+
+def _stated(found: Read) -> list[_Asked]:
+    return [_Asked(one.key, one.value, one.quote or "", one.digest or "", one.places, one.times,
+                   "", "The profile: ")
+            for one in found.rules if one.state == UNCONFIRMED]  # fmt: skip
+
+
+def _offered(found: Read) -> list[_Asked]:
+    """What models propose of each rule that is still nobody's word, and for `manual`."""
+    every: list[tuple[Rule | None, Proposed]] = [
+        *((rule, one) for rule in found.rules for one in rule.proposals),
+        *((None, one) for one in found.for_manual)]  # fmt: skip
+    return [_Asked(rule.key if rule else MANUAL, one.proposal.held.value, one.proposal.held.quote,
+                   one.proposal.held.digest, one.places, one.times,
+                   ", proposed by " + proposed_by(one), "Proposed: ")
+            for rule, one in every]  # fmt: skip
+
+
+def proposed_by(one: Proposed) -> str:
+    """Each model that proposes it, with its day, and whether the pages were changed since."""
+    said = [f"{held.reader}, {held.on}" + ("; the pages were changed since" if held.old else "")
+            for held in one.proposal.readings]  # fmt: skip
+    return " and ".join(dict.fromkeys(said))
+
+
 def _one_at_a_time(project: Project, slug: str, person: str, told: Told) -> int:
     """Ask the person at the terminal about each rule that nobody has confirmed."""
-    from manuscript_guard.deposit.remote.command import ask_at_terminal
-
     name = journal_confirm.a_person(person)
-    profile = journal_told.profile_of(project, slug)
-    if profile is None or profile.held is None:
-        why = f": {profile.why}" if profile is not None else ""
-        return told.refused(journal_told.PROFILE, f"the rules of {slug} cannot be read{why}")
-    rules = [rule for rule in read(project, slug, profile.held).rules if rule.state == UNCONFIRMED]
+    yes, rules = 0, 0
+    for part in (_stated, _offered):  # the second is what is left once the first is answered
+        asked = part(_known(project, slug))
+        rules += len({one.name for one in asked})
+        said, goes_on = _ask_each(project, slug, name, asked, told)
+        yes += said
+        if not goes_on:
+            break
     if not rules:
         print(f"every rule of {slug} that a person is asked about is confirmed")
         return 0
-    yes = 0
-    for at, rule in enumerate(rules, 1):
-        print("\n" + "\n".join(printable(line) for line in _shown(rule, at, len(rules))))
-        if not rule.times:
-            print("  Not asked: its words are on no page of the journal's that is stored here. "
-                  "Give it the page's, with --quote.")  # fmt: skip
-            continue
-        answer = ask_at_terminal("Is this the journal's rule for this paper? [y/N, q to stop] ")
-        if answer is None:
-            return told.refused(
-                journal_told.OPTIONS,
-                "nobody is at a terminal to be asked; name the rule, --confirm <rule>",
-            )
-        if answer.strip().casefold() in STOP:
-            break
-        if answer.strip().casefold() not in YES:
-            continue
-        try:
-            done = journal_confirm.confirm(project, slug, rule.key, name, agreed=rule.digest)
-        except NotSaid as exc:
-            print(f"  not confirmed: {printable(str(exc))}")
-            continue
-        yes += 1
-        if done.written and not told.wrote:
-            told.wrote.append(("profile", done.path))
-    print(f"\n{yes} of {len(rules)} confirmed by {printable(name)}. One that is wrong is put "
+    print(f"\n{yes} of {rules} confirmed by {printable(name)}. One that is wrong is put "
           "right with --confirm <rule> --value <value> --quote <words>, or taken out with "
           "--take-out <rule>; one the pages do not have is said with "
           "--no-rule <rule>.")  # fmt: skip
     return 0
 
 
-def _shown(rule: Rule, at: int, of: int) -> list[str]:
+def _known(project: Project, slug: str) -> Read:
+    profile = journal_told.profile_of(project, slug)
+    if profile is None or profile.held is None:
+        why = f": {profile.why}" if profile is not None else ""
+        raise NotSaid(journal_told.PROFILE, f"the rules of {slug} cannot be read{why}")
+    return read(project, slug, profile.held)
+
+
+def _ask_each(project: Project, slug: str, name: str, asked: Sequence[_Asked],
+              told: Told) -> tuple[int, bool]:  # fmt: skip
+    """Ask about each in turn. How many were confirmed, and whether the person goes on."""
+    from manuscript_guard.deposit.remote.command import ask_at_terminal
+
+    settled: set[tuple[str, str]] = set()
+    for at, one in enumerate(asked, 1):
+        if one.name in settled:
+            continue
+        print("\n" + "\n".join(printable(line) for line in _shown(one, at, len(asked))))
+        if not one.times:
+            print("  Not asked: its words are on no page of the journal's that is stored here. "
+                  "Give it the page's, with --quote.")  # fmt: skip
+            continue
+        answer = ask_at_terminal("Is this the journal's rule for this paper? [y/N, q to stop] ")
+        if answer is None:
+            raise NotSaid(journal_told.OPTIONS, "nobody is at a terminal to be asked; name the "
+                                                "rule, --confirm <rule>")  # fmt: skip
+        if answer.strip().casefold() in STOP:
+            return len(settled), False
+        if answer.strip().casefold() not in YES:
+            continue
+        try:
+            if one.key == MANUAL:
+                done = journal_confirm.add_manual(project, slug, str(one.value), one.quote)
+            else:
+                done = journal_confirm.confirm(project, slug, one.key, name, agreed=one.digest)
+        except NotSaid as exc:
+            print(f"  not confirmed: {printable(str(exc))}")
+            continue
+        settled.add(one.name)
+        if done.written and not told.wrote:
+            told.wrote.append(("profile", done.path))
+    return len(settled), True
+
+
+def _shown(one: _Asked, at: int, of: int) -> list[str]:
     """The rule, and the first place its words stand, with the page's lines around them."""
     from manuscript_guard.cli_journal import value_said
 
-    said, pattern = value_said(rule.value), None
-    if isinstance(rule.value, dict):
+    said, pattern = value_said(one.value), None
+    if isinstance(one.value, dict):
         # What is asked of a statement is in its `why`; of the style, whether it numbers.
-        numbered = {True: "numbered", False: "not numbered"}.get(rule.value.get("numbered"), "")
-        said = "; ".join(filter(None, (said, numbered, str(rule.value.get("why") or ""))))
-        pattern = rule.value.get("pattern")
-    lines = [f"{at} of {of}: {rule.key}", "  The profile: " + cut(said, SHOWN)]
+        numbered = {True: "numbered", False: "not numbered"}.get(one.value.get("numbered"), "")
+        said = "; ".join(filter(None, (said, numbered, str(one.value.get("why") or ""))))
+        pattern = one.value.get("pattern")
+    lines = [f"{at} of {of}: {one.key}{one.whose}", "  " + one.says + cut(said, SHOWN)]
     if pattern:
         lines.append("  The paper is searched for: " + cut(str(pattern), SHOWN))
-    if not rule.places:
-        return [*lines, f'  Its words: "{rule.quote}"' if rule.quote else "  It has no words"]
-    place = rule.places[0]
+    if not one.places:
+        return [*lines, f'  Its words: "{one.quote}"' if one.quote else "  It has no words"]
+    place = one.places[0]
     lines.append(f"  The page, {place.page.path.name}, line {place.line}:")
     lines += [f"    {mark} " + cut(line, SHOWN) for mark, line in _lines(place) if line.strip()]
-    if rule.times > 1:
-        lines.append(f"  The same words stand {rule.times} times on the journal's pages.")
+    if one.times > 1:
+        lines.append(f"  The same words stand {one.times} times on the journal's pages.")
     return lines
 
 
@@ -209,4 +285,4 @@ def _lines(place: Place) -> list[tuple[str, str]]:
             *((" ", line) for line in after[1:])]  # fmt: skip
 
 
-__all__ = ["act", "asked", "not_together"]
+__all__ = ["act", "asked", "not_together", "proposed_by"]

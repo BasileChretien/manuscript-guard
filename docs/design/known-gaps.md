@@ -3527,6 +3527,14 @@ Open, recorded as each change landed:
   `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
   rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
   or a title page edited after it stays signed. Accepted.
+- **A model's proposal is held to the page's words, and its statements to English ones.** What
+  `journal --propose` keeps has its words, its number and its headings on the page; that it is the
+  rule for this type of article, and not advice or another type's, is the person's to see. For a
+  statement of the back matter the sentence has to say something of it, "funding" or "grant" for
+  the one on funding, and the words looked for are English. On a page in another language such a
+  proposal is counted as refused (`statement`), and the author confirms the rule from the page with
+  `--value` and `--quote`. Pinned by
+  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template

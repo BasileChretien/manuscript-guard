@@ -3,11 +3,12 @@ as data, for a front end that shows them and asks the authors for the rest.
 
 It says what `gates/ai_use.describe` prints, and what a person needs beside it to declare: every
 kind of record there is, those that hold nothing too, so that a list of them is whole and one added
-to the engine is on the page; who may declare; the statement as the paper prints it, or why there is
-none; and where it stands in the text. What an author typed under `ai_use` in another form than a
-declaration's is there as YAML reads it (`unread`), and is never "nothing declared"; a record of the
-writing assistant's work that cannot be gone by is named (`damaged`), with whether it is a later
-version's and whole. Its schema is `contracts/schemas/ai-use.schema.json`.
+to the engine is on the page, with whether the statement names its models; who may declare; the
+statement as the paper prints it, or why there is none; and where it stands in the text. What an
+author typed under `ai_use` in another form than a declaration's is there as YAML reads it
+(`unread`), and is never "nothing declared"; a record of the writing assistant's work that cannot be
+gone by is named (`damaged`), with whether it is a later version's and whole. Its schema is
+`contracts/schemas/ai-use.schema.json`.
 
 An author who declares says that the records and what they add are the whole of it. `fingerprint`
 stands for the records and what they were shown of `ai_use`: given to `declare ai-use --agreed`, it
@@ -23,12 +24,13 @@ from typing import Any
 
 from manuscript_guard import __version__, statement
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.gates import ai_use
 from manuscript_guard.gates.ai_use import (
     KINDS,
     Work,
     damaged,
     declaration,
-    model_work,
+    every_work,
     unread,
 )
 
@@ -41,7 +43,7 @@ def told(project: Project) -> dict[str, Any]:
     """The document."""
     from manuscript_guard.approvals import authors_of, name_of
 
-    kinds, declares = _kinds(model_work(project)), _declares(declaration(project))
+    kinds, declares = _kinds(every_work(project)), _declares(declaration(project))
     left, broken = unread(project), _damaged(project)
     return {
         "schema": SCHEMA,
@@ -65,7 +67,7 @@ def as_json(project: Project) -> str:
 
 def fingerprint(project: Project) -> str:
     """What stands for the records and what is under `ai_use` as they are now."""
-    return _fingerprint(_kinds(model_work(project)), _declares(declaration(project)),
+    return _fingerprint(_kinds(every_work(project)), _declares(declaration(project)),
                         unread(project), _damaged(project))  # fmt: skip
 
 
@@ -78,6 +80,7 @@ def _fingerprint(kinds: list[dict[str, Any]], declares: dict[str, Any] | None,
 def _kinds(works: list[Work]) -> list[dict[str, Any]]:
     return [{
         "kind": kind.name, "title": kind.title, "did": kind.did,
+        "in_statement": kind.name not in ai_use.NOT_NEEDED,
         "records": [{
             "provider": work.provider, "model": work.model, "reported": work.reported,
             "record": work.record, "number": work.number, "on": work.on, "taken": work.taken,

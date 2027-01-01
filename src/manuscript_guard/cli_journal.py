@@ -5,15 +5,26 @@ further page of the instructions added (`--add`), and what is known of each rule
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from manuscript_guard import cli_journal_confirm, journal_pages, journal_told
+from manuscript_guard import (
+    cli_journal_confirm,
+    cli_journal_propose,
+    journal_pages,
+    journal_told,
+)
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
 from manuscript_guard.gates.journal_quotes import AnotherPageStored, PageRefused
-from manuscript_guard.journal_rules import CONFIRMED, OPEN, Rule, read
+from manuscript_guard.journal_rules import CONFIRMED, OPEN, PROPOSED, Proposed, Rule, read
 from manuscript_guard.journal_told import Told
 from manuscript_guard.literature.sources import UnreadableSource
+from manuscript_guard.text.shown import printable
+
+if TYPE_CHECKING:
+    from manuscript_guard.journal_proposals import Reading
 
 #: What a file raises that cannot be stored as a page.
 PAGE_ERRORS = (PageRefused, LookupError, UnreadableSource, OSError, UnicodeDecodeError)
@@ -33,7 +44,9 @@ def not_together(args: argparse.Namespace) -> str | None:
     if args.reread and args.store:
         return ("--reread reads a page against the stored one and --store stores it; give one at a "
                 "time")  # fmt: skip
-    acts = bool(cli_journal_confirm.asked(args))
+    if args.propose:
+        chosen.append("--propose")
+    acts = bool(cli_journal_confirm.asked(args)) or args.propose
     if args.template is not None and (args.begin is not None or args.add or acts):
         chosen.insert(0, "--template")
     if args.store and (args.add or acts):
@@ -51,8 +64,8 @@ def not_together(args: argparse.Namespace) -> str | None:
     if args.add and args.url is None:
         return "--add needs the --url of the page"
     if args.json and (args.reread or args.template is not None):
-        return "--json goes with --begin, --add, --store or a rule, or alone"
-    return cli_journal_confirm.not_together(args)
+        return "--json goes with --begin, --add, --store, --propose or a rule, or alone"
+    return cli_journal_propose.not_together(args) or cli_journal_confirm.not_together(args)
 
 
 def page_refused(project: Project, saved: Path, exc: Exception, told: Told,
@@ -144,21 +157,59 @@ def show_rules(project: Project, args: argparse.Namespace, told: Told) -> int:
             return told.refused(journal_told.PROFILE, said)
         print(f"\n{said}")
         return 0
-    rules = read(project, profile.slug, profile.held).rules
+    found = read(project, profile.slug, profile.held)
+    rules = found.rules
     asked = [rule for rule in rules if rule.asked and rule.state != OPEN]
     stated = [rule for rule in rules if rule.value is not None]
     confirmed = sum(rule.state == CONFIRMED for rule in asked)
     print(f"\n{profile.slug} states {len(stated)} rule(s), {confirmed} of them confirmed by a "
           "person")  # fmt: skip
     for rule in asked:
-        print("  ".join(("", f"{rule.state:<11}", rule.key, *_detail(rule))).rstrip())
+        if rule.state != PROPOSED:
+            print("  ".join(("", f"{rule.state:<11}", rule.key, *_detail(rule))).rstrip())
+        for one in rule.proposals:
+            print(_proposed_line(rule.key, one))
+    for one in found.for_manual:
+        print(_proposed_line(cli_journal_confirm.MANUAL, one))
     beside = [rule.key for rule in rules if not rule.asked]
     if beside:
         print(f"  not asked about: {', '.join(beside)}")
     still = [rule.key for rule in rules if rule.asked and rule.state == OPEN]
     if still:
         print(f"  nobody has said anything of: {', '.join(still)}")
+    if found.readings:
+        print("  models read the pages, and what they propose holds the paper to nothing until a "
+              "person confirms it:")  # fmt: skip
+        for line in readings_said(project, found.readings):
+            print(printable(line))
     return 0
+
+
+def _proposed_line(key: str, one: Proposed) -> str:
+    said = value_said(one.proposal.held.value)
+    line = f"  {PROPOSED:<11}  {key}  " + (cut(said, SHOWN) + "  " if said else "")
+    return printable(line + f"({cli_journal_confirm.proposed_by(one)})")
+
+
+def readings_said(project: Project, readings: Sequence[Reading]) -> list[str]:
+    """Each reading of the pages on a line: whose, of what, and how many of its entries are a
+    proposal, with why the others are none."""
+    from manuscript_guard.journal_proposals import REASONS
+
+    lines = []
+    for one in readings:
+        if one.why is not None:
+            lines.append(f"    {one.path.relative_to(project.root).as_posix()} cannot be read: "
+                         f"{one.why}")  # fmt: skip
+            continue
+        old = "; the pages were changed since" if one.old else ""
+        lines.append(f"    {one.reader}, {one.on}, for {one.article_type}{old}: "
+                     f"{len(one.holds)} proposed")  # fmt: skip
+        gone = sum(times for _why, times in one.refused)
+        if gone:
+            whys = "; ".join(f"{times} {REASONS[why]}" for why, times in one.refused)
+            lines.append(f"      {gone} of its entries not taken: {whys}")
+    return lines
 
 
 def _detail(rule: Rule) -> list[str]:

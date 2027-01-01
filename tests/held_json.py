@@ -423,5 +423,10 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
     patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))
-    # `journal --json`: the rules of the target journal's profile.
-    patch.setattr(journal_told, "as_json", holding("journal-rules", journal_told.as_json))
+    # `journal --json`: the rules of the target journal's profile, or with `--propose --dry-run`
+    # what would be sent of its pages.
+    of_a_journal = {name: holding(name, journal_told.as_json)
+                    for name in ("journal-rules", "journal-sending")}  # fmt: skip
+    patch.setattr(journal_told, "as_json", lambda told: of_a_journal[
+        "journal-sending" if told.says is not None and told.status == 0 else "journal-rules"
+    ](told))  # fmt: skip

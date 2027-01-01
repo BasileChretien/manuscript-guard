@@ -90,9 +90,13 @@
     "schema",
     "ok",
     "applied",
+    "agreed",
+    "fingerprint",
     "document",
     "part",
     "refused",
+    "screened",
+    "changed_by",
     "files",
     "changes",
     "left",
@@ -115,6 +119,21 @@
     "applied": {
       "description": "Whether --apply was given: what is here has been written, and not only would be.",
       "type": "boolean"
+    },
+    "agreed": {
+      "description": "With --agreed, whether what the import would do is what that fingerprint was given of. Where false, nothing was written, `applied` is false, and what is here is what it would do now, to be shown and asked about again. Null without --agreed.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "description": "Stands for all that is here, with the document it was read from and the options the command had. Give it to --agreed with --apply to have exactly this written, or nothing. Null where it has been written.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{16}$"
     },
     "document": {
       "description": "The name of the document read.",
@@ -164,6 +183,55 @@
           }
         }
       ]
+    },
+    "screened": {
+      "description": "What the document hides from its reader, and words in it to a model, as `screen --json` says it of a file.",
+      "type": "object",
+      "required": [
+        "found",
+        "unread",
+        "more",
+        "notes",
+        "said"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "found": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "unread": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "more": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "said": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "changed_by": {
+      "description": "The names on the tracked changes of the document's text, of its wording or of its form, each once and as Word wrote them. They are the document's word, and a change made with Track Changes off has no name: an empty list does not say that nothing was changed. The names on its comments are in `comments`. Empty where `refused` is marked-up-copy, no-record or undecided: the import stopped before it read them.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
     "files": {
       "description": "Each file of the text the command changes: what `--apply` writes with the same options, and with it what it wrote. Nothing else of the text changes.",

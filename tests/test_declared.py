@@ -166,7 +166,7 @@ SAID: dict[str, str] = {
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "checker import --answers a.json --dry-run": "",
     "checker import --answers a.json --agreed 0": "act",
-    "import a.docx": "sends",
+    "import a.docx": "sends", "import a.docx --apply --agreed 0": "sends",
     "journal": "", "journal --begin a --name x --url https://example.invalid": "",
     "journal --confirm limits.tables --as Ada": "act",
     "journal --confirm --as Ada": "act terminal",

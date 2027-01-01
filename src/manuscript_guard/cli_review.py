@@ -329,6 +329,10 @@ def cmd_review(args: argparse.Namespace) -> int:
         if written.panel is not None:
             print(f"panel: {written.panel}")
         print(f"wrote {written.path}")
+        if written.earlier is not None:
+            from manuscript_guard.cli_finished import kept
+
+            print(printable(kept(written.was, written.earlier.name)))
         print("Add the findings there. An empty list says the reviewer found nothing.")
         if args.record:
             from manuscript_guard.gates.review import reading_word
@@ -2444,7 +2448,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         metavar="FIGURE",
         help="write <figure>.review.yaml, with the content digest G10 asks for and never "
         "printed; a figure the manuscript places outside figures/ by its path from the "
-        "project's root",
+        "project's root. A reading it had is kept as <figure>.earlier-1.review.yaml",
     )
     review.add_argument(
         "--figures",

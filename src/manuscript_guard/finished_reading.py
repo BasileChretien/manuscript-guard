@@ -127,15 +127,15 @@ def finish(
     return Finished(path, True, record, said)
 
 
-def _is_one(given: Any) -> None:
+def _is_one(given: Any, schema: str = SCHEMA) -> None:
     """`given` has the form of a finished reading, or the first place where it has not."""
-    if not isinstance(given, dict) or given.get("schema") != f"manuscript-guard/{SCHEMA}/1":
+    if not isinstance(given, dict) or given.get("schema") != f"manuscript-guard/{schema}/1":
         raise NotFiledError(say(
             "this is not a finished reading: its `schema` is manuscript-guard/{schema}/1",
-            schema=SCHEMA))  # fmt: skip
-    report = validate(given, SCHEMA, Path(f"{SCHEMA}.json"))
+            schema=schema))  # fmt: skip
+    report = validate(given, schema, Path(f"{schema}.json"))
     # A whole number to JSON Schema is `9.0` too, which would be part of the files' names.
-    if report.ok and type(given["round"]) is int:
+    if report.ok and type(given.get("round", 1)) is int:
         _is_writable(given)
         return
     message = report.findings[0].message if report.findings else "round: "

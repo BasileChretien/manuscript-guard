@@ -1998,6 +1998,12 @@ def test_a_declaration_of_ai_use_run_by_an_agent_is_put_to_the_author(
         "cd paper && manuscript-guard journal --no-rule limits.keywords --as Ada --json",
         "python -m manuscript_guard journal \\\n  --take-out limits.tables",
         "bash -c 'mguard journal --confirm references --as Ada'",
+        # The apostrophes of two comments make one quoted word of all that is between them.
+        "manuscript-guard journal --json  # the journal's rules\n"
+        "manuscript-guard journal --confirm limits.tables --as Ada  # the page's words",
+        "manuscript-guard check  # the paper's state\n"
+        "manuscript-guard journal --no-rule limits.tables --as Ada  # the page's words",
+        "manuscript-guard journal>out.txt --confirm limits.tables --as Ada",
     ],
 )
 def test_a_person_s_word_on_a_journal_s_rule_run_by_an_agent_is_put_to_them(
@@ -2012,7 +2018,9 @@ def test_a_person_s_word_on_a_journal_s_rule_run_by_an_agent_is_put_to_them(
     assert decision(run("guard-submission", payload, capsys)) == "deny"
     for other in ("manuscript-guard journal --json", "mguard journal --begin a --name 'B'",
                   "manuscript-guard journal --reread page.html",
-                  "mguard journal; echo --confirm"):  # fmt: skip
+                  "mguard journal; echo --confirm",
+                  "mguard journal --json  # the journal's rules\nmguard check  # the paper's",
+                  ):  # fmt: skip
         assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
 
 

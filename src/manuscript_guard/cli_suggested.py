@@ -23,11 +23,11 @@ def cmd_suggested(args: argparse.Namespace, others: Iterable[str]) -> int:
         return 2
     project, _ = load_project(args.path)
     try:
-        said = suggestions_told.document(project, args.round)
+        said = suggestions_told.told(project, args.round)
     except SuggestionsError as error:
         print(f"manuscript-guard: {error}", file=sys.stderr)
         return 2
-    print(suggestions_told.as_json(said))
+    print(suggestions_told.as_json(suggestions_told.as_data(project, said)))
     return 0
 
 

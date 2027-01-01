@@ -519,7 +519,7 @@ def test_the_page_writes_its_notes_in_the_answers_file() -> None:
     from manuscript_guard.checking.bundle import TEMPLATE
 
     page = TEMPLATE.read_text(encoding="utf-8")
-    assert ANSWERS_SCHEMA == "manuscript-guard/checking-answers/3"
+    assert ANSWERS_SCHEMA == "manuscript-guard/checking-answers/4"
     assert f'schema: "{ANSWERS_SCHEMA}"' in page
     fields = ("id", "document", "block", "where", "anchored", "text", "at", "built_from")
     assert f"const NOTE_FIELDS = {json.dumps(sorted(fields))};" in page

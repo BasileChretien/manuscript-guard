@@ -103,6 +103,8 @@ class Built:
     items: int
     built_on: str
     told: tuple[str, ...] = ()
+    #: What an approval given on it is of; "" where it asks for none.
+    approves: str = ""
 
 
 def build_bundle(
@@ -135,6 +137,7 @@ def build_page(
     anchor: str = "",
     earlier: tuple[str, ...] = (),
     placed: bool = False,
+    author: bool = False,
 ) -> Built:
     """Write the page for one person, carrying their name, their ORCID iD where they have one
     and a random token of its own (`register.new_token`, unless one is given).
@@ -150,7 +153,8 @@ def build_page(
     which the browser keeps the notes on the paper under, with the person; none where this page
     is to be the first. `earlier` are the other pages it records, and `placed` whether one of
     them was at this page's file: the page reads the notes kept under those too, each with the
-    person (`notes_earlier`)."""
+    person (`notes_earlier`). `author` is whether they are an author of the paper: where the page
+    carries it, they can approve it there (`approving.py`)."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")
@@ -186,7 +190,7 @@ def build_page(
         if evidence:
             item["evidence"] = evidence
     carried = len(images)
-    told = _with_paper(payload, paper, images)
+    told = _with_paper(payload, paper, images, author=author)
     held = _with_sources(payload, sources, images, drawn=drawn)
 
     built_on = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -260,23 +264,28 @@ def build_page(
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     return Built(path=out, size=size, person=person, orcid=orcid, bundle=identity, token=token,
-                 state=state, items=len(digests), built_on=built_on, told=told)  # fmt: skip
+                 state=state, items=len(digests), built_on=built_on, told=told,
+                 approves=paper.version.fingerprint if "approves" in payload else "")  # fmt: skip
 
 
 #: What the blocks showing a work's page may come to in the page's data, for each one named.
 _BLOCK = 2048
 
 
-def _with_paper(payload: dict, paper: Paper | None, images: dict[str, str]) -> tuple[str, ...]:
+def _with_paper(payload: dict, paper: Paper | None, images: dict[str, str], *,
+                author: bool) -> tuple[str, ...]:  # fmt: skip
     """Put the paper in the page's data, after the items and their evidence, which the page
     cannot do without, and before the cited works' pages, which are drawn in what is left.
     Its figures go in the order they come while they fit; the paper goes without its view where
-    its text does not, and the page is written all the same. Returns what to say of it."""
+    its text does not, and the page is written all the same. On the page of an author that
+    carries the paper goes what they approve it by. Returns what to say of it."""
     if paper is None:
         return ()
+    approves = paper.approves() if author else None
     taken = (len(_encoded(payload).encode("utf-8")) + sum(len(one) for one in images.values())
              + TEMPLATE.stat().st_size + _BLOCK * 32)  # fmt: skip
     taken += len(_encoded(paper.payload({})).encode("utf-8"))
+    taken += len(_encoded(approves or {}).encode("utf-8"))
     if taken > MAX_BUNDLE_BYTES:
         why = (f"with the paper the page would come to more than "
                f"{MAX_BUNDLE_BYTES // 1024 // 1024} MB")  # fmt: skip
@@ -297,6 +306,8 @@ def _with_paper(payload: dict, paper: Paper | None, images: dict[str, str]) -> t
             figures[figure.key] = {"name": figure.named, "src": address}
             used += len(address)
     payload["paper"] = paper.payload(figures, [item.get("id") for item in payload["items"]])
+    if approves is not None:
+        payload["approves"] = approves
     return tuple(told)
 
 
@@ -400,7 +411,9 @@ def _asked(data: dict) -> dict:
     its path under `manuscript/`, is left out as its line is: the page shows the `section`, and
     a page built before a sentence recorded its path asks the same as one built after (round 1
     of #1041: each was written again, as asked of other words). Nor what its paper was built
-    from, which the notes are filed by and the page does not show."""
+    from, which the notes are filed by and the page does not show. On an author's page that
+    counts all the same, in what they approve the paper by: a page kept past a change of it
+    would send back an approval of an earlier version, and so would each one sent after it."""
     kept = {name: value for name, value in data.items() if name not in _OF_ITS_OWN}
     items = []
     for item in kept.get("items") or []:
@@ -476,7 +489,7 @@ def why_replaced(standing: Path, new: Path) -> list[str]:
         (added, "new"), (gone, "no longer asked"),
         (changed, "asked of other words or evidence")) if count]  # fmt: skip
     beside = [{name: value for name, value in data.items()
-               if name not in _OF_THE_ITEMS and name != "paper"}
+               if name not in _OF_THE_ITEMS and name not in ("paper", "approves")}
               for data in (before, after)]  # fmt: skip
     if beside[0] != beside[1]:
         said.append("what it shows beside its items changed")
@@ -486,10 +499,24 @@ def why_replaced(standing: Path, new: Path) -> list[str]:
                  "it no longer shows the paper" if not shown[1] else
                  "the paper it shows changed")  # fmt: skip
         said.append(paper if said or around else f"{paper}, and nothing new is asked")
+    said += _approval_replaced(before, after, bool(said))
     if around:
         said.append("the page around its items is not the one this release of "
                     "manuscript-guard makes")  # fmt: skip
     return said
+
+
+def _approval_replaced(before: dict, after: dict, said: bool) -> list[str]:
+    """What is new in what an author approves the paper by, where the rest does not say it: what
+    is printed in their name, or nothing the page shows."""
+    was, now = (data.get("approves") for data in (before, after))
+    if not isinstance(was, dict) or not isinstance(now, dict) or was == now:
+        return []
+    if was.get("front") != now.get("front"):
+        return ["what is printed in the authors' names, shown under the paper, changed"]
+    return [] if said else [
+        "it shows the same, but a file it is made from has changed since, and an approval given on "
+        "it would have been of the earlier version"]  # fmt: skip
 
 
 def _escape(text: str) -> str:

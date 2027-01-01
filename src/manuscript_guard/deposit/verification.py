@@ -126,7 +126,14 @@ def _checker(project: Project) -> dict:
 def _approvals(project: Project) -> list[dict]:
     from pathlib import Path
 
-    from manuscript_guard.approvals import DIRECTORY, authors_of, check_approvals, name_of, slug_of
+    from manuscript_guard.approvals import (
+        DIRECTORY,
+        authors_of,
+        by_page,
+        check_approvals,
+        name_of,
+        slug_of,
+    )
 
     codes = {Path(f.path).name: f.code for f in check_approvals(project).findings
              if f.path is not None}  # fmt: skip
@@ -143,7 +150,9 @@ def _approvals(project: Project) -> list[dict]:
         state = ("missing" if code == "approval-missing" else "stale" if code == "approval-stale"
                  else "unreadable" if code is not None or not when else "current")  # fmt: skip
         out.append({"author": name_of(author), "state": state,
-                    **({"approved_on": str(when)} if when and state != "missing" else {})})
+                    **({"approved_on": str(when)} if when and state != "missing" else {}),
+                    **({"by_checker_page": True} if state in ("current", "stale")
+                       and by_page(record) else {})})  # fmt: skip
     return out
 
 
@@ -170,12 +179,14 @@ def record_of(project: Project, report: Report, files_sha256: str = "") -> dict:
     }
 
 
-_STATES = {"current": "approved it on {on}, as it stands", "missing": "has not approved it",
-           "stale": "approved it on {on}, and it has changed since",
+_STATES = {"current": "approved it on {on}{by}, as it stands", "missing": "has not approved it",
+           "stale": "approved it on {on}{by}, and it has changed since",
            "unreadable": "an approval that cannot be read"}  # fmt: skip
 
 
 def _markdown(record: dict) -> str:
+    from manuscript_guard.approvals import BY_PAGE
+
     check = record["check"]
     lines = [f"# How this release was checked: {record['title']}", "",
              "Written by `manuscript-guard deposit` from `check --stage submission` and the "
@@ -222,7 +233,9 @@ def _markdown(record: dict) -> str:
                      "answer(s) of text that has changed since")  # fmt: skip
     lines += ["", "## The authors' approval", ""]
     for said in record["approvals"]:
-        state = _STATES[said["state"]].format(on=said.get("approved_on", ""))
+        state = _STATES[said["state"]].format(
+            on=said.get("approved_on", ""),
+            by=BY_PAGE if said.get("by_checker_page") else "")  # fmt: skip
         lines.append(f"- {said['author']}: {state}")
     digests = record["digests"]
     lines += ["", "## Digests", "",

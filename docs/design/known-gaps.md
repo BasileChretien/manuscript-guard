@@ -3500,11 +3500,14 @@ Open, recorded as each change landed:
 - **A journal profile's quotes prove words are on the stored page, and no more.** The page is
   what someone saved as text: that it is the journal's page, of the date recorded, rests on
   them. A rule read from the right words in the wrong way (a limit for letters given to an
-  original article) passes. A limit's number is found as digits, with or without a separator
-  of thousands, or as a word up to twenty: "three hundred words" fails its limit's check
-  until the quote holds the digits. A limit of none or one is not held to its quote's number
-  at all, only its quote to the page: "may not include figures", "Figures: none" and "a
-  single table" were each read wrong by a rule that tried, one way or the other. Accepted.
+  original article) passes. Where the instructions stand on several pages (`pages:`), a quote
+  may be on any of them. Who confirmed a rule, under `confirmed:`, is what the profile says: its
+  digest shows that the rule was not changed since, and not who wrote the name. A limit's number
+  is found as digits, with or without a separator of thousands, or as a word up to twenty:
+  "three hundred words" fails its limit's check until the quote holds the digits. A limit of
+  none or one is not held to its quote's number at all, only its quote to the page: "may not
+  include figures", "Figures: none" and "a single table" were each read wrong by a rule that
+  tried, one way or the other. Accepted.
 - **A page `journal --store` keeps holds what its hidden elements say** (`gates/journal_quotes.py`,
   `_Shown`). A saved page keeps the words of an element hidden by `hidden` or `display: none`,
   so that a section folded in an accordion, opened to copy a quote from, is on the stored page.
@@ -3513,15 +3516,15 @@ Open, recorded as each change landed:
   one whose words are in its title, a `<noscript>`, a script or a `<template>` is refused. The
   skill says to read the stored text before filling the profile from it. Accepted. Pinned by
   `tests/test_journal_saved_page.py::test_what_a_page_hides_is_stored_with_it`.
-- **A rule left out of a journal profile entirely is not seen.** Nothing reads the stored
-  page for rules that are neither a field nor under `manual:`: which sentences of a page are
-  rules is the reader's judgement, and a heuristic that guessed it would warn of every
-  sentence it misread. `journal --reread` shows a rule the page added a year on only as a
-  line of the difference, for the author to read. A profile without quotes is warned of,
-  not failed. The checklist of `manual:` rules is signed as a whole: a sign-off says the
-  corresponding author checked every rule on it, not which. It is bound to the rules and the
-  page, not to the paper: a cover letter or a title page edited after it stays signed.
-  Accepted.
+- **A rule left out of a journal profile entirely is not seen.** `journal` names the rules of
+  its own list that nobody has said anything of, and no other. Nothing reads the stored page for
+  rules that are neither a field nor under `manual:`: which sentences of a page are rules is the
+  reader's judgement, and a heuristic that guessed it would warn of every sentence it misread.
+  `journal --reread` shows a rule the page added a year on only as a line of the difference, for
+  the author to read. A profile without quotes is warned of, not failed. The checklist of
+  `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
+  rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
+  or a title page edited after it stays signed. Accepted.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template
@@ -3540,14 +3543,48 @@ Open, recorded as each change landed:
   which quotes the operative sentence for each. Accepted.
 - **The gates read English text.** Measured 2026-10-14 on a copy of the example with its
   scripts run, `check` clean before the edit: Accepted.
-  - G2: Chinese puts no space between words, so in
-    "结果见表1，比值比为{{results.ror.point}}（95%置信区间…）。" the tokens "结果见表1，比值比为" and
-    "（95%置信区间" are read whole and match no rule, and the sentence fails with every result
-    bound; in English it passes. Numbers written in Chinese numerals, "共纳入四千份报告，
+  - G2 and `audit`: numbers written in Chinese numerals, "共纳入四千份报告，
     其中一百二十三份为肝损伤，比值比约为三点四", are not read as numbers, and nothing is
-    found in that sentence. Full-width digits in English prose ("Of ４０００ reports") are
-    read as digits and caught.
-    Pinned by `tests/test_corruption.py::test_g2_reads_chinese_prose_as_unspaced_tokens_and_its_numerals_as_words`.
+    found in that sentence. A number in digits is, cut from the characters beside it.
+    Pinned by `tests/test_corruption.py::test_g2_names_a_number_typed_in_chinese_alone_and_reads_its_numerals_as_words`.
+  - G2 and `audit`: of what stands beside a number in Chinese, Japanese and Korean, only an
+    interval's level ("95%置信区间") and a pointer to a table or a figure ("见表1", "図2") are
+    known. A grade, a visit, a month, a heading numbered by hand and the end of a range of
+    figures are named as numbers, where in English most are not.
+    Pinned by `tests/test_east_asian_numbers.py::test_of_a_number_s_words_only_a_level_and_a_pointer_are_known`.
+  - Such a pointer is let through and held to nothing: "见表9" passes in a paper of two tables,
+    where "Table 9" is said to point at no table.
+    Pinned by `tests/test_corruption.py::test_a_pointer_in_chinese_is_let_through_and_held_to_no_table`.
+  - `audit`: a bracket, a comma, a colon or a tilde of a plain keyboard with no space at it does
+    not end a number, in these languages as in English: "OR=1.82(95%CI:1.10-3.01)" and
+    "1.10~3.01" are read whole and not found. Typed full width, "OR=1.82（95%CI：1.10～3.01）",
+    each number is found.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_plain_mark_closed_up_to_a_number_does_not_end_it`.
+  - `audit`: "46万" is found where the outputs print "46万", and not where they hold 460000. With a
+    space before it, "46 万", it is read as 46, as "46 thousand" is in English. "46만" is "only 46"
+    in Korean too, and is named then.
+    Pinned by `tests/test_east_asian_numbers.py::test_what_multiplies_a_number_is_not_worked_out`.
+  - Of a range only the last number is multiplied: "10～20万人" is 100,000 to 200,000 and is read as
+    10 and 20万. With a plain hyphen, "12-15万例" is one number, and the audit finds it nowhere, not
+    even where the outputs print it so. After a letter a number is taken for a name's: "RMB50万元" is
+    RMB50, which passes as an identifier, as "RMB50 million" does in English, and "PLT5万" is PLT5.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_range_and_a_letter_before_a_multiplied_number`.
+  - The words that a multiplying character opens are a list with misses: "5千居里", 5 kCi, is read
+    as 5千 and not found as 5; and "8千克朗", 8,000 kronor, is read as the 8 of 8千克, 8 kg. What may
+    follow a tenth is a list too: in "有6成学生", 60% of the pupils, the 6 is read alone. The 8 and
+    the 6 are then found in outputs that hold them.
+    Pinned by `tests/test_east_asian_numbers.py::test_the_words_a_multiplier_opens_are_a_list`.
+  - A list typed all in full-width digits, "１２０，１３５，１５０例", is one number of thousands,
+    120135150, in the paper and in the outputs alike.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_list_in_full_width_digits_is_one_number`.
+  - The two rules are wrong in a few sentences: "在表3位患者中", of 3 patients, passes as a pointer,
+    since 位, 人, 次, 组, 岁 and 张 are not among the words that count, and "结果列于表1" is named;
+    "90%的置信区间覆盖了真值", the share of a simulation's intervals, passes as a level.
+    Pinned by `tests/test_east_asian_numbers.py::test_where_the_two_rules_are_wrong`.
+  - `audit`: a full-width comma between plain digits always ends the number, so "1，234例" is 1 and
+    234. The mark of a long vowel typed for a minus, "ー0.51", is no sign, and "61.2 ％", with a
+    space, is not looked for as the 0.612 of the outputs.
+    Pinned by `tests/test_east_asian_numbers.py::test_marks_typed_another_way_are_not_read`.
   - G4: words are counted between spaces, so six short Chinese paragraphs added 18 to
     `main_text_words`. A journal that publishes in Chinese counts characters, and the limits
     mean nothing for Chinese text. Accepted.
@@ -3556,7 +3593,8 @@ Open, recorded as each change landed:
   - `reworded`: a number in numerals is no fact, so one changed passes.
     Pinned by `tests/test_corruption.py::test_prose_in_a_script_the_gates_do_not_read_is_said`.
 
-  Japanese and Korean fare the same where they are written without spaces or in numerals.
+  Japanese and Korean fare the same where they are written in numerals. Thai, which puts no space
+  between words either, is not read: "46ราย" is one number.
   Each manuscript file whose prose holds Han, Hiragana, Katakana or Hangul is said
   (`script-not-read`, a warning and never a failure, since an English paper may quote a
   title or a name in another script), with how many characters of each and what was not

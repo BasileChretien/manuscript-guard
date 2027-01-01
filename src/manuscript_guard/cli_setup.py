@@ -115,39 +115,24 @@ def _journal_command(project, *words: object) -> str:
     return " ".join(shown)
 
 
-def _store(project, args: argparse.Namespace) -> int:
+def _store(project, args: argparse.Namespace, told) -> int:
     """`journal --store`: the text of a page the author saved, where the profile reads its
     page, and the digest to record of it. The journal is `--template`'s where it is given,
     the profile just started, and otherwise paper.yaml's target journal."""
-    from manuscript_guard.gates.journal_quotes import AnotherPageStored, PageRefused, store_page
-    from manuscript_guard.literature.sources import UnreadableSource
+    from manuscript_guard import cli_journal, journal_told
+    from manuscript_guard.gates.journal_quotes import store_page
 
     slug = args.template or project.target_journal
     if not slug:
-        print("manuscript-guard: --store needs the journal whose page it is: give --template "
-              "<slug> to start its profile with the page, or set target_journal in paper.yaml",
-              file=sys.stderr)  # fmt: skip
-        return 2
-    if not args.store.exists():
-        print(f"manuscript-guard: {args.store} does not exist", file=sys.stderr)
-        return 2
+        return told.refused(
+            journal_told.NO_JOURNAL,
+            "--store needs the journal whose page it is: give --template <slug> to start its "
+            "profile with the page, or set target_journal in paper.yaml",
+        )
     try:
         stored = store_page(project, args.store, slug, args.page, replace=args.replace)
-    except AnotherPageStored as exc:
-        page = ("--page", args.page) if args.page else ()
-        print(f"manuscript-guard: {exc}:\n"
-              f"  {_journal_command(project, '--reread', args.store, *page)}\n"
-              f"  {_journal_command(project, '--store', args.store, '--replace', *page)}",
-              file=sys.stderr)  # fmt: skip
-        return 2
-    except (PageRefused, LookupError, UnreadableSource) as exc:
-        print(f"manuscript-guard: {exc}", file=sys.stderr)
-        return 2
-    except (OSError, UnicodeDecodeError) as exc:
-        print(f"manuscript-guard: {args.store} cannot be read as a web page, a PDF or UTF-8 "
-              f"text: {exc}. Save the page as a web page (HTML only) or print it to PDF",
-              file=sys.stderr)  # fmt: skip
-        return 2
+    except cli_journal.PAGE_ERRORS as exc:
+        return cli_journal.page_refused(project, args.store, exc, told, args.page)
     inside = stored.path.is_relative_to(project.root)
     where = stored.path.relative_to(project.root).as_posix() if inside else str(stored.path)
     whose = f"profile's {', '.join(stored.blocks)}" if stored.blocks else "profile"
@@ -155,6 +140,7 @@ def _store(project, args: argparse.Namespace) -> int:
         print(f"{where} already holds this page, unchanged; its page_sha256 is "
               f"{stored.digest}")  # fmt: skip
         return 0
+    told.wrote.append(("page", stored.path))
     print(f"stored {where}: the text of {args.store.name}, {stored.lines} lines")
     print(
         "\nRead it before filling the profile from it: it is the page every rule's quote is "
@@ -167,31 +153,40 @@ def _store(project, args: argparse.Namespace) -> int:
 
 
 def cmd_journal(args: argparse.Namespace) -> int:
-    """Show the journal profiles available, or copy the annotated template into a project."""
+    """Show the journal profiles available and the rules of the target's, start one, or keep its
+    pages."""
+    from manuscript_guard import journal_told
+
+    return journal_told.answered(args, _journal)
+
+
+def _journal(args: argparse.Namespace, told) -> int:
+    from manuscript_guard import cli_journal, journal_told
     from manuscript_guard.gates.journal import available_profiles
     from manuscript_guard.paths import SHIPPED_JOURNALS
 
     project, contract_report = load_project(args.path)
     if not contract_report.ok:
         print(contract_report.render(project.root))
+        said = "; ".join(str(finding.message) for finding in contract_report.failures)
+        told.error = (journal_told.NO_PROJECT, said)
         return 2
+    told.project, told.slug = project, project.target_journal
 
-    if args.page and not (args.reread or args.store):
-        print("manuscript-guard: --page names the page --reread reads again or --store "
-              "stores; give it with --reread <file> or --store <file>",
-              file=sys.stderr)  # fmt: skip
-        return 2
-    if args.replace and not args.store:
-        print("manuscript-guard: --replace goes with --store <file>", file=sys.stderr)
-        return 2
-    if args.reread and args.store:
-        print("manuscript-guard: --reread reads a page against the stored one and --store "
-              "stores it; give one at a time", file=sys.stderr)  # fmt: skip
-        return 2
+    wrong = cli_journal.not_together(args)
+    if wrong:
+        return told.refused(journal_told.OPTIONS, wrong)
+    for saved in (args.store, args.add):
+        if saved is not None and not saved.exists():
+            return told.refused(journal_told.PAGE, f"{saved} does not exist")
     if args.reread:
         return _reread(project, args.reread, args.page)
+    if args.begin is not None:
+        return cli_journal.begin(project, args, told)
+    if args.add:
+        return cli_journal.add(project, args, told)
     if args.store and not args.template:
-        return _store(project, args)
+        return _store(project, args, told)
 
     if args.template:
         source = SHIPPED_JOURNALS / "TEMPLATE.yaml"
@@ -201,7 +196,7 @@ def cmd_journal(args: argparse.Namespace) -> int:
             return 2
         # The page first: refused, it leaves no profile behind, and the same command can be
         # run again once the page is saved right.
-        if args.store and _store(project, args):
+        if args.store and _store(project, args, told):
             return 2
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
@@ -223,9 +218,10 @@ def cmd_journal(args: argparse.Namespace) -> int:
         print(
             "\nNone ship with the toolkit, on purpose: author guidelines change without\n"
             "announcement, so a rule compiled in would eventually be wrong and wrong silently.\n"
-            "Start one with `manuscript-guard journal --template <slug>`."
+            "Start one with `manuscript-guard journal --template <slug>`, or with no rule in it\n"
+            "with `manuscript-guard journal --begin <slug> --name <name> --url <address>`."
         )
-    return 0
+    return cli_journal.show_rules(project, args, told)
 
 
 def cmd_set(args: argparse.Namespace) -> int:
@@ -914,8 +910,8 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
     """Add `journal`, `set`, `next`, `setup`, `stages` and `report-issue`."""
     journal = sub.add_parser(
         "journal",
-        help="list journal profiles, start one from the annotated template, or store or "
-        "read again the journal's page",
+        help="list journal profiles and what is known of each rule of the target's, start one, "
+        "or store or read again the journal's pages",
         description="No journal profile ships with the toolkit, deliberately: author "
         "guidelines change without announcement, so a rule compiled in would eventually be "
         "wrong and would be wrong silently. Every profile is read from the journal's own "
@@ -926,6 +922,26 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
         "--template",
         metavar="SLUG",
         help="copy the annotated template to profiles/journals/<SLUG>.yaml",
+    )
+    journal.add_argument(
+        "--begin",
+        metavar="SLUG",
+        help="write profiles/journals/<SLUG>.yaml with the journal's --name, the --url of its page "
+        "and today's date, and no rule; with --store, the page is stored with it",
+    )
+    journal.add_argument("--name", metavar="NAME", help="with --begin: the journal's name")
+    journal.add_argument(
+        "--url",
+        metavar="ADDRESS",
+        help="with --begin or --add: the address of the page, as your browser shows it",
+    )
+    journal.add_argument(
+        "--add",
+        metavar="FILE",
+        type=Path,
+        help="a further page of the journal's instructions, as --store takes one: store its text "
+        "beside the first and list it in the target journal's profile with its --url; every quote "
+        "is then held to all of the pages",
     )
     journal.add_argument(
         "--reread",
@@ -953,8 +969,15 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
         "--page",
         metavar="FILE",
         help="with --reread or --store: the page of its own a block of the profile names (its "
-        "page_file, as the profile writes it) that FILE is read again in place of, or stored "
-        "as; without it, the instructions page",
+        "page_file, as the profile writes it), or a further page of `pages:`, that FILE is read "
+        "again in place of, or stored as; without it, the instructions page",
+    )
+    journal.add_argument(
+        "--json",
+        action="store_true",
+        help="print the target journal, its pages, and each rule with who confirmed it, its value, "
+        "its words and where they stand on the page, for a program to read; with --begin, --add or "
+        "--store, once that is done",
     )
     journal.set_defaults(func=_cli().cmd_journal)
 

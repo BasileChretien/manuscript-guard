@@ -26,8 +26,11 @@ quote. A rule no gate checks goes under `manual:` with its quote, rather than no
   as a checklist, `journal-checklist.md` (`journal_checklist`), with their quotes and the
   sign-off, so that a rule no gate holds is still held by a named person.
 
-A box, the graphical abstract and the sharing policy may name a page of their own
-(`page_file`), read apart from the instructions; their quotes are held to it (`pages_of`).
+A journal's instructions may stand on several pages. `journal --add` stores each further one
+apart, and the profile lists it under `pages:`: a quote is held to all of them, and has to be
+whole on one. A box, the graphical abstract and the sharing policy may name a page of their
+own (`page_file`), read apart from the instructions; their quotes are held to it alone
+(`pages_of`).
 
 A profile a year old is read against the page again (`reread`, `journal --reread <file>`,
 with `--page` for a block's page of its own, each read on its own):
@@ -48,7 +51,8 @@ import hashlib
 import os
 import re
 import stat
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -194,9 +198,11 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
 
     said = [(str(key), quote) for key, quote in quotes.items()]
     said += [(f"manual: {entry['rule']}", entry["quote"]) for entry in manual]
-    for page in pages_of(project, slug, document):
+    pages = [(page, stored_text(page)) for page in pages_of(project, slug, document)]
+    for page, text in pages:
         held = [(key, quote) for key, quote in said if page.holds(key)]
-        findings += _held_to(project, page, held, path, bool(quotes or manual))
+        findings += _of_the_page(project, page, text, bool(held), path, bool(quotes or manual))
+        findings += _on_none(page, pages, held, path)
     return Report(tuple(findings))
 
 
@@ -294,9 +300,9 @@ class Page:
     """A page the profile's quotes are held to: where it is stored, the digest the profile
     records of it, by each block that names it, where it was read, whether it is the
     instructions page, and the blocks whose quotes it holds: for a page of a block's own,
-    those that name it (`page_file`); for the instructions page, every other, a block the
-    profile does not have among them, as before blocks named pages (`elsewhere` are those it
-    does not hold)."""
+    those that name it (`page_file`); for the instructions page and each further one of
+    `pages:`, every other, a block the profile does not have among them, as before blocks named
+    pages (`elsewhere` are those it does not hold)."""
 
     path: Path
     recorded: tuple[tuple[str, str | None], ...]
@@ -306,13 +312,24 @@ class Page:
     elsewhere: tuple[str, ...] = ()
     #: Whether the profile names it on another computer, where it is not looked for.
     away: bool = False
+    #: Whether it is one of `pages:`, a further page of the journal's instructions.
+    further: bool = False
+    #: The address it was read at and the day, as the profile writes them, where it does.
+    url: str | None = None
+    read_on: str | None = None
 
     def holds(self, key: str) -> bool:
-        """Whether the quote filed under `key` is held to this page."""
+        """Whether the quote filed under `key` is held to this page: to it alone, or to it and
+        the journal's other pages (`general`)."""
         owner = _owner(key)
-        if self.instructions:
-            return owner not in self.elsewhere
-        return owner != "" and owner in self.blocks
+        if owner and owner in self.blocks:
+            return True
+        return self.general and owner not in self.elsewhere
+
+    @property
+    def general(self) -> bool:
+        """Whether it is one of the pages of the journal's instructions, and not a block's own."""
+        return self.instructions or self.further
 
     @property
     def named(self) -> str:
@@ -320,56 +337,133 @@ class Page:
         return say("the stored page" if self.instructions else "the page of {blocks}",
                    blocks=list(self.blocks))  # fmt: skip
 
+    @property
+    def under(self) -> tuple[str, ...]:
+        """Where the profile records its digest: at its top for the instructions page, (), under
+        `pages` for a further one, and under each block that names it."""
+        if self.instructions:
+            return ()
+        return ("pages", *self.blocks) if self.further else self.blocks
+
+
+def further_pages(document: dict) -> list[dict]:
+    """The entries of `pages:`, each a further page of the journal's instructions."""
+    listed = document.get("pages")
+    if not isinstance(listed, list):
+        return []
+    return [one for one in listed
+            if isinstance(one, dict) and isinstance(one.get("page_file"), str)]  # fmt: skip
+
 
 def pages_of(project: Project, slug: str, document: dict) -> list[Page]:
-    """The instructions page, then each page of its own a block names (`page_file`), once
-    each, two blocks naming one page sharing it. A block that names none is held to the
-    instructions page, and so is one that names that page."""
+    """The instructions page, each further one of `pages:`, then each page of its own a block
+    names (`page_file`), once each, two blocks naming one page sharing it. A block that names
+    none is held to the instructions page and the further ones, and so is one that names the
+    instructions page; one that names a further page is held to that page alone."""
     blocks = [(name, document[name]) for name in ("graphical_abstract", "sharing")
               if isinstance(document.get(name), dict)]  # fmt: skip
     blocks += [(f"boxes.{box['id']}", box) for box in document.get("boxes") or ()
                if isinstance(box, dict) and box.get("id")]  # fmt: skip
     instructions = page_path(project, slug, document)
-    own: dict[Path, Page] = {}
+    recorded: list[tuple[str, str | None]] = [("", document.get("page_sha256"))]
+    others: dict[Path, Page] = {}
+    for entry in further_pages(document):
+        where = project.root / entry["page_file"]
+        if where == instructions:
+            recorded.append(("pages", entry.get("page_sha256")))
+            continue
+        others[where] = _named_too(others.get(where), where, "pages", entry, project)
     held_there: list[str] = []
     for name, block in blocks:
         where = project.root / str(block["page_file"]) if block.get("page_file") else None
         if where is None or where == instructions:
             held_there.append(name)
             continue
-        known = own.get(where)
-        url = block.get("source_url")
-        own[where] = Page(
-            where,
-            (*(known.recorded if known else ()), (name, block.get("page_sha256"))),
-            known.source if known else str(url) if url else say("the page of {name}", name=name),
-            False,
-            (*(known.blocks if known else ()), name),
-            away=other_computer(str(block["page_file"]), project.root),
-        )
-    elsewhere = tuple(name for page in own.values() for name in page.blocks)
+        others[where] = _named_too(others.get(where), where, name, block, project)
+    elsewhere = tuple(name for page in others.values() for name in page.blocks)
     url = document.get("source_url")
-    first = Page(instructions, (("", document.get("page_sha256")),),
+    first = Page(instructions, tuple(recorded),
                  str(url) if url else say("the instructions page"), True,
                  tuple(held_there), elsewhere,
-                 other_computer(str(document.get("page_file") or slug), project.root))  # fmt: skip
-    return [first, *own.values()]
+                 other_computer(str(document.get("page_file") or slug), project.root),
+                 url=_text_of(url), read_on=_text_of(document.get("retrieved_on")))  # fmt: skip
+    found = sorted(others.values(), key=lambda page: not page.further)
+    return [first, *(replace(page, elsewhere=elsewhere) if page.further else page
+                     for page in found)]  # fmt: skip
 
 
-def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Path,
-             quoted: bool) -> list[Finding]:  # fmt: skip
-    """What the quotes held to `page` say of it: that it is not stored, that it is not the
-    text the profile recorded, and each quote that is not on it."""
+def _named_too(known: Page | None, where: Path, name: str, entry: dict,
+               project: Project) -> Page:  # fmt: skip
+    """The page stored at `where`, named by `entry`: one of `pages:`, or the block `name`."""
+    further = name == "pages"
+    digest = (name, entry.get("page_sha256"))
+    blocks = () if further else (name,)
+    if known is not None:
+        return replace(known, recorded=(*known.recorded, digest),
+                       blocks=(*known.blocks, *blocks),
+                       further=known.further or further)  # fmt: skip
+    url = entry.get("source_url")
+    return Page(where, (digest,), str(url) if url else say("the page of {name}", name=name), False,
+                blocks, away=other_computer(str(entry["page_file"]), project.root),
+                further=further, url=_text_of(url),
+                read_on=_text_of(entry.get("retrieved_on")))  # fmt: skip
+
+
+def _text_of(value: object) -> str | None:
+    """A value of the profile as text, None for one it does not give."""
+    return str(value) if value else None
+
+
+def stored_text(page: Page) -> str | None:
+    """The text of a page as it is stored; None where it is not stored, cannot be read, or is
+    named on another computer, where it is not looked for."""
     try:
-        text = None if page.away else page.path.read_text(encoding="utf-8")
+        return None if page.away else page.path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        text = None
+        return None
+
+
+def _on_none(page: Page, pages: list[tuple[Page, str | None]], held: list[tuple[str, str]],
+             path: Path) -> list[Finding]:  # fmt: skip
+    """Each quote of `held` that is on none of the pages it is held to, said at the first of
+    them, `page`. Nothing is said of one held to a page that is not stored, which may be where it
+    is: that the page is not there is said apart."""
+    findings = []
+    for key, quote in held:
+        its = [(one, text) for one, text in pages if one.holds(key)]
+        if its[0][0] is not page or any(text is None for _one, text in its):
+            continue
+        if any(_on_page(text, quote) for _one, text in its):
+            continue
+        findings.append(
+            _finding(
+                "journal-quote-not-on-page",
+                FAIL,
+                say(
+                    'the quote for {key} is not on {named}: "{quote}"',
+                    key=key,
+                    named=page.named if len(its) == 1
+                    else say("any of the {count} stored pages", count=len(its)),
+                    quote=quote,
+                ),
+                path,
+                "copy the words from the page as it writes them, or remove the rule: one "
+                "read wrong, or never on the page, fails as surely as it misleads",
+            )
+        )
+    return findings
+
+
+def _of_the_page(project: Project, page: Page, text: str | None, held_to_it: bool, path: Path,
+                 quoted: bool) -> list[Finding]:  # fmt: skip
+    """What is wrong with `page` itself, whose text is `text`: that it is not stored, or that it
+    is not the text the profile recorded."""
     if text is None:
-        # The instructions page is said wherever the profile quotes anything, as before; a
+        # A page of the instructions is said wherever the profile quotes anything, as before; a
         # page of a block's own only where a quote is held to it.
-        if not (quoted if page.instructions else said):
+        if not (quoted if page.general else held_to_it):
             return []
-        held = say("quote of the profile" if page.instructions else "quote of {blocks}",
+        held = say("quote of the profile" if page.general else "quote of {blocks}",
                    blocks=list(page.blocks))  # fmt: skip
         if page.away:
             return [_finding(
@@ -399,54 +493,34 @@ def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Pa
                 source=page.source,
             ),
         )]  # fmt: skip
-    findings: list[Finding] = []
     # Each block that names the page with a digest that is not its text, so that two blocks
     # naming one page with two digests have the stale one said (round 1 of #464: the first
     # block's digest was the page's, and the second's was never read).
     stale = [(name, recorded) for name, recorded in page.recorded
              if recorded != page_digest(text)]  # fmt: skip
-    if stale:
-        recorded = next((digest for _name, digest in stale if digest), None)
-        findings.append(
-            _finding(
-                "journal-page-changed",
-                WARN,
-                say(
-                    "{where} is not the text the profile recorded (page_sha256 {recorded}...)"
-                    if recorded
-                    else "{where} has no digest in the profile",
-                    where=_where(page.path, project),
-                    recorded=str(recorded)[:12],
-                ),
-                path,
-                say(
-                    "once the profile is read against this text, record page_sha256: {digest}"
-                    if page.instructions
-                    else "once the profile is read against this text, record page_sha256: "
-                    "{digest} under {blocks}",
-                    digest=page_digest(text),
-                    blocks=[name for name, _ in stale],
-                ),
-            )
-        )
-    for key, quote in said:
-        if not _on_page(text, quote):
-            findings.append(
-                _finding(
-                    "journal-quote-not-on-page",
-                    FAIL,
-                    say(
-                        'the quote for {key} is not on {named}: "{quote}"',
-                        key=key,
-                        named=page.named,
-                        quote=quote,
-                    ),
-                    path,
-                    "copy the words from the page as it writes them, or remove the rule: one "
-                    "read wrong, or never on the page, fails as surely as it misleads",
-                )
-            )
-    return findings
+    if not stale:
+        return []
+    recorded = next((digest for _name, digest in stale if digest), None)
+    return [_finding(
+        "journal-page-changed",
+        WARN,
+        say(
+            "{where} is not the text the profile recorded (page_sha256 {recorded}...)"
+            if recorded
+            else "{where} has no digest in the profile",
+            where=_where(page.path, project),
+            recorded=str(recorded)[:12],
+        ),
+        path,
+        say(
+            "once the profile is read against this text, record page_sha256: {digest}"
+            if page.instructions
+            else "once the profile is read against this text, record page_sha256: "
+            "{digest} under {blocks}",
+            digest=page_digest(text),
+            blocks=[name for name, _ in stale],
+        ),
+    )]  # fmt: skip
 
 
 def manual_signable(slug: str, document: dict, path: Path) -> Signable | None:
@@ -470,7 +544,9 @@ def manual_signable(slug: str, document: dict, path: Path) -> Signable | None:
         "the corresponding author checks them against the paper and signs them off",
     )  # fmt: skip
     rules_and_quotes = [[entry.get("rule"), entry.get("quote")] for entry in manual]
-    digest = digest_of(key, rules_and_quotes, document.get("page_sha256"))
+    # The further pages after the first, so that a profile of one page keeps its sign-off.
+    pages = [entry.get("page_sha256") for entry in further_pages(document)]
+    digest = digest_of(key, rules_and_quotes, document.get("page_sha256"), *pages)
     quotes = tuple((str(entry.get("rule") or ""), str(entry.get("quote") or ""))
                    for entry in manual)  # fmt: skip
     return Signable(CORRESPONDING, key, digest, (raised,), quotes=quotes)
@@ -519,6 +595,8 @@ def journal_checklist(project: Project, main_document: str | None = None) -> str
         "",
         f"From the {slug} profile, read from {source}"
         + (f" on {read_on}" if read_on else "")
+        + "".join(f" and from {entry.get('source_url')} on {entry.get('retrieved_on')}"
+                  for entry in further_pages(document))
         + ". Each is checked by hand against the paper before it is submitted.",
     ]
     if signable is not None:
@@ -570,21 +648,22 @@ class Reread:
     #: Each rule, `manual:` ones as "manual: <rule>", and whether its quote is on the new page.
     rules: tuple[tuple[str, bool], ...]
     digest: str
-    #: The blocks whose page it is, where it is a page of their own: where its digest goes.
+    #: Where the profile records its digest (`Page.under`): () for the instructions page.
     blocks: tuple[str, ...] = ()
 
 
 def reread(project: Project, new_text: str, page: str | None = None) -> Reread | None:
     """The target journal's stored page against `new_text`, the page read again; None where
     the project has no profile to read it for. `page` is a page of its own that a block names
-    (`page_file`, as the profile writes it), read again in its place; without it, the
-    instructions page. Only the quotes held to that page are read against it, so that the
-    text of a policy kept on its own page is not taken for text gone from the instructions
-    page. A rule whose quote is not on the new page is one the page may have changed, and is
-    read again; the rest of the difference is for the author to read, a rule the page added
-    among it. Raises LookupError where `page` is no page of the profile's, the instructions
-    page among them, and ValueError, with what the schema says, where a block that may name
-    a page of its own is not valid, and where the page is on another computer."""
+    (`page_file`, as the profile writes it), or a further page of `pages:`, read again in its
+    place; without it, the instructions page. Only the quotes held to that page are read against
+    it, so that the text of a policy kept on its own page is not taken for text gone from the
+    instructions page, and of the journal's several pages only those that no other holds. A rule
+    whose quote is not on the new page is one the page may have changed, and is read again; the
+    rest of the difference is for the author to read, a rule the page added among it. Raises
+    LookupError where `page` is no page of the profile's, the instructions page among them, and
+    ValueError, with what the schema says, where `pages:` or a block that may name a page of its
+    own is not valid, and where the page is on another computer."""
     found = _target_profile(project)
     if found is None:
         return None
@@ -613,18 +692,21 @@ def reread(project: Project, new_text: str, page: str | None = None) -> Reread |
         old.splitlines(), new_text.splitlines(), "stored page", "page read again", n=1,
         lineterm="",
     ))  # fmt: skip
-    said = [(str(key), str(quote)) for key, quote in (document.get("quotes") or {}).items()
-            if chosen.holds(str(key))]  # fmt: skip
-    if chosen.instructions:
-        said += [(f"manual: {entry.get('rule')}", str(entry.get("quote", "")))
-                 for entry in document.get("manual") or () if isinstance(entry, dict)]  # fmt: skip
-    rules = tuple((key, _on_page(new_text, quote)) for key, quote in said)
-    blocks = () if chosen.instructions else chosen.blocks
-    return Reread(chosen.path, diff, rules, page_digest(new_text), blocks)
+    said = [(str(key), str(quote)) for key, quote in (document.get("quotes") or {}).items()]
+    said += [(f"manual: {entry.get('rule')}", str(entry.get("quote", "")))
+             for entry in document.get("manual") or () if isinstance(entry, dict)]  # fmt: skip
+    others = [(one, stored_text(one) or "") for one in pages if one is not chosen]
+    rules = tuple(
+        (key, _on_page(new_text, quote)) for key, quote in said
+        if chosen.holds(key)
+        and not any(one.holds(key) and _on_page(text, quote) for one, text in others)
+    )  # fmt: skip
+    return Reread(chosen.path, diff, rules, page_digest(new_text), chosen.under)
 
 
-#: The blocks `pages_of` reads, which may each name a page of their own.
-PAGED_BLOCKS = ("boxes", "graphical_abstract", "sharing")
+#: What `pages_of` reads: the further pages, and the blocks that may each name a page of their
+#: own.
+PAGED_BLOCKS = ("pages", "boxes", "graphical_abstract", "sharing")
 
 
 def _blocks_invalid(document: dict) -> list[str]:
@@ -850,7 +932,7 @@ class Stored:
     path: Path
     digest: str
     lines: int
-    #: The blocks whose page of their own it is, () for the instructions page.
+    #: Where the profile records its digest (`Page.under`): () for the instructions page.
     blocks: tuple[str, ...]
     #: False where the same text was stored already, and nothing was written.
     written: bool
@@ -877,6 +959,20 @@ def _inside(path: Path, root: Path) -> bool:
         return os.path.commonpath([written, base]) == base
     except ValueError:  # on another drive
         return False
+
+
+def read_page(saved: Path) -> str:
+    """The text of a page to be stored (`page_text`). Raises PageRefused where it holds none, and
+    what `page_text` raises."""
+    text = page_text(saved)
+    if not any(character.isalpha() for character in text):
+        raise PageRefused(
+            f"{saved.name} holds no text: it is not the journal's page. A page saved while a "
+            "bot check stood in its place is the check's page; open the page in a browser, "
+            "wait until it shows the instructions, and save it then. A PDF of scanned pages "
+            "has no text to read."
+        )
+    return text
 
 
 def store_page(project: Project, saved: Path, slug: str, page: str | None = None, *,
@@ -932,15 +1028,8 @@ def store_page(project: Project, saved: Path, slug: str, page: str | None = None
             f"{chosen.path} is outside the project, and a journal's page is stored only in it: "
             "name a page_file under the project's folder, or a journal by its slug"
         )
-    text = page_text(saved)
-    if not any(character.isalpha() for character in text):
-        raise PageRefused(
-            f"{saved.name} holds no text: it is not the journal's page. A page saved while a "
-            "bot check stood in its place is the check's page; open the page in a browser, "
-            "wait until it shows the instructions, and save it then. A PDF of scanned pages "
-            "has no text to read."
-        )
-    blocks = () if chosen.instructions else chosen.blocks
+    text = read_page(saved)
+    blocks = chosen.under
     digest = page_digest(text)
     try:
         old = chosen.path.read_text(encoding="utf-8")
@@ -995,19 +1084,21 @@ def _on_page(page: str, quote: str) -> bool:
     """Whether a quote is on the page as the words it is, folded as G7 folds a quote
     (`contains`): not the end of a longer number or word, nor the start of one. "50 words" is
     in "250 words" as characters, and is not what the page says."""
-    haystack, needle = normalise(page).lower(), normalise(quote).lower()
-    if not needle:
-        return False
-    at = haystack.find(needle)
+    return next(standing(normalise(page).lower(), normalise(quote).lower()), None) is not None
+
+
+def standing(page: str, words: str) -> Iterator[int]:
+    """Where `words` begin on `page`, both folded, each time they stand there as the words they
+    are: neither end inside a longer number or word."""
+    at = page.find(words) if words else -1
     while at >= 0:
-        before = haystack[at - 1] if at else ""
-        after = haystack[at + len(needle) : at + len(needle) + 1]
-        if not (needle[0].isalnum() and before.isalnum()) and not (
-            needle[-1].isalnum() and after.isalnum()
+        before = page[at - 1] if at else ""
+        after = page[at + len(words) : at + len(words) + 1]
+        if not (words[0].isalnum() and before.isalnum()) and not (
+            words[-1].isalnum() and after.isalnum()
         ):
-            return True
-        at = haystack.find(needle, at + 1)
-    return False
+            yield at
+        at = page.find(words, at + 1)
 
 
 #: A number's digits, not inside a longer number: 13500, 3500.5 and 3,5000 do not state 3500.

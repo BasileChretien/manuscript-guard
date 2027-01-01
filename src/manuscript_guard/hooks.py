@@ -411,7 +411,8 @@ def _approves(command: str) -> str | None:
     if _imports_answers(joined):
         said.append(
             "`manuscript-guard checker import` records a co-author's answers under their name "
-            "in checks/decisions.csv. Which file is taken as a person's word is the author's "
+            "in checks/decisions.csv, and their approval of the paper where the file holds one. "
+            "Which file is taken as a person's word is the author's "
             "decision: run it yourself, with the files they sent you."
         )
     if _COMMUNICATE_APPROVE.search(joined):

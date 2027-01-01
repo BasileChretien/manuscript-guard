@@ -1153,6 +1153,7 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     from manuscript_guard.checking import BundleError, build_page, told
     from manuscript_guard.checking import register as registered
     from manuscript_guard.checking.bundle import same_page, why_replaced
+    from manuscript_guard.checking.people import standing_of
     from manuscript_guard.checking.register import REGISTER, Row, token_sha256
     from manuscript_guard.cli_checker import stops
 
@@ -1167,23 +1168,28 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     # at a file is this person's (`_registered_to_another`), but one merged from clones, or
     # edited by hand, can record another's before it (round 1 of #1180).
     placed = any(row.file and _same_file(project, row.file, out) for row in pages.values())
+    # Only an author approves the paper (`checking/approving.py`).
+    author = standing_of(project, person) is None
     try:
         part.unlink(missing_ok=True)
         if replaces is not None:
             # Compared before a page of any work is drawn, which is what takes the time.
             build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                        shown=shown, chosen=chosen, sources=sources, drawn=False,
-                       paper=paper, anchor=anchor, earlier=earlier, placed=placed)  # fmt: skip
+                       paper=paper, anchor=anchor, earlier=earlier, placed=placed,
+                       author=author)  # fmt: skip
             if same_page(replaces, part):
                 return _Written(0)
             why = tuple(why_replaced(replaces, part))
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
                            shown=shown, chosen=chosen, sources=sources, paper=paper,
-                           anchor=anchor, earlier=earlier, placed=placed)  # fmt: skip
+                           anchor=anchor, earlier=earlier, placed=placed,
+                           author=author)  # fmt: skip
         registered.append_row(project.root, Row(
             built_on=built.built_on, person=built.person, orcid=built.orcid,
             bundle=built.bundle, token_sha256=token_sha256(built.token),
             state=built.state, items=str(built.items), file=_register_place(project, out),
+            approves=built.approves,
         ))  # fmt: skip
         # Once the row is written it stays, if this fails: no answers match a page never sent.
         os.replace(part, out)

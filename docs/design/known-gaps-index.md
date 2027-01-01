@@ -649,6 +649,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - G14 reads a name from the code by its shape, and a key or a variable by its spelling.
 - G14's vocabulary is a list of words, and reads them as words.
 - The generated tests hold what they hold, on the inputs they draw.
+- A program stopped at its limit may still be waited for on Windows, unless it is pandoc reading a document for `check`.
 - `sync-sources` copies what Zotero holds, and does not judge it.
 - A second item is looked for by its DOI, in the user's own library.
 - Copies kept out of git leave CI quotes it cannot check, and an older project as it was.

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/confidential-deletion/1",
+  "title": "manuscript-guard confidential delete --json",
+  "description": "What `manuscript-guard confidential delete` prints with --json: with --dry-run, all that would go with a folder marked as somebody else's paper, and with --agreed, what went and what is left. Where nothing was deleted because the folder is not one to be deleted whole, or is not what was shown, it prints nothing here, says why on standard error and ends with exit status 2. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "folder",
+    "files",
+    "folders",
+    "bytes",
+    "repository",
+    "fingerprint",
+    "deleted",
+    "left"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/confidential-deletion/1"
+    },
+    "folder": {
+      "description": "The marked folder, which goes with all that is in it.",
+      "type": "string"
+    },
+    "files": {
+      "description": "Every file and every link in it, those the person put there and the mark too.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "size",
+          "link"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Its path from the folder.",
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "description": "In bytes; 0 for a link.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "link": {
+            "description": "A link, or a junction of Windows: it goes, and what it leads to stays.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "folders": {
+      "description": "Every folder in it, an empty one too.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "bytes": {
+      "description": "The size of all its files together.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "repository": {
+      "description": "The git repository the folder is in, whose commits may hold the paper still, or null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "description": "It stands for the folder and all that is in it. Given to --agreed on the person's yes, it deletes what they were shown; where a file came, went or was written since, nothing is deleted.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "deleted": {
+      "description": "Whether the folder is gone.",
+      "type": "boolean"
+    },
+    "left": {
+      "description": "What could not be deleted, which is still marked; \".\" is the folder itself, empty.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Its path from the folder.",
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "description": "What the system said, in its own words.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

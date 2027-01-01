@@ -239,11 +239,17 @@ def write_record(path: Path, record: dict) -> None:
     )
 
 
-def recorded_for(project: Project, author: dict) -> tuple[dict | None, str]:
+def recorded_for(
+    project: Project, author: dict, pending: Mapping[Path, dict] | None = None
+) -> tuple[dict | None, str]:
     """The approval on record for this author, or None, and why the file that would hold it
-    cannot be used, or ""."""
+    cannot be used, or "". One that is about to be written, in `pending` by its file, counts as
+    on record: two authors can have one file (`slug_of`)."""
     path = path_of(project, author)
     named = f"{DIRECTORY}/{path.name}"
+    if pending and path in pending:
+        held = pending[path]
+        return (held, "") if _names(held, author) else (None, f"{named} is {held['author']}'s")
     if not path.is_file():
         return None, ""
     try:

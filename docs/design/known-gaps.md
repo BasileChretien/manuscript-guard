@@ -18164,8 +18164,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   below are those of a file that is sent and comes back. Accepted.
   - The page can be forwarded, and whoever has it can press its button: the token shows which page
     a file was saved from, not who sat before it, as for the answers. Accepted.
-  - An approval already saved cannot be taken back on the page, which does not know what was sent.
-    The author deletes the file under `approvals/`, or the co-author approves a later version. Accepted.
+  - An approval taken back after a file was saved with it is in no later file of theirs, and the one
+    already sent still holds it. The import does not know that it was withdrawn. The author deletes
+    the file under `approvals/`, and that answers file with it: imported again, it approves again.
+    Accepted.
   - When it was given is the clock of the co-author's computer, and of two approvals of earlier
     versions the later is known by it. Accepted.
   - A figure the page could not carry is named above the button, and the approval is of its number

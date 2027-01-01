@@ -80,7 +80,7 @@ def plan(project: Project, answers: Answers, digest: str, version: Version,
     if author is None:
         return Approval(at, NOT_RECORDED, f"{answers.by} is no author in authors.yaml now")
     path = path_of(project, author)
-    held, trouble = (pending[path], "") if path in pending else recorded_for(project, author)
+    held, trouble = recorded_for(project, author, pending)
     if trouble:
         return Approval(at, NOT_RECORDED, f"{trouble}; put it right, then import again", path)
     of = given["of"]

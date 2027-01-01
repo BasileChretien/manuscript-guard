@@ -475,8 +475,9 @@ try {
 
     // The approval of the paper (approving.py), on the page of an author, which this one is: what
     // is printed in the authors' names, what is open said before the button and kept up to date,
-    // the approval kept across a reload, taken back, and in the file saved, after which the page
-    // no longer offers to take it back. A page of another version has none of it.
+    // the approval kept across a reload, taken back, and in the file saved. Taken back after that, no
+    // later file holds it, and the page says that the one before does (round 2 of #1393). A page of
+    // another version has none of it.
     if (check(BUNDLE.approves, "the page of an author asks for no approval")) {
       const signing = await open("the approval", null, "/", true);
       const shown = (page) => page.evaluate(() => ({
@@ -511,8 +512,25 @@ try {
         /^[0-9a-f]{64}$/.test(given.of.document_sha256) && Object.keys(given).length === 2,
         `the approval in the file: ${JSON.stringify(given)}`);
       told = await shown(signing.page);
-      check(told.button === "" && told.said.includes("To take it back, write to"),
+      check(told.button === "Take my approval back" && told.said.includes("the answers you saved say so"),
         `once it is saved: ${JSON.stringify(told)}`);
+      await signing.page.click("#approve");
+      await signing.page.reload({ waitUntil: "load" });
+      told = await shown(signing.page);
+      check(told.button === "I have read this version, and it may be sent" &&
+        /^You took your approval back\. .*still holds it: write to /.test(told.said),
+        `taken back once it is saved: ${JSON.stringify(told)}`);
+      check((await saved(signing.page)).approves === null, "a file saved after an approval was taken back holds it");
+      told = await shown(signing.page);
+      check(/^You took your approval back\. /.test(told.said), `and after that file: ${JSON.stringify(told)}`);
+      // Given again and taken back before it is saved: the first file still holds one.
+      await signing.page.click("#approve");
+      await signing.page.click("#approve");
+      told = await shown(signing.page);
+      check(told.said.includes("still holds it"), `given again and taken back: ${JSON.stringify(told)}`);
+      await signing.page.click("#approve");
+      const again = (await saved(signing.page)).approves || {};
+      check(again.at >= given.at, `given again: ${JSON.stringify(again)}`);
       await signing.page.evaluate(() => localStorage.setItem(APPROVED_KEY, JSON.stringify(
         { ...JSON.parse(localStorage.getItem(APPROVED_KEY)), version: "another" })));
       await signing.page.reload({ waitUntil: "load" });

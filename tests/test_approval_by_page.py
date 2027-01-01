@@ -341,6 +341,31 @@ def test_one_typed_on_the_same_day_stands(
         "stands", "theirs was given the same day, at an hour that is not on record")  # fmt: skip
 
 
+@pytest.mark.parametrize("earlier", [False, True])
+def test_two_authors_whose_approvals_have_one_file_are_kept_apart_in_one_import(
+    project: Path, capsys: pytest.CaptureFixture[str], earlier: bool
+) -> None:
+    """With no ORCID iD and one e-mail address between them, the second is said to be not recorded,
+    as where the first is on record already, and neither takes the other's place (round 2)."""
+    path = project / "authors.yaml"
+    listed = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for author in listed["authors"]:
+        author.pop("orcid", None)
+        author["email"] = "office@invalid.example"
+    path.write_text(yaml.safe_dump(listed, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    assert main(["checker", "build", str(project), "--all"]) == 0
+    ada = page_of(project)
+    if earlier:
+        edit(project)
+        assert main(["checker", "build", str(project), "--for", "Blaise Sample"]) == 0
+    both = brought(project, capsys, approving(ada), approving(page_of(project, BLAISE)),
+                   status=int(earlier))  # fmt: skip
+    assert [one["became"] for one in both] == ["earlier" if earlier else "approves", "not-recorded"]
+    assert "is Ada Example's" in both[1]["why"]
+    (kept,) = (project / "approvals").iterdir()
+    assert yaml.safe_load(kept.read_text(encoding="utf-8"))["author"] == "Ada Example"
+
+
 def test_a_file_from_no_page_made_here_approves_nothing(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

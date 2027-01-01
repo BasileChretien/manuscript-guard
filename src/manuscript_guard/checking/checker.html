@@ -539,7 +539,7 @@ function answersFile() {
     built_from: NOTED.built_from || "", paragraphs: notes.length ? PARAGRAPHS : {},
     notes,
     // Their approval of the paper, and the version this page showed them (approving.py).
-    approves: APPROVAL ? { at: APPROVAL.at, of: APPROVES.of } : null,
+    approves: approved() ? { at: APPROVAL.at, of: APPROVES.of } : null,
   }, null, 1);
 }
 
@@ -549,7 +549,7 @@ function save() {
   const notes = sentNotes().length;
   $("sentwhat").textContent = `${done} of ${BUNDLE.items.length} answered` +
     (notes ? `, and ${plural(notes, "note")} on the paper` : "") +
-    (APPROVAL ? ". It holds your approval of this version of the paper" : "") + `. The file is called ` +
+    (approved() ? ". It holds your approval of this version of the paper" : "") + `. The file is called ` +
     `${BUNDLE.filename}; send it back to ${BUNDLE.to || "the corresponding author"}.`;
   $("blob").value = text;
   approvalSaved();
@@ -568,7 +568,7 @@ $("save").onclick = save;
 $("copy").onclick = () => {
   $("blob").value = answersFile();
   $("sentwhat").textContent = "Copy everything in the box and paste it into an email." +
-    (APPROVAL ? " It holds your approval of this version of the paper." : "");
+    (approved() ? " It holds your approval of this version of the paper." : "");
   approvalSaved();
   $("sent").showModal();
   $("blob").select();
@@ -1187,8 +1187,10 @@ function showNotes(one, picked, editing) {
 
 // An author's approval of the paper (approving.py): under it, what is printed in the authors' names,
 // how much of what the page asks is still open, and the button. It is kept in the browser with the
-// version it is of, so a page of another version has none, and goes in every answers file saved.
-// It can be taken back until a file holds it: from then on the page cannot know what was sent.
+// version it is of, so a page of another version has none, and goes in every answers file saved
+// until it is taken back (`back`). `saved` is that a file holds this one, and `filed` that a file
+// holds one of this version, this or one taken back before: the page cannot know what was sent, and
+// says who can remove it.
 const APPROVES = PAPER.html && BUNDLE.approves ? BUNDLE.approves : null;
 const APPROVED_KEY = "mg-approves-" + (BUNDLE.notes || BUNDLE.bundle);
 const VERSION = APPROVES ? JSON.stringify(APPROVES.of) : "";
@@ -1199,9 +1201,11 @@ let APPROVAL = null;
 if (APPROVES) {
   const kept = readStored(APPROVED_KEY, "null");
   if (kept && kept.version === VERSION && typeof kept.at === "string") {
-    APPROVAL = { version: VERSION, at: kept.at, saved: kept.saved === true };
+    APPROVAL = { version: VERSION, at: kept.at, saved: kept.saved === true,
+      back: kept.back === true, filed: kept.filed === true };
   }
 }
+function approved() { return !!APPROVAL && !APPROVAL.back; }
 function keepApproval() {
   try {
     if (APPROVAL) localStorage.setItem(APPROVED_KEY, JSON.stringify(APPROVAL));
@@ -1209,8 +1213,8 @@ function keepApproval() {
   } catch (e) { /* kept while the page is open */ }
 }
 function approvalSaved() {
-  if (!APPROVAL || APPROVAL.saved) return;
-  APPROVAL.saved = true;
+  if (!approved() || APPROVAL.saved) return;
+  APPROVAL.saved = APPROVAL.filed = true;
   keepApproval();
   showApproval();
 }
@@ -1232,11 +1236,12 @@ function showApproval() {
       `open stays open.</p>` : `<p>Every question of this page has an answer.</p>`) +
     gone.map((line) => `<p class="warn">${esc(line)}</p>`).join("");
   const to = BUNDLE.to || "the corresponding author";
-  $("approve").hidden = !!(APPROVAL && APPROVAL.saved);
-  $("approve").textContent = APPROVAL ? "Take my approval back" : APPROVE;
-  $("approvesaid").textContent = !APPROVAL ? "" : APPROVAL.saved
-    ? `You approved this version on ${spoken(APPROVAL.at)}, and the answers you saved say so. ` +
-      `To take it back, write to ${to}.`
+  $("approve").textContent = approved() ? "Take my approval back" : APPROVE;
+  $("approvesaid").textContent = !APPROVAL ? "" : APPROVAL.back
+    ? `You took your approval back. No file you save from now on holds it. The one you saved before ` +
+      `still holds it: write to ${to}, if you sent it.`
+    : APPROVAL.saved
+    ? `You approved this version on ${spoken(APPROVAL.at)}, and the answers you saved say so.`
     : `You approved this version on ${spoken(APPROVAL.at)}. It goes with your answers: press ` +
       `Save my answers, and send the file to ${to}.`;
 }
@@ -1253,7 +1258,8 @@ function renderApproval() {
     if (/^(https?:|mailto:)/i.test(a.getAttribute("href"))) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
   });
   $("approve").onclick = pressed(() => {
-    APPROVAL = APPROVAL ? null : { version: VERSION, at: stamp(), saved: false };
+    APPROVAL = !approved() ? { version: VERSION, at: stamp(), saved: false, back: false,
+      filed: !!APPROVAL && APPROVAL.filed } : APPROVAL.filed ? { ...APPROVAL, back: true } : null;
     keepApproval();
     showApproval();
   });

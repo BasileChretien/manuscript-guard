@@ -373,6 +373,9 @@ ROUTES: dict[str, Route] = {
     **_all("data-sources", None, "data-source-not-a-person", who="author"),
     **_all("review-panel", None, "design-override-unsigned", "figures-not-seen", who="author"),
     **_all("journal-profile", None, "journal-manual-unsigned", who="author"),
+    # That a rule is the journal's for this paper is a person's to say, an author or not, and the
+    # finding's hint has the command they run at a terminal.
+    **_all("journal-profile", None, "journal-rule-unconfirmed", who="author"),
     # A reviewer's or a co-author's finding left as it stands records who decided
     # (`overridden_by`, the manifest's `decided_by`): the decision is the author's.
     **_all("word-roundtrip", None, "comment-unanswered", who="author"),
@@ -392,7 +395,7 @@ PERSON_ONLY = frozenset({
     "similar-decision-not-human", "data-source-not-a-person", "design-override-unsigned",
     "figures-not-seen", "journal-manual-unsigned", "approval-missing", "approval-stale",
     "comment-unanswered", "open-major-finding", "design-major-open",
-    "source-exception-unsigned", "topic-decision-not-human",
+    "source-exception-unsigned", "topic-decision-not-human", "journal-rule-unconfirmed",
 })  # fmt: skip
 
 #: A code both the literature's contract and the results' raise. The literature's names its

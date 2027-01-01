@@ -1,9 +1,9 @@
 """The guard: whether an agent may write a file, asked before it is written.
 
-`asked` puts a write to each rule of `guard_rules.py` and gives one answer, with why: allowed,
-refused, or put to the person, since it says what only they can. The hook on an edit
-(`hooks_write.guard_write`) and what the engine writes for the app's assistant ask this one
-function, so that neither knows a file the other does not.
+`asked` puts a write to each rule of `guard_rules.py` and `guard_journal.py` and gives one answer,
+with why: allowed, refused, or put to the person, since it says what only they can. The hook on
+an edit (`hooks_write.guard_write`) and what the engine writes for the app's assistant ask this
+one function, so that neither knows a file the other does not.
 
 They differ in what is done where it cannot be told. A hook lets the edit through: it stands in
 a session that is not its own, over files that may be half set up, and one that stopped the
@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard import guard_rules, hooks_base, hooks_confidential
+from manuscript_guard import guard_journal, guard_rules, hooks_base, hooks_confidential
 from manuscript_guard.hooks_base import (
     _edited_paths,
     _or_nothing,
@@ -160,6 +160,7 @@ def _answer(event: dict, look: Callable[[_Rule, Path], str | None]) -> Answer:
         lambda file: guard_rules._an_approval(file),
         lambda file: guard_rules._reserves(file, event),
         lambda file: guard_rules._declares(file, event),
+        lambda file: guard_journal.confirms(file, event),
     )
     questions = [why for one in asks for path in paths if (why := look(one, path))]
     return Answer(PERSON, "\n".join(questions)) if questions else Answer(ALLOWED)

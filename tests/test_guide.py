@@ -985,6 +985,8 @@ def test_every_person_only_code_is_the_authors() -> None:
               "similar-decision-not-human", "data-source-not-a-person",
               # What a paper leaves out is its authors' to decide.
               "topic-decision-not-human",
+              # Anybody who read the journal's page may say so, and an agent never does.
+              "journal-rule-unconfirmed",
               "design-override-unsigned", "figures-not-seen", "journal-manual-unsigned",
               "approval-missing", "approval-stale", "source-exception-unsigned",
               # Round 2: a finding left as it stands records who decided (`overridden_by`).

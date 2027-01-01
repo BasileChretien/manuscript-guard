@@ -211,18 +211,23 @@ _COMMENT = re.compile(r"(?m)(?:^|(?<=[ \t]))#[^\r\n]*")
 
 
 def _comments(block: str, at: int, found: tuple[yaml.Node, yaml.Node]) -> list[str]:
-    """The comments of the authors' own in the block's text, which begins at `at` in the file: not
-    a `#` in a value, nor the words of the template's example."""
+    """The comments of the authors' own in the block's text (`comments_in`): not the words of the
+    template's example."""
+    ours = _template_comments()
+    return [said for said in comments_in(block, at, found[1]) if said not in ours]
+
+
+def comments_in(block: str, at: int, value: yaml.Node) -> list[str]:
+    """The comments in a block's text, which begins at `at` in the file and holds `value`: not a
+    `#` in a text of its."""
     blanked = list(block)
-    for node in _scalars(found[1]):
+    for node in _scalars(value):
         first, last = node.start_mark.index - at, node.end_mark.index - at
         if node.style in ("|", ">"):
             first = block.find("\n", first)  # after `>-` a comment may stand
         if first >= 0:
             blanked[first:last] = [one if one in "\r\n" else "x" for one in blanked[first:last]]
-    ours = _template_comments()
-    return [said for one in _COMMENT.finditer("".join(blanked[: len(block)]))
-            if (said := one[0].rstrip()) not in ours]  # fmt: skip
+    return [one[0].rstrip() for one in _COMMENT.finditer("".join(blanked[: len(block)]))]
 
 
 def _template_comments() -> frozenset[str]:

@@ -1600,7 +1600,7 @@ error alone. Its schema is
  "pages": [{"path": "profiles/journals/sources/journal-of-examples+2.txt", "kind": "further",
             "source_url": "https://…", "retrieved_on": "2026-12-31", "lines": 214, "…": "…"}],
  "rules": [{"rule": "limits.abstract_words", "asked": true, "state": "unconfirmed",
-            "value": 250, "quote": "250 words", "times": 3,
+            "value": 250, "sha256": "41c0…", "quote": "250 words", "times": 3,
             "places": [{"page": "profiles/journals/sources/journal-of-examples+2.txt",
                         "line": 41, "last_line": 41, "before": "Original research\nAbstract\n",
                         "words": "250 words", "after": "\nMain text\n3,500 words\n"}],
@@ -1624,12 +1624,25 @@ error alone. Its schema is
 - `profile` is null where the paper has no target journal, or none with a profile, and that is no
   error. A profile that cannot be read, or is not valid, is one, with `profile.why_unread`.
 
-Two more things are done with `json`, each answered with the same object once it is done, and with
+Five more things are done with `json`, each answered with the same object once it is done, and with
 `wrote`, the files it wrote:
 
 - `begin` with `name` and `url`, and `store` for the page as a file, writes a profile with no rule in
   it. It does not choose the journal: `set` with `target_journal` does.
 - `add` with `url` stores a further page of the target journal's instructions and lists it.
+- `confirm` with `as_` says, in a person's name, that a rule is the journal's for this paper, with
+  the `value` (a list, one for each entry) and the `quote` they gave, or as the profile has it. **Give
+  the `sha256` of the rule you showed as `agreed`**: where the rule is another by then, `changed` is
+  the answer and nothing is written.
+- `no_rule` with `as_`, and `quote` where a page says so itself, says that the pages have no such
+  rule, and takes out the one the profile states.
+- `take_out` leaves a rule open again.
+
+These three are a person's acts: `capabilities` gives each as an `act`, and no agent's tool does
+them. A `confirm` of `each`, which `--confirm` with no rule stands for, asks at a terminal, and with
+`json` it is refused. The codes `rule`, `value`, `quote`, `person` and `changed` say which part of
+what was given is wrong, and nothing was written then. Where nothing had to change, `wrote` is empty
+and `ok` is true.
 
 `store` alone puts the instructions page in place, and with `page` and `replace` another. The person
 saves each page from their browser: the engine fetches none. An `error` has a `code` to go by and

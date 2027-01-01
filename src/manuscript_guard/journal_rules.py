@@ -17,7 +17,9 @@ So what is confirmed is held to a digest of the value and the words (`rule_diges
 said not to be there to one of the pages (`pages_digest`). A rule the profile states beside the
 list, a box or one of the artwork guide's, has no state here.
 
-Nothing here writes, and nothing of it is a finding: `journal --json` shows it (`journal_told`).
+Nothing here writes: `journal --json` shows it (`journal_told`), `journal --confirm` writes a
+person's word (`journal_confirm`), and G4 names the rules nobody confirmed
+(`gates/journal_confirmed.py`).
 """
 
 from __future__ import annotations
@@ -119,6 +121,9 @@ class Rule:
     places: tuple[Place, ...]
     times: int
     word: Word | None
+    #: The digest of its value and its words, which is what a person confirms; None where the
+    #: profile does not state it.
+    digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -148,6 +153,16 @@ def read(project: Project, slug: str, document: dict) -> Read:
     return Read(pages, rules, manual)
 
 
+def unconfirmed(document: dict) -> list[str]:
+    """The rules of the profile that a person is asked about and nobody has confirmed as they are,
+    in the order of `ASKED`. It reads no page."""
+    held, rules = document.get("confirmed") or {}, rules_of(document)
+    found = [(key, said) for key in ASKED if (said := _stated(key, rules.get(key))) is not None]
+    return [key for key, value in found
+            if key not in held or held[key]["sha256"] != rule_digest(
+                key, value, (document.get("quotes") or {}).get(key))]  # fmt: skip
+
+
 def _unquoted(document: Mapping) -> dict[str, object]:
     return {f"{block}.{name}": value for block, not_rules in _UNQUOTED.items()
             for name, value in (document.get(block) or {}).items()
@@ -168,19 +183,20 @@ def _rule(key: str, value: object, document: dict, folded: list, looked_in: str 
     yes = (document.get("confirmed") or {}).get(key)
     no = (document.get("no_rule") or {}).get(key)
     word = None
+    digest = rule_digest(key, value, quote) if value is not None else None
     if yes and (value is not None or not no):
-        same = value is not None and yes["sha256"] == rule_digest(key, value, quote)
-        word = Word(CONFIRMED, yes["by"], yes["on"], same)
+        same = value is not None and yes["sha256"] == digest
+        word = Word(CONFIRMED, yes["by"], yes["read_on"], same)
     elif no:
         same = value is None and looked_in is not None and no["page_sha256"] == looked_in
-        word = Word(NONE, no["by"], no["on"], same)
+        word = Word(NONE, no["by"], no["read_on"], same)
         quote = quote if value is not None else no.get("quote")
     if value is not None:
         state = CONFIRMED if word and word.stands else UNCONFIRMED
     else:
         state = NONE if word and word.stands else OPEN
     return Rule(key, asked, state if asked else None, value, quote,
-                *_places(folded, key, quote), word)  # fmt: skip
+                *_places(folded, key, quote), word, digest)  # fmt: skip
 
 
 def rule_digest(key: str, value: object, quote: str | None) -> str:
@@ -270,4 +286,4 @@ def _places(folded: list, key: str, quote: str | None) -> tuple[tuple[Place, ...
 
 
 __all__ = ["ASKED", "CONFIRMED", "NONE", "OPEN", "STATES", "UNCONFIRMED", "Place", "Read", "Rule",
-           "Word", "pages_digest", "read", "rule_digest"]  # fmt: skip
+           "Word", "pages_digest", "read", "rule_digest", "unconfirmed"]  # fmt: skip

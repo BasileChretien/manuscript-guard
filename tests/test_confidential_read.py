@@ -771,7 +771,12 @@ VERDICTS = [
     "We recommend publication once the data are deposited.", "I recommend to accept it.",
     "The sample is small; the paper cannot be accepted.", "I suggest to publish after changes.",
     "The hypothesis is weak and the paper should be rejected.",
+    "The paper has no clear hypothesis, so it should be rejected.",
+    "The paper has no clear hypothesis, so it can be rejected.",
+    "The hypothesis is not new and the manuscript adds little: it cannot be accepted.",
     "The null hypothesis was not tested. The manuscript cannot be accepted.",
+    "The paper states no null hypothesis, so it should be rejected.",
+    "The null hypothesis is not stated and the manuscript adds little: it cannot be accepted.",
     "I support a positive decision on publication.", "The study should be published.",
     "Publication of this study should be declined.", "In this form the study must be rejected.",
     "I recommend rejection.", "We would therefore suggest a major revision.",
@@ -879,6 +884,17 @@ def _word_folder(tmp_path: Path, maths: str, capsys: pytest.CaptureFixture[str])
 
 
 TEX = "\\documentclass{article}\n\\begin{document}\n%s\n\\end{document}\n"
+
+
+def test_a_package_of_the_authors_is_said_not_to_be_read(tmp_path: Path) -> None:
+    """What is in it is not in the text that the model gets; a file that the paper inputs is."""
+    folder = _tex_folder(tmp_path, paper_tex=(
+        "\\documentclass{article}\n\\usepackage{macros}\n\\begin{document}\n"
+        "\\section{Methods}\nWe counted all.\n\\input{part}\n\\end{document}\n"),
+        part_tex="A part of it.\n", macros_sty="\\newcommand{\\x}{y}\n")  # fmt: skip
+    paper = reading.gather(folder, [])
+    assert paper.not_read == ("version-1/macros.sty",)
+    assert [one.path for one in paper.files] == ["version-1/paper.tex", "version-1/part.tex"]
 
 
 def _tex_folder(tmp_path: Path, **files: str) -> Path:

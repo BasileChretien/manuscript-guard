@@ -828,11 +828,35 @@ _DELETE = re.compile(r"delete(?![\w-])")
 _READ = re.compile(r"read(?![\w-])")
 #: A word in which a shell or Python puts another.
 _FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
+#: What stands between quotes, one that is escaped passed over.
+_BETWEEN_QUOTES = re.compile(r"(?<!\\)([\"'])((?:\\.|(?!\1)[^\\\n])*)\1")
+_ENDS_A_WORD = re.compile(r"[\s;&|,()\[\]<>]")
+#: A command of `confidential`, or of a program in a variable.
+_HOLDS_ONE = re.compile(
+    r"(?:manuscript[-_]guard|mguard|\$)\S{0,99}[\s\"',\\]+confidential\b", re.IGNORECASE
+)
 #: More words than a command has.
 _MANY = 1 << 30
 
 
+def _named_in_one_word(command: str) -> str:
+    """The command, each name in quotes as one word: `"Smith & Jones.docx"` ends no command. Where
+    the quotes hold a command of `confidential`, each name in that one."""
+    def one(found: re.Match) -> str:
+        held = (_named_in_one_word(found[2]) if _HOLDS_ONE.search(found[2])
+                else _ENDS_A_WORD.sub("_", found[2]))  # fmt: skip
+        return f"{found[1]}{held}{found[1]}"
+
+    return _BETWEEN_QUOTES.sub(one, command)
+
+
 def _acts_on_theirs(command: str) -> str | None:
+    """`_verb_of_theirs`, of the command with each name in quotes as one word, as a shell has it,
+    and as it is where that finds none."""
+    return _verb_of_theirs(_named_in_one_word(command)) or _verb_of_theirs(command)
+
+
+def _verb_of_theirs(command: str) -> str | None:
     """`delete` or `read` where this command may run that verb of `confidential`, whatever the
     folder: one that is named in full is refused before this (`hooks_confidential`), and one in a
     variable is not seen. The first word after `confidential` that is a verb tells: `start

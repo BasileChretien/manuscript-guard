@@ -127,8 +127,8 @@ _MUST_BE = (r"(?:should|must|can(?:not)?|could|may|ought\s+to|deserves\s+to|need
 _NONE = re.compile("|".join((
     r"\b(?:before|until|after|prior\s+to|upon)\s+(?:(?:its|the|final|full)\s+){0,2}"
     r"(?:publication|acceptance)\b",
-    r"\b(?:null|hypothes[ie]s)\b(?:[^.;]|\.(?=\d)){0,80}?"
-    rf"\b(?:it|they)\s+{_MUST_BE}(?:rejected|accepted)\b",
+    r"\bnull\b(?:[^.;]|\.(?=\d)){0,80}?\b(?:it|they)\s+(?:can(?:not)?(?:\s+not)?|(?:could|may)"
+    r"(?:\s+not)?|(?:should|must)\s+not)\s+be\s+rejected\b",
     r"\bto\s+(?:reject|accept|publish)\s+(?:(?:an?|all|any|both|the|this|that|these|their|its|of"
     r"|full|raw|analysis|study)\s+){0,3}"
     r"(?:null|hypothes[ie]s|codes?|data(?:sets?)?|protocols?|plans?|scripts?)\b",

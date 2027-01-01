@@ -166,7 +166,9 @@ def _inputs(file: Path) -> list[Path]:
 
     if file.suffix.lower() != ".tex":
         return []
-    return [path for tree in read_latex([file]).trees for path, _source in tree.files]
+    # A package of the authors is in the tree, and what is in it is not in the text.
+    return [path for tree in read_latex([file]).trees for path, _source in tree.files
+            if path.suffix.lower() == ".tex"]  # fmt: skip
 
 
 def _left(version: Version | None, read: Sequence[Path]) -> Iterator[str]:

@@ -373,7 +373,9 @@ def _approves(command: str) -> str | None:
             "lists each finding of a panel left so. Only that author can say so: run it yourself, "
             "as yourself."
         )
-    if _gives(command, "journal", "confirm", "no-rule", "take-out"):
+    # Its words alone do not show it after a comment that holds an apostrophe.
+    if (_gives(command, "journal", "confirm", "no-rule", "take-out")
+            or _SAYS_OF_A_RULE.search(joined)):  # fmt: skip
         said.append(
             "`manuscript-guard journal --confirm` records that a named person read the journal's "
             "page and says that a rule is the one for this paper, `--no-rule` that the page has no "
@@ -725,6 +727,11 @@ _REFUSES = re.compile(
 #: `review` with `--leave` in the same invocation, which leaves a finding as it is.
 _LEAVES = re.compile(
     _TOOL + r"review\b" + _SAME_COMMAND + r"(?<![\w-])--leave(?![\w-])", re.IGNORECASE
+)
+#: `journal` with what a person says of one of its rules, in the same invocation.
+_SAYS_OF_A_RULE = re.compile(
+    _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--(?:confirm|no-rule|take-out)(?![\w-])",
+    re.IGNORECASE,
 )
 #: `references` with `--says refuses` in the same invocation: an assessment of a reply in
 #: Word that answers a proposed change.

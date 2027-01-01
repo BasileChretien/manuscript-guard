@@ -4,9 +4,9 @@ It gives the journal, its pages as they are stored, each rule with its state, it
 and where they stand on the page with the page's text around them (`journal_rules`), and the rules
 under `manual:`, which no check reads. `contracts/schemas/journal-rules.schema.json` describes it.
 
-`journal --begin`, `--add` and `--store` print the same object with `--json`, as it is once they
-are done, with what they wrote or why they wrote nothing. `Told` keeps the two. What G4 finds of the
-profile is not in it: `check` says that.
+`journal --begin`, `--add`, `--store`, `--confirm`, `--no-rule` and `--take-out` print the same
+object with `--json`, as it is once they are done, with what they wrote or why they wrote nothing.
+`Told` keeps the two. What G4 finds of the profile is not in it: `check` says that.
 """
 
 from __future__ import annotations
@@ -41,8 +41,10 @@ ANOTHER = "another-page"
 REFUSED = "refused"
 NOT_WRITTEN = "not-written"
 UNEXPECTED = "unexpected"
+#: What of a rule that a person confirms is wrong (`journal_confirm`).
+RULE, VALUE, WORDS, PERSON, CHANGED = "rule", "value", "quote", "person", "changed"
 ERRORS = (NO_PROJECT, OPTIONS, NO_JOURNAL, PROFILE, PAGE, ALREADY, ANOTHER, REFUSED, NOT_WRITTEN,
-          UNEXPECTED)  # fmt: skip
+          UNEXPECTED, RULE, VALUE, WORDS, PERSON, CHANGED)  # fmt: skip
 
 INSTRUCTIONS, FURTHER, OWN = "instructions", "further", "own"
 
@@ -178,6 +180,7 @@ def _rule(project: Project | None, rule: Rule) -> dict[str, Any]:
         "asked": rule.asked,
         "state": rule.state,
         "value": rule.value,
+        "sha256": rule.digest,
         **_words(project, rule),
         "person": None if word is None
         else {"says": word.says, "by": word.by, "on": word.on, "stands": word.stands},

@@ -18,7 +18,7 @@
     "document_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
-      "description": "What decides the built document when the author approved it: the manuscript's prose and the results."
+      "description": "What decides the built document when the author approved it: the manuscript's prose, the results and the values taken from the literature."
     },
     "front_sha256": {
       "type": "string",

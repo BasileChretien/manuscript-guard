@@ -193,9 +193,9 @@ def provenance(project: Project, document: Path, stamp: str | None) -> list[str]
     said = [_in_pack(project, document)]
     said.append(_approved(project, stamp))
     if stamp is not None:
-        from manuscript_guard.gates.review import document_digest
+        from manuscript_guard.gates.review import stamp_holds
 
-        if document_digest(project) != stamp:
+        if not stamp_holds(project, stamp):
             said.append(
                 "The manuscript has changed since this document was built: the source each "
                 "correction names is the source as it stands now, which may already hold the "

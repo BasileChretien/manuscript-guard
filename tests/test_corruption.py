@@ -10152,6 +10152,37 @@ def test_an_approval_is_bound_to_the_manuscript_the_author_read(project: Path) -
     assert _approvals_said(project) == [("approval-stale", "Blaise Sample")]
 
 
+def test_an_attested_value_changed_is_said_of_the_document_and_of_each_approval(
+    project: Path,
+) -> None:
+    """The paper prints the values of `attested.yaml`, and the digest of what decides the built
+    document held the ledger and not that file: a value corrected there left the document in
+    `build/` current and every author's approval standing (2026-12-30). A name signed or a note
+    changes nothing the paper prints, and neither is said."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates.review import document_digest
+
+    attested = project / "literature" / "attested.yaml"
+    text = attested.read_text(encoding="utf-8")
+    assert 'value: 41200\n    display: "41 200"' in text and '"Ada Example"' in text
+    assert "{{lit.agency.withdrawn_estimate}}" in main_md(project).read_text(encoding="utf-8")
+    for author in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", author]) == 0
+    _a_docx(project / "build" / "manuscript.docx",
+            stamp=document_digest(load_project(project)[0]))  # fmt: skip
+    assert _approvals_said(project) == [] and _documents_said(project) == []
+    attested.write_text(text.replace('"Ada Example"', '"Blaise Sample"\n    note: "read twice"'),
+                        encoding="utf-8")  # fmt: skip
+    assert _approvals_said(project) == [] and _documents_said(project) == []
+    attested.write_text(text.replace('value: 41200\n    display: "41 200"',
+                                     'value: 14200\n    display: "14 200"'),
+                        encoding="utf-8")  # fmt: skip
+    assert _approvals_said(project) == [
+        ("approval-stale", "Ada Example"), ("approval-stale", "Blaise Sample")
+    ]
+    assert _documents_said(project) == [("document-stale", "manuscript.docx")]
+
+
 def test_two_authors_named_alike_are_approved_apart(project: Path) -> None:
     """Round 1 of #284: an approval was filed by the author's name folded to plain letters,
     so two authors with one name shared a file, and the one who never approved was not
@@ -13750,6 +13781,40 @@ _NAMING = [
     (["rtf", "odt"], "A rich-text or Open-Document file is accepted."),
     (["odt"], "Files from OpenOffice or LibreOffice (ODF) are accepted."),
 ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # The limit of another type of article, from the same page: every other check passes it.
+        ("  figures: 4\n", "  figures: 6\n"),
+        ('  limits.figures: "Include no more than four figures"\n',
+         '  limits.figures: "no more than four figures"\n'),
+        # Who confirmed it, taken away.
+        ("confirmed:\n  limits.figures: {", "confirmed:\n  limits.tables: {"),
+    ],
+)  # fmt: skip
+def test_a_rule_changed_since_a_person_confirmed_it_is_named_again(
+    project: Path, old: str, new: str
+) -> None:
+    """A person says of each rule that it is this paper's, and of the rule as it was then. A rule
+    changed afterwards is one that nobody has said it of (`journal-rule-unconfirmed`)."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates.journal_confirmed import check_rules_confirmed
+
+    said = ["journal", str(project), "--as", "Ada Example", "--confirm"]
+    assert main([*said, "limits.figures"]) == 0
+
+    def rules() -> list[str]:
+        report = check_rules_confirmed(load_project(project)[0], "submission")
+        return [str(one.message) for one in report.findings]
+
+    assert "limits.figures" not in rules()[0] and "limits.tables" in rules()[0]
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    text = profile.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    profile.write_text(text.replace(old, new), encoding="utf-8")
+    assert "limits.figures" in rules()[0]
 
 
 def _main_document_codes(root: Path, formats: list[str] | None, stage: str, *,
@@ -20553,6 +20618,8 @@ _NOT_THE_MANUSCRIPT = (
     # G4's main document: it reads the profile and the pack's MANIFEST.yaml, or predicts the
     # pack from the manuscript's format, a LaTeX one's PDF and source among them (#724).
     "check_main_document",
+    # G4's rules nobody confirmed: it reads the journal's profile.
+    "check_rules_confirmed",
     # G1's of the vault: it reads the results, design/vault.yaml and the release records.
     "check_vault_results",
     # G1's of the submission pack: it holds the digests in the pack's MANIFEST.yaml to those of

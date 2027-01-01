@@ -183,19 +183,29 @@ is deleted. The same holds at the terminal, for what changes before the yes
 (`confidential_delete.py`).
 
 - Only a folder that has the mark itself, not one below it, and not a link to one. Never one that
-  holds a project, a git repository or another marked folder: it says which. Nor the person's home
-  folder or one above it, should somebody have put a mark there by hand.
+  holds a project, a git repository (one with no working copy too) or another marked folder: it says
+  which. Nor the person's home folder or one above it, however its path is written, should somebody
+  have put a mark there by hand.
 - A link in it is removed and not followed, and so is a junction of Windows.
 - The rule for Claude Code goes when nothing else is left, and then the mark. Where a file cannot be
   deleted, open in Word for instance, the command names what is left and ends with exit 1, and what is
-  left is still marked, with that rule. So is a file that came while the others went. An empty folder that Windows keeps, because a terminal is in it, is named too:
-  nothing marks it, and nothing of the paper is in it but its name.
+  left is still marked, with that rule. So is a file that came while the others went: where the rule
+  was gone by then, or the mark too, it is put back. Two things keep the rule out: settings that came
+  and cannot be read, which are left as they are, and a link in their place. A mark that cannot be put
+  back, on a full disk for instance, is named with what is left. An empty folder that stays, because
+  a terminal of Windows is in it or the folder above it is not the person's to write in, is named
+  too: nothing marks it, and nothing of the paper is in it but its name.
+- A file may have a second name elsewhere (a hard link), which stays, and stays read-only where it is.
+  A disk of Windows that cannot delete the one and leave the other as it is keeps both, and says so.
 - For good, and not to the bin. It says what it cannot reach: the file that was copied, a copy made
   elsewhere, a cloud drive's own history, a backup, and a commit where the folder is in a git
   repository.
 
 The hook asks before an agent runs `delete`, and says that it is the person's to run, where it
-cannot tell from the command which folder is meant: one in a variable. Where it can, it refuses.
+cannot tell from the command which folder is meant: one in a variable. So it does where the verb is
+in a variable, or in a list in Python. A variable counts where the verb can stand, after the options,
+and not further on: a search for the command's name, or a message that has it, deletes nothing. Where
+it can tell the folder, it refuses.
 
 The fingerprint is made of each path, its size and when it was last written, and not of what the files
 hold: Word keeps a file beside an open document that nothing else may read.

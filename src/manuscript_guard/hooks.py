@@ -341,8 +341,8 @@ def _deposits(command: str) -> tuple[str | None, str | None]:
 
 
 def _approves(command: str) -> str | None:
-    """Why an `approve`, a `sign`, a `declare` or a `checker import` in this command is put to
-    the person:
+    """Why an `approve`, a `sign`, a `declare`, a `checker import` or a person's word on a journal's
+    rule in this command is put to the person:
     an approval is an author's statement that they read the manuscript, a sign-off a named
     person's that a finding is acceptable, and an import puts a co-author's name to the answers
     in a file. An agent that runs any of them makes the statement for them, so each has its
@@ -372,6 +372,15 @@ def _approves(command: str) -> str | None:
             "leave a finding as it is, and why, in their name. The submission pack's manifest "
             "lists each finding of a panel left so. Only that author can say so: run it yourself, "
             "as yourself."
+        )
+    # Its words alone do not show it after a comment that holds an apostrophe.
+    if (_gives(command, "journal", "confirm", "no-rule", "take-out")
+            or _SAYS_OF_A_RULE.search(joined)):  # fmt: skip
+        said.append(
+            "`manuscript-guard journal --confirm` records that a named person read the journal's "
+            "page and says that a rule is the one for this paper, `--no-rule` that the page has no "
+            "such rule, and `--take-out` takes a rule out, which the paper is then not held to. "
+            "Only a person can say so: run it yourself, as yourself."
         )
     if _ASSESSES_REFUSAL.search(joined):
         said.append(
@@ -424,7 +433,7 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if _DELETES_THEIRS.search(joined):
+    if _deletes_theirs(command):
         said.append(
             "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
             "all that is kept beside it. Whether it is still needed is the person's to say, and "
@@ -541,8 +550,6 @@ def _onto_the_candidate(command: str, entry_id: str, candidate: str, project) ->
     return False
 
 
-#: `--open` as a word of the command, which `report-issue` opens the page with.
-_OPEN_FLAG = re.compile(r"--open(?:=.*)?", re.IGNORECASE | re.DOTALL)
 _OPENS = (
     "`manuscript-guard report-issue --open` opens the project's issue page in your browser "
     "with a report filled in, to be posted under your GitHub account. Read the report it "
@@ -555,31 +562,40 @@ def _opens_report(command: str) -> str | None:
     browser with a report filled in, to be posted under their GitHub account. Nothing is posted
     until they click, but what the page says is theirs to read first.
 
-    Read as `_posts` reads `--post`, in shell words, so that a quoted note holding a `;`, an `&`
-    or a line does not hide an `--open` after it, and an `--open` inside a quoted note is not
-    one. A command the words cannot be read of exactly is put to the person too."""
+    Read as `_posts` reads `--post`, in shell words (`_gives`)."""
+    return _OPENS if _gives(command, "report-issue", "open") else None
+
+
+def _gives(command: str, subcommand: str, *options: str) -> bool:
+    """Whether this command runs the tool's `subcommand` with one of `options`, as far as its words
+    tell. They are shell words, so that a quoted note holding a `;`, an `&` or a line does not hide
+    an option after it, and an option inside a quoted note is not one. A command that names them and
+    whose words cannot be read exactly is taken to give it."""
+    flag = f"--(?:{'|'.join(options)})"
+    named, given = re.compile(rf"(?i)\b{subcommand}\b"), re.compile(rf"(?i){flag}(?![\w-])")
+    word_given = re.compile(rf"(?is){flag}(?:=.*)?")
     joined = [re.sub(r"\r(?!\n)", "\n", re.sub(r"[\\`]\r?\n", between, command))
               for between in (" ", "")]  # fmt: skip
     texts = [*joined, *(re.sub("[\\\\`'\"]", "", text) for text in joined)]
-    if not any(_NAMES_TOOL.search(text) and re.search(r"(?i)\breport-issue\b", text)
-               and re.search(r"(?i)--open(?![\w-])", text) for text in texts):  # fmt: skip
-        return None
+
+    def names(text: str) -> bool:
+        return bool(_NAMES_TOOL.search(text) and named.search(text) and given.search(text))
+
+    if not any(map(names, texts)):
+        return False
     readings = [_command_words(text, posix=posix) for text in joined for posix in (True, False)]
-    opening = named_elsewhere = False
-    for invocations, _clean in readings:
+    for invocations, clean in readings:
+        if not clean:
+            return True
         for words in invocations:
             tool = _tool_words(words)
-            if tool and tool[0].casefold() == "report-issue":
-                opening = opening or any(_OPEN_FLAG.fullmatch(word) for word in tool[1:])
-            elif tool is None:
-                # The tool started another way (`uv run`, `bash -c "..."`, `py -m`): an
-                # invocation that names it, `report-issue` and `--open` is put to the person.
-                said = " ".join(words)
-                named_elsewhere = named_elsewhere or bool(
-                    _NAMES_TOOL.search(said) and re.search(r"(?i)\breport-issue\b", said)
-                    and re.search(r"(?i)--open(?![\w-])", said))  # fmt: skip
-    exact = all(clean for _invocations, clean in readings)
-    return _OPENS if opening or named_elsewhere or not exact else None
+            if tool and tool[0].casefold() == subcommand:
+                if any(word_given.fullmatch(word) for word in tool[1:]):
+                    return True
+            elif tool is None and names(" ".join(words)):
+                # The tool started another way: `uv run`, `bash -c "..."`, `py -m`.
+                return True
+    return False
 
 
 _READS_IN_CONFIDENCE = (
@@ -712,6 +728,11 @@ _REFUSES = re.compile(
 _LEAVES = re.compile(
     _TOOL + r"review\b" + _SAME_COMMAND + r"(?<![\w-])--leave(?![\w-])", re.IGNORECASE
 )
+#: `journal` with what a person says of one of its rules, in the same invocation.
+_SAYS_OF_A_RULE = re.compile(
+    _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--(?:confirm|no-rule|take-out)(?![\w-])",
+    re.IGNORECASE,
+)
 #: `references` with `--says refuses` in the same invocation: an assessment of a reply in
 #: Word that answers a proposed change.
 _ASSESSES_REFUSAL = re.compile(
@@ -784,11 +805,51 @@ _COMMUNICATE_DONE = re.compile(
 _COMMUNICATE_ABANDON = re.compile(
     _TOOL + r"communicate\b" + _SAME_COMMAND + r"(?<![\w-])--abandon\b", re.IGNORECASE
 )
-#: `confidential delete`, whatever the folder: one that is named in full is refused before this
-#: (`hooks_confidential`), and one in a variable is not seen.
-_DELETES_THEIRS = re.compile(
-    _TOOL + r"[\"']?confidential\b" + _SAME_COMMAND + r"(?<![\w-])delete(?![\w-])", re.IGNORECASE
+#: The word before `confidential` where the tool runs it: its name, or a variable that may hold it.
+_RUN_BY = re.compile(_TOOL + r"\Z|\$\S*\s\Z", re.IGNORECASE)
+#: `confidential` in a list of Python, `[exe, "confidential", "delete", folder]`, and whether what
+#: comes next is in quotes: a name there, `[exe, "confidential", verb, folder]`, is a variable.
+_LISTED = re.compile(r"\\?[\"']confidential\\?[\"'](?=\s*,\s*(\\?[\"'])?)", re.IGNORECASE)
+#: `confidential` at the end of more words in quotes, as a search or a message has it: a command in
+#: quotes has its verb there, so what follows the quotes is none.
+_QUOTED = re.compile(r"(\\?[\"'])((?:(?!\1).)*\sconfidential)\1", re.IGNORECASE | re.DOTALL)
+#: A word, where output goes or input comes from, or where a command ends.
+_WORD_OR_END = re.compile(
+    r"(?P<flow>[\d&*]?[<>]{1,3}&?[ \t]*[^\s\[\](),;&|<>]*)|[\n;&|]|@\(|[^\s\[\](),;&|<>]+"
 )
+_DELETE = re.compile(r"delete(?![\w-])")
+#: A word in which a shell or Python puts another.
+_FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
+
+
+def _deletes_theirs(command: str) -> bool:
+    """Whether this command may run `confidential delete`, whatever the folder: one that is named in
+    full is refused before this (`hooks_confidential`), and one in a variable is not seen. The first
+    word after `confidential` that is a verb tells: `start reviews/delete` deletes nothing. A word
+    that is filled in may be one where the verb stands, after the options, and nowhere else."""
+    for between in (" ", ""):  # a line that goes on, between two words or inside one
+        text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
+                           re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
+        text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", _QUOTED.sub(r"\2 .", text)))
+        if not _NAMES_TOOL.search(text):
+            continue
+        before, follows, within = "", False, 0  # the verb is within so many words
+        for found in _WORD_OR_END.finditer(text):
+            word = found[0].replace("\\", "").casefold()
+            if follows and found["flow"]:
+                continue
+            if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
+                follows = False
+            elif follows and (_DELETE.match(word) or within > 0 and _FILLED_IN.match(word)):
+                return True
+            elif word == "confidential" and _RUN_BY.search(f"{before} "):
+                follows, within = True, 1
+            elif follows:  # an option may have a value, and then comes the verb
+                within = 2 if within > 0 and word.startswith("-") else within - 1
+            before = found[0]
+    return False
+
+
 #: `--post` as a word of the command, which `communicate publish` posts with.
 _POST_FLAG = re.compile(r"--post(?:=.*)?", re.IGNORECASE | re.DOTALL)
 _POSTS = (

@@ -632,6 +632,26 @@ def test_years_in_a_table_are_not_line_numbers(tmp_path: Path) -> None:
     assert changes_of(tmp_path, sent=sent, text=text).changes == ()
 
 
+def test_a_document_from_before_the_attested_values_were_held_to_is_not_said_to_be_changed(
+    project: Path,
+) -> None:
+    """Round 1 of #1389: the document a journal set was stamped before, and nothing has changed
+    since: the report said that the manuscript had."""
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.proof.sent import provenance
+
+    def said() -> bool:
+        lines = provenance(load_project(project)[0], project / "sent.docx", stamp)
+        return any("has changed since this document was built" in line for line in lines)
+
+    stamp = document_digest(load_project(project)[0], attested=False)
+    assert stamp != document_digest(load_project(project)[0]) and not said()
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8") + "\nA later line.\n", encoding="utf-8")
+    assert said()
+
+
 def _passages(count: int, words: int) -> tuple[Sent, list[str]]:
     """`count` paragraphs of `words` words each, as text reads: words of letters drawn from a
     vocabulary of 1728, a number every seventh word; and their lines as a proof sets them.

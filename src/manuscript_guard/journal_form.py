@@ -163,11 +163,16 @@ def _statements(form: Mapping) -> list[dict]:
     for one in (one for one in STATEMENTS if one in wanted):
         given = typed.get(one)
         headings = headings_of(given if isinstance(given, str) else "") or [STATEMENTS[one].heading]
-        said = " or ".join(f'"{heading}"' for heading in headings)
-        made.append({"id": one, "pattern": pattern(headings),
-                     "why": f"{STATEMENTS[one].why} The journal asks for it under the heading "
-                            f"{said}."})  # fmt: skip
+        made.append(statement(one, headings))
     return made
+
+
+def statement(one: str, headings: list[str]) -> dict[str, str]:
+    """A profile's entry for a statement the page offers, asked for under one of `headings`."""
+    said = " or ".join(f'"{heading}"' for heading in headings)
+    return {"id": one, "pattern": pattern(headings),
+            "why": f"{STATEMENTS[one].why} The journal asks for it under the heading "
+                   f"{said}."}  # fmt: skip
 
 
 def _text(form: Mapping, key: str) -> str:
@@ -280,4 +285,4 @@ def _valid(profile: dict, schema: str) -> None:
 
 
 __all__ = ["BLINDINGS", "LIMITS", "STATEMENTS", "FormError", "Statement", "as_text",
-           "authors_of", "headings_of", "pattern", "profile_of"]  # fmt: skip
+           "authors_of", "headings_of", "pattern", "profile_of", "statement"]  # fmt: skip

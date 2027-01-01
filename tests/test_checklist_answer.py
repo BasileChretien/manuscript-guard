@@ -143,7 +143,7 @@ def test_a_remark_beside_an_answer_that_would_go_is_not_taken_out_with_it(
     head = text[: text.index("  - id: '4'\n")] + "  - id: '4'\n    "
     path.write_text(head + typed, encoding="utf-8")
     line = (head + typed[: typed.index("#")]).count("\n") + 1
-    assert f"a comment on line {line} of the file stands with the answer to take out" in refused(
+    assert f"a comment on line {line} of the file stands with the words to take out" in refused(
         capsys, project, "--item", "4", *given)  # fmt: skip
     remark = typed[typed.index("#"):].partition("\n")[0]
     above = f"{remark}\n    " + typed.replace(remark, "")

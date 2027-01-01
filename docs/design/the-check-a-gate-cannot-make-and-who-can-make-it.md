@@ -424,12 +424,15 @@ this" is answered from:
   line each of counts (decision 6 (a)): verified, flagged, not answered.
 
 Its last section holds the document digest of the manuscript (`gates.review.document_digest`:
-the prose, the results, the ledger and the references, as `approve` and `build` take it), the
+the prose, the results, the ledger, the attested values and the references, as `approve` and
+`build` take it; the attested values are named only where the paper has one), the
 number of rows of `checks/decisions.csv` and the head of a chain over them, the earlier recap's
 row count and head, with whether the record's first rows still give it, and a **root digest**:
 the SHA-256 of the canonical JSON of the two tables, the counts, the manuscript's digest and the
 chain head. Nothing in it says when it was written, so a recap made again of the same record and
-the same manuscript is the same bytes.
+the same manuscript is the same bytes. A recap from before the digest held the attested values
+may be in a journal's pack, and its last section does not name them: `--check` makes it again
+without them and, where the paper has one, says so (round 1 of #1389).
 
 **The chain.** h0 is the SHA-256 of `manuscript-guard/decisions-chain/1`. Each next head is the
 SHA-256 of the head before it, in hex, followed by the canonical JSON of one row: the row as the

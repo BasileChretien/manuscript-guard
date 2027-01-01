@@ -34,14 +34,15 @@ def round_folder(project: Project, number: int) -> Path:
 
 
 def _current(project: Project, document: Path) -> bool:
-    """Whether `document` was built from the manuscript as it stands."""
-    from manuscript_guard.gates.review import document_digest
+    """Whether `document` was built from the manuscript as it stands, as far as it says: the
+    pack the journal has may be from before its stamp held the attested values."""
+    from manuscript_guard.gates.review import stamp_holds
     from manuscript_guard.roundtrip import RoundTripError, stamp_of
 
     if not document.is_file():
         return False
     try:
-        return stamp_of(document) == document_digest(project)
+        return stamp_holds(project, stamp_of(document))
     except RoundTripError:
         return False
 

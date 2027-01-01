@@ -1285,6 +1285,8 @@ features:
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
+      - tests/test_suggestions_told.py
+      - tests/test_still_printed.py
     docs: docs/review-panel.md
 
   - id: figure-review
@@ -1379,6 +1381,7 @@ features:
       - tests/test_approve_sign_told.py
       - tests/test_approval_by_page.py
       - tests/test_corruption.py::test_an_approval_is_bound_to_the_manuscript_the_author_read
+      - tests/test_corruption.py::test_an_attested_value_changed_is_said_of_the_document_and_of_each_approval
       - tests/test_corruption.py::test_a_warning_the_statistician_signed_is_said_with_their_name
       - tests/test_hooks.py
     docs: docs/teams.md

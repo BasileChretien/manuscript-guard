@@ -17,7 +17,7 @@ from lsp_client import link_folder
 from test_confidential import TEXT, agent, broken_link  # noqa: F401
 from test_confidential_versions import _files
 
-from manuscript_guard import confidential
+from manuscript_guard import confidential, confidential_delete
 from manuscript_guard.cli import main
 from manuscript_guard.confidential import MARK, marked
 from manuscript_guard.contracts._schema import load_schema
@@ -223,6 +223,8 @@ def test_a_person_types_yes(
         asked = _answers(monkeypatch, answer)
         assert _delete(folder) == 1, answer
         assert len(asked) == 1 and "Nothing was deleted" in capsys.readouterr().out, answer
+        # Below a list of any length, where the count above it is out of sight.
+        assert f"({len(LISTED)} files, " in asked[0], answer
         assert _files(folder) == before, answer
     _answers(monkeypatch, " Yes ")
     assert _delete(folder) == 0
@@ -275,6 +277,33 @@ def test_never_the_home_folder_or_what_holds_it(
         assert "holds more than a paper" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("way", ["the home is a link", "a link is above the home",
+                                 "a link is above the paper", "?"])  # fmt: skip
+def test_never_the_home_folder_however_it_is_written(
+    way: str, folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """By which folder it is, and not by the letters of its path."""
+    link_folder(tmp_path / "link", folder.parent)
+    home, given = folder, tmp_path / "link" / folder.name
+    if way == "the home is a link":
+        home, given = tmp_path / "home", folder
+        link_folder(home, folder / "version-1")
+    elif way == "a link is above the home":
+        home, given = given / "version-1", folder
+    elif way == "?":
+        if os.name != "nt":
+            pytest.skip("a way of Windows")
+        given = Path(f"\\\\?\\{folder}")
+    before = _files(folder)
+    assert _delete(given, "--dry-run") == 0
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    capsys.readouterr()
+    assert _delete(given, "--dry-run") == 2
+    assert "holds more than a paper" in capsys.readouterr().err and _files(folder) == before
+
+
 @pytest.mark.parametrize("at", ["", "notes/below"])
 @pytest.mark.parametrize(
     ("name", "what"),
@@ -291,6 +320,22 @@ def test_never_one_that_holds_another_thing(
     assert _delete(folder, "--dry-run") == 2
     err = capsys.readouterr().err
     assert what in err and (Path(at) / name).as_posix() in err
+    assert _files(folder) == before
+
+
+@pytest.mark.parametrize("at", ["", "notes/work.git"])
+def test_never_one_that_holds_a_repository_with_no_working_copy(
+    at: str, folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What git itself takes for one: `HEAD` beside `objects` and `refs`."""
+    (folder / at / "objects").mkdir(parents=True)
+    (folder / at / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    assert _delete(folder, "--dry-run") == 0
+    (folder / at / "refs").mkdir()
+    before = _files(folder)
+    capsys.readouterr()
+    assert _delete(folder, "--dry-run") == 2
+    assert f"holds a git repository, {at or 'HEAD'}: " in capsys.readouterr().err
     assert _files(folder) == before
 
 
@@ -349,6 +394,31 @@ def test_what_is_read_only_goes_too(folder: Path, capsys: pytest.CaptureFixture[
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("disk", ["this one", "one that cannot"])
+def test_a_second_name_of_a_read_only_file_stays_as_it_is(
+    disk: str, folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """The attribute is the file's, so what is taken from one name is taken from the other. On an
+    older disk of Windows the name in the folder stays, and is said."""
+    mine = tmp_path / "mine.md"
+    mine.write_text("Mine.\n", encoding="utf-8")
+    try:
+        os.link(mine, folder / "mine.md")
+    except OSError:
+        pytest.skip("this disk gives a file one name")
+    os.chmod(mine, stat.S_IREAD)
+    if disk != "this one":
+        monkeypatch.setattr(confidential_delete, "_unlinked_as_it_is", lambda _path: False)
+    try:
+        goes = disk == "this one" or os.name != "nt"
+        assert _delete(folder, "--agreed", _shown(folder, capsys), "--json") == (0 if goes else 1)
+        assert [one["path"] for one in _said(capsys)["left"]] == ([] if goes else ["mine.md"])
+        assert not mine.stat().st_mode & stat.S_IWRITE and mine.read_text() == "Mine.\n"
+    finally:
+        os.chmod(mine, stat.S_IREAD | stat.S_IWRITE)
+
+
 def test_a_command_that_runs_in_the_folder_deletes_it(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -391,6 +461,24 @@ def test_what_cannot_go_is_named_and_kept_from_an_agent_as_before(
     assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
 
 
+def test_settings_that_have_the_rule_are_left_as_they_are(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A person may have written in them, in their own way."""
+    settings = json.loads((folder / RULE).read_text("utf-8"))
+    (folder / RULE).write_text(mine := json.dumps({"model": "a", **settings}), encoding="utf-8")
+    shown, unlink = _shown(folder, capsys), os.unlink
+
+    def held(path, *args, **kwargs):
+        if Path(path) == folder / "report.md":
+            raise PermissionError(13, "it is open in another program")
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", held)
+    assert _delete(folder, "--agreed", shown) == 1 and "still marked" in capsys.readouterr().out
+    assert (folder / RULE).read_text("utf-8") == mine
+
+
 @pytest.mark.skipif(os.name != "nt", reason="elsewhere an open file is deleted")
 def test_a_file_that_is_open_on_windows(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
     shown = _shown(folder, capsys)
@@ -417,6 +505,193 @@ def test_what_comes_while_it_is_deleted_stays_and_is_marked(
     assert [one["path"] for one in _said(capsys)["left"]] == [
         "version-1" if where == "version-1" else late]  # fmt: skip
     assert _files(folder).keys() == {late, RULE, MARK}
+
+
+def test_what_comes_when_the_mark_is_gone_is_marked_again(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shown, rmdir = _shown(folder, capsys), os.rmdir
+
+    def comes(path, *args, **kwargs):
+        if Path(path) == folder:
+            assert list(folder.iterdir()) == []
+            (folder / "version-2").mkdir()
+            (folder / "version-2" / "late.md").write_text("late", encoding="utf-8")
+        return rmdir(path, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "rmdir", comes)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    assert [one["path"] for one in _said(capsys)["left"]] == ["version-2", "version-2/late.md"]
+    assert _files(folder).keys() == {"version-2/late.md", RULE, MARK}
+    assert marked(folder) is not None and "Read(/**)" in (folder / RULE).read_text("utf-8")
+    assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
+
+
+@pytest.mark.parametrize("held", ["a file that came", "the mark"])
+def test_what_stays_once_the_rule_is_gone_has_it_again(
+    held: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The rule goes before the mark, and something is seen between the two."""
+    shown, rmdir, unlink = _shown(folder, capsys), os.rmdir, os.unlink
+
+    def comes(path, *args, **kwargs):
+        if held != "the mark" and Path(path) == folder / ".claude":
+            assert not (folder / RULE).exists()
+            (folder / "late.md").write_text("late", encoding="utf-8")
+        return rmdir(path, *args, **kwargs)
+
+    def is_open(path, *args, **kwargs):
+        if held == "the mark" and Path(path) == folder / MARK:
+            assert not (folder / ".claude").exists()
+            raise PermissionError(13, "it is open in another program")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "rmdir", comes)
+        patched.setattr(os, "unlink", is_open)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    left = MARK if held == "the mark" else "late.md"
+    assert [one["path"] for one in _said(capsys)["left"]] == [left]
+    assert _files(folder).keys() == {left, RULE, MARK}
+    assert "Read(/**)" in (folder / RULE).read_text("utf-8")
+    assert _delete(folder, "--agreed", _shown(folder, capsys)) == 0 and not folder.exists()
+
+
+def _comes_last(folder: Path, comes, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`comes` is called once the mark is gone too, as the folder itself is to go."""
+    rmdir = os.rmdir
+
+    def then(path, *args, **kwargs):
+        if Path(path) == folder:
+            comes()
+        return rmdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rmdir", then)
+
+
+@pytest.mark.parametrize("written", ["{", '{"model": "a"}'])
+def test_settings_that_come_last_are_kept_and_have_the_rule_where_they_can(
+    written: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Half written, they are left as they are, and the command still says what is left."""
+
+    def comes() -> None:
+        (folder / ".claude").mkdir()
+        (folder / RULE).write_text(written, encoding="utf-8")
+
+    shown = _shown(folder, capsys)
+    with monkeypatch.context() as patched:
+        _comes_last(folder, comes, patched)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    assert [one["path"] for one in _said(capsys)["left"]] == [".claude", RULE]
+    assert _files(folder).keys() == {RULE, MARK}
+    settings = (folder / RULE).read_text("utf-8")
+    if written == "{":
+        assert settings == written
+    else:
+        assert json.loads(settings)["model"] == "a" and "Read(/**)" in settings
+
+
+def test_no_rule_is_written_through_a_link_that_came(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """The settings it leads to are another folder's, a person's own for instance."""
+    (own := tmp_path / "own" / "settings.json").parent.mkdir()
+    own.write_text('{"model": "a"}', encoding="utf-8")
+    shown = _shown(folder, capsys)
+    with monkeypatch.context() as patched:
+        _comes_last(folder, lambda: link_folder(folder / ".claude", own.parent), patched)
+        assert _delete(folder, "--agreed", shown, "--json") == 1
+    assert ".claude" in [one["path"] for one in _said(capsys)["left"]]
+    assert own.read_text("utf-8") == '{"model": "a"}' and marked(folder) is not None
+
+
+def test_a_mark_that_cannot_be_put_back_is_said(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def full(_path, *_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+
+    def comes() -> None:
+        (folder / "late.md").write_text("late", encoding="utf-8")
+        monkeypatch.setattr(Path, "touch", full)
+
+    shown = _shown(folder, capsys)
+    _comes_last(folder, comes, monkeypatch)
+    assert _delete(folder, "--agreed", shown) == 1
+    out = capsys.readouterr().out
+    assert "late.md: it came after" in out and f"{MARK}: it could not be put back: No space" in out
+    assert "no longer marked" in out and "still marked" not in out
+
+
+def test_a_folder_that_goes_after_all_is_deleted(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A file comes as it is to go, and another program takes the whole away before the mark is
+    put back."""
+    touch = Path.touch
+
+    def goes(path, *args, **kwargs):
+        os.rename(folder, folder.parent.parent / "moved")
+        return touch(path, *args, **kwargs)
+
+    def comes() -> None:
+        (folder / "late.md").write_text("late", encoding="utf-8")
+        monkeypatch.setattr(Path, "touch", goes)
+
+    shown = _shown(folder, capsys)
+    _comes_last(folder, comes, monkeypatch)
+    assert _delete(folder, "--agreed", shown) == 0 and not folder.exists()
+    assert "is deleted" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("when", ["as it is looked at", "as it is deleted"])
+def test_a_folder_that_vanishes_meanwhile_is_no_fault(
+    when: str, folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Another program, or the person, deletes it at the same moment."""
+    shown, gone = _shown(folder, capsys), []
+    name = "lstat" if when == "as it is looked at" else "unlink"
+    real, is_one = getattr(os, name), confidential_delete._is_one
+
+    def vanishes(path, *args, **kwargs):
+        if not gone and (name == "unlink" or Path(path) == folder):
+            gone.append(path)
+            shutil.move(folder, folder.parent.parent / "moved")
+        return real(path, *args, **kwargs)
+
+    def marked_and_then_gone(at: Path) -> None:
+        monkeypatch.setattr(os, "lstat", vanishes)
+        is_one(at)
+
+    if name == "lstat":
+        monkeypatch.setattr(confidential_delete, "_is_one", marked_and_then_gone)
+    else:
+        monkeypatch.setattr(os, name, vanishes)
+    code = _delete(folder, "--agreed", shown)
+    said = capsys.readouterr()
+    assert gone and not folder.exists()
+    if name == "lstat":
+        assert code == 2 and "could not be looked at" in said.err
+    else:
+        assert code == 0 and "is deleted" in said.out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows deletes no folder that a program is in")
+def test_nor_is_one_that_vanishes_under_the_command(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shown, look = _shown(folder, capsys), confidential_delete.look
+
+    def looks(at: Path):
+        seen = look(at)
+        shutil.rmtree(folder)
+        return seen
+
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr(confidential_delete, "look", looks)
+    assert _delete(folder, "--agreed", shown) == 0 and "is deleted" in capsys.readouterr().out
 
 
 def test_an_empty_folder_that_stays_is_named(

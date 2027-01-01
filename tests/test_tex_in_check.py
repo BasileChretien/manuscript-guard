@@ -13,10 +13,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from manuscript_guard import process_tree
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_namespace, load_project
 
@@ -587,14 +589,13 @@ def test_pandoc_reads_each_document_once_and_not_each_file(
         "# More" + N + N + "Nothing more." + N, encoding="utf-8"
     )
     runs: list[list[str]] = []
-    run = subprocess.run
+    within = reading.within
 
     def counted(command, *args, **kwargs):
-        if "pandoc" in Path(command[0]).name:
-            runs.append(list(command))
-        return run(command, *args, **kwargs)
+        runs.append(list(command))
+        return within(command, *args, **kwargs)
 
-    monkeypatch.setattr(reading.subprocess, "run", counted)
+    monkeypatch.setattr(reading, "within", counted)
 
     _code, report = checked(project, capsys)
 
@@ -724,18 +725,54 @@ def test_each_document_is_read_under_the_limit(
 def test_the_limit_is_given_to_the_run_of_pandoc(monkeypatch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.build import reading
 
-    given: dict = {}
+    limits: list[float | None] = []
 
-    def run(command, **how):
-        given.update(how)
+    def within(command, limit, **_how):
+        limits.append(limit)
         return subprocess.CompletedProcess(command, 0, stdout=b'{"blocks": [], "meta": {}}')
 
-    monkeypatch.setattr(reading.subprocess, "run", run)
+    monkeypatch.setattr(reading, "within", within)
 
     assert reading.tex_read("Some text.", "pandoc", 3.0) == ([], [])
-    assert given["timeout"] == 3.0
     assert reading.tex_read("Some text.", "pandoc") == ([], [])
-    assert given["timeout"] is None, "the build gives no limit"
+    assert limits == [3.0, None], "the build gives no limit"
+
+
+#: Starts a program that holds its output open for a minute, says so, and runs on.
+HELD_OPEN = """import subprocess, sys, time
+from pathlib import Path
+here = Path(sys.argv[1])
+subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(60);"
+                  "open(sys.argv[1], 'w').close()", str(here / "ended")])
+(here / "started").touch()
+time.sleep(60)
+"""
+
+
+def test_a_program_stopped_at_its_limit_is_not_waited_for_whatever_holds_its_output(
+    tmp_path: Path,
+) -> None:
+    """On Windows `subprocess.run` stops the program and then waits for the end of what it
+    prints, which another can hold open: a test of `check` hung for 49 minutes. No clock is
+    read: what holds the output still runs as `within` comes back."""
+    for limit in (2.0, 10.0, 40.0):
+        # What a try before this one left running says its end in a folder of its own.
+        here = tmp_path / f"{limit:g}"
+        here.mkdir()
+        with pytest.raises(subprocess.TimeoutExpired):
+            process_tree.within(
+                [sys.executable, "-c", HELD_OPEN, str(here)], limit, given=b"some text"
+            )
+        if (here / "started").exists():
+            break
+    assert (here / "started").exists()
+    assert not (here / "ended").exists()
+
+
+def test_what_a_program_prints_within_its_limit_is_given_whole() -> None:
+    says = "import sys; read = sys.stdin.buffer.read(); print(len(read)); sys.exit('no')"
+    done = process_tree.within([sys.executable, "-c", says], 60.0, given=b"x" * 300_000)
+    assert (done.returncode, done.stdout.split(), done.stderr.split()) == (1, [b"300000"], [b"no"])
 
 
 def test_a_pandoc_that_cannot_be_started_is_a_note_and_no_crash(
@@ -772,14 +809,10 @@ def test_an_answer_from_pandoc_that_is_no_json_is_a_note_and_no_crash(
 ) -> None:
     from manuscript_guard.build import reading
 
-    run = subprocess.run
-
     def garbled(command, *args, **kwargs):
-        if "pandoc" in Path(command[0]).name:
-            return subprocess.CompletedProcess(command, 0, stdout=b"pandoc: out of memory")
-        return run(command, *args, **kwargs)
+        return subprocess.CompletedProcess(command, 0, stdout=b"pandoc: out of memory")
 
-    monkeypatch.setattr(reading.subprocess, "run", garbled)
+    monkeypatch.setattr(reading, "within", garbled)
 
     code, report = checked(project, capsys)
 

@@ -25374,7 +25374,8 @@ _PROPOSALS_BROKEN = {
     "a model's number is not in its words": _proposals_with(
         journal_confirm, "_numbers_of", lambda key, value: ()),
     "a model's number is a part of the one in its words": _proposals_with(
-        journal_confirm, "_states", lambda words, number: str(number) in words.replace(",", "")),
+        journal_confirm, "says_number",
+        lambda rule, words, number: str(number) in words.replace(",", "")),
     "two of a page's words are enough for a model": _proposals_with(journal_confirm, "FEWEST", 2),
     "a model's kind of file is not in its words": _proposals_with(
         journal_confirm, "_formats_unnamed", lambda quotes, rules, path: ()),

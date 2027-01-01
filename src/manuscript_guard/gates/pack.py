@@ -69,6 +69,9 @@ BUILT_FROM = "built_from_sha256"
 #: each with what it was built from. A supplement an earlier build made, left beside the document
 #: that was given, went into the pack, which was called one of the paper as it is (#1394).
 BESIDE = "beside"
+#: The file beside a box's document that says what the box was built from. The two go together: a
+#: new box beside the old record is taken for the old one.
+RECORD = "record"
 #: Whether `submit` built the document, was given it, or was given one with no record of what it
 #: was built from. A plain `submit` puts a document of its own in the place of one that was given.
 DOCUMENT = "document"
@@ -115,11 +118,15 @@ def beside(project: Project, of: dict[str, Any], supplements: Iterable[Path],
     the main one that are to be held to what they were built from, each on its own. All are, where
     the main one is of other sources than there are, since the list then says of the paper only what
     that one is of. A PDF is the compile's own, made as the pack is."""
+    from manuscript_guard.build.document import SOURCE_STAMP
     from manuscript_guard.gates.review import stamp_holds
 
+    boxes = list(boxes)
     records = [*((one, _stamp) for one in supplements), *((one, _stamp_beside) for one in boxes)]
     stamps = [(one.name, read(one)) for one, read in records if one.suffix.lower() == ".docx"]
-    held = [{"file": name, **({} if stamp is None else {BUILT_FROM: stamp})}
+    of_boxes = {box.name: box.name + SOURCE_STAMP for box in boxes}
+    held = [{"file": name, **({} if stamp is None else {BUILT_FROM: stamp}),
+             **({RECORD: of_boxes[name]} if stamp is not None and name in of_boxes else {})}
             for name, stamp in stamps
             if BUILT_FROM in of or not stamp_holds(project, stamp)]  # fmt: skip
     return {BESIDE: held} if held else {}
@@ -188,7 +195,7 @@ def made_again(project: Project, held: dict[str, Any], changed: Sequence[str]
              else not latex and next(iter(names), "") not in _BUILT_NAMES)  # fmt: skip
     left = [name for name, stamp in _beside(held) if _source(name) in changed]
     if left and len(left) == len(changed):
-        return _without_the_old(left, given), None
+        return _without_the_old(_with_records(held, left), given), None
     if (BUILT_FROM in held or given) and changed:
         return say("what was written in the document that was packed has to be taken into the "
                    "manuscript, as `manuscript-guard import` does of one that `build` made, and "
@@ -204,6 +211,12 @@ def made_again(project: Project, held: dict[str, Any], changed: Sequence[str]
                    "copy first if this is the one the journal has"), {"latex": True}
     return say("`manuscript-guard submit` makes it again, in place of this one: keep a copy first "
                "if this is the one the journal has"), {}
+
+
+def _with_records(held: dict[str, Any], left: list[str]) -> list[str]:
+    """These documents, each box with the record that goes with it."""
+    records = {str(one["file"]): str(one[RECORD]) for one in held[BESIDE] if RECORD in one}
+    return [one for name in left for one in (name, records.get(name)) if one]
 
 
 def _without_the_old(left: list[str], given: bool) -> str:

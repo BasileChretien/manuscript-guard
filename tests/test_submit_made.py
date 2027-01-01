@@ -608,6 +608,30 @@ def test_a_box_is_held_to_the_record_beside_it(
     assert pack["not_compared"] == (named if version == "unknown" else [])
 
 
+def test_what_is_said_of_an_old_box_makes_the_pack_current_once_it_is_done(
+    project: Path, look: Look, tmp_path: Path
+) -> None:
+    """The record beside a box tells what it was built from. A new box beside the old record was
+    taken for the old one, each time the pack was made again as it was said (round 2 of #1394)."""
+    from test_journal_boxes import HIGHLIGHTS, _asks
+
+    from manuscript_guard.build.document import SOURCE_STAMP
+
+    _asks(project, boxes=[{**HIGHLIGHTS, "required": False, "file": "separate"}])
+    _word_file(tmp_path / "supplementary.docx", _stamp(project))
+    box = _word_file(tmp_path / "highlights.docx", None)
+    record = box.with_name(box.name + SOURCE_STAMP)
+    record.write_text(f"{'0' * 64}  {box.name}\n", encoding="utf-8")
+    _given(project, _word_file(tmp_path / "edited.docx", _stamp(project)))
+    said = look()["pack"]["again"]["says"]
+    made = {box: None, record: f"{_stamp(project)}  {box.name}\n"}
+    for file, text in made.items():  # what `build` makes, as far as it is named
+        if file.name in said and text is not None:
+            file.write_text(text, encoding="utf-8")
+    _given(project, tmp_path / "edited.docx")
+    assert look()["pack"]["version"] == "current", said
+
+
 def test_a_list_that_does_not_say_whether_its_document_was_given_is_not_called_current(
     project: Path, look: Look, tmp_path: Path
 ) -> None:

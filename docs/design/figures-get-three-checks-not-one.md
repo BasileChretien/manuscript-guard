@@ -111,3 +111,26 @@ the caption of the float that holds it, and its alternative text, each with its 
 Where a float holds two figures or two captions, no legend is given: a legend shown under the wrong
 picture would have someone say that the caption does not agree with the figure. For the same reason
 "Figure 1 shows ..." under a picture is no legend, though G4, which only counts words, counts it.
+
+A person's reading of a figure can come whole too (`review --finished` with a FILE of that kind, and
+`figure/finish` of `serve`; `finished_figure`), for the reasons a reading of the manuscript can
+([review-panels-the-record-is-the-contract.md](review-panels-the-record-is-the-contract.md)). It
+carries the digest of the picture its reader was shown, and another picture is refused. Two things
+are its own. Each of the seven questions needs an answer in the reader's words: `--record-figure`
+leaves the questions themselves in the record, as a list of what is left to do, and one sent back as
+its own answer is a tick. And the figure is named by the path `review --figures` gives, since two
+folders of `figures/` can each hold a `forest.svg`.
+
+A figure is read again when it is drawn again, or when somebody else looks at it, and both readings
+are kept (Basile, 2026-12-31; `earlier_readings`). The newest is `<name>.review.yaml`, as ever, so
+that everything which reads a figure's review reads the one that counts. The one before it is
+`<name>.earlier-1.review.yaml`, byte for byte, with the author's reply to it. The other way round,
+the new reading under a new name, would have had each of those readers, and each older copy of the
+tool, choose between them. The name still ends in `.review.yaml`: a deposit leaves it out, and a
+model that made it is still in the AI-use statement. A form that nobody finished is not put aside:
+it would stand on record as a reading, by a person who has not looked.
+
+The copy is made first, and is never taken away again, even where the new reading is then not filed.
+Two programs can file over one reading, and the second, which finds the copy there and makes none,
+goes by it. Until a new reading is filed, the copy is of the one the figure still has, so nothing
+tells it as an earlier one.

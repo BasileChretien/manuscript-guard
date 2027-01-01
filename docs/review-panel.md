@@ -176,6 +176,12 @@ changed since that digest was taken, nothing is filed: read what changed, and pu
 in. A seal is written once, so `--dry-run` first says which quotes would be found, and files
 nothing.
 
+The same command files a person's reading of a figure, where FILE is of the other kind,
+`manuscript-guard/figure-reading/1`: the figure, the digest of the picture they looked at, and what
+they saw under each of the seven questions ([serve.md](serve.md#a-persons-reading-of-a-figure-figurefinish)
+has its form). A figure read before keeps that reading too, as `<name>.earlier-1.review.yaml`, and
+`review --figures` names who made it. `check` goes by the newest.
+
 **Each finding quotes what it is about.** A reader given only the title and abstract raised
 every defect the example's first panel found, so a finding is no evidence that the paper was
 read. A finding gives `quote`: at least four words copied from the manuscript, two whole

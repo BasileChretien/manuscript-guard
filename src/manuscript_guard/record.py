@@ -44,8 +44,13 @@ class RecordError(Exception):
 
 @dataclass(frozen=True)
 class Written:
+    """The record written, and the panel its reviewer is on; of a figure read before, where the
+    reading it had is kept, and that reading's record."""
+
     path: Path
     panel: Path | None
+    earlier: Path | None = None
+    was: dict[str, Any] | None = None
 
 
 @contextlib.contextmanager
@@ -700,7 +705,11 @@ def write_figure_review(
     `content_sha256` is a digest of the figure's *content* rather than of the file, and there
     was no way to obtain it: G10 blocked the build asking for a number the toolkit computed
     and never printed.
+
+    A reading the figure had is kept beside the new one (`earlier_readings`).
     """
+    from manuscript_guard.contracts._schema import ContractError
+    from manuscript_guard.earlier_readings import before, file_over
     from manuscript_guard.gates.figure_review import REQUIRED_CHECKS, review_path
     from manuscript_guard.gates.figures import content_digest
 
@@ -716,18 +725,17 @@ def write_figure_review(
     # the SVG is a review the gate cannot find, and the figure still reports as unreviewed.
     candidates = _figure_named(project, figure)
 
-    path = review_path(candidates[0])
-    if path.exists():
-        raise RecordError(
-            f"{path.name} already exists. Edit it, or delete it and record a fresh reading"
-        )
+    try:
+        was = before(candidates[0])
+    except ContractError as error:
+        raise RecordError(str(error)) from None
 
     # Every required check, listed with `ok: false` and the question it asks. Writing them
     # as passed would be the command doing the review; writing none at all produced a file
     # the schema rejects, which reads as a bug rather than as work outstanding. Listed
     # false, the gate names each one that is still false and the file is a to-do list.
     today = today or date.today()
-    path.write_text(
+    text = (
         "# One entry per check. Set `ok: true` and write in the note what you actually saw -\n"
         "# a check recorded ok with no note is a tick, and the note is the review.\n"
         + _yaml_dump(
@@ -743,11 +751,14 @@ def write_figure_review(
                     for check, question in REQUIRED_CHECKS.items()
                 ],
             }
-        ),
-        encoding="utf-8",
-        newline="\n",
+        )
     )
-    return Written(path=path, panel=None)
+    try:
+        file_over(candidates[0], text, was)
+    except ContractError as error:
+        raise RecordError(str(error)) from None
+    return Written(review_path(candidates[0]), None, was.path if was else None,
+                   was.record if was else None)  # fmt: skip
 
 
 def _figure_named(project, figure: str) -> list[Path]:

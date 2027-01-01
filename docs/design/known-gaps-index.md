@@ -260,6 +260,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A journal profile's quotes prove words are on the stored page, and no more.
 - A page `journal --store` keeps holds what its hidden elements say
 - A rule left out of a journal profile entirely is not seen.
+- A model's proposal is held to the page's words, and its statements to English ones.
 - No real journal profile is distributed
 - One licence is all-rights-reserved: TRIPOD.
 - The gates read English text.

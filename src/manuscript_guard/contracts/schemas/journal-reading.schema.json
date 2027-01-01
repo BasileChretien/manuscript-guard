@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/journal-reading/1",
+  "title": "manuscript-guard journal reading",
+  "description": "One model's reading of a journal's instructions for one type of article, in profiles/journals/readings/<journal>/, as `manuscript-guard journal --propose` keeps it. It is no rule of the journal: nothing is checked against it, and a person confirms what it proposes.",
+  "type": "object",
+  "required": ["schema", "journal", "article_type", "reader", "read_on", "pages_sha256", "pages", "provenance", "proposals", "refused"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/journal-reading/1" },
+    "journal": { "description": "The profile's name.", "$ref": "#/$defs/text" },
+    "article_type": { "description": "The type of article that was asked about, in the page's words.", "$ref": "#/$defs/text" },
+    "reader": { "description": "The model, as provider/model.", "$ref": "#/$defs/text" },
+    "read_on": { "type": "string", "format": "date" },
+    "pages_sha256": { "description": "What stands for the pages that were sent, as `no_rule` of a profile records it.", "$ref": "#/$defs/digest" },
+    "pages": {
+      "description": "The stored pages that were sent.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "additionalProperties": false,
+        "properties": { "path": { "$ref": "#/$defs/text" }, "sha256": { "$ref": "#/$defs/digest" } }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "provider",
+        "model",
+        "model_reported",
+        "host",
+        "prompt_sha256",
+        "response_id",
+        "finish",
+        "input_tokens",
+        "output_tokens",
+        "tool_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "$ref": "#/$defs/text" },
+        "model": { "$ref": "#/$defs/text" },
+        "model_reported": { "description": "The model as the provider named it in its answer.", "type": ["string", "null"] },
+        "host": { "$ref": "#/$defs/text" },
+        "prompt_sha256": { "description": "Of the request's body. The same request is not sent twice.", "$ref": "#/$defs/digest" },
+        "response_id": { "type": ["string", "null"] },
+        "finish": { "$ref": "#/$defs/text" },
+        "input_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "output_tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "tool_version": { "$ref": "#/$defs/text" }
+      }
+    },
+    "proposals": {
+      "description": "Each entry of the answer that says what the pages said. It is held to them again whenever it is read.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "values", "quote"],
+        "additionalProperties": false,
+        "properties": {
+          "rule": { "description": "A rule that `journal` lists, or manual.", "$ref": "#/$defs/text" },
+          "values": {
+            "description": "What the page says, as `--value` takes it: none for a statement whose heading the page does not give.",
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "quote": { "description": "The page's words.", "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "refused": {
+      "description": "Each entry that was no proposal, and why. It is never shown as a rule.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["why", "answered"],
+        "additionalProperties": false,
+        "properties": {
+          "why": { "enum": ["shape", "unknown-rule", "value", "few-words", "not-on-page", "number", "format", "heading", "abstract", "statement", "not-said"] },
+          "answered": { "description": "What the model wrote, cut where it is long.", "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": { "text": { "type": "string", "minLength": 1 }, "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+}

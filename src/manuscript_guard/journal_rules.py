@@ -10,12 +10,16 @@ There is a closed list of the rules a person is asked about (`ASKED`). Each is i
 
 * `confirmed`: it is in the profile, and a named person confirmed this value with these words;
 * `unconfirmed`: it is in the profile, and nobody did, or it was changed since;
+* `proposed`: it is not in the profile, and a model proposed it from the pages;
 * `none`: a named person says that the pages have no such rule;
 * `open`: nobody has said anything of it, or the pages were changed since.
 
 So what is confirmed is held to a digest of the value and the words (`rule_digest`), and what is
 said not to be there to one of the pages (`pages_digest`). A rule the profile states beside the
 list, a box or one of the artwork guide's, has no state here.
+
+What a model proposed is in no profile (`journal_proposals`). It is given beside a rule that no
+person has settled, which is one that is open or unconfirmed.
 
 Nothing here writes: `journal --json` shows it (`journal_told`), `journal --confirm` writes a
 person's word (`journal_confirm`), and G4 names the rules nobody confirmed
@@ -25,7 +29,8 @@ person's word (`journal_confirm`), and G4 names the rules nobody confirmed
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import cut
@@ -41,8 +46,12 @@ from manuscript_guard.journal_form import STATEMENTS
 from manuscript_guard.literature.sources import _EQUIVALENT, _WIDE
 from manuscript_guard.sign_offs import digest_of
 
+if TYPE_CHECKING:
+    from manuscript_guard.journal_proposals import Proposal, Reading
+
 CONFIRMED, UNCONFIRMED, NONE, OPEN = "confirmed", "unconfirmed", "none", "open"
-STATES = (CONFIRMED, UNCONFIRMED, NONE, OPEN)
+PROPOSED = "proposed"
+STATES = (CONFIRMED, UNCONFIRMED, PROPOSED, NONE, OPEN)
 
 #: The rules a person is asked about, by the key each is filed under, in the order a page of
 #: instructions usually gives them.
@@ -107,6 +116,15 @@ class Word:
 
 
 @dataclass(frozen=True)
+class Proposed:
+    """What a model proposed of a rule, and where its words stand on the page."""
+
+    proposal: Proposal
+    places: tuple[Place, ...]
+    times: int
+
+
+@dataclass(frozen=True)
 class Rule:
     """A rule, as `journal --json` gives it."""
 
@@ -124,33 +142,59 @@ class Rule:
     #: The digest of its value and its words, which is what a person confirms; None where the
     #: profile does not state it.
     digest: str | None = None
+    #: What models propose of it, where no person has settled it: none that the profile states.
+    proposals: tuple[Proposed, ...] = ()
 
 
 @dataclass(frozen=True)
 class Read:
-    """A profile's pages, each with its stored text or None, its rules, and those under `manual:`
-    as rules with no state."""
+    """A profile's pages, each with its stored text or None, its rules, those under `manual:` as
+    rules with no state, the models' readings of the pages, and what these propose for
+    `manual:`."""
 
     pages: tuple[tuple[Page, str | None], ...]
     rules: tuple[Rule, ...]
     manual: tuple[Rule, ...]
+    readings: tuple[Reading, ...] = ()
+    for_manual: tuple[Proposed, ...] = ()
 
 
 def read(project: Project, slug: str, document: dict) -> Read:
     """What is known of each rule of the profile, one that its schema takes."""
+    from manuscript_guard.gates.journal import profile_path
+    from manuscript_guard.journal_proposals import proposals, readings
+    from manuscript_guard.journal_write import MANUAL
+
     pages = tuple((page, stored_text(page)) for page in pages_of(project, slug, document))
     folded = [(page, _Folded(text)) for page, text in pages if text is not None]
     stated = {key: said for key, value in {**rules_of(document), **_unquoted(document)}.items()
               if (said := _stated(key, value)) is not None}  # fmt: skip
     keys = [*ASKED, *(key for key in stated if key not in ASKED)]
     looked_in = pages_digest(pages)
-    rules = tuple(_rule(key, stated.get(key), document, folded, looked_in) for key in keys)
+    path = profile_path(project, slug)
+    kept = readings(project, slug, path, pages) if path is not None else []
+    by = {key: [Proposed(one, *_places(folded, key, one.held.quote)) for one in found]
+          for key, found in proposals(kept, stated).items()}  # fmt: skip
+    rules = tuple(_with(_rule(key, stated.get(key), document, folded, looked_in), by.get(key, ()))
+                  for key in keys)  # fmt: skip
     manual = tuple(
         Rule(str(entry["rule"]), False, None, None, str(entry["quote"]),
              *_places(folded, f"manual: {entry['rule']}", str(entry["quote"])), None)
         for entry in document.get("manual") or ()
     )  # fmt: skip
-    return Read(pages, rules, manual)
+    there = {" ".join((one.quote or "").split()) for one in manual}
+    return Read(pages, rules, manual, tuple(kept),
+                tuple(one for one in by.get(MANUAL, ())
+                      if one.proposal.held.quote not in there))  # fmt: skip
+
+
+def _with(rule: Rule, proposed: Iterable[Proposed]) -> Rule:
+    """The rule with what was proposed of it, unless a person has settled it."""
+    if rule.state not in (UNCONFIRMED, OPEN):
+        return rule
+    other = tuple(one for one in proposed if one.proposal.held.digest != rule.digest)
+    state = PROPOSED if rule.state == OPEN and other else rule.state
+    return replace(rule, state=state, proposals=other)
 
 
 def unconfirmed(document: dict) -> list[str]:
@@ -285,5 +329,6 @@ def _places(folded: list, key: str, quote: str | None) -> tuple[tuple[Place, ...
     return tuple(found[:PLACES]), len(found)
 
 
-__all__ = ["ASKED", "CONFIRMED", "NONE", "OPEN", "STATES", "UNCONFIRMED", "Place", "Read", "Rule",
-           "Word", "pages_digest", "read", "rule_digest", "unconfirmed"]  # fmt: skip
+__all__ = ["ASKED", "CONFIRMED", "NONE", "OPEN", "PROPOSED", "STATES", "UNCONFIRMED", "Place",
+           "Proposed", "Read", "Rule", "Word", "pages_digest", "read", "rule_digest",
+           "unconfirmed"]  # fmt: skip

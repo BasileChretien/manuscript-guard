@@ -34975,6 +34975,121 @@ def quoted_pages(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, list[tuple[
                   for at, (kind, typed, same) in enumerate(quotes)]  # fmt: skip
 
 
+#: What a model can answer of a page that gives two types of article rules of their own, and why it
+#: is no proposal, None where it is one. `{a}` is this type's limit, `{o}` the other's, `{s}` the
+#: first digits of this type's, `{h}` and `{g}` headings the page gives and `{x}` one it does not.
+PAGE_SAYS = {
+    "other": "The abstract of an original article has at most {o} words",
+    "abstract": "The abstract of a short report holds no more than {a} words",
+    "parts": "An abstract stands under the headings {h} and {g}",
+    "funding": "Say who gave the funding, in a section headed {h} of support",
+    "file": "Send the main document as a Word file",
+    "letter": "Enclose a letter of one page",
+    "style": "Cite in the {n} style, with numbered references",
+    "review": "Peer review is {b}-blind",
+    "spelling": "Write in {l} English",
+    "shape": "{t} abstract is asked for",
+    "most": "A short report has no more than {k} tables",
+    "one": "A comment has no more than one table and no figures",
+    "never": "Do not cite in footnotes, endnotes or the {m} style",
+    "offered": "A {d}-blind review is not offered here",
+    "tables": "Tables are numbered in the order in which they are cited",
+}
+PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
+    "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
+    "a limit as a number": (("limits.abstract_words", "{a}", "abstract"), None),
+    "the headings": (("structure.abstract_headings", ["{h}", "{g}"], "parts"), None),
+    "a statement with no heading": (("required_statements.funding", [], "funding"), None),
+    "the kind of file": (("submission.main_document", ["docx"], "file"), None),
+    "what no check reads": (("manual", ["a letter"], "letter"), None),
+    "the other type's limit": (("limits.abstract_words", ["{o}"], "abstract"), "number"),
+    "a part of the limit": (("limits.abstract_words", ["{s}"], "abstract"), "number"),
+    "a sentence put right": (("limits.abstract_words", ["{a}"], "~abstract"), "not-on-page"),
+    "a rule made up": (("manual", ["a letter"], "~letter"), "not-on-page"),
+    "two words": (("limits.abstract_words", ["{a}"], "{a} words"), "few-words"),
+    "a heading of its own": (("structure.abstract_headings", ["{h}", "{x}"], "parts"), "heading"),
+    "a part of a heading": (("structure.abstract_headings", ["{h:.4}"], "parts"), "heading"),
+    "the abstract for a heading": (("structure.abstract_headings", ["Abstract"], "parts"),
+                                   "abstract"),
+    "another statement": (("required_statements.ethics", [], "funding"), "statement"),
+    "another kind of file": (("submission.main_document", ["pdf"], "file"), "format"),
+    "a limit in words": (("limits.abstract_words", ["a few"], "abstract"), "value"),
+    "a rule of no list": (("limits.words", ["{a}"], "abstract"), "unknown-rule"),
+    "the style": (("references", ["{n}"], "style"), None),
+    "the style and its numbers": (("references", ["{n}", "numbered"], "style"), None),
+    "another style": (("references", ["{m}"], "style"), "not-said"),
+    "a style that does not number": (("references", ["{n}", "not-numbered"], "style"), "not-said"),
+    "the blinding": (("blinding", ["{b}"], "review"), None),
+    "another blinding": (("blinding", ["{d}"], "review"), "not-said"),
+    "a blinding of no review": (("blinding", ["{b}"], "style"), "not-said"),
+    "the spelling": (("english_variant", ["{v}"], "spelling"), None),
+    "the other spelling": (("english_variant", ["{w}"], "spelling"), "not-said"),
+    "either spelling": (("english_variant", ["either"], "spelling"), "not-said"),
+    "its structure": (("structure.abstract_structured", ["{y}"], "shape"), None),
+    "the contrary structure": (("structure.abstract_structured", ["{z}"], "shape"), "not-said"),
+    "a structure by its headings": (("structure.abstract_structured", ["yes"], "parts"), None),
+    "one table": (("limits.tables", ["1"], "one"), None),
+    "no figures": (("limits.figures", ["0"], "one"), None),
+    "no tables of one": (("limits.tables", ["0"], "one"), "number"),
+    "one figure of none": (("limits.figures", ["1"], "one"), "number"),
+    "one table of more": (("limits.tables", ["1"], "most"), "number"),
+    "no tables of more": (("limits.tables", ["0"], "most"), "number"),
+    "a style that is ruled out before it": (("references", ["{m}"], "never"), "not-said"),
+    "a blinding that is turned down after it": (("blinding", ["{d}"], "offered"), "not-said"),
+    "the numbers of the tables": (("references", ["numbered"], "tables"), "not-said"),
+}  # fmt: skip
+_HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
+_STYLES = ("Vancouver", "Harvard", "Chicago", "a house")
+_SPELT = (("British", "en-GB", "en-US"), ("American", "en-US", "en-GB"))
+_SHAPES = (("A structured", "yes", "no"), ("An unstructured", "no", "yes"))
+
+
+@st.composite
+def page_answers(draw: st.DrawFn) -> tuple[str, list[tuple[str, Any, str | None]]]:
+    """A journal's page and what a model answers of it: one entry of every kind of `PAGE_ANSWERS`,
+    in an order drawn, with why it is no proposal. The words are as the page has them, in other
+    spaces or another case, and the answer has entries of no shape among the others."""
+    first, other = draw(st.lists(st.integers(120, 9800), min_size=2, max_size=2, unique=True)
+                        .filter(lambda two: not str(two[0]).startswith(str(two[1]))))  # fmt: skip
+    heading, second, made_up = draw(st.permutations(_HEADINGS))[:3]
+    written = draw(st.sampled_from(("{:,}", "{}")))
+    put = {"a": written.format(first), "o": written.format(other), "s": str(first)[:-1],
+           "h": heading, "g": second, "x": made_up}  # fmt: skip
+    put |= dict(zip("nm", draw(st.permutations(_STYLES)), strict=False))
+    put |= dict(zip("bd", draw(st.permutations(("single", "double", "triple"))), strict=False))
+    put |= dict(zip("lvw", draw(st.sampled_from(_SPELT)), strict=True))
+    put |= dict(zip("tyz", draw(st.sampled_from(_SHAPES)), strict=True))
+    put["k"] = draw(st.sampled_from(("two", "three", "4", "12")))
+    says = {name: words.format(**put) for name, words in PAGE_SAYS.items()}
+    text = "Instructions\n"
+    for words in draw(st.permutations(sorted(says.values()))):
+        if draw(st.booleans()):
+            words = words.replace(" ", draw(st.sampled_from(("\n", "  ", " \n "))), 1)
+        text += draw(st.sampled_from(("", "\n", "Note. "))) + words + ".\n"
+
+    def quoted(quote: str) -> str:
+        words = says.get(quote.lstrip("~"), quote.format(**put))
+        if quote.startswith("~"):
+            words = words.replace(" of ", draw(st.sampled_from((" for ", " of any ", " "))), 1)
+        how = draw(st.sampled_from((str, str.upper, lambda one: one.replace(" ", "\n ", 2))))
+        return how(words)
+
+    def given(values: list[str] | str) -> Any:
+        return first if isinstance(values, str) else [one.format(**put) for one in values]
+
+    answers: list[tuple[str, Any, str | None]] = [
+        (kind, {"rule": named, "values": given(values), "quote": quoted(quote)}, why)
+        for kind, ((named, values, quote), why) in PAGE_ANSWERS.items()]  # fmt: skip
+    shapeless = st.recursive(
+        st.none() | st.booleans() | st.integers() | st.text(max_size=5),
+        lambda inner: st.lists(inner, max_size=2)
+        | st.dictionaries(st.sampled_from(("rule", "values", "quote", "note")), inner, max_size=3),
+        max_leaves=5).filter(lambda one: not isinstance(one, dict) or not (
+            isinstance(one.get("rule"), str) and isinstance(one.get("quote"), str)))  # fmt: skip
+    answers += [("of no shape", one, "shape") for one in draw(st.lists(shapeless, max_size=3))]
+    return text, draw(st.permutations(answers))
+
+
 #: The forms `pages:` can be in, in a journal's profile, before a page is added to it: `{c}` is
 #: where a comment may stand, and the pages it lists already.
 PAGES_FORMS = {

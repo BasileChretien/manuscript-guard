@@ -820,7 +820,8 @@ shows, and there is none before an author has declared:
 
 1. `review` with `{"ai_use": true, "json": true}` says what is on record and what is declared
    ([`ai-use.schema.json`](../src/manuscript_guard/contracts/schemas/ai-use.schema.json)). Draw the
-   list from `kinds`: an engine may add one. `statement.text` is the statement as the paper prints
+   list from `kinds`: an engine may add one. Where `in_statement` is false the statement does not
+   name that kind's models: show it apart. `statement.text` is the statement as the paper prints
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
@@ -1659,7 +1660,7 @@ error alone. Its schema is
 
 - `rules` has every rule a person is asked about, whether or not the profile states it, always in
   the same order, then what else the profile states, with `asked` false and no `state`.
-- `state` is `confirmed`, `unconfirmed`, `none` or `open`
+- `state` is `confirmed`, `unconfirmed`, `proposed`, `none` or `open`
   ([what each means](journal-profiles.md#what-is-known-of-each-rule)). A later engine may give
   another: take one you do not know for a rule that nobody has confirmed.
 - **Show the lines around the words.** `quote` alone can be "250 words", three times on the page,
@@ -1670,6 +1671,16 @@ error alone. Its schema is
   pages were changed, and the rule is then `unconfirmed` or `open` again: show who had said what,
   and ask again.
 - `manual` has the page's rules that no check can read, in the words they are kept in.
+- `proposals`, of each rule asked about, is what a model proposed that no person has settled: the
+  `value`, the `quote` and where it stands, and the `readings` that say it. It can stand beside a rule
+  the profile states otherwise: show both, since a yes puts one in the place of the other. What the
+  profile has of the same style or statement and the model did not say, such as whether the style
+  numbers, is in `value` with the rest, and the `sha256` is that of the two. `proposed_manual` is the same for the rules no check reads. Nothing
+  is checked against them: show them as a model's words, each with the `article_type` of its reading,
+  since a limit asked for another type of article is the mistake a person is there to see.
+- `readings` has each answer of a model that is kept, the newest first, with its `model`, its day, the
+  `article_type`, how many `proposals` it makes, and what was `refused` of it, by reason. `old` is true
+  where the pages were changed since.
 - `profile` is null where the paper has no target journal, or none with a profile, and that is no
   error. A profile that cannot be read, or is not valid, is one, with `profile.why_unread`.
 
@@ -1692,6 +1703,20 @@ them. A `confirm` of `each`, which `--confirm` with no rule stands for, asks at 
 `json` it is refused. The codes `rule`, `value`, `quote`, `person` and `changed` say which part of
 what was given is wrong, and nothing was written then. Where nothing had to change, `wrote` is empty
 and `ok` is true.
+
+**To have a model read the pages**, `propose` with `model` and `article_type`. With `dry_run` the
+answer is another document, [`journal-sending.schema.json`](../src/manuscript_guard/contracts/schemas/journal-sending.schema.json):
+the pages and their length, the host and the key's variable, the cap, the provider's terms, the file
+that holds the request as it would go, what `stops` it, and a `fingerprint`. Show those, ask, and give
+`yes` with the `fingerprint` as `agreed`: exactly that is sent, or nothing where a page, the model or
+the host is another by then (`not-sent`). Give the key to this job alone. Where `on_file` names a
+reading, the same was asked before, and nothing is sent again. The answer of the run is the rules, with
+the new reading among `readings`. The codes `model` and `article-type` say what was wrong with what was
+given, and `no-answer` that the provider gave nothing that could be used.
+
+To confirm what was proposed, `confirm` with `as_` and the proposal's `sha256` as `agreed`: its value
+and its words are then the profile's. What the person changed of it goes as `value` and `quote`, with
+no `agreed`.
 
 `store` alone puts the instructions page in place, and with `page` and `replace` another. The person
 saves each page from their browser: the engine fetches none. An `error` has a `code` to go by and

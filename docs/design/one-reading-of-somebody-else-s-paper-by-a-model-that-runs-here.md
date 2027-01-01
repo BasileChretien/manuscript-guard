@@ -189,12 +189,12 @@ By hand, before a release, on a paper that may be used for it: two models on a r
 them passed on under another name; a paper that is too long; and on a Mac with the MLX engine, what
 is left on the disk.
 
-**Tried by hand on 2027-01-02**, on Windows with Ollama 0.40.26, on an invented paper with 14 faults
-put into it. All but the Mac was tried.
+**Tried by hand on 2027-01-02**, on Windows with Ollama 0.40.26, on an invented paper with faults put
+into it. All but the Mac was tried.
 
-- `gemma4:26b-a4b` and `qwen3.8:27b` each read it whole, in one and a half and three minutes, most
-  of it to load the model, and each named 12 of the 14. That is one reading each, and no measure of
-  a model. A point of Gemma's that copied the paper's words with one left out was set apart.
+- `gemma4:26b-a4b` and `qwen3.8:27b` each read it whole, in one and a half and three minutes, and
+  each named most of the faults. That is one reading each, and no measure of a model. A point that
+  misquoted a supplement was set apart.
 - A second Ollama passed a model on to a small server on the same computer. Asked by the model's
   plain name, that server heard the text. Through the command it heard nothing, and nothing either
   where the list was made to say that the model runs here.

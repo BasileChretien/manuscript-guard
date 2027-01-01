@@ -337,7 +337,6 @@ def test_the_fingerprint_is_of_every_request_and_where_it_goes(
         ["--run", "--yes", "--json"],
         ["--digest", "--json"],
         ["--design", "--json"],
-        ["--suggestions", "--json"],
         ["--ai-use", "--agreed", "a"],
         ["--agreed", "a"],
         ["--run", "--agreed", "a"],

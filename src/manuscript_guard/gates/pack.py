@@ -86,12 +86,12 @@ def standing(project: Project, *, given: Path | None = None) -> dict[str, Any]:
     """What a pack made now is of, for its manifest. `given` is the document `submit --document`
     packs as it is: where it was built from other sources than there are, it is of those."""
     from manuscript_guard.approvals import front_digest
-    from manuscript_guard.gates.review import document_digest, manuscript_digest
+    from manuscript_guard.gates.review import manuscript_digest, stamp_holds
 
     front = {"front_sha256": front_digest(project)}
     stamp = None if given is None else _stamp(given)
     was = {DOCUMENT: BUILT if given is None else UNSTAMPED if stamp is None else GIVEN}
-    if stamp is not None and stamp != document_digest(project):
+    if stamp is not None and not stamp_holds(project, stamp):
         return {**was, BUILT_FROM: stamp, **front}
     pictures = _read(_drawn, project)
     return {
@@ -193,13 +193,14 @@ class Held:
 def held_to(project: Project, held: dict[str, Any]) -> Held:
     """The pack `held` is the manifest of, held to what would be packed now."""
     from manuscript_guard.approvals import front_digest
-    from manuscript_guard.gates.review import document_digest, manuscript_digest
+    from manuscript_guard.gates.review import document_digest, manuscript_digest, stamp_holds
 
     first = next(iter(_listed(held.get("files"))), "")
     source = say("what {document} was built from", document=first)
     if BUILT_FROM in held:
         # Of which part an earlier build's document is older, its stamp does not say.
-        text = [(source, held[BUILT_FROM], document_digest(project))]
+        text = [] if stamp_holds(project, held[BUILT_FROM]) else [
+            (source, held[BUILT_FROM], document_digest(project))]  # fmt: skip
     else:
         # A pack made before its manifest had more has the text's digest alone.
         text = [] if TEXT_OF in held else [

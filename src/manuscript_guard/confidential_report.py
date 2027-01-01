@@ -71,7 +71,7 @@ def _read(record: Mapping[str, Any], newest: int | None) -> list[Block]:
              *([f"The newest version in the folder is {newest}: look for each point in it."]
                if older else []),
              *([f"Not read: {', '.join(record['not_read'])}."] if record["not_read"] else []),
-             *(f"{one[0].upper()}{one[1:].rstrip('.')}." for one in record["notes"])]  # fmt: skip
+             *(f"{one.rstrip('.')}." for one in record["notes"])]  # fmt: skip
     if record["to_a_model"]:
         places = record["to_a_model"]
         lines.append("Words that tell a model what to do stand in "

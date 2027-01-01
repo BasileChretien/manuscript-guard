@@ -266,6 +266,17 @@ def test_an_older_version_and_words_to_a_model_are_said_in_the_draft(
     assert "The newest version in the folder is 2" in said and "in 2 places of the paper" in said
 
 
+def test_a_path_in_what_was_not_read_is_as_it_is(read_once: Path) -> None:
+    """`Version-1/paper.docx` is no file where the system tells capitals apart."""
+    kept = read_once / "readings" / "1.json"
+    notes = ["No figure is read.", "version-1/paper.docx: 2 equations made in Word"]
+    kept.write_text(json.dumps({**json.loads(kept.read_bytes()), "notes": notes}),
+                    encoding="utf-8")  # fmt: skip
+    said = _drafted(read_once, "report.md").read_text(encoding="utf-8")
+    assert "No figure is read." in said and "No figure is read.." not in said
+    assert "version-1/paper.docx: 2 equations made in Word." in said and "Version-1" not in said
+
+
 def test_what_the_reviewer_leaves_as_the_model_wrote_it_is_no_comment_of_theirs(
     read_once: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -710,7 +710,8 @@ shows, and there is none before an author has declared:
 
 1. `review` with `{"ai_use": true, "json": true}` says what is on record and what is declared
    ([`ai-use.schema.json`](../src/manuscript_guard/contracts/schemas/ai-use.schema.json)). Draw the
-   list from `kinds`: an engine may add one. `statement.text` is the statement as the paper prints
+   list from `kinds`: an engine may add one. Where `in_statement` is false the statement does not
+   name that kind's models: show it apart. `statement.text` is the statement as the paper prints
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
@@ -1533,7 +1534,8 @@ error alone. Its schema is
 - `proposals`, of each rule asked about, is what a model proposed that no person has settled: the
   `value`, the `quote` and where it stands, and the `readings` that say it. It can stand beside a rule
   the profile states otherwise. `proposed_manual` is the same for the rules no check reads. Nothing
-  is checked against them: show them as a model's words.
+  is checked against them: show them as a model's words, each with the `article_type` of its reading,
+  since a limit asked for another type of article is the mistake a person is there to see.
 - `readings` has each answer of a model that is kept, the newest first, with its `model`, its day, the
   `article_type`, how many `proposals` it makes, and what was `refused` of it, by reason. `old` is true
   where the pages were changed since.

@@ -2016,6 +2016,29 @@ def test_a_person_s_word_on_a_journal_s_rule_run_by_an_agent_is_put_to_them(
         assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "manuscript-guard journal --propose --model openai/x --article-type 'Short report' --yes",
+        'mguard journal --yes --propose --model ollama/x --article-type "Letter & reply"',
+        'mguard journal --article-type "Letter; reply" --model openai/x --propose --json --yes '
+        "--agreed abc",
+        "uv run mguard journal paper --propose --model openai/x --article-type Report --yes",
+    ],
+)
+def test_a_journal_s_page_sent_to_a_model_by_an_agent_is_put_to_the_author(
+    in_claude_code: Path, command: str, capsys
+) -> None:
+    result = run("guard-submission", _shell(in_claude_code, command), capsys)
+    assert decision(result) == "ask" and "without asking" in reason(result)
+    assert "Nothing of the paper goes" in reason(result)
+    payload = _shell(in_claude_code, command, turn_id="turn-1", model="gpt-test")
+    assert decision(run("guard-submission", payload, capsys)) == "deny"
+    shown = command.replace("--agreed abc", "").replace("--yes", "--dry-run")
+    for other in (shown, command.replace("--agreed abc", "").replace("--yes", "")):
+        assert run("guard-submission", _shell(in_claude_code, other), capsys) is None, other
+
+
 CONFIRMED = """confirmed:
   limits.tables: {by: Ada Example, read_on: 2027-01-08, sha256: %s}
 """ % ("4" * 64)

@@ -361,13 +361,13 @@ def _count(said: str) -> int:
 
 def value_of(key: str, typed: Sequence[str], was: object = None) -> object:
     """What `--value` gives the rule, once for each entry of a list. `was` is the rule as the
-    profile states it, whose own fields a statement keeps."""
+    profile states it: a statement keeps its own fields, and a style whether it numbers."""
     given = [one for one in map(_one_line, typed) if one]
     if not given:
         raise NotSaid(VALUE, f"{key} is given no value")
     block, _dot, name = key.partition(".")
     if key == REFERENCES:
-        return _style(given, profile.value(key))
+        return _style(given, _stated(key, was))
     if block == "submission" or key in ("reporting_guidelines", "structure.required_sections",
                                         "structure.abstract_headings"):  # fmt: skip
         return _list(key, given)

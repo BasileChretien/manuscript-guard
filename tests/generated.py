@@ -34880,6 +34880,82 @@ def quoted_pages(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, list[tuple[
                   for at, (kind, typed, same) in enumerate(quotes)]  # fmt: skip
 
 
+#: What a model can answer of a page that gives two types of article rules of their own, and why it
+#: is no proposal, None where it is one. `{a}` is this type's limit, `{o}` the other's, `{s}` the
+#: first digits of this type's, `{h}` and `{g}` headings the page gives and `{x}` one it does not.
+PAGE_SAYS = {
+    "other": "The abstract of an original article has at most {o} words",
+    "abstract": "The abstract of a short report holds no more than {a} words",
+    "parts": "An abstract stands under the headings {h} and {g}",
+    "funding": "Say who gave the funding, in a section headed {h} of support",
+    "file": "Send the main document as a Word file",
+    "letter": "Enclose a letter of one page",
+}
+PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
+    "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
+    "a limit as a number": (("limits.abstract_words", "{a}", "abstract"), None),
+    "the headings": (("structure.abstract_headings", ["{h}", "{g}"], "parts"), None),
+    "a statement with no heading": (("required_statements.funding", [], "funding"), None),
+    "the kind of file": (("submission.main_document", ["docx"], "file"), None),
+    "what no check reads": (("manual", ["a letter"], "letter"), None),
+    "the other type's limit": (("limits.abstract_words", ["{o}"], "abstract"), "number"),
+    "a part of the limit": (("limits.abstract_words", ["{s}"], "abstract"), "number"),
+    "a sentence put right": (("limits.abstract_words", ["{a}"], "~abstract"), "not-on-page"),
+    "a rule made up": (("manual", ["a letter"], "~letter"), "not-on-page"),
+    "two words": (("limits.abstract_words", ["{a}"], "{a} words"), "few-words"),
+    "a heading of its own": (("structure.abstract_headings", ["{h}", "{x}"], "parts"), "heading"),
+    "a part of a heading": (("structure.abstract_headings", ["{h:.4}"], "parts"), "heading"),
+    "the abstract for a heading": (("structure.abstract_headings", ["Abstract"], "parts"),
+                                   "abstract"),
+    "another statement": (("required_statements.ethics", [], "funding"), "statement"),
+    "another kind of file": (("submission.main_document", ["pdf"], "file"), "format"),
+    "a limit in words": (("limits.abstract_words", ["a few"], "abstract"), "value"),
+    "a rule of no list": (("limits.words", ["{a}"], "abstract"), "unknown-rule"),
+}  # fmt: skip
+_HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
+
+
+@st.composite
+def page_answers(draw: st.DrawFn) -> tuple[str, list[tuple[str, Any, str | None]]]:
+    """A journal's page and what a model answers of it: one entry of every kind of `PAGE_ANSWERS`,
+    in an order drawn, with why it is no proposal. The words are as the page has them, in other
+    spaces or another case, and the answer has entries of no shape among the others."""
+    first, other = draw(st.lists(st.integers(120, 9800), min_size=2, max_size=2, unique=True)
+                        .filter(lambda two: not str(two[0]).startswith(str(two[1]))))  # fmt: skip
+    heading, second, made_up = draw(st.permutations(_HEADINGS))[:3]
+    written = draw(st.sampled_from(("{:,}", "{}")))
+    put = {"a": written.format(first), "o": written.format(other), "s": str(first)[:-1],
+           "h": heading, "g": second, "x": made_up}  # fmt: skip
+    says = {name: words.format(**put) for name, words in PAGE_SAYS.items()}
+    text = "Instructions\n"
+    for words in draw(st.permutations(sorted(says.values()))):
+        if draw(st.booleans()):
+            words = words.replace(" ", draw(st.sampled_from(("\n", "  ", " \n "))), 1)
+        text += draw(st.sampled_from(("", "\n", "Note. "))) + words + ".\n"
+
+    def quoted(quote: str) -> str:
+        words = says.get(quote.lstrip("~"), quote.format(**put))
+        if quote.startswith("~"):
+            words = words.replace(" of ", draw(st.sampled_from((" for ", " of any ", " "))), 1)
+        how = draw(st.sampled_from((str, str.upper, lambda one: one.replace(" ", "\n ", 2))))
+        return how(words)
+
+    def given(values: list[str] | str) -> Any:
+        return first if isinstance(values, str) else [one.format(**put) for one in values]
+
+    answers: list[tuple[str, Any, str | None]] = [
+        (kind, {"rule": named, "values": given(values), "quote": quoted(quote)}, why)
+        for kind, ((named, values, quote), why) in PAGE_ANSWERS.items()]  # fmt: skip
+    shapeless = st.recursive(
+        st.none() | st.booleans() | st.integers() | st.text(max_size=5),
+        lambda inner: st.lists(inner, max_size=2)
+        | st.dictionaries(st.sampled_from(("rule", "values", "quote", "note")), inner, max_size=3),
+        max_leaves=5).filter(lambda one: not isinstance(one, dict) or not (
+            isinstance(one.get("rule"), str) and isinstance(one.get("quote"), str)))  # fmt: skip
+    answers += [("of no shape", one, "shape") for one in draw(st.lists(shapeless, max_size=3))]
+    return text, draw(st.permutations(answers))
+
+
 #: The forms `pages:` can be in, in a journal's profile, before a page is added to it: `{c}` is
 #: where a comment may stand, and the pages it lists already.
 PAGES_FORMS = {

@@ -1129,6 +1129,7 @@ features:
       tests/test_submission.py, tests/test_journal_saved_page.py, tests/test_journal_rules.py,
       tests/test_journal_confirm.py, tests/test_journal_propose.py,
       tests/test_properties.py::test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line,
+      tests/test_properties.py::test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else,
       tests/test_properties.py::test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else,
       tests/test_properties.py::test_a_page_is_added_to_a_profile_and_every_other_line_stays,
       tests/test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else]

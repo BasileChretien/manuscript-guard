@@ -102,8 +102,9 @@ ASKS: dict[str, str] = {
     "required_statements.trial-registration": "the registration of a trial.",
     "required_statements.use-of-ai": "a statement of how tools of artificial intelligence were "
     "used.",
-    "references": "the style of the references: its name, and numbered or not-numbered where the "
-    "page says which.",
+    "references": 'the style of the references. Its name alone is one value, such as "Harvard". '
+    "Where the page says whether the references are numbered, a second value: numbered or "
+    "not-numbered.",
     "submission.main_document": "the kinds of file the main document may be sent as, from: pdf, "
     "docx, doc, rtf, odt, tex.",
     "english_variant": "the spelling the page asks for: en-GB, en-US or either.",
@@ -172,8 +173,9 @@ Answer with one JSON object and nothing else, with no text before or after it:
 {"rules": [{"rule": "a name from the list above", "values": ["the value, or each of them"], \
 "quote": "the words of the page"}]}
 
-"values" is always a list of texts: ["250"], ["yes"], ["Background", "Methods"]. "rules" is an \
-empty list where the pages give no rule for this type of article.
+"values" is always a list of texts: ["250"], ["yes"], ["Background", "Methods"]. A number is in \
+digits, "2" where the page writes "two". "rules" is an empty list where the pages give no rule for \
+this type of article.
 """
 )
 

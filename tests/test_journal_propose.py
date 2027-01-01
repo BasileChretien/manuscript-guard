@@ -300,7 +300,7 @@ def test_while_ollama_has_not_said_where_a_model_runs_it_is_not_asked(
 def test_a_custodian_s_restriction_is_said_and_does_not_stop_it(paper, provider, capsys) -> None:
     """It is about the data and what is computed from them, and none of it is sent."""
     settings = yaml.safe_load((paper / "paper.yaml").read_text(encoding="utf-8"))
-    settings["custodian"] = {"name": "A registry", "restricts_sending": True}
+    settings["custodian"] = {"restricts_sending": True}
     (paper / "paper.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
     assert run(paper, capsys, *asks("--dry-run"))["custodian"] is True
     capsys.readouterr()
@@ -535,7 +535,7 @@ def test_journal_lists_what_is_proposed_and_by_whom(paper, provider, capsys) -> 
     assert "1 of its entries not taken: 1 gives words that do not say" in out
     assert main(["journal", str(paper)]) == 0
     out = capsys.readouterr().out
-    assert f"  proposed     limits.abstract_words  150  ({MODEL}, {TODAY})" in out
+    assert f"  proposed     limits.abstract_words  150  ({MODEL}, {TODAY}, for {TYPE})" in out
     assert "  proposed     manual  a letter of one page at the most" in out
     assert "limits.tables" in out.split("nobody has said anything of: ")[1].splitlines()[0]
 
@@ -552,8 +552,8 @@ def test_the_same_request_is_not_paid_for_twice(paper, provider, capsys) -> None
     # The page changed, so it is another request; and a second of a day has a name of its own.
     change(paper / PAGE, "a Word file", "a Word file or in PDF")
     said = run(paper, capsys, *asks("--yes"))
-    assert {Path(one["path"]).name for one in said["readings"]} == {
-        f"{TODAY}.openai-model-a.yaml", f"{TODAY}.openai-model-a.2.yaml"}  # fmt: skip
+    assert [Path(one["path"]).name for one in said["readings"]] == [
+        f"{TODAY}.openai-model-a.2.yaml", f"{TODAY}.openai-model-a.yaml"]  # fmt: skip
     assert len(provider.requests) == 3
 
 
@@ -568,7 +568,13 @@ def test_a_reading_of_pages_that_changed_is_old_and_says_what_they_still_say(
     assert [(one["why"], one["times"]) for one in reading["refused"]] == [("not-on-page", 1)]
     assert rule(said, "limits.abstract_words")["state"] == "proposed"
     assert rule(said, "limits.tables")["state"] == "open"
+    # A page that is not stored here is taken as the profile records it; where it records none,
+    # nothing tells.
     (paper / PAGE).unlink()
+    assert run(paper, capsys)["readings"][0]["old"] is False
+    held = yaml.safe_load((paper / PROFILE).read_text(encoding="utf-8"))
+    del held["page_sha256"]
+    (paper / PROFILE).write_text(yaml.safe_dump(held), encoding="utf-8")
     assert run(paper, capsys)["readings"][0]["old"] is None
 
 
@@ -595,6 +601,23 @@ def test_two_models_that_say_the_same_make_one_proposal(paper, provider, capsys)
     (one,) = rule(said, "limits.abstract_words")["proposals"]
     assert len(one["readings"]) == 2
     assert len(rule(said, "limits.tables")["proposals"]) == 2, "two sentences are two proposals"
+
+
+def test_a_limit_proposed_for_another_type_of_article_says_so(paper, provider, capsys) -> None:
+    """Two readings, each for a type of its own, give the abstract two limits."""
+    run(paper, capsys, *asks("--yes"))
+    provider.answer = reply({**ABSTRACT, "values": ["300"],
+                             "quote": "The abstract has no more than 300 words"})  # fmt: skip
+    run(paper, capsys, *asks("--yes", of="Original article"))
+    assert main(["journal", str(paper)]) == 0
+    out = capsys.readouterr().out
+    for most, of in (("150", TYPE), ("300", "Original article")):
+        assert f"limits.abstract_words  {most}  ({MODEL}, {TODAY}, for {of})" in out
+    said = run(paper, capsys)
+    types = {one["path"]: one["article_type"] for one in said["readings"]}
+    found = rule(said, "limits.abstract_words")["proposals"]
+    assert {(one["value"], types[one["readings"][0]]) for one in found} == {
+        (150, TYPE), (300, "Original article")}  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -678,8 +701,9 @@ def test_what_a_person_settled_is_proposed_no_more(paper, provider, capsys) -> N
         assert said["error"]["code"] == ("changed" if given else "value")
     # The profile states another that nobody confirmed: what the model says stands beside it.
     run(paper, capsys, "--take-out", "limits.tables")
-    change(paper / PROFILE, "limits: {}", "limits:\n  tables: 3")
-    change(paper / PROFILE, "quotes: {}", 'quotes:\n  limits.tables: "no more than two tables"')
+    held = yaml.safe_load((paper / PROFILE).read_text(encoding="utf-8"))
+    held |= {"limits": {"tables": 3}, "quotes": {"limits.tables": "no more than two tables"}}
+    (paper / PROFILE).write_text(yaml.safe_dump(held), encoding="utf-8")
     now = rule(run(paper, capsys), "limits.tables")
     assert now["state"] == "unconfirmed" and now["value"] == 3
     assert [one["value"] for one in now["proposals"]] == [2]
@@ -716,6 +740,7 @@ def test_a_model_that_read_the_journal_s_page_alone_is_told_and_not_asked_of_the
 ) -> None:
     """The one exception to "each model on record is named" (Basile, 2027-01-01). It stands in one
     place: with nothing in `NOT_NEEDED` the model is named like any other."""
+    assert main(["declare", "ai-use", str(paper), "--as", "Ada Example", "--none"]) == 0
     project = load_project(paper)[0]
     before = ai_use.wanted(project), statement.ai_use_statement(project)
     run(paper, capsys, *asks("--yes"))

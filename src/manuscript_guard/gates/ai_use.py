@@ -101,9 +101,9 @@ KINDS = (
     Kind("figure-reading", "Readings of a figure", "read a figure"),
     Kind("search-terms", "Terms written for a literature search",
          "wrote a literature search's terms"),
+    Kind("journal-page-reading", "Readings of the journal's instructions", READ_THE_PAGE),
     Kind("appraisal", "Appraisals of a similar study's method", APPRAISED),
     Kind("assistant", "Conversations with the writing assistant", ASSISTED),
-    Kind("journal-page-reading", "Readings of the journal's instructions", READ_THE_PAGE),
 )  # fmt: skip
 
 #: The kinds whose models the statement need not name. D6.7 has it name each model on record, and

@@ -233,7 +233,13 @@ def readings(project: Project, slug: str, path: Path, pages: Pages) -> list[Read
         return []
     now = pages_digest(pages)
     found = [_reading(one, pages, path, now) for one in sorted(where.glob("*.yaml"))]
-    return sorted(found, key=lambda one: one.on or "", reverse=True)
+    return sorted(found, key=lambda one: (one.on or "", _of_the_day(one.path)), reverse=True)
+
+
+def _of_the_day(kept: Path) -> int:
+    """Which of a model's readings of one day it is, as `panel/journal_run` names them."""
+    number = kept.stem.rpartition(".")[2]
+    return int(number) if number.isascii() and number.isdigit() else 1
 
 
 def _reading(kept: Path, pages: Pages, path: Path, now: str | None) -> Reading:

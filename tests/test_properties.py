@@ -25293,9 +25293,20 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
 # ------------------------------------------------------ a journal's pages, and its rules' words
 
 
-from generated import journal_profiles, quoted_pages, ruled_profiles  # noqa: E402
+from generated import (  # noqa: E402
+    journal_profiles,
+    page_answers,
+    quoted_pages,
+    ruled_profiles,
+)
 
-from manuscript_guard import journal_pages, journal_rules, journal_write  # noqa: E402
+from manuscript_guard import (  # noqa: E402
+    journal_confirm,
+    journal_pages,
+    journal_proposals,
+    journal_rules,
+    journal_write,
+)
 
 
 @holds(40, quoted_pages())
@@ -25319,6 +25330,52 @@ def test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else(
             assert one.before == "\n".join(lines)[-journal_rules.AROUND_CHARS :], kind
             lines = text[end:].split("\n")[: 1 + journal_rules.AROUND_LINES]
             assert one.after == "\n".join(lines)[: journal_rules.AROUND_CHARS], kind
+
+
+@holds(40, page_answers())
+def test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else(
+    drawn: tuple[str, list[tuple[str, Any, str | None]]],
+) -> None:
+    """A proposal has its words on the page, and its number, its headings and its kind of file in
+    them. Each other entry is none, for the one reason it has, and no answer stops the reading."""
+    text, answers = drawn
+    page = journal_quotes_gate.Page(Path("a.txt"), (), "", True)
+    for kind, entry, why in answers:
+        try:
+            found, said = journal_proposals.hold(entry, ((page, text),), Path("a.yaml")), None
+        except journal_proposals.NoProposal as exc:
+            found, said = None, exc.why
+        assert said == why, (kind, entry)
+        if found is not None:
+            assert found.quote == " ".join(entry["quote"].split()), kind
+            assert journal_quotes_gate._on_page(text, found.quote), kind
+    holds, refused = journal_proposals.sorted_out(
+        [entry for _kind, entry, _why in answers], ((page, text),), Path("a.yaml"))  # fmt: skip
+    assert [why for _entry, why in refused] == [why for *_rest, why in answers if why is not None]
+    assert len({(one.rule, one.digest) for one in holds}) == len(holds)
+
+
+def _proposals_with(module: Any, name: str, broken: object) -> Callable[..., None]:
+    return lambda patch: patch.setattr(module, name, broken)
+
+
+_PROPOSALS_BROKEN = {
+    "a model's words are on no page": _proposals_with(
+        journal_confirm, "_on_page", lambda page, words: True),
+    "a model's number is not in its words": _proposals_with(
+        journal_confirm, "_numbers_of", lambda key, value: ()),
+    "a model's number is a part of the one in its words": _proposals_with(
+        journal_confirm, "_states", lambda words, number: str(number) in words.replace(",", "")),
+    "two of a page's words are enough for a model": _proposals_with(journal_confirm, "FEWEST", 2),
+    "a model's kind of file is not in its words": _proposals_with(
+        journal_confirm, "_formats_unnamed", lambda quotes, rules, path: ()),
+    "a model's heading is not in its words": _proposals_with(
+        journal_proposals, "_on_page", lambda page, words: True),
+    "a model's heading is a part of a word": _proposals_with(
+        journal_proposals, "_on_page", lambda page, words: words.casefold() in page.casefold()),
+    "a model's statement is of anything": _proposals_with(
+        journal_proposals, "_ABOUT", dict.fromkeys(journal_proposals._ABOUT, "")),
+}  # fmt: skip
 
 
 def _a_rule_s_words_are_looked_for_as_typed(patch: pytest.MonkeyPatch) -> None:
@@ -43840,6 +43897,10 @@ BROKEN = {
            ("a journal's page is made small a letter at a time",
             _a_page_is_made_small_a_letter_at_a_time),
        )},
+    **{case: (
+        broken,
+        test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else)
+       for case, broken in _PROPOSALS_BROKEN.items()},
     **{case: (broken, test_a_page_is_added_to_a_profile_and_every_other_line_stays)
        for case, broken in (
            ("a journal's profile is written again by the library",

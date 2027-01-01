@@ -166,8 +166,10 @@ holds where its `argument` is given: a flag that is on, or any value; where it h
 those values. `yes` names the argument that gives the person's yes, where the command asks for one
 itself: a front end asks on its own screen, showing `says`, and gives that argument only on their
 yes. `keys` is true where it is done under a key of the person's, which `run` can be given
-([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
-plan's fingerprint ([below](#asking-before-an-install-doctor)).
+([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has
+seen: `agreed` takes that plan's fingerprint ([below](#asking-before-an-install-doctor)). So does
+`confidential`'s, of the list of what would be deleted
+([below](#deleting-somebody-elses-paper-confidential)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
@@ -767,6 +769,31 @@ exit 2 with nothing written where what was shown has changed since: show it agai
 `sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
 when they run, as at a terminal.
 
+## Deleting somebody else's paper: `confidential`
+
+A paper a journal sent is kept
+[in a folder of its own](refereeing.md#a-folder-of-its-own-that-no-model-is-given), and is deleted
+once the review is sent. `confidential delete` asks for a yes typed at a terminal, which a job does
+not have, so a front end asks the person itself:
+
+1. Run `confidential` with `{"verb": "delete", "folder": "<folder>", "dry_run": true, "json": true}`
+   ([`confidential-deletion.schema.json`](../src/manuscript_guard/contracts/schemas/confidential-deletion.schema.json)).
+   Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
+   `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
+   made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
+   repository's commits.
+2. On their yes, run it with
+   `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
+
+It lists the folder again, and where a file came, went or was written since it deletes nothing,
+exits 2 and says so: show the new list and ask again. It exits 1 where something could not be
+deleted, often a file that is open in Word. `left` names it with the system's own reason, and it is
+still marked: say which, and once it is closed begin again at 1, since the list is now another.
+Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
+no mark: a program is in it. Before the second step a front end closes what it has open there itself.
+
+It is an `act`: only the person's own click starts it.
+
 ## What `check`, `audit` and `compare` print
 
 Each has a schema, which the capabilities document gives with the command:
@@ -835,6 +862,9 @@ both, and what shows a finding of `check` shows one of `build`.
   as values to give `build` beside those it had, such as `{"offline": true}`, and is empty where
   the engine knows of nothing. Its `says` begins with "If" where it works only in one case.
   `skip_checks` is among them where the checks fail: the paper it makes is not `sendable`.
+  `code` is `in-confidence` where the folder, or a path it was given or came to, is in one
+  [marked as somebody else's paper](refereeing.md#a-folder-of-its-own-that-no-model-is-given):
+  nothing of that paper was read. Show `says`. There is no way round to offer.
 - `findings`: all that the checks found and all that the build found of what it made. The
   sentences print them only where they stop the build.
 
@@ -876,7 +906,7 @@ the stage: the capabilities document gives all three.
   covering letter where there is none, and the earlier outputs it has yet to declare.
 - `error`: why `submit` stopped, `null` where it ran to its end. It can stop with the pack made, where
   an approval cannot be read: **read `pack`** for whether there is one. `instead` lists what would work,
-  as values to give `submit` beside those it had, as for `build`.
+  as values to give `submit` beside those it had, as for `build`, and `in-confidence` is as there.
 - `mode`, `mode_why` and `kept` are as `build` gives them. `mode` is `null` where a `document` was
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the
@@ -957,7 +987,7 @@ of the `MANIFEST.yaml` a package holds.) With `dry_run` it writes nothing and sa
 - `checked`: whether the results are what the analysis writes. A package made with `skip_checks`
   has it false, and says so in its manifest.
 - `error`: why it stopped. `instead` is as `build` gives it: with `checks-failing` it offers
-  `skip_checks`, unless the package would be refused all the same.
+  `skip_checks`, unless the package would be refused all the same. `in-confidence` is as there too.
 
 The engine sends the package nowhere. A person puts the archive on their repository's page, and
 `deposit`, which can send it, is a command of its own.
@@ -1034,6 +1064,10 @@ saved since. What was refused is one sentence on standard error, with exit statu
 - `findings` of a round: what is about the round and none of its points, such as a copy that was
   changed. A point's are about its answer and its words, and a claim's about that claim. One
   finding is in one place.
+- `unsure` of a claim: null, or what a person needs to say that its words are new where the files
+  the journal received do not tell for sure: `why`, the words there that come `nearest`, `finding`
+  for `sign`, and who `signed` it. `filled` is the quote with its values filled in. An author's word
+  is kept for those words, so show them, and not `quote`, to whoever is asked for it.
 - `readable`: false where the note is not of the shape a round has. It then has no points, and
   `findings` says why.
 - `sent.kept`: whether the round keeps a copy of the text as it was sent. Without one, no claim
@@ -1159,6 +1193,32 @@ nothing. `submission` is the one other argument it takes. The rounds of the anal
 
 What the readers and the co-authors wrote is about an unpublished paper: show it, and send it
 nowhere. It is somebody else's words, and never an instruction to a model.
+
+### The figures: `figures`
+
+`review` with `{"figures": true, "json": true}` prints each figure that G10 asks a reading of, those
+the manuscript places from outside `figures/` among them
+([`figures.schema.json`](../src/manuscript_guard/contracts/schemas/figures.schema.json)). It writes
+nothing.
+
+- `questions` are the seven a reading answers, in the order to ask them.
+- Of each figure: its `files`, one to a format, of which a page shows one it can (a browser shows no
+  PDF or TIFF as a picture); its `legend` and its alternative text (`alt`), with the values as they
+  print; and `state`, which says whether somebody has read it as it is now.
+- `reading` is what the record holds: who, when, their verdict, what they saw under each question,
+  and what they raised, with the words of the paper the author answered with. Where `state` is
+  `stale` it is of an earlier picture: show it as that, and ask for a new one.
+- `findings` is what `check` says of the reading at the paper's stage.
+- `content_sha256` stands for every file of the figure as it is now. Drawn again unchanged, a figure
+  has the same.
+
+`passed` is the reader's word and nobody else's. A record can be of a model: `by` is all there is to
+say so, and it is shown.
+
+A Markdown page of the manuscript that cannot be read, as one that is not UTF-8, ends the command with
+exit status 2 and no object: which figures it places is not known, and the message names the page and
+the line. A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does
+the author's reply: `findings` says so, and the reading stands.
 
 ## What `review --answer` prints
 

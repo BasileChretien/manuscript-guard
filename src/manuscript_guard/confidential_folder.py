@@ -96,13 +96,24 @@ def start(folder: Path, papers: Sequence[Path], today: date) -> Started:
         raise ContractError(f"the paper could not be copied into {folder}: {why}. What is there "
                             "is marked; delete the folder and start again") from None  # fmt: skip
     kept = Kept(folder, today.isoformat(), versions)
-    return Started(kept, papers, _above(folder, ".git"))
+    return Started(kept, papers, above(folder, ".git"))
 
 
 def _can_be_taken(papers: Sequence[Path]) -> None:
     if not papers:
         raise ContractError("name the paper: a file, or several with its supplements")
     _are_files(papers)
+    for paper in papers:
+        _can_be_copied(paper)
+
+
+def _can_be_copied(file: Path) -> None:
+    """A file is known by its name alone, so one of these would mark the folder it is copied to,
+    or make a project of it, and `delete` takes away no folder that holds either."""
+    if file.name.casefold() in (MARK, "paper.yaml"):
+        raise ContractError(f"{file} is not copied in: {file.name} is the name of a file that says "
+                            "what the folder it is in holds. Give it another name. Nothing was "
+                            "changed")  # fmt: skip
 
 
 def _are_files(papers: Sequence[Path]) -> None:
@@ -123,7 +134,7 @@ def _can_be_made(folder: Path) -> None:
     if found is not None and not found.why:
         raise ContractError(f"{found}, and each such paper has a folder of its own. Nothing was "
                             "made")  # fmt: skip
-    project = _above(folder, "paper.yaml")
+    project = above(folder, "paper.yaml")
     if project is not None:
         raise ContractError(f"{folder} is inside the project {project}, and what works on a "
                             "project works on all of its folder. Keep the paper elsewhere. "
@@ -136,7 +147,7 @@ def _can_be_made(folder: Path) -> None:
                             "made")  # fmt: skip
 
 
-def _above(folder: Path, name: str) -> Path | None:
+def above(folder: Path, name: str) -> Path | None:
     """The folder that holds `name`, from `folder` upwards, by its path and by where that leads."""
     real = Path(os.path.realpath(folder))
     return next((one for start in (folder, real) for one in (start, *start.parents)
@@ -235,6 +246,7 @@ class _Listing:
             if os.path.lexists(self.folder / at):
                 raise ContractError(f"{at} is there already, and add writes over nothing. Nothing "
                                     "was added")  # fmt: skip
+            _can_be_copied(file)
             self.copies.append((file, at))
         return at
 

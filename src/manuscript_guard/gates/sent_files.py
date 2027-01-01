@@ -45,17 +45,19 @@ _SHOWN = 300
 
 @dataclass(frozen=True)
 class Unsure:
-    """A claim whose words may be new and may not, for a program to put to an author: why, the
-    words of the sent file that come nearest, what `sign` calls it, and who signed it."""
+    """A claim whose words may be new and may not, for a program to put to an author: why, its
+    words with the values filled in, which are those a word is kept for, the words of the sent
+    file that come nearest, what `sign` calls it, and who signed it."""
 
     why: str
+    filled: str
     nearest: str | None
     finding: str
     signed: dict[str, str] | None = None
 
     def as_json(self) -> dict[str, Any]:
-        return {"why": self.why, "nearest": self.nearest, "finding": self.finding,
-                "signed": self.signed}  # fmt: skip
+        return {"why": self.why, "filled": self.filled, "nearest": self.nearest,
+                "finding": self.finding, "signed": self.signed}  # fmt: skip
 
 
 def held_to_files(
@@ -129,7 +131,7 @@ def settled(
     from manuscript_guard.sign_offs import ANY_AUTHOR, Signable, digest_of, path_of, settle
 
     names = ", ".join(record["file"] for record, _text in as_files(project, number, document))
-    known = finding_id(number, quote)
+    known, filled = finding_id(number, quote), " ".join(quote.split())
     finding = Finding(
         gate=GATE,
         code=CODE,
@@ -141,12 +143,12 @@ def settled(
     )  # fmt: skip
     signable = Signable(
         role=ANY_AUTHOR, id=known, findings=(finding,),
-        digest=digest_of("new", number, " ".join(quote.split()),
+        digest=digest_of("new", number, filled,
                          sorted((document.get(COPY) or {}).items())))  # fmt: skip
     said = settle(project, signable)
     signed = None
     if all(one.severity == INFO for one in said):
         record = read_structured(path_of(project, known))
         signed = {"by": str(record["person"]), "on": str(record["signed_on"])}
-    unsure = Unsure(str(found.why), found.nearest, known, signed)
+    unsure = Unsure(str(found.why), filled, found.nearest, known, signed)
     return said, unsure, signable

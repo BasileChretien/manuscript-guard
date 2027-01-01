@@ -424,6 +424,12 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
+    if _DELETES_THEIRS.search(joined):
+        said.append(
+            "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
+            "all that is kept beside it. Whether it is still needed is the person's to say, and "
+            "what it lists is not for a model: run it yourself, at a terminal."
+        )
     if _APPROVE.search(joined):
         said.append(
             "`manuscript-guard approve` records that an author read the manuscript and approves "
@@ -777,6 +783,11 @@ _COMMUNICATE_DONE = re.compile(
 )
 _COMMUNICATE_ABANDON = re.compile(
     _TOOL + r"communicate\b" + _SAME_COMMAND + r"(?<![\w-])--abandon\b", re.IGNORECASE
+)
+#: `confidential delete`, whatever the folder: one that is named in full is refused before this
+#: (`hooks_confidential`), and one in a variable is not seen.
+_DELETES_THEIRS = re.compile(
+    _TOOL + r"[\"']?confidential\b" + _SAME_COMMAND + r"(?<![\w-])delete(?![\w-])", re.IGNORECASE
 )
 #: `--post` as a word of the command, which `communicate publish` posts with.
 _POST_FLAG = re.compile(r"--post(?:=.*)?", re.IGNORECASE | re.DOTALL)

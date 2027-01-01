@@ -1675,6 +1675,8 @@ def main(argv: list[str] | None = None) -> int:
         _start_daily_update(args, named)
         refused = _refused_for_latex(args)
     if refused is not None:
+        if cli_build.told_in_confidence(args, refused):
+            return 2
         print(f"manuscript-guard: {refused}", file=sys.stderr)
         if args.command == "proof" and args.json:
             from manuscript_guard.proof import report as proof_told

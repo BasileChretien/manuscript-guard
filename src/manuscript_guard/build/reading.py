@@ -42,13 +42,13 @@ from __future__ import annotations
 import json
 import re
 import secrets
-import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.process_tree import within
 from manuscript_guard.said import say
 from manuscript_guard.text.fences import Fence, commented_listings, fenced_spans
 from manuscript_guard.text.masking import front_matter_end
@@ -93,12 +93,8 @@ def _json(
     the build's own run of pandoc then reports. `limit` is how many seconds pandoc is
     given: past it pandoc is stopped and `subprocess.TimeoutExpired` is raised. The build
     gives none and waits, as it waits for the run that makes the document."""
-    finished = subprocess.run(
-        [pandoc, "-f", "markdown", "-t", "json"],
-        input=markdown.encode("utf-8"),
-        capture_output=True,
-        cwd=cwd,
-        timeout=limit,
+    finished = within(
+        [pandoc, "-f", "markdown", "-t", "json"], limit, given=markdown.encode("utf-8"), cwd=cwd
     )
     if finished.returncode != 0:
         return None

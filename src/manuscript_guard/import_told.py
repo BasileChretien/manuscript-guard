@@ -14,6 +14,7 @@ so that a person and a program read the same ones.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
@@ -21,9 +22,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from manuscript_guard.contracts import ContractError
 from manuscript_guard.findings import lines_withheld
 
 if TYPE_CHECKING:
+    from manuscript_guard.hidden.screen import Reading
     from manuscript_guard.text_files import TextFiles
 
 SCHEMA = "manuscript-guard/import/1"
@@ -161,10 +164,29 @@ class Told:
     answers: list[dict[str, Any]] = field(default_factory=list)
     replies: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    #: What the document hides from its reader, or says to a model, as `screen --json` says it.
+    screened: dict[str, Any] = field(default_factory=dict)
+    #: The names on the tracked changes of the document.
+    changed_by: list[str] = field(default_factory=list)
     #: The files of the text as the import found them, which `files` holds the digests of.
     found: TextFiles | None = None
+    #: The digest of the document as it was read, then each option that changes what is done.
+    of: tuple[str, ...] = ()
+    #: The files of the text, before anything of them was read.
+    text: TextFiles | None = None
+    #: With `--agreed`, whether what the import would do was what had been agreed to.
+    agreed: bool | None = None
     #: The exit status, once it has ended.
     status: int | None = None
+
+    def holds(self, digest: str) -> None:
+        """Raise where the document, of that digest now, or the text is not what this import
+        read: what is written next would not be what this one said."""
+        if self.of[:1] != (digest,):
+            raise ContractError(f"{self.document} changed while the command ran, so nothing was "
+                                "written. Run it again.")  # fmt: skip
+        if self.text is not None:
+            self.text.unchanged()
 
 
 _NOW: ContextVar[Told | None] = ContextVar("the import being recorded", default=None)
@@ -200,6 +222,32 @@ def of_part(supplementary: bool) -> None:
     """Which of the paper's two documents came back."""
     if (told := _NOW.get()) is not None:
         told.part = "supplement" if supplementary else "main"
+
+
+def asked(digest: str, *options: str) -> None:
+    """The document as it was read, and the options that change what is done with it."""
+    if (told := _NOW.get()) is not None:
+        told.of = (digest, *options)
+
+
+def over(text: TextFiles) -> None:
+    """The files of the text, as they were before anything of them was read."""
+    if (told := _NOW.get()) is not None:
+        told.text = text
+
+
+def hides(reading: Reading) -> None:
+    """What the document hides from its reader (`hidden.screen`)."""
+    if (told := _NOW.get()) is not None:
+        from manuscript_guard.letters.told import screened
+
+        told.screened = screened(reading)
+
+
+def whose(names: Iterable[str]) -> None:
+    """The names on the document's tracked changes."""
+    if (told := _NOW.get()) is not None:
+        told.changed_by = list(names)
 
 
 def planned(project, known: Mapping[str, tuple], plan, *, found, sent: Mapping[str, str],
@@ -296,6 +344,29 @@ def replied(found: Iterable) -> None:
                          for one in found]  # fmt: skip
 
 
+def fingerprint(told: Told) -> str:
+    """16 hexadecimal digits that stand for all an import would do: the document it reads, how it
+    was asked, and what it says it would write, file and leave."""
+    would = {"of": told.of, "part": told.part, "refused": told.refused, **_what(told)}
+    return hashlib.sha256(json.dumps(would, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def _what(told: Told) -> dict[str, Any]:
+    """What came back, and what becomes of each part of it."""
+    return {
+        "changed_by": told.changed_by,
+        "files": told.files,
+        "changes": told.changes,
+        "left": told.left,
+        "comments": told.comments,
+        "records": told.records,
+        "suggestions": told.suggestions,
+        "answers": told.answers,
+        "reference_replies": told.replies,
+        "notes": told.notes,
+    }
+
+
 def document(told: Told) -> dict[str, Any]:
     """The import as `import --json` says it. Raises `TextChangedError` where nothing was
     written and a file of the text was saved since it was read: the text said here would not be
@@ -306,18 +377,13 @@ def document(told: Told) -> dict[str, Any]:
         "schema": SCHEMA,
         "ok": told.status == 0,
         "applied": told.applied,
+        "agreed": told.agreed,
+        "fingerprint": None if told.applied else fingerprint(told),
         "document": told.document,
         "part": told.part,
         "refused": told.refused,
-        "files": told.files,
-        "changes": told.changes,
-        "left": told.left,
-        "comments": told.comments,
-        "records": told.records,
-        "suggestions": told.suggestions,
-        "answers": told.answers,
-        "reference_replies": told.replies,
-        "notes": told.notes,
+        "screened": told.screened,
+        **_what(told),
     }
 
 

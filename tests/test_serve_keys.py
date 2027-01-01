@@ -531,7 +531,7 @@ def test_the_document_says_which_run_uses_a_key(served: Serve) -> None:
         for effect in one["effects"]
         if effect["keys"]
     }
-    assert using == {("review", "sends", "run")}
+    assert using == {("review", "sends", "run"), ("journal", "sends", "propose")}
 
 
 # ---------------------------------------------------------------- the parts

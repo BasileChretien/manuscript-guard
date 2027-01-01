@@ -76,8 +76,9 @@ so.
 It reads the newest version in the folder's list, the supplement with it, as `audit` does: Word,
 PDF, LaTeX and Markdown. A file given by hand goes before the list. What it does not read is named
 in the answer and in the draft: figures, a file of another kind, a `.tex` that the paper does not
-input, how many equations a Word file has that were made in Word, and that the tables of a PDF are
-lines and not cells. What a paper in LaTeX inputs is among its files, so the yes is for it too.
+input, a package of the authors, how many equations a Word file has that were made in Word, and that
+the tables of a PDF are lines and not cells. What a paper in LaTeX inputs is among its files, so the
+yes is for it too.
 
 - The window is set for the text and the answer together. Nothing here counts a model's tokens
   exactly, so the first size is an estimate. Where Ollama says that the text is too long, or the

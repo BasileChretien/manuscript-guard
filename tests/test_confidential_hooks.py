@@ -159,6 +159,14 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
     'cd $D; mguard confidential --report-draft "my new report.md" read .',
     'mguard confidential --file "$D/my paper.md" --model "$M" read "$D"',
     "python -c \"run(['mguard', 'confidential', '--file', 'my own paper.md', 'read', f])\"",
+    # A name that holds what would end a command, or a verb.
+    'cd $D; mguard confidential --file "Smith & Jones.docx" --model m read .',
+    "cd $D; mguard confidential --file 'a; b.docx' 'what to show first.md' --model m read .",
+    'cd $D; mguard confidential --file "Confidential & old.docx" read .',
+    'mguard confidential --file "$D/Smith & Jones.docx" --model m read $D',
+    # The same, in the quotes of another command.
+    "bash -c 'cd $D; mguard confidential --file \"Smith & Jones.docx\" --model m read .'",
+    "python -c \"run(['mguard', 'confidential', '--file', 'Smith & Jones.docx', 'read', f])\"",
 ])  # fmt: skip
 def test_a_reading_by_a_model_is_the_persons_where_the_folder_cannot_be_told(
     command: str, desk: Path, capsys, monkeypatch

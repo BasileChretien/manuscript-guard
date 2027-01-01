@@ -6,7 +6,8 @@ which pandoc prints as its caption. "Figure 1 shows ..." goes on a sentence of t
 table's number (`text/captioned.py`), and is no legend. G4, which counts a legend's words, takes
 any paragraph that opens with the number (`figure_files._legend_after`). In LaTeX it is the
 caption of the float that holds the figure, where the float holds one figure and one caption: of
-two, which caption is of which figure is not guessed at.
+two, which caption is of which figure is not guessed at. A picture that is not found is one of
+them, and so is a caption that LaTeX does not number.
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ _LABEL = re.compile(
     r"|\s+(?:\([A-Za-z]\)\s+)?(?=[A-Z])"
     r"|\s*$)"
 )
+#: A caption of a LaTeX float, numbered or not.
+_CAPTION = re.compile(r"\\caption(?:of)?\*?(?![A-Za-z])")
 #: A figure as its folder and its name with no suffix, since its exports in several formats are
 #: one figure (`figure_review.choose`).
 Named = tuple[Path, str]
@@ -107,7 +110,7 @@ def _latex(project: Project, manuscript: Path) -> Iterator[tuple[Named, Legend]]
         graphics_folders,
         resolve_graphic,
     )
-    from manuscript_guard.text.latex.printed import captions_in
+    from manuscript_guard.text.latex.printed import _passed_over, captions_in
     from manuscript_guard.text.latex.structure import ENTRY, SUPPLEMENT_ENTRY, read_document
     from manuscript_guard.text.latex.views import bindings
 
@@ -123,14 +126,22 @@ def _latex(project: Project, manuscript: Path) -> Iterator[tuple[Named, Legend]]
         sources = [one for one in tree if not one.path.lower().endswith(".sty")]
         captions = captions_in(sources)
         for source in sources:
+            read, _comments = _passed_over(source.reading)
             placed = [(one.start, (figures, one.key)) for one in bindings(source)[0]
                       if one.namespace == "figure"]  # fmt: skip
+            lost = []
             for at, written in _included_at(source):
                 file = resolve_graphic(manuscript, entry, source.imported, folders, written)
-                if file is not None:
+                if file is None:
+                    lost.append(at)
+                else:
                     placed.append((at, named(file)))
             for start, end in source.reading.figures:
                 first, last = (source.text.count("\n", 0, at) + 1 for at in (start, end))
+                if any(start <= at < end for at in lost) or sum(
+                    read(one.start()) for one in _CAPTION.finditer(source.text, start, end)
+                ) != 1:
+                    continue
                 inside = {figure for at, figure in placed if start <= at < end}
                 said = [(line, text) for path, line, text in captions
                         if path == source.path and first <= line <= last]  # fmt: skip

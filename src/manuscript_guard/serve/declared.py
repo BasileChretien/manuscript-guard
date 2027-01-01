@@ -160,7 +160,10 @@ COMMANDS: dict[str, Declared] = {
     ),  # fmt: skip
     "stages": _row(),
     "journal": _row(
-        "template replace page begin name url value quote as_ agreed json",
+        "template replace page begin name url value quote as_ agreed json model article_type",
+        Effect(SENDS, "Sends the text of the journal's stored pages and the type of article to the "
+               "model named, and nothing of the paper. `journal --propose --dry-run` says what "
+               "goes to which host.", _given("propose"), _DRY, yes="yes", keys=True),
         Effect(ACT, "Records that a named person read the journal's page and says that a rule is "
                f"the one for this paper. {_AS_A_PERSON}", _given("confirm")),
         Effect(ACT, "Records that a named person looked for a rule on the journal's pages and "
@@ -362,7 +365,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row(
-        "apply force json",
+        "apply force json agreed",
         # The one document built offline that still fetches: it is compared with the one that came
         # back, where the picture is.
         Effect(SENDS, "Where the manuscript names an image by a web address, or the citation "

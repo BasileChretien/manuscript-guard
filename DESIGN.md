@@ -166,6 +166,7 @@ comment or a test, is to the page of that title below.
 - [A reviewer's report is drafted from its round, and the works it cites are checked](docs/design/a-reviewer-s-report-is-drafted-from-its-round-and-the-works.md)
 - [The editor shows `check`'s findings, on save and as the author types](docs/design/the-editor-shows-check-s-findings-on-save-and-as-the-author.md)
 - [A co-author reads the paper where its checks are](docs/design/a-co-author-reads-the-paper-where-its-checks-are.md)
+- [A co-author approves the paper on their page](docs/design/a-co-author-approves-the-paper-on-their-page.md)
 - [The desktop app follows the engine, which says what it can do](docs/design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md)
 - [A command run through `serve` is the command line the terminal runs](docs/design/a-command-run-through-serve-is-the-command-line-the-terminal.md)
 - [A save through `serve` is held to what was read, and to the paper's text](docs/design/a-save-through-serve-is-held-to-what-was-read.md)

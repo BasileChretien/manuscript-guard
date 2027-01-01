@@ -133,7 +133,8 @@ def test_each_rule_a_person_is_asked_about_is_given_once_stated_or_not(paper, ca
     assert _rule(said, "limits.abstract_words")["value"] == 300
     assert _rule(said, "limits.total_words") == {
         "rule": "limits.total_words", "asked": True, "state": "open", "value": None,
-        "sha256": None, "quote": None, "places": [], "times": 0, "person": None}  # fmt: skip
+        "sha256": None, "quote": None, "places": [], "times": 0, "person": None,
+        "proposals": []}  # fmt: skip
 
 
 def test_a_rule_a_person_confirmed_is_unconfirmed_once_its_value_or_its_words_change(

@@ -68,6 +68,7 @@ to, `manuscript-guard journal` says which state each is in:
 |---|---|
 | `confirmed` | it is in the profile, and a named person confirmed this value with these words |
 | `unconfirmed` | it is in the profile, and nobody did, or its value or its words were changed since |
+| `proposed` | a model proposed it, and the profile has no such rule |
 | `none` | a named person says that the pages have no such rule |
 | `open` | nobody has said anything of it, or the pages were changed since |
 
@@ -80,7 +81,7 @@ rules are `unconfirmed`, and each is held against the paper all the same.
 `journal --json` gives each rule with its value, its words and where they stand on the page, with
 the lines around them ([serve.md](serve.md#what-journal-prints)). A cell of a table is a line of its
 own in the stored text, so "250 words" says nothing without the lines before it. Why a rule is
-confirmed by a person, and what comes next, is in [its design
+confirmed by a person, and what a model is asked, is in [its design
 page](design/a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md).
 
 ## Confirming a rule
@@ -130,6 +131,53 @@ Anybody who read the page may confirm a rule: a co-author, a research assistant,
 not, by name or through an agent: the hooks put these commands to you, and an edit of the profile
 that writes the same. `check` names the rules nobody has confirmed (`journal-rule-unconfirmed`), as
 a note while the paper is written and as a warning at the submission stage. It stops nothing.
+
+## A model proposes, you confirm
+
+Once the journal's pages are stored, a model can look for the rules in them, and you read what it
+found beside the page:
+
+```bash
+manuscript-guard journal --propose --model anthropic/<model> --article-type "Original research" --dry-run
+manuscript-guard journal --propose --model anthropic/<model> --article-type "Original research"
+manuscript-guard journal --confirm --as "Ada Example"
+```
+
+- **Nothing of your paper is sent**: not its title, its text, its settings or its authors. What
+  goes is the text of the journal's stored pages, the type of article in the page's own words, and
+  our instructions. `--dry-run` writes the request to a file you can read, and says to which host
+  it would go and how much it is. The type has to be on one of the pages, or nothing is sent.
+- **It asks you first.** At a terminal you type "yes"; `--yes` is for a script of yours. An agent is
+  not the one to give it: the hook puts the command to you.
+- **Name the type of article.** A page gives each type rules of its own. Asked for every type at
+  once, a model proposed many that were another article's.
+- **The model is any that the [review panel](review-panel.md) can ask**, one of Ollama's on your
+  own computer among them. It is chosen each time, and is not added to the panel.
+
+What it answers is not your journal's rules. Each entry is held to the page first: its words have to
+stand there, and they have to say its value. So its number, 0 and 1 too, its heading, its file
+format or the name of its style is in them, and the sentence of a statement names it. How the review
+is blinded, the spelling, and whether the abstract is structured are looked for in the usual English
+words. One that fails is counted with the reason and proposed to nobody. The rest are
+`proposed`. They are in no profile, and nothing is checked against them until you confirm one: at a
+terminal one at a time, or by its name.
+
+```bash
+manuscript-guard journal --confirm limits.tables --as "Ada Example"   # the one value proposed
+```
+
+What the page says can still be another article's rule, or advice, and only you can tell. And a rule
+that the model missed is `open`, not "none".
+
+Where your profile has more of the same style or statement than the model proposes, such as whether
+the style numbers, that stays, and you are shown the two together. What a yes would take the place
+of is shown under it.
+
+The answer is kept in `profiles/journals/readings/<journal>/`, with the model, the day, the digest
+of the pages and the tokens, so the same pages are not paid for twice. Delete the file to ask again.
+A reading of pages that were changed since is said to be old, and only what they still say is
+proposed. `review --ai-use` lists such a reading apart, and the paper's statement on the use of AI
+does not name its model, which saw nothing of the paper.
 
 ## A page behind a bot check
 

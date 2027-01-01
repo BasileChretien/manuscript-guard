@@ -100,7 +100,7 @@ The subcommands and what each does are in `docs/commands.md`, and their flags in
 - `review --run --yes` is for a script, never an agent's to add; `--dry-run` shows what would
   be sent and sends nothing.
 - `review --record` and `--record-figure` never re-stamp an existing record: a second reading
-  by the same reader is a further round.
+  by the same reader is a further round, and of a figure a new record, the earlier one kept.
 - `search` proposes works a claim could cite and writes nothing; the author chooses.
 - `set` writes one setting of `paper.yaml`; the hook asks before an agent moves the stage
   back, takes a guideline away or replaces the journal.

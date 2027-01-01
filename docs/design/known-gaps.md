@@ -3388,6 +3388,19 @@ Open, recorded as each change landed:
   committed review of the example read as stale on Ubuntu and macOS. Arguably correct — the
   bytes did change — but it means a review cannot be shared across machines with different
   rendering stacks, only re-stamped after re-rendering. Accepted.
+- **A figure's reading stands when its legend changes.** One of the seven questions is whether the
+  caption describes what is drawn, and the record holds the picture's digest alone. So a caption
+  rewritten since is not seen, neither by `check` nor when a reading is filed whole.
+  Pinned by `tests/test_finished_figure.py::test_a_legend_changed_since_is_not_seen`.
+- **Of a figure read more than once, `check` goes by the newest reading alone.** The earlier ones
+  are kept beside it, and `review --figures` says who made each and what they thought.
+  Accepted.
+  - Somebody who had concerns about the picture is not named by `check` once another reader has
+    passed that same picture.
+    Pinned by `tests/test_earlier_readings.py::test_check_does_not_say_that_an_earlier_reader_had_concerns`.
+  - A figure drawn back as it was before its newest reading is asked for again, though an earlier
+    reading is of that very picture.
+    Pinned by `tests/test_earlier_readings.py::test_a_figure_drawn_back_as_it_was_is_asked_for_again`.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
   `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
@@ -3544,6 +3557,24 @@ Open, recorded as each change landed:
   `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
   rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
   or a title page edited after it stays signed. Accepted.
+- **A model's proposal is held to the page's words, and its statements to English ones.** What
+  `journal --propose` keeps has its words, its number and its headings on the page; that it is the
+  rule for this type of article, and not advice or another type's, is the person's to see. For a
+  statement of the back matter the sentence has to say something of it, "funding" or "grant" for
+  the one on funding, and the words looked for are English. On a page in another language such a
+  proposal is counted as refused (`statement`), and the author confirms the rule from the page with
+  `--value` and `--quote`. How the review is blinded, the spelling, whether the abstract is
+  structured, whether the references are numbered, and a limit of 0 or 1 are looked for the same way,
+  each in a closed list of English words. "Neither the authors nor the reviewers are named" says a
+  double-blind review in none of them, so the rule is refused (`not-said`, or `number` for a limit).
+  A value is ruled out by a "not" or its like before it in its sentence, and by one after it with a
+  word such as "required" or "offered". Words that rule it out in another way are not seen:
+  "Double-blind review was dropped in 2020" proposes a double-blind review, with those words beside
+  it for the person to read.
+  Pinned by
+  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`,
+  `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed` and
+  `tests/test_journal_propose.py::test_a_value_ruled_out_in_other_words_is_proposed`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template
@@ -11674,6 +11705,10 @@ Open, recorded as each change landed:
     in the file, other words for "the register" take the link away, and the edit is given a place.
     `reworded` does not see it either.
     Pinned by `tests/test_suggestions_told.py::test_other_words_for_a_link_s_own_label_have_a_place`.
+- **A wording that is taken as `serve` is killed can be in the text with its finding open.** The two
+  files are put in place one after the other, the text first. The list then says that the text reads
+  so, and the person answers the finding; where a model asked for the wording, the statement on how
+  AI was used does not count it, since the answer they give says nothing of it. Accepted.
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the
   source where they are, the paragraph reads as Word shows it (see "An accepted suggestion
@@ -17691,8 +17726,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     document's edits as made against another text, and files its comments. A review panel's
     suggestion taken so leaves its finding open. Pinned by
     `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
-  - `import --json` says nothing of what the document hides from its reader, which goes to standard
-    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:
@@ -18191,6 +18224,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the first letter is then the one read.
     Pinned by `tests/test_covering_letter.py::test_a_revision_for_the_journal_has_a_letter_of_its_own`.
   - A letter edited in Word does not come back: `import` reads the paper alone. Accepted.
+- **An approval on a checker page is of what the page carried, and by whoever held it.** The limits
+  below are those of a file that is sent and comes back. Accepted.
+  - The page can be forwarded, and whoever has it can press its button: the token shows which page
+    a file was saved from, not who sat before it, as for the answers. Accepted.
+  - An approval taken back after a file was saved with it is in no later file of theirs, and the one
+    already sent still holds it. The import does not know that it was withdrawn. The author deletes
+    the file under `approvals/`, and that answers file with it: imported again, it approves again.
+    Accepted.
+  - When it was given is the clock of the co-author's computer, and of two approvals of earlier
+    versions the later is known by it. Accepted.
+  - A figure the page could not carry is named above the button, and the approval is of its number
+    and its alternative text, as every approval is, and not of its picture. So one given and not yet
+    sent when a figure is drawn again with the same values is still there on the page written since.
+    Accepted.
+  - An approval typed with `approve` stands before one of another earlier version given on a page the
+    same day, whichever was first: `approve` keeps the day alone. Pinned by
+    `tests/test_approval_by_page.py::test_one_typed_on_the_same_day_stands`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

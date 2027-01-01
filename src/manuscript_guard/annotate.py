@@ -728,7 +728,9 @@ def figure_sheet(project, results) -> str:
     """
     from manuscript_guard.build.document import relative_to_root
     from manuscript_guard.contracts._schema import read_structured
+    from manuscript_guard.earlier_readings import earlier, record_at
     from manuscript_guard.gates.figure_bars import reason_in as bars_reason
+    from manuscript_guard.gates.figure_review import review_path
     from manuscript_guard.gates.figures import _declared
     from manuscript_guard.paths import FIGURE_SCRIPT_SUFFIXES
 
@@ -820,10 +822,14 @@ def figure_sheet(project, results) -> str:
             for finding in record.get("findings", ()) or ():
                 if isinstance(finding, dict):
                     out.append(
-                        f"\n- *{finding.get('severity', 'note')}*: {finding.get('finding', '')}\n"
+                        f"\n- *{finding.get('severity', 'note')}*: {finding.get('message', '')}\n"
                     )
         else:
             out.append("\n**Nobody has reviewed this figure.**\n")
+        for was in (record_at(review_path(kept)) for kept in earlier(figure)):
+            if was is not None:
+                out.append(f"\nReviewed earlier by {was['reviewed_by']} on {was['reviewed_on']} "
+                           f"— verdict {was['verdict']}.\n")  # fmt: skip
     out.append(
         f"\nThe analysis published {len(displays)} display value(s) that a figure may draw.\n"
     )

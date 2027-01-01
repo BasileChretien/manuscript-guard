@@ -84,7 +84,8 @@ whatever it says, and `status` marks each such decision. A file of the wrong sha
 whole import. Importing a file twice adds nothing. The notes a co-author wrote on the paper in
 the page are in the same file: `import` files them with their comments from Word under
 `review/comments/`, and G11 holds each until the author answers it there in `resolution:`, as
-a comment from Word is answered. Two authors who share a full name cannot
+a comment from Word is answered. An author can approve the paper on their page, and `import`
+records it as `approve` does, of the version the page showed. Two authors who share a full name cannot
 be told apart in the record, so checker refuses them (`--all` builds for everyone else and says
 so) until one name is written in a form of its own in `authors.yaml`, a middle initial, say.
 

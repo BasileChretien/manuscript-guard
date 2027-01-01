@@ -166,8 +166,10 @@ holds where its `argument` is given: a flag that is on, or any value; where it h
 those values. `yes` names the argument that gives the person's yes, where the command asks for one
 itself: a front end asks on its own screen, showing `says`, and gives that argument only on their
 yes. `keys` is true where it is done under a key of the person's, which `run` can be given
-([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has seen: `agreed` takes that
-plan's fingerprint ([below](#asking-before-an-install-doctor)).
+([below](#a-key-for-one-job-keys)). `doctor`'s is not a yes to `says` but to a plan the person has
+seen: `agreed` takes that plan's fingerprint ([below](#asking-before-an-install-doctor)). So does
+`confidential`'s, of the list of what would be deleted
+([below](#deleting-somebody-elses-paper-confidential)).
 `manuscript_guard.serve.declared.applying` works this out in Python.
 
 - An effect listed may not happen. `lookup` sends nothing where every work was looked up
@@ -766,6 +768,31 @@ they say with it. Both are an `act` without `json`: only the person's own click 
 exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
 `sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
 when they run, as at a terminal.
+
+## Deleting somebody else's paper: `confidential`
+
+A paper a journal sent is kept
+[in a folder of its own](refereeing.md#a-folder-of-its-own-that-no-model-is-given), and is deleted
+once the review is sent. `confidential delete` asks for a yes typed at a terminal, which a job does
+not have, so a front end asks the person itself:
+
+1. Run `confidential` with `{"verb": "delete", "folder": "<folder>", "dry_run": true, "json": true}`
+   ([`confidential-deletion.schema.json`](../src/manuscript_guard/contracts/schemas/confidential-deletion.schema.json)).
+   Nothing is deleted. Show the person every one of `files`, what they put there themselves too, with
+   `bytes`, and say that it is for good. Say what is not reached: the file that was copied in, a copy
+   made elsewhere, a cloud drive's own history, a backup, and where `repository` is not null, that
+   repository's commits.
+2. On their yes, run it with
+   `{"verb": "delete", "folder": "<folder>", "agreed": "<fingerprint>", "json": true}`.
+
+It lists the folder again, and where a file came, went or was written since it deletes nothing,
+exits 2 and says so: show the new list and ask again. It exits 1 where something could not be
+deleted, often a file that is open in Word. `left` names it with the system's own reason, and it is
+still marked: say which, and once it is closed begin again at 1, since the list is now another.
+Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
+no mark: a program is in it. Before the second step a front end closes what it has open there itself.
+
+It is an `act`: only the person's own click starts it.
 
 ## What `check`, `audit` and `compare` print
 

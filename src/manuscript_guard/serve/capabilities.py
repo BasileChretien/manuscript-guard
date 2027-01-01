@@ -36,7 +36,8 @@ SCHEMA = "capabilities"
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "approve": ("approve", "check"), "audit": ("audit",),
     "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
-    "communicate": (), "compare": ("compare",), "confidential": ("confidential",),
+    "communicate": (), "compare": ("compare",),
+    "confidential": ("confidential", "confidential-deletion"),
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",),
     "journal": ("journal-rules",), "next": ("next",),

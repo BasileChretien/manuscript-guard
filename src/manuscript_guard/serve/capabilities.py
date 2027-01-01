@@ -35,7 +35,9 @@ SCHEMA = "capabilities"
 #: letter that was changed and kept, and `submit`'s to both, so a front end is given each.
 OUTPUTS: dict[str, tuple[str, ...]] = {
     "approve": ("approve", "check"), "audit": ("audit",),
+    "checklist": ("checklist", "check"),
     "bind": ("bind",), "build": ("build", "check"), "check": ("check",),
+    "checker": ("checker-build", "checker-import", "checker-status"),
     "communicate": (), "compare": ("compare",),
     "confidential": ("confidential", "confidential-deletion"),
     "covering-letter": ("covering-letter", "check"),

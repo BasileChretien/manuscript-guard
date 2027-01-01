@@ -24,7 +24,7 @@ from __future__ import annotations
 import contextlib
 import json
 import secrets
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -113,6 +113,36 @@ class Proposal:
         }  # fmt: skip
 
 
+    def taken(self, edit: Edit, text: str, digest: str) -> dict[str, Any]:
+        """The change in the text, in the words of `edit`, and in the record it belongs to."""
+        return _accepted(self, edit, text, digest)
+
+    def refused(self, why: str | None, by: str | None) -> None:
+        """The person does not want it. The record counts it, and has no place for its words, nor
+        for a reason."""
+        if why is not None or by is not None:
+            raise JsonRpcInvalidParams("`why` and `by` are for a wording a reviewer asked for")
+        try:
+            ai_use_record.refused(self.record)
+        except AssistantRecordError as error:
+            raise _not_recorded(error) from None
+
+
+@dataclass(frozen=True)
+class Checked:
+    """A change that may be made: the file it goes in, what that held, and what it is to hold."""
+
+    asked: texts.Asked
+    root: Path
+    path: Path
+    was: bytes = field(repr=False)
+    made: changes.Made = field(repr=False)
+
+    @property
+    def new(self) -> bytes:
+        return texts.as_saved(self.was, self.made.text)
+
+
 def told_to_the_model(proposal: Proposal) -> str:
     """The tool's answer where the change may be proposed."""
     warned = [one.message for one in proposal.report.findings]
@@ -150,6 +180,14 @@ class Proposals:
         self.held[proposal.id] = proposal
         return proposal
 
+    def offer(self, folder: Path, kind: type[Proposal], found: Iterable[Proposal]) -> None:
+        """Hold what was `found` in place of every proposal of this `kind` for the paper."""
+        for name in [name for name, one in list(self.held.items())
+                     if type(one) is kind and one.folder == folder]:  # fmt: skip
+            self.held.pop(name, None)
+        for one in found:
+            self._hold(one)
+
     def forget(self, record: Path) -> None:
         """The conversation of `record` is over, and what it proposed with it."""
         for name in [name for name, one in list(self.held.items()) if one.record == record]:
@@ -178,15 +216,12 @@ class Proposals:
             took = one.words if words is None else texts._as_held(words)
             edit = Edit(one.file, one.passage, took, purpose or one.purpose)
             with _alone(one.folder):
-                return _accepted(one, edit, text, digest)
+                return one.taken(edit, text, digest)
 
-    def refuse(self, name: str) -> None:
-        """The person does not want it. The record counts it, and has no place for its words."""
+    def refuse(self, name: str, *, why: str | None = None, by: str | None = None) -> None:
+        """The person does not want it, and may say why, and which author says so."""
         with self._taken(name) as one:
-            try:
-                ai_use_record.refused(one.record)
-            except AssistantRecordError as error:
-                raise _not_recorded(error) from None
+            one.refused(why, by)
 
     # ------------------------------------------------------------------ what was left
 
@@ -269,8 +304,9 @@ def _proposal(folder: Path, edit: Edit, *, proposed: str, why: str | None, recor
     )  # fmt: skip
 
 
-def _accepted(one: Proposal, edit: Edit, text: str, digest: str) -> dict[str, Any]:
-    """The change in the record, in the text, and its mark taken off."""
+def checked(one: Proposal, edit: Edit, text: str, digest: str) -> Checked:
+    """`edit` made in `text`, what the window holds of a file with this `digest`, or `jobs.Refused`
+    that says why it may not be."""
     asked = texts.Asked(one.folder, one.file, digest=digest)
     root, path = texts._own(asked, then=texts.SAVED)
     was = texts._held(asked, path, texts.SAVED)
@@ -281,8 +317,14 @@ def _accepted(one: Proposal, edit: Edit, text: str, digest: str) -> dict[str, An
     except NotMade as no:
         raise jobs.Refused(str(no), NOT_TAKEN,
                            {"why": no.code, "report": _as_data(no.report)}) from None  # fmt: skip
-    mark = Unfinished(digest, texts._digest(texts.as_saved(was, made.text)), hold.computer(),
-                      edit.passage, edit.words)  # fmt: skip
+    return Checked(asked, root, path, was, made)
+
+
+def _accepted(one: Proposal, edit: Edit, text: str, digest: str) -> dict[str, Any]:
+    """The change in the record, in the text, and its mark taken off."""
+    ready = checked(one, edit, text, digest)
+    asked, root, path, made = ready.asked, ready.root, ready.path, ready.made
+    mark = Unfinished(digest, texts._digest(ready.new), hold.computer(), edit.passage, edit.words)
     taken = changes.taken(one.passage, one.proposed, edit.words)
     try:
         change = ai_use_record.accepted(one.record, Change(

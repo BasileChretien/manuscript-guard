@@ -155,8 +155,10 @@ manuscript-guard journal --confirm --as "Ada Example"
   own computer among them. It is chosen each time, and is not added to the panel.
 
 What it answers is not your journal's rules. Each entry is held to the page first: its words have to
-stand there, its number, heading or file format has to be in them, and the sentence of a statement
-has to name it. One that fails is counted with the reason and proposed to nobody. The rest are
+stand there, and they have to say its value. So its number, 0 and 1 too, its heading, its file
+format or the name of its style is in them, and the sentence of a statement names it. How the review
+is blinded, the spelling, and whether the abstract is structured are looked for in the usual English
+words. One that fails is counted with the reason and proposed to nobody. The rest are
 `proposed`. They are in no profile, and nothing is checked against them until you confirm one: at a
 terminal one at a time, or by its name.
 
@@ -166,6 +168,10 @@ manuscript-guard journal --confirm limits.tables --as "Ada Example"   # the one 
 
 What the page says can still be another article's rule, or advice, and only you can tell. And a rule
 that the model missed is `open`, not "none".
+
+Where your profile has more of the same style or statement than the model proposes, such as whether
+the style numbers, that stays, and you are shown the two together. What a yes would take the place
+of is shown under it.
 
 The answer is kept in `profiles/journals/readings/<journal>/`, with the model, the day, the digest
 of the pages and the tokens, so the same pages are not paid for twice. Delete the file to ask again.

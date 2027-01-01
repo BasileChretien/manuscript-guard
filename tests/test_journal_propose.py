@@ -381,6 +381,7 @@ def _pages(root: Path) -> tuple:
 
 
 ON = "The abstract has no more than 150 words, under the headings Purpose and Outcome."
+CITE = "Cite in the Vancouver style, with numbered references."
 
 
 @pytest.mark.parametrize(
@@ -423,6 +424,16 @@ ON = "The abstract has no more than 150 words, under the headings Purpose and Ou
           "quote": "State the competing interests of each author."}, "statement"),
         ({"rule": "required_statements.data-availability", "values": [], "quote": ON},
          "statement"),
+        # Words that say something else, or another value of the same rule.
+        ({"rule": "references", "values": ["Harvard"], "quote": CITE}, "not-said"),
+        ({"rule": "references", "values": ["Vancouver", "not-numbered"], "quote": CITE},
+         "not-said"),
+        ({"rule": "blinding", "values": ["double"], "quote": CITE}, "not-said"),
+        ({"rule": "english_variant", "values": ["en-US"], "quote": CITE}, "not-said"),
+        ({"rule": "structure.abstract_structured", "values": ["no"], "quote": CITE}, "not-said"),
+        ({"rule": "structure.abstract_structured", "values": ["no"], "quote": ON}, "not-said"),
+        ({**TABLES, "values": ["1"]}, "number"),
+        ({**TABLES, "values": ["0"]}, "number"),
     ],
 )  # fmt: skip
 def test_what_a_page_does_not_say_is_no_proposal(paper, entry, why) -> None:
@@ -477,6 +488,24 @@ def test_a_statement_in_another_language_is_not_proposed(paper) -> None:
     with pytest.raises(NoProposal) as said:
         hold(entry, _pages(paper), paper / PROFILE)
     assert said.value.why == "statement"
+
+
+@pytest.mark.parametrize(
+    ("rule", "value", "words", "why"),
+    [
+        ("blinding", "double", "Neither the authors nor the reviewers are named.", "not-said"),
+        ("blinding", "double", "L'évaluation se fait en double aveugle.", "not-said"),
+        ("english_variant", "en-GB", "Spell as the Oxford dictionary does.", "not-said"),
+        ("limits.tables", "0", "A letter is text and nothing else.", "number"),
+    ],
+)
+def test_a_value_said_in_other_words_is_not_proposed(paper, rule, value, words, why) -> None:
+    """The ways a page says each are a closed list, in English (Known gaps). Nothing is lost: the
+    rule is open, and the person gives it from the page."""
+    (paper / PAGE).write_text(SAYS + words, encoding="utf-8")
+    with pytest.raises(NoProposal) as said:
+        hold({"rule": rule, "values": [value], "quote": words}, _pages(paper), paper / PROFILE)
+    assert said.value.why == why
 
 
 # ---------------------------------------------------------------------- what is kept and given
@@ -601,6 +630,76 @@ def test_two_models_that_say_the_same_make_one_proposal(paper, provider, capsys)
     (one,) = rule(said, "limits.abstract_words")["proposals"]
     assert len(one["readings"]) == 2
     assert len(rule(said, "limits.tables")["proposals"]) == 2, "two sentences are two proposals"
+
+
+def _profile_has(root: Path, **blocks: object) -> None:
+    held = yaml.safe_load((root / PROFILE).read_text(encoding="utf-8"))
+    (root / PROFILE).write_text(yaml.safe_dump(held | blocks), encoding="utf-8")
+
+
+def _in_profile(root: Path, block: str) -> Any:
+    return yaml.safe_load((root / PROFILE).read_text(encoding="utf-8"))[block]
+
+
+def test_what_the_profile_has_of_the_same_style_stays_and_is_shown(
+    paper, provider, monkeypatch, capsys
+) -> None:
+    """The model gave the style's name. That it numbers is the profile's, and goes with no yes that
+    does not say so; the person confirms the two, as they are shown."""
+    _profile_has(paper, references={"style_name": "Vancouver", "numbered": True, "csl": "a-style"})
+    by_name = {"rule": "references", "values": ["Vancouver"], "quote": CITE}
+    provider.answer = reply(by_name, {**by_name, "values": ["Vancouver", "numbered"]})
+    said = run(paper, capsys, *asks("--yes"))
+    (one,) = rule(said, "references")["proposals"]
+    assert one["value"] == {"style_name": "Vancouver", "numbered": True}, "and the two are one"
+    run(paper, capsys, "--confirm", "references", "--as", WHO, "--agreed", one["sha256"])
+    assert _in_profile(paper, "references") == {
+        "style_name": "Vancouver", "numbered": True, "csl": "a-style"}  # fmt: skip
+    assert rule(run(paper, capsys), "references")["state"] == "confirmed"
+
+
+def test_another_style_takes_the_place_of_the_one_there_and_the_question_says_so(
+    paper, provider, monkeypatch, capsys
+) -> None:
+    from manuscript_guard.deposit.remote import command
+
+    _profile_has(paper, references={"style_name": "Harvard", "numbered": False})
+    provider.answer = reply({"rule": "references", "values": ["Vancouver"], "quote": CITE})
+    run(paper, capsys, *asks("--yes"))
+    answers = iter(("n", "y"))
+    monkeypatch.setattr(command, "ask_at_terminal", lambda _asked: next(answers))
+    _profile_has(paper, quotes={"references": CITE})
+    assert main(["journal", str(paper), "--confirm", "--as", WHO]) == 0
+    out = capsys.readouterr().out
+    assert "  Proposed: Vancouver\n  In place of: Harvard, not numbered\n" in out
+    assert _in_profile(paper, "references") == {"style_name": "Vancouver"}
+
+
+def test_a_statement_s_own_heading_in_the_profile_is_not_replaced_by_the_usual_one(
+    paper, provider, monkeypatch, capsys
+) -> None:
+    from manuscript_guard.deposit.remote import command
+
+    own = {"id": "funding", "pattern": "(?im)^# Sources of support", "why": "The page says so."}
+    _profile_has(paper, required_statements=[own])
+    provider.answer = reply(FUNDING)
+    said = run(paper, capsys, *asks("--yes"))
+    (one,) = rule(said, "required_statements.funding")["proposals"]
+    assert one["value"] == own and one["quote"] == FUNDING["quote"]
+    run(paper, capsys, "--confirm", "required_statements.funding", "--as", WHO, "--agreed",
+        one["sha256"])  # fmt: skip
+    assert _in_profile(paper, "required_statements") == [own]
+    # A heading that the page gives is the proposal, and what goes is under it.
+    run(paper, capsys, "--take-out", "required_statements.funding")
+    _profile_has(paper, required_statements=[own])
+    provider.answer = reply({**FUNDING, "values": ["Funding"]})
+    run(paper, capsys, *asks("--yes", model="openai/model-b"))
+    asked: list[str] = []
+    monkeypatch.setattr(command, "ask_at_terminal", lambda said: asked.append(said) or "n")
+    assert main(["journal", str(paper), "--confirm", "--as", WHO]) == 0
+    out = capsys.readouterr().out
+    assert "  In place of: The page says so.\n" in out
+    assert out.count("searched for: (?im)^# Sources of support") >= 2
 
 
 def test_a_limit_proposed_for_another_type_of_article_says_so(paper, provider, capsys) -> None:

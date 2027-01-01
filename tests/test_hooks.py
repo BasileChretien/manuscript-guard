@@ -2032,6 +2032,8 @@ def test_a_person_s_word_on_a_journal_s_rule_run_by_an_agent_is_put_to_them(
         'mguard journal --article-type "Letter; reply" --model openai/x --propose --json --yes '
         "--agreed abc",
         "uv run mguard journal paper --propose --model openai/x --article-type Report --yes",
+        "mguard journal --json  # the journal's rules\n"
+        "mguard journal --propose --model openai/x --article-type Report --yes  # the page's rules",
     ],
 )
 def test_a_journal_s_page_sent_to_a_model_by_an_agent_is_put_to_the_author(

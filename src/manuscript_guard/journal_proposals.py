@@ -8,10 +8,15 @@ a person confirms it (`journal_confirm`), and `check` says nothing of it.
 A model that copies a sentence can change it, take the limit of another type of article, or the name
 of the abstract for a heading inside it. So each entry of an answer is held before it is given
 (`hold`), to what a person's own word is held to, its words on a page, three at the least, with the
-number in them, and to three things more: each heading it gives is in the words, "Abstract" is no
-heading inside an abstract, and the words of a statement name what it is about. One that fails is no
+number in them, and to four things more: each heading it gives is in the words, "Abstract" is no
+heading inside an abstract, the words of a statement name what it is about, and the words say any
+other value (`journal_words`), a limit of 0 or 1 with them. One that fails is no
 proposal. It is counted with its reason (`REASONS`), and the sentence the model may have meant is
 not looked for: a rule matched by likeness would carry words that nobody wrote.
+
+What the profile has of the same style or statement, and a proposal does not say, stays in it
+(`over`): that the style numbers, where the model gave its name alone. The person is shown the two
+together, and agrees to that.
 
 They are held again each time they are read, to the pages as they are then. So a reading of pages
 that have changed still proposes what they still say, and is said to be old; and a file that was
@@ -22,8 +27,8 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
@@ -38,17 +43,19 @@ from manuscript_guard.journal_confirm import (
     Pages,
     _one_line,
     held,
+    style_over,
     value_of,
 )
 from manuscript_guard.journal_form import STATEMENTS, headings_of
-from manuscript_guard.journal_rules import ASKED, pages_digest, rule_digest
+from manuscript_guard.journal_rules import ASKED, REFERENCES, pages_digest, rule_digest
+from manuscript_guard.journal_words import says
 from manuscript_guard.journal_write import MANUAL
 
 SCHEMA = "manuscript-guard/journal-reading/1"
 READINGS = Path("profiles") / "journals" / "readings"
 
 SHAPE, UNKNOWN, VALUE, HEADING = "shape", "unknown-rule", "value", "heading"
-ABSTRACT, STATEMENT = "abstract", "statement"
+ABSTRACT, STATEMENT, NOT_SAID = "abstract", "statement", "not-said"
 #: Why an entry of an answer is no proposal, and how a person is told.
 REASONS: dict[str, str] = {
     SHAPE: "not in the form that was asked for",
@@ -61,6 +68,7 @@ REASONS: dict[str, str] = {
     HEADING: "gives a heading that is not in its words",
     ABSTRACT: 'gives "Abstract" as a heading inside the abstract',
     STATEMENT: "gives words that do not say what the statement is about",
+    NOT_SAID: "gives words that do not say its value",
 }
 
 #: The rules whose value is a heading of the paper, or the name of a checklist, which the page
@@ -78,6 +86,7 @@ _ABOUT = {
     "trial-registration": r"regist",
     "use-of-ai": r"artificial intelligence|\bai\b|generative|language model|chatbot|\bllms?\b",
 }
+_STATEMENT = "required_statements."
 #: The most characters of a rule in a model's own words, for `manual`.
 LONGEST = 300
 
@@ -101,6 +110,8 @@ class Held:
     quote: str
     #: What `--agreed` names it by. It is the digest the rule would have in the profile.
     digest: str
+    #: Of a statement, whether it stands under its usual heading, since the entry gives it none.
+    usual: bool = False
 
 
 @dataclass(frozen=True)
@@ -165,7 +176,21 @@ def hold(entry: object, pages: Pages, path: Path) -> Held:
     except NotSaid as exc:
         raise NoProposal(exc.why or VALUE) from None
     _of_its_own(rule, values, value, said)
-    return Held(rule, value, said, rule_digest(rule, value, said))
+    usual = rule.startswith(_STATEMENT) and not any(one.strip() for one in values)
+    return Held(rule, value, said, rule_digest(rule, value, said), usual)
+
+
+def over(one: Held, was: object) -> Held:
+    """The proposal laid over what the profile has of the rule, `was`: what it does not say of the
+    same thing stays. A statement that it gives no heading stays as it is, with the page's words."""
+    value = one.value
+    if one.rule == REFERENCES and isinstance(value, dict):
+        value = style_over(value, was)
+    elif one.rule.startswith(_STATEMENT) and isinstance(value, dict) and isinstance(was, Mapping):
+        value = dict(was) if one.usual else {**was, **value}
+    if value == one.value:
+        return one
+    return replace(one, value=value, digest=rule_digest(one.rule, value, one.quote))
 
 
 def _in_words(values: Sequence[str]) -> str:
@@ -200,6 +225,8 @@ def _of_its_own(rule: str, values: Sequence[str], value: object, said: str) -> N
         raise NoProposal(ABSTRACT)
     if block == "required_statements" and not re.search(_ABOUT[name], said, re.IGNORECASE):
         raise NoProposal(STATEMENT)
+    if not says(rule, value, said):
+        raise NoProposal(NO_NUMBER if block == "limits" else NOT_SAID)
 
 
 def sorted_out(entries: Iterable[object], pages: Pages, path: Path) -> tuple[
@@ -259,12 +286,13 @@ def _reading(kept: Path, pages: Pages, path: Path, now: str | None) -> Reading:
         tuple(holds), tuple((why, times[why]) for why in REASONS if times[why]))  # fmt: skip
 
 
-def proposals(kept: Sequence[Reading]) -> dict[str, list[Proposal]]:
-    """What the readings propose, by rule. Two that say the same are one proposal."""
+def proposals(kept: Sequence[Reading], stated: Mapping[str, object]) -> dict[str, list[Proposal]]:
+    """What the readings propose, by rule, each over what the profile has of it, `stated`. Two that
+    then say the same are one proposal."""
     by: dict[tuple[str, str], list[Reading]] = {}
     first: dict[tuple[str, str], Held] = {}
     for reading in kept:
-        for one in reading.holds:
+        for one in (over(each, stated.get(each.rule)) for each in reading.holds):
             by.setdefault((one.rule, one.digest), []).append(reading)
             first.setdefault((one.rule, one.digest), one)
     out: dict[str, list[Proposal]] = {}
@@ -274,4 +302,4 @@ def proposals(kept: Sequence[Reading]) -> dict[str, list[Proposal]]:
 
 
 __all__ = ["READINGS", "REASONS", "SCHEMA", "Held", "NoProposal", "Proposal", "Reading", "folder",
-           "hold", "proposals", "readings", "sorted_out", "typed"]  # fmt: skip
+           "hold", "over", "proposals", "readings", "sorted_out", "typed"]  # fmt: skip

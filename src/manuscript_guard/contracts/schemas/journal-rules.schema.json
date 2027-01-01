@@ -145,7 +145,7 @@
             "additionalProperties": false,
             "properties": {
               "why": {
-                "enum": ["shape", "unknown-rule", "value", "few-words", "not-on-page", "number", "format", "heading", "abstract", "statement"]
+                "enum": ["shape", "unknown-rule", "value", "few-words", "not-on-page", "number", "format", "heading", "abstract", "statement", "not-said"]
               },
               "says": { "description": "The same in words, after \"it\".", "$ref": "#/$defs/text" },
               "times": { "$ref": "#/$defs/line" }

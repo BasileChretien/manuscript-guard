@@ -174,7 +174,7 @@ def read(project: Project, slug: str, document: dict) -> Read:
     path = profile_path(project, slug)
     kept = readings(project, slug, path, pages) if path is not None else []
     by = {key: [Proposed(one, *_places(folded, key, one.held.quote)) for one in found]
-          for key, found in proposals(kept).items()}  # fmt: skip
+          for key, found in proposals(kept, stated).items()}  # fmt: skip
     rules = tuple(_with(_rule(key, stated.get(key), document, folded, looked_in), by.get(key, ()))
                   for key in keys)  # fmt: skip
     manual = tuple(

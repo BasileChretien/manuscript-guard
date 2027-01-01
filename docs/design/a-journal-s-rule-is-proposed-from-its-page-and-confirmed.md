@@ -156,7 +156,11 @@ proposals down.
 
 **Each proposal is held before it is given**, by the rules of G4 and some of its own:
 
-- its words are on a page, at least three of them, and its number is in them;
+- its words are on a page, at least three of them, and its number is in them. A limit of 0 or 1 has
+  to be said too, "a single table" or "no figures", though a person's own word is not held to that;
+- the name of a style is in the words, and the words say whether it numbers, how the review is
+  blinded, which spelling it is, or whether the abstract is structured. Each is a closed list of
+  ways to say it, in English, and a value that the words rule out is not said by them;
 - each heading of a list is in the words, and "Abstract" is no heading of an abstract;
 - a statement's words name it: a sentence that asks for a funding statement says something of
   funding, a grant or support. The words looked for are English ones (Known gaps);
@@ -174,6 +178,12 @@ pages and of the request, the tokens, each proposal, and each one refused with i
 pays twice for the same pages. A reading of pages that have since changed is said to be old. Each is
 held to the pages again whenever it is read, so one changed by hand, or whose sentence has left the
 page, proposes nothing.
+
+**What the profile has beside a proposal stays.** A model that gives a style's name says nothing of
+whether it numbers. So where the profile has more of the same style, or a statement with a heading of
+its own, the proposal is laid over it. The person sees and confirms the two together, and its digest
+is that of the two. Where another style or heading is proposed, what it would take the place of is
+shown under it.
 
 **A proposal is confirmed as it stands.** `--confirm <rule> --as <person>` takes the one value that is
 proposed where the profile states none, and `--agreed` with a proposal's digest takes that one. Where

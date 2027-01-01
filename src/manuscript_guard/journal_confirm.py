@@ -421,11 +421,18 @@ def _style(typed: Sequence[str], was: object) -> dict[str, object]:
     if len(said) > 1 or len(names) > 1:
         raise NotSaid(VALUE, "references takes the style's name, once, and whether it numbers, "
                              f"{' or '.join(NUMBERED)}")  # fmt: skip
+    style: dict[str, object] = {**({"style_name": names[0]} if names else {}),
+                                **({"numbered": NUMBERED[said[0].casefold()]} if said else {})}
+    return style_over(style, was)  # fmt: skip
+
+
+def style_over(said: dict[str, object], was: object) -> dict[str, object]:
+    """What is said of the style, with what the profile has of the same style beside it."""
     had = dict(was) if isinstance(was, dict) else {}
-    if names and str(had.get("style_name") or names[0]).casefold() != names[0].casefold():
+    name = said.get("style_name")
+    if name and str(had.get("style_name") or name).casefold() != str(name).casefold():
         had = {}
-    return {**had, **({"style_name": names[0]} if names else {}),
-            **({"numbered": NUMBERED[said[0].casefold()]} if said else {})}  # fmt: skip
+    return {**had, **said}
 
 
 def _statement(name: str, typed: str, was: object) -> dict[str, str]:
@@ -442,4 +449,4 @@ def _names(project: Project, pages: Sequence[Page]) -> str:
 
 
 __all__ = ["FEWEST", "MANUAL", "NUMBERED", "NotSaid", "Said", "a_person", "add_manual",
-           "confirm", "drop_manual", "none", "take_out"]  # fmt: skip
+           "confirm", "drop_manual", "none", "style_over", "take_out"]  # fmt: skip

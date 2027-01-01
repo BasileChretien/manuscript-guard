@@ -3533,8 +3533,13 @@ Open, recorded as each change landed:
   statement of the back matter the sentence has to say something of it, "funding" or "grant" for
   the one on funding, and the words looked for are English. On a page in another language such a
   proposal is counted as refused (`statement`), and the author confirms the rule from the page with
-  `--value` and `--quote`. Pinned by
-  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`.
+  `--value` and `--quote`. How the review is blinded, the spelling, whether the abstract is
+  structured, whether the references are numbered, and a limit of 0 or 1 are looked for the same way,
+  each in a closed list of English words. "Neither the authors nor the reviewers are named" says a
+  double-blind review in none of them, so the rule is refused (`not-said`, or `number` for a limit).
+  Pinned by
+  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed` and
+  `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template

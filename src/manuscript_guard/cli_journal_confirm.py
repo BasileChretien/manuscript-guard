@@ -162,6 +162,8 @@ class _Asked:
     #: Whose it is: the profile's, or each model's with its day.
     whose: str
     says: str
+    #: Of a rule that a model proposed, what the profile has of it, which a yes takes the place of.
+    was: object = None
 
     @property
     def name(self) -> tuple[str, str]:
@@ -182,7 +184,8 @@ def _offered(found: Read) -> list[_Asked]:
         *((None, one) for one in found.for_manual)]  # fmt: skip
     return [_Asked(rule.key if rule else MANUAL, one.proposal.held.value, one.proposal.held.quote,
                    one.proposal.held.digest, one.places, one.times,
-                   ", proposed by " + proposed_by(one), "Proposed: ")
+                   ", proposed by " + proposed_by(one), "Proposed: ",
+                   rule.value if rule else None)
             for rule, one in every]  # fmt: skip
 
 
@@ -261,17 +264,11 @@ def _ask_each(project: Project, slug: str, name: str, asked: Sequence[_Asked],
 
 
 def _shown(one: _Asked, at: int, of: int) -> list[str]:
-    """The rule, and the first place its words stand, with the page's lines around them."""
-    from manuscript_guard.cli_journal import value_said
-
-    said, pattern = value_said(one.value), None
-    if isinstance(one.value, dict):
-        # What is asked of a statement is in its `why`.
-        said = "; ".join(filter(None, (said, str(one.value.get("why") or ""))))
-        pattern = one.value.get("pattern")
-    lines = [f"{at} of {of}: {one.key}{one.whose}", "  " + one.says + cut(said)]
-    if pattern:
-        lines.append("  The paper is searched for: " + cut(str(pattern)))
+    """The rule, what it would take the place of, and the first place its words stand, with the
+    page's lines around them."""
+    lines = [f"{at} of {of}: {one.key}{one.whose}", *_valued(one.says, one.value)]
+    if one.was is not None and one.was != one.value:
+        lines += _valued("In place of: ", one.was)
     if not one.quote:
         return [*lines, "  It has no words"]
     lines.append('  Its words: "' + cut(" ".join(one.quote.split())) + '"')
@@ -283,6 +280,19 @@ def _shown(one: _Asked, at: int, of: int) -> list[str]:
     if one.times > 1:
         lines.append(f"  The same words stand {one.times} times on the journal's pages.")
     return lines
+
+
+def _valued(what: str, value: object) -> list[str]:
+    """A rule's value, whole."""
+    from manuscript_guard.cli_journal import value_said
+
+    said, pattern = value_said(value), None
+    if isinstance(value, dict):
+        # What is asked of a statement is in its `why`.
+        said = "; ".join(filter(None, (said, str(value.get("why") or ""))))
+        pattern = value.get("pattern")
+    lines = ["  " + what + cut(said)]
+    return [*lines, "  The paper is searched for: " + cut(str(pattern))] if pattern else lines
 
 
 def _lines(place: Place) -> list[tuple[str, str]]:

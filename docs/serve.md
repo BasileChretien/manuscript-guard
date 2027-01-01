@@ -1533,7 +1533,9 @@ error alone. Its schema is
 - `manual` has the page's rules that no check can read, in the words they are kept in.
 - `proposals`, of each rule asked about, is what a model proposed that no person has settled: the
   `value`, the `quote` and where it stands, and the `readings` that say it. It can stand beside a rule
-  the profile states otherwise. `proposed_manual` is the same for the rules no check reads. Nothing
+  the profile states otherwise: show both, since a yes puts one in the place of the other. What the
+  profile has of the same style or statement and the model did not say, such as whether the style
+  numbers, is in `value` with the rest, and the `sha256` is that of the two. `proposed_manual` is the same for the rules no check reads. Nothing
   is checked against them: show them as a model's words, each with the `article_type` of its reading,
   since a limit asked for another type of article is the mistake a person is there to see.
 - `readings` has each answer of a model that is kept, the newest first, with its `model`, its day, the

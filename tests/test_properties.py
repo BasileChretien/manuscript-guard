@@ -25305,6 +25305,7 @@ from manuscript_guard import (  # noqa: E402
     journal_pages,
     journal_proposals,
     journal_rules,
+    journal_words,
     journal_write,
 )
 
@@ -25336,8 +25337,9 @@ def test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else(
 def test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else(
     drawn: tuple[str, list[tuple[str, Any, str | None]]],
 ) -> None:
-    """A proposal has its words on the page, and its number, its headings and its kind of file in
-    them. Each other entry is none, for the one reason it has, and no answer stops the reading."""
+    """A proposal has its words on the page, and its number, its headings, its kind of file and each
+    other value in them. Each other entry is none, for the one reason it has, and no answer stops
+    the reading."""
     text, answers = drawn
     page = journal_quotes_gate.Page(Path("a.txt"), (), "", True)
     for kind, entry, why in answers:
@@ -25375,6 +25377,15 @@ _PROPOSALS_BROKEN = {
         journal_proposals, "_on_page", lambda page, words: words.casefold() in page.casefold()),
     "a model's statement is of anything": _proposals_with(
         journal_proposals, "_ABOUT", dict.fromkeys(journal_proposals._ABOUT, "")),
+    "a model's value is said by any words": _proposals_with(
+        journal_proposals, "says", lambda rule, value, words: True),
+    "a model's style is in its words whatever they name": _proposals_with(
+        journal_words, "standing", lambda text, name: (0,)),
+    "a model's limit of one or none is said by any words": _proposals_with(
+        journal_words, "_none_or_one", lambda rule, number, text: True),
+    "a model's limit of none is said by any no": _proposals_with(
+        journal_words, "_none_or_one",
+        lambda rule, number, text: (" no " if not number else " single ") in text.casefold()),
 }  # fmt: skip
 
 

@@ -102,7 +102,8 @@ ASKS: dict[str, str] = {
     "required_statements.trial-registration": "the registration of a trial.",
     "required_statements.use-of-ai": "a statement of how tools of artificial intelligence were "
     "used.",
-    "references": 'the style of the references. Its name alone is one value, such as "Harvard". '
+    "references": 'the style of the references. Its name alone is one value, as the page '
+    'writes it, such as "Harvard". '
     "Where the page says whether the references are numbered, a second value: numbered or "
     "not-numbered.",
     "submission.main_document": "the kinds of file the main document may be sent as, from: pdf, "
@@ -152,9 +153,10 @@ each type limits of its own. A rule for every article holds for this type too, u
 gives this type another.
 2. List what the page requires. Leave out what it recommends, suggests or allows.
 3. With each rule, give the words of the page that state it. Copy them character for character, \
-in one run, with nothing left out, added or put right, and give at least three words. Where the \
-rule is a number, the words hold that number. A cell of a table stands on a line of its own: copy \
-the lines one after the other. An entry whose words are not found on the page is thrown away.
+in one run, with nothing left out, added or put right, and give at least three words. The words \
+say the value itself: the number, the name of the style, how the review is blinded. A cell of a \
+table stands on a line of its own: copy the lines one after the other. An entry is thrown away \
+where its words are not found on the page, or do not say its value.
 4. Leave out a rule that the page does not give. Do not give a usual value, and do not guess.
 
 The rules, each with what its values are

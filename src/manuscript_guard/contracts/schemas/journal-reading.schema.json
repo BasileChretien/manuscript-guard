@@ -78,7 +78,7 @@
         "required": ["why", "answered"],
         "additionalProperties": false,
         "properties": {
-          "why": { "enum": ["shape", "unknown-rule", "value", "few-words", "not-on-page", "number", "format", "heading", "abstract", "statement"] },
+          "why": { "enum": ["shape", "unknown-rule", "value", "few-words", "not-on-page", "number", "format", "heading", "abstract", "statement", "not-said"] },
           "answered": { "description": "What the model wrote, cut where it is long.", "type": "string" }
         }
       }

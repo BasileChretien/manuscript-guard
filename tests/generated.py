@@ -34890,6 +34890,12 @@ PAGE_SAYS = {
     "funding": "Say who gave the funding, in a section headed {h} of support",
     "file": "Send the main document as a Word file",
     "letter": "Enclose a letter of one page",
+    "style": "Cite in the {n} style, with numbered references",
+    "review": "Peer review is {b}-blind",
+    "spelling": "Write in {l} English",
+    "shape": "{t} abstract is asked for",
+    "most": "A short report has no more than {k} tables",
+    "one": "A comment has a single table and no figures",
 }
 PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
@@ -34911,8 +34917,30 @@ PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "another kind of file": (("submission.main_document", ["pdf"], "file"), "format"),
     "a limit in words": (("limits.abstract_words", ["a few"], "abstract"), "value"),
     "a rule of no list": (("limits.words", ["{a}"], "abstract"), "unknown-rule"),
+    "the style": (("references", ["{n}"], "style"), None),
+    "the style and its numbers": (("references", ["{n}", "numbered"], "style"), None),
+    "another style": (("references", ["{m}"], "style"), "not-said"),
+    "a style that does not number": (("references", ["{n}", "not-numbered"], "style"), "not-said"),
+    "the blinding": (("blinding", ["{b}"], "review"), None),
+    "another blinding": (("blinding", ["{d}"], "review"), "not-said"),
+    "a blinding of no review": (("blinding", ["{b}"], "style"), "not-said"),
+    "the spelling": (("english_variant", ["{v}"], "spelling"), None),
+    "the other spelling": (("english_variant", ["{w}"], "spelling"), "not-said"),
+    "either spelling": (("english_variant", ["either"], "spelling"), "not-said"),
+    "its structure": (("structure.abstract_structured", ["{y}"], "shape"), None),
+    "the contrary structure": (("structure.abstract_structured", ["{z}"], "shape"), "not-said"),
+    "a structure by its headings": (("structure.abstract_structured", ["yes"], "parts"), None),
+    "one table": (("limits.tables", ["1"], "one"), None),
+    "no figures": (("limits.figures", ["0"], "one"), None),
+    "no tables of one": (("limits.tables", ["0"], "one"), "number"),
+    "one figure of none": (("limits.figures", ["1"], "one"), "number"),
+    "one table of more": (("limits.tables", ["1"], "most"), "number"),
+    "no tables of more": (("limits.tables", ["0"], "most"), "number"),
 }  # fmt: skip
 _HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
+_STYLES = ("Vancouver", "Harvard", "Chicago", "a house")
+_SPELT = (("British", "en-GB", "en-US"), ("American", "en-US", "en-GB"))
+_SHAPES = (("A structured", "yes", "no"), ("An unstructured", "no", "yes"))
 
 
 @st.composite
@@ -34926,6 +34954,11 @@ def page_answers(draw: st.DrawFn) -> tuple[str, list[tuple[str, Any, str | None]
     written = draw(st.sampled_from(("{:,}", "{}")))
     put = {"a": written.format(first), "o": written.format(other), "s": str(first)[:-1],
            "h": heading, "g": second, "x": made_up}  # fmt: skip
+    put |= dict(zip("nm", draw(st.permutations(_STYLES)), strict=False))
+    put |= dict(zip("bd", draw(st.permutations(("single", "double", "triple"))), strict=False))
+    put |= dict(zip("lvw", draw(st.sampled_from(_SPELT)), strict=True))
+    put |= dict(zip("tyz", draw(st.sampled_from(_SHAPES)), strict=True))
+    put["k"] = draw(st.sampled_from(("two", "three", "4", "12")))
     says = {name: words.format(**put) for name, words in PAGE_SAYS.items()}
     text = "Instructions\n"
     for words in draw(st.permutations(sorted(says.values()))):

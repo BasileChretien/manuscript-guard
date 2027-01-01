@@ -127,8 +127,8 @@ it asks, so the file is a to-do list. `--by` is required, because the record's w
 is that a particular person or model looked at a particular rendering. An agent gives its
 model as `<provider>/<model>`, with the name its provider gives the model, which is how the
 record says a model looked and how the AI-use statement is held to it. The verdict is `pass`
-or `concerns`. The command refuses to overwrite a record; to record a fresh reading, delete
-the old file first.
+or `concerns`. A reading that was there is kept, as `<name>.earlier-1.review.yaml`; one begun
+and not finished is refused.
 
 Then finish the file by hand. Set each check to `ok: true` and replace its question with what
 you saw. A check left `ok: false` fails the gate, and the gate names each one.

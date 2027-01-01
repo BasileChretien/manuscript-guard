@@ -112,14 +112,14 @@ def _dump(document: dict) -> str:
     return yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=88)
 
 
-def _write_new(path: Path, text: str) -> None:
+def _write_new(path: Path, text: str | bytes) -> None:
     """Write a file that must not exist yet, whole: to a temporary name, then linked into
     place. A link refuses a name that is taken, where a move would replace what is there,
     and somebody can file a record between a look for one and the move."""
     if path.exists():
         raise FileExistsError(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = text.encode("utf-8")
+    data = text.encode("utf-8") if isinstance(text, str) else text
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         temporary.write_bytes(data)

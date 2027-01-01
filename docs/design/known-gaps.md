@@ -3375,6 +3375,19 @@ Open, recorded as each change landed:
   committed review of the example read as stale on Ubuntu and macOS. Arguably correct — the
   bytes did change — but it means a review cannot be shared across machines with different
   rendering stacks, only re-stamped after re-rendering. Accepted.
+- **A figure's reading stands when its legend changes.** One of the seven questions is whether the
+  caption describes what is drawn, and the record holds the picture's digest alone. So a caption
+  rewritten since is not seen, neither by `check` nor when a reading is filed whole.
+  Pinned by `tests/test_finished_figure.py::test_a_legend_changed_since_is_not_seen`.
+- **Of a figure read more than once, `check` goes by the newest reading alone.** The earlier ones
+  are kept beside it, and `review --figures` says who made each and what they thought.
+  Accepted.
+  - Somebody who had concerns about the picture is not named by `check` once another reader has
+    passed that same picture.
+    Pinned by `tests/test_earlier_readings.py::test_check_does_not_say_that_an_earlier_reader_had_concerns`.
+  - A figure drawn back as it was before its newest reading is asked for again, though an earlier
+    reading is of that very picture.
+    Pinned by `tests/test_earlier_readings.py::test_a_figure_drawn_back_as_it_was_is_asked_for_again`.
 - **Raster figures cannot be inspected for numeric text.** Reported as a warning. No longer
   silent when a vector export sits beside them: the pairing has to be recorded by
   `render.record()` in Python or `mg_record()` in R, and an unrecorded one is
@@ -3531,6 +3544,24 @@ Open, recorded as each change landed:
   `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
   rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
   or a title page edited after it stays signed. Accepted.
+- **A model's proposal is held to the page's words, and its statements to English ones.** What
+  `journal --propose` keeps has its words, its number and its headings on the page; that it is the
+  rule for this type of article, and not advice or another type's, is the person's to see. For a
+  statement of the back matter the sentence has to say something of it, "funding" or "grant" for
+  the one on funding, and the words looked for are English. On a page in another language such a
+  proposal is counted as refused (`statement`), and the author confirms the rule from the page with
+  `--value` and `--quote`. How the review is blinded, the spelling, whether the abstract is
+  structured, whether the references are numbered, and a limit of 0 or 1 are looked for the same way,
+  each in a closed list of English words. "Neither the authors nor the reviewers are named" says a
+  double-blind review in none of them, so the rule is refused (`not-said`, or `number` for a limit).
+  A value is ruled out by a "not" or its like before it in its sentence, and by one after it with a
+  word such as "required" or "offered". Words that rule it out in another way are not seen:
+  "Double-blind review was dropped in 2020" proposes a double-blind review, with those words beside
+  it for the person to read.
+  Pinned by
+  `tests/test_journal_propose.py::test_a_statement_in_another_language_is_not_proposed`,
+  `tests/test_journal_propose.py::test_a_value_said_in_other_words_is_not_proposed` and
+  `tests/test_journal_propose.py::test_a_value_ruled_out_in_other_words_is_proposed`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template
@@ -17682,8 +17713,6 @@ What papers converted from Word showed (see "What papers converted from Word sho
     document's edits as made against another text, and files its comments. A review panel's
     suggestion taken so leaves its finding open. Pinned by
     `tests/test_import_json.py::test_a_part_saved_by_the_program_leaves_the_comments_to_file`.
-  - `import --json` says nothing of what the document hides from its reader, which goes to standard
-    error: `screen --json` says it. Accepted.
   - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
     running: the program that started it has them to stop. Accepted.
   - The rule of one job a paper knows the folder a job runs in, not the paths its values name:

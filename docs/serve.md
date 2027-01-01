@@ -46,6 +46,7 @@ it is.
 | `letter/divide` | `{"text"}` | a journal's letter divided into its reviewers' points, [below](#a-journals-letter-letterdivide-letterenter) |
 | `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
 | `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings", "not_printed"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
+| `figure/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "earlier"}` once a person's reading of a figure is filed, [below](#a-persons-reading-of-a-figure-figurefinish) |
 | `review/suggestions` | `{"folder", "round"}` | `{"suggestions", "proposals"}`, the wordings a round of the review asks for, each that can be put in held for the person's answer, [below](#the-wordings-a-round-asks-for-review) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
@@ -522,6 +523,42 @@ schema
   panel, it is -32004.
 - What the person wrote is in no log and in no message of an error, and no command line holds it.
 
+## A person's reading of a figure: `figure/finish`
+
+It files what one person saw in a figure as the record G10 reads, as `review --finished` does.
+`review` with `figures` and `json` ([below](#the-figures-figures)) gives all there is to show:
+the picture's files, its legend, and the seven questions. `reading` is an object with the schema
+[`figure-reading.schema.json`](../src/manuscript_guard/contracts/schemas/figure-reading.schema.json):
+
+```json
+{"schema": "manuscript-guard/figure-reading/1", "figure": "figures/forest.svg",
+ "content_sha256": "9f2c…", "reader": "Ada Example", "verdict": "pass",
+ "checks": [{"id": "values-match-results", "ok": true, "note": "3.84 is in the table too."}],
+ "findings": [{"severity": "warn", "message": "The legend does not say what the bars are."}]}
+```
+
+```json
+{"file": "figures/forest.review.yaml", "filed": true,
+ "earlier": "figures/forest.earlier-1.review.yaml"}
+```
+
+- `figure` is the `file` that `review` gave of it, and `content_sha256` the digest. **Ask for them
+  before you show the picture**, and keep them with the reading. Where the figure has been drawn
+  again since, the error is -32003 and nothing is filed. The digest is of the picture: a legend
+  that changed since is not seen.
+- `checks` answers all seven questions, one of which is shown above, each with what was seen in
+  the person's own words. The question sent back as the answer is refused, and so is one left out.
+- **Let nobody answer without looking.** The engine cannot tell. Show the picture beside each
+  question, and fill in no answer yourself.
+- A `fail` in `findings`, a question with `ok` false, or the verdict `concerns` stops the paper
+  until the figure is put right and read again. The author answers a `warn` in the paper.
+- **A figure can be read again, by anybody, and no reading is lost.** `check` goes by the newest.
+  The one it had is kept in `earlier`, null where it had none, with the author's reply to it. The
+  same reading sent twice is refused, and so is any while the figure's record is a form that
+  somebody began and did not finish, or cannot be read: the message says which.
+- `look` and the errors are those of `reading/finish`, and the person's words are kept from logs
+  and messages in the same way.
+
 ## Asking before an install: `doctor`
 
 `doctor --install` asks for a yes typed at a terminal, which a job does not have. A front end
@@ -783,7 +820,8 @@ shows, and there is none before an author has declared:
 
 1. `review` with `{"ai_use": true, "json": true}` says what is on record and what is declared
    ([`ai-use.schema.json`](../src/manuscript_guard/contracts/schemas/ai-use.schema.json)). Draw the
-   list from `kinds`: an engine may add one. `statement.text` is the statement as the paper prints
+   list from `kinds`: an engine may add one. Where `in_statement` is false the statement does not
+   name that kind's models: show it apart. `statement.text` is the statement as the paper prints
    it, without the citation of the toolkit at its end; where it is null, `statement.why` says why,
    in English. `statement.placed_in` names the files that print it. Where there is none,
    `statement.written` is what goes in the text.
@@ -1370,6 +1408,10 @@ nothing.
 - `reading` is what the record holds: who, when, their verdict, what they saw under each question,
   and what they raised, with the words of the paper the author answered with. Where `state` is
   `stale` it is of an earlier picture: show it as that, and ask for a new one.
+  [`figure/finish`](#a-persons-reading-of-a-figure-figurefinish) files one.
+- `earlier` are the readings it had before that one, the newest first, each with the file it is
+  kept in and the digest of the picture it was of. `findings` says nothing of them. Where one is of
+  this same picture and its reader had concerns, show that beside the newest: nobody else will.
 - `findings` is what `check` says of the reading at the paper's stage.
 - `content_sha256` stands for every file of the figure as it is now. Drawn again unchanged, a figure
   has the same.
@@ -1378,9 +1420,10 @@ nothing.
 say so, and it is shown.
 
 A Markdown page of the manuscript that cannot be read, as one that is not UTF-8, ends the command with
-exit status 2 and no object: which figures it places is not known, and the message names the page and
-the line. A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does
-the author's reply: `findings` says so, and the reading stands.
+exit status 2 and no object: which figures it places is not known, and the message names the page.
+A figure's own record that cannot be read ends nothing: its `state` is `unreadable`. Nor does the
+author's reply, and the reading stands: `findings` says so where the reading is a whole one of the
+picture as it is now, and otherwise every `answer` is null.
 
 ## What `review --answer` prints
 
@@ -1490,8 +1533,9 @@ text in the same way:
 **`import --json`** says what the edits of a returned Word document come to:
 
 ```json
-{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "document": "back.docx",
- "part": "main", "refused": null, "files": ["…"],
+{"schema": "manuscript-guard/import/1", "ok": false, "applied": false, "agreed": null,
+ "fingerprint": "7c1f0e5a93b2d846", "document": "back.docx", "part": "main", "refused": null,
+ "changed_by": ["Ada Example"], "files": ["…"],
  "changes": [{"paragraph": "mg-p-main-12", "file": "manuscript/main.md", "line": 31,
               "was": "…", "now": "…", "moved": false, "plain": []}],
  "left": [{"kind": "reworded", "why": ["…"],
@@ -1501,6 +1545,14 @@ text in the same way:
  "notes": ["…"]}
 ```
 
+- **Show it, then write exactly that on a person's yes**: the same command with `apply`, and
+  `agreed` set to its `fingerprint`. Where a change of the document, the text or a record since
+  would have it do anything else, it writes nothing and ends with exit status 1, with `agreed` and
+  `applied` false and what it would do now: show that and ask again. It looks once more before it
+  writes, so it takes about twice as long as `apply` alone.
+- `changed_by` are the names on the document's tracked changes, and each comment has its own in
+  `by`. They are what Word wrote, which nothing here can vouch for, and a change made with Track
+  Changes off has no name.
 - `changes` are the paragraphs that `files` holds in other words or in another place, `was` and
   `now` as the source has them, with the bindings.
 - `left` is everything else that came back: a number changed in Word, a paragraph deleted, a
@@ -1518,7 +1570,8 @@ text in the same way:
   with each in Word, and what each finding's record gets.
 - `notes` says what was not compared, an edit inside a table among them, and what could not be
   filed that no record speaks of: the comments of a document that carries no identifier, for one.
-- What the document hides from its reader is not here. `screen --json` says it.
+- `screened` is what the document hides from its reader, or says to a model, as `letter/divide`
+  gives it.
 - `ok` is whether the command ended with exit status 0: every edit it compared is in the text, and
   no comment was refused. **It does not say that everything is filed.** Before `apply` it is true of
   a document that brings comments or answers alone: go by `records`, `answers` and
@@ -1664,7 +1717,7 @@ error alone. Its schema is
 
 - `rules` has every rule a person is asked about, whether or not the profile states it, always in
   the same order, then what else the profile states, with `asked` false and no `state`.
-- `state` is `confirmed`, `unconfirmed`, `none` or `open`
+- `state` is `confirmed`, `unconfirmed`, `proposed`, `none` or `open`
   ([what each means](journal-profiles.md#what-is-known-of-each-rule)). A later engine may give
   another: take one you do not know for a rule that nobody has confirmed.
 - **Show the lines around the words.** `quote` alone can be "250 words", three times on the page,
@@ -1675,6 +1728,16 @@ error alone. Its schema is
   pages were changed, and the rule is then `unconfirmed` or `open` again: show who had said what,
   and ask again.
 - `manual` has the page's rules that no check can read, in the words they are kept in.
+- `proposals`, of each rule asked about, is what a model proposed that no person has settled: the
+  `value`, the `quote` and where it stands, and the `readings` that say it. It can stand beside a rule
+  the profile states otherwise: show both, since a yes puts one in the place of the other. What the
+  profile has of the same style or statement and the model did not say, such as whether the style
+  numbers, is in `value` with the rest, and the `sha256` is that of the two. `proposed_manual` is the same for the rules no check reads. Nothing
+  is checked against them: show them as a model's words, each with the `article_type` of its reading,
+  since a limit asked for another type of article is the mistake a person is there to see.
+- `readings` has each answer of a model that is kept, the newest first, with its `model`, its day, the
+  `article_type`, how many `proposals` it makes, and what was `refused` of it, by reason. `old` is true
+  where the pages were changed since.
 - `profile` is null where the paper has no target journal, or none with a profile, and that is no
   error. A profile that cannot be read, or is not valid, is one, with `profile.why_unread`.
 
@@ -1697,6 +1760,20 @@ them. A `confirm` of `each`, which `--confirm` with no rule stands for, asks at 
 `json` it is refused. The codes `rule`, `value`, `quote`, `person` and `changed` say which part of
 what was given is wrong, and nothing was written then. Where nothing had to change, `wrote` is empty
 and `ok` is true.
+
+**To have a model read the pages**, `propose` with `model` and `article_type`. With `dry_run` the
+answer is another document, [`journal-sending.schema.json`](../src/manuscript_guard/contracts/schemas/journal-sending.schema.json):
+the pages and their length, the host and the key's variable, the cap, the provider's terms, the file
+that holds the request as it would go, what `stops` it, and a `fingerprint`. Show those, ask, and give
+`yes` with the `fingerprint` as `agreed`: exactly that is sent, or nothing where a page, the model or
+the host is another by then (`not-sent`). Give the key to this job alone. Where `on_file` names a
+reading, the same was asked before, and nothing is sent again. The answer of the run is the rules, with
+the new reading among `readings`. The codes `model` and `article-type` say what was wrong with what was
+given, and `no-answer` that the provider gave nothing that could be used.
+
+To confirm what was proposed, `confirm` with `as_` and the proposal's `sha256` as `agreed`: its value
+and its words are then the profile's. What the person changed of it goes as `value` and `quote`, with
+no `agreed`.
 
 `store` alone puts the instructions page in place, and with `page` and `replace` another. The person
 saves each page from their browser: the engine fetches none. An `error` has a `code` to go by and

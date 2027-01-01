@@ -18,8 +18,11 @@ models the records hold"). What no record holds the authors declare under `ai_us
   the statement is not made from a part of them.
 
 A record says a model made it by a `provenance` with a `model`, or by its maker's name
-written `provider/model` (D6.4). Eight kinds of record are read (D6.7), each known by its
+written `provider/model` (D6.4). Nine kinds of record are read (D6.7), each known by its
 `schema` line. A refused reply is not, nor anything a record does not say a model made.
+
+One kind is told and not asked of the statement, a reading of the journal's own page: the one
+exception to D6.7, in one place (`NOT_NEEDED`).
 """
 
 from __future__ import annotations
@@ -70,6 +73,9 @@ _KINDS = {
     "manuscript-guard/currency-search/1": ("wrote a literature search's terms", ("terms_by",),
                                            "searched_on", "number"),
 }  # fmt: skip
+#: What `journal --propose` has a model do (`journal_proposals`).
+READ_THE_PAGE = "read the journal's page"
+_KINDS["manuscript-guard/journal-reading/1"] = (READ_THE_PAGE, ("reader",), "read_on", None)
 APPRAISED = "appraised a similar study's method"
 #: What a conversation with the writing assistant is, whatever came of it.
 ASSISTED = "was used as a writing assistant"
@@ -96,9 +102,16 @@ KINDS = (
     Kind("figure-reading", "Readings of a figure", "read a figure"),
     Kind("search-terms", "Terms written for a literature search",
          "wrote a literature search's terms"),
+    Kind("journal-page-reading", "Readings of the journal's instructions", READ_THE_PAGE),
     Kind("appraisal", "Appraisals of a similar study's method", APPRAISED),
     Kind("assistant", "Conversations with the writing assistant", ASSISTED),
 )  # fmt: skip
+
+#: The kinds whose models the statement need not name. D6.7 has it name each model on record, and
+#: this is the one exception (Basile, 2027-01-01): a model that read the journal's page read nothing
+#: of the paper and wrote nothing of it. Such a record is told apart by `review --ai-use`. With
+#: nothing in this list its models are named like any other, and nothing else is to be changed.
+NOT_NEEDED: tuple[str, ...] = ("journal-page-reading",)
 
 #: A heading of the default kind holds a word for the tool and a word for the statement,
 #: each singular or plural.
@@ -224,6 +237,7 @@ def _candidates(project: Project) -> Iterator[Path]:
     from manuscript_guard.currency.records import folder as currency
     from manuscript_guard.gates.design_review import design_root
     from manuscript_guard.gates.review import review_root
+    from manuscript_guard.journal_proposals import READINGS
 
     rounds = [review_root(project), design_root(project)]
     for root in rounds:
@@ -238,6 +252,7 @@ def _candidates(project: Project) -> Iterator[Path]:
     figures = project.path("figures")
     if figures.is_dir():
         yield from sorted(figures.rglob("*.review.yaml"))
+    yield from sorted((project.root / READINGS).glob("*/*.yaml"))
 
 
 def _appraisals(project: Project) -> Iterator[Work]:
@@ -311,11 +326,25 @@ def _items(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
-def model_work(project: Project) -> list[Work]:
-    """Every record of a model's work in the project, of the eight kinds the check reads."""
+def every_work(project: Project) -> list[Work]:
+    """Every record of a model's work in the project, of the nine kinds."""
     found = [work for path in _candidates(project)
              if (work := _work(project, path, _read(path))) is not None]  # fmt: skip
     return [*found, *_appraisals(project), *_conversations(project)]
+
+
+def model_work(project: Project) -> list[Work]:
+    """The records whose models the statement names."""
+    return [work for work in every_work(project) if not _not_needed(work)]
+
+
+def not_needed(project: Project) -> list[Work]:
+    """The records whose models it need not name (`NOT_NEEDED`)."""
+    return [work for work in every_work(project) if _not_needed(work)]
+
+
+def _not_needed(work: Work) -> bool:
+    return any(kind.did == work.did for kind in KINDS if kind.name in NOT_NEEDED)
 
 
 @dataclass(frozen=True)
@@ -667,30 +696,25 @@ def statement_hint(project: Project) -> str:
 def describe(project: Project) -> list[str]:
     """What `review --ai-use` prints: each model on record and what it did, then each use
     the authors declare. Writes nothing."""
-    works, not_whole = model_work(project), damaged(project)
+    works, not_whole, apart = model_work(project), damaged(project), not_needed(project)
     lines = []
     if not works and not not_whole:
-        lines.append("No record shows a model's work.")
+        lines.append("No record shows a model's work" + (" on the paper." if apart else "."))
     for model in models(works):
         mine = work_of(model, works)
         names = ", ".join(model.spellings)
         lines.append(f"{model.shown}" + (f", from {model.provider}" if model.provider else "")
                      + (f" (spelt {names})" if len(model.spellings) > 1 else ""))  # fmt: skip
-        for did in dict.fromkeys(work.did for work in mine):
-            done = [work for work in mine if work.did == did]
-            numbers = sorted({w.number for w in done if w.number is not None})
-            dates = sorted({w.on for w in done if w.on})
-            said = f"  {did}: {len(done)} record(s)"
-            if numbers:
-                said += f", round or number {', '.join(map(str, numbers))}"
-            if dates:
-                said += f", {dates[0]}" + (f" to {dates[-1]}" if dates[-1] != dates[0] else "")
-            lines.append(said)
+        lines += [f"  {said}" for said in _what_it_did(mine)]
         lines += _came_of_it([work.assisted for work in mine if work.assisted is not None])
         taken = sum(work.taken for work in mine if work.assisted is None)
         if taken:
             lines.append(f"  its suggested wording taken in {taken} finding(s)")
     lines += [f"{damage(project, found)}. To mend it: {mend(found)}" for found in not_whole]
+    if apart:
+        lines.append("Not named in the statement, since nothing of the paper was read:")
+        lines += [f"  {model.shown} {said}" for model in models(apart)
+                  for said in _what_it_did(work_of(model, apart))]  # fmt: skip
     block, left = declaration(project), unread(project)
     not_read = [f"authors.yaml, under `ai_use`, not read as a declaration: {one}" for one in left]
     uses = block.get("uses") if block is not None else None
@@ -709,6 +733,22 @@ def describe(project: Project) -> list[str]:
         lines.append(f"declared ({who}): the authors reviewed what the tools produced and answer "
                      "for the paper")  # fmt: skip
     return [*lines, *not_read]
+
+
+def _what_it_did(works: list[Work]) -> list[str]:
+    """What one model did, a line to a kind of record, with how many there are and when."""
+    lines = []
+    for did in dict.fromkeys(work.did for work in works):
+        done = [work for work in works if work.did == did]
+        numbers = sorted({w.number for w in done if w.number is not None})
+        dates = sorted({w.on for w in done if w.on})
+        said = f"{did}: {len(done)} record(s)"
+        if numbers:
+            said += f", round or number {', '.join(map(str, numbers))}"
+        if dates:
+            said += f", {dates[0]}" + (f" to {dates[-1]}" if dates[-1] != dates[0] else "")
+        lines.append(said)
+    return lines
 
 
 def _came_of_it(talks: list[Assisted]) -> list[str]:
@@ -732,9 +772,10 @@ def _came_of_it(talks: list[Assisted]) -> list[str]:
 
 
 __all__ = [
-    "ASSISTED", "GATE", "KIND", "KINDS", "NOT_STATED", "RECORD_DAMAGED", "TAKEN",
+    "ASSISTED", "GATE", "KIND", "KINDS", "NOT_NEEDED", "NOT_STATED", "RECORD_DAMAGED", "TAKEN",
     "TAKEN_HERE", "TAKEN_IN_WORD",
     "UNDECLARED", "UNNAMED", "Named", "Work", "ai_use_entries", "check_ai_use", "damage", "damaged",
-    "declaration", "declared", "default_places", "describe", "made_by", "mend", "model_work",
-    "models", "places", "statement_hint", "supplement_text", "unread", "wanted", "work_of",
+    "declaration", "declared", "default_places", "describe", "every_work", "made_by", "mend",
+    "model_work", "models", "not_needed", "places", "statement_hint", "supplement_text", "unread",
+    "wanted", "work_of",
 ]  # fmt: skip

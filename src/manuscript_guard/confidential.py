@@ -211,11 +211,13 @@ def read_by_a_model() -> bool:
 
 
 def reads_for_a_model(args: argparse.Namespace) -> bool:
-    """Whether this command runs under the watch. `review --run` sends what it reads, whoever
-    starts it. `confidential start` copies the paper in and prints none of it."""
+    """Whether this command runs under the watch. `review --run` and `journal --propose` send what
+    they read, whoever starts them. `confidential start` copies the paper in and prints none of
+    it."""
     if args.command in READS_NONE or _starts(args):
         return False
-    return read_by_a_model() or bool(args.command == "review" and getattr(args, "run", False))
+    sends = {"review": "run", "journal": "propose"}.get(args.command)
+    return read_by_a_model() or bool(sends and getattr(args, sends, False))
 
 
 def _starts(args: argparse.Namespace) -> bool:

@@ -22,7 +22,7 @@ def document(letter: Letter, file: Path | None = None) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
         "source": {"file": None if file is None else str(file), "format": letter.form},
-        "screened": _screened(letter.screened),
+        "screened": screened(letter.screened),
         "counts": counts(division),
         "doubts": _doubts(division.doubts),
         "reviewers": [vars(one) for one in division.reviewers],
@@ -41,8 +41,8 @@ def counts(division: Division) -> dict[str, int]:
     }
 
 
-def _screened(reading: Reading) -> dict[str, Any]:
-    """What the letter hides from its reader, as `screen --json` says it of a file."""
+def screened(reading: Reading) -> dict[str, Any]:
+    """What a letter, or a co-author's file, hides from its reader, as `screen --json` says it."""
     return {
         "found": [vars(item) for item in reading.found],
         "unread": list(reading.unread),

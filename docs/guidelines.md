@@ -91,6 +91,23 @@ while drafting, warnings from internal review and failures at submission. An ite
 with `not_applicable` quotes nothing. `manuscript-guard checklist` writes `quote: ''` beside
 each new item's `where`, and keeps the quotes already written.
 
+One item can be answered without opening the file:
+
+```bash
+manuscript-guard checklist STROBE --item 6a --quote 'the sentence that addresses it'
+manuscript-guard checklist STROBE --item 6b --not-applicable 'no participants were matched'
+manuscript-guard checklist STROBE --item 6b --take-back
+```
+
+`where` is found from the words: the section whose own text has them, the caption of a table or
+figure, or the title. Where they stand in more than one place, `--where` says which. Nothing is
+written, and the command exits 2, where the paper does not have the words, or not there, and where
+the reason is "n/a" or its like. The rest of the file stays as it was typed, its comments with it.
+A comment beside an answer that would be taken out is not taken out with it: the command stops, and
+says to move the comment above the answer first.
+`checklist --json` gives a program each item in the guideline's own words, its answer, and what
+`check` says of it ([docs/serve.md](serve.md)).
+
 G5 warns where a declared design has none of its
 guidelines: a trial is reported with CONSORT, a cohort study with STROBE, RECORD or TARGET, a
 case-control, cross-sectional or self-controlled study with STROBE or RECORD, a diagnostic

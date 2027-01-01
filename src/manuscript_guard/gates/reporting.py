@@ -20,6 +20,7 @@ is worse than none, because it produces confident coverage of the wrong things.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.contracts import ContractError
@@ -37,6 +38,18 @@ from manuscript_guard.text.sections import headings
 GATE = "G5"
 CHECKLIST_DIR = SHIPPED_CHECKLISTS
 COMPLETION_DIR = "reporting"
+
+#: What an item of a checklist comes to. Answered: the sentence it quotes stands where it says.
+#: Excluded: it says why it does not apply. Unanswered: neither. No reason: "n/a" and its like.
+#: Unquoted: it names a heading and quotes nothing there, or too little to show anything.
+#: Misplaced: what it quotes is not where it says, or G5 cannot tell.
+ANSWERED, EXCLUDED, UNANSWERED = "answered", "excluded", "unanswered"
+NO_REASON, UNQUOTED, MISPLACED = "no-reason", "unquoted", "misplaced"
+#: What a checklist comes to: no list of its items here; a file of it that cannot be read; no
+#: answer yet; an item with no answer or none that is a reason; or none such, which is what
+#: `check` counts as complete, whatever G5 says of a quote.
+NOT_RETRIEVED, UNREADABLE, NOT_STARTED = "not-retrieved", "unreadable", "not-started"
+OPEN, COMPLETE = "open", "complete"
 
 _NON_REASONS = {"n/a", "na", "-", "none", "no", "not applicable", "n.a.", "nil"}
 
@@ -456,51 +469,85 @@ def check_reporting(
     tables whose captions it may stand in, and are loaded here where they are not given;
     `stage` says how a missing quote, or one not found, is told (`_quote_severity`)."""
     wanted = project.reporting_guidelines
-    declared = {str(name).upper() for name in wanted}
-    claims = _claimed_in_prose(project, declared).merge(
-        _for_design(project, declared, list(wanted))
-    )
+    report = of_the_choice(project)
     if not wanted:
-        return claims.with_counts(checklists=0)
+        return report.with_counts(checklists=0)
+    reading = Reading(project, namespace, results, stage)
+    found = [read_checklist(project, str(name), reading) for name in wanted]
+    for one in found:
+        report = report.merge(Report(one.every_finding, one.counts))
+    return report.with_counts(
+        checklists=len(wanted), checklists_complete=sum(one.state == COMPLETE for one in found)
+    )
 
-    report = claims.merge(_superseded(project, wanted))
-    complete = 0
-    known_headings = {h.lower() for h in headings(_printed_manuscript(project))}
-    quoting = _Quoting(project, namespace, results, stage)
 
-    for name in wanted:
-        path = checklist_path(project, name)
-        if path is None and other_computer(str(name), project.root):
-            report = report.with_findings(_checklist_elsewhere(str(name)))
-            continue
-        if path is None:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-not-retrieved",
-                    message=say(
-                        "{name} is required but its item list has not been retrieved", name=name
-                    ),
-                    hint=say(
-                        "{advice}; available: {available}",
-                        advice=retrieval_advice(project, name),
-                        available=available_checklists(project) or say("none"),
-                    ),
-                )
-            )
-            continue
+def of_the_choice(project: Project) -> Report:
+    """What G5 says of which guidelines `paper.yaml` names, before it looks at any: one the text
+    says was followed, one its design is reported with, and one that has been replaced."""
+    wanted = project.reporting_guidelines
+    declared = {str(name).upper() for name in wanted}
+    return (
+        _claimed_in_prose(project, declared)
+        .merge(_for_design(project, declared, list(wanted)))
+        .merge(_superseded(project, wanted))
+    )
 
-        document = read_structured(path)
-        schema_report = validate(document, "reporting", path, gate=GATE)
-        report = report.merge(schema_report)
-        if not schema_report.ok or not isinstance(document, dict):
-            continue
 
-        item_report, done = _check_completion(project, name, document, known_headings, quoting)
-        report = report.merge(item_report)
-        complete += int(done)
+@dataclass(frozen=True)
+class Item:
+    """One item of a checklist: as it is published, what the paper answers, None where its file
+    has no such item, what that comes to, and what G5 says of it."""
 
-    return report.with_counts(checklists=len(wanted), checklists_complete=complete)
+    published: dict
+    answer: dict | None
+    state: str
+    findings: tuple[Finding, ...] = ()
+
+
+@dataclass(frozen=True)
+class Checklist:
+    """A guideline the paper follows, as G5 finds it. `findings` are those of no one item, and
+    `counts` the files read by their schema, as `check` counts them."""
+
+    name: str
+    state: str
+    published: dict | None = None
+    items: tuple[Item, ...] = ()
+    findings: tuple[Finding, ...] = ()
+    counts: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def every_finding(self) -> tuple[Finding, ...]:
+        return (*(one for item in self.items for one in item.findings), *self.findings)
+
+
+def read_checklist(project: Project, name: str, reading: Reading) -> Checklist:
+    """The guideline `name`: the list of its items, and how the paper answers each."""
+    path = checklist_path(project, name)
+    if path is None and other_computer(name, project.root):
+        return Checklist(name, NOT_RETRIEVED, findings=(_checklist_elsewhere(name),))
+    if path is None:
+        return Checklist(name, NOT_RETRIEVED, findings=(
+            Finding(
+                gate=GATE,
+                code="checklist-not-retrieved",
+                message=say(
+                    "{name} is required but its item list has not been retrieved", name=name
+                ),
+                hint=say(
+                    "{advice}; available: {available}",
+                    advice=retrieval_advice(project, name),
+                    available=available_checklists(project) or say("none"),
+                ),
+            ),
+        ))  # fmt: skip
+
+    document = read_structured(path)
+    report = validate(document, "reporting", path, gate=GATE)
+    if not report.ok or not isinstance(document, dict):
+        return Checklist(name, UNREADABLE, findings=report.findings, counts=report.counts)
+    found = _answered(project, name, document, reading)
+    return replace(found, counts={**report.counts, **found.counts})
 
 
 def _checklist_elsewhere(name: str) -> Finding:
@@ -518,158 +565,47 @@ def _checklist_elsewhere(name: str) -> Finding:
     )
 
 
-def _check_completion(
-    project: Project, name: str, checklist: dict, known_headings: set[str],
-    quoting: _Quoting | None = None,
-) -> tuple[Report, bool]:
+def _answered(project: Project, name: str, checklist: dict, reading: Reading) -> Checklist:
+    """The checklist with the paper's answers, from the file they are kept in."""
     path = completion_path(project, name)
     items = checklist["items"]
 
     if not path.exists():
-        return (
-            Report(
-                (
-                    Finding(
-                        gate=GATE,
-                        code="checklist-not-started",
-                        message=say(
-                            "{name} has {count} items and none are answered",
-                            name=name,
-                            count=len(items),
-                        ),
-                        path=path,
-                        hint=say(
-                            "run `manuscript-guard checklist {name}` to write the file, "
-                            "then say where each item is addressed",
-                            name=name,
-                        ),
-                    ),
-                )
+        none = tuple(Item(item, None, UNANSWERED) for item in items)
+        return Checklist(name, NOT_STARTED, checklist, none, (
+            Finding(
+                gate=GATE,
+                code="checklist-not-started",
+                message=say(
+                    "{name} has {count} items and none are answered",
+                    name=name,
+                    count=len(items),
+                ),
+                path=path,
+                hint=say(
+                    "run `manuscript-guard checklist {name}` to write the file, "
+                    "then say where each item is addressed",
+                    name=name,
+                ),
             ),
-            False,
-        )
+        ))  # fmt: skip
 
     document = read_structured(path)
-    schema_report = validate(document, "reporting_completion", path, gate=GATE)
-    if not schema_report.ok or not isinstance(document, dict):
-        return schema_report, False
+    report = validate(document, "reporting_completion", path, gate=GATE)
+    if not report.ok or not isinstance(document, dict):
+        return Checklist(
+            name, UNREADABLE, checklist, findings=report.findings, counts=report.counts
+        )
 
     answered = {entry["id"]: entry for entry in document.get("items", [])}
-    report = Report()
-    outstanding = 0
-
-    for item in items:
-        entry = answered.get(item["id"])
-        label = f"{name} {item['id']} ({item['topic']})"
-
-        if entry is None:
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-item-missing",
-                    message=say("{label} is not in the completed checklist", label=label),
-                    path=path,
-                    context=cut(item["text"], 140),
-                    hint=say(
-                        "re-run `manuscript-guard checklist {name}` to add new items", name=name
-                    ),
-                )
-            )
-            continue
-
-        where = str(entry.get("where", "")).strip()
-        reason = str(entry.get("not_applicable", "")).strip()
-
-        if not where and not reason:
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-item-unanswered",
-                    message=say("{label} is neither addressed nor excluded", label=label),
-                    path=path,
-                    context=cut(item["text"], 140),
-                )
-            )
-            continue
-
-        if reason and reason.lower() in _NON_REASONS:
-            outstanding += 1
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-non-reason",
-                    message=say(
-                        "{label}: {reason} is a tick, not a reason",
-                        label=label,
-                        reason=repr(reason),
-                    ),
-                    path=path,
-                    hint="say why the item does not apply, e.g. 'no interventions were "
-                    "assigned'; a reviewer reads this file",
-                )
-            )
-            continue
-
-        titled = _several_titles(where, reason, quoting)
-        if titled:
-            # Which `\title` prints is not guessed at, and the quote is held to none. Told as
-            # a quote is at the stage, and an answer that quotes nothing is still said to
-            # (round 3 of #813).
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-location-unknown",
-                    severity=_quote_severity(quoting.stage),
-                    message=say(
-                        "{label} points at the title, and the manuscript sets "
-                        "\\title in {count} places TeX reads: {titled}",
-                        label=label,
-                        count=len(titled),
-                        titled=in_turn(titled),
-                    ),
-                    path=path,
-                    hint="keep one \\title, the one the paper prints: which of them it is "
-                    "cannot be told from the source",
-                )
-            )
-            if quoting.manuscript.judged(str(entry.get("quote") or ""), where) is None:
-                report = report.with_findings(*_quote_findings(label, entry, where, quoting,
-                                                               path))  # fmt: skip
-            continue
-
-        if where and not (
-            _points_somewhere_real(where, known_headings)
-            or _names_the_title(project, where)
-            or (quoting is not None and quoting.manuscript.names_display(where))
-        ):
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="checklist-location-unknown",
-                    severity=WARN,
-                    message=say(
-                        "{label} points at {where}, which is not a heading",
-                        label=label,
-                        where=repr(where),
-                    ),
-                    path=path,
-                    hint=say(
-                        "headings: {headings}",
-                        # A lone `#` is a heading with no title, which names none.
-                        headings=sorted(known_headings) if any(known_headings) else say("none"),
-                    ),
-                )
-            )
-
-        # An item excluded with a reason quotes nothing.
-        if where and not reason and quoting is not None:
-            report = report.with_findings(*_quote_findings(label, entry, where, quoting, path))
-
+    read = tuple(_item(project, name, item, answered.get(item["id"]), reading) for item in items)
     unknown = sorted(set(answered) - {i["id"] for i in items})
-    for extra in unknown:
-        report = report.with_findings(
+    return Checklist(
+        name,
+        OPEN if any(one.state in (UNANSWERED, NO_REASON) for one in read) else COMPLETE,
+        checklist,
+        read,
+        tuple(
             Finding(
                 gate=GATE,
                 code="checklist-item-unknown",
@@ -682,20 +618,133 @@ def _check_completion(
                 path=path,
                 hint="the checklist may have been revised; re-retrieve it",
             )
+            for extra in unknown
+        ),
+    )
+
+
+def _item(project: Project, name: str, item: dict, entry: dict | None, reading: Reading) -> Item:
+    """What the paper answers to one item, and what G5 says of it."""
+    path = completion_path(project, name)
+    label = f"{name} {item['id']} ({item['topic']})"
+
+    if entry is None:
+        return Item(item, None, UNANSWERED, (
+            Finding(
+                gate=GATE,
+                code="checklist-item-missing",
+                message=say("{label} is not in the completed checklist", label=label),
+                path=path,
+                context=cut(item["text"], 140),
+                hint=say("re-run `manuscript-guard checklist {name}` to add new items", name=name),
+            ),
+        ))  # fmt: skip
+
+    where = str(entry.get("where", "")).strip()
+    reason = str(entry.get("not_applicable", "")).strip()
+
+    if not where and not reason:
+        return Item(item, entry, UNANSWERED, (
+            Finding(
+                gate=GATE,
+                code="checklist-item-unanswered",
+                message=say("{label} is neither addressed nor excluded", label=label),
+                path=path,
+                context=cut(item["text"], 140),
+            ),
+        ))  # fmt: skip
+
+    if not_a_reason(reason):
+        return Item(item, entry, NO_REASON, (
+            Finding(
+                gate=GATE,
+                code="checklist-non-reason",
+                message=say(
+                    "{label}: {reason} is a tick, not a reason",
+                    label=label,
+                    reason=repr(reason),
+                ),
+                path=path,
+                hint="say why the item does not apply, e.g. 'no interventions were "
+                "assigned'; a reviewer reads this file",
+            ),
+        ))  # fmt: skip
+
+    titled = _several_titles(where, reason, reading)
+    if titled:
+        # Which `\title` prints is not guessed at, and the quote is held to none. Told as
+        # a quote is at the stage, and an answer that quotes nothing is still said to
+        # (round 3 of #813).
+        several = Finding(
+            gate=GATE,
+            code="checklist-location-unknown",
+            severity=_quote_severity(reading.stage),
+            message=say(
+                "{label} points at the title, and the manuscript sets "
+                "\\title in {count} places TeX reads: {titled}",
+                label=label,
+                count=len(titled),
+                titled=in_turn(titled),
+            ),
+            path=path,
+            hint="keep one \\title, the one the paper prints: which of them it is "
+            "cannot be told from the source",
+        )
+        quoted = reading.manuscript.judged(str(entry.get("quote") or ""), where) is not None
+        if quoted:
+            return Item(item, entry, MISPLACED, (several,))
+        return Item(item, entry, UNQUOTED,
+                    (several, *_quote_findings(label, entry, where, reading, path)[1]))  # fmt: skip
+
+    findings: tuple[Finding, ...] = ()
+    if where and not (
+        _points_somewhere_real(where, reading.headings)
+        or _names_the_title(project, where)
+        or reading.manuscript.names_display(where)
+    ):
+        findings = (
+            Finding(
+                gate=GATE,
+                code="checklist-location-unknown",
+                severity=WARN,
+                message=say(
+                    "{label} points at {where}, which is not a heading",
+                    label=label,
+                    where=repr(where),
+                ),
+                path=path,
+                hint=say(
+                    "headings: {headings}",
+                    # A lone `#` is a heading with no title, which names none.
+                    headings=sorted(reading.headings) if any(reading.headings) else say("none"),
+                ),
+            ),
         )
 
-    return report, outstanding == 0
+    # An item excluded with a reason quotes nothing.
+    if reason:
+        return Item(item, entry, EXCLUDED, findings)
+    state, said = _quote_findings(label, entry, where, reading, path)
+    return Item(item, entry, state, (*findings, *said))
 
 
-class _Quoting:
-    """What G5 holds an item's `quote` to: the manuscript, read once and only when an item
-    is answered (`checklist_quotes.of_project`), and the stage, which says how it is told."""
+def not_a_reason(reason: str) -> bool:
+    """Whether `reason` says that an item does not apply and not why: "n/a", "none"."""
+    return reason.strip().lower() in _NON_REASONS
 
-    def __init__(self, project: Project, namespace: dict | None, results, stage: str | None):
+
+class Reading:
+    """What G5 holds an answer to: the manuscript's headings; for its `quote` the manuscript, read
+    once and only when an item is answered (`checklist_quotes.of_project`); and the stage, which
+    says how a quote is told."""
+
+    def __init__(self, project: Project, namespace: dict | None = None, results=None,
+                 stage: str | None = None):  # fmt: skip
         from manuscript_guard.policy import DRAFTING
 
         self._project, self._namespace, self._results = project, namespace, results
         self.stage = stage or DRAFTING
+        self.headings = {h.lower() for h in headings(_printed_manuscript(project))}
         self._manuscript = None
 
     @property
@@ -725,11 +774,12 @@ def _first_words(quote: str) -> str:
     return first_words(quote, _SHOWN_WORDS)
 
 
-def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path: Path
-                    ) -> list[Finding]:  # fmt: skip
-    """What G5 says of an answered item's quote: nothing where it stands under what `where`
-    names; `checklist-quote-missing` where there is none, or one too short to show anything;
-    `checklist-quote-not-found` where it is not there, with where it stands instead."""
+def _quote_findings(label: str, entry: dict, where: str, quoting: Reading, path: Path
+                    ) -> tuple[str, list[Finding]]:  # fmt: skip
+    """What an answered item's quote comes to and what G5 says of it: nothing where it stands
+    under what `where` names; `checklist-quote-missing` where there is none, or one too short to
+    show anything; `checklist-quote-not-found` where it is not there, with where it stands
+    instead."""
     from manuscript_guard.anchoring import words
     from manuscript_guard.gates import checklist_quotes
 
@@ -748,7 +798,7 @@ def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path
                 count=counted,
                 fewest=fewest,
             )
-        return [Finding(
+        return UNQUOTED, [Finding(
             gate=GATE, code="checklist-quote-missing", severity=severity, path=path,
             message=say(
                 "{label} says it is addressed under {where} and {said}",
@@ -764,7 +814,7 @@ def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path
             ),
         )]  # fmt: skip
     if placed.under:
-        return []
+        return ANSWERED, []
     searched = (ored(placed.searched) if placed.searched
                 else say("{where}, which names no heading and no caption",
                          where=repr(where)))  # fmt: skip
@@ -789,17 +839,18 @@ def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path
         hint = ("copy the sentence as the manuscript has it, its bindings as written or the "
                 "values the build prints, with `...` for words left out; where no sentence "
                 "addresses the item, it is not addressed yet")  # fmt: skip
-    return [Finding(gate=GATE, code="checklist-quote-not-found", severity=severity, path=path,
-                    message=message, context=cut(quote, 140), hint=hint)]  # fmt: skip
+    return MISPLACED, [
+        Finding(gate=GATE, code="checklist-quote-not-found", severity=severity, path=path,
+                message=message, context=cut(quote, 140), hint=hint)]  # fmt: skip
 
 
-def _several_titles(where: str, reason: str, quoting: _Quoting | None) -> tuple[str, ...]:
+def _several_titles(where: str, reason: str, quoting: Reading) -> tuple[str, ...]:
     """Where each `\\title` stands, for an answer whose `where` names the title in a LaTeX
     manuscript that sets several TeX reads (round 2 of #813); nothing otherwise, and nothing
     for an item excluded with a reason, which points at no title."""
     from manuscript_guard.gates.checklist_quotes import names_title
 
-    if not where or reason or quoting is None or not names_title(where):
+    if not where or reason or not names_title(where):
         return ()
     return quoting.manuscript.title_places
 
@@ -820,6 +871,15 @@ def _points_somewhere_real(where: str, known_headings: set[str]) -> bool:
 
 def scaffold_completion(project: Project, name: str) -> tuple[Path, int, int]:
     """Write or extend the completion file, preserving answers already given."""
+    text, total, added = completion_text(project, name)
+    path = completion_path(project, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path, total, added
+
+
+def completion_text(project: Project, name: str) -> tuple[str, int, int]:
+    """What `scaffold_completion` writes, how many items it has, and how many of them are new."""
     import yaml
 
     source = checklist_path(project, name)
@@ -842,18 +902,13 @@ def scaffold_completion(project: Project, name: str) -> tuple[Path, int, int]:
             added += 1
             items.append({"id": item["id"], "where": "", "quote": "", "note": item["topic"]})
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        yaml.safe_dump(
-            {
-                "schema": "manuscript-guard/reporting-completion/1",
-                "guideline": name,
-                "items": items,
-            },
-            sort_keys=False,
-            allow_unicode=True,
-        ),
-        encoding="utf-8",
-        newline="\n",
+    text = yaml.safe_dump(
+        {
+            "schema": "manuscript-guard/reporting-completion/1",
+            "guideline": name,
+            "items": items,
+        },
+        sort_keys=False,
+        allow_unicode=True,
     )
-    return path, len(items), added
+    return text, len(items), added

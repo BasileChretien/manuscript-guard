@@ -1557,8 +1557,9 @@ text in the same way:
   `now` as the source has them, with the bindings.
 - `left` is everything else that came back: a number changed in Word, a paragraph deleted, a
   heading, a table that is gone. **Show all of it**: none of it is applied, and the co-author
-  believes it was. `was` and `now` are as the document prints them. The schema says what each
-  `kind` is.
+  believes it was. `was` and `now` are as the document prints them, and for `formatting`, words put
+  in bold, italics or the like, as the source would write them: `E. coli`, then `*E. coli*`. The
+  schema says what each `kind` is.
 - `refused` says why no edit is imported at all, where that is so. With `force` true, the same
   command with `force` imports them. For `older-source` and `numbering` the comments are here all
   the same, and `apply` files them if the document carries identifiers. For `which-document` it

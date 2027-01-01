@@ -27,7 +27,7 @@ import posixpath
 import re
 import zipfile
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import unquote
@@ -208,6 +208,8 @@ class _Paragraph:
     beyond: tuple[tuple[str, str | None], ...] = ()
     #: It is the heading the build put over the reference list (`BUILT_HEADING`).
     built: bool = False
+    #: The `w:p` it was read from, for how its words are set (`word_marks`).
+    element: ET.Element | None = field(default=None, compare=False, repr=False)
 
 
 #: A heading level, which Word writes as an outline level of 0 to 8; 9 is body text.
@@ -651,6 +653,7 @@ def _paragraph(
         at=tuple(at.items()),
         beyond=tuple(_beyond(seen)),
         built=built,
+        element=element,
     )
 
 

@@ -95,6 +95,7 @@ from generated import (
     RESIDUE_LOOKALIKES,
     RESULTS_BY_ANOTHER_NAME,
     SENT_SENTENCES,
+    SET_IN_WORD,
     SHARES_ASKED,
     SHARES_UNFIT,
     SHORT_QUOTATION,
@@ -275,6 +276,7 @@ from generated import (
     vocabularies,
     weak_source_papers,
     word_edited,
+    words_set_otherwise,
     zero_width_sources,
 )
 from hypothesis import given, settings
@@ -26850,6 +26852,30 @@ def test_a_marked_up_copy_shows_each_change_where_it_was_made_and_reads_as_both_
             assert any(holds_ in line for line in mine), (word, holds_, lines)
 
 
+@holds(40, words_set_otherwise())
+def test_each_word_that_came_back_set_otherwise_is_told_and_no_other(
+    drawn: tuple[str, str, list[tuple[str | None, str]]],
+) -> None:
+    """Set in one way more or less, or new and set so. Not a space, a run cut in two, a property
+    written as off, a word in the place of one set alike, or a new word set in no way."""
+    from xml.etree import ElementTree
+
+    from manuscript_guard import word_marks
+
+    sent, came, told = drawn
+    read = [word_marks._read(ElementTree.fromstring(one), {}) for one in (sent, came)]
+    assert [(one.was, one.now) for one in word_marks.differences(*read)] == told
+
+
+def _words_set_with(name: str, broken: object) -> Callable[[pytest.MonkeyPatch], None]:
+    def broken_so(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import word_marks
+
+        patch.setattr(word_marks, name, broken)
+
+    return broken_so
+
+
 @holds(20, figures_left_on())
 def test_a_figure_is_read_as_one_whatever_identifier_word_left_on_it(
     drawn: tuple[dict[str, Any], list[list[str]]],
@@ -44695,6 +44721,16 @@ BROKEN = {
         _a_long_stretch_is_shown_by_its_ends,
         test_import_shows_each_change_whole_and_never_cuts_inside_a_citation,
     ),
+    **{case: (break_it, test_each_word_that_came_back_set_otherwise_is_told_and_no_other)
+       for case, break_it in (
+           ("a property written as off sets a word", _words_set_with("_OFF", frozenset())),
+           ("a raised word is read as any other", _words_set_with("_RAISED", {})),
+           ("a new word in italics is not told", _words_set_with(
+               "_around", lambda *given: frozenset(SET_IN_WORD))),
+           ("a word in the place of one set alike is told", _words_set_with(
+               "_around", lambda *given: frozenset())),
+           ("a space in bold is a word in bold", _words_set_with("_WORD", re.compile(r"\s|\S+"))),
+       )},  # fmt: skip
     "a figure Word left an identifier on is read as a paragraph": (
         _a_figure_with_an_identifier_is_a_paragraph,
         test_a_figure_is_read_as_one_whatever_identifier_word_left_on_it,

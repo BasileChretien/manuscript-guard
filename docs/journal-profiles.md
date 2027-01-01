@@ -396,8 +396,13 @@ not state "1:1".
 
 A line of `figures:` may be quoted too, under `quotes.figures.<name>`, and its numbers are then held
 to the words the same way. `journal --confirm` always quotes it. One with no quote is not warned of,
-since the block says where it was read. A width and a height may be in centimetres or inches in the
-quote, and a file's size in kilobytes or gigabytes: "8.9 cm" and "3.5 inches" both state 89 mm.
+since the block says where it was read.
+
+A number of the figures or of the graphical abstract is in the unit its rule is named for, and the
+quote may give it in another: a length in centimetres, inches, picas or points, a line's width or a
+letter's size in millimetres, a file's size in kilobytes or gigabytes, a resolution in dots per
+centimetre. "8.9 cm" and "3 1/2 inches" both state `widths_mm: [89]`. Write the number the rule
+asks for: "8.9 cm" does not state `widths_mm: [8.9]`, nor "0.25 mm" a `min_line_pt` of 0.25.
 
 A box has one quote, and each of its numbers is looked for anywhere in it: `items_max: 3`
 passes against "3 to 5 highlights", since 3 is there. Check that each number is the one the

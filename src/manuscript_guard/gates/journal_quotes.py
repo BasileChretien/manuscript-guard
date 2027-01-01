@@ -53,6 +53,7 @@ import hashlib
 import os
 import re
 import stat
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from html.parser import HTMLParser
@@ -1217,40 +1218,99 @@ def _states(quote: str, value: int | float) -> bool:
     return re.search(_WORD.format(_WORDS[value]), text) is not None
 
 
-#: The units a page gives a length or a size in where the profile's is another: how many of the
-#: profile's each is, and how near the two have to be. An inch is given to a tenth, and a profile
-#: to a millimetre.
-_IN_MM = ((r"cm\b|centimet(?:re|er)s?\b", (10.0,), 1e-6),
-          (r"inch(?:es)?\b|(?<=[0-9])in\b"
-           r"|in\b(?! (?:the|an?|each|total|all|any|this|your|order|which)\b)",
-           (25.4,), 0.5))  # fmt: skip
-_IN_MB = ((r"kb\b|kilobytes?\b", (1 / 1000, 1 / 1024), 1e-3),
-          (r"gb\b|gigabytes?\b", (1000.0, 1024.0), 1e-6))  # fmt: skip
-_OTHER_UNITS = {
-    "figures.widths_mm": _IN_MM,
-    "figures.max_height_mm": _IN_MM,
-    "figures.max_file_mb": _IN_MB,
-    "graphical_abstract.max_file_mb": _IN_MB,
-}
-_PLAIN_NUMBER = r"(?<![0-9.,])[0-9]{1,5}(?:[.,][0-9]{1,3})?"
-#: Several numbers before one unit: "8.3 or 17.6 cm", "3.5-7 inches".
-_BETWEEN = r" ?(?:,|and|or|to|-|x|by|, (?:and|or)) ?"
-_NUMBERS = rf"((?:{_PLAIN_NUMBER}{_BETWEEN}){{0,4}}{_PLAIN_NUMBER}) ?-?"
+#: The unit a rule's number is in, which ends its name: `figures.widths_mm`, `figures.min_dpi`.
+_UNIT_OF = re.compile(r"_(mm|mb|pt|px|dpi)\Z")
+#: Each unit as a page writes it after a number.
+_WRITTEN = {
+    "mm": r"mm\b|millimet(?:re|er)s?\b",
+    "cm": r"cm\b|centimet(?:re|er)s?\b",
+    "inch": r"inch(?:es)?\b|(?:(?<=[0-9])|(?<=[0-9]-))in\b|in\.|in\b(?= ?(?:[,;:()]|$)"
+            r"| (?:wide|high|tall|deep|long|or|and|to|x|by)\b)",
+    "pica": r"picas?\b",
+    "pt": r"(?:points?|pts?)\b",
+    "px": r"(?:pixels?|px)\b(?! ?(?:/|per\b))",
+    "dpi": r"[dp]\.?p\.?i\b|(?:dots|pixels) ?(?:/|per) ?in(?:ch)?\b",
+    "dots per cm": r"(?:dots|pixels) ?(?:/|per) ?(?:cm|centimet(?:re|er))\b",
+    "kb": r"kb\b|kilobytes?\b",
+    "mb": r"mb\b|megabytes?\b",
+    "gb": r"gb\b|gigabytes?\b",
+    "%": r"%|per ?cent\b",
+}  # fmt: skip
+#: How many of a rule's unit one of another is, and how near the two have to be. An inch is given to
+#: a tenth, and a profile to a millimetre. A unit that is not here has no way into the rule's:
+#: "1,050 pixels wide" states no width in millimetres.
+_IN: dict[str, dict[str, tuple[tuple[float, ...], float]]] = {
+    "mm": {"cm": ((10.0,), 1e-6), "inch": ((25.4,), 0.5), "pica": ((25.4 / 6,), 0.5),
+           "pt": ((25.4 / 72,), 0.5)},
+    "pt": {"mm": ((72 / 25.4,), 0.05), "cm": ((720 / 25.4,), 0.05), "inch": ((72.0,), 0.05)},
+    "dpi": {"dots per cm": ((2.54,), 0.5)},
+    "mb": {"kb": ((1 / 1000, 1 / 1024), 1e-3), "gb": ((1000.0, 1024.0), 1e-6)},
+}  # fmt: skip
+#: An "in" that may be inches, "3.5 in single columns", or a word, "supply 7 in TIFF format": the
+#: number before it is read both ways.
+_MAYBE_INCHES = r"in\b(?! (?:the|an?|each|total|all|any|this|your|order|which|number)\b)"
+#: A whole number with its thousands set off, or any other. A comma before three digits sets off
+#: thousands, as `_states` has it. Two groups at the most: with no end to them, a long row of
+#: numbers takes seconds to read.
+_SET_OFF = re.compile(r"[1-9][0-9]{0,2}(?:[, ][0-9]{3}){1,2}")
+_PLAIN_NUMBER = (rf"(?<![0-9.,])(?:{_SET_OFF.pattern}(?![0-9])"
+                 r"|[0-9]{1,5}(?:[.,][0-9]{1,3})?)")  # fmt: skip
+#: Several numbers before one unit: "8.3 or 17.6 cm", "3.5-7 inches", "18 \u00d7 23 cm".
+_BETWEEN = r" ?(?:, (?:and|or)|,|and|or|to|-|x|\u00d7|by) ?"
+_NUMBERS = rf"(?P<numbers>(?:{_PLAIN_NUMBER}{_BETWEEN}){{0,4}}{_PLAIN_NUMBER})"
+#: A part of an inch as a page writes one: "3 1/2", "3\u00bd", "3-1/2".
+_PART = re.compile(r"(?<![0-9/.,])(?:([0-9]{1,3})[ \u00a0\u2009\u202f-]?)?"
+                   r"(?:([\u00bc-\u00be\u2153-\u215e])"
+                   r"|(?<![0-9])([1-9][0-9]?)/(2|3|4|8|16))(?![0-9/])")  # fmt: skip
 
 
 def says_number(key: str, quote: str, value: int | float | str) -> bool:
     """Whether the quote of the rule `key` states a number of it, or its aspect ratio. A length and
-    a file's size may be stated in another unit than the profile's: "8.9 cm" and "3.5 inches" state
-    89 mm."""
+    a file's size may be stated in another unit than the rule's: "8.9 cm" and "3.5 inches" state
+    89 mm, and neither states 8.9 nor 3.5 of them."""
     if isinstance(value, str):
         return _states_ratio(quote, value)
-    return _states(quote, value) or any(
-        abs(float(one.replace(",", ".")) * of - value) <= near
-        for unit, each, near in _OTHER_UNITS.get(key, ())
-        for found in re.finditer(_NUMBERS + rf"(?:{unit})", normalise(quote).lower())
-        for one in re.findall(_PLAIN_NUMBER, found[1])
-        for of in each
-    )
+    unit = _UNIT_OF.search(key)
+    if unit is None:
+        return _states(quote, value)
+    own, found = unit[1], False
+    rest = _PART.sub(_with_its_part, quote)
+    for name, written in _WRITTEN.items():
+        if name != own:
+            rest, here = _without(written, _IN.get(own, {}).get(name, ((), 0)), rest, value)
+            found = found or here
+    maybe = own == "mm" and _without(_MAYBE_INCHES, _IN["mm"]["inch"], rest, value)[1]
+    return found or maybe or _states(rest, value)
+
+
+def _with_its_part(found: re.Match[str]) -> str:
+    """A number with a part of one, as a decimal: "3 1/2" is "3.5"."""
+    part = unicodedata.numeric(found[2]) if found[2] else int(found[3]) / int(found[4])
+    return f"{int(found[1] or 0) + part:.3f}".rstrip("0").rstrip(".")
+
+
+def _without(written: str, each: tuple[tuple[float, ...], float], text: str,
+             value: float) -> tuple[str, bool]:  # fmt: skip
+    """The text without its numbers in the unit `written`, and whether one of them is `value`, which
+    `each` has the way to."""
+    found = False
+    ways, near = each
+
+    def taken(run: re.Match[str]) -> str:
+        nonlocal found
+        for one in re.findall(_PLAIN_NUMBER, run["numbers"]):
+            number = float(re.sub("[, ]", "", one) if _SET_OFF.fullmatch(one)
+                           else one.replace(",", "."))  # fmt: skip
+            found = found or any(abs(number * of - value) <= near for of in ways)
+        return " | "
+
+    plain = normalise(_APART.sub(" | ", text)).lower()
+    after = re.sub(rf"{_NUMBERS} ?-?(?:{written})", taken, plain)
+    # The unit first, as the head of a table has it: "Width (cm): 8.9". "In:" is a word there, and
+    # "pixels per inch: 300" gives no inches.
+    alone = rf"(?<![a-z0-9/])(?<!per )(?:{written})(?<!\bin) ?[:=]"
+    first = rf"(?:\((?:{written})\) ?[:=]?|{alone}) ?{_NUMBERS}"
+    return re.sub(first, taken, after), found
 
 
 def _finding(code: str, severity: str, message: str, path: Path, hint: str) -> Finding:

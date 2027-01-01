@@ -11642,6 +11642,19 @@ Open, recorded as each change landed:
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by
     `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.
 
+- **`review --suggestions --json` places an edit by the text as it is typed.** What the build
+  would print is not made, so: Accepted.
+  - *Words across markup have no place.* "P value", quoting `*P* value`, is said not to be in the
+    text as typed. A reader is sent the text as printed and cannot see the markup.
+    Pinned by `tests/test_suggestions_told.py::test_words_across_markup_are_not_in_the_text_as_typed`.
+  - *A wording that was taken can read as one without a place.* The letters of its old words may
+    stand somewhere else in the text with other signs among them: "cases, controls" was taken, and
+    another sentence has "cases; controls". They may be the old words, typed another way.
+    Pinned by `tests/test_still_printed.py::test_letters_that_stand_elsewhere_with_other_signs_may_be_the_words`.
+  - *A link by its label alone.* In `[the register]`, with `[the register]: https://...` further on
+    in the file, other words for "the register" take the link away, and the edit is given a place.
+    `reworded` does not see it either.
+    Pinned by `tests/test_suggestions_told.py::test_other_words_for_a_link_s_own_label_have_a_place`.
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the
   source where they are, the paragraph reads as Word shows it (see "An accepted suggestion

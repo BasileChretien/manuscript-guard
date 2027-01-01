@@ -108,3 +108,53 @@ last and changes nothing else in the file):
   to the author, with the reason.
 
 The answers are outside the seal, so the reading stays sealed.
+
+**A program that has the text is told where each wording stands in it.** The desktop app shows a
+suggested wording at its place, and needs no Word document for that. `review --suggestions --json`
+(`suggestions_told.py`) gives each edit of a round's sealed readings with the one place where its
+words stand today, or the reason there is none, and builds and writes nothing. It is the first
+part of what app 0.3 asks for; taking or refusing one there is the second.
+
+The rule is the text's own and not Word's. A tracked change has to be in a paragraph that comes
+back from Word, once in the document as printed, and ten of a reading are written. None of that
+binds a text: a heading, an item of a list and a cell of a pipe table are places, and every edit is
+told. What keeps an edit out is what keeps out a change the assistant proposes
+(`serve/changes.py`): it is more than words, by `reworded` and by `verbatim`. Here two numbers that
+change places are more than words too, though the assistant's own change is only told of them: a
+reader who asks for a wording asks for no other result. Reasons more came from trying it. Longer
+words in a grid table make pandoc print the table as one cell, and in a table of spaces they are
+cut between two columns, so neither is a place. An edit that would make a list or a caption of its
+paragraph has none, as in Word. And its words are not written over a comment, a hard line break,
+maths, a link, a note typed in the sentence, a tag or raw TeX, by the rule for a Word document
+(`suggestions._in_the_way`): the text is searched with its comments blanked, so "asks whether" is
+found across one, and the passage a program was told to replace held the authors' remark. Two
+things differ from that rule. A picture's caption is a place, since readers word captions anew and
+no Word document has to bring this one back. An environment of TeX is none in all its lines, which
+that rule never meets, as the build gives such a block no identifier. A name written otherwise,
+"2-sided" as "2-tailed", is told and refuses nothing. A first version refused it as it refuses a
+number that moves, and a language edit often asks for no more than that.
+
+An edit whose old words are gone and whose new ones are there once is told as `reads-so`, and never
+as accepted: somebody may have written the same. Gone means from what the text prints. "P value" is
+not in the text as typed where it says `*P* value`, and the edit had read as taken while the words
+still printed. So the letters and figures alone are compared, in their order (`still_printed.py`):
+in the text as typed, and without its citations, notes, addresses, tags and TeX, each with its
+bindings as typed and as a reader was sent them, "Table 2" included. A first rule read each sign as
+pandoc prints it. It missed a quotation's `>`, a curly quote, a caption and a note one after the
+other, and there would have been a next. What is taken out has to print nowhere, so a note's words
+are read below the text, a caption that names a work is no citation, and "<LOD" with a later ">" is
+no tag. In doubt the words print: an edit wrongly said to be taken
+hides an open finding, and one wrongly said to have no place hides nothing. Old words that stand
+only within the new ones are not counted, so "patients, who" taken as "patients who" reads so.
+Where the new words are in several places and the old in none, nothing is said of them, since "if"
+is in every text.
+
+The paragraph is compared before the whole text is, since a list of forty edits took half a minute
+on a paper of 47,000 characters and takes two seconds so. What the paragraph shows is the answer
+only where it is no more than how strongly a sentence claims; anything else is read again in the
+whole text. A generated property holds the two to one answer
+(`test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording`).
+
+Rejected: to give a place for each of several occurrences and let the reader's words be put in the
+first. Rejected as well: to say of a reading that is not sealed what it asks for, with a warning
+beside it. Its words are shown under the reader's name, and nobody can tell that they are theirs.

@@ -37,7 +37,7 @@ from manuscript_guard.keys import placed, statistic
 from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import INLINE_NAMESPACES, parse
-from manuscript_guard.text.telephones import is_named, telephones
+from manuscript_guard.text.telephones import follows_a_word, telephones
 from manuscript_guard.text.tokens import Atom, find_atoms
 
 GATE = "G4"
@@ -181,7 +181,7 @@ def _typed(letter: Letter, text: str, atom: Atom) -> Finding:
     from manuscript_guard.gates.numbers_said import _hint_for
 
     hint = say("{bind} `submit` fills it in, in the letter as in the paper.", bind=_hint_for(atom))
-    if is_named(atom.line_text):
+    if follows_a_word(text, atom.start):
         hint = say('if this is a telephone number, write it from "+" and its country\'s number. '
                    "Otherwise {hint}", hint=hint)  # fmt: skip
     return Finding(

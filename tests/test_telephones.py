@@ -4,11 +4,13 @@ review of #1365."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from manuscript_guard.classify import Classifier
 from manuscript_guard.gates.covering_letter import typed_numbers
-from manuscript_guard.text.telephones import telephones
+from manuscript_guard.text.telephones import follows_a_word, telephones
 
 OWN = (
     # From "+", with or without a word for one.
@@ -63,6 +65,42 @@ OWN = (
     "I am reached by telephone at 912 345 678\nbefore noon.",
     "Tel: 912 345 678\norcid.org", "Tel: 912 345 678\nrue des Lilas", "Call me on 212-555-1234.",
     "Call me on 02 31 06 46 70 mornings only.",
+    # Recorded by rounds 5 and 6 of #1365, and others of the same kinds.
+    "Tel: +44 1865 270000 / 270001", "Tel. +33 2 31 06 46 70 - 14000 Caen",
+    "My secretary's telephone is 912 345 678.", "Dr Smith\u2019s direct line is 912 345 678.",
+    "The corresponding author's mobile is 912 345 678.", "The telephone number is 912 345 678.",
+    "WhatsApp is 912 345 678.",
+    "My telephone number is 912 345 678\norcid.org/x", "Tel: +1.6177262000",
+    "You can reach me by telephone at 912 345 678\norcid.org/x",
+    "My telephone number is 912 345 678\nmy address is new.", "by telephone: 0-212-605-3344",
+    "Call +49 221 / 654321 mornings only.",
+    "Call +46 123-456 789 mornings only.",
+    # Lost by the first version of what answers those rounds, as its review said.
+    "My office is closed on Mondays. WhatsApp is 912 345 678.",
+    "My e-mail is above and WhatsApp is 912 345 678.", "One telephone number is 912 345 678.",
+    "This telephone number is 912 345 678.", "Tel: +972-3.6407000", "Tel: 2.31064670",
+    "Tel: +32-2.6290211", "Please note that Dr. Smith's mobile is 912 345 678.",
+    "Call +420 602-712 345 mornings only.",
+    # And by the second.
+    "My number on WhatsApp is 912 345 678.", "The number for WhatsApp is 912 345 678.",
+    "The number of the secretary's WhatsApp is 912 345 678.",
+    "The number of tables is small, and my mobile is 912 345 678.",
+    "We have reduced the number of figures and my mobile is 912 345 678.",
+    "For urgent matters a mobile number is 912 345 678.", "by telephone: 0-44-234-1344",
+    "You can reach me on +49 (0)6221 / 123 456 in the morning.",
+    "You can reach me on +49 (0)6221 / 123 456 mornings only.",
+    # And by the third.
+    "There are a number of ways to reach me \u2013 my mobile is 912 345 678.",
+    "I can reduce the number of tables if you prefer \u2013 my mobile is 912 345 678.",
+    "I can reduce the number of tables if you prefer (my mobile is 91234567).",
+    "Please ask about the number of patients Dr Smith whose telephone number is 912 345 678.",
+    "The number of tables fits your limits\n\nMy mobile is 912 345 678.",
+    "You can reach me on +43 512-50400 most mornings.", "Call +49 221-65432 mornings only.",
+    "I am reached by telephone: 0/221 654 321.",
+    # And by the fourth: a dash as Markdown has it.
+    "The number of tables fits your limits -- my mobile is 912 345 678.",
+    "The number of tables fits your limits---my mobile is 912 345 678.",
+    "The number of tables fits your limits\nWhatsApp is 912 345 678.",
 )  # fmt: skip
 
 #: Numbers as they are printed where the generator (`tests/generated.py`) has no shape for them.
@@ -126,6 +164,34 @@ TO_BIND = (
     "They were reached by telephone at **1200-1500**\nsites.", "Telephone: **1 234 567** calls",
     "Doses of 05 10 15 20 25 mg were given.", "Follow-up was at 03 06 09 12 18 24 months.",
     "The arms had 100-200-3000 patients.",
+    # Recorded by rounds 5 and 6.
+    "They were reached by telephone at 0-6-12-24-36 months.", "Answers by telephone: 0/1234567",
+    "Enrolment: 03.2019-09.2023", "Telephone: 03.2019-09.2023", "The effect was +3.521234567.",
+    "The gain was +10 000-15 000 steps.", "The change was +1234567890.",
+    "The change was +123 456 789 in both arms.",
+    "The number of patients reached by WhatsApp is 1 234 567.",
+    # Hidden by its first version.
+    "The number of calls to our telephone number is 1 234 567 a year.",
+    "The capacity of our electrochemical cell is 1200-1500 mAh.",
+    "The number of transcripts per Parkinson's cell is 1 234 567.",
+    "The number of calls to the coordinator's telephone is 1 234 567.",
+    "CD4 Cell: 1200-1500 cells.mm-3", "Cell: 1200-1500 mg.kg-1",
+    "The number of calls to our mobile is 5 947 270\npatients.",
+    "Tel: +33 2 31 06 46 70 - 0.6836 (0.5397-0.8648)",
+    # Hidden by the second.
+    "The number of calls to\nthe coordinator's telephone is 1 234 567.",
+    "The number of calls to the clinic and the coordinator's telephone is 1 234 567.",
+    "The number of calls to Dr. Smith's telephone is 1 234 567.",
+    "The number of calls to our telephone is 1 234 567 every year.",
+    "They were reached by telephone at 1200-1500 every month.",
+    "Doses of 05 10 15 20 25 every morning.",
+    # Hidden by the third.
+    "The number of patients who were reached by our clinic's telephone is 1 234 567.",
+    "The number of patients and relatives who called our clinic's telephone is 1 234 567.",
+    "The number reached by our centre's telephone is 1 234 567.",
+    "The number of follow-up calls to our out-patients telephone number is 1 234 567.",
+    "The number of patients with a telephone number is 1 234 567.",
+    "The number of calls to each patient's mobile is 1 234 567.",
     "Tel: 02 31 06 46 70 - 312 patients took part.", "By telephone: 1 234 567.5 euros.",
 )  # fmt: skip
 
@@ -167,7 +233,20 @@ def test_a_count_with_points_between_its_thousands_is_no_telephone_number() -> N
     assert list(telephones("By phone: 1.234.567 calls")) == []
 
 
+def test_a_row_of_area_codes_in_brackets_is_read_in_step_with_its_length() -> None:
+    """Each start read to the end of the row where what follows a slash is no number."""
+    row = "(0123)(0123) / "
+    assert list(telephones(row * 5_000)) == []
+
+
+def test_blank_lines_before_the_word_are_read_in_step_with_their_number() -> None:
+    """Each took a quarter of a second, from every blank line to every other."""
+    said = "\n" * 150 + "telephone is 912 345 678"
+    assert len(list(telephones(said * 200))) == 200
+
+
 def test_only_the_telephone_number_of_a_line_is_the_letters() -> None:
+    assert _typed("Tel: +33 2 31 06 46 70 - 12 500 patients took part.") == ["12", "500"]
     assert _typed("Tel: 02 31 06 46 70. 312 patients took part.") == ["312"]
     assert _typed("Phone: 555-123-4567, with 312 patients") == ["312"]
 
@@ -176,13 +255,38 @@ def test_what_the_reader_of_telephone_numbers_does_not_tell() -> None:
     """The limits written in `docs/design/known-gaps.md`."""
     for line in ("I am reached on +33 2 31\n06 46 70.", "Tel: 13 12 13",
                  "I am reached by telephone: 912 345 678.", "Office: 912 345 678",
-                 "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)"):  # fmt: skip
+                 "T 912 345 678", "T: 6516-8888", "(telephone: 6516-8888)",
+                 "You can reach me by telephone at 912 345 678 every morning.",
+                 "You can reach me by telephone: 0-1-42-56-78-90.",
+                 "The number of Dr Smith's direct line is 912 345 678."):  # fmt: skip
         assert _typed(line), line
-    for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "The change was +1234567890.",
-                 "The change was +1 234 567 890 cells.", "Telephone: 3120/12045",
+    for line in ("Telephone: 1 234 567.", "Telephone: 1200-1500.", "Telephone: 3120/12045",
+                 "The change was +34 567 890 123 cells.", "The change was +234 567 890.",
+                 "The gain was +20 000-35 000 steps.",
+                 "The number of patients who were reached by WhatsApp is 1 234 567.",
+                 "The number of men and women reached by WhatsApp is 1 234 567.",
+                 "- The number of patients reached by WhatsApp is 1 234 567.",
                  "Those with a telephone number is 1 234 567.",
+                 "They were reached by telephone at 1 234 567 in each country.",
                  "It is in the catalogue as 04693132001."):  # fmt: skip
         assert _typed(line) == [], line
+
+
+@pytest.mark.parametrize(("text", "told"), [
+    ("I am reached by telephone: 912 345 678.", [True, True, True]),
+    ("Fax and\ntelephone (office): 6516-8888", [True, True]),
+    ("The stem cell graft survived in 312 patients.", [False]),
+    ("The pH was 7.4 in 312.", [False, False]),
+    ("A mobile clinic saw 1204 of them.", [False]), ("By telephone: 312 (78.4%)", [False, False]),
+    ("Tel: 13 12 13", [True, True, True]), ("By telephone: 1204 (78.4%)", [False, False]),
+    ("912 345 678 is my telephone", [False, False, False]), ("By sex, M: 912 345 678", [False] * 3),
+])  # fmt: skip
+def test_a_number_is_told_how_a_telephone_number_is_written_right_after_the_word_for_one(
+    text: str, told: list[bool]
+) -> None:
+    """The line was looked at whole, and "stem cell" is on many (round 5 of #1365)."""
+    numbers = [found.start() for found in re.finditer(r"\d+(?:\.\d+)?", text)]
+    assert [follows_a_word(text, at) for at in numbers] == told
 
 
 def test_a_number_from_plus_passes_whatever_word_follows_it() -> None:

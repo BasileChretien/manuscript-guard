@@ -548,6 +548,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A completed checklist proves the words are there, not that they are adequate.
 - One sentence may be quoted for two items.
 - `where` names a heading by containment, so "Methods" names "Supplementary methods".
+- `checklist --item` writes no answer for words before the first heading, nor into a row it could not change alone.
 - A quote copied across a printed citation, or a printed cross-reference, is not found.
 - A caption is read for a `where` that names a display only in Markdown, and only where it is numbered.
 - A legend typed as "Figure 1." in a supplementary file is filed as the main text's Figure 1.

@@ -1167,12 +1167,17 @@ features:
     title: Reporting checklist
     says: >-
       Fetches the guideline's own checklist (STROBE, CONSORT, PRISMA and others), and holds
-      each item to the sentence that answers it.
+      each item to the sentence that answers it. Gives the items with their answers as data, and
+      writes one answer where the paper has the words.
     status: works
     commands: [checklist, fetch, transcribe]
     gates: [G5]
     skills: [reporting-checklist]
-    tests: [tests/test_transcribe.py, tests/test_compliance.py]
+    tests:
+      - tests/test_transcribe.py
+      - tests/test_compliance.py
+      - tests/test_checklist_told.py
+      - tests/test_checklist_answer.py
     docs: docs/guidelines.md
 
   - id: claims-kept

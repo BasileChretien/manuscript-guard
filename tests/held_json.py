@@ -42,11 +42,12 @@ def listed() -> tuple[frozenset[str], tuple[str, ...]]:
 def _found(said: Any) -> list[dict]:
     """The findings of a report, those of a round, a point, a claim and the letter of `respond`
     among them, those of a round, a reading, a record of comments, what is raised in either and a
-    figure of `review`, and those of an author of `approve` and of a sign-off of `sign`."""
+    figure of `review`, those of an author of `approve` and of a sign-off of `sign`, and those of a
+    guideline and of an item of `checklist`."""
     # `compare` has these two as well, each a text or null.
     letter, comments = said.get("letter"), said.get("comments")
     parts = [one for name in ("rounds", "reviewers", "points", "claims", "readings", "raised",
-                              "authors", "sign_offs", "figures")
+                              "authors", "sign_offs", "figures", "checklists", "items")
              for one in said.get(name, ())]  # fmt: skip
     parts += [letter] if isinstance(letter, dict) else []
     parts += comments if isinstance(comments, list) else []
@@ -468,6 +469,9 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(bind_told, "as_json", holding("bind", bind_told.as_json))
     patch.setattr(audited, "as_json", holding("audit", audited.as_json))
     patch.setattr(editor, "as_json", holding("audit", editor.as_json))
+    from manuscript_guard import checklist_told
+
+    patch.setattr(checklist_told, "as_json", holding("checklist", checklist_told.as_json))
     patch.setattr(compared, "as_json", holding("compare", compared.as_json))
     patch.setattr(answered, "as_json", holding("respond", answered.as_json))
     patch.setattr(proofed, "as_json", holding("proof", proofed.as_json))

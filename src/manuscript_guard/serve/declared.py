@@ -224,7 +224,8 @@ COMMANDS: dict[str, Declared] = {
     "impact": _row("since json", files=READ),
     "reworded": _row("since json", paths=f"{READ} {FOLDER}", before=READ),
     "methods": _row("reconcile explain", path=FOLDER),
-    "checklist": _row("guideline", path=FOLDER),
+    "checklist": _row("guideline json item quote where not_applicable take_back agreed",
+                      path=FOLDER),
     "fetch": _row(
         "guideline url save_url force",
         Effect(SENDS, "Downloads the guideline's own document from its publisher's address, or "

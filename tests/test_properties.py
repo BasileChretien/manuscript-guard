@@ -109,6 +109,7 @@ from generated import (
     abstract_trees,
     adjusted_papers,
     alt_texts,
+    answered_checklists,
     answered_papers,
     answered_records,
     beside_edited,
@@ -40472,6 +40473,79 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         assert blank[1] <= blank[0], (one, said)
 
 
+@holds(20, answered_checklists())
+def test_one_item_of_a_checklist_is_answered_and_every_other_line_stays(
+    drawn: dict[str, Any],
+) -> None:
+    """`checklist --item` writes the answer to the item named: its row has that answer and no part
+    of another, its note and every other row are as they were, and so is each line that is no part
+    of an answer to it. An item the file has no row of is given one, after the others. A remark
+    beside a key of an answer, or under it, stays, or the answer is not taken out with it."""
+    from manuscript_guard import checklist_answer
+    from manuscript_guard.gates.reporting import UNANSWERED, Item
+
+    def said(row: dict[str, str]) -> dict[str, str]:
+        return {key: row[key].strip() for key in keys if row.get(key, "").strip()}
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines, keys = drawn["text"], drawn["lines"], CHECKLIST_ROWS["both"]
+    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    for at, fields in drawn["answers"]:
+        item = Item({"id": str(at + 1), "topic": "Bias: a, b"}, None, UNANSWERED, ())
+        try:
+            new = checklist_answer._with(text, item, fields)
+        except checklist_answer.PointRefusedError as refused:
+            raise AssertionError((str(refused), at, fields, text)) from refused
+        after = yaml.safe_load(new if new.endswith("\n") else f"{new}\n")
+        ends = "\r\n" if "\r\n" in text else "\n"
+        assert new.count("\n") == new.count(ends), (at, fields, new)
+        if at == len(before["items"]):
+            assert after["items"].pop() == {"id": str(at + 1), **fields, "note": "Bias: a, b"}
+        else:
+            held = before["items"][at]
+            if said(held) == said(fields):
+                assert new == text, (at, fields, new)
+                continue
+            own = {key: value for key, value in held.items() if key not in keys}
+            assert after["items"][at] == {**own, **fields}, (at, fields, new)
+            after["items"][at] = held
+        assert after == before, (at, fields, new)
+        written = iter(new.split(ends))
+        # A row that opens on its answer has its dash moved to the line that is first then.
+        stays = [(of == at, line) for of, key, line in lines if of != at or key not in keys]
+        assert all(any(line == one or own and undashed(line) == undashed(one) for one in written)
+                   for own, line in stays), (at, fields, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (at, fields, new)
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]) * (key in keys):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            if not _is_a_remark(remarked, before):
+                continue
+            for to, fields in drawn["answers"]:
+                if to != at or said(before["items"][at]) == said(fields):
+                    continue
+                item = Item({"id": str(at + 1), "topic": "Bias"}, None, UNANSWERED, ())
+                try:
+                    new = checklist_answer._with(remarked, item, fields)
+                except checklist_answer.PointRefusedError as refused:
+                    assert "a comment on line" in str(refused), (refused, at, fields, remarked)
+                    goes_on = [one[:2] for one in lines[number + 1 : number + 2]] == [(at, key)]
+                    assert key not in fields or goes_on, (at, key, fields, remarked)
+                else:
+                    assert with_it[-1][with_it[-1].rindex("#"):] in new, (at, key, fields, new)
+
+
+def _is_a_remark(remarked: str, before: dict[str, Any]) -> bool:
+    """Whether what was put beside or under a line changes nothing of what the file holds: within
+    words laid out over several lines it is a part of them, or no YAML."""
+    try:
+        return yaml.safe_load(remarked) == before
+    except yaml.YAMLError:
+        return False
+
+
 @holds(40, typed_panels())
 def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`review --panel` changes one reviewer of a round, adds one or takes one out, or says why the
@@ -40672,6 +40746,26 @@ def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _checklist_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`checklist_answer.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import checklist_answer
+        from manuscript_guard.answering import points
+
+        patch.setattr(checklist_answer, name, broken(checklist_answer, points))
+
+    return break_it
+
+
+def _row_by_the_library(typed: str, item: Any, fields: dict[str, str]) -> str:
+    """The checklist's file loaded, answered and dumped, which drops what the authors remarked."""
+    kept = yaml.safe_load(typed)
+    (row,) = [one for one in kept["items"] if one["id"] == item.published["id"]] or [{}]
+    row.update(fields)
+    return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
+
+
 def _answers_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/finding.py` with one of its rules replaced."""
 
@@ -40789,6 +40883,7 @@ def _the_next_key_takes_its_place(points: Any) -> Any:
 
 
 from generated import (  # noqa: E402
+    CHECKLIST_ROWS,
     LETTER_DOUBTS,
     LETTER_MARK,
     LETTER_NAME,
@@ -54282,6 +54377,20 @@ BROKEN = {
            ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (_checklist_with(name, broken),
+              test_one_item_of_a_checklist_is_answered_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a checklist is written again by the library", "_with",
+            lambda checklist, points: _row_by_the_library),
+           ("an item keeps the answer it had beside the new one", "_line_out",
+            lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
+           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
+            lambda checklist, points: lambda *_given: None),
+           ("an item's reason is no part of its answer", "KEYS",
+            lambda checklist, points: ("where", "quote")),
+           ("an item's first line taken out takes the remark after it", "_line_out",
+            lambda checklist, points: _the_next_key_takes_its_place(points)),
        )},
     **{case: (_html_with_words_is(broken),
               test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them)

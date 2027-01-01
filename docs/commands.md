@@ -40,7 +40,7 @@ as the analysis does.
 | `impact` | list what depends on a file, or on each file changed since a commit: results, the sentences that bind them, figures, Methods paragraphs, panel readings and co-author answers |
 | `reworded` | check that an edit changed the wording and no binding, citation or typed number, and warn where it made a sentence claim more, less or the opposite |
 | `methods` | check or record that the Methods were read against the code; `--explain` lists each claim beside the step that backs it |
-| `checklist` | write the completion file for a checklist |
+| `checklist` | write the completion file for a checklist, or the answer to one of its items: `--item 6a --quote '...'` writes the words of the paper that address it with the heading they are found under, `--not-applicable '...'` why it does not apply, and nothing is written that `check` would say is not so; `--json` gives each item in the guideline's words, its answer and what is said of it |
 | `fetch` | download a reporting guideline's own checklist document |
 | `transcribe` | build checklist profiles from those documents |
 

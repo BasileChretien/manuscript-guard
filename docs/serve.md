@@ -737,6 +737,31 @@ shows, and there is none before an author has declared:
 where the records or the declaration are no longer what the fingerprint stands for: show them again
 and ask again.
 
+## The reporting checklist: `checklist`
+
+1. `checklist` with `{"json": true}` gives the guidelines paper.yaml names
+   ([`checklist.schema.json`](../src/manuscript_guard/contracts/schemas/checklist.schema.json)): of
+   each, its items in its own words (`text`), what the paper answers to each (`where` and `quote`,
+   or `not_applicable`), what that comes to (`state`), and what `check` says of it at the paper's
+   stage (`findings`). `findings` beside `checklists` is of which guidelines are named: one that the
+   text says was followed and paper.yaml leaves out, for one. Show a guideline's `licence` with its
+   items: some may not be passed on.
+2. A list that is `not-retrieved` is not here yet. With `can_fetch`, `fetch` and then `transcribe`,
+   each with `{"guideline": "<name>"}`, get it from its publisher and read it: `fetch` is a
+   `sends`, so ask first. Without, there is no recipe for it, and a person has to write one.
+3. `checklist` with `{"guideline": "<name>", "item": "<id>", "quote": "<words>", "agreed":
+   "<fingerprint>", "json": true}` writes the words that a person selected in the paper, as it is
+   saved, for the answer to that item, with the place they stand in; with `not_applicable` in the
+   place of `quote`, why the item does not apply; with `{"take_back": true}`, that it has no answer.
+   It prints the same document, with that item alone as it then stands, and `written`: what was
+   done, and the answer that was there before.
+
+`fingerprint` is an item's own, and an answer to another item does not change it. The command exits
+2 with nothing written where the item or its answer has changed since; where the paper does not have
+the words, or has them in two places (give `where`: the sentence names both); and for a reason that
+is none, such as "n/a". Whether the words do what the item asks is said by nobody but the person: do
+not write an answer that they have not seen beside the item.
+
 ## An author's approval and a person's sign-off: `approve` and `sign`
 
 Each is a person's own act, so each is asked for in two steps: what there is, as data, then their

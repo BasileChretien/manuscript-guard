@@ -153,8 +153,8 @@ a note while the paper is written and as a warning at the submission stage. It s
 ## A model proposes, you confirm
 
 Once the journal's pages are stored, a model can look for the rules in them, and you read what it
-found beside the page. It is asked for the rules of the paper's own text, and not yet for the boxes,
-the graphical abstract or the figures' files:
+found beside the page. It is asked for the same rules that you are, those of the boxes, the graphical
+abstract and the figures' files among them:
 
 ```bash
 manuscript-guard journal --propose --model anthropic/<model> --article-type "Original research" --dry-run
@@ -177,7 +177,10 @@ What it answers is not your journal's rules. Each entry is held to the page firs
 stand there, and they have to say its value. So its number, 0 and 1 too, its heading, its file
 format or the name of its style is in them, and the sentence of a statement names it. How the review
 is blinded, the spelling, and whether the abstract is structured are looked for in the usual English
-words. One that fails is counted with the reason and proposed to nobody. The rest are
+words. Of a box, the graphical abstract or the figures, the words have to be about that one, and a
+number is the one the words give in that unit, on that side: of "3 to 5 highlights of at most 85
+characters", the most highlights are 5, and not 3 or 85. One that fails is counted with the reason and
+proposed to nobody. The rest are
 `proposed`. They are in no profile, and nothing is checked against them until you confirm one: at a
 terminal one at a time, or by its name.
 
@@ -190,7 +193,9 @@ that the model missed is `open`, not "none".
 
 Where your profile has more of the same style or statement than the model proposes, such as whether
 the style numbers, that stays, and you are shown the two together. What a yes would take the place
-of is shown under it.
+of is shown under it. A box has one sentence of the page, and each of its numbers is held to it. So a
+number that your profile's box has, and the proposed sentence does not say, is named: a yes takes it
+out.
 
 The answer is kept in `profiles/journals/readings/<journal>/`, with the model, the day, the digest
 of the pages and the tokens, so the same pages are not paid for twice. Delete the file to ask again.

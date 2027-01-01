@@ -165,6 +165,8 @@ class _Asked:
     says: str
     #: Of a rule that a model proposed, what the profile has of it, which a yes takes the place of.
     was: object = None
+    #: What of it these words do not say, and a yes takes out.
+    left_out: tuple[str, ...] = ()
 
     @property
     def name(self) -> tuple[str, str]:
@@ -186,7 +188,7 @@ def _offered(found: Read) -> list[_Asked]:
     return [_Asked(rule.key if rule else MANUAL, one.proposal.held.value, one.proposal.held.quote,
                    one.proposal.held.digest, one.places, one.times,
                    ", proposed by " + proposed_by(one), "Proposed: ",
-                   rule.value if rule else None)
+                   rule.value if rule else None, one.proposal.held.left_out)
             for rule, one in every]  # fmt: skip
 
 
@@ -270,6 +272,8 @@ def _shown(one: _Asked, at: int, of: int) -> list[str]:
     lines = [f"{at} of {of}: {one.key}{one.whose}", *_valued(one.says, one.value)]
     if one.was is not None and one.was != one.value:
         lines += _valued("In place of: ", one.was)
+    if one.left_out:
+        lines.append(f"  A yes takes out {', '.join(one.left_out)}, which these words do not say")
     if not one.quote:
         return [*lines, "  It has no words"]
     lines.append('  Its words: "' + cut(" ".join(one.quote.split())) + '"')

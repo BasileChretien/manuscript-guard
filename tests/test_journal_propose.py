@@ -22,7 +22,7 @@ from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import load_schema, read_structured, validate
 from manuscript_guard.gates import ai_use
-from manuscript_guard.journal_proposals import OF_A_MODEL, NoProposal, hold
+from manuscript_guard.journal_proposals import NoProposal, hold
 from manuscript_guard.journal_rules import ASKED, pages_digest
 from manuscript_guard.panel import client, commands, journal, providers
 from manuscript_guard.panel.client import HttpResponse, TransportError
@@ -343,12 +343,10 @@ def test_the_request_asks_for_the_rules_in_the_form_each_provider_takes(paper) -
         assert (one.cap is not None) is capped, name
 
 
-def test_every_rule_of_the_paper_s_text_is_asked_of_the_model() -> None:
-    """Of the boxes, the graphical abstract and the figures' files, a person's word alone is taken
-    so far."""
-    assert list(journal.ASKS) == [*OF_A_MODEL, "manual"]
-    assert {key.partition(".")[0] for key in ASKED if key not in OF_A_MODEL} == {
-        "boxes", "graphical_abstract", "figures"}  # fmt: skip
+def test_every_rule_a_person_is_asked_about_is_asked_of_the_model() -> None:
+    assert list(journal.ASKS) == [*ASKED, "manual"]
+    assert journal.ANSWER["properties"]["rules"]["items"]["properties"]["rule"]["enum"] == [
+        *ASKED, "manual"]  # fmt: skip
     assert all(f"- {key}: " in journal.SYSTEM for key in journal.ASKS)
     kept = load_schema("journal-reading")["properties"]["refused"]["items"]["properties"]["why"]
     told = load_schema("journal-rules")["$defs"]["reading"]["properties"]["refused"]
@@ -397,7 +395,10 @@ CITE = "Cite in the Vancouver style, with numbered references."
         ({"rule": "limits.tables", "values": [{"most": 2}], "quote": ON}, "shape"),
         ({"rule": "limits.tables", "values": [2.5], "quote": ON}, "shape"),
         ({"rule": "limits.words", "values": ["150"], "quote": ON}, "unknown-rule"),
-        ({"rule": "boxes.key-points", "values": ["3"], "quote": ON}, "unknown-rule"),
+        ({"rule": "boxes.of-another-name", "values": ["items_max=3"], "quote": ON}, "unknown-rule"),
+        ({"rule": "boxes.key-points", "values": ["3"], "quote": ON}, "value"),
+        ({"rule": "boxes.key-points", "values": ["items_max=150"], "quote": ON}, "not-said"),
+        ({"rule": "figures.min_dpi", "values": ["photo=300"], "quote": ON}, "value"),
         ({"rule": "limits.abstract_words", "values": ["about 150"], "quote": ON}, "value"),
         ({"rule": "limits.abstract_words", "values": [], "quote": ON}, "value"),
         ({"rule": "limits.abstract_words", "values": ["150", "200"], "quote": ON}, "value"),

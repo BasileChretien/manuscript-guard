@@ -96,7 +96,7 @@
     "proposal": {
       "description": "What one or more models say that the pages say. Its words are on a page and hold its number, and nothing tells whether they are the rule for this paper.",
       "type": "object",
-      "required": ["value", "sha256", "quote", "places", "times", "readings"],
+      "required": ["value", "sha256", "quote", "left_out", "places", "times", "readings"],
       "additionalProperties": false,
       "properties": {
         "value": { "description": "As the profile would have it. Of `proposed_manual`, what the page asks, in a model's words." },
@@ -105,6 +105,11 @@
           "$ref": "#/$defs/digest"
         },
         "quote": { "description": "The words of the page.", "$ref": "#/$defs/text" },
+        "left_out": {
+          "description": "Of a box, and of the resolution of each kind of figure: each number that the profile has and these words do not say, as it is typed, `items_max=5`. A box has one sentence of the page, so a yes to this one takes them out, and the person is told so before they answer.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" }
+        },
         "places": { "$ref": "#/$defs/places" },
         "times": { "$ref": "#/$defs/times" },
         "readings": {

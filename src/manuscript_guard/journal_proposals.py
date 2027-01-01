@@ -10,13 +10,19 @@ of the abstract for a heading inside it. So each entry of an answer is held befo
 (`hold`), to what a person's own word is held to, its words on a page, three at the least, with the
 number in them, and to four things more: each heading it gives is in the words, "Abstract" is no
 heading inside an abstract, the words of a statement name what it is about, and the words say any
-other value (`journal_words`), a limit of 0 or 1 with them. One that fails is no
-proposal. It is counted with its reason (`REASONS`), and the sentence the model may have meant is
+other value (`journal_words`, `journal_block_words`), a limit of 0 or 1 with them. One that fails is
+no proposal. It is counted with its reason (`REASONS`), and the sentence the model may have meant is
 not looked for: a rule matched by likeness would carry words that nobody wrote.
 
-What the profile has of the same style or statement, and a proposal does not say, stays in it
+A box has one sentence of the page and many values, and a model that reads the sentence right may
+add a value the sentence does not give. So each is held for itself: those that the words say are
+one proposal, and each other is counted (`_by_fields`).
+
+What the profile has of the same style, statement or box, and a proposal does not say, stays in it
 (`over`): that the style numbers, where the model gave its name alone. The person is shown the two
-together, and agrees to that.
+together, and agrees to that. A number of a box is held to the box's one sentence, so one that the
+new words do not say cannot stay: it is named to the person (`Held.left_out`), whose yes takes it
+out.
 
 They are held again each time they are read, to the pages as they are then. So a reading of pages
 that have changed still proposes what they still say, and is said to be old; and a file that was
@@ -33,8 +39,9 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.gates.journal_quotes import _on_page
-from manuscript_guard.journal_blocks import block_of
+from manuscript_guard.gates.journal_quotes import _on_page, says_number, standing
+from manuscript_guard.journal_block_words import says as block_says
+from manuscript_guard.journal_blocks import block_of, by_fields, of_the_page
 from manuscript_guard.journal_confirm import (
     NO_FORMAT,
     NO_NUMBER,
@@ -48,9 +55,10 @@ from manuscript_guard.journal_confirm import (
     value_of,
 )
 from manuscript_guard.journal_form import STATEMENTS, headings_of
-from manuscript_guard.journal_rules import ASKED, REFERENCES, pages_digest, rule_digest
+from manuscript_guard.journal_rules import ASKED, REFERENCES, digest_of_those, rule_digest
 from manuscript_guard.journal_words import says
 from manuscript_guard.journal_write import MANUAL
+from manuscript_guard.literature.sources import normalise
 
 SCHEMA = "manuscript-guard/journal-reading/1"
 READINGS = Path("profiles") / "journals" / "readings"
@@ -72,9 +80,6 @@ REASONS: dict[str, str] = {
     NOT_SAID: "gives words that do not say its value",
 }
 
-#: The rules a model is asked for. Of the boxes, the graphical abstract and the figures' files a
-#: person's word alone is taken so far.
-OF_A_MODEL = tuple(key for key in ASKED if block_of(key) is None)
 #: The rules whose value is a heading of the paper, or the name of a checklist, which the page
 #: writes: each has to be in the words.
 _WRITTEN = ("structure.required_sections", "structure.abstract_headings",
@@ -107,7 +112,7 @@ class NoProposal(Exception):
 class Held:
     """An entry of an answer that says what the page says."""
 
-    #: A rule of `OF_A_MODEL`, or `manual` for one that no check reads.
+    #: A rule of `ASKED`, or `manual` for one that no check reads.
     rule: str
     #: As the profile would have it; for `manual`, what the page asks, in the model's words.
     value: object
@@ -116,6 +121,11 @@ class Held:
     digest: str
     #: Of a statement, whether it stands under its usual heading, since the entry gives it none.
     usual: bool = False
+    #: The values of the entry, as a person would type them.
+    typed: tuple[str, ...] = ()
+    #: The numbers of the profile's own box that these words do not say, each as it is typed: a yes
+    #: takes them out.
+    left_out: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,7 +175,7 @@ def typed(entry: object) -> tuple[str, list[str], str]:
 def hold(entry: object, pages: Pages, path: Path) -> Held:
     """The entry as a proposal. Raises NoProposal for one that is none. `path` is the profile's."""
     rule, values, quote = typed(entry)
-    if rule != MANUAL and rule not in OF_A_MODEL:
+    if rule != MANUAL and rule not in ASKED:
         raise NoProposal(UNKNOWN)
     try:
         said = _one_line(quote)
@@ -179,22 +189,60 @@ def hold(entry: object, pages: Pages, path: Path) -> Held:
             held(pages, path, rule, value, said)
     except NotSaid as exc:
         raise NoProposal(exc.why or VALUE) from None
-    _of_its_own(rule, values, value, said)
+    if block_of(rule) is None:
+        _of_its_own(rule, values, value, said)
+    elif not any(block_says(rule, value, said, before) for before in _before(pages, rule, said)):
+        raise NoProposal(NOT_SAID)
+    elif by_fields(rule) and any(_field(one) == "heading" for one in values):
+        raise NoProposal(VALUE)  # the box is looked for under its usual one, until a person says
     usual = rule.startswith(_STATEMENT) and not any(one.strip() for one in values)
-    return Held(rule, value, said, rule_digest(rule, value, said), usual)
+    return Held(rule, value, said, rule_digest(rule, value, said), usual, tuple(values))
+
+
+def _before(pages: Pages, rule: str, said: str) -> Iterable[str]:
+    """What each page has before each place the words stand on it, for the rule's own pages."""
+    words = normalise(said).lower()
+    for page, text in pages:
+        if text is not None and page.holds(rule):
+            folded = normalise(text).lower()
+            for at in standing(folded, words):
+                yield folded[:at]
 
 
 def over(one: Held, was: object) -> Held:
     """The proposal laid over what the profile has of the rule, `was`: what it does not say of the
-    same thing stays. A statement that it gives no heading stays as it is, with the page's words."""
+    same thing stays. A statement that it gives no heading stays as it is, with the page's words. Of
+    a box, a number that these words do not say is left out, and named."""
     value = one.value
+    left: tuple[str, ...] = ()
     if one.rule == REFERENCES and isinstance(value, dict):
         value = _style_over(value, was, one.quote)
     elif one.rule.startswith(_STATEMENT) and isinstance(value, dict) and isinstance(was, Mapping):
         value = dict(was) if one.usual else {**was, **value}
-    if value == one.value:
+    elif by_fields(one.rule) and isinstance(value, dict) and isinstance(was, Mapping):
+        value, left = _over_the_box(one, value, was)
+    if value == one.value and not left:
         return one
-    return replace(one, value=value, digest=rule_digest(one.rule, value, one.quote))
+    return replace(one, value=value, digest=rule_digest(one.rule, value, one.quote), left_out=left)
+
+
+def _over_the_box(
+    one: Held, value: Mapping[str, object], was: Mapping[str, object]
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    """The values of the box, each of the profile's that is not given again among them, and those
+    numbers of the profile's that the words do not say."""
+    had = of_the_page(one.rule, was)
+    stays: dict[str, object] = {}
+    left = []
+    for name, number in (had.items() if isinstance(had, Mapping) else ()):
+        if name in value and name not in ("id", "heading"):
+            continue
+        if (isinstance(number, (int, float)) and not isinstance(number, bool)
+                and not says_number(one.rule, one.quote, number)):  # fmt: skip
+            left.append(f"{name}={number}")
+        else:
+            stays[name] = number
+    return {**value, **stays}, tuple(left)
 
 
 def _style_over(said: dict[str, object], was: object, quote: str) -> dict[str, object]:
@@ -250,15 +298,49 @@ def sorted_out(entries: Iterable[object], pages: Pages, path: Path) -> tuple[
 ]:  # fmt: skip
     """The entries of an answer that are proposals, each once, and the others with their reasons."""
     holds: dict[tuple[str, str], Held] = {}
-    refused = []
+    refused: list[tuple[object, str]] = []
     for entry in entries:
         try:
-            one = hold(entry, pages, path)
+            one: Held | None = hold(entry, pages, path)
         except NoProposal as exc:
-            refused.append((entry, exc.why))
-        else:
+            one, gone = _by_fields(entry, exc.why, pages, path)
+            refused += gone
+        if one is not None:
             holds.setdefault((one.rule, one.digest), one)
     return list(holds.values()), refused
+
+
+def _field(typed: str) -> str:
+    return typed.partition("=")[0].strip()
+
+
+def _by_fields(entry: object, why: str, pages: Pages, path: Path) -> tuple[
+    Held | None, list[tuple[object, str]]
+]:  # fmt: skip
+    """What is left of an entry that is no proposal as a whole, for the reason `why`: where it is of
+    a box, or of the resolution of each kind of figure, the values that its words say."""
+    whole: list[tuple[object, str]] = [(entry, why)]
+    if why in (SHAPE, UNKNOWN, TOO_FEW, NOT_THERE):
+        return None, whole
+    rule, values, quote = typed(entry)
+    names = list(dict.fromkeys(map(_field, values)))
+    if not by_fields(rule) or len(names) < 2:
+        return None, whole
+    said: list[str] = []
+    gone: list[tuple[object, str]] = []
+    for name in names:
+        part = {"rule": rule, "values": [one for one in values if _field(one) == name],
+                "quote": quote}  # fmt: skip
+        try:
+            said += hold(part, pages, path).typed
+        except NoProposal as exc:
+            gone.append((part, exc.why))
+    if not said:
+        return None, whole
+    try:
+        return hold({"rule": rule, "values": said, "quote": quote}, pages, path), gone
+    except NoProposal as exc:  # each is said, and not the two together: a least above its most
+        return None, [(entry, exc.why)]
 
 
 # ------------------------------------------------------------------------ what is on file
@@ -274,9 +356,15 @@ def readings(project: Project, slug: str, path: Path, pages: Pages) -> list[Read
     where = folder(project, slug)
     if not where.is_dir():
         return []
-    now = pages_digest(pages)
+    now = digest_of_those(those_sent(pages))
     found = [_reading(one, pages, path, now) for one in sorted(where.glob("*.yaml"))]
     return sorted(found, key=lambda one: (one.on or "", _of_the_day(one.path)), reverse=True)
+
+
+def those_sent(pages: Pages) -> Pages:
+    """The pages a model is asked about: each that holds a rule of `ASKED`. The page of the
+    journal's sharing policy, where that is one of its own, holds none."""
+    return [(page, text) for page, text in pages if any(map(page.holds, ASKED))]
 
 
 def _of_the_day(kept: Path) -> int:
@@ -317,6 +405,6 @@ def proposals(kept: Sequence[Reading], stated: Mapping[str, object]) -> dict[str
     return out
 
 
-__all__ = ["OF_A_MODEL", "READINGS", "REASONS", "SCHEMA", "Held", "NoProposal", "Proposal",
+__all__ = ["READINGS", "REASONS", "SCHEMA", "Held", "NoProposal", "Proposal",
            "Reading", "folder", "hold", "over", "proposals", "readings", "sorted_out",
-           "typed"]  # fmt: skip
+           "those_sent", "typed"]  # fmt: skip

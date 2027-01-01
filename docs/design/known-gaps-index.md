@@ -259,6 +259,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A page `journal --store` keeps holds what its hidden elements say
 - A rule left out of a journal profile entirely is not seen.
 - A model's proposal is held to the page's words, and its statements to English ones.
+- What a model proposes of a box, the graphical abstract or the figures' files is read in English, sentence by sentence.
 - No real journal profile is distributed
 - One licence is all-rights-reserved: TRIPOD.
 - The gates read English text.

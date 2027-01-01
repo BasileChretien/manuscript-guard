@@ -355,6 +355,8 @@ READ = {
     "auditing/unnumbered.py": ("first_word(line)[:SORTED]",),
     # Of what Python says it is about to do, the arguments that are paths.
     "confidential.py": ("args[:_EVENTS[event]]",),
+    # What the page names before a box's words, which says what they are about.
+    "journal_block_words.py": ("before[-AROUND:]",),
     "gates/abstracts.py": ("source.text[max(0, line.start() - _BESIDE):line.start()]",
                            "source.text[line.end():line.end() + _BESIDE]"),
     "gates/authors.py": ("families[:most]",),

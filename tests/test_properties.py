@@ -25308,6 +25308,7 @@ from generated import (  # noqa: E402
 )
 
 from manuscript_guard import (  # noqa: E402
+    journal_block_words,
     journal_confirm,
     journal_pages,
     journal_proposals,
@@ -25374,7 +25375,8 @@ _PROPOSALS_BROKEN = {
     "a model's number is not in its words": _proposals_with(
         journal_confirm, "_numbers_of", lambda key, value: ()),
     "a model's number is a part of the one in its words": _proposals_with(
-        journal_confirm, "_states", lambda words, number: str(number) in words.replace(",", "")),
+        journal_confirm, "says_number",
+        lambda rule, words, number: str(number) in words.replace(",", "")),
     "two of a page's words are enough for a model": _proposals_with(journal_confirm, "FEWEST", 2),
     "a model's kind of file is not in its words": _proposals_with(
         journal_confirm, "_formats_unnamed", lambda quotes, rules, path: ()),
@@ -25400,6 +25402,22 @@ _PROPOSALS_BROKEN = {
         journal_words, "_TURNED_DOWN", re.compile(r"(?!)")),
     "a model's numbers of the references are those of anything": _proposals_with(
         journal_words, "_OTHERS", re.compile(r"(?!)")),
+    "a model's box is that of any words": _proposals_with(
+        journal_block_words, "_about", lambda own, text, before: True),
+    "a model's number of a box is in any unit": _proposals_with(
+        journal_block_words, "_measured",
+        lambda own, name, value, text: any(
+            one.is_(value) for one in journal_block_words.measures(text))),
+    "a model's number of a box is of whatever its sentence names": _proposals_with(
+        journal_block_words, "_of_the_block", lambda own, name, one: True),
+    "a model's number of a box is on either side": _proposals_with(
+        journal_block_words, "_on_its_side", lambda name, one, side: True),
+    "a model's width is a height": _proposals_with(
+        journal_block_words, "_along", lambda name, one, axis: True),
+    "a model's resolution is of any kind of figure": _proposals_with(
+        journal_block_words, "_resolution", lambda kind, value, text: True),
+    "a model's line is a letter": _proposals_with(
+        journal_block_words, "_nearest", lambda one, own, other: True),
 }  # fmt: skip
 
 

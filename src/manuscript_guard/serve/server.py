@@ -24,7 +24,8 @@ cancel does, before the process ends.
 save is done at a time in a folder: two against one digest are never both written.
 `letter/divide` divides a journal's letter that a person pasted (`letters`), and takes no folder;
 `letter/enter` puts its points in the open round, one save or entry at a time in a folder, and
-`reading/finish` files a person's reading of the paper (`readings`), in the same turn.
+`reading/finish` files a person's reading of the paper, and `figure/finish` one of a figure
+(`readings`), in the same turn.
 
 `assistant/...` is a conversation with a model about a paper (`assistant`).
 """
@@ -225,13 +226,20 @@ def build() -> Server:
             # It writes, so a cancel waits for its end.
             return await in_thread(partial(letters.enter, entered), to_its_end=True)
 
-    @server.feature(readings.FINISH)
-    async def _finish(ls: Server, params: Any) -> dict[str, Any]:
-        reading, paper = await texts.placed(readings.asked(params))
+    async def _finished(ls: Server, asked: readings.Asked) -> dict[str, Any]:
+        reading, paper = await texts.placed(asked)
         if reading.look:
             return await in_thread(partial(readings.finish, reading))
         async with ls.saving[jobs.folder_key(paper)]:
             return await in_thread(partial(readings.finish, reading), to_its_end=True)
+
+    @server.feature(readings.FINISH)
+    async def _finish(ls: Server, params: Any) -> dict[str, Any]:
+        return await _finished(ls, readings.asked(params))
+
+    @server.feature(readings.FIGURE)
+    async def _finish_figure(ls: Server, params: Any) -> dict[str, Any]:
+        return await _finished(ls, readings.asked(params, readings.FIGURE))
 
     assistant.answer(server, server.writes)
 

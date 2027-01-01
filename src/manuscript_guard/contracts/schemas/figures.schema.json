@@ -123,6 +123,7 @@
         "state",
         "review_file",
         "reading",
+        "earlier",
         "findings"
       ],
       "additionalProperties": false,
@@ -230,6 +231,36 @@
               "type": "null"
             }
           ]
+        },
+        "earlier": {
+          "description": "The readings it had before that one, the newest first, each kept when another was filed. `check` goes by none of them.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file",
+              "reading"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "description": "The file it is kept in.",
+                "type": "string",
+                "minLength": 1
+              },
+              "reading": {
+                "description": "What was filed, or null where its file cannot be read any more. Its `content_sha256` says of which picture it was.",
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/reading"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
         },
         "findings": {
           "description": "What `check` says of its reading at the paper's stage.",

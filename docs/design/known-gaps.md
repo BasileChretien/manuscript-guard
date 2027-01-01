@@ -7907,6 +7907,12 @@ Open, recorded as each change landed:
   heading, whatever case: a quote under the supplement's methods answers `where: Methods`,
   and a not-found finding lists both headings as searched.
   Pinned by `tests/test_compliance.py::test_a_quote_under_another_heading_says_which`.
+- **`checklist --item` writes no answer for words before the first heading, nor into a row it
+  could not change alone.** An answer names a heading, a caption or the title, and words above
+  the first heading stand under none. A row written between braces, one with an anchor, one
+  whose key is written twice, and one with a remark between a key and its words are left as
+  they are, with why: the answer is written in the file by hand.
+  Pinned by `tests/test_checklist_answer.py::test_words_before_the_first_heading_have_no_place_an_answer_can_name` and `tests/test_checklist_answer.py::test_a_row_laid_out_so_that_an_edit_could_lose_something_is_left_alone`.
 - **A quote copied across a printed citation, or a printed cross-reference, is not found.**
   The build prints `[@key]` as "(1)" or "(Smith, 2020)" and `{{ref.table.x}}` as "Table 1";
   a quote is read against the source as written and against it with each value binding's
@@ -10743,6 +10749,12 @@ Open, recorded as each change landed:
     simplest session alone. Accepted.
   - The hard limit ends the whole run, not the one test: nothing else stops a pattern
     that is backtracking in C. Accepted.
+- **A program stopped at its limit may still be waited for on Windows, unless it is pandoc
+  reading a document for `check`.** Python ends such a program and then waits, with no limit,
+  until nothing holds its output open. Pandoc's reading, which comes to its limit on brackets
+  nested ten deep, is started by `process_tree.within` and is not waited for. The others that
+  have a limit, git and `pdftotext` among them, are started as before: none was seen to be
+  waited for in this way. Accepted.
 - **`sync-sources` copies what Zotero holds, and does not judge it.** A PDF that is a
   publisher's cover page, a paywall notice saved as a PDF, or the wrong paper attached to the
   item is copied as the work's, and G7 then fails the quotes held to it, which is how it shows.
@@ -18124,13 +18136,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A telephone number is a number typed where the letter breaks it over two lines and where it has
     fewer than seven figures. So is one that a count is written as, "912 345 678", in a sentence that
     does not lead to it ("by telephone: 912 345 678"), after a word that is not known as one for a
-    telephone ("Office:"), and after a letter alone with no colon; "T: 6516-8888" is a range, and so
-    is "(telephone: 6516-8888)". Written from "+", with ten figures or more in groups parted by spaces,
-    these pass, which the finding says where the line has the word for a telephone. The other way, a
-    count or a range of seven figures or more, "3120/12045" among them, is taken for a telephone number
-    directly after "Telephone:" or "a telephone number is" where nothing says what was counted. So is
-    any number of nine figures from "+" or from 0, a product's in a catalogue for instance, and one of
-    ten or more from "+" whatever was counted. Pinned by
+    telephone ("Office:"), before "every morning", and after a letter alone with no colon;
+    "T: 6516-8888" is a range, and so is "(telephone: 6516-8888)". Written from "+", with ten figures
+    or more in groups parted by spaces, these pass, which the finding says where six figures or more
+    follow the word for a telephone. The other way, a count or a range of seven figures or more,
+    "3120/12045" among them, is taken for a telephone number directly after "Telephone:" or "a telephone
+    number is" where nothing says what was counted, and after "by telephone at" where the sentence goes
+    on with "in". One form alone is told from these: a sentence, and no point of a list, that goes from
+    "The number of patients" to "is" with no "and", no mark and no verb such as "were" between. "The
+    number of men and women reached by WhatsApp is 1 234 567" passes. Any number of nine figures from
+    "+" or from 0 is taken for one too, a product's in a catalogue for instance, and one of ten or more
+    from "+" whatever was counted, "+20 000-35 000 steps": eleven after "+1" and "+7". Pinned by
     `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell` and
     `tests/test_telephones.py::test_a_number_from_plus_passes_whatever_word_follows_it`.
   - An earlier article with the paper's own title is named only where a paragraph or a point of a

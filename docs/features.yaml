@@ -518,6 +518,7 @@ features:
     tests:
       - tests/test_build.py
       - tests/test_build_json.py
+      - tests/test_confidential_json.py
       - tests/test_offline_build.py
       - tests/test_raw_tex.py
       - tests/test_raw_html.py
@@ -1169,12 +1170,17 @@ features:
     title: Reporting checklist
     says: >-
       Fetches the guideline's own checklist (STROBE, CONSORT, PRISMA and others), and holds
-      each item to the sentence that answers it.
+      each item to the sentence that answers it. Gives the items with their answers as data, and
+      writes one answer where the paper has the words.
     status: works
     commands: [checklist, fetch, transcribe]
     gates: [G5]
     skills: [reporting-checklist]
-    tests: [tests/test_transcribe.py, tests/test_compliance.py]
+    tests:
+      - tests/test_transcribe.py
+      - tests/test_compliance.py
+      - tests/test_checklist_told.py
+      - tests/test_checklist_answer.py
     docs: docs/guidelines.md
 
   - id: claims-kept
@@ -1290,11 +1296,13 @@ features:
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
       figure. Drawing an unchanged figure again keeps its review current, and the author
-      answers a finding of it by quoting where the manuscript now meets it.
+      answers a finding of it by quoting where the manuscript now meets it. Says of each figure
+      who looked at it, in sentences or as data.
     status: works
     gates: [G10]
     skills: [figure-review]
     tests:
+      - tests/test_figures_told.py
       - tests/test_figures.py
       - tests/test_record.py
       - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review
@@ -1339,12 +1347,14 @@ features:
       and, in amber, the sentences of the Results and the Discussion that claim and that
       nothing checks, as G8 counts them. A co-author can write a note on any block of the
       paper; the notes go back with the answers and are filed with their comments from Word,
-      which G11 holds until answered.
+      which G11 holds until answered. Before a file that came back is recorded, a look says whose
+      it is, whether it comes from a page made here or only says so, and what each answer says and
+      would become; it writes nothing, and the import that follows does what was shown or nothing.
     status: works
     commands: [checker]
     skills: [co-author-checking]
     tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py,
-            tests/test_reading_view.py, tests/test_page_notes.py,
+            tests/test_reading_view.py, tests/test_page_notes.py, tests/test_checker_json.py,
             tests/test_corruption.py::test_an_unanswered_note_from_the_checker_page_fails_the_submission]
     docs: docs/co-authors.md
     limits: >-
@@ -1401,6 +1411,7 @@ features:
     tests:
       - tests/test_submission.py
       - tests/test_submit_json.py
+      - tests/test_confidential_json.py
       - tests/test_pack_stale.py
       - tests/test_latex_submit.py
       - tests/test_edited_word.py::test_no_pack_is_made_where_the_supplement_does_not_build
@@ -1507,6 +1518,7 @@ features:
     tests:
       - tests/test_package.py
       - tests/test_package_json.py
+      - tests/test_confidential_json.py
       - tests/test_ro_crate.py
       - tests/test_package_alone.py
     docs: docs/deposit.md
@@ -1830,7 +1842,7 @@ features:
       Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
       and no agent that is recognised is given anything, whatever a setting says. The next version,
       the authors' letter and the person's comments are added to it, and it is all `audit` and
-      `compare` need.
+      `compare` need. Once the review is sent it is deleted, after a list of all that would go.
     status: works
     commands: [confidential]
     tests:
@@ -1838,12 +1850,13 @@ features:
       - tests/test_confidential_agents.py
       - tests/test_confidential_hooks.py
       - tests/test_confidential_versions.py
+      - tests/test_confidential_delete.py
     docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
     limits: >-
       An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
       sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
-      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The folder is
-      deleted by hand.
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark, and stays when
+      the folder is deleted.
 
   - id: referee-report
     stage: others

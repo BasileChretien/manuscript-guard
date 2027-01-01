@@ -1352,27 +1352,6 @@ def cmd_reworded(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
-def cmd_checklist(args: argparse.Namespace) -> int:
-    """Write or extend the completion file for a reporting guideline."""
-    project, _ = load_project(args.path)
-    names = [args.guideline] if args.guideline else list(project.reporting_guidelines)
-    if not names:
-        print("no reporting guideline set in paper.yaml, and none named", file=sys.stderr)
-        return 2
-
-    for name in names:
-        try:
-            path, total, added = _cli().scaffold_completion(project, name)
-        except FileNotFoundError as exc:
-            print(f"manuscript-guard: {exc}", file=sys.stderr)
-            return 2
-        if added:
-            print(f"{path}: {total} items, {added} new to answer")
-        else:
-            print(f"{path}: {total} items, all already present")
-    return 0
-
-
 def cmd_methods(args: argparse.Namespace) -> int:
     """Report or record the state of the Methods against the analysis."""
     # `--reconcile <project>` named the project before steps had names, and takes it for a
@@ -2046,14 +2025,6 @@ def add_reworded(sub: argparse._SubParsersAction) -> None:
     )
     reworded.add_argument("--json", action="store_true", help="the report as JSON")
     reworded.set_defaults(func=_cli().cmd_reworded)
-
-
-def add_checklist(sub: argparse._SubParsersAction) -> None:
-    """Add `checklist`."""
-    checklist = sub.add_parser("checklist", help="write the completion file for a checklist")
-    checklist.add_argument("guideline", nargs="?", help="e.g. STROBE; defaults to paper.yaml")
-    checklist.add_argument("--path", type=Path, default=Path.cwd())
-    checklist.set_defaults(func=_cli().cmd_checklist)
 
 
 def add_methods(sub: argparse._SubParsersAction) -> None:

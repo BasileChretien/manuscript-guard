@@ -174,7 +174,9 @@ def test_the_fixed_lists_are_the_engine_s_and_each_is_met_by_a_run() -> None:
     # `test_code_links.py` has a repository; and the engine's own fault is above.
     assert {code for then in met for code in then.before.split()} == {*before} - {
         build_told.OPEN_REPOSITORY}  # fmt: skip
-    assert {then.error for then in met} - {None} == {*errors} - {build_told.UNEXPECTED}
+    # `test_confidential_json.py` has a marked folder.
+    assert {then.error for then in met} - {None} == {*errors} - {
+        build_told.UNEXPECTED, build_told.IN_CONFIDENCE}  # fmt: skip
 
 
 def test_the_schema_is_the_command_s_and_refers_to_check_s_for_a_finding() -> None:

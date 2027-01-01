@@ -86,10 +86,11 @@ def said_of(project: Path) -> list[tuple[str, str]]:
 
 
 def edit(project: Path, old: str = "is a common reason", new: str = "is a frequent reason") -> None:
+    """An edit of the text, and of nothing else: not of how its lines end."""
     path = project / "manuscript" / "main.md"
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
     assert old in text
-    path.write_text(text.replace(old, new), encoding="utf-8")
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
 
 
 def brought(project: Path, capsys: pytest.CaptureFixture[str], *documents: dict[str, Any],
@@ -156,27 +157,31 @@ def test_somebody_who_is_no_author_is_not_asked_to_approve(project: Path) -> Non
     assert _register(project)[-1]["approves"] == ""
 
 
-@pytest.mark.parametrize("with_paper", [True, False])
+@pytest.mark.parametrize("what", ["ledger", "blank line", "no paper"])
 def test_a_page_an_approval_can_be_given_on_is_written_again_for_a_run_of_the_same_values(
     project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
-    with_paper: bool,
+    what: str,
 ) -> None:  # fmt: skip
     """An approval is of the results byte for byte. A page the paper's build kept past a re-run
     would send back, for ever, an approval of an earlier version. One that asks for none, as where
     pandoc is not installed, is kept as before (round 1 of #1176)."""
+    with_paper = what != "no paper"
     if not with_paper:
         monkeypatch.setattr(cli, "_paper_for_pages", lambda project, items=(): (None, []))
     write_pages(project)
     token = page_of(project)["token"]
     assert ("approves" in page_of(project)) == with_paper
-    ledger = project / "literature" / "ledger.yaml"
-    ledger.write_text(ledger.read_text(encoding="utf-8") + "# read again\n", encoding="utf-8")
+    if what == "blank line":  # In the text itself, which reads the same (round 1).
+        edit(project, "\n\n# Methods", "\n\n\n# Methods")
+    else:
+        ledger = project / "literature" / "ledger.yaml"
+        ledger.write_text(ledger.read_text(encoding="utf-8") + "# read again\n", encoding="utf-8")
     capsys.readouterr()
     write_pages(project)
     printed = " ".join(capsys.readouterr().out.split())
     assert (page_of(project)["token"] != token) == with_paper
-    why = ("it shows the same, but the results or the references were written again since, and an "
-           "approval given on it would have been of the earlier version")  # fmt: skip
+    why = ("it shows the same, but a file it is made from has changed since, and an approval given "
+           "on it would have been of the earlier version")  # fmt: skip
     assert (why in printed) == with_paper, printed
 
 
@@ -192,7 +197,7 @@ def test_a_page_written_again_for_the_title_page_says_so(
     printed = " ".join(capsys.readouterr().out.split())
     assert ("what is printed in the authors' names, shown under the paper, changed" in printed
             ), printed  # fmt: skip
-    assert "were written again since" not in printed
+    assert "a file it is made from has changed" not in printed
 
 
 # ------------------------------------------------------------------ what an import does
@@ -272,12 +277,15 @@ def test_the_same_approval_again_and_an_older_one_change_nothing(
     assert (again["became"], again["why"]) == (
         "already", "theirs of 2027-01-01 is of this version")  # fmt: skip
     assert (project / "approvals" / KEPT[ADA]).read_bytes() == kept
-    # They approve the paper as it is now, then a file of the page before it comes in late.
+    # They approve the paper as it is now, then a file of the page before it comes in, given
+    # after by its clock: theirs stands for being of the paper as it is, not for being later.
     edit(project)
     assert main(["approve", str(project), "--as", "Ada Example"]) == 0
     kept = (project / "approvals" / KEPT[ADA]).read_bytes()
     (late,) = brought(project, capsys, approving(page_of(project), at="2099-01-01T09:00:00+09:00"))
-    assert late["became"] == "later" and "is a later one, and stands" in late["why"]
+    on = record(project)["approved_on"]
+    assert (late["became"], late["why"]) == (
+        "stands", f"theirs of {on} is of the paper as it is")  # fmt: skip
     assert (project / "approvals" / KEPT[ADA]).read_bytes() == kept
 
 
@@ -293,7 +301,8 @@ def test_of_two_earlier_versions_the_one_approved_last_is_kept(
     early, late = "2027-01-01T09:00:00+09:00", "2027-01-01T01:30:00+01:00"
     both = brought(project, capsys, approving(second, at=late), approving(first, at=early),
                       status=1)  # fmt: skip
-    assert [one["became"] for one in both] == ["earlier", "later"]
+    assert [one["became"] for one in both] == ["earlier", "stands"]
+    assert both[1]["why"] == "theirs of 2027-01-01 was given later"
     kept = record(project)
     assert kept and kept["document_sha256"] == second["approves"]["document_sha256"]
     (project / "approvals" / KEPT[ADA]).unlink()
@@ -305,11 +314,26 @@ def test_of_two_earlier_versions_the_one_approved_last_is_kept(
     assert now["document_sha256"] == kept["document_sha256"]
 
 
-def test_one_typed_on_the_same_day_is_taken_as_the_later(
+def test_one_of_the_paper_as_it_is_takes_the_place_of_a_later_one_of_another_version(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An edit approved, then undone: the approval of what the paper is again is what counts."""
+    first = page_of(project)
+    edit(project)
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    edit(project, "is a frequent reason", "is a common reason")
+    assert said_of(project)[0] == ("approval-stale", "Ada Example")
+    (one,) = brought(project, capsys, approving(first, at="2026-12-01T09:00:00+09:00"))
+    assert one["became"] == "approves" and record(project)["approved_on"] == "2026-12-01"
+    assert said_of(project) == [("approval-missing", "Blaise Sample")]
+
+
+def test_one_typed_on_the_same_day_stands(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """`approve` keeps the day alone, so an approval of another earlier version that came by a page
-    the same day is not known to be the later. The one on record stands."""
+    the same day is not known to be the later. The one on record stands, and it is not said to be
+    the later one."""
     page = page_of(project)
     edit(project)
     assert main(["approve", str(project), "--as", "Ada Example"]) == 0
@@ -317,7 +341,7 @@ def test_one_typed_on_the_same_day_is_taken_as_the_later(
     edit(project, "is a frequent reason", "is a usual reason")
     (one,) = brought(project, capsys, approving(page, at=f"{day}T23:59:00+09:00"))
     assert (one["became"], one["why"]) == (
-        "later", f"theirs of {day} is a later one, and stands")  # fmt: skip
+        "stands", "theirs was given the same day, at an hour that is not on record")  # fmt: skip
 
 
 def test_a_file_from_no_page_made_here_approves_nothing(
@@ -462,20 +486,22 @@ def test_the_page_writes_the_schema_the_import_knows() -> None:
 # --------------------------------------------------------------------------- the register
 
 
-@pytest.mark.parametrize(("mark", "ending"), [("", "\n"), ("", "\r\n"), ("\ufeff", "\r\n")])
+@pytest.mark.parametrize(("mark", "ending", "quote"), [
+    ("", "\n", ""), ("", "\r\n", ""), ("\ufeff", "\r\n", ""), ("", "\n", '"')])  # fmt: skip
 def test_a_register_begun_before_the_column_is_given_it_and_its_rows_are_left(
-    tmp_path: Path, mark: str, ending: str
+    tmp_path: Path, mark: str, ending: str, quote: str
 ) -> None:
     """As the toolkit wrote it, and as a spreadsheet saved it."""
     path = tmp_path / "checks" / "bundles.csv"
     path.parent.mkdir()
     before = '2026-12-01,"Ada, Example",,b1,t1,s1,3,a.html'
-    old = mark + ending.join([",".join(FIELDS[:-1]), before, ""])
+    named = ",".join(f"{quote}{field}{quote}" for field in FIELDS[:-1])
+    old = mark + ending.join([named, before, ""])
     path.write_bytes(old.encode())
     row = Row("2027-01-01", "Blaise Sample", "", "b2", "t2", "s2", "4", "b.html", "f" * 64)
     append_row(tmp_path, row)
     held = path.read_bytes().decode()
-    assert held.split(ending, 1)[0].endswith(",file,approves")
+    assert held.split(ending, 1)[0] == f"{mark}{named},approves"
     assert old.split(ending, 1)[1] in held
     rows = read_register(tmp_path)
     first = rows["b1"]

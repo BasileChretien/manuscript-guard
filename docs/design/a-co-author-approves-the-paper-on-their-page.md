@@ -36,10 +36,10 @@ are recorded as before, marked as claimed. Its approval is not: nothing shows th
 had the paper before them. The import says so, and what to do: send them a page made here, or record
 it with `approve --as` once they have said so. The other option was to record it marked as claimed.
 
-**It never takes the place of a later one.** Of two approvals by one author, the one of the paper as
-it is stands; of two of earlier versions, the one given last, by the hour where both came by a page
-and by the day otherwise. The import says which stands. A file that holds another author's approval,
-or that cannot be read, is left as it is.
+**Which of two stands.** Of two approvals by one author, the one of the paper as it is stands; of
+two of earlier versions, the one given last, by the hour where both came by a page and by the day
+otherwise. The import says which stands. A file that holds another author's approval, or that
+cannot be read, is left as it is.
 
 **The record says how it came.** `came_by` in `approvals/<author>.yaml` holds the page, when they
 pressed the button by their own computer's clock, and the SHA-256 of the file. `approve --json`

@@ -515,8 +515,8 @@ def _approval_replaced(before: dict, after: dict, said: bool) -> list[str]:
     if was.get("front") != now.get("front"):
         return ["what is printed in the authors' names, shown under the paper, changed"]
     return [] if said else [
-        "it shows the same, but the results or the references were written again since, and an "
-        "approval given on it would have been of the earlier version"]  # fmt: skip
+        "it shows the same, but a file it is made from has changed since, and an approval given on "
+        "it would have been of the earlier version"]  # fmt: skip
 
 
 def _escape(text: str) -> str:

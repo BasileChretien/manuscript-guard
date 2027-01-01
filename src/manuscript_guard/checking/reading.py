@@ -11,7 +11,7 @@ may run. A figure is written as an empty picture the page fills from its data, w
 carries it (`bundle.build_page`, which decides what fits).
 
 What `submit` prints in the authors' names is made with it, as safe: an author approves both on
-their page (`approving.py`), and the paper itself shows none of it.
+their page (`approving.py`), and the paper itself shows its title and little else of it.
 
 It is made once a build, and every co-author's page carries the same.
 """

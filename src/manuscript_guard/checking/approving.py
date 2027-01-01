@@ -14,7 +14,8 @@ the page it came by:
 
 * of the paper as it is: recorded, and `submit` counts it as any other;
 * of a version that has changed since: recorded, and `submit` says that it is of an earlier one;
-* one of theirs that is on record and is of this version, or is a later one: nothing is written;
+* one of theirs is on record and stands: of the same version, of the paper as it is, or, where both
+  are of earlier versions, the one given last. Nothing is written;
 * not recorded: the file comes from no page made here, so that the name in it is only what the file
   says (Basile, 2027-01-01), or the name is no author's, or the file that would hold the approval
   holds something else.
@@ -43,8 +44,8 @@ from manuscript_guard.checking.answers import Answers
 from manuscript_guard.contracts.project import Project
 
 #: What becomes of an approval in an answers file.
-APPROVES, EARLIER, ALREADY, LATER, NOT_RECORDED = BECAME = (
-    "approves", "earlier", "already", "later", "not-recorded")  # fmt: skip
+APPROVES, EARLIER, ALREADY, STANDS, NOT_RECORDED = BECAME = (
+    "approves", "earlier", "already", "stands", "not-recorded")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -88,23 +89,28 @@ def plan(project: Project, answers: Answers, digest: str, version: Version,
         on = str(held["approved_on"])
         if (held["document_sha256"], held.get("front_sha256")) == (document, front):
             return Approval(at, ALREADY, f"theirs of {on} is of this version", path)
-        if not current and not _before(held, at, version):
-            return Approval(at, LATER, f"theirs of {on} is a later one, and stands", path)
+        if not current and (why := _stands(held, at, version)):
+            return Approval(at, STANDS, why, path)
     return Approval(at, APPROVES if current else EARLIER, path=path, record=record_of(
         author, document, front, at[:10],
         came_by={"page": answers.bundle, "answered_at": at, "file_sha256": digest}))  # fmt: skip
 
 
-def _before(held: Mapping, at: str, version: Version) -> bool:
-    """Whether the approval on record was given before `at`, where neither is of the paper as it
-    is. One that is, or whose day is the same and whose hour is not known, was not."""
+def _stands(held: Mapping, at: str, version: Version) -> str:
+    """Why the approval on record stands, and one given at `at` of an earlier version does not take
+    its place; "" where it does, being the later of two that are both of earlier versions."""
+    on = str(held["approved_on"])
     if held["document_sha256"] == version.document and held.get("front_sha256") in (
             None, version.front):  # fmt: skip
-        return False
-    came_by = held.get("came_by")
-    if came_by:
-        return datetime.fromisoformat(came_by["answered_at"]) < datetime.fromisoformat(at)
-    return str(held["approved_on"]) < at[:10]
+        return f"theirs of {on} is of the paper as it is"
+    if came_by := held.get("came_by"):
+        later = datetime.fromisoformat(came_by["answered_at"]) >= datetime.fromisoformat(at)
+    elif on == at[:10]:
+        # `approve` keeps the day alone.
+        return "theirs was given the same day, at an hour that is not on record"
+    else:
+        later = on > at[:10]
+    return f"theirs of {on} was given later" if later else ""
 
 
 def write(approval: Approval) -> Approval:

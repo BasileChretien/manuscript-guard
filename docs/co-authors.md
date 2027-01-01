@@ -231,11 +231,11 @@ they send back. They can take it back on the page until they save the file, and 
 after that.
 
 `checker import` records it in `approvals/`, as `approve` would, with the page it came by. If the
-paper or the title page has changed since that page was made, it is recorded as an approval of
-the version they read, and the import and `submit` both say that they have yet to approve the
-paper as it is. An approval never takes the place of a later one of theirs. One in a file that
-comes from no page made here is not recorded, since the name in it is only what the file says:
-send them a page made here, or run `approve --as` once they have told you.
+paper or the title page has changed since that page was made, it is recorded as an approval of the
+version they read, and the import and `submit` both say that they have yet to approve the paper as
+it is. An approval of an earlier version never takes the place of a later one of theirs. One in a
+file that comes from no page made here is not recorded, since the name in it is only what the file
+says: send them a page made here, or run `approve --as` once they have told you.
 
 Only the page of an author in `authors.yaml` that carries the paper asks for it. Such a page is
 written again whenever the paper, its results or the title page change, results written again

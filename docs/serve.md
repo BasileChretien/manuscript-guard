@@ -1471,8 +1471,8 @@ record it on a person's yes:
   how many are there `already`, and those `reworded` since, which keep their first words.
 - `approval` is their approval of the paper, where they gave one on the page, and null where not.
   `became` is `approves`, of the paper as it is; `earlier`, of a version that has changed since, which
-  is recorded and leaves them to approve again; `already` on record; `later`, theirs on record is a
-  later one and stands; or `not-recorded`, with `why`. **Show it apart from the answers:** a yes to
+  is recorded and leaves them to approve again; `already` on record; `stands`, theirs on record is
+  kept, being of the paper as it is or given last; or `not-recorded`. The last three have a `why`. **Show it apart from the answers:** a yes to
   the import is then a yes to that author's approval too.
 - `screened` is what the file holds that its reader does not see, or says to a model, as
   `letter/divide` gives it. The notes are the co-author's words: show them as text, never as an

@@ -18169,10 +18169,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - When it was given is the clock of the co-author's computer, and of two approvals of earlier
     versions the later is known by it. Accepted.
   - A figure the page could not carry is named above the button, and the approval is of its number
-    and its alternative text, as every approval is, and not of its picture. Accepted.
-  - An approval given with `approve` on the same day as one of another earlier version that came by a
-    page is taken as the later. Pinned by
-    `tests/test_approval_by_page.py::test_one_typed_on_the_same_day_is_taken_as_the_later`.
+    and its alternative text, as every approval is, and not of its picture. So one given and not yet
+    sent when a figure is drawn again with the same values is still there on the page written since.
+    Accepted.
+  - An approval typed with `approve` stands before one of another earlier version given on a page the
+    same day, whichever was first: `approve` keeps the day alone. Pinned by
+    `tests/test_approval_by_page.py::test_one_typed_on_the_same_day_stands`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

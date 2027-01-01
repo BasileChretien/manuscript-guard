@@ -156,8 +156,8 @@
                 "properties": {
                   "at": { "description": "When they gave it, by their own clock.", "type": "string" },
                   "became": {
-                    "description": "approves: recorded, and it is of the paper as it is. earlier: recorded, and the paper, or what is printed in the authors' names, has changed since, so that `submit` says it is of an earlier version. already: theirs on record is of the same version, and nothing is written. later: theirs on record is a later one, and stands. not-recorded: it cannot be, and `why` says so.",
-                    "enum": ["approves", "earlier", "already", "later", "not-recorded"]
+                    "description": "approves: recorded, and it is of the paper as it is. earlier: recorded, and the paper, or what is printed in the authors' names, has changed since, so that `submit` says it is of an earlier version. already: theirs on record is of the same version, and nothing is written. stands: theirs on record is of the paper as it is, or was given last, and nothing is written. not-recorded: it cannot be, and `why` says so.",
+                    "enum": ["approves", "earlier", "already", "stands", "not-recorded"]
                   },
                   "why": { "description": "Why nothing is written; null where it is.", "type": ["string", "null"] },
                   "file": {

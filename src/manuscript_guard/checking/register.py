@@ -30,7 +30,6 @@ from __future__ import annotations
 import codecs
 import csv
 import hashlib
-import io
 import json
 import os
 import secrets
@@ -106,20 +105,18 @@ def append_row(project_root: Path, row: Row) -> None:
 def _with_its_last_column(path: Path) -> None:
     """Name the last column in the first line of a register begun before there was one, and leave
     every row as it is: a row of this release under the older line would lose what it holds
-    there. A spreadsheet that saved it may have put its mark before the line and ended it in its
-    own way, and both are kept. A first line that is another is left, as it always was."""
+    there. The line is kept as a spreadsheet may have saved it: its mark before it, its quotes and
+    its own ending. A first line that is another is left, as it always was."""
     held = path.read_bytes()
     mark = codecs.BOM_UTF8 if held.startswith(codecs.BOM_UTF8) else b""
     held = held.removeprefix(mark)
     first, end, rows = held.partition(b"\n")
-    line = io.StringIO()
-    csv.writer(line, lineterminator="").writerow(FIELDS[:-1])
-    if first.rstrip(b"\r").decode("utf-8", "replace") != line.getvalue():
+    first, ending = first.removesuffix(b"\r"), b"\r\n" if first.endswith(b"\r") else b"\n"
+    if next(csv.reader([first.decode("utf-8", "replace")]), None) != FIELDS[:-1]:
         return
     beside = path.with_name(path.name + ".part")
-    ending = b"\r\n" if first.endswith(b"\r") else b"\n"
     try:
-        beside.write_bytes(mark + f"{line.getvalue()},{FIELDS[-1]}".encode() + ending
+        beside.write_bytes(mark + first + f",{FIELDS[-1]}".encode() + ending
                            + (rows if end else b""))  # fmt: skip
         os.replace(beside, path)
     finally:

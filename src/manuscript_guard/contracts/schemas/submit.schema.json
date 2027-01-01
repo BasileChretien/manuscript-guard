@@ -140,10 +140,11 @@
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "options: options that do not go together. project: the project's own settings cannot be read. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has a document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. latex: LaTeX stopped. build: any other reason a document could not be made, or was not made cleanly. unexpected: an error in the engine itself. hides-text: a document holds text its reader does not see. names-author: a document names an author, or could not be read for their names, and the review is blind. undefined-reference: LaTeX printed `?` for a citation or a reference. document: the document given is a marked-up copy, and not the paper. missing: a document to pack is not there. pack: a part of the pack could not be made.",
+          "description": "options: options that do not go together. project: the project's own settings cannot be read. in-confidence: the folder it works in, or a path it was given or came to, is in a folder marked as somebody else's paper. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has a document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. latex: LaTeX stopped. build: any other reason a document could not be made, or was not made cleanly. unexpected: an error in the engine itself. hides-text: a document holds text its reader does not see. names-author: a document names an author, or could not be read for their names, and the review is blind. undefined-reference: LaTeX printed `?` for a citation or a reference. document: the document given is a marked-up copy, and not the paper. missing: a document to pack is not there. pack: a part of the pack could not be made.",
           "enum": [
             "options",
             "project",
+            "in-confidence",
             "checks-failing",
             "pandoc-missing",
             "latex-missing",

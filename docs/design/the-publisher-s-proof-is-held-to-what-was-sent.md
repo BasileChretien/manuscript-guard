@@ -111,7 +111,8 @@ iD, where the proof prints any; and the corresponding author's address.
 **The report** is on the screen, in the proof's order: the corrections with the page and the
 line number the proof prints, the copy-edits, then what was shown and what was not compared.
 `--out <file>` writes the corrections as a numbered list to paste into the reply to the
-production office, and `--json` writes everything. Nothing is written without `--out`, and
+production office, and `--json` gives everything as data, a refusal too, in the form of
+`proof.schema.json` ([serve.md](../serve.md#what-proof-prints)). Nothing is written without `--out`, and
 nothing is sent. A proof that reads as less than 30% of the document is not compared (exit 2):
 it is another paper's, or its text could not be read in order, and a report of every part
 missing would say nothing.

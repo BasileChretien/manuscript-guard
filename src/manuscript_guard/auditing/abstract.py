@@ -83,6 +83,7 @@ from manuscript_guard.keys import digest, sentence_at
 from manuscript_guard.said import anded, ored, say
 from manuscript_guard.stats.intervals import ReportedInterval, reported_intervals
 from manuscript_guard.stats.reported import Reported, p_range, reported_tests
+from manuscript_guard.text.east_asian import numerals
 from manuscript_guard.text.markdown_maths import markdown_maths
 from manuscript_guard.text.section_names import (
     _METHOD_TITLE,
@@ -1009,7 +1010,7 @@ def printed_parts(text: str) -> list[str]:
     space was left out of (`_run_on`); none for a rank typed against its word."""
     from manuscript_guard.audit import _COMPOUND, _LABELLED, _NUMBER
 
-    stripped = _LABELLED.sub("", text.strip().strip("()[]"), count=1)
+    stripped = _LABELLED.sub("", numerals(text).strip().strip("()[]"), count=1)
     run_on = _run_on(stripped)
     if run_on is not None:
         return run_on
@@ -1021,7 +1022,8 @@ def printed_parts(text: str) -> list[str]:
 def _numbers(text: str) -> list[str]:
     from manuscript_guard.audit import _NUMBER, _OPAQUE
 
-    return [found.group(0) for found in _NUMBER.finditer(_OPAQUE.sub(" ", text.replace(NUL, " ")))]
+    shown = _OPAQUE.sub(" ", numerals(text.replace(NUL, " ")))
+    return [found.group(0) for found in _NUMBER.finditer(shown)]
 
 
 #: What a word of the reported text is stripped of at its ends before an Abstract's part is
@@ -1039,9 +1041,10 @@ def _words(text: str) -> set[str]:
     of `_WORD_EDGES` and of a possessive: where an Abstract's part that holds letters, which
     `printed_parts` keeps whole ("v8", "rs75015950", "ieu-a-1185", "chr15:1234"), is looked
     for, since `_numbers` holds the bare numbers alone. A chromosome before its position,
-    "chr15:1234", gives "chr15" as well as the whole."""
+    "chr15:1234", gives "chr15" as well as the whole. A word is cut from the characters of
+    Chinese, Japanese and Korean beside it, as the Abstract's is."""
     found = set()
-    for token in text.replace(NUL, " ").split():
+    for token in numerals(text.replace(NUL, " ")).split():
         for word in (token, *token.split(":")):
             word = word.strip(_WORD_EDGES)
             found.add(_POSSESSIVE.sub("", word).strip(_WORD_EDGES))
@@ -1269,7 +1272,8 @@ def _joined(atoms: list[Atom], read: list[Power], text: str) -> Looked:
     for atom in atoms:
         blank = "".join(" " if any(p.start <= at < p.end for p in read) else text[at]
                         for at in range(atom.start, atom.end))  # fmt: skip
-        blank = _OPAQUE.sub(lambda found: " " * len(found.group(0)), blank.replace(NUL, " "))
+        blank = _OPAQUE.sub(lambda found: " " * len(found.group(0)),
+                            numerals(blank.replace(NUL, " ")))  # fmt: skip
         for found in _NUMBER.finditer(blank):
             alone.append(found.group(0))
             named.append((atom.start + found.start(), atom.start + found.end()))

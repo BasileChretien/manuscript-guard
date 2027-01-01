@@ -1,6 +1,9 @@
 # A journal's rule is proposed from its page and confirmed by a person
 
-Designed 2026-12-31; nothing of it is built. The desktop app's release 0.3 has a page where a
+Designed 2026-12-31. The first of its [four pull requests](#in-four-pull-requests) is built: what is
+known of each rule, `journal --json`, `--begin` and the further pages. The rest is not.
+
+The desktop app's release 0.3 has a page where a
 person saves their journal's instructions, a model proposes each rule it finds there, and the
 person confirms them one by one (Basile, 2026-12-30). This page is the engine's half (R11 of the
 app's list): the journal's rules as data with what is known of each, one rule written with its
@@ -63,7 +66,8 @@ style's name and whether it numbers. Each is in one of five states:
 does, and then it has its sentence too. Neither is a rule, and `check` holds the paper to nothing.
 
 `journal --json` gives them all: the journal, its pages, each rule with its state, its value, its
-words and where they stand on the page, by line, with the lines around them. A cell of a table is
+words and where they stand on the page, by line, with the lines around them (`journal_rules.py`).
+`proposed` is not in what it gives until a command can propose a rule. A cell of a table is
 a line of its own in the stored text, so "250 characters" says nothing without the line before it.
 A rule of the profile that is not on the list, a box or an artwork rule, is given as well and marked
 as one this command does not write. `manual:`, the rules no check can read, is a list apart.
@@ -89,7 +93,8 @@ who fills the file by hand.
 
 A journal can have several pages. `journal --add <file> --url <address>` stores a further one beside
 the first, and the profile lists each under `pages:` with its address, the day and its digest. A
-quote is held to all of them, and what is said of it names the page it is on. Joining them into one
+quote is held to all of them, whole on one, and each place it stands is given with its page. A page
+that is not stored in a copy of the project is taken as the profile records it. Joining them into one
 text was the other way: it would lose which page has to be read again. The blocks that name a page
 of their own keep it.
 
@@ -193,7 +198,7 @@ are now, since that they were read right and that the paper follows them are two
 
 ## In four pull requests
 
-1. The states and `journal --json`, `--begin`, the further pages.
+1. The states and `journal --json`, `--begin`, the further pages: built.
 2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill.
 3. `--propose`, and the readings.
 4. The boxes, the graphical abstract and the artwork guide, for both.

@@ -79,7 +79,8 @@ def _ai_use(args: argparse.Namespace) -> int:
     """`review --ai-use`: what the records show of a model's work and what the authors
     declare, for the AI-use statement (`gates/ai_use.describe`). It writes nothing."""
     others = (args.record or args.record_figure or args.seal or args.providers or args.run
-              or args.dry_run or args.design or args.suggestions or args.digest or args.files)
+              or args.dry_run or args.design or args.suggestions or args.digest or args.files
+              or args.figures)
     if others:
         print(
             "manuscript-guard: --ai-use lists what the records show of a model's work, on its "
@@ -100,6 +101,27 @@ def _ai_use(args: argparse.Namespace) -> int:
     return 0
 
 
+def _figures(args: argparse.Namespace) -> int:
+    """`review --figures`: each figure and where its reading stands. It writes nothing."""
+    if _given_any(args, _NOT_WITH_FIGURES):
+        print(
+            "manuscript-guard: --figures says where the reading of each figure stands, on its "
+            "own or as data: `review --figures`, `review --figures --json`",
+            file=sys.stderr,
+        )
+        return 2
+    from manuscript_guard import figures_told
+
+    project, _ = load_project(args.path)
+    said = figures_told.told(project)
+    if args.json:
+        print(figures_told.as_json(said))
+        return 0
+    for line in figures_told.lines(said):
+        print(printable(line))
+    return 0
+
+
 #: What `review --seal` takes besides the reviewer: the round, the reading and `--design`.
 #: Every other flag is refused (F15 of the Known-gaps triage): `--digest` was answered and
 #: nothing sealed, and `--verdict pass` was passed over, sealing whatever verdict the record
@@ -108,7 +130,7 @@ _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
     "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
     "suggestions", "report", "report_check", "audit", "passages", "lookup", "lookup_cache",
-    "json", "agreed",
+    "json", "agreed", "panel", "figures",
 )  # fmt: skip
 
 
@@ -123,6 +145,10 @@ _NOT_WITH_ROUNDS = (
     *(name for name in _NOT_SEALING if name not in ("submission", "json")),
     "seal", "design", "reading", "round",
 )  # fmt: skip
+#: What `review --figures` does not take: all but `--json`.
+_NOT_WITH_FIGURES = (
+    *(name for name in _NOT_WITH_ROUNDS if name != "figures"), "submission",
+)  # fmt: skip
 
 
 def _given_any(args: argparse.Namespace, names: tuple[str, ...]) -> bool:
@@ -133,14 +159,17 @@ def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
     if args.finished is not None:
         return cmd_finished(args)
-    from manuscript_guard import cli_answer
+    from manuscript_guard import cli_answer, cli_panel
 
-    wrong = cli_answer.misused(args, (*_NOT_WITH_ROUNDS, "submission"))
+    others = (*_NOT_WITH_ROUNDS, "submission")
+    wrong = cli_answer.misused(args, others) or cli_panel.misused(args, others)
     if wrong:
         print(f"manuscript-guard: {wrong}", file=sys.stderr)
         return 2
     if args.answer is not None:
         return cli_answer.cmd_answer(args)
+    if args.panel:
+        return cli_panel.cmd_panel(args)
     if args.reading is not None and not (args.record or args.seal):
         # Ignored in silence, it looked as though a reading had been filed.
         print(
@@ -156,13 +185,14 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if (args.json and not (args.ai_use or args.providers or (args.run and args.dry_run))
+    if (args.json and not (args.ai_use or args.providers or args.figures
+                           or (args.run and args.dry_run))
             and _given_any(args, _NOT_WITH_ROUNDS)):  # fmt: skip
         print(
             "manuscript-guard: --json gives every round as data on its own or with --submission "
-            "(`review --json`), and says as data what --ai-use, --providers or --run --dry-run "
-            "says: `review --ai-use --json`, `review --providers --json`, `review --run --dry-run "
-            "--json`",
+            "(`review --json`), and says as data what --ai-use, --figures, --providers or --run "
+            "--dry-run says: `review --ai-use --json`, `review --figures --json`, `review "
+            "--providers --json`, `review --run --dry-run --json`",
             file=sys.stderr,
         )
         return 2
@@ -201,6 +231,8 @@ def cmd_review(args: argparse.Namespace) -> int:
         return 2
     if args.ai_use:
         return _ai_use(args)
+    if args.figures:
+        return _figures(args)
     if args.design:
         return _design_round(args)
     if args.suggestions:
@@ -2336,7 +2368,7 @@ def _checker_status(project, items) -> int:
 
 def add_review(sub: argparse._SubParsersAction) -> None:
     """Add `review`."""
-    from manuscript_guard import cli_answer
+    from manuscript_guard import cli_answer, cli_panel
 
     review = sub.add_parser("review", help="show where the review stands")
     review.add_argument("path", nargs="?", type=Path, default=Path.cwd())
@@ -2386,6 +2418,13 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         help="write <figure>.review.yaml, with the content digest G10 asks for and never "
         "printed; a figure the manuscript places outside figures/ by its path from the "
         "project's root",
+    )
+    review.add_argument(
+        "--figures",
+        action="store_true",
+        help="print each figure and where its reading stands: who looked at it and what they "
+        "said, that it has changed since, or that nobody has. With --json, with its legend, its "
+        "alternative text and the seven questions, for a program to show",
     )
     review.add_argument(
         "--verdict",
@@ -2446,7 +2485,8 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "answer; and the comments co-authors left in Word. With --providers or --run --dry-run: "
         "say the same as data, with what each provider's own pages said of what it keeps and "
         "trains on, for a program that puts the question to the person itself. With --ai-use: "
-        "what the records show, as data. With --answer: the answer as the record then has it",
+        "what the records show, as data. With --answer: the answer as the record then has it. "
+        "With --panel: who reads the round",
     )
     review.add_argument(
         "--agreed",
@@ -2510,6 +2550,7 @@ def add_review(sub: argparse._SubParsersAction) -> None:
     )
     cli_answer.add_options(review)
     cli_finished.add_option(review)
+    cli_panel.add_options(review)
     review.set_defaults(func=_cli().cmd_review)
 
 

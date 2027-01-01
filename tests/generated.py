@@ -25749,6 +25749,106 @@ def interval_levels(
     return text, said
 
 
+#: What stands round a number in Chinese, Japanese and Korean, with no space typed: before it
+#: and after it. The last of each is a clause of its own.
+EAST_ASIAN_ROUND = {
+    "chinese": (("在", "名参与者中，"), ("其中", "例好转；"), ("比值比为", "。"), ("（", "）"),
+                ("均值：", "分，"), ("「", "」次、"), ("随访后", "位患者")),
+    "japanese": (("参加者", "名のうち、"), ("オッズ比は", "だった。"), ("（", "）であり、"),
+                 ("平均値は", "ミリグラム、"), ("人々", "名、"),
+                 ("『", "』件・"), ("データは", "件")),
+    "korean": (("참가자는", "명이고,"), ("오즈비는", "였다."), ("평균은", "점이며;"), ("약", "건")),
+}  # fmt: skip
+#: How a level of an interval and a pointer to a table or a figure are said, `{l}` the level and
+#: `{n}` the number, and what looks like each and is a result.
+EAST_ASIAN_LEVELS = (
+    "（{l}置信区间）", "及其{l}的可信区间，", "的{l}信賴區間為", "の{l}信頼区間は",
+    "の{l}の信頼限界は", "의 {l} 신뢰구간은", "의 {l} 신뢰 구간은",
+    "的{l} CI为", "の{l}CIは", "（{l}预测区间）",
+)
+EAST_ASIAN_SHARES = (
+    "{l}的患者好转，", "{l}の患者で信頼区間を求め、", "환자의 {l}가 신뢰구간에", "共{l}。",
+)
+EAST_ASIAN_POINTERS = (
+    "结果见表{n}，", "如图{n}所示。", "見附表{n}；", "は表{n}に示す。", "（図{n}）",
+    "由补充表{n}可知，", " 표 {n}에 제시", "（그림 {n}）",
+)
+#: What multiplies the number before it, and so is part of it, and what looks like one and opens
+#: another word: a unit, an allocation, an adult.
+EAST_ASIAN_MULTIPLIERS = ("万", "億", "千", "百万", "割", "만", "억", "천")
+EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人",
+                             "千道尔顿", "成骨细胞")
+EAST_ASIAN_COUNTS = ("代表{n}个中心，", "发表{n}篇；", "を発表{n}件、", "목표 {n}명", "企图{n}次，",
+                     "在表{n}名患者中，")  # fmt: skip
+
+
+def _full_width(typed: str) -> str:
+    """`typed` with its digits and marks full width, as a Japanese keyboard types them."""
+    return "".join(chr(ord(one) + 0xFEE0) if "!" <= one <= "~" else one for one in typed)
+
+
+@st.composite
+def east_asian_numbers(draw: st.DrawFn) -> tuple[str, list[tuple[str, int, bool]]]:
+    """A text in Chinese, Japanese and Korean with no space typed round its numbers, and each
+    number of it: as typed, where it starts, and whether it is a result, which G2 names. In it are
+    every phrase of `EAST_ASIAN_ROUND`, and with them every kind of number, plain and full width:
+    a count, a decimal, one with its sign, a percentage, thousands and a range's two ends; one
+    before each of `EAST_ASIAN_MULTIPLIERS`, which is part of it, and before each of
+    `EAST_ASIAN_NO_MULTIPLIERS`, which is not; a list of three; and every level, share, pointer
+    and count above."""
+    kinds = ("count", "decimal", "signed", "percent", "thousands", "range")
+    parts: list[list[tuple[str, bool | None]]] = []
+    rounds = [one for language in EAST_ASIAN_ROUND.values() for one in language]
+    wide = [(kind, full) for kind in kinds for full in (False, True)]
+    wide += [draw(st.sampled_from(wide)) for _more in range(max(0, len(rounds) - len(wide)))]
+    for at, (kind, full) in enumerate(draw(st.permutations(wide))):
+        before, after = rounds[at % len(rounds)]
+        whole, tenth = draw(st.integers(100, 999)), draw(st.integers(1, 99))
+        typed = {"count": f"{whole}", "decimal": f"{whole % 10}.{tenth:02d}",
+                 "signed": f"-{whole % 10}.{tenth:02d}", "percent": f"{tenth}.{whole % 10}%",
+                 "thousands": f"{tenth},{whole}", "range": f"{tenth}"}[kind]  # fmt: skip
+        typed = _full_width(typed) if full else typed
+        pieces: list[tuple[str, bool | None]] = [(before, None), (typed, True)]
+        if kind == "range":
+            pieces += [(draw(st.sampled_from("～〜至")), None),
+                       (_full_width(str(whole)) if full else str(whole), True)]  # fmt: skip
+        parts.append([*pieces, (after, None)])
+    for word in (*EAST_ASIAN_MULTIPLIERS, *EAST_ASIAN_NO_MULTIPLIERS):
+        before, after = rounds[draw(st.integers(0, len(rounds) - 1))]
+        typed = str(draw(st.integers(1, 999)))
+        typed = _full_width(typed) if draw(st.booleans()) else typed
+        if word in EAST_ASIAN_MULTIPLIERS:
+            typed += word
+        else:
+            after = word + after
+        parts.append([(before, None), (typed, True), (after, None)])
+    # A list's comma stands between two plain numbers, and is none of thousands.
+    listed: list[tuple[str, bool | None]] = [("分别为", None)]
+    for number in draw(st.lists(st.integers(100, 999), min_size=3, max_size=3)):
+        listed += [(str(number), True), ("，", None)]
+    parts.append([*listed[:-1], ("例", None)])
+    for ways, shown in ((EAST_ASIAN_LEVELS, False), (EAST_ASIAN_SHARES, True),
+                        (EAST_ASIAN_POINTERS, False), (EAST_ASIAN_COUNTS, True)):  # fmt: skip
+        for way in ways:
+            name = "{l}" if "{l}" in way else "{n}"
+            typed = (draw(st.sampled_from(("80%", "90%", "95%", "99%"))) if name == "{l}"
+                     else str(draw(st.integers(1, 20))))  # fmt: skip
+            typed = _full_width(typed) if draw(st.booleans()) else typed
+            before, after = way.split(name)
+            if after.startswith("CI"):
+                typed, after = typed + "CI", after[2:]
+            parts.append([(before, None), (typed, shown), (after, None)])
+    text, said = "", []
+    for part in draw(st.permutations(parts)):
+        for piece, result in part:
+            if result is not None:
+                said.append((piece, len(text), result))
+            text += piece
+        # A pointer's word starts after no Han character: a clause ends before the next.
+        text += draw(st.sampled_from(("。", "\n\n", "；", " ")))
+    return text, said
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {
@@ -33397,6 +33497,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
     "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
+    "east asian numbers": east_asian_numbers().map(lambda drawn: drawn[0]),
 }
 
 
@@ -34169,6 +34270,82 @@ def answered_records(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "kinds": kinds, "answers": answers}
 
 
+@st.composite
+def typed_panels(draw: st.DrawFn) -> dict[str, Any]:
+    """The panel of a round as authors leave one: three reviewers, their keys in any order and
+    their words laid out in any way, remarks of the authors' between them, and a change of each
+    kind. The first reviewer has every key, and opens on one that a change may take out. The last
+    one's words end the file as a block, which YAML reads with a line end or without, by whether
+    the file has one after them. `lines` gives each line with the reviewer it is of, from 0, and
+    its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from([words.strip() for words in SAID_OF_A_POINT])
+    laid = st.sampled_from(LAID_OUT)
+    names = st.lists(st.sampled_from(("Ada Example", "openai/model-a", "Bo: Sample", "1")),
+                     min_size=1, max_size=3, unique=True)  # fmt: skip
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/panel/1\nround: 1   # the first\n"
+                    "opened_on: 2026-12-01")  # fmt: skip
+    put(None, "rationale", f"rationale: {_as_yaml(draw(said), 0, draw(laid))}")
+    remark(0)
+    put(None, None, "reviewers:")
+    margin = draw(st.sampled_from((0, 2)))
+    for at in range(3):
+        remark(margin)
+        some = ["role", "why", "readers"]
+        some = some if at == 0 else draw(st.lists(st.sampled_from(some), unique=True))
+        keys = draw(st.permutations(["id", "remit", *some]))
+        if at == 0:
+            first = draw(st.sampled_from(some))
+            keys = [first, *(key for key in keys if key != first)]
+        ends_on = draw(st.sampled_from([one for one in keys if one not in ("id", "readers")]))
+        if at == 2:
+            keys = [*(key for key in keys if key != ends_on), ends_on]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            if at == 2 and key == ends_on:
+                inner = "\n" + " " * (margin + 4)
+                words = f"{inner}What a clinician{inner}would take away."
+                words = draw(st.sampled_from((">", "|"))) + words
+            elif key == "id":
+                words = f"reviewer-{at + 1}"
+            elif key != "readers":
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            elif draw(st.booleans()):
+                words = json.dumps(draw(names))
+            else:
+                inner = " " * (margin + 2 + draw(st.sampled_from((0, 2))))
+                words = "".join(f"\n{inner}- {json.dumps(one)}" for one in draw(names))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}".replace(
+                ": \n", ":\n"))  # fmt: skip
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    whose = st.integers(0, 2)
+    changes: list[tuple[str, int | None, dict[str, Any]]] = [
+        ("words", draw(whose), {key: draw(said) for key in ("role", "remit", "why")}),
+        ("a word out", 0, {draw(st.sampled_from(("role", "why"))): ""}),
+        ("the first out", 0, {lines[[of for of, *_ in lines].index(0)][1]: ""}),
+        ("readers", draw(whose), {"readers": draw(names)}),
+        ("readers out", 0, {"readers": []}),
+        ("added", 3, {"remit": draw(said), "readers": draw(names)}),
+        ("removed", draw(st.integers(1, 2)), {}),
+        ("the reason", None, {"rationale": draw(said)}),
+        ("the reason out", None, {"rationale": ""}),
+    ]
+    return {"text": text, "lines": lines, "changes": changes}
+
+
 # ------------------------------------------------------------------- a journal's letter
 
 #: One line of a letter of each kind, by what it is: `{r}` a reviewer's number, `{n}` a point's,
@@ -34523,6 +34700,115 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
                       lost))  # fmt: skip
     return texts
+
+
+#: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else
+#: on the page has: what is typed, what the page has, and whether those are the same words.
+PROFILE_QUOTES = {
+    "as they are typed": ("no more than {n} words", "no more than {n} words", True),
+    "over two lines": ("should not exceed {n} words", "should not exceed\n  {n} words", True),
+    "over two cells of a table": ("Original research {n}", "Original research\n\n{n}", True),
+    "in other marks": ('"at most {n}-9{n}"', "\u201cat most {n}\u20139{n}\u201d", True),
+    "with an ellipsis": ("give {n}...", "give {n}\u2026", True),
+    "in capitals": ("Tables: {n}", "TABLES: {n}", True),
+    "with a ligature": ("first {n} figures", "\ufb01rst {n} \ufb01gures", True),
+    "in wide digits": ("{n} lines", "{w} lines", True),
+    "with a no-break space": ("{n} pages", "{n}\u00a0pages", True),
+    "with a small letter of its own at a word's end": (
+        "\u03bf\u03b4\u03bf\u03c2 {n}", "\u039f\u0394\u039f\u03a3 {n}", True),
+    "with a letter whose small form is two": ("\u0130zmir {n}", "\u0130zmir {n}", True),
+    "in a longer number": ("{n} characters", "1{n} characters", False),
+    "in a longer word": ("{n} author", "{n} authors", False),
+    "of another number": ("{n} keywords", "1{n} keywords", False),
+}  # fmt: skip
+
+
+@st.composite
+def quoted_pages(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, list[tuple[int, int]]]]]:
+    """A journal's page as it is stored, and quotes of a profile, one of every kind of
+    `PROFILE_QUOTES`, each with where its words stand on the page: nowhere, once or several times.
+    The page has a cell of a table to a line, blank lines, and long ones."""
+    numbers = iter(draw(st.permutations(range(10, 90))))
+    quotes: list[tuple[str, str, bool]] = []
+    pieces: list[tuple[int, str]] = []
+    for kind in draw(st.permutations(sorted(PROFILE_QUOTES))):
+        typed, there, same = PROFILE_QUOTES[kind]
+        number = str(next(numbers))
+        wide = "".join(chr(ord(digit) + 0xFEE0) for digit in number)
+        pieces += [(len(quotes), there.format(n=number, w=wide))] * draw(st.integers(1, 3))
+        quotes.append((kind, typed.format(n=number), same))
+    text = ""
+    where: list[list[tuple[int, int]]] = [[] for _one in quotes]
+    for at, there in draw(st.permutations(pieces)):
+        text += draw(st.sampled_from(FILLER)) * draw(st.sampled_from((0, 1, 1, 90)))
+        text += draw(st.sampled_from((" ", "\n", "\n\n", "\n \n\t", "  ", " (")))
+        where[at].append((len(text), len(text) + len(there)))
+        text += there + draw(st.sampled_from((" ", "\n", ".\n\n", ", ", ")\n")))
+    return text, [(kind, typed, where[at] if same else [])
+                  for at, (kind, typed, same) in enumerate(quotes)]  # fmt: skip
+
+
+#: The forms `pages:` can be in, in a journal's profile, before a page is added to it: `{c}` is
+#: where a comment may stand, and the pages it lists already.
+PAGES_FORMS = {
+    "absent": ("", 0),
+    "an example": ("# pages:{c}\n#   - page_file: a.txt\n", 0),
+    "empty": ("pages: []{c}\n", 0),
+    "further in": (
+        "pages:{c}\n  - page_file: p-2.txt{c}\n    source_url: https://a.invalid/2\n"
+        "    retrieved_on: 2026-01-02{c}\n", 1),
+    "at the margin": (
+        "pages:{c}\n- source_url: 'https://a.invalid/2#b'{c}\n  retrieved_on: 2026-01-02\n"
+        "  page_file: p-2.txt{c}\n", 1),
+    "far in, a comment between two": (
+        "pages:{c}\n      - page_file: p-2.txt\n        source_url: https://a.invalid/2\n"
+        "        retrieved_on: 2026-01-02{c}\n{l}\n      - page_file: \"p-3.txt\"\n"
+        "        source_url: >-{c}\n          https://a.invalid/3\n"
+        "        retrieved_on: 2026-01-03{c}\n", 2),
+    "a mapping between braces to an item": (
+        "pages:{c}\n  - {{page_file: p-2.txt, source_url: https://a.invalid/2, "
+        "retrieved_on: 2026-01-02}}{c}\n", 1),
+}  # fmt: skip
+
+_PROFILE_BLOCKS = (
+    "limits:{c}\n  tables: 4{c}\n  # keywords: 5\n",
+    "quotes:\n  limits.tables: >-{c}\n    No more than\n    four tables.\n",
+    "manual:{c}\n  - rule: cover letter\n    quote: \"A letter, # 1, with it.\"{c}\n",
+    "blinding: 'none'{c}\n",
+    "article_type: Original research{c}\n",
+    "english_variant: en-GB\n",
+)
+
+
+@st.composite
+def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A journal's profile in every form of `PAGES_FORMS`, the block at a place drawn among the
+    others, with comments of their own, blank lines, either line ending, and a last line that is
+    not ended in some: each with how many pages it lists."""
+    files = []
+    for form in sorted(PAGES_FORMS):
+        block, had = PAGES_FORMS[form]
+        blocks = [*draw(st.lists(st.sampled_from(_PROFILE_BLOCKS), unique=True))]
+        blocks.insert(draw(st.integers(0, len(blocks))), block)
+        text, marks = "", iter(range(1, 100))
+        for one in ("schema: manuscript-guard/journal/1\nname: A journal{c}\n", *blocks):
+            filled = ""
+            for piece in re.split(r"(\{[cl]\})", one):
+                if piece == "{l}":
+                    filled += f"{draw(st.sampled_from(('', '      ')))}# c{next(marks)}"
+                elif piece == "{c}":
+                    filled += f"  # c{next(marks)}" if draw(st.booleans()) else ""
+                else:
+                    filled += piece.replace("{{", "{").replace("}}", "}")
+            text += filled
+            text += draw(st.sampled_from(("", "", "\n", f"# c{next(marks)}\n",
+                                          f"\n# c{next(marks)}\n\n")))  # fmt: skip
+        if draw(st.booleans()):
+            text = text.rstrip("\n")
+        if draw(st.booleans()):
+            text = text.replace("\n", "\r\n")
+        files.append({"form": form, "text": text, "had": had})
+    return files
 
 
 # ------------------------------------------------------------------- the covering letter

@@ -34,6 +34,7 @@ from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.gates.numbers import _is_latex, source_files
 from manuscript_guard.gates.numbers_said import _hint_for
 from manuscript_guard.gates.typed_citations import Works, works_by
+from manuscript_guard.text.east_asian import folded
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
@@ -148,8 +149,9 @@ def _latex_unbound(project: Project, classifier: Classifier, by_display: dict[st
 def _found(path: Path, atom, by_display: dict[str, list[str]], hint: str, *,
            latex: bool = False, manuscript: Path | None = None) -> Unbound:  # fmt: skip
     """An unbound number, with the published values that read as it does."""
-    plain = atom.text.replace(",", "").replace(" ", "")
-    candidates = sorted({*by_display.get(atom.text, ()), *by_display.get(plain, ())})
+    typed = folded(atom.text)
+    plain = typed.replace(",", "").replace(" ", "")
+    candidates = sorted({*by_display.get(typed, ()), *by_display.get(plain, ())})
     return Unbound(path=path, line=atom.line, start=atom.start, end=atom.end, text=atom.text,
                    hint=hint, candidates=tuple(candidates), latex=latex,
                    manuscript=manuscript)  # fmt: skip
@@ -274,7 +276,7 @@ def routes(item: Unbound) -> list[str]:
             f"Pick one by hand — guessing would write the wrong binding"
         )
     out += [
-        f'emit it from the analysis:  em.value("<key>", {item.text})  '
+        f'emit it from the analysis:  em.value("<key>", {folded(item.text)})  '
         f"then write {item.binding('results.<key>')}",
         "record it from a source:    add an entry to literature/ledger.yaml, "
         f"then write {item.binding('lit.<key>')}",

@@ -23,6 +23,11 @@ pieces:
   # as before (DESIGN.md, Known gaps).
   file-extension: [csv, tsv, psv, txt, json, jsonl, yaml, yml, toml, xml, md, bib, xlsx, xls,
                    rds, rda, rdata, parquet, feather, sav, dta, sas7bdat, pdf, docx]
+  # Where a word of Chinese, Japanese or Korean may start: after no Han character and no Hangul,
+  # or after one of the few words that lead to a table, "见表1", "和图2". Kana, the particles of
+  # Japanese, may stand before it.
+  word-start-east-asian: '(?:(?<![㐀-䶿一-鿿豈-﫿가-힯])|(?<=[见見如由从從和及与與或在按据據照]))'
+  table-or-figure-east-asian: '(?:附|补充|補充|補足)?(?:表|图|圖|図)|표|그림'
 
 structural:
   - id: cross-reference
@@ -36,6 +41,16 @@ structural:
     # A pointer in the possessive, "Table 2's rows", is one word to the classifier, "2's":
     # the span stopped at the 2 and left it uncovered (the athlete-leakage study, 2026-11-06).
     pattern: '(?i)(?:\b(?:table|tables|figure|figures|fig\.?|figs\.?|appendix|annex|equation|eq\.?|section|chapter|supplementary(?=\s)[^\S\n]*(?:\n[^\S\n]*)?(?:table|figure|file|material|method)s?|supplement|additional(?=\s)[^\S\n]*(?:\n[^\S\n]*)?file)[^\S\n]*(?:\n[^\S\n]*)?(?:[-–][^\S\n]*(?:\n[^\S\n]*)?)?S?\d+(?:\.\d+)*[A-Za-z]?(?:[''’]s)?|§[^\S\n]*(?:\n[^\S\n]*)?\d+(?:\.\d+)*[A-Za-z]?)\b'
+
+  - id: cross-reference-east-asian
+    why: A pointer to a table or a figure in Chinese, Japanese or Korean, "见表1", "図2".
+    # The character of a table ends other words, and what follows them is a count: "代表3个中心",
+    # 3 centres represented, "发表12篇", 12 papers published, "목표 10명", a target of 10. So the
+    # word starts where `word-start-east-asian` says, its number has two digits at most, and what
+    # counts people or papers does not follow it. Nothing holds it to what the document carries,
+    # as `gates/pointers.py` holds "Table 2" (DESIGN.md, Known gaps).
+    east_asian: true
+    pattern: '<<word-start-east-asian>><<table-or-figure-east-asian>>[^\S\n]*S?\d{1,2}(?:[-–]\d{1,2})?[A-Za-z]?(?![A-Za-z\d])(?!\.\d|[^\S\n]*(?:%|[名例篇个個件명건개]))'
 
   - id: pointer-list
     why: Several tables or figures pointed at at once, "Tables 1 and 2", "Figures 2-4".

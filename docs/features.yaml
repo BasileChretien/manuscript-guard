@@ -1114,15 +1114,18 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them. The main text's count leaves out the boxes, the Keywords and the statements of
-      the back matter unless the profile says the limit counts them, and says what it left
-      out.
+      them. The instructions may stand on several pages. `journal --json` gives each rule
+      with whether a named person confirmed it, its words and where they stand. The main
+      text's count leaves out the boxes, the Keywords and the statements of the back matter
+      unless the profile says the limit counts them, and says what it left out.
     status: works
     commands: [journal, style]
     gates: [G4]
     skills: [journal-profile]
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
-      tests/test_submission.py, tests/test_journal_saved_page.py,
+      tests/test_submission.py, tests/test_journal_saved_page.py, tests/test_journal_rules.py,
+      tests/test_properties.py::test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else,
+      tests/test_properties.py::test_a_page_is_added_to_a_profile_and_every_other_line_stays,
       tests/test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else]
     docs: docs/journal-profiles.md
 
@@ -1252,7 +1255,9 @@ features:
     says: >-
       Has the manuscript read by people or by models of several providers, once you have
       seen what would be sent, to whom and on what terms, and whether a model that Ollama
-      serves on your computer runs there. Files a person's reading whole. Keeps each reading sealed, and
+      serves on your computer runs there. Who reads is shown before that, with what each looks at
+      and why, and changed one reviewer at a time. Files a person's reading whole. Keeps each
+      reading sealed, and
       asks for each major finding to be answered, which one command does without touching the rest
       of its record. Says, in sentences or as data, what each
       reader raised, what was answered, and which sentences several readers quote. Suggested wordings can be accepted or
@@ -1270,6 +1275,7 @@ features:
       - tests/test_answer_finding.py
       - tests/test_finished_reading.py
       - tests/test_serve_reading_finish.py
+      - tests/test_panel_composed.py
       - tests/test_review_ollama.py
       - tests/test_corruption.py::test_a_cloud_model_under_another_name_needs_the_custodian_s_word_too
       - tests/test_suggestions.py
@@ -1281,11 +1287,13 @@ features:
     says: >-
       Each figure has a current review by someone who looked at it, recorded beside the
       figure. Drawing an unchanged figure again keeps its review current, and the author
-      answers a finding of it by quoting where the manuscript now meets it.
+      answers a finding of it by quoting where the manuscript now meets it. Says of each figure
+      who looked at it, in sentences or as data.
     status: works
     gates: [G10]
     skills: [figure-review]
     tests:
+      - tests/test_figures_told.py
       - tests/test_figures.py
       - tests/test_record.py
       - tests/test_corruption.py::test_a_pdf_figure_rendered_again_unchanged_keeps_its_review
@@ -1545,7 +1553,7 @@ features:
       lists each number, name or reference that changed.
     status: works
     commands: [proof]
-    tests: [tests/test_proof.py]
+    tests: [tests/test_proof.py, tests/test_proof_json.py]
 
   - id: communicate
     stage: submit
@@ -1599,6 +1607,8 @@ features:
       that nothing does; with an option for an editor or a referee, and in a comparison, none
       sends an agent to the paper. A file it is asked for and cannot write, the report as a PDF
       for one, costs no finding: the audit is given, and says which file is missing and why.
+      A number in digits in a paper in Chinese, Japanese or Korean, typed with no space round
+      it or full width, is read as one in an English paper is, by the audit and by `check`.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1637,6 +1647,10 @@ features:
       - tests/test_corruption.py::test_a_key_on_a_line_an_audit_quotes_is_never_printed
       - tests/test_corruption.py::test_a_number_the_outputs_do_not_hold_is_caught_where_the_paper_lies_among_them
       - tests/test_corruption.py::test_a_paper_named_as_its_only_output_is_no_audit
+      - tests/test_east_asian_numbers.py
+      - tests/test_corruption.py::test_a_wrong_number_in_a_chinese_paper_is_named_alone_by_the_audit
+      - tests/test_properties.py::test_a_number_is_cut_from_the_characters_beside_it
+      - tests/test_properties.py::test_the_wrong_number_alone_is_named_beside_these_characters
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

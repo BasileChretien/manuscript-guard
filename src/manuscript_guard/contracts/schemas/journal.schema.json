@@ -61,6 +61,50 @@
       "pattern": "^[0-9a-f]{64}$",
       "description": "The digest of the stored page's text, line endings as LF, as G4 prints it: the text the quotes were read from."
     },
+    "pages": {
+      "type": "array",
+      "description": "Each further page of the journal's instructions, where they stand on several, as `journal --add <file> --url <address>` writes it. A quote is held to the instructions page and to all of these, and has to be whole on one; the quotes of a block that names a page of its own are held to that page alone.",
+      "items": {
+        "type": "object",
+        "required": ["page_file", "source_url", "retrieved_on"],
+        "additionalProperties": false,
+        "properties": {
+          "page_file": { "type": "string", "minLength": 1, "description": "Where the page is stored as text, from the project's root." },
+          "source_url": { "type": "string", "minLength": 1, "description": "The page's address." },
+          "retrieved_on": { "type": "string", "format": "date" },
+          "page_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The digest of the stored page's text, as the page_sha256 beside `pages` is of the instructions page's." }
+        }
+      }
+    },
+    "confirmed": {
+      "type": "object",
+      "description": "For each rule a person confirmed, keyed as in `quotes`: who, on which day, and the digest of the value and the words they confirmed (`journal --json`). A rule changed since is confirmed no longer.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["by", "on", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "by": { "type": "string", "minLength": 1, "description": "The person's name." },
+          "on": { "type": "string", "format": "date" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "no_rule": {
+      "type": "object",
+      "description": "For each rule a person looked for and the pages do not have: who, on which day, and the digest of the pages they looked in. Once a page is changed or added, nobody has said it. `quote` is the pages' own sentence, where they say that there is no such rule. It is no rule, and the paper is held to nothing.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["by", "on", "page_sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "by": { "type": "string", "minLength": 1, "description": "The person's name." },
+          "on": { "type": "string", "format": "date" },
+          "page_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "quote": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "quotes": {
       "type": "object",
       "description": "For each rule, the words of the page it was read from, as the page writes them, keyed by the rule: limits.abstract_words, structure.required_sections, required_statements.<id>, references, english_variant, blinding, text_recycling, abbreviations.<key>, reporting_guidelines, pointers.<kind>, graphical_abstract.<name>, boxes.<id>, sharing.<version>, submission.<name>. G4 holds each to the stored page, and a limit's number to its quote.",

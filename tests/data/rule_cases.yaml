@@ -47,6 +47,25 @@ conventions:
       # A paragraph break ends the phrase.
       - {text: "The alpha\n\nwas 0.05 in both arms.", atom: "0.05"}
 
+  confidence-level-east-asian:
+    accepts:
+      - {text: "比值比为1.82（95%置信区间：1.10～3.01）。", atom: "95%"}
+      - {text: "差值及其95%的可信区间", atom: "95%"}
+      - {text: "勝算比的99%信賴區間", atom: "99%"}
+      - {text: "オッズ比の95％信頼区間を示す。", atom: "95％"}
+      - {text: "90%の予測区間", atom: "90%"}
+      - {text: "오즈비의 95% 신뢰 구간", atom: "95%"}
+      - {text: "置信区间按95%置信水平计算", atom: "95%"}
+    rejects:
+      # A share of anything else, beside the interval's name or not.
+      - {text: "95%的患者好转。", atom: "95%"}
+      - {text: "95%的研究报告了置信区间。", atom: "95%"}
+      - {text: "95％の患者で信頼区間を求めた。", atom: "95％"}
+      - {text: "환자의 95%가 신뢰구간 안에 있었다.", atom: "95%"}
+      # Not a conventional level.
+      - {text: "38%置信区间", atom: "38%"}
+      - {text: "置信区间为1.95%", atom: "1.95%"}
+
   confidence-level:
     accepts:
       # Round four: the plural, and the name the UMC literature uses for the interval that
@@ -272,6 +291,27 @@ conventions:
       - {text: "We recorded at least 3 visits per person.", atom: "3"}
 
 structural:
+  cross-reference-east-asian:
+    accepts:
+      - {text: "结果见表1。", atom: "1"}
+      - {text: "如图2A所示，差异明显。", atom: "2A"}
+      - {text: "見附表3及圖4。", atom: "4"}
+      - {text: "結果を表3に示す。", atom: "3"}
+      - {text: "（図１）", atom: "１"}
+      - {text: "결과는 표 2에 제시하였다.", atom: "2"}
+    rejects:
+      # The same character ends another word, and what follows is a count.
+      - {text: "代表3个中心", atom: "3"}
+      - {text: "发表12篇论文", atom: "12"}
+      - {text: "論文を発表3件", atom: "3"}
+      - {text: "목표 10명에 도달했다.", atom: "10"}
+      - {text: "企图2次", atom: "2"}
+      # And after the word itself, what is counted or measured.
+      - {text: "在表3名患者中", atom: "3"}
+      - {text: "见表120例", atom: "120"}
+      - {text: "见表1.82", atom: "1.82"}
+      - {text: "见表38%", atom: "38%"}
+
   cross-reference:
     accepts:
       - {text: "Shown in Table 2.", atom: "2"}

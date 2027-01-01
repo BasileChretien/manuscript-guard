@@ -1393,6 +1393,57 @@ the document was built from, and files the comments; a suggestion taken so leave
   it has no single answer.
 - `line`, `col` and `last_col` are counted as a finding's are, in the text before the change.
 
+## What `journal` prints
+
+`journal --json` gives the target journal's profile and what is known of each of its rules. It
+prints one object on every exit, 0 or 2, and its sentences go to standard error; but a command line
+it cannot read, a cancelled run and a folder marked as somebody else's paper are said on standard
+error alone. Its schema is
+[`journal-rules.schema.json`](../src/manuscript_guard/contracts/schemas/journal-rules.schema.json).
+
+```json
+{"schema": "manuscript-guard/journal-rules/1", "ok": true,
+ "target_journal": "journal-of-examples", "available": ["journal-of-examples"],
+ "profile": {"slug": "journal-of-examples", "name": "Journal of Examples", "…": "…"},
+ "pages": [{"path": "profiles/journals/sources/journal-of-examples+2.txt", "kind": "further",
+            "source_url": "https://…", "retrieved_on": "2026-12-31", "lines": 214, "…": "…"}],
+ "rules": [{"rule": "limits.abstract_words", "asked": true, "state": "unconfirmed",
+            "value": 250, "quote": "250 words", "times": 3,
+            "places": [{"page": "profiles/journals/sources/journal-of-examples+2.txt",
+                        "line": 41, "last_line": 41, "before": "Original research\nAbstract\n",
+                        "words": "250 words", "after": "\nMain text\n3,500 words\n"}],
+            "person": null}],
+ "manual": [], "wrote": [], "error": null}
+```
+
+- `rules` has every rule a person is asked about, whether or not the profile states it, always in
+  the same order, then what else the profile states, with `asked` false and no `state`.
+- `state` is `confirmed`, `unconfirmed`, `none` or `open`
+  ([what each means](journal-profiles.md#what-is-known-of-each-rule)). A later engine may give
+  another: take one you do not know for a rule that nobody has confirmed.
+- **Show the lines around the words.** `quote` alone can be "250 words", three times on the page,
+  each in the row of another type of article. `times` is how many times it stands there, `places`
+  the first five of them. Where `times` is 0 the words are on none of the pages they are held to,
+  or those pages are not stored: `as_recorded` of each page is null then.
+- `person` is what somebody said of the rule. `stands` is false once the value, the words or the
+  pages were changed, and the rule is then `unconfirmed` or `open` again: show who had said what,
+  and ask again.
+- `manual` has the page's rules that no check can read, in the words they are kept in.
+- `profile` is null where the paper has no target journal, or none with a profile, and that is no
+  error. A profile that cannot be read, or is not valid, is one, with `profile.why_unread`.
+
+Two more things are done with `json`, each answered with the same object once it is done, and with
+`wrote`, the files it wrote:
+
+- `begin` with `name` and `url`, and `store` for the page as a file, writes a profile with no rule in
+  it. It does not choose the journal: `set` with `target_journal` does.
+- `add` with `url` stores a further page of the target journal's instructions and lists it.
+
+`store` alone puts the instructions page in place, and with `page` and `replace` another. The person
+saves each page from their browser: the engine fetches none. An `error` has a `code` to go by and
+`says`, the sentence to show; nothing was written then. For `another-page`, show what changed with
+`reread`, which prints text, and store with `replace` on the person's yes.
+
 ## A finding in another language
 
 The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose

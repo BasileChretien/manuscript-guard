@@ -25196,6 +25196,118 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
     patch.setattr(ai_use_declared, "_last_line_end", careless)
 
 
+# ------------------------------------------------------ a journal's pages, and its rules' words
+
+
+from generated import journal_profiles, quoted_pages  # noqa: E402
+
+from manuscript_guard import journal_pages, journal_rules  # noqa: E402
+
+
+@holds(40, quoted_pages())
+def test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else(
+    drawn: tuple[str, list[tuple[str, str, list[tuple[int, int]]]]],
+) -> None:
+    """`journal --json` gives each place a rule's words stand, with the line and the text around
+    them, and gives one exactly where G4 finds the quote on the page: over lines and cells, in
+    other marks, letters and digits, and never inside a longer number or word."""
+    text, quotes = drawn
+    page = journal_rules._Folded(text)
+    for kind, quote, where in quotes:
+        assert journal_quotes_gate._on_page(text, quote) == bool(where), kind
+        found = page.places(None, quote)
+        assert [(one.line, one.last_line, one.words) for one in found] == [
+            (text.count("\n", 0, start) + 1, text.count("\n", 0, end) + 1, text[start:end])
+            for start, end in sorted(where)], kind  # fmt: skip
+        for one, (start, end) in zip(found, sorted(where), strict=True):
+            assert text[:start].endswith(one.before) and text[end:].startswith(one.after), kind
+            lines = text[:start].split("\n")[-1 - journal_rules.AROUND_LINES :]
+            assert one.before == "\n".join(lines)[-journal_rules.AROUND_CHARS :], kind
+            lines = text[end:].split("\n")[: 1 + journal_rules.AROUND_LINES]
+            assert one.after == "\n".join(lines)[: journal_rules.AROUND_CHARS], kind
+
+
+def _a_rule_s_words_are_looked_for_as_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_FOLD", {})
+
+
+def _a_rule_s_words_are_found_in_a_longer_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "standing", lambda page, words: [
+        found.start() for found in re.finditer(re.escape(words), page)])  # fmt: skip
+
+
+def _a_rule_s_line_is_counted_in_the_folded_page(patch: pytest.MonkeyPatch) -> None:
+    folded = journal_rules._Folded.__init__
+
+    def careless(self: Any, text: str) -> None:
+        folded(self, text)
+        self.at = list(range(len(self.at)))
+
+    patch.setattr(journal_rules._Folded, "__init__", careless)
+
+
+def _a_page_is_made_small_a_letter_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_small", lambda text: (letter.lower() for letter in text))
+
+
+@holds(8, journal_profiles())
+def test_a_page_is_added_to_a_profile_and_every_other_line_stays(
+    files: list[dict[str, Any]],
+) -> None:
+    """`journal --add`, on a profile whose `pages:` is in every form it can be in: the file is as it
+    was with the new entry's lines put in, its endings the file's, and reads back as it did with
+    one page more; and again for a second page. The entry stands right under the page before it. The
+    line of an empty list is the one line that changes, and keeps its comment."""
+    import yaml
+
+    for file in files:
+        text = file["text"]
+        for number in range(file["had"] + 1, file["had"] + 3):
+            entry = {"page_file": f"profiles/journals/sources/a-{number}.txt",
+                     "source_url": f"https://a.invalid/?p={number}#x: y", "retrieved_on":
+                     "2026-12-31", "page_sha256": f"{number}" * 64}  # fmt: skip
+            done, was = journal_pages.with_entry(text, entry), yaml.safe_load(text)
+            read_back = journal_pages._plain(yaml.safe_load(done))
+            assert read_back == {**journal_pages._plain(was), "pages": [
+                *journal_pages._plain(was.get("pages") or []), entry]}, file["form"]  # fmt: skip
+            ends = "\r\n" if "\r\n" in text else "\n"
+            assert done.count("\n") == done.count(ends), file["form"]
+            old, new = text.split(ends), done.split(ends)
+            if "pages: []" in text:
+                (at,) = [at for at, line in enumerate(old) if line.startswith("pages: []")]
+                assert new[at].replace("pages:", "pages: []", 1) == old[at], file["form"]
+                new[at] = old[at]
+            start = next((at for at, (one, other) in enumerate(zip(old, new, strict=False))
+                          if one != other), min(len(old), len(new)))  # fmt: skip
+            added = len(new) - len(old)
+            assert old[start:] == new[start + added :], file["form"]
+            assert [line for line in new[start : start + added] if "# c" in line] == []
+            if was.get("pages"):
+                # Under the last page's own last line, and not under what the author wrote below.
+                assert new[start - 1].strip() and new[start - 1].lstrip()[0] != "#", file["form"]
+            text = done
+
+
+def _the_profile_is_written_again_by_the_library(patch: pytest.MonkeyPatch) -> None:
+    import yaml
+
+    patch.setattr(journal_pages, "with_entry", lambda text, entry: yaml.safe_dump(
+        {**(was := yaml.safe_load(text)), "pages": [*(was.get("pages") or ()), dict(entry)]},
+        sort_keys=False))  # fmt: skip
+
+
+def _a_page_goes_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
+    def careless(text: str, found: Any) -> int:
+        at = found[1].end_mark.index
+        return at - len(text[:at]) + len(text[:at].rstrip("\r\n"))
+
+    patch.setattr(journal_pages, "_last_line_end", careless)
+
+
+def _a_page_is_listed_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(paper_edit, "_line_break", lambda text: "\n")
+
+
 # ------------------------------------------------------------------- a suggested edit
 
 
@@ -27542,7 +27654,7 @@ def test_a_figure_s_minus_sign_and_a_hyphen_are_one_sign_either_side(
 
     text, displays, ticks, unbound = planted
     classifier = Classifier.load((), ())
-    found = _unbound(find_atoms(text, text), _allowed(displays), _allowed_ticks(ticks),
+    found = _unbound(find_atoms(text, text), text, _allowed(displays), _allowed_ticks(ticks),
                      classifier, classifier.scan(text, lines_are_blocks=True))  # fmt: skip
     assert sorted(atom.text for atom in found) == sorted(unbound), text
 
@@ -38490,6 +38602,173 @@ def _r_markdown_is_read_from_the_root_first(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(code_loads, "_KNITTED", frozenset())
 
 
+from generated import east_asian_numbers  # noqa: E402
+
+from manuscript_guard import classify as classify_module  # noqa: E402
+from manuscript_guard.text import east_asian  # noqa: E402
+
+
+@holds(10, east_asian_numbers())
+def test_a_number_is_cut_from_the_characters_beside_it(
+    drawn: tuple[str, list[tuple[str, int, bool]]],
+) -> None:
+    """In Chinese, Japanese and Korean, where no space is typed, every number is read as it is
+    typed and where it stands, none of them with a character beside it; an interval's level and a
+    pointer to a table or a figure are let through, and a share or a count that is written like
+    one is named."""
+    text, said = drawn
+    atoms = find_atoms(text, mask(text))
+    assert [(atom.text, atom.start) for atom in atoms] == [one[:2] for one in said]
+    classifier = Classifier.load()
+    scan = classifier.scan(text)
+    for atom, (_text, at, result) in zip(atoms, said, strict=True):
+        rule = classifier.classify(atom, None, scan).rule
+        assert (rule is None) is result, (atom.text, rule, text[max(0, at - 20) : at + 20])
+
+
+@holds(10, east_asian_numbers(), st.data())
+def test_the_wrong_number_alone_is_named_beside_these_characters(
+    drawn: tuple[str, list[tuple[str, int, bool]]], data: st.DataObject
+) -> None:
+    """The audit finds every number of such a text in outputs that hold them all, half of them in
+    a table and half in a list in a sentence, "分别为12，15，18例", and with one result taken out of
+    the outputs names every place that prints it and no other."""
+    from manuscript_guard.audit import audit, normalise_number
+
+    text, said = drawn
+    results = [(normalise_number(number), at) for number, at, result in said if result]
+    held = {number for number, _at in results}
+    gone = data.draw(st.sampled_from(sorted(held)))
+    with tempfile.TemporaryDirectory() as folder:
+        paper, outputs = Path(folder) / "paper.md", Path(folder) / "results.csv"
+        log = Path(folder) / "log.txt"
+        paper.write_text(text, encoding="utf-8", newline="\n")
+        for left_out in (None, gone):
+            kept = sorted(held - {left_out})
+            outputs.write_text("value\n" + "".join(f"{one}\n" for one in kept[::2]),
+                               encoding="utf-8")  # fmt: skip
+            log.write_text(f"分别为{'，'.join(kept[1::2])}例。\n", encoding="utf-8")
+            report = audit([paper], [outputs, log])
+            missing = [one.at for one in (*report.unmatched, *report.rounded,
+                                          *(one for one, _said in report.as_percentage))]
+            assert sorted(missing) == [at for number, at in results if number == left_out]
+
+
+@holds(10, east_asian_numbers())
+def test_each_reader_of_these_numbers_cuts_them_the_same(
+    drawn: tuple[str, list[tuple[str, int, bool]]],
+) -> None:
+    """The outputs and the Abstract are read by a pattern, and the paper by its atoms: each finds
+    the same numbers in a text, none of them joined to the next by a full-width comma, none
+    without its sign, and none cut from what multiplies it."""
+    from manuscript_guard.audit import _numbers_in, normalise_number
+    from manuscript_guard.auditing import abstract
+
+    text, said = drawn
+    numbers = [normalise_number(number.removesuffix("CI")) for number, _at, _result in said]
+    assert [normalise_number(number) for number in abstract._numbers(text)] == numbers
+    assert _numbers_in(text) == set(numbers)
+
+
+@holds(10, east_asian_numbers(), st.data())
+def test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is(
+    drawn: tuple[str, list[tuple[str, int, bool]]], data: st.DataObject
+) -> None:
+    """A term of paper.yaml written with these characters, a number of the text and the one or
+    two after it, "2型": every number that stands in it is known, however wide its digits are
+    typed, and every other is judged as it was."""
+    text, said = drawn
+    may_be = [(number, at) for number, at, result in said
+              if result and re.match(r"[^\W\d_a-zA-Z]", text[at + len(number) :])]  # fmt: skip
+    number, at = data.draw(st.sampled_from(may_be))
+    term = text[at : at + len(number) + data.draw(st.integers(1, 2))].strip()
+
+    def plain(typed: str) -> str:
+        return "".join(chr(ord(one) - 0xFEE0) if "\uff01" <= one <= "\uff5e" else one
+                       for one in typed)  # fmt: skip
+
+    in_it = {place for found in re.finditer(f"(?={re.escape(plain(term))})", plain(text))
+             for place in range(found.start(), found.start() + len(term))}  # fmt: skip
+    classifier = Classifier.load((), (term,))
+    scan = classifier.scan(text)
+    judged = {atom.start: classifier.classify(atom, None, scan).kind
+              for atom in find_atoms(text, mask(text))}  # fmt: skip
+    for shown, start, result in said:
+        digits = {start + place for place, one in enumerate(shown) if one.isdigit()}
+        known = judged[start] != classify_module.UNCLASSIFIED
+        assert known is (digits <= in_it or not result), (term, text[max(0, start - 9) : start + 9])
+
+
+def _reads_numbers_with(name: str, change: Callable[[str], str]) -> Callable:
+    """What reads the outputs, `audit`, or the Abstract, `abstract`, given another cut."""
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import audit as audited
+        from manuscript_guard.auditing import abstract
+
+        if name == "abstract":
+            patch.setattr(abstract, "numerals", change)
+        else:
+            patch.setattr(audited.east_asian, "numerals", change)
+
+    return broken
+
+
+def _with_a_list_s_comma_plain(text: str, cut: Callable = east_asian.numerals) -> str:
+    return cut(text.replace(chr(0xFF0C), ","))
+
+
+def _a_term_is_looked_for_in_the_number_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(Classifier, "_is_in_a_term", lambda _self, _atom: None)
+
+
+def _a_term_near_a_number_covers_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(Classifier, "_is_in_a_term", lambda self, atom: next(
+        ([term] for term in self.beside if east_asian.folded(term) in east_asian.folded(
+            atom.source[max(0, atom.start - 40) : atom.end + 40])), None))  # fmt: skip
+
+
+def _with_no_edge(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tokens, "_ATOM", re.compile(r"[^\s\x00]+"))
+
+
+def _cut_at(change: Callable[[str, str], str]) -> Callable[[pytest.MonkeyPatch], None]:
+    """The reader with its boundary written by `change`, of what it cuts at and what it keeps."""
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        patch.setattr(tokens, "_ATOM", re.compile(change(east_asian.BESIDE, east_asian.KEPT)))
+
+    return broken
+
+
+def _views_of(name: str) -> Callable[[pytest.MonkeyPatch], None]:
+    """Every shipped rule given one view of the text, `name`, whichever language it is in."""
+    def broken(patch: pytest.MonkeyPatch) -> None:
+        patch.setattr(classify_module._Views, "read_by", lambda views, _rule: getattr(views, name))
+
+    return broken
+
+
+def _a_table_s_character_is_one_anywhere(patch: pytest.MonkeyPatch) -> None:
+    conventions, structural, terms = classify_module._shipped()
+    loose = tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?:表|图|図|표|그림)[^\S\n]*\d{1,2}(?!\d)"))
+        if rule.id == "cross-reference-east-asian" else rule for rule in structural)  # fmt: skip
+    patch.setattr(classify_module, "_shipped", lambda: (conventions, loose, terms))
+
+
+def _a_share_is_a_level(patch: pytest.MonkeyPatch) -> None:
+    conventions, structural, terms = classify_module._shipped()
+    loose = tuple(
+        dataclasses.replace(rule, pattern=re.compile(r"(?<![\d.])(?:80|9[059])%"))
+        if rule.id == "confidence-level-east-asian" else rule for rule in conventions)  # fmt: skip
+    patch.setattr(classify_module, "_shipped", lambda: (loose, structural, terms))
+
+
+def _a_full_width_number_is_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit as audited
+
+    patch.setattr(audited.east_asian, "folded", lambda text: text)
+
+
 from generated import interval_levels  # noqa: E402
 
 
@@ -43200,6 +43479,26 @@ BROKEN = {
         _a_split_list_loses_its_items_after_a_title,
         test_a_paragraph_that_names_a_section_alone_is_made_a_heading,
     ),
+    **{case: (broken, test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else)
+       for case, broken in (
+           ("a journal's rule is looked for as it is typed",
+            _a_rule_s_words_are_looked_for_as_typed),
+           ("a journal's rule is found in a longer number",
+            _a_rule_s_words_are_found_in_a_longer_number),
+           ("the line of a journal's rule is counted in the folded page",
+            _a_rule_s_line_is_counted_in_the_folded_page),
+           ("a journal's page is made small a letter at a time",
+            _a_page_is_made_small_a_letter_at_a_time),
+       )},
+    **{case: (broken, test_a_page_is_added_to_a_profile_and_every_other_line_stays)
+       for case, broken in (
+           ("a journal's profile is written again by the library",
+            _the_profile_is_written_again_by_the_library),
+           ("a journal's page is added where the next key starts",
+            _a_page_goes_where_the_next_key_starts),
+           ("a journal's page is listed with the endings of this computer",
+            _a_page_is_listed_with_the_endings_of_this_computer),
+       )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
        for case, broken in _SIGNATURES_BROKEN.items()},
     "a model is named whatever its version": (
@@ -53823,6 +54122,40 @@ BROKEN = {
             _pandoc_reading, "_typed_html", lambda source, built, at, first: (
                 None if first not in source else source.find(first))),
         test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them),
+    **{case: (broken, test_a_number_is_cut_from_the_characters_beside_it) for case, broken in (
+        ("a number runs on to the next space in Chinese", _with_no_edge),
+        ("a full-width mark is no edge of a number", _cut_at(
+            lambda beside, kept: rf"(?:[^\s\x00{''.join(east_asian.SCRIPTS.values())}]|{kept})+")),
+        ("a full-width sign, point or percent is no part of a number", _cut_at(
+            lambda beside, kept: rf"[^\s\x00{beside}]+")),
+        ("a number is cut from the character that multiplies it", _cut_at(
+            lambda beside, kept: (
+                rf"(?:[^\s\x00{beside}]|{kept.removeprefix(east_asian.MULTIPLIED + '|')})+"))),
+        ("what opens another word multiplies the number before it", _cut_at(
+            lambda beside, kept: rf"(?:[^\s\x00{beside}]|(?<=\d)[万億千百割成만억천]+|{kept})+")),
+        ("a rule in English reads the characters as letters", _views_of("east_asian")),
+        ("a rule in Chinese is shown an edge in place of its words", _views_of("english")),
+        ("the character of a table is a pointer inside another word",
+         _a_table_s_character_is_one_anywhere),
+        ("a share is a level in Chinese", _a_share_is_a_level),
+    )},
+    **{case: (_reads_numbers_with(name, change),
+              test_each_reader_of_these_numbers_cuts_them_the_same)
+       for case, name, change in (
+           ("a list in the outputs is one number of thousands", "audit",
+            _with_a_list_s_comma_plain),
+           ("an output in Chinese is read as it is typed", "audit", lambda text: text),
+           ("the Abstract in Chinese is read as it is typed", "abstract", lambda text: text),
+       )},
+    "a declared term in Chinese is looked for in the number alone": (
+        _a_term_is_looked_for_in_the_number_alone,
+        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
+    "a declared term in Chinese covers a number near it": (
+        _a_term_near_a_number_covers_it,
+        test_a_declared_term_is_known_beside_these_characters_and_nothing_else_is),
+    "a full-width number is compared with the outputs as typed": (
+        _a_full_width_number_is_compared_as_typed,
+        test_the_wrong_number_alone_is_named_beside_these_characters),
     **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
        for case, broken in (
            ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),

@@ -726,7 +726,7 @@ jobs:
     # What the badge job of a paper's workflow does: read the check job's outputs from a job
     # of its own, after the check job ran.
     needs: github-action
-    if: always() && needs.github-action.result != 'skipped'
+    if: ${{ !cancelled() && needs.github-action.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

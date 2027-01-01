@@ -294,14 +294,13 @@ def svg_text(context: Context, path: Path, rules: dict) -> list[Finding]:
 def _drawn_numbers(context: Context, path: Path, text: str) -> list[Finding]:
     """`comm-number-unbound` for a number of the image's text that is no value's display
     and no convention, as G3 reads a figure's."""
-    from manuscript_guard.gates.figures import _allowed, _signed
+    from manuscript_guard.gates.figures import _allowed, is_allowed
 
     allowed = _allowed(value.display for value in context.namespace.values())
     scan = context.classifier.scan(text, lines_are_blocks=True)
     found = []
     for atom in find_atoms(text, text):
-        signed = _signed(atom.text)
-        if signed in allowed or signed.replace(",", "") in allowed:
+        if is_allowed(atom, text, allowed):
             continue
         if context.classifier.classify(atom, None, scan).kind != UNCLASSIFIED:
             continue

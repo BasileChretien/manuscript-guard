@@ -448,6 +448,30 @@ CHANGED = {
         '    folded = _BEFORE_MARK.sub(r"\\1", normalise(text))\n',
         "passages",
     ),
+    "a full-width point ends a number": (
+        "text/east_asian.py",
+        '    f"|(?<=\\\\d){chr(0xFF0E)}(?=\\\\d)|[{chr(0xFF0B)}',
+        '    f"|[{chr(0xFF0B)}',
+        "east asian numbers",
+    ),
+    "a number is cut from the character that multiplies it": (
+        "text/east_asian.py",
+        'KEPT = (\n    f"{MULTIPLIED}"\n    f"|',
+        'KEPT = (\n    f"',
+        "east asian numbers",
+    ),
+    "a list in the outputs is read as one number": (
+        "text/east_asian.py",
+        '" ", text).translate(_PLAIN)\n',
+        '" ", text.replace(chr(0xFF0C), ",")).translate(_PLAIN)\n',
+        "east asian numbers",
+    ),
+    "a rule in English is shown the characters beside a number": (
+        "classify.py",
+        "        return self.east_asian if rule.east_asian else self.english\n",
+        "        return self.east_asian\n",
+        "east asian numbers",
+    ),
     "a passage's sentence matched with its final stop": (
         "literature/passages.py",
         '    return folded.rstrip(" .!?")\n',

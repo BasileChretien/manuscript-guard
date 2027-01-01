@@ -491,6 +491,21 @@ def test_a_statement_in_another_language_is_not_proposed(paper) -> None:
 
 
 @pytest.mark.parametrize(
+    ("rule", "value", "words"),
+    [
+        ("blinding", "double", "Double-blind review was dropped in 2020."),
+        ("references", "APA", "We moved from the APA style to our own."),
+    ],
+)
+def test_a_value_ruled_out_in_other_words_is_proposed(paper, rule, value, words) -> None:
+    """A "not" before it is seen, and one after it that turns it down, and nothing else (Known
+    gaps). The person reads the words beside the value before they say yes."""
+    (paper / PAGE).write_text(SAYS + words, encoding="utf-8")
+    entry = {"rule": rule, "values": [value], "quote": words}
+    assert hold(entry, _pages(paper), paper / PROFILE).quote == words
+
+
+@pytest.mark.parametrize(
     ("rule", "value", "words", "why"),
     [
         ("blinding", "double", "Neither the authors nor the reviewers are named.", "not-said"),
@@ -861,3 +876,23 @@ def test_a_model_that_read_the_journal_s_page_alone_is_told_and_not_asked_of_the
     assert "read the journal's page" in str(statement.ai_use_statement(project).plain)
     assert ai_use.not_needed(project) == []
     assert all(one["in_statement"] for one in ai_use_told.told(project)["kinds"])
+
+
+@pytest.mark.parametrize(
+    ("had", "value", "quote", "told"),
+    [
+        ({"style_name": "Vancouver", "numbered": False}, {"style_name": "Vancouver"}, CITE,
+         "Vancouver, not numbered"),
+        ({"numbered": True}, {"style_name": "Harvard"}, "Use the Harvard (author-date) style.",
+         "numbered"),
+    ],
+    ids=["the quote says the other thing", "the profile names no style"],
+)  # fmt: skip
+def test_what_the_profile_has_is_not_laid_beside_words_that_say_the_other_thing(
+    had: dict[str, object], value: dict[str, object], quote: str, told: str
+) -> None:
+    from manuscript_guard.journal_confirm import rule_digest
+    from manuscript_guard.journal_proposals import Held, over
+
+    one = Held("references", value, quote, rule_digest("references", value, quote), False)
+    assert over(one, had) == one, told

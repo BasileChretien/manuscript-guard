@@ -25390,7 +25390,14 @@ _PROPOSALS_BROKEN = {
         journal_words, "_none_or_one", lambda rule, number, text: True),
     "a model's limit of none is said by any no": _proposals_with(
         journal_words, "_none_or_one",
-        lambda rule, number, text: (" no " if not number else " single ") in text.casefold()),
+        lambda rule, number, text: (" no " if not number else " one ") in text.casefold()),
+    "a model's value is ruled out by what is right before it alone": _proposals_with(
+        journal_words, "_RULED_OUT",
+        re.compile(r"\b(?:not|no|never)\b(?! more )[^.;:,]{0,40}$", re.IGNORECASE)),
+    "a model's value is not ruled out by what is after it": _proposals_with(
+        journal_words, "_TURNED_DOWN", re.compile(r"(?!)")),
+    "a model's numbers of the references are those of anything": _proposals_with(
+        journal_words, "_OTHERS", re.compile(r"(?!)")),
 }  # fmt: skip
 
 

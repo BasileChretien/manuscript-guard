@@ -34926,7 +34926,10 @@ PAGE_SAYS = {
     "spelling": "Write in {l} English",
     "shape": "{t} abstract is asked for",
     "most": "A short report has no more than {k} tables",
-    "one": "A comment has a single table and no figures",
+    "one": "A comment has no more than one table and no figures",
+    "never": "Do not cite in footnotes, endnotes or the {m} style",
+    "offered": "A {d}-blind review is not offered here",
+    "tables": "Tables are numbered in the order in which they are cited",
 }
 PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
@@ -34967,6 +34970,9 @@ PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "one figure of none": (("limits.figures", ["1"], "one"), "number"),
     "one table of more": (("limits.tables", ["1"], "most"), "number"),
     "no tables of more": (("limits.tables", ["0"], "most"), "number"),
+    "a style that is ruled out before it": (("references", ["{m}"], "never"), "not-said"),
+    "a blinding that is turned down after it": (("blinding", ["{d}"], "offered"), "not-said"),
+    "the numbers of the tables": (("references", ["numbered"], "tables"), "not-said"),
 }  # fmt: skip
 _HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
 _STYLES = ("Vancouver", "Harvard", "Chicago", "a house")

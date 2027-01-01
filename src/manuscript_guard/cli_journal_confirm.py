@@ -35,8 +35,12 @@ ACTS = ("confirm", "no_rule", "take_out")
 #: What `--confirm` with no rule stands for. It is a word, so that an empty value, a variable that
 #: holds nothing, is refused as no rule, and a front end can name the one that asks at a terminal.
 EACH = "each"
-#: The most of a rule's value or of a page's line that is shown at a terminal.
-SHOWN = 300
+#: The most of a page's line that is shown at a terminal, and the most of the line the words are on
+#: that is shown on either side of them. The words and the rule are shown whole: the person says yes
+#: to them.
+SHOWN, BESIDE = 300, 150
+#: Where a line of the page is cut.
+CUT = "\N{HORIZONTAL ELLIPSIS}"
 YES, STOP = ("y", "yes"), ("q", "quit")
 
 
@@ -183,8 +187,10 @@ def _offered(found: Read) -> list[_Asked]:
 
 
 def proposed_by(one: Proposed) -> str:
-    """Each model that proposes it, with its day, and whether the pages were changed since."""
-    said = [f"{held.reader}, {held.on}" + ("; the pages were changed since" if held.old else "")
+    """Each model that proposes it, with its day, the type of article it was asked for, and whether
+    the pages were changed since. Another type's limit is the mistake a person is to see."""
+    said = [f"{held.reader}, {held.on}, for {held.article_type}"
+            + ("; the pages were changed since" if held.old else "")
             for held in one.proposal.readings]  # fmt: skip
     return " and ".join(dict.fromkeys(said))
 
@@ -260,29 +266,40 @@ def _shown(one: _Asked, at: int, of: int) -> list[str]:
 
     said, pattern = value_said(one.value), None
     if isinstance(one.value, dict):
-        # What is asked of a statement is in its `why`; of the style, whether it numbers.
-        numbered = {True: "numbered", False: "not numbered"}.get(one.value.get("numbered"), "")
-        said = "; ".join(filter(None, (said, numbered, str(one.value.get("why") or ""))))
+        # What is asked of a statement is in its `why`.
+        said = "; ".join(filter(None, (said, str(one.value.get("why") or ""))))
         pattern = one.value.get("pattern")
-    lines = [f"{at} of {of}: {one.key}{one.whose}", "  " + one.says + cut(said, SHOWN)]
+    lines = [f"{at} of {of}: {one.key}{one.whose}", "  " + one.says + cut(said)]
     if pattern:
-        lines.append("  The paper is searched for: " + cut(str(pattern), SHOWN))
+        lines.append("  The paper is searched for: " + cut(str(pattern)))
+    if not one.quote:
+        return [*lines, "  It has no words"]
+    lines.append('  Its words: "' + cut(" ".join(one.quote.split())) + '"')
     if not one.places:
-        return [*lines, f'  Its words: "{one.quote}"' if one.quote else "  It has no words"]
+        return lines
     place = one.places[0]
     lines.append(f"  The page, {place.page.path.name}, line {place.line}:")
-    lines += [f"    {mark} " + cut(line, SHOWN) for mark, line in _lines(place) if line.strip()]
+    lines += [f"    {mark} " + line for mark, line in _lines(place) if line.strip()]
     if one.times > 1:
         lines.append(f"  The same words stand {one.times} times on the journal's pages.")
     return lines
 
 
 def _lines(place: Place) -> list[tuple[str, str]]:
-    """The page's lines around the words, those the words are on marked."""
+    """The page's lines around the words, those the words are on marked and cut beside them."""
     before, after = place.before.split("\n"), place.after.split("\n")
     held = (before[-1] + place.words + after[0]).split("\n")
-    return [*((" ", line) for line in before[:-1]), *((">", line) for line in held),
-            *((" ", line) for line in after[1:])]  # fmt: skip
+    opens, closes = [0] * len(held), [len(line) for line in held]
+    opens[0], closes[-1] = len(before[-1]), closes[-1] - len(after[0])
+    return [*((" ", _window(line, 0, SHOWN)) for line in before[:-1]),
+            *((">", _window(line, max(0, first - BESIDE), last + BESIDE))
+              for line, first, last in zip(held, opens, closes, strict=True)),
+            *((" ", _window(line, 0, SHOWN)) for line in after[1:])]  # fmt: skip
+
+
+def _window(line: str, first: int, last: int) -> str:
+    """The line from `first` to `last`, with a mark at each end where it goes on."""
+    return (CUT if first else "") + cut(line, last, first) + (CUT if last < len(line) else "")
 
 
 __all__ = ["act", "asked", "not_together", "proposed_by"]

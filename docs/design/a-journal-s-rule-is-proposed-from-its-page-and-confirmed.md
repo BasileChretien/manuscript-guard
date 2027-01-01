@@ -114,10 +114,11 @@ What `set` is made of does most of this already: tried on the template, it write
 the template has, so this opens one (`journal_write.py`). A profile it cannot write safely is refused
 in words, as `paper.yaml` is.
 
-It is refused where the words are not on a stored page, where the number is not in them, or where
-they are fewer than three words. A statement is given by the heading the journal wants, as on the
-audit page. `manual` takes a rule in the person's words, with its quote. No name is kept with it, since
-the corresponding author signs those rules off together.
+It is refused where the words are not on a stored page, where the number is not in them (0 and 1
+aside, which a page writes in other words), or where they are fewer than three words. A statement is
+given by the heading the journal wants, as on the audit page. `manual` takes a rule in the person's
+words, with its quote. No name is kept with it, since the corresponding author signs those rules off
+together.
 
 What is left out is as the profile has it, so `--confirm <rule> --as <person>` alone confirms the rule
 an agent filled. A program that showed it to the person gives `--agreed` with the digest that

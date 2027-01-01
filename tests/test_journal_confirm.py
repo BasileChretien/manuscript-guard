@@ -277,11 +277,33 @@ def test_a_statement_s_pattern_finds_the_heading_and_another_of_it_is_put_right_
 
 def test_the_style_s_file_is_not_the_person_s_word_and_is_left(paper, capsys) -> None:
     _change(paper, ("  numbered: true\n", "  numbered: true\n  csl: vancouver\n"))
-    _run(paper, capsys, "--confirm", "references", "--value", "Vancouver", "--as", WHO)
-    assert _held(paper)["references"] == {"style_name": "Vancouver", "csl": "vancouver"}
+    _run(paper, capsys, "--confirm", "references", "--value", "Harvard", "--as", WHO)
+    assert _held(paper)["references"] == {"style_name": "Harvard", "csl": "vancouver"}
     _run(paper, capsys, "--take-out", "references")
     held = _held(paper)
     assert held["references"] == {"csl": "vancouver"} and "references" in held["quotes"]
+
+
+def test_whether_the_style_numbers_is_kept_with_its_name_and_goes_with_another(
+    paper, capsys
+) -> None:
+    """What is not given is as the profile has it, and the line says all that is there."""
+
+    def confirm(*values: str) -> str:
+        given = [word for value in values for word in ("--value", value)]
+        capsys.readouterr()
+        assert main(["journal", str(paper), "--confirm", "references", *given, "--as", WHO]) == 0
+        return capsys.readouterr().out
+
+    assert _held(paper)["references"] == {"style_name": "Vancouver", "numbered": True}
+    assert "references vancouver, numbered, confirmed by" in confirm("vancouver")
+    assert _held(paper)["references"] == {"style_name": "vancouver", "numbered": True}
+    said = confirm("not-numbered")
+    assert "references vancouver, not numbered" in said and "place of vancouver, numbered" in said
+    assert _held(paper)["references"] == {"style_name": "vancouver", "numbered": False}
+    said = confirm("Harvard")
+    assert "references Harvard, confirmed" in said and "place of vancouver, not numbered" in said
+    assert _held(paper)["references"] == {"style_name": "Harvard"}
 
 
 @pytest.mark.parametrize(
@@ -518,6 +540,29 @@ def test_at_a_terminal_each_unconfirmed_rule_is_asked_about_and_there_is_no_all(
     assert "2 of 11 confirmed by Ada Example" in out
     assert list(_held(paper)["confirmed"]) == [
         "limits.main_text_words", "limits.abstract_words", "limits.tables"]  # fmt: skip
+
+
+def test_at_a_terminal_the_person_is_shown_all_they_are_asked_about(
+    paper, answers, capsys
+) -> None:
+    """A page can be stored with a paragraph on a line, and the sentence far into it."""
+    page, quote = paper / PAGE, "Abstracts should not exceed 300 words."
+    text = page.read_text(encoding="utf-8")
+    assert text.count(quote) == 1
+    page.write_text(text.replace(quote, "Before it. " * 60 + quote + " After it." * 60),
+                    encoding="utf-8")  # fmt: skip
+    headings = [f"Heading number {one}" for one in range(40)]
+    _change(paper, ("  required_sections:\n",
+                    "".join(["  required_sections:\n", *(f"    - {one}\n" for one in headings)])))
+    answers(*["n"] * 12)
+    assert main(["journal", str(paper), "--confirm", "--as", WHO]) == 0
+    out = capsys.readouterr().out
+    first = out[: out.index("\n2 of ")]
+    assert f'  Its words: "{quote}"' in first
+    (line,) = [line for line in first.splitlines() if line.startswith("    > ")]
+    assert quote in line and line.startswith("    > \u2026") and line.endswith("\u2026")
+    assert len(line) < 400, "and the rest of the paragraph is cut around it"
+    assert all(one in out for one in headings), "a long value is whole"
 
 
 def test_at_a_terminal_a_rule_whose_words_are_nowhere_is_shown_and_not_asked(

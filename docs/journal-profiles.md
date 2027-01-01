@@ -105,7 +105,8 @@ manuscript-guard journal --confirm limits.tables --value 5 --quote "no more than
 The value, the words, your name, the day and a digest of the two are written together, and every
 other line of the profile and each comment stays as it was. It is refused, and nothing is written,
 where the words are on none of the stored pages, where the number is not in them, or where they are
-fewer than three words, since "250" is on a page wherever a number is.
+fewer than three words, since "250" is on a page wherever a number is. A limit of 0 or 1 is not looked
+for in them, since a page writes it as "no" or "a single".
 
 | Rule | What `--value` takes |
 |---|---|
@@ -113,7 +114,7 @@ fewer than three words, since "250" is on a page wherever a number is.
 | the sections, the abstract's headings, the reporting guidelines, the main document's formats | one `--value` for each |
 | `structure.abstract_structured` | yes or no |
 | a statement of the back matter | the heading the journal wants it under, or several joined by " or " |
-| `references` | the style's name, and `numbered` or `not-numbered` |
+| `references` | the style's name, and `numbered` or `not-numbered`; whether it numbers is kept with the name the profile has, and goes with it where you give another |
 | `english_variant`, `blinding` | one of the values the template names |
 | `manual`, for a rule no check reads | the rule in your words, with `--quote`; it keeps no name, since the corresponding author signs those off together |
 

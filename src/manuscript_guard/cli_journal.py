@@ -228,8 +228,9 @@ def value_said(value: object) -> str:
     elif isinstance(value, list):
         said = ", ".join(map(str, value))
     elif isinstance(value, dict):
-        # A statement's pattern is for a program; of the style, its name.
-        said = str(value.get("style_name") or "")
+        # A statement's pattern is for a program; of the style, its name and whether it numbers.
+        numbered = {True: "numbered", False: "not numbered"}.get(value.get("numbered"))
+        said = ", ".join(str(one) for one in (value.get("style_name"), numbered) if one)
     elif value is not None:
         said = str(value)
     return said

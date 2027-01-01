@@ -434,7 +434,7 @@ def _approves(command: str) -> str | None:
             "a new one begin. Only the author can say so: run it yourself, once you have looked "
             "at the account's page."
         )
-    if _DELETES_THEIRS.search(joined):
+    if _deletes_theirs(command):
         said.append(
             "`manuscript-guard confidential delete` deletes a paper a journal sent for good, with "
             "all that is kept beside it. Whether it is still needed is the person's to say, and "
@@ -831,11 +831,51 @@ _COMMUNICATE_DONE = re.compile(
 _COMMUNICATE_ABANDON = re.compile(
     _TOOL + r"communicate\b" + _SAME_COMMAND + r"(?<![\w-])--abandon\b", re.IGNORECASE
 )
-#: `confidential delete`, whatever the folder: one that is named in full is refused before this
-#: (`hooks_confidential`), and one in a variable is not seen.
-_DELETES_THEIRS = re.compile(
-    _TOOL + r"[\"']?confidential\b" + _SAME_COMMAND + r"(?<![\w-])delete(?![\w-])", re.IGNORECASE
+#: The word before `confidential` where the tool runs it: its name, or a variable that may hold it.
+_RUN_BY = re.compile(_TOOL + r"\Z|\$\S*\s\Z", re.IGNORECASE)
+#: `confidential` in a list of Python, `[exe, "confidential", "delete", folder]`, and whether what
+#: comes next is in quotes: a name there, `[exe, "confidential", verb, folder]`, is a variable.
+_LISTED = re.compile(r"\\?[\"']confidential\\?[\"'](?=\s*,\s*(\\?[\"'])?)", re.IGNORECASE)
+#: `confidential` at the end of more words in quotes, as a search or a message has it: a command in
+#: quotes has its verb there, so what follows the quotes is none.
+_QUOTED = re.compile(r"(\\?[\"'])((?:(?!\1).)*\sconfidential)\1", re.IGNORECASE | re.DOTALL)
+#: A word, where output goes or input comes from, or where a command ends.
+_WORD_OR_END = re.compile(
+    r"(?P<flow>[\d&*]?[<>]{1,3}&?[ \t]*[^\s\[\](),;&|<>]*)|[\n;&|]|@\(|[^\s\[\](),;&|<>]+"
 )
+_DELETE = re.compile(r"delete(?![\w-])")
+#: A word in which a shell or Python puts another.
+_FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
+
+
+def _deletes_theirs(command: str) -> bool:
+    """Whether this command may run `confidential delete`, whatever the folder: one that is named in
+    full is refused before this (`hooks_confidential`), and one in a variable is not seen. The first
+    word after `confidential` that is a verb tells: `start reviews/delete` deletes nothing. A word
+    that is filled in may be one where the verb stands, after the options, and nowhere else."""
+    for between in (" ", ""):  # a line that goes on, between two words or inside one
+        text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
+                           re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
+        text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", _QUOTED.sub(r"\2 .", text)))
+        if not _NAMES_TOOL.search(text):
+            continue
+        before, follows, within = "", False, 0  # the verb is within so many words
+        for found in _WORD_OR_END.finditer(text):
+            word = found[0].replace("\\", "").casefold()
+            if follows and found["flow"]:
+                continue
+            if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
+                follows = False
+            elif follows and (_DELETE.match(word) or within > 0 and _FILLED_IN.match(word)):
+                return True
+            elif word == "confidential" and _RUN_BY.search(f"{before} "):
+                follows, within = True, 1
+            elif follows:  # an option may have a value, and then comes the verb
+                within = 2 if within > 0 and word.startswith("-") else within - 1
+            before = found[0]
+    return False
+
+
 #: `--post` as a word of the command, which `communicate publish` posts with.
 _POST_FLAG = re.compile(r"--post(?:=.*)?", re.IGNORECASE | re.DOTALL)
 _POSTS = (

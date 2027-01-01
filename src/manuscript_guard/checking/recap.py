@@ -59,6 +59,13 @@ TAMPER = (
     "name on a decision is the answers file's claim: the token of the page it came from "
     "shows which page, not who answered."
 )
+#: What the footer says the manuscript's digest is of. Without the values of `attested.yaml`
+#: where the paper has none, and in a recap from before the digest held them: `check` makes
+#: that one again without them (round 1 of #1389).
+_DIGESTED = ("(the prose, the results, the ledger, the attested values and the references, as "
+             "`approve` and `build` digest them)")  # fmt: skip
+_DIGESTED_WITHOUT = ("(the prose, the results, the ledger and the references, as `approve` and "
+                     "`build` digest them)")  # fmt: skip
 _MANUSCRIPT = re.compile(r"^- Manuscript: document digest `([0-9a-f]{64})`", re.MULTILINE)
 _RECORD = re.compile(r"^- Record: `checks/decisions\.csv`, (\d+) row\(s\), chain head "
                      r"`([0-9a-f]{64})`", re.MULTILINE)  # fmt: skip
@@ -279,8 +286,17 @@ class _Seen:
         return sorted(decisions, key=lambda d: (place.get(d.id, len(place)), d.id, d.by))
 
 
-def make(project, items, *, earlier: Head | None, publisher: bool = False) -> Recap:
-    """The recap as the record, the register and the items give it now, naming `earlier`."""
+def _attests(project) -> bool:
+    """Whether the paper has a value that a person attests, which its digest then holds."""
+    from manuscript_guard.contracts.literature import attested_as_printed
+
+    return bool(attested_as_printed(project.path("literature")))
+
+
+def make(project, items, *, earlier: Head | None, publisher: bool = False,
+         attested: bool = True) -> Recap:  # fmt: skip
+    """The recap as the record, the register and the items give it now, naming `earlier`.
+    Without `attested`, as it was made before the digest held the attested values."""
     from manuscript_guard.gates.review import document_digest
 
     rows = record_rows(project.root)
@@ -292,7 +308,8 @@ def make(project, items, *, earlier: Head | None, publisher: bool = False) -> Re
     people = _people_rows(seen)
     reconciled, undescribed = _methods_state(project, items)
     table, counted = _item_rows(seen, reconciled)
-    manuscript = document_digest(project)
+    manuscript = document_digest(project, attested=attested)
+    digested = _DIGESTED if attested and _attests(project) else _DIGESTED_WITHOUT
     root = hashlib.sha256(canonical({"people": people, "items": table, "counted": counted,
                                      "manuscript": manuscript, "chain": head.head}
                                     ).encode("utf-8")).hexdigest()  # fmt: skip
@@ -305,7 +322,7 @@ def make(project, items, *, earlier: Head | None, publisher: bool = False) -> Re
     if not publisher:
         out += _working(seen, undescribed)
     out += _people_section(people) + _item_section(table, counted)
-    out += _footer_lines(manuscript, head, earlier, holds, root)
+    out += _footer_lines(f"`{manuscript}` {digested}", head, earlier, holds, root)
     flags = _in_order(open_flags(standing), items)
     return Recap("\n".join(out) + "\n", head, root, flags, earlier, holds, tuple(heads))
 
@@ -488,8 +505,7 @@ def _footer_lines(manuscript: str, head: Head, earlier: Head | None, holds: bool
         before = f"- Earlier recap: {earlier.rows} row(s), chain head `{earlier.head}`; {verdict}"
     return [
         FOOTER, "",
-        f"- Manuscript: document digest `{manuscript}` (the prose, the results, the ledger and "
-        "the references, as `approve` and `build` digest them)",
+        f"- Manuscript: document digest {manuscript}",
         f"- Record: `checks/decisions.csv`, {head.rows} row(s), chain head `{head.head}`",
         before,
         f"- Root digest: `{root}` (of the tables, the manuscript's digest and the chain head)",
@@ -560,7 +576,8 @@ def check(project, items, path: Path) -> tuple[int, list[str]]:
     recap it names, and compare: 0 and what it was made from where they are the same bytes, 1
     and the first line that differs where they are not. Either way it says that the line
     naming the earlier recap was read from the file and not verified: nothing outside the
-    file holds it.
+    file holds it. A recap whose digest is without the attested values is made again without
+    them, and where the paper has one that is said.
 
     A folder is refused: `--check` takes a recap, and the project is named before it."""
     if path.is_dir():
@@ -574,20 +591,27 @@ def check(project, items, path: Path) -> tuple[int, list[str]]:
     except (OSError, UnicodeDecodeError) as exc:
         raise RecapError(f"{path} cannot be read: {exc}") from exc
     publisher = text.split("\n", 1)[0] == PUBLISHER_TITLE
-    made = make(project, items, earlier=earlier_in(text), publisher=publisher)
-    unverified = (f"  the earlier recap's head ({_earlier_said(made.earlier)}) is read from "
-                  "this file and not verified: --check takes that line as the file gives it")
+    without = _DIGESTED_WITHOUT in _footer(text)
+    made = make(project, items, earlier=earlier_in(text), publisher=publisher,
+                attested=not without)  # fmt: skip
+    unverified = [f"  the earlier recap's head ({_earlier_said(made.earlier)}) is read from "
+                  "this file and not verified: --check takes that line as the file gives it"]
+    if without and _attests(project):
+        unverified.append("  the manuscript's digest in this file holds no value of "
+                          "literature/attested.yaml: it was made before there was one, or before "
+                          "the digest held them. `manuscript-guard checker recap` writes one "
+                          "that does")  # fmt: skip
     if made.text == text:
         return 0, [f"{path}: the record and the manuscript give it as it is: "
                    f"{made.head.rows} row(s), chain head {made.head.head}, root digest "
-                   f"{made.root}", unverified]  # fmt: skip
+                   f"{made.root}", *unverified]  # fmt: skip
     old, new = text.split("\n"), made.text.split("\n")
     at = next((n for n, (one, two) in enumerate(zip(old, new, strict=False)) if one != two),
               min(len(old), len(new)))  # fmt: skip
     said = [f"{path}: line {at + 1} differs from what the record and the manuscript give now",
             f"  the file: {old[at] if at < len(old) else '(it ends here)'}",
             f"  now:      {new[at] if at < len(new) else '(it ends here)'}"]  # fmt: skip
-    return 1, [*said, *_why(text, made), unverified]
+    return 1, [*said, *_why(text, made), *unverified]
 
 
 def _earlier_said(earlier: Head | None) -> str:

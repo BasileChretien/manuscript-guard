@@ -10152,6 +10152,37 @@ def test_an_approval_is_bound_to_the_manuscript_the_author_read(project: Path) -
     assert _approvals_said(project) == [("approval-stale", "Blaise Sample")]
 
 
+def test_an_attested_value_changed_is_said_of_the_document_and_of_each_approval(
+    project: Path,
+) -> None:
+    """The paper prints the values of `attested.yaml`, and the digest of what decides the built
+    document held the ledger and not that file: a value corrected there left the document in
+    `build/` current and every author's approval standing (2026-12-30). A name signed or a note
+    changes nothing the paper prints, and neither is said."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates.review import document_digest
+
+    attested = project / "literature" / "attested.yaml"
+    text = attested.read_text(encoding="utf-8")
+    assert 'value: 41200\n    display: "41 200"' in text and '"Ada Example"' in text
+    assert "{{lit.agency.withdrawn_estimate}}" in main_md(project).read_text(encoding="utf-8")
+    for author in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", author]) == 0
+    _a_docx(project / "build" / "manuscript.docx",
+            stamp=document_digest(load_project(project)[0]))  # fmt: skip
+    assert _approvals_said(project) == [] and _documents_said(project) == []
+    attested.write_text(text.replace('"Ada Example"', '"Blaise Sample"\n    note: "read twice"'),
+                        encoding="utf-8")  # fmt: skip
+    assert _approvals_said(project) == [] and _documents_said(project) == []
+    attested.write_text(text.replace('value: 41200\n    display: "41 200"',
+                                     'value: 14200\n    display: "14 200"'),
+                        encoding="utf-8")  # fmt: skip
+    assert _approvals_said(project) == [
+        ("approval-stale", "Ada Example"), ("approval-stale", "Blaise Sample")
+    ]
+    assert _documents_said(project) == [("document-stale", "manuscript.docx")]
+
+
 def test_two_authors_named_alike_are_approved_apart(project: Path) -> None:
     """Round 1 of #284: an approval was filed by the author's name folded to plain letters,
     so two authors with one name shared a file, and the one who never approved was not

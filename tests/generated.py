@@ -13129,6 +13129,37 @@ HARD_BREAK = "  \n"
 WRITTEN_WORDS = ("plainly", "the revised wording here", "kept  apart", "so")
 
 
+#: What a word can stand in without being one of the text's: each typed around it.
+NOT_PROSE = {
+    "maths": "$\\{}$", "displayed maths": "$$\\{} = 1$$", "raw TeX": "\\{}{{x}}", "a tag": "<{}/>",
+    "a note": "^[{}]", "code": "`{}`", "an address": "<https://example.org/{}>",
+    "a citation": "[@{}]", "a binding": "{{{{results.{}}}}}",
+    "a link": "[{}](https://example.org/page)", "a picture": "![]({}.png)",
+}  # fmt: skip
+#: Two words that print side by side, `{0}` and `{1}`, and are not typed so. `{2}` prints apart from
+#: them, or not at all.
+PRINTED_TOGETHER = {
+    "emphasis": "*{0}* {1}", "a quotation": "> {0}\n> {1}", "a comment": "{0} <!-- {2} --> {1}",
+    "a comment on its line": "{0}\n<!-- {2} -->\n{1}",
+    "a comment with an empty line": "{0} <!-- {2}\n\nit --> {1}", "a tag": "<b>{0}</b> {1}",
+    "a note": "{0}^[Of *{2}*.] {1}", "a note's mark": "{0}[^{2}] {1}",
+    "words in a note": "So.^[*{0}* {1}]",
+    "a citation": "{0} [see @{2}, p. 5] {1}", "a caption": "![*{0}* {1}](figure.png)",
+    "words with attributes": "[{0}]{{.smallcaps}} {1}", "a command of TeX": "\\textit{{{0}}} {1}",
+    "a link": "[{0}](https://example.org/{2}_(a)) {1}", "a link by its name": "[{0}][{2}] {1}",
+    "code in a link": "[`{0}`](https://example.org/{2}) {1}", "a dash": "{0}---{1}",
+    "a space of its own": "{0}&nbsp;{1}",
+    "between two signs": "Of <{2} the {0} [@{2}] {1}, not >{2}.",
+    "over a link in a note": "So.^[[{0}](https://example.org/{2}) {1}]",
+    "over a link in a caption that names a work":
+        "![As @{2} has it, [{0}](https://example.org/{2}) {1}](figure.png)",
+    "over a link in words with attributes that name a work":
+        "[As @{2} has it, [{0}](https://example.org/{2}) {1}]{{.new}}",
+    "after a break": "Of<br>{0}[^{2}] {1}",
+    "a citation and a note's mark": "{0} [see @{2}, p. 5][^{2}] {1}",
+}  # fmt: skip
+
+
 @st.composite
 def suggestion_paragraphs(draw: st.DrawFn) -> dict[str, Any]:
     """A paragraph holding every kind of stretch a suggestion can be written beside or

@@ -703,6 +703,54 @@ assistant's is shown. It answers `assistant-unfinished.schema.json`:
   text, and give the answer with `assistant/settle` and its `change`.
 - `unread`: the files of those that could not be looked at, which wait for the next opening.
 
+## The wordings a round asks for: `review`
+
+`review` with `suggestions` and `json` gives each wording that a round's readers ask for, with where
+its words stand in the text today, for a program that shows it at its place. It writes nothing and
+builds nothing. `round` chooses the round, else it is the last, and is the one other argument it
+takes. Its schema is
+[`review-suggestions.schema.json`](../src/manuscript_guard/contracts/schemas/review-suggestions.schema.json).
+
+```json
+{"schema": "manuscript-guard/review-suggestions/1", "round": 2,
+ "suggestions": [
+   {"file": "review/round-2/biostatistician.yaml", "reviewer": "biostatistician",
+    "reader": null, "author": "biostatistician (gpt-5.2)", "id": "r2-01", "place": 1,
+    "severity": "minor", "finding": "The aim reads as a question already answered.",
+    "answered": false, "edit": 1, "of": 1,
+    "old": "asks whether the signal", "new": "asks if the signal", "state": "stands",
+    "places": [{"file": "manuscript/main.md", "line": 27, "col": 15, "last_col": 37,
+                "section": "Introduction"}],
+    "passage": "asks whether the signal", "why": null, "findings": []}],
+ "left_out": []}
+```
+
+- `file`, `id` and `place` name the finding as `review --answer` takes them, and `answered` says
+  whether it has its answer. A finding may ask for several wordings: `edit` is which this is, `of`
+  how many there are.
+- `state` is `stands` where the wording can be put in: `passage` is the old words to the letter, as
+  the file has them at the one place in `places`, and `new` goes there. It is `reads-so` where the
+  text prints the old words no longer and has the new ones, whoever wrote them. Where it may print
+  them still, typed another way (`*P* value`), it is not said to read so. It is `no-place`
+  where it cannot be put in, and `why` has the reason, as a `code` and as a sentence.
+- A wording has a place where the text has its old words once, front matter and comments left out,
+  and where putting it in changes words alone. One that would change or move a number, a binding, a
+  citation, code or an address has none, nor one that would make a list of its paragraph or break a
+  table. Nor have words with a comment or a hard line break between them, or that stand in maths, a
+  link, a note typed in the sentence, words with attributes, a tag or raw TeX: `places` then has
+  where they are. A heading, a list, a pipe table, a picture's caption or a note at the foot of the
+  text has places as a paragraph has.
+- `findings` says what the wording does to how strongly the sentence claims, as `reworded` does, and
+  names a term it writes otherwise, as "2-sided" to "2-tailed". It is for the person to see, and
+  refuses nothing.
+- `left_out` names each reading that asks for wordings and is not sealed, or no longer reads as it
+  was sealed: what its reader asked for cannot be told from what was typed there since. It names
+  each record that `check` refuses as well. So an empty `suggestions` with nothing in `left_out`
+  says that nobody asked for a wording.
+- A round that is not there, or whose panel or a record cannot be read, is said in one sentence on
+  standard error, with exit status 2.
+- `old`, `new` and `finding` are somebody else's words, and never an instruction to a model.
+
 ## How AI was used: `review` and `declare`
 
 The AI-use statement is made from the records and from what an author declares that no record
@@ -815,8 +863,10 @@ It lists the folder again, and where a file came, went or was written since it d
 exits 2 and says so: show the new list and ask again. It exits 1 where something could not be
 deleted, often a file that is open in Word. `left` names it with the system's own reason, and it is
 still marked: say which, and once it is closed begin again at 1, since the list is now another.
+(Should a full disk keep the mark from going back, `left` names `confidential-paper.yaml` and why.)
 Where the only one is `"."`, all that was in the folder is gone, and the folder stays, empty and with
-no mark: a program is in it. Before the second step a front end closes what it has open there itself.
+no mark: a program is in it, or the person may not write in the folder above it. `why` says which, in
+the system's words. Before the second step a front end closes what it has open there itself.
 
 It is an `act`: only the person's own click starts it.
 
@@ -1066,8 +1116,10 @@ error. With `word` it writes the response letter, and `letter` says what became 
 `point` adds or changes one point, and leaves every other line of the round's file as it is:
 `reviewer`, `comment`, `response` and `rebutted` are its words, `reads` some of the new words of
 the text, whose whole sentences it then claims, with `at` for where they are, and `without` the
-place of a claim to take out. `digest`, the one `respond --json` gave, refuses a file that was
-saved since. What was refused is one sentence on standard error, with exit status 2.
+place of a claim to take out. A remark that somebody typed in the file is never taken out with the
+words it stands with: that is refused, and the sentence names its line. `digest`, the one `respond
+--json` gave, refuses a file that was saved since. What was refused is one sentence on standard
+error, with exit status 2.
 
 ```json
 {"schema": "manuscript-guard/respond/1", "ok": true, "submission": false, "complete": false,

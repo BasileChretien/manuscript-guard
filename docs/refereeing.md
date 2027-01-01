@@ -100,8 +100,9 @@ written once the paper is read. **Each paragraph that the model wrote begins wit
 what it says in the paper. To take one over, put it in your own words and delete `[Model]`, and delete
 the others. "Whether the paper should be published" and "For the editor alone" have nothing under them:
 both are yours. A line for the journal says which model read the paper and that it wrote a first
-version of parts of the report. When the revision comes, `compare --comments` takes a paragraph that
-still has its `[Model]` for the draft's, and not for a comment of yours.
+version of parts of the report. Delete what you do not take over before you send the report: when the
+revision comes, `compare --comments` leaves out the lines of a Word draft that nobody changed, and
+takes all else in the file for your comments, whether it has its `[Model]` or not.
 
 **A model is often wrong, and one that is small enough for a laptop more so.** That the words it
 quotes are in the paper does not make a point true: look at each. Some authors write "give a

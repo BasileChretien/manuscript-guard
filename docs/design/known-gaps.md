@@ -1150,7 +1150,7 @@ a fix".
   or the Results decides. A summary sentence that binds several keys is held to the Results
   sentences of all of them together, so where it claims more of one result than that
   result's sentence does, another key's sentence that claims as much keeps the warning back.
-  The title and the covering letter are not read (D3.1).
+  The title is not read (D3.1), nor is the covering letter's account of the paper.
   Pinned by `tests/test_corruption.py::test_a_summary_is_held_to_its_results_sentence_by_the_words_of_the_claim_lists`,
   `tests/test_corruption.py::test_a_summary_is_held_to_results_sentences_only`,
   `tests/test_corruption.py::test_a_results_section_of_the_supplement_is_known_by_its_heading`
@@ -3500,11 +3500,14 @@ Open, recorded as each change landed:
 - **A journal profile's quotes prove words are on the stored page, and no more.** The page is
   what someone saved as text: that it is the journal's page, of the date recorded, rests on
   them. A rule read from the right words in the wrong way (a limit for letters given to an
-  original article) passes. A limit's number is found as digits, with or without a separator
-  of thousands, or as a word up to twenty: "three hundred words" fails its limit's check
-  until the quote holds the digits. A limit of none or one is not held to its quote's number
-  at all, only its quote to the page: "may not include figures", "Figures: none" and "a
-  single table" were each read wrong by a rule that tried, one way or the other. Accepted.
+  original article) passes. Where the instructions stand on several pages (`pages:`), a quote
+  may be on any of them. Who confirmed a rule, under `confirmed:`, is what the profile says: its
+  digest shows that the rule was not changed since, and not who wrote the name. A limit's number
+  is found as digits, with or without a separator of thousands, or as a word up to twenty:
+  "three hundred words" fails its limit's check until the quote holds the digits. A limit of
+  none or one is not held to its quote's number at all, only its quote to the page: "may not
+  include figures", "Figures: none" and "a single table" were each read wrong by a rule that
+  tried, one way or the other. Accepted.
 - **A page `journal --store` keeps holds what its hidden elements say** (`gates/journal_quotes.py`,
   `_Shown`). A saved page keeps the words of an element hidden by `hidden` or `display: none`,
   so that a section folded in an accordion, opened to copy a quote from, is on the stored page.
@@ -3513,15 +3516,15 @@ Open, recorded as each change landed:
   one whose words are in its title, a `<noscript>`, a script or a `<template>` is refused. The
   skill says to read the stored text before filling the profile from it. Accepted. Pinned by
   `tests/test_journal_saved_page.py::test_what_a_page_hides_is_stored_with_it`.
-- **A rule left out of a journal profile entirely is not seen.** Nothing reads the stored
-  page for rules that are neither a field nor under `manual:`: which sentences of a page are
-  rules is the reader's judgement, and a heuristic that guessed it would warn of every
-  sentence it misread. `journal --reread` shows a rule the page added a year on only as a
-  line of the difference, for the author to read. A profile without quotes is warned of,
-  not failed. The checklist of `manual:` rules is signed as a whole: a sign-off says the
-  corresponding author checked every rule on it, not which. It is bound to the rules and the
-  page, not to the paper: a cover letter or a title page edited after it stays signed.
-  Accepted.
+- **A rule left out of a journal profile entirely is not seen.** `journal` names the rules of
+  its own list that nobody has said anything of, and no other. Nothing reads the stored page for
+  rules that are neither a field nor under `manual:`: which sentences of a page are rules is the
+  reader's judgement, and a heuristic that guessed it would warn of every sentence it misread.
+  `journal --reread` shows a rule the page added a year on only as a line of the difference, for
+  the author to read. A profile without quotes is warned of, not failed. The checklist of
+  `manual:` rules is signed as a whole: a sign-off says the corresponding author checked every
+  rule on it, not which. It is bound to the rules and the page, not to the paper: a cover letter
+  or a title page edited after it stays signed. Accepted.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a
   different answer, and deliberately: an annotated template
@@ -3540,14 +3543,48 @@ Open, recorded as each change landed:
   which quotes the operative sentence for each. Accepted.
 - **The gates read English text.** Measured 2026-10-14 on a copy of the example with its
   scripts run, `check` clean before the edit: Accepted.
-  - G2: Chinese puts no space between words, so in
-    "结果见表1，比值比为{{results.ror.point}}（95%置信区间…）。" the tokens "结果见表1，比值比为" and
-    "（95%置信区间" are read whole and match no rule, and the sentence fails with every result
-    bound; in English it passes. Numbers written in Chinese numerals, "共纳入四千份报告，
+  - G2 and `audit`: numbers written in Chinese numerals, "共纳入四千份报告，
     其中一百二十三份为肝损伤，比值比约为三点四", are not read as numbers, and nothing is
-    found in that sentence. Full-width digits in English prose ("Of ４０００ reports") are
-    read as digits and caught.
-    Pinned by `tests/test_corruption.py::test_g2_reads_chinese_prose_as_unspaced_tokens_and_its_numerals_as_words`.
+    found in that sentence. A number in digits is, cut from the characters beside it.
+    Pinned by `tests/test_corruption.py::test_g2_names_a_number_typed_in_chinese_alone_and_reads_its_numerals_as_words`.
+  - G2 and `audit`: of what stands beside a number in Chinese, Japanese and Korean, only an
+    interval's level ("95%置信区间") and a pointer to a table or a figure ("见表1", "図2") are
+    known. A grade, a visit, a month, a heading numbered by hand and the end of a range of
+    figures are named as numbers, where in English most are not.
+    Pinned by `tests/test_east_asian_numbers.py::test_of_a_number_s_words_only_a_level_and_a_pointer_are_known`.
+  - Such a pointer is let through and held to nothing: "见表9" passes in a paper of two tables,
+    where "Table 9" is said to point at no table.
+    Pinned by `tests/test_corruption.py::test_a_pointer_in_chinese_is_let_through_and_held_to_no_table`.
+  - `audit`: a bracket, a comma, a colon or a tilde of a plain keyboard with no space at it does
+    not end a number, in these languages as in English: "OR=1.82(95%CI:1.10-3.01)" and
+    "1.10~3.01" are read whole and not found. Typed full width, "OR=1.82（95%CI：1.10～3.01）",
+    each number is found.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_plain_mark_closed_up_to_a_number_does_not_end_it`.
+  - `audit`: "46万" is found where the outputs print "46万", and not where they hold 460000. With a
+    space before it, "46 万", it is read as 46, as "46 thousand" is in English. "46만" is "only 46"
+    in Korean too, and is named then.
+    Pinned by `tests/test_east_asian_numbers.py::test_what_multiplies_a_number_is_not_worked_out`.
+  - Of a range only the last number is multiplied: "10～20万人" is 100,000 to 200,000 and is read as
+    10 and 20万. With a plain hyphen, "12-15万例" is one number, and the audit finds it nowhere, not
+    even where the outputs print it so. After a letter a number is taken for a name's: "RMB50万元" is
+    RMB50, which passes as an identifier, as "RMB50 million" does in English, and "PLT5万" is PLT5.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_range_and_a_letter_before_a_multiplied_number`.
+  - The words that a multiplying character opens are a list with misses: "5千居里", 5 kCi, is read
+    as 5千 and not found as 5; and "8千克朗", 8,000 kronor, is read as the 8 of 8千克, 8 kg. What may
+    follow a tenth is a list too: in "有6成学生", 60% of the pupils, the 6 is read alone. The 8 and
+    the 6 are then found in outputs that hold them.
+    Pinned by `tests/test_east_asian_numbers.py::test_the_words_a_multiplier_opens_are_a_list`.
+  - A list typed all in full-width digits, "１２０，１３５，１５０例", is one number of thousands,
+    120135150, in the paper and in the outputs alike.
+    Pinned by `tests/test_east_asian_numbers.py::test_a_list_in_full_width_digits_is_one_number`.
+  - The two rules are wrong in a few sentences: "在表3位患者中", of 3 patients, passes as a pointer,
+    since 位, 人, 次, 组, 岁 and 张 are not among the words that count, and "结果列于表1" is named;
+    "90%的置信区间覆盖了真值", the share of a simulation's intervals, passes as a level.
+    Pinned by `tests/test_east_asian_numbers.py::test_where_the_two_rules_are_wrong`.
+  - `audit`: a full-width comma between plain digits always ends the number, so "1，234例" is 1 and
+    234. The mark of a long vowel typed for a minus, "ー0.51", is no sign, and "61.2 ％", with a
+    space, is not looked for as the 0.612 of the outputs.
+    Pinned by `tests/test_east_asian_numbers.py::test_marks_typed_another_way_are_not_read`.
   - G4: words are counted between spaces, so six short Chinese paragraphs added 18 to
     `main_text_words`. A journal that publishes in Chinese counts characters, and the limits
     mean nothing for Chinese text. Accepted.
@@ -3556,7 +3593,8 @@ Open, recorded as each change landed:
   - `reworded`: a number in numerals is no fact, so one changed passes.
     Pinned by `tests/test_corruption.py::test_prose_in_a_script_the_gates_do_not_read_is_said`.
 
-  Japanese and Korean fare the same where they are written without spaces or in numerals.
+  Japanese and Korean fare the same where they are written in numerals. Thai, which puts no space
+  between words either, is not read: "46ราย" is one number.
   Each manuscript file whose prose holds Han, Hiragana, Katakana or Hangul is said
   (`script-not-read`, a warning and never a failure, since an English paper may quote a
   title or a name in another script), with how many characters of each and what was not
@@ -5930,12 +5968,13 @@ Open, recorded as each change landed:
   Pinned by `tests/test_related.py::test_a_sentence_that_explains_or_discloses_is_found_as_words_anywhere`,
   `tests/test_related.py::test_a_disclosing_sentence_is_found_as_words_anywhere`
   and `tests/test_related.py::test_a_value_a_yaml_merge_key_brings_in_is_read_as_yaml_reads_it`.
-- **A disclosure is a citation or a sentence, and the covering letter is not read.** An
+- **A disclosure is a citation or a sentence, in the paper and in the covering letter.** An
   overlap counts as disclosed where the earlier output is cited anywhere in the manuscript
   or the declared sentence is printed anywhere: neither is checked to say that the two share
   data, and a citation in the Introduction to the abstract as a finding passes. The covering
-  letter is in no file, so what it declares is not checked; `submit` only lists what to put
-  there. Accepted.
+  letter declares it by its citation or its title, and what it says beside either is not read, but
+  for what the earlier output is, where the two have one title.
+  Accepted.
 - **A table, a caption or a heading-styled cell ends a reference list.** A cell never
   starts one, since "References" there is a column header, but a heading-styled cell after
   the list's heading ends it, as it would anywhere: Word lists such a cell as a heading in
@@ -7865,6 +7904,12 @@ Open, recorded as each change landed:
   heading, whatever case: a quote under the supplement's methods answers `where: Methods`,
   and a not-found finding lists both headings as searched.
   Pinned by `tests/test_compliance.py::test_a_quote_under_another_heading_says_which`.
+- **`checklist --item` writes no answer for words before the first heading, nor into a row it
+  could not change alone.** An answer names a heading, a caption or the title, and words above
+  the first heading stand under none. A row written between braces, one with an anchor, one
+  whose key is written twice, and one with a remark between a key and its words are left as
+  they are, with why: the answer is written in the file by hand.
+  Pinned by `tests/test_checklist_answer.py::test_words_before_the_first_heading_have_no_place_an_answer_can_name` and `tests/test_checklist_answer.py::test_a_row_laid_out_so_that_an_edit_could_lose_something_is_left_alone`.
 - **A quote copied across a printed citation, or a printed cross-reference, is not found.**
   The build prints `[@key]` as "(1)" or "(Smith, 2020)" and `{{ref.table.x}}` as "Table 1";
   a quote is read against the source as written and against it with each value binding's
@@ -8229,8 +8274,7 @@ Open, recorded as each change landed:
   the rest of the submission pack, the co-author's page and the deposits (Drug_Japan D4,
   Basile, 2026-12-10). A range typed in the title is still a number no source backs. A
   binding of another kind, a table's or a pointer's, prints nothing there and is reported,
-  and so is any binding in a keyword. The covering letter is the author's own text, and the
-  tool prints no title into it.
+  and so is any binding in a keyword.
   Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
   and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
@@ -10702,6 +10746,12 @@ Open, recorded as each change landed:
     simplest session alone. Accepted.
   - The hard limit ends the whole run, not the one test: nothing else stops a pattern
     that is backtracking in C. Accepted.
+- **A program stopped at its limit may still be waited for on Windows, unless it is pandoc
+  reading a document for `check`.** Python ends such a program and then waits, with no limit,
+  until nothing holds its output open. Pandoc's reading, which comes to its limit on brackets
+  nested ten deep, is started by `process_tree.within` and is not waited for. The others that
+  have a limit, git and `pdftotext` among them, are started as before: none was seen to be
+  waited for in this way. Accepted.
 - **`sync-sources` copies what Zotero holds, and does not judge it.** A PDF that is a
   publisher's cover page, a paywall notice saved as a PDF, or the wrong paper attached to the
   item is copied as the work's, and G7 then fails the quotes held to it, which is how it shows.
@@ -11489,8 +11539,8 @@ Open, recorded as each change landed:
   - A sentence is what G7's splitter cuts. An abbreviation it does not know can join two
     sentences into one claim, and an entry's words then hold both. Accepted.
   - The title, the covering letter, the response to the reviewers and the communication
-    texts are not read, though a covering letter is where "the first study" is most often
-    written. Accepted.
+    texts are not read for such a claim, though a covering letter is where "the first study" is
+    most often written. Accepted.
   - `not_searched` is the reader's words, held to a letter and to not saying "none". A list
     that leaves out what the author knows was not searched passes, and so does one that names
     a database that was searched. Accepted.
@@ -15390,7 +15440,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
     nothing maps a product to the model behind it.
     Pinned by `tests/test_ai_use.py::test_a_model_is_named_by_any_of_its_names`.
   - The covering letter and the journal's submission form, where some journals also ask for
-    the statement, are not read. Accepted.
+    the statement, are not read for it. Accepted.
   - A paper in no project has no records, so `audit --journal` does not run the check and
     says so among what G4 did not check.
     Pinned by `tests/test_audit_readers.py::test_a_journal_audit_runs_no_ai_use_check_and_says_so`.
@@ -15439,7 +15489,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A record such as "No financial interests or personal relationships, except fees from
     Pharma X." reads as none, through the tail of the record's broad form. Accepted.
   - A declaration given only on the journal's submission form, or in the covering letter, is
-    not read; with no statement of its kind in the manuscript, a recorded grant or interest
+    not found; with no statement of its kind in the manuscript, a recorded grant or interest
     is a note. Accepted.
   - A grant identifier written with a comma between its runs of digits ("Grant 12,345") is
     not found, in the record or in the text: a comma is no separator, since it separates
@@ -18067,6 +18117,48 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A point renamed in the round after it went in goes in a second time under its first name when
     the letter is given again, with nothing said. Pinned by
     `tests/test_letter_into_round.py::test_what_a_divided_letter_does_not_tell`.
+- **A covering letter is held to its numbers and its record, and to nothing it argues.** `check`
+  reads the letter of the next submission (`covering-letters/`), with the limits below. Accepted.
+  - What it says the paper found is not held to the paper: a letter that calls an association a
+    cause passes, and so does a bound result the paper reports nowhere. Accepted.
+  - Its spelling, its terms and its abbreviations are not read. Accepted.
+  - A paragraph that opens as a chat assistant's answer does fails, as it does in the paper: "Here
+    is the revised manuscript" has to be put another way. Accepted.
+  - A date alone on its line is the letter's own, with a place or "Date:" before it or none. One in a
+    sentence is a number typed, though it is the day of an earlier decision, and so is one that ends a
+    sentence broken over two lines. What the journal calls the manuscript is known by its shape or by
+    the words "manuscript number" before it; one of figures alone, without them, is a number typed.
+    Pinned by
+    `tests/test_properties.py::test_a_number_put_into_a_covering_letter_is_found_and_its_own_are_not`.
+  - A telephone number is a number typed where the letter breaks it over two lines and where it has
+    fewer than seven figures. So is one that a count is written as, "912 345 678", in a sentence that
+    does not lead to it ("by telephone: 912 345 678"), after a word that is not known as one for a
+    telephone ("Office:"), before "every morning", and after a letter alone with no colon;
+    "T: 6516-8888" is a range, and so is "(telephone: 6516-8888)". Written from "+", with ten figures
+    or more in groups parted by spaces, these pass, which the finding says where six figures or more
+    follow the word for a telephone. The other way, a count or a range of seven figures or more,
+    "3120/12045" among them, is taken for a telephone number directly after "Telephone:" or "a telephone
+    number is" where nothing says what was counted, and after "by telephone at" where the sentence goes
+    on with "in". One form alone is told from these: a sentence, and no point of a list, that goes from
+    "The number of patients" to "is" with no "and", no mark and no verb such as "were" between. "The
+    number of men and women reached by WhatsApp is 1 234 567" passes. Any number of nine figures from
+    "+" or from 0 is taken for one too, a product's in a catalogue for instance, and one of ten or more
+    from "+" whatever was counted, "+20 000-35 000 steps": eleven after "+1" and "+7". Pinned by
+    `tests/test_telephones.py::test_what_the_reader_of_telephone_numbers_does_not_tell` and
+    `tests/test_telephones.py::test_a_number_from_plus_passes_whatever_word_follows_it`.
+  - An earlier article with the paper's own title is named only where a paragraph or a point of a
+    list begins with what it is. Named in the middle of a sentence, it is said to be left out, as a
+    warning. Pinned by
+    `tests/test_covering_letter.py::test_an_article_of_the_same_title_is_named_as_an_earlier_one_and_not_as_the_paper`.
+  - A number is the record's where the letter repeats the whole of what holds it, a title or an
+    affiliation as `authors.yaml` has it. A postcode copied without the rest is reported.
+    Pinned by `tests/test_covering_letter.py::test_a_number_of_the_record_is_no_number_typed`.
+  - A letter to another journal is not read, whether it was sent or not. Accepted.
+  - A journal is the same for a revision where the round's `journal` is the profile's name or the
+    journal's own; one written another way ("BMJ" for "bmj-open") is taken as another journal, and
+    the first letter is then the one read.
+    Pinned by `tests/test_covering_letter.py::test_a_revision_for_the_journal_has_a_letter_of_its_own`.
+  - A letter edited in Word does not come back: `import` reads the paper alone. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

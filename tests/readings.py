@@ -999,6 +999,18 @@ def _interval_levels() -> Reading:
     return levels
 
 
+@reading("east asian numbers")
+def _east_asian_numbers() -> Reading:
+    """The same of a text in Chinese, Japanese and Korean: a number cut from the characters
+    beside it, and what is set aside in those languages (`text/east_asian.py`); and the numbers
+    the audit reads in it as an output, and as an Abstract."""
+    from manuscript_guard.audit import _numbers_in
+    from manuscript_guard.auditing.abstract import _numbers
+
+    levels = _interval_levels()
+    return lambda text: [levels(text), sorted(_numbers_in(text)), _numbers(text)]
+
+
 @reading("typed citations")
 def _typed_citations() -> Reading:
     from manuscript_guard.gates.typed_citations import typed_citation
@@ -4595,6 +4607,23 @@ def _reply_numbers() -> Reading:
     def read(text: str) -> dict[str, Any]:
         """What G2 says of a reply to a reviewer, with no result to bind to."""
         return _told(reply_numbers(text, ROUND, where, classifier, {}))
+
+    return read
+
+
+@reading("covering letter numbers")
+def _covering_letter_numbers() -> Reading:
+    from generated import LETTER_FACTS
+
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.covering_letter import typed_numbers
+
+    classifier = Classifier.load([], [])
+
+    def read(text: str) -> list[list[Any]]:
+        """The numbers of a covering letter that are to be bound, with where each stands."""
+        return [[atom.start, atom.line, atom.text]
+                for atom in typed_numbers(text, classifier, LETTER_FACTS)]  # fmt: skip
 
     return read
 

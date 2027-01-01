@@ -276,25 +276,48 @@ def cmd_proof(args: argparse.Namespace) -> int:
 
     Exit 1 where the proof needs a correction, 0 where it needs none, and 2 where there is
     nothing to compare: no proof that can be read, no document sent, or a proof that reads
-    as too little of it. Nothing is sent, and nothing is written but `--out`."""
+    as too little of it; and where `--out` cannot be written. Nothing is sent, and nothing is
+    written but `--out`. With `--json` one object is printed, which says why where there is no
+    report."""
+    from manuscript_guard.contracts import ContractError
     from manuscript_guard.proof import NotSent, NotThisProof, UnreadableProof, check_proof
-    from manuscript_guard.proof.report import as_json, markdown, render
+    from manuscript_guard.proof import report as told
+
+    def refused(code: str, says: object) -> int:
+        print(f"manuscript-guard proof: {says}", file=sys.stderr)
+        if args.json:
+            print(told.refused(code, str(says)))
+        return 2
 
     if not args.proof.is_file():
-        print(f"manuscript-guard proof: {args.proof} does not exist", file=sys.stderr)
-        return 2
-    project, _ = load_project(args.path)
+        return refused(told.NO_PROOF, f"{args.proof} does not exist")
+    try:
+        project, _ = load_project(args.path)
+    except ContractError as exc:
+        if args.json:
+            print(told.refused(told.NO_PROJECT, str(exc)))
+        raise  # `cli.main` says it, and ends with 2
     try:
         report = check_proof(project, args.proof, against=args.against,
                              supplementary=args.supplementary)  # fmt: skip
-    except (NotSent, UnreadableProof, NotThisProof) as exc:
-        print(f"manuscript-guard proof: {exc}", file=sys.stderr)
-        return 2
-    print(as_json(report) if args.json else render(report, project.root))
+    except NotSent as exc:
+        return refused(told.NOT_SENT, exc)
+    except UnreadableProof as exc:
+        return refused(told.UNREADABLE, exc)
+    except NotThisProof as exc:
+        return refused(told.ANOTHER_DOCUMENT, exc)
+    if not args.json:
+        print(told.render(report, project.root))
     if args.out is not None:
-        args.out.write_text(markdown(report), encoding="utf-8", newline="\n")
+        try:
+            args.out.write_text(told.markdown(report), encoding="utf-8", newline="\n")
+        except OSError as exc:
+            return refused(told.NOT_WRITTEN,
+                           f"{args.out} cannot be written: {exc.strerror or exc}")  # fmt: skip
         if not args.json:
             print(f"\nThe corrections are written to {args.out}, to paste into your reply.")
+    if args.json:
+        print(told.as_json(report, args.out))
     return 1 if report.corrections else 0
 
 
@@ -640,6 +663,8 @@ def cmd_build(args: argparse.Namespace) -> int:
 def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]) -> int:
     """The exit status `run` ends with, recorded by `telling`, the module that keeps what the
     command tells and gives it as JSON."""
+    from manuscript_guard.confidential import Confidential
+
     as_json = getattr(args, "json", False)
     with telling.recording() as told:
         aside = contextlib.redirect_stdout(sys.stderr) if as_json else contextlib.nullcontext()
@@ -648,7 +673,7 @@ def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]
                 told.status = run(args)
         except BrokenPipeError:
             raise
-        except Exception as exc:
+        except (Exception, Confidential) as exc:
             # `cli.main` says it, and ends with 2.
             told.status = 2
             build_told.raised(exc)
@@ -658,6 +683,25 @@ def _told(args: argparse.Namespace, telling: ModuleType, run: Callable[..., int]
         if as_json:
             print(telling.as_json(told))
         return told.status
+
+
+def told_in_confidence(args: argparse.Namespace, says: str) -> bool:
+    """`cli.main` starts no command on a paper marked as somebody else's. Of the three that promise
+    an object on every exit, asked for `--json`, that is said here, on standard error and in the
+    object. False, with nothing said, of any other."""
+    if not getattr(args, "json", False) or args.command not in ("build", "submit", "package"):
+        return False
+
+    def packaged(_args: argparse.Namespace, told: package_told.Told) -> int:
+        print(f"manuscript-guard: {says}", file=sys.stderr)
+        return told.stopped(2, package_told.IN_CONFIDENCE, says)
+
+    if args.command == "package":
+        package_told.answered(args, packaged)
+    else:
+        _told(args, build_told if args.command == "build" else submit_told,
+              lambda _args: build_told.refused(2, build_told.IN_CONFIDENCE, says))  # fmt: skip
+    return True
 
 
 def _takes_marked_up(args: argparse.Namespace) -> bool:
@@ -1351,11 +1395,28 @@ def _packed(project, report, pack, notes: list[submit_told.Note],
         submit_told.noted(submit_told.Note(submit_told.COAUTHORS, note, _NO_RECAP in note))
     # As the approvals are: said, not refused (decision 7 (a) of Task 1).
     _said_to_settle(project, submit_told.COAUTHOR_ANSWER, coauthors.flags)
-    says = "Still to write by hand: the covering letter. No file in the project holds it."
-    submit_told.before_sending(submit_told.COVERING_LETTER, says)
-    print(f"\n{says}")
+    if says := _no_letter(project):
+        submit_told.before_sending(submit_told.COVERING_LETTER, says)
+        print(f"\n{says}")
     _declare_in_letter(project)
     return 0
+
+
+def _no_letter(project) -> str | None:
+    """That there is no covering letter, and how one is begun; None where there is one. Said, and
+    not refused: some journals take none (Basile, 2026-12-31)."""
+    from manuscript_guard import covering_letter
+
+    says = "Still to write, where the journal takes one: the covering letter"
+    letter = covering_letter.of(project)
+    if letter is None:
+        return f"{says}. It is begun once `target_journal` in paper.yaml names the journal."
+    if letter.path.is_file():
+        return None
+    if letter.round is not None:
+        says += " that goes with this revision"
+    return (f"{says}. `manuscript-guard covering-letter --begin` begins {letter.file(project)} "
+            "with what is on record.")  # fmt: skip
 
 
 def _said_to_settle(project, code: str, report: Report) -> None:
@@ -1369,17 +1430,19 @@ def _said_to_settle(project, code: str, report: Report) -> None:
 
 
 def _declare_in_letter(project) -> None:
-    """The earlier outputs the covering letter has to declare: G8 sees whether the manuscript
-    cites them, and no file holds the letter."""
-    from manuscript_guard.literature.related import load_related
+    """The earlier outputs the covering letter has to declare and does not name: G8 sees whether
+    the manuscript cites them."""
+    from manuscript_guard import covering_letter
+    from manuscript_guard.build import covering
 
     try:
-        related, _ = load_related(project)
+        said = covering.text(project) or ""
     except ContractError:
-        return
-    overlapping = [o for o in related.outputs if o.overlaps] if related else []
+        return  # said among what is not packed
+    overlapping = covering_letter.undeclared(project, said)
     if overlapping:
-        print("Declare in it the earlier outputs this paper overlaps with (ICMJE):")
+        print("Declare in the covering letter the earlier outputs this paper overlaps with "
+              "(ICMJE):")  # fmt: skip
         for output in overlapping:
             named = f"{output.kind}: {output.citekey or output.title}"
             submit_told.before_sending(submit_told.EARLIER_OUTPUT, submit_told.DECLARE + named)

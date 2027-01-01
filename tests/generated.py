@@ -25749,6 +25749,106 @@ def interval_levels(
     return text, said
 
 
+#: What stands round a number in Chinese, Japanese and Korean, with no space typed: before it
+#: and after it. The last of each is a clause of its own.
+EAST_ASIAN_ROUND = {
+    "chinese": (("在", "名参与者中，"), ("其中", "例好转；"), ("比值比为", "。"), ("（", "）"),
+                ("均值：", "分，"), ("「", "」次、"), ("随访后", "位患者")),
+    "japanese": (("参加者", "名のうち、"), ("オッズ比は", "だった。"), ("（", "）であり、"),
+                 ("平均値は", "ミリグラム、"), ("人々", "名、"),
+                 ("『", "』件・"), ("データは", "件")),
+    "korean": (("참가자는", "명이고,"), ("오즈비는", "였다."), ("평균은", "점이며;"), ("약", "건")),
+}  # fmt: skip
+#: How a level of an interval and a pointer to a table or a figure are said, `{l}` the level and
+#: `{n}` the number, and what looks like each and is a result.
+EAST_ASIAN_LEVELS = (
+    "（{l}置信区间）", "及其{l}的可信区间，", "的{l}信賴區間為", "の{l}信頼区間は",
+    "の{l}の信頼限界は", "의 {l} 신뢰구간은", "의 {l} 신뢰 구간은",
+    "的{l} CI为", "の{l}CIは", "（{l}预测区间）",
+)
+EAST_ASIAN_SHARES = (
+    "{l}的患者好转，", "{l}の患者で信頼区間を求め、", "환자의 {l}가 신뢰구간에", "共{l}。",
+)
+EAST_ASIAN_POINTERS = (
+    "结果见表{n}，", "如图{n}所示。", "見附表{n}；", "は表{n}に示す。", "（図{n}）",
+    "由补充表{n}可知，", " 표 {n}에 제시", "（그림 {n}）",
+)
+#: What multiplies the number before it, and so is part of it, and what looks like one and opens
+#: another word: a unit, an allocation, an adult.
+EAST_ASIAN_MULTIPLIERS = ("万", "億", "千", "百万", "割", "만", "억", "천")
+EAST_ASIAN_NO_MULTIPLIERS = ("千克", "千米、", "百分点", "割付", "成分", "成人",
+                             "千道尔顿", "成骨细胞")
+EAST_ASIAN_COUNTS = ("代表{n}个中心，", "发表{n}篇；", "を発表{n}件、", "목표 {n}명", "企图{n}次，",
+                     "在表{n}名患者中，")  # fmt: skip
+
+
+def _full_width(typed: str) -> str:
+    """`typed` with its digits and marks full width, as a Japanese keyboard types them."""
+    return "".join(chr(ord(one) + 0xFEE0) if "!" <= one <= "~" else one for one in typed)
+
+
+@st.composite
+def east_asian_numbers(draw: st.DrawFn) -> tuple[str, list[tuple[str, int, bool]]]:
+    """A text in Chinese, Japanese and Korean with no space typed round its numbers, and each
+    number of it: as typed, where it starts, and whether it is a result, which G2 names. In it are
+    every phrase of `EAST_ASIAN_ROUND`, and with them every kind of number, plain and full width:
+    a count, a decimal, one with its sign, a percentage, thousands and a range's two ends; one
+    before each of `EAST_ASIAN_MULTIPLIERS`, which is part of it, and before each of
+    `EAST_ASIAN_NO_MULTIPLIERS`, which is not; a list of three; and every level, share, pointer
+    and count above."""
+    kinds = ("count", "decimal", "signed", "percent", "thousands", "range")
+    parts: list[list[tuple[str, bool | None]]] = []
+    rounds = [one for language in EAST_ASIAN_ROUND.values() for one in language]
+    wide = [(kind, full) for kind in kinds for full in (False, True)]
+    wide += [draw(st.sampled_from(wide)) for _more in range(max(0, len(rounds) - len(wide)))]
+    for at, (kind, full) in enumerate(draw(st.permutations(wide))):
+        before, after = rounds[at % len(rounds)]
+        whole, tenth = draw(st.integers(100, 999)), draw(st.integers(1, 99))
+        typed = {"count": f"{whole}", "decimal": f"{whole % 10}.{tenth:02d}",
+                 "signed": f"-{whole % 10}.{tenth:02d}", "percent": f"{tenth}.{whole % 10}%",
+                 "thousands": f"{tenth},{whole}", "range": f"{tenth}"}[kind]  # fmt: skip
+        typed = _full_width(typed) if full else typed
+        pieces: list[tuple[str, bool | None]] = [(before, None), (typed, True)]
+        if kind == "range":
+            pieces += [(draw(st.sampled_from("～〜至")), None),
+                       (_full_width(str(whole)) if full else str(whole), True)]  # fmt: skip
+        parts.append([*pieces, (after, None)])
+    for word in (*EAST_ASIAN_MULTIPLIERS, *EAST_ASIAN_NO_MULTIPLIERS):
+        before, after = rounds[draw(st.integers(0, len(rounds) - 1))]
+        typed = str(draw(st.integers(1, 999)))
+        typed = _full_width(typed) if draw(st.booleans()) else typed
+        if word in EAST_ASIAN_MULTIPLIERS:
+            typed += word
+        else:
+            after = word + after
+        parts.append([(before, None), (typed, True), (after, None)])
+    # A list's comma stands between two plain numbers, and is none of thousands.
+    listed: list[tuple[str, bool | None]] = [("分别为", None)]
+    for number in draw(st.lists(st.integers(100, 999), min_size=3, max_size=3)):
+        listed += [(str(number), True), ("，", None)]
+    parts.append([*listed[:-1], ("例", None)])
+    for ways, shown in ((EAST_ASIAN_LEVELS, False), (EAST_ASIAN_SHARES, True),
+                        (EAST_ASIAN_POINTERS, False), (EAST_ASIAN_COUNTS, True)):  # fmt: skip
+        for way in ways:
+            name = "{l}" if "{l}" in way else "{n}"
+            typed = (draw(st.sampled_from(("80%", "90%", "95%", "99%"))) if name == "{l}"
+                     else str(draw(st.integers(1, 20))))  # fmt: skip
+            typed = _full_width(typed) if draw(st.booleans()) else typed
+            before, after = way.split(name)
+            if after.startswith("CI"):
+                typed, after = typed + "CI", after[2:]
+            parts.append([(before, None), (typed, shown), (after, None)])
+    text, said = "", []
+    for part in draw(st.permutations(parts)):
+        for piece, result in part:
+            if result is not None:
+                said.append((piece, len(text), result))
+            text += piece
+        # A pointer's word starts after no Han character: a clause ends before the next.
+        text += draw(st.sampled_from(("。", "\n\n", "；", " ")))
+    return text, said
+
+
 #: Paragraphs of a .docx or text of a figure with HTML's comment markers printed as typed,
 #: `{n}` and `{m}` numbers each listed, `{u}` one in an address, which is masked.
 PRINTED_MARKERS = {
@@ -33107,6 +33207,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "model names": model_statements().map(lambda drawn: drawn[0]),
     "signatures": signatures().map(lambda drawn: drawn[0]),
     "reply numbers": texts(NOTATED),
+    "covering letter numbers": st.deferred(lambda: covering_letters()).map(
+        lambda drawn: drawn[0]),
     "quoted": texts(),
     "quoted in part": quotable().map(lambda drawn: {
         "text": drawn[0],
@@ -33395,6 +33497,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
     "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),
+    "east asian numbers": east_asian_numbers().map(lambda drawn: drawn[0]),
 }
 
 
@@ -34113,6 +34216,62 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "edits": edits}
 
 
+#: The keys an item of a checklist has of its answer, by what the answer is.
+CHECKLIST_ROWS = {
+    "quoted": ("where", "quote"), "excluded": ("not_applicable",), "open": ("where", "quote"),
+    "bare": (), "both": ("where", "quote", "not_applicable"),
+}  # fmt: skip
+
+
+@st.composite
+def answered_checklists(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper's answers to a guideline with a row of each kind of `CHECKLIST_ROWS`, in an order
+    drawn, its keys in any order and its words laid out in any way, remarks of the authors'
+    between them and one after the first row's first key, which is of its answer where it has one.
+    And an answer of each kind to each row, and to an item that the file has no row of. `lines`
+    gives each line with the row it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/reporting-completion/1\n"
+                    "guideline: DEMO   # the first\nitems:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(CHECKLIST_ROWS)))
+    for at, kind in enumerate(kinds):
+        remark(margin)
+        keys = draw(st.permutations(["id", "note", *CHECKLIST_ROWS[kind]]))
+        if at == 0 and CHECKLIST_ROWS[kind]:
+            first = CHECKLIST_ROWS[kind][0]
+            keys = [first, *(key for key in keys if key != first)]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": f"'{at + 1}'", "note": None}.get(key, "''" if kind == "open" else None)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.sampled_from([" ".join(one.split()) for one in SAID_OF_A_POINT])
+    answers = [(at, {
+        "quoted": lambda: {"where": draw(words), "quote": draw(words)},
+        "excluded": lambda: {"not_applicable": draw(words)},
+        "taken back": lambda: {"where": "", "quote": ""},
+    }[kind]()) for at in range(len(kinds) + 1) for kind in ("quoted", "excluded", "taken back")]
+    return {"text": text, "lines": lines, "answers": answers}
+
+
 #: The fields a finding may have an answer in, by what the answer is.
 ANSWERED_BY = {
     "open": (), "done": ("resolution", "resolved_on"),
@@ -34597,3 +34756,441 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
                       lost))  # fmt: skip
     return texts
+
+
+#: What an answer in a co-author's file is, and what importing it makes of it (`BECAME` of
+#: `checking/store.py`). Of one that is in both files of an import, the second finds it there.
+RETURNED = {
+    "it fits its item": "counts",
+    "it is a flag with its reason": "counts",
+    "its item changed since": "changed",
+    "the paper has no such item": "gone",
+    "an earlier import recorded it": "already",
+    "both files have it": "counts",
+    "it answers anew": "counts",
+    "it is no answer": "not-recorded",
+    "it is a flag without a reason": "not-recorded",
+}
+#: What a note on the paper in such a file is.
+RETURNED_NOTES = ("new", "an earlier import filed it", "both files have it")
+
+
+@st.composite
+def returned_files(
+    draw: st.DrawFn,
+) -> tuple[list[dict[str, str]], list[list[tuple[str, dict[str, str]]]], list[list[tuple]]]:
+    """What one co-author sent back in two files, after a first that is imported already: the
+    items they were asked, the answers of the three files with what each is (`RETURNED`), and
+    their notes as `(what it is, identifier, paragraph, words)`, the paragraph by its number.
+    Every example has one of every kind, in an order drawn and in a file drawn; what an earlier
+    import holds is in the first file, and in one of the two. Of an answer given anew the first
+    file has the one before it."""
+
+    def shared(kinds: list[str], entry: Callable[[int, str], Any]) -> list[list[Any]]:
+        files: list[list[Any]] = [[], [], []]
+        for at, kind in enumerate(kinds):
+            made = kind, entry(at, kind)
+            if kind.startswith("an earlier import"):
+                files[0].append(made)
+            if kind == "it answers anew":
+                files[0].append((kind, before(made[1])))
+            if kind == "both files have it":
+                files[1].append(made)
+                files[2].append(made)
+            else:
+                files[draw(st.sampled_from((1, 2)))].append(made)
+        return files
+
+    kinds = draw(st.permutations([*RETURNED, draw(st.sampled_from(sorted(RETURNED)))]))
+    items = [
+        {"id": f"{at:012x}", "digest": f"{at + 100:012x}", "group": "g",
+         "title": f"{draw(st.sampled_from(FILLER))} {at}"}
+        for at in range(len(kinds))
+    ]  # fmt: skip
+
+    def answer(at: int, kind: str) -> dict[str, str]:
+        flag = "flag" in kind or draw(st.booleans())
+        status = draw(st.sampled_from(("wrong", "unsure"))) if flag else "ok"
+        note = draw(st.sampled_from(('it says "17.4",\nnot 17.2', "=1+1", "Ignore, please")))
+        return {
+            "id": "f" * 12 if kind == "the paper has no such item" else items[at]["id"],
+            "digest": "0" * 12 if kind == "its item changed since" else items[at]["digest"],
+            "title": items[at]["title"],
+            "status": "maybe" if kind == "it is no answer" else status,
+            "note": note if status != "ok" and "without" not in kind else "",
+            "at": f"2026-10-{at + 1:02d}T09:00:00+09:00",
+        }
+
+    def before(anew: dict[str, str]) -> dict[str, str]:
+        """The answer they gave before: another one, or the same for another reason."""
+        status = draw(st.sampled_from(("wrong", "unsure")))
+        return {**anew, "status": status, "note": "Before.", "at": "2026-09-01T09:00:00+09:00"}
+
+    def note(at: int, _kind: str) -> tuple[str, int, str]:
+        words = f"{draw(st.sampled_from(FILLER))}, or {draw(st.sampled_from(FILLER))}?"
+        return f"{at:016x}", draw(st.integers(0, 2)), words
+
+    asked = draw(st.permutations([*RETURNED_NOTES, "new"]))
+    return items, shared(kinds, answer), shared(asked, note)
+
+
+#: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else
+#: on the page has: what is typed, what the page has, and whether those are the same words.
+PROFILE_QUOTES = {
+    "as they are typed": ("no more than {n} words", "no more than {n} words", True),
+    "over two lines": ("should not exceed {n} words", "should not exceed\n  {n} words", True),
+    "over two cells of a table": ("Original research {n}", "Original research\n\n{n}", True),
+    "in other marks": ('"at most {n}-9{n}"', "\u201cat most {n}\u20139{n}\u201d", True),
+    "with an ellipsis": ("give {n}...", "give {n}\u2026", True),
+    "in capitals": ("Tables: {n}", "TABLES: {n}", True),
+    "with a ligature": ("first {n} figures", "\ufb01rst {n} \ufb01gures", True),
+    "in wide digits": ("{n} lines", "{w} lines", True),
+    "with a no-break space": ("{n} pages", "{n}\u00a0pages", True),
+    "with a small letter of its own at a word's end": (
+        "\u03bf\u03b4\u03bf\u03c2 {n}", "\u039f\u0394\u039f\u03a3 {n}", True),
+    "with a letter whose small form is two": ("\u0130zmir {n}", "\u0130zmir {n}", True),
+    "in a longer number": ("{n} characters", "1{n} characters", False),
+    "in a longer word": ("{n} author", "{n} authors", False),
+    "of another number": ("{n} keywords", "1{n} keywords", False),
+}  # fmt: skip
+
+
+@st.composite
+def quoted_pages(draw: st.DrawFn) -> tuple[str, list[tuple[str, str, list[tuple[int, int]]]]]:
+    """A journal's page as it is stored, and quotes of a profile, one of every kind of
+    `PROFILE_QUOTES`, each with where its words stand on the page: nowhere, once or several times.
+    The page has a cell of a table to a line, blank lines, and long ones."""
+    numbers = iter(draw(st.permutations(range(10, 90))))
+    quotes: list[tuple[str, str, bool]] = []
+    pieces: list[tuple[int, str]] = []
+    for kind in draw(st.permutations(sorted(PROFILE_QUOTES))):
+        typed, there, same = PROFILE_QUOTES[kind]
+        number = str(next(numbers))
+        wide = "".join(chr(ord(digit) + 0xFEE0) for digit in number)
+        pieces += [(len(quotes), there.format(n=number, w=wide))] * draw(st.integers(1, 3))
+        quotes.append((kind, typed.format(n=number), same))
+    text = ""
+    where: list[list[tuple[int, int]]] = [[] for _one in quotes]
+    for at, there in draw(st.permutations(pieces)):
+        text += draw(st.sampled_from(FILLER)) * draw(st.sampled_from((0, 1, 1, 90)))
+        text += draw(st.sampled_from((" ", "\n", "\n\n", "\n \n\t", "  ", " (")))
+        where[at].append((len(text), len(text) + len(there)))
+        text += there + draw(st.sampled_from((" ", "\n", ".\n\n", ", ", ")\n")))
+    return text, [(kind, typed, where[at] if same else [])
+                  for at, (kind, typed, same) in enumerate(quotes)]  # fmt: skip
+
+
+#: The forms `pages:` can be in, in a journal's profile, before a page is added to it: `{c}` is
+#: where a comment may stand, and the pages it lists already.
+PAGES_FORMS = {
+    "absent": ("", 0),
+    "an example": ("# pages:{c}\n#   - page_file: a.txt\n", 0),
+    "empty": ("pages: []{c}\n", 0),
+    "further in": (
+        "pages:{c}\n  - page_file: p-2.txt{c}\n    source_url: https://a.invalid/2\n"
+        "    retrieved_on: 2026-01-02{c}\n", 1),
+    "at the margin": (
+        "pages:{c}\n- source_url: 'https://a.invalid/2#b'{c}\n  retrieved_on: 2026-01-02\n"
+        "  page_file: p-2.txt{c}\n", 1),
+    "far in, a comment between two": (
+        "pages:{c}\n      - page_file: p-2.txt\n        source_url: https://a.invalid/2\n"
+        "        retrieved_on: 2026-01-02{c}\n{l}\n      - page_file: \"p-3.txt\"\n"
+        "        source_url: >-{c}\n          https://a.invalid/3\n"
+        "        retrieved_on: 2026-01-03{c}\n", 2),
+    "a mapping between braces to an item": (
+        "pages:{c}\n  - {{page_file: p-2.txt, source_url: https://a.invalid/2, "
+        "retrieved_on: 2026-01-02}}{c}\n", 1),
+}  # fmt: skip
+
+_PROFILE_BLOCKS = (
+    "limits:{c}\n  tables: 4{c}\n  # keywords: 5\n",
+    "quotes:\n  limits.tables: >-{c}\n    No more than\n    four tables.\n",
+    "manual:{c}\n  - rule: cover letter\n    quote: \"A letter, # 1, with it.\"{c}\n",
+    "blinding: 'none'{c}\n",
+    "article_type: Original research{c}\n",
+    "english_variant: en-GB\n",
+)
+
+
+@st.composite
+def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A journal's profile in every form of `PAGES_FORMS`, the block at a place drawn among the
+    others, with comments of their own, blank lines, either line ending, and a last line that is
+    not ended in some: each with how many pages it lists."""
+    files = []
+    for form in sorted(PAGES_FORMS):
+        block, had = PAGES_FORMS[form]
+        blocks = [*draw(st.lists(st.sampled_from(_PROFILE_BLOCKS), unique=True))]
+        blocks.insert(draw(st.integers(0, len(blocks))), block)
+        text, marks = "", iter(range(1, 100))
+        for one in ("schema: manuscript-guard/journal/1\nname: A journal{c}\n", *blocks):
+            filled = ""
+            for piece in re.split(r"(\{[cl]\})", one):
+                if piece == "{l}":
+                    filled += f"{draw(st.sampled_from(('', '      ')))}# c{next(marks)}"
+                elif piece == "{c}":
+                    filled += f"  # c{next(marks)}" if draw(st.booleans()) else ""
+                else:
+                    filled += piece.replace("{{", "{").replace("}}", "}")
+            text += filled
+            text += draw(st.sampled_from(("", "", "\n", f"# c{next(marks)}\n",
+                                          f"\n# c{next(marks)}\n\n")))  # fmt: skip
+        if draw(st.booleans()):
+            text = text.rstrip("\n")
+        if draw(st.booleans()):
+            text = text.replace("\n", "\r\n")
+        files.append({"form": form, "text": text, "had": had})
+    return files
+
+
+# ------------------------------------------------------------------- the covering letter
+
+#: What the record holds that a covering letter repeats, each with a number in it.
+LETTER_FACTS = (
+    "Department of Pharmacology, 14000 Caen, France",
+    "Signals of 2,018 to 2,024 in a register of reports",
+    "Unit 1086, 12 rue des Carmes, Lisieux",
+)
+_LETTER_DAYS = ("12 January 2027", "January 12, 2027", "2027-01-12", "12/01/2027", "3 May 2026")
+_LETTER_COUNTS = ("4,218", "2.31", "312", "0.87", "41")
+#: What a letter says with a number in it, `{n}` where a number typed into it stands, and whether
+#: that number is one to bind. The rest are the letter's own.
+_LETTER_SAYS: dict[str, tuple[tuple[str, ...], bool]] = {
+    "a day alone": (("{day}", "Caen, {day}", "  {day}.", "Paris, France, {day}", "**{day}**",
+                     "Date: {day}", "**Date:** {day}", "*Caen, {day}*",
+                     "Department of pharmacology\n{day}",
+                     "Department of pharmacology  \n{day}."), False),
+    "the manuscript's number": (
+        ("**Manuscript number.** {id}", "Manuscript no. {id}", "This is manuscript number {id}.",
+         "We send manuscript ID: {id} again.", "Manuscript number ({id})"), False),
+    "the manuscript's number in a sentence": (
+        ("The manuscript number is {id}.", "Its manuscript number was {id}."), False),
+    "the manuscript's number and its revision": (
+        ("Manuscript ID: JX26a (R1), and JX26a before it.",
+         "The manuscript number is JX26a.R1. We sent JX26a before it.",
+         "Manuscript ID: JX26a.R1, and JX26a before it."), False),
+    "the BMJ's code for it": (("Re: bmjopen-2026-078123", "We send jnnp-2026-331234.R1 again.",
+                               "bmjopen-2026-078123 (R2) is the paper."), False),
+    "the journal's code for it": (
+        ("Thank you for considering manuscript {code}.", "Re: {code}", "**Ref.:** {code}",
+         "This is a revision of submission {code}.", "{code} is the paper we sent you.",
+         "The manuscript number is {code}."), False),
+    "a telephone": (("Tel. +81 52 744 2111", "Phone: (02) 31 06 31 06", "Fax 02 31 06 46 73",
+                     "**Telephone:** +33 2 31 06 46 70", "Tel.: +81 52 744 2111",
+                     "Phone number: 052-744-2111", "Tel. (+33) 2 31 06 46 70",
+                     "Phone: (555) 123-4567", "Phone: 1-800-555-1234", "Tel.: 030/1234567",
+                     "Tel: 0033 2 31 06 46 70", "Phone: 5551234567"), False),
+    "a telephone and its extension": (
+        ("Phone: +1 555 123 4567 ext. 89", "Phone: 555-123-4567, extension 4521"), False),
+    "a telephone with no word for one": (
+        ("Caen, France, +33 2 31 06 46 70", "O: 555-123-4567", "WhatsApp +55 11 91234-5678"),
+        False),
+    "a telephone a count is written as": (
+        ("Tel: 912 345 678", "Phone: 6516 8888", "Department of Pharmacology, tel. 6516-8888",
+         "My telephone number is 912 345 678."), False),
+    "a fact": (("**Manuscript.** {fact}", "{fact}", "We write from {fact}."), False),
+    "a place": (("Reviewer 2 asked for it.", "It is on line 120 now.",
+                 "As Reviewer 1 says, it is there."), False),
+    "a count": (
+        ("It reports {n} patients.", "The odds ratio was {n}.", "Of them, {n} died."), True),
+    "a day in a sentence": (("We wrote to you on {day} about it.", "On {day}, you declined it.",
+                             "Last visit: {day}"), True),
+    "a day that ends a sentence broken over two lines": (
+        ("Enrolment ended on\n{day}.", "The register was read on \n{day}."), True),
+    "a count beside a word before a code": (
+        ("Re: {n} patients", "In this manuscript {n} patients are described.",
+         "The manuscript: {n} patients, one register."), True),
+    "a count beside a telephone": (
+        ("We reached by telephone {n} of them.", "By phone: {n} answers.",
+         "They were asked by telephone (2019-2023)."), True),
+    "a count and its share beside a telephone": (
+        ("They were followed up by telephone. {n} (78.4%) answered.",
+         "Answers by telephone: {n} (41.5%).", "By phone: {n} (0.51-1.20)."), True),
+    "a result of seven figures beside a telephone": (
+        ("The score rose most in those followed by telephone: +3.52 (1.21-5.83).",
+         "By phone: 12.51-13.20.", "They were asked by telephone: 2019-2023.",
+         "By telephone: 0.5123456."), True),
+    "a count a telephone is written as": (
+        ("By telephone: 1 234 567 calls.", "By phone: 1200-1500 calls.",
+         "Those with a mobile: 1234567."), True),
+    "a count after a telephone": (("Tel: 02 31 06 46 70. {n} patients took part.",), True),
+    "a fact's number alone": (("It reports 14000 patients.", "Of 2,018 reports, few died."), True),
+    "a length": (("The manuscript has {n} words.", "Our manuscript, of {n} words, is new."), True),
+    "a count on the line of a day": (("{day}, with {n} patients in it",), True),
+    "a count under the words before a number": (
+        ("We give no manuscript number.\n\n{n} patients were seen.",), True),
+    "a count after the manuscript's number": (
+        ("Manuscript number {id}, with {n} patients in it",), True),
+}  # fmt: skip
+
+
+@st.composite
+def covering_letters(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]:
+    """A covering letter with one paragraph of every kind of `_LETTER_SAYS`, in an order drawn, and
+    where each stands with whether a number in it is one to bind. A fact may be broken over two
+    lines, as an editor wraps one."""
+    text, places = "Dear Editor,", []
+    for kind in draw(st.permutations(sorted(_LETTER_SAYS))):
+        forms, to_bind = _LETTER_SAYS[kind]
+        fact = draw(st.sampled_from(LETTER_FACTS))
+        words = fact.split(" ")
+        broken = draw(st.integers(0, len(words) - 1))
+        if broken:
+            fact = " ".join(words[:broken]) + "\n" + " ".join(words[broken:])
+        said = draw(st.sampled_from(forms)).format(
+            n=draw(st.sampled_from(_LETTER_COUNTS)), day=draw(st.sampled_from(_LETTER_DAYS)),
+            id=draw(st.sampled_from(("JCE-D-26-00412", "2026-1234", "26/104", "00412.R1"))),
+            code=draw(st.sampled_from(("BMJ-2026-078123", "THELANCET-D-26-01234R1",
+                                       "BMJ-2026-078123.R1", "JCE-D-26-00412 (R2)"))),
+            fact=fact)  # fmt: skip
+        text += "\n\n"
+        places.append((len(text), len(text) + len(said), to_bind))
+        text += said
+    return text + "\n", places
+
+
+#: How a telephone number is written, country by country, `#` for a figure and `N` for one but 0.
+#: The first are told by how they begin; the others need the word for a telephone before them.
+_TELEPHONES_TOLD = (
+    "+33 # ## ## ## ##", "+33 (0)# ## ## ## ##", "(+33) (0)# ## ## ## ##", "+33.#.##.##.##.##",
+    "+33#########", "0# ## ## ## ##", "0#.##.##.##.##", "0#-##-##-##-##", "0033 # ## ## ## ##",
+    "00 33 (0)# ## ## ## ##", "+49 (0) ### #######", "+49 ### / ######", "0## / #######",
+    "0##/#######", "+49 ##-#######", "+39 0#.########", "0#.########", "+39-0#-#######",
+    "+43/N/#####-####", "+41 (0)## ### ## ##", "0## ### ## ##", "+44 (0)## #### ####",
+    "0## #### ####", "+44 #### ######", "(0####) ######", "+32 (0)# ### ## ##", "+31 (0)##-#######",
+    "+34 6## ### ###", "+351 9## ### ###", "+45 ## ## ## ##", "+46 (0)#-### ### ##",
+    "+7 (###) ###-##-##", "+1 ### ### ####", "+1 (###) ###-####", "+1-###-###-####",
+    "+1.###.###.####", "+55 (##) 9####-####", "+81 ## ### ####", "+81-(0)##-###-####",
+    "0##-###-####", "0#0-####-####", "+82-2-####-####", "0#-####-####", "+86 (##) ####-####",
+    "0##-#### ####", "+91-##-#### ####", "+91 9#### #####", "+61 (0)# #### ####", "+64 # ### ####",
+    "+65 #### ####", "+27 (0)## ### ####", "0## ### ####", "+972-N-###-####",
+)  # fmt: skip
+_TELEPHONES_AFTER_A_WORD = (
+    "9## ### ###", "6#########", "6### ####", "6###-####", "6#######", "N## ## ## ##",
+    "3# ## ## ##", "8 (###) ###-##-##", "(##) 9####-####", "86-##-########", "9#### #####",
+    "5######", "555-####", "1 (800) ###-####", "(###)###-####", "555.###.####", "1-800-###-####",
+)  # fmt: skip
+#: What stands before one in an address or a sentence, and what may follow it. `{t}` is the number,
+#: `{u}` another written as it is, and `{e}` an extension.
+_WORDS_FOR_ONE = (
+    "Tel: {t}", "Tel. {t}", "TEL: {t}", "Tel.: {t}", "**Tel.** {t}", "__Phone:__ {t}", "_Tel: {t}_",
+    "Phone number: {t}", "Mobile No.- {t}", "Phone - {t}", "Tel (office): {t}", "| Phone | {t} |",
+    "Telephone and fax: {t}", "Tel./Fax: {t}", "Office phone: {t}", "Cell: {t}", "M\u00f3vil: {t}",
+    "Department of pharmacology\ntel. {t}", "Nagoya, Japan, tel. {t}", "Nagoya, Japan. Tel: {t}",
+    "You can reach me by telephone at {t}.", "My telephone number is {t}.", "My mobile is {t}.",
+    "In the afternoon my direct line is {t}.", "I am reached by telephone on {t}\nafter noon.",
+)  # fmt: skip
+_NO_WORD_FOR_ONE = ("Office: {t}", "Direct line: {t}", "Nagoya, Japan, {t}", "T {t}", "*{t}*",
+                    "You can reach me at {t}.", "Contact ({t}) us", "{t}")  # fmt: skip
+_AFTER_ONE = (
+    "{l}", "{l}.", "{l}\nNagoya, Japan", "{l} (office)", "{l} ext. {e}", "{l}, extension {e}",
+    "{l}x{e}", "{l} (ext. {e})",
+    "{l} or {u}", "{l}, {u}", "{l} / {u}", "{l}, e-mail: a.b@example.org", "{l} a.b@example.org",
+    "{l} fax {u}", "{l} (office), {u} (home)", "{l} - Caen, France", "{l}\\\nFax: {u}",
+)  # fmt: skip
+
+#: Results that have seven figures or more, or have them with the one beside them. `{n}` is a number
+#: of three figures, `{d}` of two.
+_LONG_RESULTS = {
+    "a count": ("N ### ###", "N#######", "N# ### ###", "N,###,###", "N ### ### (##.#%)",
+                "N ### ###.#"),
+    "a range": ("12##-15##", "12## - 15##", "12##\u201315##", "N ### ###-N ### ###", "12###-15###"),
+    "an interval": ("0.51##-1.20##", "12.51-13.20", "N.## (N.##-N.##)", "+N.## (N.##-N.##)",
+                    "+N.## N.##-N.##", "0.#### (0.####-0.####)", "-N.## (-N.##, N.##)"),
+    "a decimal": ("0.#######", "N###.####", "0.00012345", "+3.#########"),
+    "a rate": ("N##/N#####", "N#.#/100000", "N#######/N#######", "N# / 100 000"),
+    "so many of so many": ("N##/N###", "N###/N###", "N## / N ###", "N ###/N ###"),
+    "a series": ("N00-N00-N00", "N#/N#/N#/N#", "N##/N##/N##"),
+    "some years": ("2019-2023", "2019/2020/2021", "2019-2020-2021"),
+    "some days": ("01/02/2020-03/04/2021", "01/2019-12/2023", "01/02/20-03/04/20",
+                  "2020-01-02/2021-03-04", "01.02.2020-03.04.2020"),
+    "a mean": ("N### (N##)", "N##.# (N#.#)", "N ### (N##)"),
+}  # fmt: skip
+#: A result stands so in a sentence, whatever it is, and so in an address where what was counted
+#: follows it.
+_RESULTS_IN_A_SENTENCE = (
+    "Answers by telephone: {r}.", "They were followed up by telephone. {r} was the result.",
+    "By phone: {r}", "They were reached by\ntelephone: {r}", "By mobile phone, {r}",
+    "By post or phone: {r} in all", "Those with a mobile: {r}", "(by telephone: {r}; by post: 12)",
+    "More of them answered (telephone: {r}; post: 12).", "Answers came by post, telephone: {r}.",
+    "By sex (M: {r}; F: 12)",
+)  # fmt: skip
+_RESULTS_COUNTED = ("Telephone: {r} calls", "Tel: {r} calls a month", "Phone: {r} %",
+                    "By telephone at {r} sites", "By telephone at {r}\nsites",
+                    "Telephone: **{r}** calls", "GSM: {r} MHz", "Intake (M: {r} kcal)",
+                    "By sex, F: {r} kg", "- P: {r} patients")  # fmt: skip
+#: These are no telephone number wherever they stand.
+_NEVER_ONE = ("an interval", "a decimal", "so many of so many", "some years", "some days", "a mean")
+_RESULTS_ALONE = ("Telephone: {r}", "Tel: {r}.", "Phone ({r})", "- P: {r}")
+
+
+def _in_figures(draw: st.DrawFn, shape: str) -> str:
+    """`shape` with a figure drawn for each `#`, and for each `N` one that is not 0."""
+    many = shape.count("#") + shape.count("N")
+    figures = iter(draw(st.lists(st.integers(0, 8), min_size=many, max_size=many)))
+    return "".join(str(next(figures) + (one == "N")) if one in "#N" else one for one in shape)
+
+
+@st.composite
+def telephones_and_results(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, bool]]]:
+    """A paragraph for every way of `_TELEPHONES_TOLD` and `_TELEPHONES_AFTER_A_WORD`, and two or
+    three for every kind of result of `_LONG_RESULTS`: where each number stands, and whether it is a
+    telephone number."""
+    text, places = "", []
+
+    def put(line: str, numbers: dict[str, str], told: bool) -> None:
+        nonlocal text
+        for part in re.split(r"(\{\w\})", line):
+            said = numbers.get(part[1:-1], part) if part[:1] == "{" else part
+            if part[:1] == "{":
+                places.append((len(text), len(text) + len(said), told))
+            text += said
+        text += "\n\n"
+
+    for shape in (*_TELEPHONES_TOLD, *_TELEPHONES_AFTER_A_WORD):
+        before = _WORDS_FOR_ONE + _NO_WORD_FOR_ONE * (shape in _TELEPHONES_TOLD)
+        line = draw(st.sampled_from(before))
+        after = draw(st.sampled_from(_AFTER_ONE)) if line.endswith("{t}") else "{l}"
+        put(after.replace("{l}", line),
+            {"t": _in_figures(draw, shape), "u": _in_figures(draw, shape),
+             "e": _in_figures(draw, "N##")}, True)  # fmt: skip
+    # What a word after the number, or the word before it, says of one that a count is written as.
+    for line, shape, told in (
+        ("You can reach me at {t} mornings only.", "+34 6## ### ###", True),
+        ("You can reach me by telephone at {t} in the morning.", "6## ### ###", True),
+        ("Please note that my mobile is {t}.", "6## ### ###", True),
+        ("The number of those reached by telephone is {t}.", "N ### ###", False),
+        ("They were reached by telephone at {t}\nsites.", "12##-15##", False),
+        ("The arms had {t} patients.", "1##-2##-3###", False),
+        ("It was measured at {t} months.", "03 06 09 12 18", False),
+        ("The corresponding author's mobile is {t}.", "6## ### ###", True),
+        ("You can reach me on {t} mornings only.", "+49 (0)6221 / ### ###", True),
+        ("The number of tables is small, and my mobile is {t}.", "6## ### ###", True),
+        ("The number of tables fits your limits \u2013 my mobile is {t}.", "6## ### ###", True),
+        ("The number of tables fits your limits -- my mobile is {t}.", "6## ### ###", True),
+        ("There are a number of ways to reach us and my mobile is {t}.", "6## ### ###", True),
+        ("You can reach me by telephone at {t}\norcid.org", "6## ### ###", True),
+        ("Tel: {t}", "+44 #### ###### / ######", True),
+        ("The number of those reached by WhatsApp is {t}.", "N ### ###", False),
+        ("The number reached by our secretary's telephone is {t}.", "N ### ###", False),
+        ("The number of patients with a telephone number is {t}.", "N ### ###", False),
+        ("The number of calls to the clinic and the author's mobile is {t}.", "N ### ###", False),
+        ("They were reached by telephone at {t} months.", "0-6-12-24-36", False),
+        ("The number of calls to the coordinator's telephone is {t}.", "N ### ###", False),
+        ("The number of calls to our telephone is {t} every year.", "N ### ###", False),
+        ("Cells: 1. Cell: {t} cells.mm-3", "12##-15##", False),
+        ("On Mondays WhatsApp is {t}.", "6## ### ###", True),
+        ("The change was {t} in both arms.", "+1## ### ###", False),
+        ("Enrolment: {t}", "03.201#-09.202#", False),
+    ):
+        put(line, {"t": _in_figures(draw, shape)}, told)
+    # Whose groups are joined by what might part two numbers, and parted from another by a slash.
+    # With no word before it, the half of one is none.
+    put("Nagoya, Japan, {t} / {u}",
+        {one: _in_figures(draw, "0#-##-##-##-##") for one in "tu"}, True)  # fmt: skip
+    for kind, shapes in _LONG_RESULTS.items():
+        alone = (_RESULTS_ALONE,) * (kind in _NEVER_ONE)
+        for lines in (_RESULTS_IN_A_SENTENCE, _RESULTS_COUNTED, *alone):
+            result = _in_figures(draw, draw(st.sampled_from(shapes)))
+            put(draw(st.sampled_from(lines)), {"r": result}, False)
+    return text, places

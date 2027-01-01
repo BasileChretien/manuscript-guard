@@ -159,7 +159,8 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
-    "journal": _row("template replace page", path=FOLDER, reread=READ, store=READ),
+    "journal": _row("template replace page begin name url json", path=FOLDER, reread=READ,
+                    store=READ, add=READ),
     "style": _row(
         "again",
         Effect(SENDS, "Asks the CSL style repository, on GitHub, for the journal's citation "
@@ -211,14 +212,20 @@ COMMANDS: dict[str, Declared] = {
     "screen": _row("json", files=READ),
     "compare": _row("json", old=f"{READ} {FOLDER}", new=READ, response=READ, comments=READ,
                     out=WRITE, report_draft=WRITE),  # fmt: skip
-    "confidential": _row("verb json", folder=FOLDER, paper=READ, version=READ, letter=READ,
-                         comments=READ),  # fmt: skip
+    "confidential": _row(
+        "json",
+        Effect(ACT, "Deletes the folder for good, with all that is in it. Whether the paper is "
+               "still needed is the person's to say.", (_is("verb", "delete"),), _DRY,
+               yes="agreed"),
+        folder=FOLDER, paper=READ, version=READ, letter=READ, comments=READ,
+    ),  # fmt: skip
     "explain": _row(file=READ),
     "bind": _row("apply only pointers json", path=FOLDER),
     "impact": _row("since json", files=READ),
     "reworded": _row("since json", paths=f"{READ} {FOLDER}", before=READ),
     "methods": _row("reconcile explain", path=FOLDER),
-    "checklist": _row("guideline", path=FOLDER),
+    "checklist": _row("guideline json item quote where not_applicable take_back agreed",
+                      path=FOLDER),
     "fetch": _row(
         "guideline url save_url force",
         Effect(SENDS, "Downloads the guideline's own document from its publisher's address, or "
@@ -317,7 +324,7 @@ COMMANDS: dict[str, Declared] = {
     # -- co-authors and review ------------------------------------------------------------
     "review": _row(
         "digest files submission record reading seal design record_figure verdict round by remit "
-        "summary ai_use providers one_each json agreed suggestions answer in_ done as_ "
+        "summary ai_use figures providers one_each json agreed suggestions answer in_ done as_ "
         "take_back place record_digest panel start from_ reviewer role why read_by remove "
         "rationale panel_digest",
         Effect(SENDS, "Sends the panel's requests, with the manuscript's text or in a design "
@@ -335,9 +342,9 @@ COMMANDS: dict[str, Declared] = {
         lookup_cache=FOLDER, finished=READ,
     ),  # fmt: skip
     "checker": _row(
-        "name every leave_out to title check",
+        "name every leave_out to title check agreed json",
         Effect(ACT, "Records a co-author's answers under their name. Which file is taken as a "
-               "person's word is the author's decision.", (_is("verb", "import"),)),
+               "person's word is the author's decision.", (_is("verb", "import"),), _DRY),
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row(
@@ -379,6 +386,7 @@ COMMANDS: dict[str, Declared] = {
         _picture_from_the_web("offline", "latex"),
         path=FOLDER, csl=READ, output=WRITE, since=READ, since_supplement=READ,
     ),  # fmt: skip
+    "covering-letter": _row("begin json", path=FOLDER),
     "submit": _row(
         "skip_checks highlight json",
         _zotero_filter("offline", "latex", "document"),

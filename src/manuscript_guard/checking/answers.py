@@ -72,6 +72,10 @@ class Refused(AnswersError):
     """An answers file that names a page in the register and does not match it."""
 
 
+class NoOnePerson(AnswersError):
+    """An answers file whose name or ORCID iD authors.yaml gives to two authors."""
+
+
 @dataclass(frozen=True)
 class Answers:
     """One answers file, read, and what it is worth as attribution."""
@@ -248,4 +252,4 @@ def _resolved(project, said: str, orcid: str, answers_file: Path):
     try:
         return resolve(project, said, orcid)
     except (AmbiguousAuthor, Namesakes, SharedOrcid) as exc:
-        raise AnswersError(f"{answers_file}: {exc}") from exc
+        raise NoOnePerson(f"{answers_file}: {exc}") from exc

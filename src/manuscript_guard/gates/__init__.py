@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.bound_units import check_bound_units
     from manuscript_guard.gates.citations import check_citations, sync_bib
     from manuscript_guard.gates.consistency import check_consistency
+    from manuscript_guard.gates.covering_letter import check_covering_letter
     from manuscript_guard.gates.datasets import check_datasets
     from manuscript_guard.gates.design import check_design
     from manuscript_guard.gates.figure_review import check_figure_reviews, review_path
@@ -75,6 +76,7 @@ _HOMES: dict[str, tuple[str, ...]] = {
     "manuscript_guard.gates.methods": ("check_methods", "reconcile"),
     "manuscript_guard.gates.models": ("check_models",),
     "manuscript_guard.gates.numbers": ("check_numbers", "source_files"),
+    "manuscript_guard.gates.covering_letter": ("check_covering_letter",),
     "manuscript_guard.gates.pack": ("check_pack",),
     "manuscript_guard.gates.passages": ("check_passages",),
     "manuscript_guard.gates.quotations": ("check_prose_quotations",),
@@ -149,6 +151,7 @@ __all__ = [
     "check_literature_chain",
     "check_methods",
     "check_numbers",
+    "check_covering_letter",
     "check_pack",
     "reconcile",
     "check_reporting",

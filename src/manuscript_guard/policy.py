@@ -445,6 +445,11 @@ BINDS_AT = {
     # A number typed into a reply to the reviewers: the letter is written while the
     # analysis is still being run again, and goes to the journal only at resubmission.
     "reply-unbound-number": SUBMISSION,
+    # The covering letter is written last, and a gap in it is where its authors are to write: a
+    # note until it is sent, and what stops the pack then (Basile, 2026-12-31).
+    **dict.fromkeys(
+        ("letter-gap", "letter-unbound-number", "letter-empty", "letter-unreadable"), SUBMISSION
+    ),
     # Words to the reviewers left in the manuscript: G6 warns on them until submission, and
     # fails there on those that answer one reviewer or point at this manuscript.
     "revision-residue": SUBMISSION,

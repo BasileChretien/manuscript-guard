@@ -23,7 +23,7 @@
           "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
         },
         "kind": {
-          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; at a revision, a copy with its changes since the last submission shown; a file of the LaTeX source; the title page; who did what; the declarations; the answers to the reviewers, as text or as a Word document; the abstract as plain text, for the box of a submission page; the journal's rules that no check holds, for the corresponding author to read and tick; each figure's text for a reader who does not see it; what the co-authors confirmed; a completed reporting checklist or appraisal scale, as it is recorded or as a table; a figure; the list of what was packed, with checksums.",
+          "description": "What it is: the paper; its supplement; a box the journal takes as a file of its own; at a revision, a copy with its changes since the last submission shown; a file of the LaTeX source; the title page; who did what; the declarations; the answers to the reviewers, as text or as a Word document; the covering letter, the same two ways; the abstract as plain text, for the box of a submission page; the journal's rules that no check holds, for the corresponding author to read and tick; each figure's text for a reader who does not see it; what the co-authors confirmed; a completed reporting checklist or appraisal scale, as it is recorded or as a table; a figure; the list of what was packed, with checksums.",
           "enum": [
             "manuscript",
             "supplement",
@@ -34,6 +34,7 @@
             "credit-statement",
             "declarations",
             "response-letter",
+            "covering-letter",
             "abstract",
             "journal-checklist",
             "alternative-text",
@@ -83,10 +84,11 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "description": "What it is, as the kinds of file are named. abstract: the abstract cannot be written as plain text. response-letter: the answers to the reviewers are packed as text, and not as a Word document. marked-up: no copy shows what changed in the paper, or in its supplement. coauthor-verification: what the co-authors confirmed could not be written.",
+          "description": "What it is, as the kinds of file are named. abstract: the abstract cannot be written as plain text. response-letter: the answers to the reviewers are packed as text, and not as a Word document. covering-letter: the same of the covering letter; that there is none is in `before_sending`. marked-up: no copy shows what changed in the paper, or in its supplement. coauthor-verification: what the co-authors confirmed could not be written.",
           "enum": [
             "abstract",
             "response-letter",
+            "covering-letter",
             "marked-up",
             "coauthor-verification"
           ]
@@ -138,10 +140,11 @@
       "additionalProperties": false,
       "properties": {
         "code": {
-          "description": "options: options that do not go together. project: the project's own settings cannot be read. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has a document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. latex: LaTeX stopped. build: any other reason a document could not be made, or was not made cleanly. unexpected: an error in the engine itself. hides-text: a document holds text its reader does not see. names-author: a document names an author, or could not be read for their names, and the review is blind. undefined-reference: LaTeX printed `?` for a citation or a reference. document: the document given is a marked-up copy, and not the paper. missing: a document to pack is not there. pack: a part of the pack could not be made.",
+          "description": "options: options that do not go together. project: the project's own settings cannot be read. in-confidence: the folder it works in, or a path it was given or came to, is in a folder marked as somebody else's paper. checks-failing: the checks fail. pandoc-missing, latex-missing: the program is not installed. zotero-not-ready: Zotero cannot give a live citation. held-open: another program has a document open. not-written: a file could not be written. misread: pandoc or LaTeX reads the text otherwise than the checks did. latex: LaTeX stopped. build: any other reason a document could not be made, or was not made cleanly. unexpected: an error in the engine itself. hides-text: a document holds text its reader does not see. names-author: a document names an author, or could not be read for their names, and the review is blind. undefined-reference: LaTeX printed `?` for a citation or a reference. document: the document given is a marked-up copy, and not the paper. missing: a document to pack is not there. pack: a part of the pack could not be made.",
           "enum": [
             "options",
             "project",
+            "in-confidence",
             "checks-failing",
             "pandoc-missing",
             "latex-missing",

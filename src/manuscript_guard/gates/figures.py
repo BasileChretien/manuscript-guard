@@ -30,7 +30,8 @@ from manuscript_guard.gates.figure_source import check_figure_source
 from manuscript_guard.paths import FIGURE_SCRIPT_SUFFIXES
 from manuscript_guard.render import same_render
 from manuscript_guard.said import in_turn, say
-from manuscript_guard.text.tokens import find_atoms
+from manuscript_guard.text.east_asian import folded
+from manuscript_guard.text.tokens import find_atoms, written
 
 GATE = "G3"
 
@@ -186,7 +187,7 @@ def check_figures(project: Project, results: Results) -> Report:
                     ),
                 )
             )
-        for atom in _unbound(atoms, allowed, declared, classifier, scan):
+        for atom in _unbound(atoms, text, allowed, declared, classifier, scan):
             report = report.with_findings(
                 Finding(
                     gate=GATE,
@@ -332,18 +333,28 @@ def _text_layer_hint(figure: Path) -> str:
     return {"python": python, "r": r}.get(_drawn_by(figure)[0] or "", both)
 
 
-def _unbound(atoms, allowed: set[str], declared: frozenset[str], classifier, scan) -> list:
-    """The atoms of a figure's text that match no display of the results and no entry of its
-    sidecar, each sign written as `_signed` writes it, and that classify as nothing."""
+def _unbound(atoms, text: str, allowed: set[str], declared: frozenset[str], classifier,
+             scan) -> list:  # fmt: skip
+    """The atoms of a figure's `text` that match no display of the results and no entry of its
+    sidecar (`is_allowed`), and that classify as nothing."""
     out = []
     for atom in atoms:
-        signed = _signed(atom.text)
-        if signed in allowed or signed.replace(",", "") in allowed or signed in declared:
+        if is_allowed(atom, text, allowed, declared):
             continue
         if classifier.classify(atom, None, scan).kind != UNCLASSIFIED:
             continue
         out.append(atom)
     return out
+
+
+def is_allowed(atom, text: str, allowed: set[str], declared: frozenset[str] = frozenset()) -> bool:
+    """Whether a number drawn in `text` is a display of the results or an entry of the sidecar,
+    each sign written as `_signed` writes it: alone, or with what is typed against it in
+    Chinese, Japanese or Korean, a label declared as it is drawn, "2019年"
+    (`text.tokens.written`)."""
+    drawn = [_signed(one) for one in (atom.text, *written(atom, text))]
+    return any(one in allowed or one.replace(",", "") in allowed or one in declared
+               for one in drawn)  # fmt: skip
 
 
 def _unbound_hint(drawn: str, stem: str) -> str:
@@ -412,8 +423,8 @@ def _signed(number: str) -> str:
     before a negative tick, and an entry typed "-1.0", or a display of the results, did not
     allow it. R's pdf device draws a legend's "20-29" with U+2212 as well, and an en dash
     typed in a label, "20–29", was another number than the "20-29" its sidecar declared, and
-    the reverse (Drug_Japan D37)."""
-    return number.translate(_DASHES)
+    the reverse (Drug_Japan D37). A full-width form is read as the plain one."""
+    return folded(number).translate(_DASHES)
 
 
 def _declared(sidecar: Path, section: str) -> list[tuple[str, str]]:

@@ -420,7 +420,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The copy holds the earlier project's results as they were, unprinted ones included.
 - A copy's record does not say that its files are the commit's.
 - A sentence that explains or discloses is looked for as text, not as a sentence.
-- A disclosure is a citation or a sentence, and the covering letter is not read.
+- A disclosure is a citation or a sentence, in the paper and in the covering letter.
 - A table, a caption or a heading-styled cell ends a reference list.
 - A table row is read as gone only when it is marked the way Word 16 marks one.
 - A `References` line in code that is not fenced can start a reference list.
@@ -548,6 +548,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A completed checklist proves the words are there, not that they are adequate.
 - One sentence may be quoted for two items.
 - `where` names a heading by containment, so "Methods" names "Supplementary methods".
+- `checklist --item` writes no answer for words before the first heading, nor into a row it could not change alone.
 - A quote copied across a printed citation, or a printed cross-reference, is not found.
 - A caption is read for a `where` that names a display only in Markdown, and only where it is numbered.
 - A legend typed as "Figure 1." in a supplementary file is filed as the main text's Figure 1.
@@ -647,6 +648,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - G14 reads a name from the code by its shape, and a key or a variable by its spelling.
 - G14's vocabulary is a list of words, and reads them as words.
 - The generated tests hold what they hold, on the inputs they draw.
+- A program stopped at its limit may still be waited for on Windows, unless it is pandoc reading a document for `check`.
 - `sync-sources` copies what Zotero holds, and does not judge it.
 - A second item is looked for by its DOI, in the user's own library.
 - Copies kept out of git leave CI quotes it cannot check, and an older project as it was.
@@ -988,3 +990,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A response letter older than its round is not reported.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.
 - `respond --divided` and `letter/enter` take the divided letter as it was put right.
+- A covering letter is held to its numbers and its record, and to nothing it argues.

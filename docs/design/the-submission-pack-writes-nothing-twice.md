@@ -99,8 +99,10 @@ sentence taken out takes its value with it, and no result has changed (its round
 `submit --document` packs a document as it came back, and builds none. Where the document's own stamp
 says that it was built from other sources than there are, the manifest gives that stamp in the place of
 the text's parts (`built_from_sha256`), and `check` says so from then on. What to do is then `import`,
-which takes the co-author's edits into the manuscript, and `submit` after it. The stamp says nothing of
-a picture, and Known gaps has it.
+which takes the co-author's edits into the manuscript, and `submit` after it. A document built before
+the stamp held the values of `attested.yaml` is held to the rest (`stamp_holds`): `check` said that it
+was of other sources where nothing had changed, and again each time it was packed (round 2 of #1389).
+The stamp says nothing of a picture, and Known gaps has it.
 
 A warning at submission, not a failure: `submit` refuses while a check fails, and it is what makes the
 pack again. A note at an earlier stage, and once a revision is opened: the pack is then the one the

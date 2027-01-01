@@ -555,6 +555,45 @@ def test_a_document_given_from_before_an_attested_value_changed_is_said(
     assert "edited.docx" in (_said(project) or "")
 
 
+def _from_before_the_attested_values(root: Path, document: Path) -> Path:
+    """A document as a version before #1389 stamped it, in a paper with an attested value."""
+    from manuscript_guard.gates.review import document_digest
+
+    now = load_project(root)[0]
+    before = document_digest(now, attested=False)
+    assert before != document_digest(now)
+    return _word_file(document, before)
+
+
+def test_a_document_given_from_before_the_stamp_held_the_attested_values_is_not_earlier(
+    project: Path, tmp_path: Path
+) -> None:
+    """`submit --document` said the pack was of an earlier version, and again each time it was
+    made, where nothing had changed (round 2 of #1389)."""
+    edited = _from_before_the_attested_values(project, tmp_path / "edited.docx")
+    _given(project, edited)
+    assert _said(project) is None
+    _word_changed(project)
+    assert TEXT in (_said(project) or "")
+    # Packed again after the change, it is of an earlier text, whatever its stamp leaves out.
+    _given(project, edited)
+    assert (_said(project) or "").endswith("is what edited.docx was built from")
+
+
+def test_a_pack_of_such_a_document_is_of_the_text_put_back(
+    project: Path, tmp_path: Path
+) -> None:
+    """The manifest has the document's own stamp, and is held to the paper as the document is."""
+    edited = _from_before_the_attested_values(project, tmp_path / "edited.docx")
+    text = project / MAIN
+    as_it_was = text.read_bytes()
+    _word_changed(project)
+    _given(project, edited)
+    assert "edited.docx" in (_said(project) or "")
+    text.write_bytes(as_it_was)
+    assert _said(project) is None
+
+
 def test_a_document_given_from_before_what_its_stamp_leaves_out(
     project: Path, tmp_path: Path
 ) -> None:

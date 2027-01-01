@@ -103,3 +103,11 @@ the finding is about the figure and not one call.
 
 **A human or model reading the picture (G10).** Gate G10 requires a current review record
 per figure. See below.
+
+What a program shows of it is what G10 found (`review --figures`, `figures_told.py`): one function
+reads a figure's record (`gates.figure_review.read_figure`), and both the gate and the data ask it.
+Beside it goes what somebody needs who looks at the picture: its legend, the paragraph under it or
+the caption of the float that holds it, and its alternative text, each with its values as they print.
+Where a float holds two figures or two captions, no legend is given: a legend shown under the wrong
+picture would have someone say that the caption does not agree with the figure. For the same reason
+"Figure 1 shows ..." under a picture is no legend, though G4, which only counts words, counts it.

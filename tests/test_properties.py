@@ -40682,14 +40682,16 @@ def _before_a_line(lines: list[tuple], one: tuple, opens: str) -> bool:
 @holds(40, edited_rounds())
 def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`respond --point` writes what was asked of one point. Every other line of the round's
-    file stays as it was typed and where it was, the authors' remarks among them; so do the
-    remarks in the point itself, but where it is taken out. A file that ends on no line end
-    is given one, which a block of words that ends it may hold."""
+    file stays as it was typed and where it was, the authors' remarks among them. Where one
+    would go with what is taken out, the edit is refused and its line named; once it is out of
+    the file, the edit is made. A file that ends on no line end is given one, which a block of
+    words that ends it may hold."""
     from manuscript_guard.answering.points import Edit, PointRefusedError, edited
 
-    text, lines = drawn["text"], drawn["lines"]
-    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    ends = "\r\n" if "\r\n" in drawn["text"] else "\n"
+    before = yaml.safe_load(drawn["text"] if drawn["text"].endswith("\n") else f"{drawn['text']}\n")
     for one in drawn["edits"]:
+        text, lines = drawn["text"], drawn["lines"]
         who, name, kind = one["reviewer"], one["point"], one["kind"].split()[0]
         held = {by["id"]: {point["id"]: point for point in by["points"]}
                 for by in before["reviewers"]}  # fmt: skip
@@ -40697,6 +40699,24 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         without = [number for number in one["without"] if number <= len(claimed)]
         edit = Edit(name, who, one["words"], tuple(one["claims"]), tuple(without),
                     kind == "remove")  # fmt: skip
+        alone = kind == "remove" and list(held[who]) == [name]
+        # With no claim left, what is remarked among them would be read into the words above.
+        emptied = bool(claimed) and len(without) == len(claimed) and not one["claims"]
+        goes = [(whose, line) for whose, line in lines if line.lstrip().startswith("# remark") and (
+            kind == "remove" and (whose == (who, name) or alone and whose == (who,))
+            or emptied and whose == (who, name)
+            and _before_a_line(lines, (whose, line), "- kind: text"))]  # fmt: skip
+        if goes:
+            try:
+                named = f"nothing was refused: {edited(text, edit)}"
+            except PointRefusedError as refused:
+                named = str(refused)
+            line = re.search(r"a comment on line (\d+) of the file", named)
+            assert line, (named, one, text)
+            assert text.split(ends)[int(line[1]) - 1] in [of for _whose, of in goes], (one, text)
+            last = text[len(ends.join(of for _whose, of in lines)) :]
+            lines = [of for of in lines if of not in goes]
+            text = ends.join(of for _whose, of in lines) + last
         try:
             said = edited(text, edit)
         except PointRefusedError as refused:
@@ -40720,16 +40740,8 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
             for key in ("comment", "response", "rebutted"):
                 assert (point.get(key) or "") == (one["words"].get(key, old.get(key)) or ""), (
                     one, said)  # fmt: skip
-        alone = kind == "remove" and list(held[who]) == [name]
-        # What is remarked among claims that all go, with none in their place, goes with them.
-        emptied = bool(claimed) and len(without) == len(claimed) and not one["claims"]
-        between = "- kind: text" if emptied else None
-        stays = [line for whose, line in lines
-                 if whose != (who, name) and not (alone and whose == (who,))
-                 or kind != "remove" and line.lstrip().startswith("# remark")
-                 and not (emptied and whose == (who, name)
-                          and _before_a_line(lines, (whose, line), between))]  # fmt: skip
-        ends = "\r\n" if "\r\n" in text else "\n"
+        stays = [line for whose, line in lines if line.lstrip().startswith("# remark")
+                 or whose != (who, name) and not (alone and whose == (who,))]  # fmt: skip
         written = iter(said.split(ends))
         assert all(line in written for line in stays), (one, said)
         # And no line of spaces is left where a key or a claim was taken out.
@@ -41030,6 +41042,17 @@ def _row_by_the_library(typed: str, item: Any, fields: dict[str, str]) -> str:
     return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
 
 
+def _no_remark_in_the_point(points: Any) -> Any:
+    def refuse(text: str, root: Any, document: dict, edit: Any) -> None:
+        found = points._found(document, edit)
+        if found is not None and (edit.remove or edit.without or edit.words):
+            of = points._value(points._value(root, "reviewers").value[found[0]], "points")
+            points._holds_no_remark(text, points._dash(text, of.value[found[1]]),
+                                    of.value[found[1]])  # fmt: skip
+
+    return refuse
+
+
 def _answers_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/finding.py` with one of its rules replaced."""
 
@@ -41106,7 +41129,7 @@ def _by_the_library(text: str, edit: Any) -> str:
     from manuscript_guard.answering import points
 
     root, wanted = points._read(text)
-    for one in points._steps(wanted, edit):
+    for one in points._steps(root, wanted, edit):
         points._change(text, root, wanted, one)
     return yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
 
@@ -41116,8 +41139,8 @@ def _claims_counted_as_they_go(points: Any) -> Any:
     whose number is then past the last left where it is."""
     kept = points._steps
 
-    def broken(document: dict, edit: Any) -> Any:
-        steps = list(kept(document, edit))
+    def broken(root: Any, document: dict, edit: Any) -> Any:
+        steps = list(kept(root, document, edit))
         left = sum(len(point.get("changed") or []) for by in document["reviewers"]
                    for point in by["points"]
                    if (by["id"], point["id"]) == (edit.reviewer, edit.point))  # fmt: skip
@@ -41627,6 +41650,10 @@ BROKEN = {
             lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
+           ("a remark goes with what is taken out", "_no_remark_goes",
+            lambda points: lambda *_given: None),
+           ("a remark is refused wherever it stands in the point", "_no_remark_goes",
+            lambda points: _no_remark_in_the_point(points)),
        )},
     **{case: (_panel_with(name, broken),
               test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)

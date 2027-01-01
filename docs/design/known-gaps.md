@@ -18186,6 +18186,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     already sent still holds it. The import does not know that it was withdrawn. The author deletes
     the file under `approvals/`, and that answers file with it: imported again, it approves again.
     Accepted.
+  - A page opened again after the browser's data were cleared has forgotten the approval, and shows
+    none. Two tabs of a browser that refuses to keep anything do not know of each other: an approval
+    taken back in one is still given in the other, and in a file saved there. Accepted.
   - When it was given is the clock of the co-author's computer, and of two approvals of earlier
     versions the later is known by it. Accepted.
   - A figure the page could not carry is named above the button, and the approval is of its number

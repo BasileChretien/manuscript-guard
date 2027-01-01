@@ -13,7 +13,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from manuscript_guard.contracts._schema import read_structured, refused_items, validate
+from manuscript_guard.contracts._schema import (
+    ContractError,
+    read_structured,
+    refused_items,
+    validate,
+)
 from manuscript_guard.contracts.values import (
     ATTESTED,
     LITERATURE,
@@ -116,6 +121,22 @@ def _valid_entries(
         elif isinstance(entry, dict) and isinstance(entry.get("key"), str):
             refused.setdefault(entry["key"], path.name)
     return valid
+
+
+def attested_as_printed(literature_dir: Path) -> list[tuple[str, str]]:
+    """The key of each value of attested.yaml and what the paper prints for it, by key. None of
+    an entry that is refused, which nothing prints, or of a file that cannot be read: what is
+    wrong with either is `load_literature`'s to say."""
+    path = literature_dir / ATTESTED_FILE
+    values: dict[str, Value] = {}
+    owner: dict[str, Path] = {}
+    try:
+        entries = _valid_entries(path, "attested", [], {})
+    except ContractError:
+        return []
+    for entry in entries:
+        _add(values, owner, entry, ATTESTED, USER_ATTESTED, path, [])
+    return sorted((key, value.display) for key, value in values.items())
 
 
 def load_literature(literature_dir: Path) -> tuple[Literature, Report]:

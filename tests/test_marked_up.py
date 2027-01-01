@@ -863,6 +863,33 @@ def test_a_round_keeps_the_document_sent_and_the_build_marks_up_what_changed_sin
 
 
 @needs_pandoc
+def test_a_round_keeps_the_pack_built_before_the_attested_values_were_held_to(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 1 of #1389: the pack the journal has was stamped before the attested values were
+    in the digest. The round said that no document was built from the manuscript as it stands;
+    and where the paper was built again since, kept that build as the one the journal received."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.roundtrip import stamp_into
+
+    assert main(["build", str(project), "--offline"]) == 0
+    build, sent = project / "build", {}
+    (build / "submission").mkdir()
+    for name in ("manuscript.docx", "supplementary.docx"):
+        packed = Path(shutil.copy2(build / name, build / "submission" / name))
+        stamp_into(packed, document_digest(load_project(project)[0], attested=False))
+        sent[name] = packed.read_bytes()
+        assert sent[name] != (build / name).read_bytes()
+    capsys.readouterr()
+    assert main(["respond", str(project), "--open"]) == 0
+    assert "no document in build/" not in capsys.readouterr().out
+    kept = project / "revision" / "round-1" / "submitted"
+    assert {name: (kept / name).read_bytes() for name in sent} == sent
+
+
+@needs_pandoc
 def test_a_round_built_from_other_text_keeps_nothing_and_says_where_the_file_goes(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

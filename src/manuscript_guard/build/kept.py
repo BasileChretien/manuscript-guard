@@ -211,12 +211,12 @@ def _importable(copy: Path) -> bool:
 def _text_changed(project, copy: Path) -> bool:
     """Whether the sources have changed since the copy's file was built, most often why there is
     a build at all: `import` then refuses the copy unless it is given `--force`."""
-    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.gates.review import stamp_holds
     from manuscript_guard.roundtrip import stamp_of
 
     # Said of a copy that is made: what cannot be read now is the build's to say, or `import`'s.
     with contextlib.suppress(Exception):
-        return stamp_of(copy) != document_digest(project)
+        return not stamp_holds(project, stamp_of(copy))
     return False
 
 

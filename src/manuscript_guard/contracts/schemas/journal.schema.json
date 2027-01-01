@@ -92,7 +92,7 @@
     },
     "no_rule": {
       "type": "object",
-      "description": "For each rule a person looked for and the pages do not have: who, on which day, and the digest of the pages they looked in. Once a page is changed or added, nobody has said it. `quote` is the pages' own sentence, where they say that there is no such rule. It is no rule, and the paper is held to nothing.",
+      "description": "For each rule a person looked for and the pages do not have: who, on which day, and the digest of the pages they looked in. Once a page is changed or added, nobody has said it. `quote` is the pages' own sentence, where they say that there is no such rule. `boxes`, `graphical_abstract` or `figures` alone says it of every rule of that block. It is no rule, and the paper is held to nothing.",
       "additionalProperties": {
         "type": "object",
         "required": ["by", "read_on", "page_sha256"],
@@ -107,7 +107,7 @@
     },
     "quotes": {
       "type": "object",
-      "description": "For each rule, the words of the page it was read from, as the page writes them, keyed by the rule: limits.abstract_words, structure.required_sections, required_statements.<id>, references, english_variant, blinding, text_recycling, abbreviations.<key>, reporting_guidelines, pointers.<kind>, graphical_abstract.<name>, boxes.<id>, sharing.<version>, submission.<name>. G4 holds each to the stored page, and a limit's number to its quote.",
+      "description": "For each rule, the words of the page it was read from, as the page writes them, keyed by the rule: limits.abstract_words, structure.required_sections, required_statements.<id>, references, english_variant, blinding, text_recycling, abbreviations.<key>, reporting_guidelines, pointers.<kind>, graphical_abstract.<name>, boxes.<id>, figures.<name>, sharing.<version>, submission.<name>. G4 holds each to the stored page, and a limit's number to its quote.",
       "propertyNames": { "type": "string", "minLength": 1 },
       "additionalProperties": { "type": "string", "minLength": 1 }
     },

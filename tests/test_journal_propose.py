@@ -22,7 +22,7 @@ from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.contracts._schema import load_schema, read_structured, validate
 from manuscript_guard.gates import ai_use
-from manuscript_guard.journal_proposals import NoProposal, hold
+from manuscript_guard.journal_proposals import OF_A_MODEL, NoProposal, hold
 from manuscript_guard.journal_rules import ASKED, pages_digest
 from manuscript_guard.panel import client, commands, journal, providers
 from manuscript_guard.panel.client import HttpResponse, TransportError
@@ -343,8 +343,12 @@ def test_the_request_asks_for_the_rules_in_the_form_each_provider_takes(paper) -
         assert (one.cap is not None) is capped, name
 
 
-def test_every_rule_a_person_is_asked_about_is_asked_of_the_model() -> None:
-    assert list(journal.ASKS) == [*ASKED, "manual"]
+def test_every_rule_of_the_paper_s_text_is_asked_of_the_model() -> None:
+    """Of the boxes, the graphical abstract and the figures' files, a person's word alone is taken
+    so far."""
+    assert list(journal.ASKS) == [*OF_A_MODEL, "manual"]
+    assert {key.partition(".")[0] for key in ASKED if key not in OF_A_MODEL} == {
+        "boxes", "graphical_abstract", "figures"}  # fmt: skip
     assert all(f"- {key}: " in journal.SYSTEM for key in journal.ASKS)
     kept = load_schema("journal-reading")["properties"]["refused"]["items"]["properties"]["why"]
     told = load_schema("journal-rules")["$defs"]["reading"]["properties"]["refused"]

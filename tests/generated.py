@@ -35083,6 +35083,11 @@ def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
     return files
 
 
+#: Where the rules of the figures' files were read, which the block always says.
+ARTWORK_READ = {"source_url": "https://example.invalid/a # b", "read_on": "2026-08-03",
+                "confirmed": True}  # fmt: skip
+_ARTWORK_READ = ("  source_url: 'https://example.invalid/a # b'{c}\n  read_on: 2026-08-03\n"
+                 "  confirmed: true{c}\n")  # fmt: skip
 #: A rule of each kind that a person's word is written of: its key, the forms its value can be in in
 #: a profile, `{c}` where a comment may stand, two values it is given, and what else its block may
 #: hold, before it and after it. The block's own line is the first of the forms' where it has one.
@@ -35115,6 +35120,32 @@ RULE_KINDS: dict[str, tuple[str, str, tuple[str, ...], tuple[Any, Any], tuple[st
         ("reporting_guidelines:{c}\n  - STROBE\n  - RECORD\n",
          "reporting_guidelines: [STROBE]{c}\n", "reporting_guidelines:\n- STROBE\n"),
         (["CONSORT"], ["CARE", "PRISMA"]), ()),
+    "a box": (
+        "boxes.highlights", "boxes:{c}\n",
+        ("  - id: highlights{c}\n    heading: '^highlights # x$'\n    items_max: 5{c}\n"
+         "    page_file: a page.txt{c}\n    headings: [Aim, 'B # c']\n",
+         "  - heading: ^highlights$\n    environment: points\n    id: highlights{c}\n"
+         "    required: true\n", "  - {{id: highlights, heading: '^h$', items_min: 3}}{c}\n"),
+        ({"id": "highlights", "heading": "^highlights$", "items_min": 3, "items_max": 5,
+          "item_max_chars": 85, "required": True},
+         {"id": "highlights", "heading": "^key: # points$", "headings": ["Aim", "Main: text"],
+          "max_words": 90, "required": False}),
+        ("  - id: key-points{c}\n    heading: '^key points$'\n",
+         "  - {{id: cover, heading: '^c$'}}{c}\n")),
+    "a line of the graphical abstract": (
+        "graphical_abstract.max_file_mb", "graphical_abstract:{c}\n",
+        ("  max_file_mb: 2.5{c}\n", "  max_file_mb: 10{c}\n"), (2.5, 4),
+        ("  required: true{c}\n", "  # as the page has them\n  formats: [png, 'tiff']{c}\n")),
+    "the resolution of each kind": (
+        "figures.min_dpi", "figures:{c}\n",
+        ("  min_dpi:{c}\n    halftone: 300{c}\n    line_art: 1000\n",
+         "  min_dpi: {{halftone: 300}}{c}\n"),
+        ({"halftone": 300, "combination": 600, "line_art": 1200}, {"line_art": 800}),
+        (_ARTWORK_READ, _ARTWORK_READ + "  max_dpi: 2400{c}\n")),
+    "a list of numbers": (
+        "figures.widths_mm", "figures:{c}\n",
+        ("  widths_mm: [90, 180.5]{c}\n", "  widths_mm:{c}\n    - 85\n"), ([85, 170.5], [90]),
+        (_ARTWORK_READ + "  print: colour\n",)),
     "alone in its block": ("submission.main_document", "submission:{c}\n",
                            ("  main_document: [pdf]{c}\n", "  main_document:{c}\n    - docx\n"),
                            (["docx", "pdf"], ["odt"]), ()),
@@ -35142,6 +35173,8 @@ def ruled_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
         marks = iter(range(1, 200))
         there = draw(st.sampled_from((*forms, *forms, "")))
         others = draw(st.lists(st.sampled_from(beside), unique=True)) if beside else []
+        if key.startswith("figures."):  # the block says once where it was read, or is not there
+            others = others[:1] or ([beside[0]] if there else [])
         at = draw(st.integers(0, len(others)))
         entries = [*((one, False) for one in others[:at]), (there, True),
                    *((one, False) for one in others[at:])]  # fmt: skip
@@ -35183,6 +35216,38 @@ def ruled_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
         files.append({"kind": kind, "key": key, "values": values, "text": text, "lines": kept,
                       "acts": draw(st.permutations(RULE_ACTS))})  # fmt: skip
     return files
+
+
+#: A length or a file's size as a page gives it in another unit than the profile's: the rule, the
+#: unit's forms, how many of the profile's one is, and the numbers it is given in, as tenths.
+OTHER_UNITS: dict[str, tuple[str, tuple[str, ...], float, tuple[int, ...]]] = {
+    "centimetres": ("figures.widths_mm", ("cm", "centimetres", "centimeters"), 10,
+                    (57, 85, 89, 176, 180, 230)),
+    "inches": ("figures.max_height_mm", ("inches", "inch", "in"), 25.4, (35, 51, 70, 92)),
+    "kilobytes": ("figures.max_file_mb", ("KB", "kB", "kilobytes"), 0.001, (2000, 5000, 7000)),
+    "gigabytes": ("graphical_abstract.max_file_mb", ("GB", "gigabytes"), 1000, (10, 20)),
+}  # fmt: skip
+#: Where the number stands beside another of its unit, `{n}` and `{m}`.
+_UNIT_SAYS = ("no more than {n} {u}", "{n}{u} each", "either {n} or {m} {u} here", "{m} to {n} {u}",
+              "from {n}-{m} {u}", "{m}, {n} {u}.", "a {n}-{u} file")  # fmt: skip
+
+
+@st.composite
+def other_units(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """For every unit of `OTHER_UNITS`, a sentence with a number in it, alone or beside another, the
+    number the profile has for it, and one that the sentence does not say."""
+    made = []
+    for unit in sorted(OTHER_UNITS):
+        key, forms, each, tenths = OTHER_UNITS[unit]
+        number = draw(st.sampled_from(tenths)) / 10
+        comma = draw(st.booleans())
+        n, m = (f"{one:g}".replace(".", "," if comma else ".") for one in (number, number * 4))
+        says = draw(st.sampled_from(_UNIT_SAYS))
+        value = round(number * each) if each > 1 else number * each
+        made.append({"unit": unit, "key": key, "value": value,
+                     "other": value * 2 if each >= 1000 else value * 10 if each < 1 else value + 11,
+                     "text": says.format(n=n, m=m, u=draw(st.sampled_from(forms)))})  # fmt: skip
+    return made
 
 
 # ------------------------------------------------------------------- the covering letter

@@ -1115,8 +1115,9 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them. The instructions may stand on several pages. A named person confirms each rule
-      beside its words on the page, or says that the pages have none, and `check` names the
+      them. The instructions may stand on several pages. A named person confirms each rule,
+      those of the boxes, the graphical abstract and the figures' files among them, beside its
+      words on the page, or says that the pages have none, and `check` names the
       rules nobody has confirmed. A model can read the stored pages and propose them, and is
       sent nothing of the paper. `journal --json` gives each with its words and where they
       stand. The main text's count leaves out the boxes, the Keywords and the statements of the back matter
@@ -1128,6 +1129,8 @@ features:
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
       tests/test_submission.py, tests/test_journal_saved_page.py, tests/test_journal_rules.py,
       tests/test_journal_confirm.py, tests/test_journal_propose.py, tests/test_journal_words.py,
+      tests/test_journal_blocks.py,
+      tests/test_properties.py::test_a_length_in_another_unit_is_that_of_the_profile,
       tests/test_properties.py::test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line,
       tests/test_properties.py::test_what_a_model_answers_of_a_page_is_proposed_where_the_page_says_it_and_nowhere_else,
       tests/test_properties.py::test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else,

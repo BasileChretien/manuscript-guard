@@ -195,7 +195,8 @@ def _rule(project: Project | None, rule: Rule) -> dict[str, Any]:
         "sha256": rule.digest,
         **_words(project, rule),
         "person": None if word is None
-        else {"says": word.says, "by": word.by, "on": word.on, "stands": word.stands},
+        else {"says": word.says, "by": word.by, "on": word.on, "stands": word.stands,
+              "of": word.of},
         "proposals": [_proposed(project, one) for one in rule.proposals],
     }  # fmt: skip
 

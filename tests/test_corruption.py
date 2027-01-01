@@ -14008,6 +14008,36 @@ def test_a_box_limit_typed_wrong_or_a_quote_on_the_wrong_page_fails(
     assert _quote_codes(project, box, policy_on_own_page=own_page) == said
 
 
+@pytest.mark.parametrize(
+    ("widths", "said"),
+    [
+        ([89, 183], []),  # 3.5 and 7.2 inches
+        ([85, 183], [("journal-limit-not-in-quote", "fail")]),  # another publisher's column
+        ([35, 183], [("journal-limit-not-in-quote", "fail")]),  # inches read as centimetres
+    ],
+)
+def test_a_width_of_the_artwork_guide_that_its_words_do_not_give_fails(
+    project: Path, widths: list[int], said: list
+) -> None:
+    """A width typed in millimetres is held to the guide's sentence, which gives it in inches."""
+    from manuscript_guard.gates import check_journal
+    from manuscript_guard.policy import SUBMISSION, apply_stage
+
+    quote = "Figures are 3.5 inches or 7.2 inches wide."
+    stored = project / "profiles" / "journals" / "sources" / "demo-journal.txt"
+    stored.write_text(f"{stored.read_text(encoding='utf-8')}\n{quote}\n", encoding="utf-8")
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    document["figures"] = {"source_url": "https://example.invalid/a", "read_on": "2026-08-03",
+                           "confirmed": True, "widths_mm": widths}  # fmt: skip
+    document["quotes"]["figures.widths_mm"] = quote
+    profile.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    report, _ = apply_stage(check_journal(load_project(project)[0]), SUBMISSION)
+    assert [(f.code, f.severity) for f in report.findings
+            if f.code in ("journal-limit-not-in-quote", "journal-quote-names-no-rule",
+                          "journal-quote-not-on-page")] == said  # fmt: skip
+
+
 def _latex_box_codes(root: Path, body: str) -> list[tuple[str, str]]:
     """G4's box findings at submission for a LaTeX manuscript whose body opens with `body`,
     the journal requiring 3 or 4 highlights."""

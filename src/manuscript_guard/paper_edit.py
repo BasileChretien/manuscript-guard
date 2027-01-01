@@ -105,14 +105,16 @@ class Edited:
 
 def written(value: Any) -> str:
     """A value as `set` writes it: a name plain, other text in single quotation marks, a
-    list between brackets; and, for `setup`, a whole number as its digits and a yes or no
-    as `true` or `false`."""
+    list between brackets; and, for `setup` and `journal`, a number as its digits and a yes or
+    no as `true` or `false`."""
     if isinstance(value, list):
         return "[" + ", ".join(written(entry) for entry in value) + "]"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
+    if isinstance(value, float):
+        return f"{value:.10f}".rstrip("0").rstrip(".")
     plain = _PLAIN.match(value) and not _YAML_12.match(value)
     if plain and yaml.safe_load(f"k: {value}") == {"k": value}:
         return value

@@ -74,9 +74,10 @@ to, `manuscript-guard journal` says which state each is in:
 
 They are the ten limits, the sections, how the abstract is set out, the statements of the back
 matter, the reference style and whether it numbers, the format of the main document, the English,
-how the review is blinded and the reporting guidelines. What else a profile states, a box or a rule
-on the figures, is listed with no state. A profile without the two blocks is as valid as before: its
-rules are `unconfirmed`, and each is held against the paper all the same.
+how the review is blinded, the reporting guidelines, the four usual boxes beside the abstract, and
+each line of the graphical abstract and of the figures' files. What else a profile states, a box or
+a statement of another name, is listed with no state. A profile without the two blocks is as valid
+as before: its rules are `unconfirmed`, and each is held against the paper all the same.
 
 `journal --json` gives each rule with its value, its words and where they stand on the page, with
 the lines around them ([serve.md](serve.md#what-journal-prints)). A cell of a table is a line of its
@@ -116,6 +117,9 @@ for in them, since a page writes it as "no" or "a single".
 | a statement of the back matter | the heading the journal wants it under, or several joined by " or " |
 | `references` | the style's name, and `numbered` or `not-numbered`; whether it numbers is kept with the name the profile has, and goes with it where you give another |
 | `english_variant`, `blinding` | one of the values the template names |
+| a box, such as `boxes.highlights` | its fields, `name=value`, one `--value` for each: `items_min=3`, `items_max=5`, `item_max_chars=85`, `required=yes`, `heading=Highlights`, and `headings=` once for each heading in it |
+| `figures.min_dpi` | the same way: `halftone=300`, `combination=500`, `line_art=1000` |
+| another line of `graphical_abstract` or `figures` | its number, yes or no, "16:9", or a name the template gives; the formats and the widths one `--value` for each |
 | `manual`, for a rule no check reads | the rule in your words, with `--quote`; it keeps no name, since the corresponding author signs those off together |
 
 Where the pages have no such rule, say that instead. The rule is taken out of the profile, and once
@@ -127,6 +131,20 @@ manuscript-guard journal --no-rule limits.keywords --as "Ada Example"
 
 `--take-out <rule>` leaves a rule open, whoever had said what of it.
 
+A box and the resolution of the figures are one rule with many numbers. A field that you do not type
+stays as the profile has it, and one typed with nothing after its sign goes:
+
+```bash
+manuscript-guard journal --confirm boxes.highlights --value items_max=5 --value item_max_chars=85 \
+  --quote "up to five highlights, each of at most 85 characters" --as "Ada Example"
+manuscript-guard journal --confirm boxes.highlights --value item_max_chars= --as "Ada Example"
+```
+
+There are thirty such rules, and most journals state few. So you may say of a whole block that the
+pages have none, `--no-rule boxes`, `--no-rule graphical_abstract` or `--no-rule figures`, where the
+profile states no rule of it. It goes once you confirm one. Where the page of the artwork guide is
+another than the instructions, store it first, with `journal --add`, and the quotes may be on it.
+
 Anybody who read the page may confirm a rule: a co-author, a research assistant, a librarian. A model may
 not, by name or through an agent: the hooks put these commands to you, and an edit of the profile
 that writes the same. `check` names the rules nobody has confirmed (`journal-rule-unconfirmed`), as
@@ -135,7 +153,8 @@ a note while the paper is written and as a warning at the submission stage. It s
 ## A model proposes, you confirm
 
 Once the journal's pages are stored, a model can look for the rules in them, and you read what it
-found beside the page:
+found beside the page. It is asked for the rules of the paper's own text, and not yet for the boxes,
+the graphical abstract or the figures' files:
 
 ```bash
 manuscript-guard journal --propose --model anthropic/<model> --article-type "Original research" --dry-run
@@ -374,6 +393,11 @@ abstract's, as a limit's quote states its number: G4 fails one that does not
 stated with both its parts in their order, "16:9", "16 : 9", "16 × 9", "16 x 9", "16/9" or
 "16 by 9": "5:2", "16:10" and "1:16:9" do not state 16:9, and a page that says "square" does
 not state "1:1".
+
+A line of `figures:` may be quoted too, under `quotes.figures.<name>`, and its numbers are then held
+to the words the same way. `journal --confirm` always quotes it. One with no quote is not warned of,
+since the block says where it was read. A width and a height may be in centimetres or inches in the
+quote, and a file's size in kilobytes or gigabytes: "8.9 cm" and "3.5 inches" both state 89 mm.
 
 A box has one quote, and each of its numbers is looked for anywhere in it: `items_max: 3`
 passes against "3 to 5 highlights", since 3 is there. Check that each number is the one the

@@ -34,9 +34,8 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.journal_quotes import Page, _on_page, page_digest
 from manuscript_guard.gates.review import reading_slug
 from manuscript_guard.journal_confirm import NotSaid, _one_line, _Profile, _profile
-from manuscript_guard.journal_proposals import READINGS, folder
+from manuscript_guard.journal_proposals import OF_A_MODEL, READINGS, folder
 from manuscript_guard.journal_proposals import SCHEMA as READING
-from manuscript_guard.journal_rules import ASKED
 from manuscript_guard.journal_told import ARTICLE, MODEL, PAGE, REFUSED, _where
 from manuscript_guard.journal_write import MANUAL
 from manuscript_guard.panel.client import (
@@ -129,7 +128,7 @@ ANSWER: dict[str, Any] = {
                 "required": ["rule", "values", "quote"],
                 "additionalProperties": False,
                 "properties": {
-                    "rule": {"type": "string", "enum": [*ASKED, MANUAL]},
+                    "rule": {"type": "string", "enum": [*OF_A_MODEL, MANUAL]},
                     "values": {"type": "array", "items": {"type": "string"}},
                     "quote": {"type": "string"},
                 },

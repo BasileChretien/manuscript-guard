@@ -34,6 +34,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.journal_quotes import _on_page
+from manuscript_guard.journal_blocks import block_of
 from manuscript_guard.journal_confirm import (
     NO_FORMAT,
     NO_NUMBER,
@@ -71,6 +72,9 @@ REASONS: dict[str, str] = {
     NOT_SAID: "gives words that do not say its value",
 }
 
+#: The rules a model is asked for. Of the boxes, the graphical abstract and the figures' files a
+#: person's word alone is taken so far.
+OF_A_MODEL = tuple(key for key in ASKED if block_of(key) is None)
 #: The rules whose value is a heading of the paper, or the name of a checklist, which the page
 #: writes: each has to be in the words.
 _WRITTEN = ("structure.required_sections", "structure.abstract_headings",
@@ -103,7 +107,7 @@ class NoProposal(Exception):
 class Held:
     """An entry of an answer that says what the page says."""
 
-    #: A rule of `ASKED`, or `manual` for one that no check reads.
+    #: A rule of `OF_A_MODEL`, or `manual` for one that no check reads.
     rule: str
     #: As the profile would have it; for `manual`, what the page asks, in the model's words.
     value: object
@@ -161,7 +165,7 @@ def typed(entry: object) -> tuple[str, list[str], str]:
 def hold(entry: object, pages: Pages, path: Path) -> Held:
     """The entry as a proposal. Raises NoProposal for one that is none. `path` is the profile's."""
     rule, values, quote = typed(entry)
-    if rule != MANUAL and rule not in ASKED:
+    if rule != MANUAL and rule not in OF_A_MODEL:
         raise NoProposal(UNKNOWN)
     try:
         said = _one_line(quote)
@@ -301,5 +305,6 @@ def proposals(kept: Sequence[Reading], stated: Mapping[str, object]) -> dict[str
     return out
 
 
-__all__ = ["READINGS", "REASONS", "SCHEMA", "Held", "NoProposal", "Proposal", "Reading", "folder",
-           "hold", "over", "proposals", "readings", "sorted_out", "typed"]  # fmt: skip
+__all__ = ["OF_A_MODEL", "READINGS", "REASONS", "SCHEMA", "Held", "NoProposal", "Proposal",
+           "Reading", "folder", "hold", "over", "proposals", "readings", "sorted_out",
+           "typed"]  # fmt: skip

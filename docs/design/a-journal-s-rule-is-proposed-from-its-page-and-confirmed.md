@@ -52,8 +52,9 @@ is a person's to say, with the sentence in front of them, and that is what is re
 
 There is a closed list of the rules a person is asked about: the ten limits, the sections, the
 abstract's headings and title, the statements the audit page's form offers (`journal_form.py`),
-the kinds of file, the English, how the review is blinded, the reporting guidelines, and the
-style's name and whether it numbers. Each is in one of five states:
+the kinds of file, the English, how the review is blinded, the reporting guidelines, the
+style's name and whether it numbers, and what the page asks beside the text: four boxes, the
+graphical abstract and the files of the figures (`journal_blocks.py`). Each is in one of five states:
 
 | State | Meaning |
 |---|---|
@@ -70,8 +71,8 @@ does, and then it has its sentence too. Neither is a rule, and `check` holds the
 words and where they stand on the page, by line, with the lines around them (`journal_rules.py`).
 What a model proposed stands beside each, with the readings that say it (`journal_proposals.py`). A cell of a table is
 a line of its own in the stored text, so "250 characters" says nothing without the line before it.
-A rule of the profile that is not on the list, a box or an artwork rule, is given as well and marked
-as one this command does not write. `manual:`, the rules no check can read, is a list apart.
+A rule of the profile that is not on the list, a box or a statement of another name, is given as well
+and marked as one this command does not write. `manual:`, the rules no check can read, is a list apart.
 
 **It is kept in the profile**, in two blocks beside `quotes:`:
 
@@ -126,6 +127,29 @@ an agent filled. A program that showed it to the person gives `--agreed` with th
 
 Saying that there is no such rule takes the one the profile states out, with its words and who had
 confirmed it. A comment of the author's beside a line that goes stays in its place.
+
+### The boxes, the graphical abstract and the figures' files
+
+These are thirty rules of the same kind, with five choices of their own. Each can be turned round.
+
+- **A box is one rule.** It has one quote and up to ten values, and a page gives them in one
+  sentence, so a person reads the sentence once. Its values are typed by their names,
+  `items_max=5`. What is not typed stays, and what is typed empty goes. The resolution of each kind
+  of figure is one rule for the same reason. The other way, a rule for each number of a box, would
+  ask five times for one sentence.
+- **Where a box was read, and the environment LaTeX writes it in, are no part of what is confirmed.**
+  They stay when the rule is written again, and a change of them leaves it confirmed.
+- **That the pages have none may be said of a whole block**, kept under its name in `no_rule:`.
+  Most journals say nothing of a graphical abstract, and thirteen commands for it would not be given.
+  It is refused where the profile states a rule of the block, and goes once one is confirmed.
+- **An artwork rule may have a quote, and need not.** `quotes:` had no key for one. A rule
+  that is confirmed always has its words. One that is not quoted gets no new warning, since the block
+  says where it was read, and a profile of before would else be warned of for each.
+- **A width may be in another unit than the profile's.** A guide gives a column in centimetres or
+  inches as often as in millimetres. "3.5 inches" states 89 mm, to half a millimetre.
+
+A box of another name is left to who fills the file, as a statement of another name is. So are the
+rules of their own that a guide gives for the figures of the supplement.
 
 At a terminal, `journal --confirm --as <person>` with no rule goes through those that are proposed
 or unconfirmed, one at a time, with the sentence and the lines around it. There is no "all".
@@ -205,8 +229,9 @@ are now, since that they were read right and that the paper follows them are two
 - It finds no rule that both the model and the person missed. `open` says which were not looked at.
 - It cannot tell that a page is the journal's, or today's. The address and the day are the person's.
 - It does not fetch a page. Several publishers stop a script, and nobody should get past that.
-- Boxes, the graphical abstract, the artwork guide and the sharing policy are read from the profile
-  and not proposed. They have many values each, and come after this.
+- No model proposes the boxes, the graphical abstract or the rules of the figures' files yet. They
+  have many values each, and come next. The sharing policy is read from the profile, and neither
+  proposed nor confirmed.
 - It does not choose the citation style's file. A page gives a style's name in its own words, and
   `style` needs the repository's.
 
@@ -224,15 +249,16 @@ are now, since that they were read right and that the paper follows them are two
   and line endings of each kind; one that cannot be written safely is refused and left as it was.
 - **A profile of today** gives the same findings as before, and one new note.
 
-## In four pull requests
+## In five pull requests
 
 1. The states and `journal --json`, `--begin`, the further pages: built.
 2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill: built.
 3. `--propose`, the readings, and the exception in the statement on the use of AI: built.
-4. The boxes, the graphical abstract and the artwork guide, for both.
+4. A person's word on the boxes, the graphical abstract and the figures' files: built.
+5. What a model may propose of these three.
 
-The app's page can be built on the first two, for a person who has no model. The third adds the
-proposals to it. A run keeps to one request: a page longer than the model's window is the provider's
+The fourth was one with the fifth, and is apart since it is of use without a model. The app's page can
+be built on the first two, for a person who has no model. The third adds the proposals to it. A run keeps to one request: a page longer than the model's window is the provider's
 to refuse, and it is not cut or sent in parts.
 
 ## What Basile decided

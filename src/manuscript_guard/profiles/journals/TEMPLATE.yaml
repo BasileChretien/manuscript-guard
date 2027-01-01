@@ -286,7 +286,8 @@ reporting_guidelines:
 #
 # The journal's artwork rules, from its own artwork guide, which is often a page of its own.
 # Each figure the manuscript places is held to them, as warnings. Delete the block, or any
-# line in it, that the guide does not state.
+# line in it, that the guide does not state. A line may have its quote, under
+# `quotes.figures.<name>`, and its numbers are then held to it.
 #
 # figures:
 #   source_url: "https://www.example-journal.org/artwork"
@@ -440,7 +441,8 @@ reporting_guidelines:
 #
 # Once you have read a rule where it stands on the page, say that it is the one for this paper:
 # `manuscript-guard journal --confirm --as "<your name>"` asks about each, and writes who said so
-# under `confirmed:`. `--no-rule <rule>` says that the page has none, under `no_rule:`. Leave the
+# under `confirmed:`. `--no-rule <rule>` says that the page has none, under `no_rule:`, and
+# `--no-rule figures` that it has no rule of that whole block. Leave the
 # two blocks to those commands: each entry has a digest of what was confirmed.
 
 quotes: {}

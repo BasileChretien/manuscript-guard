@@ -3509,7 +3509,9 @@ Open, recorded as each change landed:
   "three hundred words" fails its limit's check until the quote holds the digits. A limit of
   none or one is not held to its quote's number at all, only its quote to the page: "may not
   include figures", "Figures: none" and "a single table" were each read wrong by a rule that
-  tried, one way or the other. Accepted.
+  tried, one way or the other. A box's one quote may have its numbers the other way round, and a
+  width in centimetres or inches is found wherever that number stands before the unit, so "8.9 cm"
+  as the height of a figure states its width of 89 mm. In picas it is not read. Accepted.
 - **A page `journal --store` keeps holds what its hidden elements say** (`gates/journal_quotes.py`,
   `_Shown`). A saved page keeps the words of an element hidden by `hidden` or `display: none`,
   so that a section folded in an accordion, opened to copy a quote from, is on the stored page.

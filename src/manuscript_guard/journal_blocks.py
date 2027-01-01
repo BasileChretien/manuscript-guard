@@ -53,8 +53,9 @@ NOT_THE_PAGE_S = (*PAGE_KEYS, "environment")
 FIGURE_KINDS = {"halftone": "halftone", "combination": "combination", "line_art": "line art"}
 
 _YES = {"yes": True, "true": True, "no": False, "false": False}
-#: A number as a person types it: with a separator of thousands or a decimal mark.
-_THOUSANDS = re.compile(r"[0-9]{1,3}(?:[,. '\u00a0\u2009\u202f\u2019][0-9]{3}){1,2}")
+#: A number as a person types it: with a separator of thousands or a decimal mark. "0.500" is a
+#: half.
+_THOUSANDS = re.compile(r"[1-9][0-9]{0,2}(?:[,. '\u00a0\u2009\u202f\u2019][0-9]{3}){1,2}")
 _DECIMAL = re.compile(r"([0-9]{1,7})(?:[.,]([0-9]{1,3}))?")
 _RATIO = re.compile(r"([0-9]+(?:\.[0-9]+)?) ?(?::|/|x|\u00d7|by) ?([0-9]+(?:\.[0-9]+)?)", re.I)
 

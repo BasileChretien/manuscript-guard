@@ -361,7 +361,7 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER, output=f"{WRITE} {FOLDER}", answers=READ, items=READ,
     ),  # fmt: skip
     "import": _row(
-        "apply force json",
+        "apply force json agreed",
         # The one document built offline that still fetches: it is compared with the one that came
         # back, where the picture is.
         Effect(SENDS, "Where the manuscript names an image by a web address, or the citation "

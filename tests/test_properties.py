@@ -25617,25 +25617,46 @@ def _a_profile_is_written_again_for_one_rule(patch: pytest.MonkeyPatch) -> None:
 
 @holds(40, other_units())
 def test_a_length_in_another_unit_is_that_of_the_profile(said: list[dict[str, Any]]) -> None:
-    """A width in centimetres or inches, and a file's size in kilobytes or gigabytes, state the
-    number the profile has in millimetres or megabytes, and no other."""
+    """A number in another unit than its rule's states the one the profile has, and no other: nor
+    the number as it is typed."""
     for one in said:
-        assert journal_quotes_gate.says_number(one["key"], one["text"], one["value"]), one
-        assert not journal_quotes_gate.says_number(one["key"], one["text"], one["other"]), one
+        if one["value"] is not None:
+            assert journal_quotes_gate.says_number(one["key"], one["text"], one["value"]), one
+        for other in one["others"]:
+            assert not journal_quotes_gate.says_number(one["key"], one["text"], other), (one, other)
 
 
 def _a_length_is_read_in_one_unit(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(journal_quotes_gate, "_OTHER_UNITS", {})
+    patch.setattr(journal_quotes_gate, "_IN", {"mm": {"inch": ((), 0)}})
 
 
 def _a_length_is_any_number_near_it(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(journal_quotes_gate, "_OTHER_UNITS", {
-        key: tuple((unit, each, 12.0) for unit, each, _near in units)
-        for key, units in journal_quotes_gate._OTHER_UNITS.items()})  # fmt: skip
+    patch.setattr(journal_quotes_gate, "_IN", {
+        unit: {other: (ways, 12.0) for other, (ways, _near) in others.items()}
+        for unit, others in journal_quotes_gate._IN.items()})  # fmt: skip
+
+
+def _a_number_is_the_rule_s_whatever_its_unit(patch: pytest.MonkeyPatch) -> None:
+    real = journal_quotes_gate._without
+    patch.setattr(journal_quotes_gate, "_without", lambda written, each, text, value: (
+        text, real(written, each, text, value)[1]))  # fmt: skip
+
+
+def _a_part_of_an_inch_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_quotes_gate, "_PART", re.compile(r"(?!)"))
+
+
+def _thousands_set_off_are_a_part_of_one(patch: pytest.MonkeyPatch) -> None:
+    plain = r"(?<![0-9.,])[0-9]{1,5}(?:[.,][0-9]{1,3})?"
+    numbers = journal_quotes_gate._NUMBERS.replace(journal_quotes_gate._PLAIN_NUMBER, plain)
+    patch.setattr(journal_quotes_gate, "_NUMBERS", numbers)
+    patch.setattr(journal_quotes_gate, "_PLAIN_NUMBER", plain)
+    patch.setattr(journal_quotes_gate, "_SET_OFF", re.compile(r"(?!)"))
 
 
 def _a_unit_is_of_one_number(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(journal_quotes_gate, "_NUMBERS", rf"({journal_quotes_gate._PLAIN_NUMBER}) ?-?")
+    patch.setattr(journal_quotes_gate, "_NUMBERS",
+                  rf"(?P<numbers>{journal_quotes_gate._PLAIN_NUMBER})")  # fmt: skip
 
 
 # ------------------------------------------------------------------- a suggested edit
@@ -44300,6 +44321,9 @@ BROKEN = {
        for case, broken in (
            ("a length is read in the profile's unit alone", _a_length_is_read_in_one_unit),
            ("a length in another unit is any number near it", _a_length_is_any_number_near_it),
+           ("a number is the rule's whatever its unit", _a_number_is_the_rule_s_whatever_its_unit),
+           ("a part of an inch is a number of its own", _a_part_of_an_inch_is_a_number_of_its_own),
+           ("thousands set off are a part of one", _thousands_set_off_are_a_part_of_one),
            ("a unit is that of the number before it alone", _a_unit_is_of_one_number),
        )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)

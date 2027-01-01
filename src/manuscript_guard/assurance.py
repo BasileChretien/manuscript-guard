@@ -300,8 +300,12 @@ def _comments(project: Project) -> list[str]:
 
 
 def _figures(project: Project) -> list[str]:
-    """Who reviewed the figures, and the last time one was."""
-    reviews = [_read(path) for path in sorted(project.path("figures").rglob("*.review.yaml"))]
+    """Who reviewed the figures, and the last time one was. Of a figure read again the newest
+    reading alone: the run rests on none before it."""
+    from manuscript_guard.earlier_readings import is_earlier
+
+    records = sorted(project.path("figures").rglob("*.review.yaml"))
+    reviews = [_read(path) for path in records if not is_earlier(path)]
     reviews = [review for review in reviews if review.get("reviewed_by")]
     if not reviews:
         return []

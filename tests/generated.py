@@ -35283,16 +35283,34 @@ OTHER_UNITS: dict[str, tuple[str, tuple[str, ...], float, tuple[int, ...]]] = {
     "inches": ("figures.max_height_mm", ("inches", "inch", "in"), 25.4, (35, 51, 70, 92)),
     "kilobytes": ("figures.max_file_mb", ("KB", "kB", "kilobytes"), 0.001, (2000, 5000, 7000)),
     "gigabytes": ("graphical_abstract.max_file_mb", ("GB", "gigabytes"), 1000, (10, 20)),
+    "picas": ("figures.widths_mm", ("picas",), 25.4 / 6, (210, 430)),
+    "points": ("figures.widths_mm", ("pt", "points"), 25.4 / 72, (2520, 5160)),
+    "millimetres": ("figures.min_line_pt", ("mm", "millimetres"), 72 / 25.4, (2, 3, 5)),
+    "dots per cm": ("figures.min_dpi", ("dots per cm", "pixels/cm"), 2.54, (1180, 2360)),
+}  # fmt: skip
+#: A unit that has no way into the rule's.
+NO_WAY = (("figures.widths_mm", "pixels"), ("figures.widths_mm", "dpi"), ("figures.widths_mm", "%"),
+          ("graphical_abstract.width_px", "cm"), ("graphical_abstract.width_px", "pixels per inch"),
+          ("figures.min_dpi", "mm"), ("figures.max_file_mb", "pixels"))  # fmt: skip
+#: A number of inches with a part of one, and of kilobytes with its thousands set off, as a page
+#: writes them, with what the rule has for it.
+AS_WRITTEN = {
+    "a part of an inch": ("figures.widths_mm", ("inches", "inch", "in"), (
+        ("3 1/2", 89), ("3\u00bd", 89), ("3-1/2", 89), ("7 \u00bc", 184), ("6 7/8", 175))),
+    "thousands": ("figures.max_file_mb", ("KB", "kilobytes"), (
+        ("10,000", 10), ("10 000", 10), ("25,000", 25), ("10\u202f000", 10))),
 }  # fmt: skip
 #: Where the number stands beside another of its unit, `{n}` and `{m}`.
-_UNIT_SAYS = ("no more than {n} {u}", "{n}{u} each", "either {n} or {m} {u} here", "{m} to {n} {u}",
-              "from {n}-{m} {u}", "{m}, {n} {u}.", "a {n}-{u} file")  # fmt: skip
+_UNIT_SAYS = ("no more than {n} {u}", "{n}{u} each", "either {n} or {m} {u} wide", "{m} to {n} {u}",
+              "from {n}-{m} {u}", "{m}, {n} {u}.", "a {n}-{u} file", "the most ({u}): {n}",
+              "its size in {u}: {n}, {m}")  # fmt: skip
 
 
 @st.composite
 def other_units(draw: st.DrawFn) -> list[dict[str, Any]]:
     """For every unit of `OTHER_UNITS`, a sentence with a number in it, alone or beside another, the
-    number the profile has for it, and one that the sentence does not say."""
+    number the profile has for it, and those that the sentence does not say: another, and the number
+    as it is typed. For each of `NO_WAY` the last alone, and for each of `AS_WRITTEN` the first."""
     made = []
     for unit in sorted(OTHER_UNITS):
         key, forms, each, tenths = OTHER_UNITS[unit]
@@ -35300,10 +35318,25 @@ def other_units(draw: st.DrawFn) -> list[dict[str, Any]]:
         comma = draw(st.booleans())
         n, m = (f"{one:g}".replace(".", "," if comma else ".") for one in (number, number * 4))
         says = draw(st.sampled_from(_UNIT_SAYS))
-        value = round(number * each) if each > 1 else number * each
-        made.append({"unit": unit, "key": key, "value": value,
-                     "other": value * 2 if each >= 1000 else value * 10 if each < 1 else value + 11,
-                     "text": says.format(n=n, m=m, u=draw(st.sampled_from(forms)))})  # fmt: skip
+        value = number * each if each < 0.01 else round(number * each, 1 if key[-2:] == "pt" else 0)
+        other = value * 2 if each >= 1000 else value * 10 if each < 0.01 else value + 11
+        # Beside one that is four times it, a number may be what another says in the rule's unit.
+        u = draw(st.sampled_from(forms))
+        # "In:" is a word.
+        text = (says if u != "in" else says.replace("in {u}:", "({u}):")).format(n=n, m=m, u=u)
+        made.append({"unit": unit, "key": key, "value": value, "others": [other, number],
+                     "text": text})  # fmt: skip
+    for key, unit in NO_WAY:
+        number = draw(st.integers(21, 900))
+        text = draw(st.sampled_from(_UNIT_SAYS)).format(n=number, m=number * 4, u=unit)
+        made.append({"unit": unit, "key": key, "value": None, "others": [number], "text": text})
+    for unit in sorted(AS_WRITTEN):
+        key, forms, numbers = AS_WRITTEN[unit]
+        written, value = draw(st.sampled_from(numbers))
+        text = f"{draw(st.sampled_from(('no more than', 'at most', 'up to')))} {written} " \
+               f"{draw(st.sampled_from(forms))} wide"  # fmt: skip
+        made.append({"unit": unit, "key": key, "value": value, "others": [value + 11],
+                     "text": text})  # fmt: skip
     return made
 
 

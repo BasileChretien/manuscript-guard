@@ -643,3 +643,19 @@ What is left is given with it, each thing with its kind, its reason and its word
 that showed only what merged would hide a correction its author believes was made. Each reason has
 one home, `import_told.WHY`, which the terminal prints from; and the suite holds every import it
 runs, whatever the test is about, to the sentences it printed (`tests/held_json.py`).
+
+**A yes to an import is to what was shown, as it is for a co-author's answers** (2027-01-01, R9 of
+the desktop app's design for 0.3). A page shows what a document brings, a person says yes, and in
+between a file may be saved, a comment filed or the document sent again. So `import --json` gives a
+fingerprint of all it would do, with the document it read, and `--apply --agreed <fingerprint>`
+looks once more and writes only where that gives the same one. What is written is then held to the
+document and the text that this last look read. **Rejected: to plan once and write from the
+plan.** An import writes in three places, the replies to reference proposals, the text with the
+comments, and a finding's answer, each worked out as the one before is done; one plan for all of
+them would be a second way to import. The price is that the comparison is built twice.
+Not agreed is a field, `agreed`, and no new reason in `refused`: a front end holds that list, and a
+value it does not know raises the schema's number.
+
+`changed_by` gives the names on the tracked changes, so that a page can say whose a document is
+before anything of it is written. They are Word's word, and nothing here can hold them to anything:
+a co-author's page carries a token that its build recorded, and a document of Word's has none.

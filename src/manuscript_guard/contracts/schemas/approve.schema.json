@@ -6,7 +6,7 @@
   "$defs": {
     "author": {
       "type": "object",
-      "required": ["name", "as", "state", "approved_on", "note", "file", "findings"],
+      "required": ["name", "as", "state", "approved_on", "note", "came_by", "file", "findings"],
       "additionalProperties": false,
       "properties": {
         "name": { "description": "As authors.yaml gives it.", "type": "string" },
@@ -23,6 +23,22 @@
           "type": ["string", "null"]
         },
         "note": { "description": "What they said with it, or null.", "type": ["string", "null"] },
+        "came_by": {
+          "description": "The answers file of their checker page, where they gave it there; null where `approve` recorded it, or where there is none of theirs. `page` is the page in checks/bundles.csv, `answered_at` when they pressed its button, and `file_sha256` the file.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["page", "answered_at", "file_sha256"],
+              "additionalProperties": false,
+              "properties": {
+                "page": { "type": "string" },
+                "answered_at": { "type": "string" },
+                "file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          ]
+        },
         "file": {
           "description": "The file it is kept in, or would be, from the project's folder.",
           "type": "string"

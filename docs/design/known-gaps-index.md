@@ -235,6 +235,8 @@ hand: run it after adding an entry, closing one or changing a title.
 ## Open, recorded as each change landed
 
 - A figure review does not survive a change of plotting library.
+- A figure's reading stands when its legend changes.
+- Of a figure read more than once, `check` goes by the newest reading alone.
 - Raster figures cannot be inspected for numeric text.
 - G10 verifies that a review happened, not that it was right.
 - Changing the digest algorithm invalidates every stored review.
@@ -995,3 +997,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.
 - `respond --divided` and `letter/enter` take the divided letter as it was put right.
 - A covering letter is held to its numbers and its record, and to nothing it argues.
+- An approval on a checker page is of what the page carried, and by whoever held it.

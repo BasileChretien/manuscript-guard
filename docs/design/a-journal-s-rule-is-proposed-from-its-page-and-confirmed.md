@@ -145,8 +145,10 @@ These are thirty rules of the same kind, with five choices of their own. Each ca
 - **An artwork rule may have a quote, and need not.** `quotes:` had no key for one. A rule
   that is confirmed always has its words. One that is not quoted gets no new warning, since the block
   says where it was read, and a profile of before would else be warned of for each.
-- **A width may be in another unit than the profile's.** A guide gives a column in centimetres or
-  inches as often as in millimetres. "3.5 inches" states 89 mm, to half a millimetre.
+- **A number may be in another unit than its rule's, and then counts only once converted.** A guide
+  gives a column in centimetres or inches as often as in millimetres. "3.5 inches" states 89 mm, to
+  half a millimetre, and does not state 3.5. The rule's name says its unit, `widths_mm`. A unit with
+  no way into it, such as pixels for a width in millimetres, states nothing.
 
 A box of another name is left to who fills the file, as a statement of another name is. So are the
 rules of their own that a guide gives for the figures of the supplement.

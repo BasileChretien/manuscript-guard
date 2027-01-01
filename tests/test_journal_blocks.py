@@ -10,6 +10,7 @@ millimetres.
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
 from typing import Any
 
@@ -208,6 +209,59 @@ def test_a_number_the_words_do_not_state_is_refused(
         ("graphical_abstract.max_file_mb", "500 kB at most", 0.5, True),
         ("figures.max_file_mb", "no more than 1 GB", 1000, True),
         ("figures.max_file_mb", "500 KB at most", 5, False),
+        # A number in another unit is not one of the rule's until it is converted.
+        ("figures.widths_mm", "one column is 8.9 cm wide", 8.9, False),
+        ("figures.widths_mm", "7 inches wide", 7, False),
+        ("figures.widths_mm", "7 in wide", 7, False),
+        ("figures.widths_mm", "one column 90 mm, two columns 19 cm", 19, False),
+        ("figures.widths_mm", "one column 90 mm, two columns 19 cm", 190, True),
+        ("figures.widths_mm", "one column 90 mm, two columns 19 cm", 90, True),
+        ("figures.widths_mm", "89 mm (3.5 inches)", 89, True),
+        ("figures.widths_mm", "1,050 pixels wide", 1050, False),
+        ("figures.widths_mm", "at 300 d.p.i. or more", 300, False),
+        ("figures.widths_mm", "100% of the column", 100, False),
+        ("figures.widths_mm", "252 points wide", 252, False),
+        ("figures.widths_mm", "252 points wide", 89, True),
+        ("figures.widths_mm", "one column is 21 picas", 21, False),
+        ("figures.widths_mm", "one column is 21 picas", 89, True),
+        ("figures.max_height_mm", "up to 9.5 inches tall", 9.5, False),
+        ("figures.max_file_mb", "500 KB at most", 500, False),
+        ("graphical_abstract.max_file_mb", "500 KB at most", 500, False),
+        ("figures.max_file_mb", "files of 300 KB to 20 MB", 20, True),
+        ("figures.min_line_pt", "lines at least 0.25 mm thick", 0.25, False),
+        ("figures.min_line_pt", "lines at least 0.25 mm thick", 0.7, True),
+        ("figures.min_line_pt", "lines of 0.5 pt (0.18 mm)", 0.5, True),
+        ("figures.min_text_pt", "letters at least 2 mm high", 2, False),
+        ("figures.min_text_pt", "at least 7 in Arial", 7, True),
+        ("figures.min_dpi", "118 dots per cm", 118, False),
+        ("figures.min_dpi", "118 dots per cm", 300, True),
+        ("figures.min_dpi", "300 pixels per inch", 300, True),
+        ("graphical_abstract.width_px", "13 cm wide", 13, False),
+        ("graphical_abstract.width_px", "300 pixels per inch", 300, False),
+        ("graphical_abstract.width_px", "1,328 x 531 pixels (13 x 5 cm)", 1328, True),
+        # The ways a page writes a number before its unit.
+        ("figures.max_file_mb", "10,000 KB at most", 10, True),
+        ("figures.max_file_mb", "10 000 KB at most", 10, True),
+        ("figures.widths_mm", "18 \u00d7 23 cm", 180, True),
+        ("figures.widths_mm", "3 1/2 inches", 89, True),
+        ("figures.widths_mm", "3-1/2 inches", 89, True),
+        ("figures.widths_mm", "3\u00bd inches", 89, True),
+        ("figures.widths_mm", "3 \u00bd inches", 89, True),
+        ("figures.widths_mm", "3 1/2 inches", 51, False),
+        ("figures.widths_mm", "maximum width (cm): 8.9", 89, True),
+        ("figures.widths_mm", "maximum width (cm): 8.9", 8.9, False),
+        ("figures.widths_mm", "widths in cm: 8.9, 18.3", 183, True),
+        ("figures.widths_mm", "the width (mm): 89", 89, True),
+        ("figures.widths_mm", "one column (3.5 inches): 89 mm", 89, True),
+        ("figures.min_dpi", "submit figures in: 300 dpi", 300, True),
+        ("figures.min_dpi", "its pixels per inch: 300", 300, True),
+        ("figures.min_dpi", "its dots per cm: 118", 300, True),
+        ("figures.widths_mm", "its width in %: 50", 50, False),
+        ("figures.widths_mm", "a 3.5-in column", 3.5, False),
+        ("figures.widths_mm", "a 3.5-in column", 89, True),
+        # An "in" that may be inches or a word is read both ways.
+        ("figures.widths_mm", "3.5 in single columns", 89, True),
+        ("figures.widths_mm", "supply 89 in TIFF format", 89, True),
         # Another rule's number has the profile's unit alone.
         ("limits.figures", "8.9 cm", 89, False),
     ],
@@ -216,6 +270,28 @@ def test_a_length_or_a_size_may_be_given_in_another_unit(
     key: str, quote: str, value: float, states: bool
 ) -> None:
     assert says_number(key, quote, value) is states
+
+
+@pytest.mark.parametrize("row", ["100 200 300 400 ", "1 2 3 ", "10, 20 to 40 x ", "1/2 3/4 "])
+def test_a_long_row_of_numbers_is_read_in_no_time(row: str) -> None:
+    started = time.perf_counter()
+    assert not says_number("figures.widths_mm", row * 200, 77)
+    assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize(
+    ("key", "typed", "value"),
+    [
+        ("figures.max_file_mb", "0.500", 0.5),
+        ("figures.min_line_pt", "0,250", 0.25),
+        ("figures.max_file_mb", "1,500", 1500),
+        ("graphical_abstract.width_px", "1,328", 1328),
+    ],
+)
+def test_a_number_typed_with_a_zero_before_it_has_no_thousands(
+    key: str, typed: str, value: float
+) -> None:
+    assert journal_blocks.value_of(key, [typed]) == value
 
 
 # -------------------------------------------------------------- the figures' files

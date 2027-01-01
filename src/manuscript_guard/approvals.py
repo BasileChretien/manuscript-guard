@@ -16,22 +16,26 @@ corresponding author's decision, and an approval given by e-mail is still one.
 
 A program that shows the author the paper and asks them, as the desktop app does, gives back
 the `fingerprint` of what it showed (`Version`), and nothing is written where the paper has
-changed since. `standing` says where an author's approval stands, for `submit` and for what
-`approve --json` prints (`approvals_told.py`).
+changed since. A co-author without the toolkit approves on their checker page, and `checker import`
+writes the approval, of the version that page showed (`checking/approving.py`). `standing` says
+where an author's approval stands, for `submit` and for what `approve --json` prints
+(`approvals_told.py`).
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 import yaml
 
-from manuscript_guard.contracts._schema import read_structured, validate
+from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.said import say
@@ -79,6 +83,12 @@ def _digest_of(front: tuple[tuple[str, str], ...]) -> str:
     return digest.hexdigest()
 
 
+def fingerprint_of(digests: Mapping[str, str]) -> str:
+    """What stands for a version, by all that an approval of it holds (`Version.digests`): each
+    digest with its name, in whatever order they come."""
+    return hashlib.sha256(json.dumps(dict(digests), sort_keys=True).encode("ascii")).hexdigest()
+
+
 def front_digest(project: Project) -> str:
     """The digest of `front_of`, which an approval records."""
     return _digest_of(front_of(project))
@@ -97,9 +107,20 @@ class Version:
         return _digest_of(self.printed)
 
     @property
+    def digests(self) -> dict[str, str]:
+        """What an approval of it holds, by name: what `approve` records, and what a checker page
+        carries and its answers file gives back. A digest added is added here and in the schema."""
+        return {"document_sha256": self.document, "front_sha256": self.front}
+
+    @property
     def fingerprint(self) -> str:
-        """What stands for both, for a program to give back with the author's yes."""
-        return hashlib.sha256(f"{self.document} {self.front}".encode("ascii")).hexdigest()
+        """What stands for them all, for a program to give back with the author's yes."""
+        return fingerprint_of(self.digests)
+
+    def is_of(self, given: Mapping) -> bool:
+        """Whether what an approval holds, `given`, is of this version. One given before a digest
+        was held to has none of it, and is judged by the others, as it was given."""
+        return all(given.get(name) in (None, now) for name, now in self.digests.items())
 
 
 def version_of(project: Project) -> Version:
@@ -188,27 +209,68 @@ def approve(project: Project, author: dict, note: str | None = None,
             "the paper, or what is printed in the authors' names, has changed since it was "
             "shown; read it again before you approve it"
         )
-    record = {
-        "schema": SCHEMA,
-        "author": name_of(author),
-        "approved_on": date.today().isoformat(),
-        "document_sha256": version.document,
-        "front_sha256": version.front,
-    }
+    path = path_of(project, author)
+    write_record(path, record_of(author, version.digests, date.today().isoformat(), note=note))
+    return path
+
+
+def record_of(author: dict, digests: Mapping[str, str], on: str, *, note: str | None = None,
+              came_by: dict[str, str] | None = None) -> dict:  # fmt: skip
+    """The record of an author's approval, given on the day `on`, of the version the digests are
+    of (`Version.digests`); with `came_by`, by the answers file of their checker page."""
+    record = {"schema": SCHEMA, "author": name_of(author), "approved_on": on, **digests}
     if author.get("orcid"):
         record["orcid"] = str(author["orcid"])
     if note:
         record["note"] = note
-    path = path_of(project, author)
+    if came_by:
+        record["came_by"] = came_by
+    return record
+
+
+def write_record(path: Path, record: dict) -> None:
+    by = "checker import` from the file of their page" if record.get("came_by") else "approve`"
     path.parent.mkdir(exist_ok=True)
     path.write_text(
-        "# Written by `manuscript-guard approve`: this author's approval of the manuscript,\n"
+        f"# Written by `manuscript-guard {by}: this author's approval of the manuscript,\n"
         "# bound to what it said. Approve again after a change; never edit by hand.\n"
         + yaml.safe_dump(record, sort_keys=False, allow_unicode=True),
         encoding="utf-8",
         newline="\n",
     )
-    return path
+
+
+def recorded_for(
+    project: Project, author: dict, pending: Mapping[Path, dict] | None = None
+) -> tuple[dict | None, str]:
+    """The approval on record for this author, or None, and why the file that would hold it
+    cannot be used, or "". One that is about to be written, in `pending` by its file, counts as
+    on record: two authors can have one file (`slug_of`)."""
+    path = path_of(project, author)
+    named = f"{DIRECTORY}/{path.name}"
+    if pending and path in pending:
+        held = pending[path]
+        return (held, "") if _names(held, author) else (None, f"{named} is {held['author']}'s")
+    if not path.is_file():
+        return None, ""
+    try:
+        document = read_structured(path)
+    except ContractError as exc:
+        return None, f"{named} cannot be read ({exc})"
+    if not validate(document, "approval", path).ok:
+        return None, f"{named} is no approval that can be read"
+    if not _names(document, author):
+        return None, f"{named} is {document['author']}'s"
+    return document, ""
+
+
+#: What is said after an approval that came by the author's checker page.
+BY_PAGE = ", by the file of their checker page"
+
+
+def by_page(record: dict | None) -> str:
+    """`BY_PAGE` where the approval came so, or ""."""
+    return BY_PAGE if (record or {}).get("came_by") else ""
 
 
 @dataclass(frozen=True)

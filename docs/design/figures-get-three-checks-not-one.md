@@ -129,3 +129,8 @@ the new reading under a new name, would have had each of those readers, and each
 tool, choose between them. The name still ends in `.review.yaml`: a deposit leaves it out, and a
 model that made it is still in the AI-use statement. A form that nobody finished is not put aside:
 it would stand on record as a reading, by a person who has not looked.
+
+The copy is made first, and is never taken away again, even where the new reading is then not filed.
+Two programs can file over one reading, and the second, which finds the copy there and makes none,
+goes by it. Until a new reading is filed, the copy is of the one the figure still has, so nothing
+tells it as an earlier one.

@@ -37,8 +37,23 @@ _EARLIER = re.compile(r"\.earlier-([1-9]\d*)", re.ASCII)
 def earlier(figure: Path) -> list[Path]:
     """`figure` under the name each of its earlier readings goes by, `forest.earlier-1.svg`, the
     newest first: `review_path` and `reply_path` of it are that reading and the reply to it. No
-    picture is kept, and there is none at these paths."""
-    return [_named(figure, number) for number in sorted(_numbers(figure), reverse=True)]
+    picture is kept, and there is none at these paths. A copy whose filing did not go through is of
+    the reading the figure still has, and is none of these."""
+    kept = [_named(figure, number) for number in sorted(_numbers(figure), reverse=True)]
+    if kept:
+        now, copy = review_path(figure), review_path(kept[0])
+        held = TextFiles.at([now, copy], figure.parent).held
+        if held[now] is not None and held[now] == held[copy]:
+            return kept[1:]
+    return kept
+
+
+def is_earlier(review: Path) -> bool:
+    """Whether the record at `review` has the name an earlier reading is kept under, and is not the
+    review of a picture that has such a name itself."""
+    stem = os.path.normcase(review.name[: -len(REVIEW_SUFFIX)])
+    named = re.search(_EARLIER.pattern + r"\Z", stem, re.ASCII) is not None
+    return named and not _is_a_figure(review.with_name(f"{stem}.svg"))
 
 
 @dataclass(frozen=True)
@@ -58,27 +73,25 @@ class Before:
 
     def give_way(self, text: str) -> None:
         """File `text` as the figure's record, this one kept. First the copies, then the new record
-        in one move: stopped in between, nothing is lost, and the same command finds the copies."""
+        in one move: stopped in between, nothing is lost, and the same command finds the copies.
+
+        Nor is a copy taken away where the move is refused. Somebody else who files over the same
+        reading may have found it there by then, made none, and be about to go by it."""
         from manuscript_guard.panel.run import _write_new
 
         now, reply = review_path(self.figure), reply_path(self.figure)
-        made: list[Path] = []
         try:
+            self.files.unchanged()
+            self.files.writable([now])
             for path, at in _pairs(self.figure, self.kept):
                 held = self.files.held[path]
                 # Another file of that name, filed since it was free, is refused by the writing.
                 if held is not None and TextFiles.at([at], at.parent).held[at] != held:
                     _write_new(at, held)
-                    made.append(at)
             self.files.write({now: text.encode("utf-8")})
         except (FileExistsError, TextChangedError):
-            _take_back(made)
             raise _meanwhile(now) from None
-        except TextNotWrittenError:
-            _take_back(made)
-            raise
         except OSError as error:
-            _take_back(made)
             raise _not_written(self.path, error) from None
         if self.files.held[reply] is not None:
             # It is in its copy. Where another program holds it, it stays, and G10 says that its
@@ -201,11 +214,5 @@ def _named(figure: Path, number: int) -> Path:
     return figure.with_name(f"{figure.stem}.earlier-{number}{figure.suffix}")
 
 
-def _take_back(made: list[Path]) -> None:
-    for path in made:
-        with contextlib.suppress(OSError):
-            path.unlink()
-
-
-__all__ = ["Before", "before", "earlier", "file_over", "is_the_question", "record_at",
-           "unanswered"]  # fmt: skip
+__all__ = ["Before", "before", "earlier", "file_over", "is_earlier", "is_the_question",
+           "record_at", "unanswered"]  # fmt: skip

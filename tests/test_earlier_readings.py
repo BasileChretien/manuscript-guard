@@ -19,8 +19,9 @@ from test_figures_told import MAIN, REVIEW, drawn_again, edited, only, told
 from test_finished_figure import BY, SVG, asked, filed, record, seen, under
 from test_review_quotes import loaded
 
-from manuscript_guard import earlier_readings
+from manuscript_guard import assurance, earlier_readings
 from manuscript_guard.cli import main
+from manuscript_guard.finished_reading import NotFiledError
 from manuscript_guard.gates.figure_review import check_figure_reviews
 from manuscript_guard.gates.figures import content_digest
 from manuscript_guard.text_files import TextFiles, TextNotWrittenError
@@ -200,6 +201,47 @@ def test_a_record_that_cannot_be_written_over_leaves_all_as_it_was(
         os.chmod(review, stat.S_IREAD | stat.S_IWRITE)
 
 
+def test_a_copy_that_another_filing_goes_by_is_never_taken_away(
+    project: Path, monkeypatch
+) -> None:
+    """Two programs file over one reading. The second finds the first's copy, writes none, and is
+    done; the first then fails, and its copy is the only place where the reading is."""
+    was, reply = (project / REVIEW).read_bytes(), answered(project)
+    first, second = (earlier_readings.before(project / SVG) for _ in range(2))
+    write, waiting = TextFiles.write, [second]
+
+    def late(self: TextFiles, texts: Any) -> None:
+        if waiting:
+            waiting.pop().give_way("the second")
+        write(self, texts)
+
+    monkeypatch.setattr(TextFiles, "write", late)
+    with pytest.raises(NotFiledError, match="somebody filed or changed"):
+        first.give_way("the first")
+    assert (project / REVIEW).read_text("utf-8") == "the second"
+    assert (project / FIRST).read_bytes() == was
+    assert (project / FIRST_REPLY).read_bytes() == reply
+
+
+def test_a_record_held_open_leaves_a_copy_that_is_told_as_no_earlier_reading(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """Another filing may have found the copy by then, so it stays, and the next one goes on from
+    it. Until then the reading is the one the figure has, and it had none before."""
+    was = (project / REVIEW).read_bytes()
+
+    def held(self: TextFiles, texts: Any) -> None:
+        raise TextNotWrittenError("it is open in another program")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(TextFiles, "write", held)
+        assert filed(project, asked(project)) == 2
+    assert (project / REVIEW).read_bytes() == (project / FIRST).read_bytes() == was
+    assert only(told(capsys, project))["earlier"] == []
+    assert filed(project, asked(project)) == 0
+    assert [kept["file"] for kept in only(told(capsys, project))["earlier"]] == [FIRST.as_posix()]
+
+
 def test_a_command_stopped_half_way_leaves_one_copy_and_not_two(
     project: Path, monkeypatch
 ) -> None:
@@ -299,6 +341,20 @@ def test_the_audit_sheet_gives_what_a_reader_found_in_their_words(project: Path)
     paper = loaded(project)
     sheet = figure_sheet(paper, load_namespace(paper)[1])
     assert "- *warn*: The annotation reaches the right edge of the canvas." in sheet
+
+
+def test_check_counts_a_figure_read_twice_as_one_review(project: Path) -> None:
+    """What the run rests on is the newest reading, and nobody who read the figure before."""
+    first = f"1 figure review, by {MODEL} on 2026-08-03"
+    assert assurance._figures(loaded(project)) == [first]
+    assert filed(project, asked(project)) == 0
+    (said,) = assurance._figures(loaded(project))
+    assert said.startswith(f"1 figure review, by {BY} on ")
+    # A picture may have such a name itself, and its review is no earlier one.
+    other = project / SVG.with_name("forest.earlier-1.svg")
+    other.write_bytes((project / SVG).read_bytes())
+    (said,) = assurance._figures(loaded(project))
+    assert said.startswith(f"2 figure reviews, by {BY}, {MODEL}, the last on ")
 
 
 # ------------------------------------------------------------- limits, written in Known gaps

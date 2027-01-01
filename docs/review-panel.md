@@ -245,6 +245,10 @@ reply becomes its `overridden`, with the reply as the reason and its author as
 wording does not answer what the finding says. Nothing in the reader's words changes, so the
 seal still holds.
 
+`review --suggestions --json` writes no document. It prints each edit with the file and the line
+where its words stand today, or why it cannot be put in, for a program that shows it in the text
+([serve.md](serve.md#the-wordings-a-round-asks-for-review)).
+
 ## What a provider keeps
 
 Once a request has arrived, what the provider keeps of it and what it does with it are set by

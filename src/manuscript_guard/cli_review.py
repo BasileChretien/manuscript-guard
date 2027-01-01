@@ -179,6 +179,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.suggestions and args.json:
+        from manuscript_guard.cli_suggested import cmd_suggested
+
+        return cmd_suggested(args, (*(name for name in _NOT_WITH_ROUNDS if name not in (
+            "suggestions", "round")), "submission"))  # fmt: skip
     if args.seal and _not_sealing(args):
         print(
             "manuscript-guard: --seal seals a reading already filed, on its own: "
@@ -826,7 +831,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     from dataclasses import replace
 
     from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
-    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.gates.review import stamp_holds
     from manuscript_guard.merge import apply_plan, plan_import
     from manuscript_guard.roundtrip import (
         LIVE_CITATIONS,
@@ -917,7 +922,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     import_told.over(found)
     # Before the digest, and past --force: under other numbering an edit has no hunk to
     # check by hand, only a paragraph that is not the one it was made in.
-    stale = carried != document_digest(project)
+    stale = not stamp_holds(project, carried)
     try:
         numbered = numbering(project, edited, stale=stale)
     except RoundTripError as exc:
@@ -1957,7 +1962,7 @@ def _respond(args: argparse.Namespace) -> int:
             # document built from text that has since changed records a baseline describing
             # two different manuscripts - one command called that dangerous while the other
             # baked it into the revision record without a word.
-            from manuscript_guard.gates.review import document_digest
+            from manuscript_guard.gates.review import stamp_holds
             from manuscript_guard.roundtrip import (
                 RoundTripError,
                 numbering,
@@ -1985,10 +1990,9 @@ def _respond(args: argparse.Namespace) -> int:
                     f"the points into the round file."
                 )
                 return 1
+            stale = not stamp_holds(sent, carried)
             try:
-                numbered = numbering(
-                    sent, args.source, stale=carried != document_digest(sent)
-                )
+                numbered = numbering(sent, args.source, stale=stale)
             except RoundTripError as exc:
                 print(f"manuscript-guard: {exc}", file=sys.stderr)
                 return 2
@@ -2005,7 +2009,7 @@ def _respond(args: argparse.Namespace) -> int:
                 except RoundTripError as exc:
                     print(f"manuscript-guard: {exc}", file=sys.stderr)
                     return 2
-            if carried != document_digest(sent) and not args.force:
+            if stale and not args.force:
                 print(
                     f"{args.source.name} was not built from the manuscript as it now stands, "
                     f"so the paragraphs its comments point at are not the paragraphs on disk."
@@ -2482,7 +2486,8 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "build/suggestions/round-N.docx as Word tracked changes, each under its reader's "
         "name with its finding as a comment; accept or refuse them in Word, then `import` "
         "that document to record what was decided. An edit that would change a number, a "
-        "binding or a citation, or whose words are not found exactly once, is not written",
+        "binding or a citation, or whose words are not found exactly once, is not written. "
+        "With --json: write nothing, and print each edit with where its words stand in the text",
     )
     review.add_argument(
         "--report",

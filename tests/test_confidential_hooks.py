@@ -112,6 +112,26 @@ def test_a_command_that_names_it_is_refused(
     'manuscript-guard confidential delete "$F" --agreed 0123456789abcdef',
     "mguard 'confidential' --json delete $F", "cd $D; mguard confidential delete . --dry-run",
     "python -m manuscript_guard confidential \\\n  delete $F", "MGUARD.exe Confidential delete $F",
+    # The verb in broken quotes, on two lines, after an option's value, in a variable.
+    'cd $D; mguard confidential del"ete" .', "cd $D; mguard confidential 'del''ete' .",
+    "cd $D; mguard confidential de\\lete .", "cd $D; mguard confidential del\\\nete .",
+    "mguard confidential --agreed 0123456789abcdef delete $F",
+    'V=delete; mguard confidential $V "$F"', 'mguard confidential --json "$V" "$F"',
+    "mguard confidential $(echo delete) $F", "mguard confidential @verb",
+    # The tool in a variable, and a list in Python.
+    'MG="python -m manuscript_guard"; $MG confidential delete "$F"',
+    "python -c \"import os, subprocess; subprocess.run(['mguard', 'confidential', 'delete', f])\"",
+    "python - <<'E'\nsubprocess.run(['mguard', '--json',\n  'confidential',\n  'delete', f])\nE",
+    "python - <<'E'\nexe = which('mguard')\nrun([exe, \"confidential\", \"delete\", f])\nE",
+    "python -c \"from manuscript_guard.cli import main; main(['confidential', verb, f])\"",
+    # After where the output goes, in the list of PowerShell, in a command whose output is read.
+    "mguard confidential 2>/dev/null $V $F", "mguard confidential *>$null $V $F",
+    "mguard confidential --agreed 0123456789abcdef $V $F",
+    "mguard confidential @($V, $F)", "mguard confidential @('delete', $F)",
+    'grep odds <(mguard confidential delete "$F" --dry-run)',
+    "mguard confidential --agreed (Get-Content a.txt) delete $F",
+    'eval "mguard confidential" delete $F',
+    "python -c \"run(['mguard', 'confidential'] + ['delete', f])\"",
 ])  # fmt: skip
 def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
     command: str, desk: Path, capsys, monkeypatch
@@ -127,6 +147,20 @@ def test_a_deletion_is_the_persons_where_the_folder_cannot_be_told(
 @pytest.mark.parametrize("command", [
     "manuscript-guard confidential show $F", "mguard confidential start $F $P; git tag --delete x",
     "mguard check; echo confidential delete", "mguard confidential show delete-me",
+    "mguard confidential start reviews/delete $P", "mguard confidential --help",
+    "mguard confidential add $F --letter 'to delete/letter.docx'", "mguard confidential; ls $F",
+    "python -c \"subprocess.run(['mguard', 'confidential', 'start', f, 'delete.docx'])\"",
+    "git commit -m 'manuscript-guard: confidential papers, and what to delete'",
+    "mguard check $F && rm -r confidential $D",
+    # A sign that a shell or Python fills in, where no verb stands.
+    'grep -rn "manuscript-guard confidential" src/*.py', "rg 'mguard confidential' docs/$X",
+    'bash -c "grep -rn \\"mguard confidential\\" $D"', 'rg "mguard confidential .*" docs',
+    'git commit -m "docs: say what manuscript-guard confidential does, at $5 a go"',
+    "echo \"it's for a referee:\n\nmanuscript-guard confidential\" $F",
+    'echo "manuscript-guard confidential is for somebody else\'s paper? yes"',
+    'echo "see manuscript-guard confidential @ docs"', "mguard confidential --help 2>$null",
+    'mguard confidential --help > "$OUT"', "mguard confidential --help &> $OUT",
+    "echo 'mguard confidential <verb> $FOLDER'",
 ])  # fmt: skip
 def test_another_verb_is_not_a_deletion(command: str, desk: Path, capsys) -> None:
     found = sent(command, desk, capsys)

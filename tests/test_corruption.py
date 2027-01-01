@@ -54916,6 +54916,26 @@ def test_word_s_owner_file_is_no_built_document(project: Path) -> None:
     assert _documents_said(project) == [("document-stale", "manuscript.docx")]
 
 
+@pytest.mark.parametrize(("name", "options"), [
+    ("old-draft.docx", []), ("manuscript.docx", ["--document", "build/manuscript.docx"])])
+def test_submit_stops_at_a_stale_document_it_does_not_write_again(
+    project: Path, capsys, name: str, options: list[str]
+) -> None:
+    """It sets aside that `build/manuscript.docx` is stale where it writes it anew. One that no
+    build writes, and one that is given to be packed as it is, go to nobody while they are of an
+    earlier version."""
+    from manuscript_guard.cli import main
+
+    _a_docx(project / "build" / name, stamp="0" * 64)
+    options = [str(project / one) if "/" in one else one for one in options]
+    capsys.readouterr()
+    assert main(["submit", str(project), "--offline", *options]) == 1
+    assert f"{name} was built from a different manuscript" in capsys.readouterr().out
+    assert not (project / "build" / "submission").exists()
+    # It stops at its checks, before anything is built.
+    assert [one.name for one in (project / "build").glob("*.docx")] == [name]
+
+
 def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
     """A word changed after `submit` made the pack: the check named the document in `build/` and
     said nothing of the pack, which is what the journal receives (2026-12-30). So of a result, and

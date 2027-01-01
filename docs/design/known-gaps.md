@@ -1418,17 +1418,18 @@ a fix".
 - **What is said of a pack of an earlier version leaves some changes out, and says some that show
   nothing.** `pack-stale` holds the pack to the manuscript's text, the values, the cited works and the
   alternative texts it prints, the title page, the journal's name, the pictures, the reporting records
-  and the answers to the reviewers. The points below are those known. Accepted.
+  and the answers to the reviewers. The points below are those known, and `submit --made` calls a pack
+  `current` in the same cases, but where a point says otherwise. Accepted.
   - A change of the journal's profile alone, whose rules `journal-checklist.md` lists, is not said,
     nor is one of a reporting guideline's, whose items stand in each `checklist-*.md`, a further
     answer of a co-author, which `coauthor-verification.md` holds, or a setting of `paper.yaml` that
     changes how a document prints, such as `code_links`.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
-  - A file of the pack edited in its folder is not said: its checksum is in the manifest, and
-    nothing reads the file again.
+  - A file of the pack edited in its folder is not said by `check`, which does not read it again.
+    `submit --made` does, and says what became of each file.
     Pinned by `tests/test_pack_stale.py::test_what_is_not_held_to_the_paper_as_it_is`.
-  - A pack an older version made has the digest of the manuscript's words alone, and nothing is said
-    of a result or a title page changed since.
+  - A pack an older version made has the digest of the manuscript's words alone, and `check` says
+    nothing of a result or a title page changed since. `submit --made` says that nobody knows.
     Pinned by `tests/test_pack_stale.py::test_a_pack_made_before_the_manifest_said_what_it_is_of`.
   - A picture or a reporting record is held by its bytes. A figure's PDF drawn again has another date
     in it, and is named as changed where it shows the same.
@@ -1442,8 +1443,8 @@ a fix".
   - A document given with `--document` that was built before a value of `attested.yaml` or a picture
     changed is taken to be of those there are: the stamp of a build says nothing of them.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_what_its_stamp_leaves_out`.
-  - A document given with `--document` that does not say what it was built from is taken to be of the
-    text there is when it is packed.
+  - A document given with `--document` that does not say what it was built from is taken by `check` to
+    be of the text there is when it is packed. `submit --made` says that nobody knows.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.
   - Of a document given that was built from other sources, which part of it is older is not said, and
     the sources may differ in what prints nothing, such as the time an analysis ran.

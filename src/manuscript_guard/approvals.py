@@ -163,6 +163,8 @@ def find_author(project: Project, said: str) -> dict:
         # An address two of them share was the first one's alone (2027-01-01).
         if len({name_of(a) for a in found}) > 1:
             raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors; give the full name")
+        if len({slug_of(a) for a in found}) > 1:  # one name too, and an ORCID iD each
+            raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors; give the ORCID iD")
         if found:
             return found[0]
     for test in (
@@ -182,25 +184,34 @@ def path_of(project: Project, author: dict) -> Path:
     """The file an author's approval is kept in. Two authors who give one e-mail address, as a
     laboratory's, and no ORCID iD had one file, and the second approval took the first one's place
     without a word (2027-01-01): each has a file of their own, named by the address and their
-    name. An approval given before the address was shared, or before this, is where it was."""
+    name. An approval given before the address was shared, while it was, or before this is where
+    it was, so that no author has two."""
     folder, name, slug = project.root / DIRECTORY, name_of(author), slug_of(author)
     others = {name_of(one) for one in authors_of(project) if slug_of(one) == slug} - {name}
-    alone = folder / f"{slug}.yaml"
-    if not others:
-        return alone
     named = _name_slug(name)
-    if named in map(_name_slug, others):  # "Li Wei" and "Li-Wei"
-        named += f"-{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
-    apart = folder / f"{slug}-{named}.yaml"
-    return alone if not apart.is_file() and _holds(alone, author) else apart
+    told = f"{named}-{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
+    alone, apart, apart_told = (folder / f"{one}.yaml"
+                                for one in (slug, f"{slug}-{named}", f"{slug}-{told}"))  # fmt: skip
+    if not others:
+        own = alone
+    elif named in map(_name_slug, others):  # "Li Wei" and "Li-Wei"
+        own = apart_told
+    else:
+        own = apart
+    kept = next((one for one in (alone, apart, apart_told) if _holds(one, author)), None)
+    if kept is not None:
+        return kept
+    # One nobody can read may be theirs as well as the other's, which is said.
+    return alone if _holds(alone, author) is None else own
 
 
-def _holds(path: Path, author: dict) -> bool:
-    """Whether the file is there and its approval is this author's."""
+def _holds(path: Path, author: dict) -> bool | None:
+    """Whether the file is there and its approval is this author's; None where it is there and
+    nobody can read whose it is."""
     try:
         document = read_structured(path) if path.is_file() else None
     except ContractError:
-        return False
+        return None
     return isinstance(document, dict) and _names(document, author)
 
 

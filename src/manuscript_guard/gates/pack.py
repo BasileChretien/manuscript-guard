@@ -65,6 +65,10 @@ FILES = say("the files it holds")
 #: Where the manifest says what a document given to `submit` was built from, by the document's
 #: own stamp, which is not what there is to build it from now.
 BUILT_FROM = "built_from_sha256"
+#: Whether `submit` built the document, was given it, or was given one with no record of what it
+#: was built from. A plain `submit` puts a document of its own in the place of one that was given.
+DOCUMENT = "document"
+BUILT, GIVEN, UNSTAMPED = "built", "given", "given, and it does not say what it was built from"
 #: Where it has the digest of the text, each file of it by its place (`_text`).
 TEXT_OF = "text_sha256"
 #: The files of the author's own, beside the `.tex` ones, that a LaTeX paper is set with.
@@ -84,10 +88,12 @@ def standing(project: Project, *, given: Path | None = None) -> dict[str, Any]:
 
     front = {"front_sha256": front_digest(project)}
     stamp = None if given is None else _stamp(given)
+    was = {DOCUMENT: BUILT if given is None else UNSTAMPED if stamp is None else GIVEN}
     if stamp is not None and stamp != document_digest(project):
-        return {BUILT_FROM: stamp, **front}
+        return {**was, BUILT_FROM: stamp, **front}
     pictures = _read(_drawn, project)
     return {
+        **was,
         "manuscript_sha256": manuscript_digest(project),
         **{name: said for name, _part, digest in _PRINTED
            if (said := _read(digest, project)) is not None},
@@ -152,6 +158,11 @@ def made_again(project: Project, held: dict[str, Any]) -> tuple[str, dict[str, A
         return say("`manuscript-guard import` takes the edits of the document that was packed into "
                    "the manuscript, and `manuscript-guard submit` then makes the pack again, in "
                    "place of this one: keep a copy first if this is the one the journal has"), None
+    if held.get(DOCUMENT) in (GIVEN, UNSTAMPED):
+        return say("`manuscript-guard submit --document` with the document that was given makes it "
+                   "again, in place of this one: keep a copy first if this is the one the journal "
+                   "has. `manuscript-guard submit` alone builds another document, without what was "
+                   "written in that one"), None
     latex = any(name.startswith("latex/") for name in _listed(held.get("files")))
     if latex and manuscript_format(project.path("manuscript")) != LATEX:
         return say("`manuscript-guard submit --latex` makes it again, in place of this one: keep a "
@@ -174,17 +185,19 @@ def held_to(project: Project, held: dict[str, Any]) -> Held:
     from manuscript_guard.approvals import front_digest
     from manuscript_guard.gates.review import document_digest, manuscript_digest
 
+    first = next(iter(_listed(held.get("files"))), "")
+    source = say("what {document} was built from", document=first)
     if BUILT_FROM in held:
         # Of which part an earlier build's document is older, its stamp does not say.
-        given = next(iter(_listed(held.get("files"))), "")
-        text = [(say("what {document} was built from", document=given), held[BUILT_FROM],
-                 document_digest(project))]  # fmt: skip
+        text = [(source, held[BUILT_FROM], document_digest(project))]
     else:
         # A pack made before its manifest had more has the text's digest alone.
         text = [] if TEXT_OF in held else [
             (TEXT, held.get("manuscript_sha256"), manuscript_digest(project))]  # fmt: skip
         text += [(part, held.get(name), _read(digest, project) if name in held else None)
                  for name, part, digest in _PRINTED if name != TEXT_OF or name in held]  # fmt: skip
+        # Packed as it was given, it may be of any text. A list from before this does not say.
+        text += [] if held.get(DOCUMENT) in (BUILT, GIVEN) else [(source, None, None)]
     parts = (
         *text,
         (FRONT, held.get("front_sha256"), front_digest(project)),

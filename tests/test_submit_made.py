@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 import yaml
 from build_runs import PROFILE
-from test_pack_stale import _pack, _word_changed
+from test_pack_stale import _given, _pack, _word_changed, _word_file
 
 from manuscript_guard import cli, pack_told, submit_told
 from manuscript_guard.build import SubmissionError
@@ -187,6 +187,32 @@ def _submit(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[s
 
 
 @pandoc
+def test_a_box_that_no_build_writes_again_stops_the_pack_while_it_is_old(
+    project: Path, capsys
+) -> None:
+    """Its staleness is set aside as each box's is, and the pack takes each box that is there. What
+    the build takes away is what its record names, which a cache that was cleared has lost (round 1
+    of #1394)."""
+    from test_journal_boxes import HIGHLIGHTS, _asks
+
+    from manuscript_guard.build.document import SOURCE_STAMP
+
+    _asks(project, boxes=[{**HIGHLIGHTS, "required": False, "file": "separate"}])
+    (project / "build").mkdir(exist_ok=True)
+    box = _word_file(project / "build" / "highlights.docx", None)
+    record = box.with_name(box.name + SOURCE_STAMP)
+    record.write_text("0" * 64 + "\n", encoding="utf-8")
+    code, said, err = _submit(project, capsys)
+    assert code == 1 and said["pack"] is None, err
+    assert said["error"]["code"] == "checks-failing"
+    assert "highlights.docx was built from a different manuscript" in err
+    for one in (box, record):
+        one.unlink()
+    code, said, err = _submit(project, capsys)
+    assert code == 0, err
+
+
+@pandoc
 def test_a_pack_stopped_half_way_is_a_part_of_one(
     project: Path, look: Look, capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -213,6 +239,19 @@ def test_a_pack_stopped_half_way_is_a_part_of_one(
     assert there["state"] == "part" and there["pack"] is None and there["findings"] == []
     assert there["unlisted"] == ["manuscript.docx"]
     assert "a pack that was not finished" in _said(project, capsys)
+
+
+def test_files_without_their_list_are_no_pack_of_an_earlier_run(project: Path) -> None:
+    from manuscript_guard.cli_build import _earlier_pack
+    from manuscript_guard.contracts import load_project
+
+    folder = project / "build" / "submission"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    (folder / "title-page.md").write_text("# A paper\n", encoding="utf-8")
+    assert _earlier_pack(load_project(project)[0]) == ""
+    (folder / "MANIFEST.yaml").write_text("files: []\n", encoding="utf-8")
+    assert "holds the pack of an earlier run" in _earlier_pack(load_project(project)[0])
 
 
 @pandoc
@@ -391,6 +430,40 @@ def test_how_it_is_made_again_is_how_it_was_made(project: Path, look: Look) -> N
     assert again["values"] is None and again["says"].startswith("`manuscript-guard import`")
 
 
+def test_a_document_that_was_given_is_not_taken_for_one_that_was_built(
+    project: Path, look: Look, tmp_path: Path
+) -> None:
+    """Nobody knows what a document with no record of its source is of, and a plain `submit` puts
+    another in its place, without what was written in it (round 1 of #1394)."""
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.review import document_digest
+
+    _given(project, _word_file(tmp_path / "typed.docx", None))
+    pack = look()["pack"]
+    assert (pack["version"], pack["changed"]) == ("unknown", [])
+    assert pack["not_compared"] == ["what typed.docx was built from"]
+    assert pack["again"]["values"] is None and "--document" in pack["again"]["says"]
+    _word_changed(project)
+    assert look()["pack"]["version"] == "earlier"
+    # One that says so, with a co-author's edits in it.
+    stamp = document_digest(load_project(project)[0])
+    _given(project, _word_file(tmp_path / "edited.docx", stamp))
+    pack = look()["pack"]
+    assert (pack["version"], pack["not_compared"]) == ("current", [])
+    assert pack["again"]["values"] is None and "--document" in pack["again"]["says"]
+
+
+def test_a_list_that_does_not_say_whether_its_document_was_given_is_not_called_current(
+    project: Path, look: Look
+) -> None:
+    """As each pack of 0.2.583 and before."""
+    _pack(project)
+    _list_of(project, lambda held: held.pop("document"))
+    pack = look()["pack"]
+    assert pack["version"] == "unknown"
+    assert pack["not_compared"] == ["what manuscript.docx was built from"]
+
+
 def test_that_the_journal_does_not_take_the_document_is_said_of_a_pack_alone(
     project: Path, look: Look
 ) -> None:
@@ -497,7 +570,8 @@ def test_a_supplement_taken_out_says_how_its_document_is_cleared(project: Path, 
     assert "rebuild with" in stale["supplementary.docx"]
     shutil.rmtree(project / "manuscript" / "supplementary")
     stale = _stale(project, capsys)
-    assert "the paper has no supplement now" in stale["supplementary.docx"]
+    assert "no build writes supplementary.docx from the paper as it is" in (
+        stale["supplementary.docx"])  # fmt: skip
     assert "rebuild with" in stale["manuscript.docx"]
 
 

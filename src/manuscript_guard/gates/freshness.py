@@ -532,14 +532,14 @@ def _check_built_document(project: Project) -> Report:
 
 
 def _no_build_makes_it(project: Project, document: Path) -> str | None:
-    """What clears a supplement's document once the paper has no supplement, which building
+    """What clears a supplement's document once no build writes it, which building
     again does not: the finding stood, and stopped `submit`, whatever was built (2027-01-01)."""
     from manuscript_guard.gates.numbers import SUPPLEMENTARY, has_supplement
 
     if document.name != f"{SUPPLEMENTARY}.docx" or has_supplement(project.path("manuscript")):
         return None
-    return say("the paper has no supplement now, so no build writes {name} again: move it out of "
-               "the build folder", name=document.name)  # fmt: skip
+    return say("no build writes {name} from the paper as it is now: move it out of the build "
+               "folder", name=document.name)  # fmt: skip
 
 
 #: A reference list citeproc formatted, as pandoc writes it: the list's bookmark, `refs`,

@@ -261,6 +261,50 @@ def test_two_authors_of_one_address_each_keep_their_approval(project: Path, caps
     assert not check_approvals(load_project(project)[0]).findings
 
 
+def test_an_approval_from_while_the_address_was_shared_still_stands(
+    project: Path, capsys
+) -> None:
+    """The other author gives an address of his own, and nothing that is printed has changed."""
+    one_address(project, "Ada Example", "Blaise Sample")
+    for name in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", name]) == 0
+    document_of(project / "authors.yaml",
+                lambda held: held["authors"][1].update(email="blaise@example.org"))  # fmt: skip
+    (ada, _blaise) = told(capsys, "approve", project)["authors"]
+    assert ada["state"] == "approved"
+    # It is renewed where it is, so that no author has two.
+    there = sorted((project / "approvals").iterdir())
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    assert sorted((project / "approvals").iterdir()) == there
+
+
+def test_two_of_one_name_and_one_address_are_told_apart_by_their_ids(
+    project: Path, capsys
+) -> None:
+    """The address was taken for the first one's, whoever gave it."""
+    def alike(document: dict) -> None:
+        for author, orcid in zip(document["authors"], (ADA, "0000-0001-5109-3700"), strict=False):
+            author.update(given="Wei", family="Zhang", email=SHARED, orcid=orcid)
+
+    document_of(project / "authors.yaml", alike)
+    assert "is given for 2 authors" in refused(capsys, project, "approve", "--as", SHARED)
+    assert not list((project / "approvals").glob("*"))
+
+
+def test_a_file_of_a_shared_address_that_cannot_be_read_is_said(project: Path, capsys) -> None:
+    """Whose it was, nobody can tell: neither is told that there is none."""
+    one_address(project, "Ada Example", "Blaise Sample")
+    (project / "approvals").mkdir(exist_ok=True)
+    damaged = project / "approvals" / "statistics@example.org.yaml"
+    damaged.write_text("author: [unclosed\n", encoding="utf-8")
+    assert set(states(told(capsys, "approve", project)).values()) == {"unread"}
+    for name in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", name]) == 0
+    said = told(capsys, "approve", project)
+    assert set(states(said).values()) == {"approved"}
+    assert len({one["file"] for one in said["authors"]}) == 2
+
+
 def test_an_address_two_authors_give_names_neither(project: Path, capsys) -> None:
     """It was taken for the first author's, whoever gave it. So was an ORCID iD given twice."""
     one_address(project, "Ada Example", "Blaise Sample")

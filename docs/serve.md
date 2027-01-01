@@ -978,7 +978,11 @@ its checks. It exits 0 whatever is there, and its schema is
   `true`.**
 - `version`: `current` where nothing of the paper has changed since, `earlier` where something has,
   which `changed` names, and `unknown` where something could not be compared, which `not_compared`
-  names, and nothing else has changed. Do not show `unknown` as current.
+  names, and nothing else has changed. Do not show `unknown` as current. A document that was given to
+  `submit` with no record of what it was built from is `unknown`, and so is each pack made before the
+  list said whether its document was given. A few things a pack prints are not held to the paper, and
+  a pack is `current` though they have changed: see "What is said of a pack of an earlier version" in
+  [Known gaps](design/known-gaps.md).
 - `this_submission`: false once a revision is opened after it. The pack is then the one the journal
   has, and that the paper has changed since is as it should be.
 - `files`: what the pack was made with, and what became of each (`since`). A document saved in Word
@@ -987,7 +991,8 @@ its checks. It exits 0 whatever is there, and its schema is
 - `unlisted`: files in the folder that no list names. Making a pack empties the folder: ask before
   these go.
 - `again`: the values to give `submit` for a pack of the same kind, beside those the program chooses,
-  or `null` where `submit` alone would make another, and `says` what to do first.
+  or `null` where `submit` alone would make another, as it would of a document that was given, and
+  `says` what to do first.
 - `findings`: what `check` finds of this pack at submission, `pack-stale` and `main-document-format`.
 
 It goes without the options that make a pack, and exits 2 with one. It writes nothing and sends

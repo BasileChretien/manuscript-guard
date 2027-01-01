@@ -620,6 +620,19 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     return replace(report, findings=kept)
 
 
+def _left_stale(project, before, after) -> Report:
+    """Of the staleness `_without_stale_document` took out of `before`, what the build did not
+    clear. A box whose record in `build/.cache` was lost is neither written again nor taken away
+    once the paper has it no more, and the pack takes each box that is there."""
+    from manuscript_guard.gates.freshness import _check_built_document
+
+    aside = {f.path for f in before.findings if f not in after.findings}
+    if not aside:
+        return Report()
+    return Report(tuple(f for f in _check_built_document(project).findings
+                        if f.code == "document-stale" and f.path in aside))  # fmt: skip
+
+
 def _superseded_unchecked(project) -> None:
     """The UNCHECKED copy of an older source taken away once a checked build has written
     `manuscript.docx`: left, it stayed stale with no build that could clear it. One someone
@@ -1061,6 +1074,7 @@ def _submit(args: argparse.Namespace) -> int:
 
     in_latex = manuscript_format(project.path("manuscript")) == LATEX or getattr(
         args, "latex", False)  # fmt: skip
+    found = report
     if args.document is None and not in_latex:
         # As `build` does: this writes the Word documents anew, and a change to the paper stopped
         # the pack until it had been built once for nothing (2027-01-01).
@@ -1158,6 +1172,13 @@ def _submit(args: argparse.Namespace) -> int:
             build_told.refused(2, build_told.code_of(why, build_told.BUILD), str(exc))
             print(f"\nThe pack is not assembled.{_earlier_pack(project)}")
             return 2
+        left = _left_stale(project, found, report)
+        if report.ok and left.findings:
+            build_told.found(left)
+            print(left.render(project.root))
+            return _no_pack(build_told.CHECKS,
+                            "A document in the build folder is of an earlier version, and this "
+                            "build did not write it again: move it out.")  # fmt: skip
         _said_code_links(project, links)
 
     # A build refused as a misread removes its document and its supplement, and a pack was

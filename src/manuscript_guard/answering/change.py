@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import codecs
 import hashlib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.answering.points import Edit, PointRefusedError, edited
@@ -61,11 +61,14 @@ def changed_by(
 
 def rewritten(
     path: Path, root: Path, new_text: Callable[[str], str], *, schema: str = ROUND,
-    digest: str | None = None,
+    digest: str | None = None, along: Mapping[Path, tuple[bytes, bytes]] | None = None,
 ) -> Written:  # fmt: skip
     """What `new_text` makes of the file at `path`, in its place, where it has the form
-    `schema` gives before and after. With `digest`, as `changed_by` holds it."""
+    `schema` gives before and after. With `digest`, as `changed_by` holds it. `along` is other
+    files, what each held as it was read and what it is to hold: all are written, or none."""
+    also = along or {}
     files = TextFiles.at([path], root)
+    files = replace(files, held={**files.held, **{one: was for one, (was, _new) in also.items()}})
     data = files.held[path]
     if data is None:
         raise PointRefusedError(say("{file} could not be read", file=path.name))
@@ -91,10 +94,10 @@ def rewritten(
             if schema == ROUND
             else "nothing was written, since the record would no longer have its form: {why}",
             why=said))  # fmt: skip
-    if new == text:
+    if new == text and not also:
         return Written(path, False, found)
     data = mark + new.encode("utf-8")
-    files.write({path: data})
+    files.write({**{one: new_one for one, (_was, new_one) in also.items()}, path: data})
     return Written(path, True, hashlib.sha256(data).hexdigest())
 
 

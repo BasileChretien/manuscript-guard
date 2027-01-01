@@ -694,6 +694,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An appraisal of a similar study's method is judgement, not a guarantee.
 - A signature is told from a model's by the words beside the name, not by who wrote it
 - `review --suggestions --json` places an edit by the text as it is typed.
+- A wording that is taken as `serve` is killed can be in the text with its finding open.
 - A suggested edit is placed only where it can be written exactly.
 - What was decided in Word is read from the bookmark and the comment.
 - What round 1 of #367's review recorded and left.

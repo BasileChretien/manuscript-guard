@@ -49,9 +49,10 @@ NOT_STATED = "ai-use-not-stated"
 UNDECLARED = "ai-use-undeclared"
 RECORD_DAMAGED = "ai-use-record-damaged"
 
-#: The words `import --apply` writes at the head of a finding's resolution when a suggested
-#: edit was accepted in Word (`suggestions._answer`).
-TAKEN = "Edited in Word as"
+#: The words at the head of a finding's resolution when a wording it asks for was taken: in Word,
+#: as `import --apply` writes it (`suggestions._answer`), or in the text (`answering.taken`).
+TAKEN_IN_WORD, TAKEN_HERE = "Edited in Word as", "Edited in the text as"
+TAKEN = (TAKEN_IN_WORD, TAKEN_HERE)
 
 #: A maker's name written as a model's: no white space, a provider, a slash and a model.
 _MODEL_NAME = re.compile(r"[^\s/]+/\S*[^\s/]")
@@ -772,6 +773,7 @@ def _came_of_it(talks: list[Assisted]) -> list[str]:
 
 __all__ = [
     "ASSISTED", "GATE", "KIND", "KINDS", "NOT_NEEDED", "NOT_STATED", "RECORD_DAMAGED", "TAKEN",
+    "TAKEN_HERE", "TAKEN_IN_WORD",
     "UNDECLARED", "UNNAMED", "Named", "Work", "ai_use_entries", "check_ai_use", "damage", "damaged",
     "declaration", "declared", "default_places", "describe", "every_work", "made_by", "mend",
     "model_work", "models", "not_needed", "places", "statement_hint", "supplement_text", "unread",

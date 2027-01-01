@@ -518,6 +518,7 @@ features:
     tests:
       - tests/test_build.py
       - tests/test_build_json.py
+      - tests/test_confidential_json.py
       - tests/test_offline_build.py
       - tests/test_raw_tex.py
       - tests/test_raw_html.py
@@ -1405,6 +1406,7 @@ features:
     tests:
       - tests/test_submission.py
       - tests/test_submit_json.py
+      - tests/test_confidential_json.py
       - tests/test_pack_stale.py
       - tests/test_latex_submit.py
       - tests/test_edited_word.py::test_no_pack_is_made_where_the_supplement_does_not_build
@@ -1511,6 +1513,7 @@ features:
     tests:
       - tests/test_package.py
       - tests/test_package_json.py
+      - tests/test_confidential_json.py
       - tests/test_ro_crate.py
       - tests/test_package_alone.py
     docs: docs/deposit.md
@@ -1834,7 +1837,7 @@ features:
       Keeps a paper a journal sent in a folder of its own, of which no review panel, no assistant
       and no agent that is recognised is given anything, whatever a setting says. The next version,
       the authors' letter and the person's comments are added to it, and it is all `audit` and
-      `compare` need.
+      `compare` need. Once the review is sent it is deleted, after a list of all that would go.
     status: works
     commands: [confidential]
     tests:
@@ -1842,12 +1845,13 @@ features:
       - tests/test_confidential_agents.py
       - tests/test_confidential_hooks.py
       - tests/test_confidential_versions.py
+      - tests/test_confidential_delete.py
     docs: docs/refereeing.md#a-folder-of-its-own-that-no-model-is-given
     limits: >-
       An agent's own tool for reading files is kept out by a rule of Claude Code alone, for the
       sessions that start in the folder. An agent that is not recognised, and has not our hooks, is
-      taken for a person when it runs `audit`. A copy made elsewhere has no mark. The folder is
-      deleted by hand.
+      taken for a person when it runs `audit`. A copy made elsewhere has no mark, and stays when
+      the folder is deleted.
 
   - id: referee-report
     stage: others

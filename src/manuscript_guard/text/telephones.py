@@ -7,7 +7,8 @@ slash or an area code in brackets, that are no decimal, no interval of two, no d
 
 What more is asked depends on what stands before it:
 
-* "+", or a 0 with a figure after it, begins no count. Nine figures are enough, with no word.
+* "+", or a 0 with a figure after it, begins no count. Nine figures are enough, with no word, and
+  eleven after "+1" or "+7", as every number there has.
 * The three groups of North America, 555-123-4567, need no word either.
 * After the word for a telephone, seven figures are enough.
 
@@ -25,6 +26,8 @@ from manuscript_guard.dates import readings
 
 #: The figures of the shortest and of the longest, and of the shortest with no word before it.
 _SHORTEST, _LONGEST, _WORDLESS = 7, 15, 9
+#: Ten figures follow the 1 of North America and the 7 of Russia, so "+123 456 789" is a change.
+_AFTER_ONE_OR_SEVEN = 11
 _SPACE = "[ \N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}]"
 _DASH = "[-\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{EN DASH}]"
 #: What joins two counts, "1200-1500", and of these, what may part two telephone numbers.
@@ -43,6 +46,7 @@ _ALONE = r"(?<![^\W_])(?<![.,/%)+\N{EN DASH}-])"
 _GOES_ON = re.compile(r"\.\d")
 #: "+", or a 0 that is not within a count, "9 061 009".
 _BEGINS_NO_COUNT = re.compile(rf"{_ALONE}(?=\(?\+[1-9]|(?<!\d{_SPACE})\(?0\d)")
+_ONE_OR_SEVEN = re.compile(rf"\(?\+{_SPACE}?[17]")
 #: No area code begins with 0 or 1.
 _NORTH_AMERICAN = re.compile(rf"{_ALONE}(?:1[ .-])?(?:\([2-9]\d\d\) ?|[2-9]\d\d[-.])"
                              r"\d{3}[-.]\d{4}(?=x\d|[\W_]|\Z)(?!%|[.,]\d|-\d)")  # fmt: skip
@@ -64,8 +68,25 @@ _LABEL = re.compile(
 _APART = re.compile(r"(?:(?P<line>\A|[\n|·•])[ \t*_>|-]*|[,;/(][ \t*_]*|\d\)?[ \t]+)"
                     r"(?:(?i:office|work|home|direct|main|private|personal|business|contact"
                     r"|department|lab|laboratory|clinic|hospital|secretary|my|our)[ \t]+)?\Z")
-#: Before the word where "is" leads to the number, "my direct line is". Patients have theirs.
+#: Before the word where "is" leads to the number: "my direct line is".
 _MINE = re.compile(r"\b(?i:my|our|his|her)\s(?:\w+\s)?\Z")
+#: What is said begins here, and not in the middle of a sentence, whose line may be broken.
+_BEGINS = r"(?:\A|\n[ \t]*\n|[.;:]\s)\s{0,3}"
+#: Or somebody's, where it begins with whose: "The corresponding author's mobile is".
+_SOMEBODYS = re.compile(
+    rf"(?:{_BEGINS}|[,(]\s?|\bthat\s)(?:(?i:the|my|our|his|her)\s)?"
+    r"(?:(?i:corresponding|first|last|senior)\s)?"
+    r"(?:(?i:author|secretary|assistant|colleague|coordinator)"
+    r"|(?:Dr|Prof|Professor|Mrs?|Ms)\.?(?:\s[\w-]+){1,2})"
+    r"['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")
+#: But a count is what follows "is" where it begins with how many there were and goes on to "is"
+#: with no "and", no mark and none of these verbs: "The number of patients reached by WhatsApp is".
+_HOW_MANY = re.compile(
+    rf"{_BEGINS}(?i:the)\s(?:[a-z]+\s)?(?:number|sum|total|count|mean|median|average)\sof\s"
+    r"(?:[a-z-]+\s)??(?!(?:his|this|its|us)\b)(?:[a-z-]*[a-rt-z]s|those|people|women|men|children)\s"
+    r"(?:(?!\b(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should|do|does|did"
+    r"|and|but|so|as|since|because|while|whose|if)\b|(?<!\w)-|-(?!\w)|\n[ \t]*(?:\n|[A-Z][a-z]*\s))"
+    r"(?:(?:Dr|Prof|Mrs?|Ms)\.|[\w\s'\N{RIGHT SINGLE QUOTATION MARK}-](?<!\d)))*\Z")
 #: Before the word in a sentence, whose line may be broken there.
 _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|of|to|from|in)\s\Z")
 #: A word that is an address's in a bracket or after a comma too, where "telephone" may be how some
@@ -73,8 +94,9 @@ _IN_A_SENTENCE = re.compile(r"\b(?i:by|via|through|over|per|the|an?|or|and|with|
 _SHORT = re.compile(r"(?i:tel|fax|ph|mob|tlf)(?![^\W_])")
 #: A word, a unit or a share on the same line says what was counted, unless the word goes on with
 #: the sentence or the address.
-_ON = (r"(?:or|and|if|for|when|between|from|during|until|any|e-?mail|web|https?|www|extn?"
-       rf"|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@")
+_ON = (r"(?:or|and|if|for|when|between|from|during|until|any|my|our|please|e-?mail|web|https?|www"
+       rf"|extn?|extension|poste|office|home|work|{_WORD})\b|x ?\d|to\b(?! ?\d)|[\w.+-]{{1,64}}@"
+       r"|[\w.-]{1,64}\.(?:org|com|net|edu|gov|eu)\b")
 _COUNTED = re.compile(rf"[*_]{{0,2}}{_SPACE}{{0,2}}(?:\([\d.,]{{1,6}}{_SPACE}?%|/?(?!{_ON})"
                       r"(?:[a-zµß-öø-ÿ]|[kMGT]?(?:Hz|Bq|Gy|Pa|eV|IU)\b|%))")  # fmt: skip
 #: In a sentence the line may be broken before what was counted, and these go on with it.
@@ -89,19 +111,27 @@ _ANOTHER = re.compile(rf"(?:[ \t]?\([A-Za-z ]{{1,15}}\))?(?:{_JOINS}|[ \t]{{0,3}
 
 # ---------------------------------------------------------------- how a result is written
 _THOUSANDS = rf"[1-9]\d{{0,2}}(?:(?:{_SPACE}\d{{3}})+|(?:\.\d{{3}})+)"
-_COUNT = rf"(?:{_THOUSANDS}|[1-9]\d{{0,7}})(?:\.\d{{1,4}})?"
+#: A series may begin with 0, "0-6-12-24 months", and none of so many may have answered, "0/1204".
+_NOUGHT = rf"0(?={_SPACE}?/{_SPACE}?\d+(?!{_SPACE}?\d)|(?:{_JOINS}\d\d?)+(?!(?:{_JOINS})?\d))"
+_COUNT = rf"(?:{_THOUSANDS}|[1-9]\d{{0,7}}|{_NOUGHT})(?:\.\d{{1,4}})?"
+_ONE_COUNT = re.compile(_COUNT)
 _COUNTS = re.compile(rf"{_COUNT}(?:{_JOINS}{_COUNT})*")
 #: The rest of a range or of a short series, where what is counted follows the whole of it.
 _TO_ANOTHER = re.compile(rf"(?:{_JOINS}{_COUNT}){{0,4}}")
 #: More than four decimals are a result's after 0 alone: "39 06.12345678" is Rome.
 _DECIMAL = re.compile(r"0\.\d+|[1-9]\d*\.\d{1,4}")
+#: And after one figure from "+", no country's number but 1 or 7: "+1.6177262000" is Boston.
+_CHANGE = re.compile(r"\+[2-689]\.\d+")
 #: So many of so many. "617/726-2000" has more figures.
 _OF_SO_MANY = re.compile(rf"{_COUNT}{_SPACE}?/{_SPACE}?{_COUNT}")
 _YEARS = re.compile(r"(?:19|20)\d\d(?:\D+(?:19|20)\d\d)+")
 #: A day in figures, or a month, wherever it stands in what is read. "82-2-2072" is Seoul.
 _DAY, _YEAR = r"(?:0?[1-9]|[12]\d|3[01])", r"(?:19\d|20[0-3])\d"
 _DATE = re.compile(rf"(?<!\d)(?:{_DAY}([/.-]){_DAY}\1{_YEAR}|{_YEAR}([/.-]){_DAY}\2{_DAY}"
-                   rf"|{_DAY}/{_DAY}/\d\d(?!/)|{_DAY}/{_YEAR})(?!\d)")  # fmt: skip
+                   rf"|{_DAY}/{_DAY}/\d\d(?!/)|{_DAY}/{_YEAR}"
+                   rf"|{_DAY}\.{_YEAR}{_JOINS}{_DAY}\.{_YEAR})(?!\d)")  # fmt: skip
+#: A row of figures as telephone numbers are made of, whether or not it is one.
+_ROW = re.compile(rf"(?:\d|{_SPACE}|{_DASH}|[().+/])*")
 
 
 def telephones(text: str) -> Iterator[tuple[int, int]]:
@@ -113,7 +143,8 @@ def telephones(text: str) -> Iterator[tuple[int, int]]:
         number = text[found.start() : end]
         counted = (not _has_its_country(number) and (_may_be_a_count(number) or _goes_up(number))
                    and _is_counted(text, end, in_a_sentence=True))  # fmt: skip
-        if _figures(number) >= _WORDLESS and _is_one(number) and not counted:
+        fewest = _AFTER_ONE_OR_SEVEN if _ONE_OR_SEVEN.match(number) else _WORDLESS
+        if _figures(number) >= fewest and _is_one(number) and not counted:
             yield found.start(), _with_extension(text, end)
     for found in _NORTH_AMERICAN.finditer(text):
         yield found.start(), _with_extension(text, found.end())
@@ -127,9 +158,16 @@ def telephones(text: str) -> Iterator[tuple[int, int]]:
             at = another.end()
 
 
-def is_named(line: str) -> bool:
-    """Whether a line has the word for a telephone, whatever stands after it."""
-    return any(label["letter"] is None for label in _LABEL.finditer(line))
+def follows_a_word(text: str, at: int) -> bool:
+    """Whether the figures at `at` are of a row that the word for a telephone stands right before,
+    long enough for the number of one or nearly, "Tel: 13 12 13"."""
+    for label in _LABEL.finditer(text, max(0, at - 60), at + 40):
+        row = _ROW.match(text, label.end())
+        if row is None or label["letter"] or not label.end() <= at < row.end():
+            continue
+        if _figures(row[0]) >= _SHORTEST - 1 and not text.startswith("%", row.end()):
+            return True
+    return False
 
 
 def _after_a_word(text: str, at: int, label: re.Match[str]) -> tuple[int, int] | None:
@@ -159,12 +197,17 @@ def _built(text: str, at: int, *, first: bool = True) -> int | None:
         mark = group["mark"]
         if mark is None and text[end - 1] != ")" and text[end] != "(":
             break
-        if mark and _PARTS.fullmatch(mark) and figures >= _SHORTEST and (
+        if mark and _PARTS.fullmatch(mark) and figures >= _SHORTEST:
             # A number of its own, or what is counted: "... 70 - 312 patients".
-            not first or _built(text, group.end("mark"), first=False) is not None
-            or _COUNTED.match(text, group.end())
-        ):  # fmt: skip
-            break
+            if (not first or _built(text, group.end("mark"), first=False) is not None
+                    or _COUNTED.match(text, group.end())):  # fmt: skip
+                break
+            # Too much for one: "... 70 - 12 500 patients", or the end of another, "/ 270001".
+            rest = _ONE_COUNT.match(text, group.end("mark")) or group
+            if whole == end and figures + _figures(rest[0]) > _LONGEST:
+                if _COUNTED.match(text, rest.end()):
+                    break
+                return None if _NEXT.match(text, group.end()) else group.end()
         end, figures = group.end(), figures + _figures(group[0])
         if figures > _LONGEST:
             return None
@@ -181,8 +224,13 @@ def _in_an_address(text: str, label: re.Match[str], number: str) -> bool:
     how some were reached, and a letter alone is as often a sex or a P value. The number is then
     longer than a count of anything, and no range."""
     before = text[max(0, label.start() - 40) : label.start()]
-    leads = label["at"] and (label["is"] is None or _MINE.search(before))
-    if not label["letter"] and (label["told"] or leads or label[0][0].isupper()):
+    leads = label["told"] or label[0][0].isupper() or label["at"]
+    if label["is"]:
+        sentence = max(0, label.start() - 160), label.start()
+        leads = (_SOMEBODYS.search(text, *sentence)
+                 or (label["told"] or label[0][0].isupper() or _MINE.search(before))
+                 and not _HOW_MANY.search(text, *sentence))  # fmt: skip
+    if leads and not label["letter"]:
         return True
     apart = _APART.search(before)
     if apart is None or _IN_A_SENTENCE.search(before):
@@ -208,7 +256,8 @@ def _is_one(number: str) -> bool:
         return False
     if _OF_SO_MANY.fullmatch(number) and _figures(number) < _WORDLESS:
         return False
-    return not (_YEARS.fullmatch(number) or _DATE.search(number) or readings(number))
+    return not (_YEARS.fullmatch(number) or _DATE.search(number) or _CHANGE.fullmatch(number)
+                or readings(number))  # fmt: skip
 
 
 def _may_be_a_count(number: str) -> bool:

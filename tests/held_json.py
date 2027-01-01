@@ -261,7 +261,8 @@ def package_tells_the_same(said: Any, printed: str) -> None:
         failing = [one for one in said["findings"] if one["severity"] == "fail"]
         assert said["ok"] == (said["dry_run"] and said["error"] is None and not failing), said
     # What `cli.main` says of an error is printed once this has ended.
-    raised = said["error"] and said["error"]["code"] in ("project", "not-written", "unexpected")
+    raised = said["error"] and said["error"]["code"] in (
+        "project", "in-confidence", "not-written", "unexpected")  # fmt: skip
     sentences = [*said["root_citation"], *([said["error"]["says"]] if said["error"] else ())]
     assert raised or [one for one in sentences if one not in printed] == [], (said, printed)
     away = {one["path"] for one in said["withheld"]}
@@ -344,12 +345,13 @@ def _told_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
 def _submit_as_printed(recording: Callable[..., Any]) -> Iterator[Any]:
     """`submit_told.recording`, whose `submit` is held to its schema and to what it printed."""
     from manuscript_guard import submit_told
+    from manuscript_guard.confidential import Confidential
 
     raised = False
     with _kept() as kept, recording() as told:
         try:
             yield told
-        except Exception:
+        except (Exception, Confidential):
             raised = True
             raise
         finally:

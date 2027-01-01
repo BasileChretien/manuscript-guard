@@ -166,8 +166,9 @@ def tell_claude_code(folder: Path) -> None:
     hook on them would start Python at each read, for everybody."""
     from manuscript_guard.vault import agent_rules
 
-    settings, _missing = agent_rules.merged(folder / SETTINGS, list(RULES))
-    agent_rules.write(folder / SETTINGS, settings)
+    settings, missing = agent_rules.merged(folder / SETTINGS, list(RULES))
+    if missing:
+        agent_rules.write(folder / SETTINGS, settings)
 
 
 def rules_elsewhere(folder: Path) -> list[str]:

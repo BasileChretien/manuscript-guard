@@ -174,18 +174,35 @@ def delete(folder: Path, agreed: str) -> tuple[Look, list[Left]]:
         if any(one.path.startswith(f"{entry.path}/") for one in left):
             continue  # its folder: what is left in it is named
         left += _gone(seen.folder / entry.path, entry)
-    return seen, left or _itself_gone(seen.folder)
+    left = left or _itself_gone(seen.folder)
+    if left and left[0].path != ".":
+        left = _marked_again(seen.folder, left)
+    return seen, left
 
 
 def _itself_gone(folder: Path) -> list[Left]:
-    """Delete the folder, empty by now. What came in it since the mark went is marked again."""
+    """Delete the folder, empty by now: what came in it since the mark went, or the folder alone,
+    where it stays."""
     left = _gone(folder, Entry(".", FOLDER))
-    came = [Left(path, _CAME) for path in _there(folder)] if left else []
-    if came:
-        with contextlib.suppress(FileNotFoundError):  # it went after all
+    return left and ([Left(path, _CAME) for path in _there(folder)] or left)
+
+
+def _marked_again(folder: Path, left: list[Left]) -> list[Left]:
+    """Put back the mark and the rule for Claude Code, where either went before something that
+    stays was seen, and say what is left."""
+    try:
+        if not os.path.lexists(folder / MARK):
             (folder / MARK).touch()
+    except FileNotFoundError:  # the folder went after all, with what came in it
+        return [one for one in left if one.why != _CAME]
+    except OSError as error:
+        why = error.strerror or type(error).__name__
+        return [*left, Left(MARK, f"it could not be put back: {why}")]
+    places = [folder / one for one in _RULE]
+    with contextlib.suppress(OSError, ValueError):  # settings that came unreadable stay so
+        if not any(os.path.lexists(at) and _is_elsewhere(os.lstat(at)) for at in places):
             tell_claude_code(folder)
-    return came or left
+    return left
 
 
 def _go_out_of(folder: Path) -> None:

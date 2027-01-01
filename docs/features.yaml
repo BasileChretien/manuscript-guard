@@ -1115,9 +1115,10 @@ features:
     says: >-
       Keeps the target journal's instructions for authors, each rule quoted from its page,
       and holds the word counts, sections, figures and the format of the main document to
-      them. The instructions may stand on several pages. `journal --json` gives each rule
-      with whether a named person confirmed it, its words and where they stand. The main
-      text's count leaves out the boxes, the Keywords and the statements of the back matter
+      them. The instructions may stand on several pages. A named person confirms each rule
+      beside its words on the page, or says that the pages have none, and `check` names the
+      rules nobody has confirmed. `journal --json` gives each with its words and where they
+      stand. The main text's count leaves out the boxes, the Keywords and the statements of the back matter
       unless the profile says the limit counts them, and says what it left out.
     status: works
     commands: [journal, style]
@@ -1125,6 +1126,8 @@ features:
     skills: [journal-profile]
     tests: [tests/test_compliance.py, tests/test_journal_boxes.py, tests/test_style.py,
       tests/test_submission.py, tests/test_journal_saved_page.py, tests/test_journal_rules.py,
+      tests/test_journal_confirm.py,
+      tests/test_properties.py::test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line,
       tests/test_properties.py::test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else,
       tests/test_properties.py::test_a_page_is_added_to_a_profile_and_every_other_line_stays,
       tests/test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else]

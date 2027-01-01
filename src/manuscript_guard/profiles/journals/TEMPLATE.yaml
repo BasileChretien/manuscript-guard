@@ -437,6 +437,11 @@ reporting_guidelines:
 #
 #   limits.abstract_words: "Abstracts should not exceed 250 words."
 #   required_statements.funding: "All sources of funding must be declared."
+#
+# Once you have read a rule where it stands on the page, say that it is the one for this paper:
+# `manuscript-guard journal --confirm --as "<your name>"` asks about each, and writes who said so
+# under `confirmed:`. `--no-rule <rule>` says that the page has none, under `no_rule:`. Leave the
+# two blocks to those commands: each entry has a digest of what was confirmed.
 
 quotes: {}
 

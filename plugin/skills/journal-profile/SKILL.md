@@ -144,8 +144,7 @@ what to do when the page is silent — the answer to the last being always to de
 Fill it in against the page, delete what the journal does not state, and delete the comments
 you no longer need.
 
-Project profiles override anything shipped, so this is also how you correct a profile that
-has gone stale.
+This is also how you correct a profile that has gone stale.
 
 **Quote every rule.** Under `quotes:`, give each rule the words of the stored page it was
 read from, as the page writes them, keyed by the rule (`limits.abstract_words`,
@@ -166,11 +165,15 @@ so that none is dropped without a trace. `check` then:
   corresponding author checks the paper against each and runs `manuscript-guard sign`
   themselves, as the warning's hint says; never run it for them.
 
-**A profile written before rules were quoted** gets `journal-rule-unquoted` for each of its
-rules after an upgrade. Many already hold the page's words in a comment beside each rule.
-Move each under `quotes:`, keyed by its rule, and delete the comment. A quote must be the
-stored page's words as the page writes them, which `journal-quote-not-on-page` holds, so
-copy it from the stored page rather than from the comment where the two differ.
+**Leave each rule unconfirmed.** Its words can be another article type's, which no check sees.
+Only a person says that a rule is this paper's: never write `confirmed:` or `no_rule:`, and
+never run `journal --confirm`, `--no-rule` or `--take-out`. Say which rules you are least sure
+of, then give the author `manuscript-guard journal --confirm --as "<their name>"`, which asks
+about each at a terminal. `check` names those left (`journal-rule-unconfirmed`).
+
+**A profile written before rules were quoted** gets `journal-rule-unquoted` for each rule.
+Where a comment beside it holds the page's words, move them under `quotes:`, keyed by the
+rule, copied from the stored page where the two differ.
 
 **A year on**, when `check` says the profile is old, save the journal's page as it now
 stands beside the stored one (text, or the author's saved page), and run

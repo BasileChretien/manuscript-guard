@@ -74,15 +74,62 @@ to, `manuscript-guard journal` says which state each is in:
 They are the ten limits, the sections, how the abstract is set out, the statements of the back
 matter, the reference style and whether it numbers, the format of the main document, the English,
 how the review is blinded and the reporting guidelines. What else a profile states, a box or a rule
-on the figures, is listed with no state. No command writes the two blocks yet, and a profile without
-them is as valid as before: its rules are `unconfirmed`, and each is held against the paper all the
-same.
+on the figures, is listed with no state. A profile without the two blocks is as valid as before: its
+rules are `unconfirmed`, and each is held against the paper all the same.
 
 `journal --json` gives each rule with its value, its words and where they stand on the page, with
 the lines around them ([serve.md](serve.md#what-journal-prints)). A cell of a table is a line of its
 own in the stored text, so "250 words" says nothing without the lines before it. Why a rule is
 confirmed by a person, and what comes next, is in [its design
 page](design/a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md).
+
+## Confirming a rule
+
+Read the rule where it stands on the journal's page, then say so in your name. At a terminal this
+asks about each rule that nobody has confirmed, one at a time, with its words and the lines around
+them on the page:
+
+```bash
+manuscript-guard journal --confirm --as "Ada Example"
+```
+
+There is no "all". For one rule, name it. What you do not give is as the profile has it, and
+`--value` and `--quote` put it right:
+
+```bash
+manuscript-guard journal --confirm limits.abstract_words --as "Ada Example"
+manuscript-guard journal --confirm limits.tables --value 5 --quote "no more than five tables" --as "Ada Example"
+```
+
+The value, the words, your name, the day and a digest of the two are written together, and every
+other line of the profile and each comment stays as it was. It is refused, and nothing is written,
+where the words are on none of the stored pages, where the number is not in them, or where they are
+fewer than three words, since "250" is on a page wherever a number is. A limit of 0 or 1 is not looked
+for in them, since a page writes it as "no" or "a single".
+
+| Rule | What `--value` takes |
+|---|---|
+| a limit | a whole number, "3,500" or "3500" |
+| the sections, the abstract's headings, the reporting guidelines, the main document's formats | one `--value` for each |
+| `structure.abstract_structured` | yes or no |
+| a statement of the back matter | the heading the journal wants it under, or several joined by " or " |
+| `references` | the style's name, and `numbered` or `not-numbered`; whether it numbers is kept with the name the profile has, and goes with it where you give another |
+| `english_variant`, `blinding` | one of the values the template names |
+| `manual`, for a rule no check reads | the rule in your words, with `--quote`; it keeps no name, since the corresponding author signs those off together |
+
+Where the pages have no such rule, say that instead. The rule is taken out of the profile, and once
+a page is changed or added it is open again:
+
+```bash
+manuscript-guard journal --no-rule limits.keywords --as "Ada Example"
+```
+
+`--take-out <rule>` leaves a rule open, whoever had said what of it.
+
+Anybody who read the page may confirm a rule: a co-author, a research assistant, a librarian. A model may
+not, by name or through an agent: the hooks put these commands to you, and an edit of the profile
+that writes the same. `check` names the rules nobody has confirmed (`journal-rule-unconfirmed`), as
+a note while the paper is written and as a warning at the submission stage. It stops nothing.
 
 ## A page behind a bot check
 

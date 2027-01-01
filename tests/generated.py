@@ -34974,6 +34974,108 @@ def journal_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
     return files
 
 
+#: A rule of each kind that a person's word is written of: its key, the forms its value can be in in
+#: a profile, `{c}` where a comment may stand, two values it is given, and what else its block may
+#: hold, before it and after it. The block's own line is the first of the forms' where it has one.
+RULE_KINDS: dict[str, tuple[str, str, tuple[str, ...], tuple[Any, Any], tuple[str, ...]]] = {
+    "a limit": ("limits.figures", "limits:{c}\n", ("  figures: 4{c}\n", "  figures:   '4'{c}\n"),
+                (2, 7), ("  tables: 3{c}\n", "  # none for boxes\n  references: 40\n")),
+    "a list": ("structure.required_sections", "structure:\n",
+               ("  required_sections:{c}\n    - Aim\n    - Main text\n",
+                "  required_sections:{c}\n  - Aim\n", "  required_sections: [Aim, 'A # b']{c}\n"),
+               (["Methods", "Findings"], ["Introduction: why"]),
+               ("  abstract_structured: true{c}\n", "  abstract_title: Summary\n")),
+    "a statement": (
+        "required_statements.funding", "required_statements:{c}\n",
+        ("  - id: funding{c}\n    pattern: '(?i)fund # x'\n    why: >-{c}\n      Who paid,\n"
+         "      and why.\n",
+         "  - pattern: a{c}\n    why: b\n    id: funding\n    kind: ai_use{c}\n",
+         "  - {{id: funding, pattern: 'a # b'}}{c}\n"),
+        ({"id": "funding", "pattern": "(?im)^#+ paid", "why": "Because: # it is."},
+         {"id": "funding", "pattern": "b"}),
+        ("  - id: ethics{c}\n    pattern: '(?i)ethics'\n", "  - {{id: consent, pattern: c}}{c}\n")),
+    "the style": ("references", "references:{c}\n",
+                  ("  style_name: Harvard{c}\n  numbered: false\n", "  style_name: 'A # b'{c}\n",
+                   "  numbered: true{c}\n"),
+                  ({"style_name": "Vancouver", "numbered": True}, {"style_name": "Harvard: own"}),
+                  ("  csl: a-style{c}\n", "  heading: Works cited\n")),
+    "of the file's own": ("blinding", "", ("blinding: single{c}\n", 'blinding: "open"{c}\n'),
+                          ("double", "triple"), ()),
+    "a list of the file's own": (
+        "reporting_guidelines", "",
+        ("reporting_guidelines:{c}\n  - STROBE\n  - RECORD\n",
+         "reporting_guidelines: [STROBE]{c}\n", "reporting_guidelines:\n- STROBE\n"),
+        (["CONSORT"], ["CARE", "PRISMA"]), ()),
+    "alone in its block": ("submission.main_document", "submission:{c}\n",
+                           ("  main_document: [pdf]{c}\n", "  main_document:{c}\n    - docx\n"),
+                           (["docx", "pdf"], ["odt"]), ()),
+}  # fmt: skip
+_RULE_QUOTES = (
+    '  {key}: "As the page # says it."{c}\n',
+    "  {key}: >-{c}\n    As the page\n    says it.\n",
+    "  {key}: |{c}\n    As it is.\n",
+    "  '{key}': As the page\n    says it.\n",
+)
+#: What a person's act leaves of a rule: a value and words confirmed, the same with others, none on
+#: the page, none in the page's own words, and nothing.
+RULE_ACTS = ("confirmed", "another", "none", "none, as the page says", "open")
+
+
+@st.composite
+def ruled_profiles(draw: st.DrawFn) -> list[dict[str, Any]]:
+    """A journal's profile for every kind of `RULE_KINDS`, the rule there in some form or not at
+    all, alone in its block or beside others, with quotes, comments of the author's own, blank
+    lines and either line ending; and the acts of `RULE_ACTS` in an order drawn. Each line has the
+    rule it is of: `lines` are those of another, which no act on the rule may touch."""
+    files = []
+    for kind in sorted(RULE_KINDS):
+        key, head, forms, values, beside = RULE_KINDS[kind]
+        marks = iter(range(1, 200))
+        there = draw(st.sampled_from((*forms, *forms, "")))
+        others = draw(st.lists(st.sampled_from(beside), unique=True)) if beside else []
+        at = draw(st.integers(0, len(others)))
+        entries = [*((one, False) for one in others[:at]), (there, True),
+                   *((one, False) for one in others[at:])]  # fmt: skip
+        block = ([(head, bool(there) and not others)] if head and (there or others) else [])
+        block += entries
+        quote = draw(st.sampled_from(_RULE_QUOTES)).replace("{key}", key) if there else ""
+        aside = draw(st.sampled_from(("", '  name: "A # journal"{c}\n')))
+        quotes = [("quotes:{c}\n", False), (aside, False), (quote, True)] if aside or quote else [
+            (draw(st.sampled_from(("", "quotes: {{}}{c}\n"))), False)]  # fmt: skip
+        if draw(st.booleans()):
+            quotes[1:] = reversed(quotes[1:])
+        said = [("confirmed:\n  limits.tables: {{by: A B, read_on: 2027-01-02, sha256: "
+                 + "0" * 64 + "}}{c}\n", False)] if draw(st.booleans()) else []  # fmt: skip
+        last = [("english_variant: en-GB{c}\n", False)]
+        blocks = draw(st.permutations([block, quotes, said, last]))
+        text, kept = "", []
+        head = "schema: manuscript-guard/journal/1\nname: A journal{c}\n"
+        for one in ([(head, False)], *blocks):
+            for piece, own in one:
+                filled = ""
+                for part in re.split(r"(\{c\})", piece):
+                    if part == "{c}":
+                        filled += f"  # c{next(marks)}" if draw(st.booleans()) else ""
+                    else:
+                        filled += part.replace("{{", "{").replace("}}", "}")
+                text += filled
+                kept += [] if own else filled.splitlines()
+            gap = draw(st.sampled_from(("", "", "\n", f"# c{next(marks)}\n",
+                                        f"\n  # c{next(marks)}\n\n")))  # fmt: skip
+            text += gap
+            kept += gap.splitlines()
+        if draw(st.booleans()) and not text.rstrip("\n").endswith("As it is."):
+            # A `|` text that ends the file without a line break has another once a line follows it.
+            text = text.rstrip("\n")
+            while kept and not kept[-1]:
+                kept.pop()
+        if draw(st.booleans()):
+            text = text.replace("\n", "\r\n")
+        files.append({"kind": kind, "key": key, "values": values, "text": text, "lines": kept,
+                      "acts": draw(st.permutations(RULE_ACTS))})  # fmt: skip
+    return files
+
+
 # ------------------------------------------------------------------- the covering letter
 
 #: What the record holds that a covering letter repeats, each with a number in it.

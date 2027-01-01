@@ -159,8 +159,18 @@ COMMANDS: dict[str, Declared] = {
         path=FOLDER,
     ),  # fmt: skip
     "stages": _row(),
-    "journal": _row("template replace page begin name url json", path=FOLDER, reread=READ,
-                    store=READ, add=READ),
+    "journal": _row(
+        "template replace page begin name url value quote as_ agreed json",
+        Effect(ACT, "Records that a named person read the journal's page and says that a rule is "
+               f"the one for this paper. {_AS_A_PERSON}", _given("confirm")),
+        Effect(ACT, "Records that a named person looked for a rule on the journal's pages and "
+               f"found none. {_AS_A_PERSON}", _given("no_rule")),
+        Effect(ACT, "Takes a rule out of the journal's profile, which the paper is then not held "
+               "to: it can make a check pass with nothing fixed.", _given("take_out")),
+        Effect(TERMINAL, "Asks at a terminal about each rule that nobody has confirmed, one at a "
+               "time.", (_is("confirm", "each"),)),
+        path=FOLDER, reread=READ, store=READ, add=READ,
+    ),  # fmt: skip
     "style": _row(
         "again",
         Effect(SENDS, "Asks the CSL style repository, on GitHub, for the journal's citation "

@@ -507,8 +507,8 @@ try {
       await signing.page.click("#approve");
       const given = (await saved(signing.page)).approves || {};
       check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/.test(given.at) &&
-        given.document_sha256 === BUNDLE.approves.document_sha256 &&
-        given.front_sha256 === BUNDLE.approves.front_sha256 && Object.keys(given).length === 3,
+        JSON.stringify(given.of) === JSON.stringify(BUNDLE.approves.of) &&
+        /^[0-9a-f]{64}$/.test(given.of.document_sha256) && Object.keys(given).length === 2,
         `the approval in the file: ${JSON.stringify(given)}`);
       told = await shown(signing.page);
       check(told.button === "" && told.said.includes("To take it back, write to"),

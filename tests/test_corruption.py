@@ -10454,9 +10454,7 @@ def test_a_file_approves_no_version_its_page_did_not_show(
         return {"schema": "manuscript-guard/checking-answers/4", "bundle": page["bundle"],
                 "by": page["by"], "orcid": page["person"]["orcid"], "token": page["token"],
                 "answers": [], "approves": {
-                    "at": "2027-01-01T10:00:00+09:00",
-                    "document_sha256": shown.get("document_sha256"),
-                    "front_sha256": shown.get("front_sha256")}}  # fmt: skip
+                    "at": "2027-01-01T10:00:00+09:00", "of": shown.get("of")}}  # fmt: skip
 
     def imported(document: dict) -> tuple[int, str]:
         answers = project / "answers.json"
@@ -10470,7 +10468,7 @@ def test_a_file_approves_no_version_its_page_did_not_show(
     main_md.write_text(main_md.read_text(encoding="utf-8").replace(
         "is a common reason", "is the only reason"), encoding="utf-8")  # fmt: skip
     now = version_of(load_project(project)[0])
-    current = ada["approves"] | {"document_sha256": now.document, "front_sha256": now.front}
+    current = ada["approves"] | {"of": now.digests}
     status, said = imported(ada | {"approves": current})
     assert status == 2 and "of another version than that page showed" in said, said
     status, said = imported(blaise | {"by": "Ada Example", "orcid": ada["orcid"]})

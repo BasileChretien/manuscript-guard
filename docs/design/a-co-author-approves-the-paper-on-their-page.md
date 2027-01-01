@@ -10,8 +10,9 @@ records it (Basile, 2026-12-30 and 2027-01-01).
 built document, and of what `submit` prints in the authors' names ("An approval is bound to what the
 author read"). The page carried the paper and not the second. Under the paper it now shows the title
 page, who did what and the declarations, as `submit` prints them, and then the button: "I have read
-this version, and it may be sent". The answers file holds when it was pressed and the two digests
-the page was built with. If the paper has changed when the file comes in, the approval is still
+this version, and it may be sent". The answers file holds when it was pressed and the digests the
+page was built with, as `approve` would have recorded them: the page passes them on and reads none,
+so a digest added to an approval changes neither the page nor the file. If the paper has changed when the file comes in, the approval is still
 recorded, of the version they read, and `submit` says that it is of an earlier one.
 
 **The register holds the file to the page.** The token proves which page a file was saved from, and

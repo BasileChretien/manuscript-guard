@@ -4,8 +4,8 @@ answers.
 DESIGN.md, "A co-author approves the paper on their page", has the reasons. The page of an author
 that carries the paper shows under it what `submit` prints in the authors' names, which an approval
 is of too (`approvals.Version`), and a button. The answers file then holds when they pressed it and
-the two digests the page carried. So what they approved is what their page showed, whatever has
-become of the paper since.
+the digests the page carried, as `approve` records them. So what they approved is what their page
+showed, whatever has become of the paper since.
 
 `checker import` holds the file to the page first (`answers._held_to`): the register keeps what an
 approval given on each page is of, so a file edited to approve another version is refused whole.
@@ -83,16 +83,16 @@ def plan(project: Project, answers: Answers, digest: str, version: Version,
     held, trouble = (pending[path], "") if path in pending else recorded_for(project, author)
     if trouble:
         return Approval(at, NOT_RECORDED, f"{trouble}; put it right, then import again", path)
-    document, front = str(given["document_sha256"]), str(given["front_sha256"])
-    current = (document, front) == (version.document, version.front)
+    of = given["of"]
+    current = version.is_of(of)
     if held is not None:
         on = str(held["approved_on"])
-        if (held["document_sha256"], held.get("front_sha256")) == (document, front):
+        if all(held.get(name) == digest for name, digest in of.items()):
             return Approval(at, ALREADY, f"theirs of {on} is of this version", path)
         if not current and (why := _stands(held, at, version)):
             return Approval(at, STANDS, why, path)
     return Approval(at, APPROVES if current else EARLIER, path=path, record=record_of(
-        author, document, front, at[:10],
+        author, of, at[:10],
         came_by={"page": answers.bundle, "answered_at": at, "file_sha256": digest}))  # fmt: skip
 
 
@@ -100,8 +100,7 @@ def _stands(held: Mapping, at: str, version: Version) -> str:
     """Why the approval on record stands, and one given at `at` of an earlier version does not take
     its place; "" where it does, being the later of two that are both of earlier versions."""
     on = str(held["approved_on"])
-    if held["document_sha256"] == version.document and held.get("front_sha256") in (
-            None, version.front):  # fmt: skip
+    if version.is_of(held):
         return f"theirs of {on} is of the paper as it is"
     if came_by := held.get("came_by"):
         later = datetime.fromisoformat(came_by["answered_at"]) >= datetime.fromisoformat(at)

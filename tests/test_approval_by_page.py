@@ -28,7 +28,7 @@ from test_page_notes import saved
 from test_reading_view import write_pages
 
 from manuscript_guard import cli
-from manuscript_guard.approvals import check_approvals, version_of
+from manuscript_guard.approvals import Version, check_approvals, version_of
 from manuscript_guard.checking.answers import ANSWERS_SCHEMA, READ, TOKENED
 from manuscript_guard.checking.register import FIELDS, Row, append_row, read_register
 from manuscript_guard.cli import main
@@ -68,9 +68,7 @@ def page_of(project: Path, who: str = ADA) -> dict[str, Any]:
 
 def approving(page: dict[str, Any], at: str = AT, **changed: Any) -> dict[str, Any]:
     """The answers file of `page`, its button pressed at `at`, as `answersFile()` writes it."""
-    shown = page["approves"]
-    given = {"at": at, "document_sha256": shown["document_sha256"],
-             "front_sha256": shown["front_sha256"]}  # fmt: skip
+    given = {"at": at, "of": page["approves"]["of"]}
     return saved(page, [], schema=ANSWERS_SCHEMA, approves=given, **changed)
 
 
@@ -116,8 +114,7 @@ def test_the_page_of_an_author_carries_the_version_and_what_goes_in_their_name(
     version = version_of(load_project(project)[0])
     for who in (ADA, BLAISE):
         shown = page_of(project, who)["approves"]
-        assert (shown["document_sha256"], shown["front_sha256"]) == (
-            version.document, version.front)  # fmt: skip
+        assert shown["of"] == version.digests
         front = {one["part"]: one["html"] for one in shown["front"]}
         assert list(front) == ["title_page", "credit", "declarations"]
         assert "ada.example@invalid.example" in front["title_page"]
@@ -217,8 +214,8 @@ def test_an_approval_of_the_paper_as_it_is_is_recorded_with_the_page_it_came_by(
         (project / "back-0.json").read_bytes()).hexdigest()}  # fmt: skip
     assert record(project) == {
         "schema": "manuscript-guard/approval/1", "author": "Ada Example",
-        "approved_on": "2027-01-01", "document_sha256": version.document,
-        "front_sha256": version.front, "orcid": "0000-0002-1825-0097", "came_by": came_by,
+        "approved_on": "2027-01-01", **version.digests,
+        "orcid": "0000-0002-1825-0097", "came_by": came_by,
     }  # fmt: skip
     assert said_of(project) == [("approval-missing", "Blaise Sample")]
     capsys.readouterr()
@@ -236,7 +233,7 @@ def test_an_approval_of_a_paper_that_has_changed_since_is_recorded_as_of_an_earl
     (one,) = brought(project, capsys, approving(page), status=1)
     assert (one["became"], one["why"]) == ("earlier", None)
     kept = record(project)
-    assert kept and kept["document_sha256"] == page["approves"]["document_sha256"]
+    assert kept and kept["document_sha256"] == page["approves"]["of"]["document_sha256"]
     assert said_of(project)[0] == ("approval-stale", "Ada Example")
 
 
@@ -304,7 +301,7 @@ def test_of_two_earlier_versions_the_one_approved_last_is_kept(
     assert [one["became"] for one in both] == ["earlier", "stands"]
     assert both[1]["why"] == "theirs of 2027-01-01 was given later"
     kept = record(project)
-    assert kept and kept["document_sha256"] == second["approves"]["document_sha256"]
+    assert kept and kept["document_sha256"] == second["approves"]["of"]["document_sha256"]
     (project / "approvals" / KEPT[ADA]).unlink()
     both = brought(project, capsys, approving(first, at=early), approving(second, at=late),
                       status=1)  # fmt: skip
@@ -436,8 +433,42 @@ def test_a_file_edited_to_approve_another_version_is_refused_whole(
     edit(project)
     now = version_of(load_project(project)[0])
     document = approving(page)
-    document["approves"] |= {"document_sha256": now.document, "front_sha256": now.front}
+    document["approves"] |= {"of": now.digests}
     assert "is of another version than that page showed" in refused(project, capsys, document)
+
+
+@pytest.mark.parametrize("change", [
+    lambda of: {"document_sha256": of["document_sha256"]},
+    lambda of: {"text_sha256": of["document_sha256"], "front_sha256": of["front_sha256"]},
+    lambda of: {**of, "figures_sha256": "0" * 64},
+])  # fmt: skip
+def test_a_file_edited_to_say_less_or_more_of_what_was_approved_is_refused(
+    project: Path, capsys: pytest.CaptureFixture[str], change: Any
+) -> None:
+    """A digest left out of an approval is one it is not held to, as in those of before the title
+    page was."""
+    document = approving(page_of(project))
+    document["approves"]["of"] = change(document["approves"]["of"])
+    assert "is of another version than that page showed" in refused(project, capsys, document)
+
+
+def test_what_approve_holds_a_version_to_goes_through_the_page_whole(
+    project: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One more digest is one more in `Version.digests`, and in no form of the page or the file. A
+    page built before it is judged by those it showed, as an approval of before one is."""
+    before = page_of(project)
+    two = Version.digests.fget
+    monkeypatch.setattr(Version, "digests", property(
+        lambda self: {**two(self), "figures_sha256": "1" * 64}))  # fmt: skip
+    (one,) = brought(project, capsys, approving(before))
+    assert one["became"] == "approves"
+    (project / "approvals" / KEPT[ADA]).unlink()
+    assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 0
+    page = page_of(project)
+    assert page["approves"]["of"]["figures_sha256"] == "1" * 64
+    (one,) = brought(project, capsys, approving(page))
+    assert one["became"] == "approves" and record(project)["figures_sha256"] == "1" * 64
 
 
 def test_a_page_that_asked_for_no_approval_gives_none(
@@ -451,18 +482,22 @@ def test_a_page_that_asked_for_no_approval_gives_none(
 
 @pytest.mark.parametrize("changed", [
     {"at": "yesterday"}, {"at": "2027-02-30T10:00:00+09:00"}, {"at": None}, {"at": ""},
-    {"document_sha256": "abc"}, {"front_sha256": None},
+    {"of": {"document_sha256": "abc"}}, {"of": {"front_sha256": None}}, {"of": {}}, {"of": None},
+    {"of": ["0" * 64]}, ["yes"], "yes", True,
     {"schema": "manuscript-guard/checking-answers/3"},
 ])  # fmt: skip
 def test_an_approval_of_another_shape_is_refused(
-    project: Path, capsys: pytest.CaptureFixture[str], changed: dict[str, Any]
+    project: Path, capsys: pytest.CaptureFixture[str], changed: Any
 ) -> None:
     document = approving(page_of(project))
-    if "schema" in changed:
+    if not isinstance(changed, dict):
+        document["approves"] = changed
+    elif "schema" in changed:
         document |= changed
     else:
         document["approves"] |= changed
-    assert "not as the page writes one" in refused(project, capsys, document)
+    why = "not as the page writes one" if isinstance(changed, dict) else "the page writes dict"
+    assert why in refused(project, capsys, document)
 
 
 def test_a_page_that_was_not_approved_says_nothing_of_it(

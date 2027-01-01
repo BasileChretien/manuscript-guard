@@ -24,8 +24,10 @@ where an author's approval stands, for `submit` and for what `approve --json` pr
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -80,10 +82,10 @@ def _digest_of(front: tuple[tuple[str, str], ...]) -> str:
     return digest.hexdigest()
 
 
-def fingerprint_of(document: str, front: str) -> str:
-    """What stands for a version, by the digest of what decides the built document and that of
-    what `submit` prints in the authors' names."""
-    return hashlib.sha256(f"{document} {front}".encode("ascii")).hexdigest()
+def fingerprint_of(digests: Mapping[str, str]) -> str:
+    """What stands for a version, by all that an approval of it holds (`Version.digests`): each
+    digest with its name, in whatever order they come."""
+    return hashlib.sha256(json.dumps(dict(digests), sort_keys=True).encode("ascii")).hexdigest()
 
 
 def front_digest(project: Project) -> str:
@@ -104,9 +106,20 @@ class Version:
         return _digest_of(self.printed)
 
     @property
+    def digests(self) -> dict[str, str]:
+        """What an approval of it holds, by name: what `approve` records, and what a checker page
+        carries and its answers file gives back. A digest added is added here and in the schema."""
+        return {"document_sha256": self.document, "front_sha256": self.front}
+
+    @property
     def fingerprint(self) -> str:
-        """What stands for both, for a program to give back with the author's yes."""
-        return fingerprint_of(self.document, self.front)
+        """What stands for them all, for a program to give back with the author's yes."""
+        return fingerprint_of(self.digests)
+
+    def is_of(self, given: Mapping) -> bool:
+        """Whether what an approval holds, `given`, is of this version. One given before a digest
+        was held to has none of it, and is judged by the others, as it was given."""
+        return all(given.get(name) in (None, now) for name, now in self.digests.items())
 
 
 def version_of(project: Project) -> Version:
@@ -196,17 +209,15 @@ def approve(project: Project, author: dict, note: str | None = None,
             "shown; read it again before you approve it"
         )
     path = path_of(project, author)
-    write_record(path, record_of(author, version.document, version.front,
-                                 date.today().isoformat(), note=note))  # fmt: skip
+    write_record(path, record_of(author, version.digests, date.today().isoformat(), note=note))
     return path
 
 
-def record_of(author: dict, document: str, front: str, on: str, *, note: str | None = None,
+def record_of(author: dict, digests: Mapping[str, str], on: str, *, note: str | None = None,
               came_by: dict[str, str] | None = None) -> dict:  # fmt: skip
-    """The record of an author's approval, given on the day `on`, of the version the two digests
-    are of; with `came_by`, by the answers file of their checker page."""
-    record = {"schema": SCHEMA, "author": name_of(author), "approved_on": on,
-              "document_sha256": document, "front_sha256": front}  # fmt: skip
+    """The record of an author's approval, given on the day `on`, of the version the digests are
+    of (`Version.digests`); with `came_by`, by the answers file of their checker page."""
+    record = {"schema": SCHEMA, "author": name_of(author), "approved_on": on, **digests}
     if author.get("orcid"):
         record["orcid"] = str(author["orcid"])
     if note:

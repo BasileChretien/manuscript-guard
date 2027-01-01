@@ -113,7 +113,7 @@ class Paper:
         """What the page of an author holds for them to approve the paper by."""
         if self.version is None:
             return None
-        return {"document_sha256": self.version.document, "front_sha256": self.version.front,
+        return {"of": self.version.digests,
                 "front": [{"part": name, "html": html} for name, html in self.front]}
 
     def payload(self, figures: dict[str, dict], items=()) -> dict:

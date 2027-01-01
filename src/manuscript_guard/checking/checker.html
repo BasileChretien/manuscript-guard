@@ -539,8 +539,7 @@ function answersFile() {
     built_from: NOTED.built_from || "", paragraphs: notes.length ? PARAGRAPHS : {},
     notes,
     // Their approval of the paper, and the version this page showed them (approving.py).
-    approves: APPROVAL ? { at: APPROVAL.at, document_sha256: APPROVES.document_sha256,
-      front_sha256: APPROVES.front_sha256 } : null,
+    approves: APPROVAL ? { at: APPROVAL.at, of: APPROVES.of } : null,
   }, null, 1);
 }
 
@@ -1192,7 +1191,7 @@ function showNotes(one, picked, editing) {
 // It can be taken back until a file holds it: from then on the page cannot know what was sent.
 const APPROVES = PAPER.html && BUNDLE.approves ? BUNDLE.approves : null;
 const APPROVED_KEY = "mg-approves-" + (BUNDLE.notes || BUNDLE.bundle);
-const VERSION = APPROVES ? `${APPROVES.document_sha256} ${APPROVES.front_sha256}` : "";
+const VERSION = APPROVES ? JSON.stringify(APPROVES.of) : "";
 const PARTS = { title_page: "The title page", credit: "Who did what",
   declarations: "The declarations" };
 const APPROVE = "I have read this version, and it may be sent";

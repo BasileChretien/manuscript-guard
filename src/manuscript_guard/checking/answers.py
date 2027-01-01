@@ -62,6 +62,8 @@ _NOTE_ID = re.compile(r"[0-9a-f]{16,64}")
 #: What a paper was built from, as `gates.review.document_digest` writes it: a record's folder
 #: is named by it (`filed_comments.record_path`), so nothing else is taken.
 _STAMP = re.compile(r"[0-9a-f]{64}")
+#: What an approval calls each digest it holds (`approvals.Version.digests`).
+_DIGEST_NAME = re.compile(r"[a-z]+(?:_[a-z]+)*_sha256")
 #: When the page says an approval was given: its own clock, with the offset from UTC.
 _GIVEN_AT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d", re.ASCII)
 #: An entry of the record of paragraphs the page carries, as the build writes it
@@ -181,7 +183,7 @@ def _shaped(answers_file: Path, document: dict) -> None:
 
 def _approval_shaped(answers_file: Path, document: dict) -> None:
     """Refuse an approval of another shape than the page writes, with the rest of the file: when
-    it was given, and the two digests that say of which version."""
+    it was given, and the digests that say of which version (`approvals.Version.digests`)."""
     given = document.get("approves")
     if given is None:
         return
@@ -190,10 +192,11 @@ def _approval_shaped(answers_file: Path, document: dict) -> None:
         if document.get("schema") != SCHEMA_4 or not _GIVEN_AT.fullmatch(at):
             raise ValueError
         datetime.fromisoformat(at)
-        if not all(_STAMP.fullmatch(given.get(name)) for name in ("document_sha256",
-                                                                  "front_sha256")):  # fmt: skip
+        of = given["of"]
+        if not of or not all(_DIGEST_NAME.fullmatch(name) and _STAMP.fullmatch(digest)
+                             for name, digest in of.items()):  # fmt: skip
             raise ValueError
-    except (TypeError, ValueError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise AnswersError(f"{answers_file} holds an approval that is not as the page writes one. "
                            f"Nothing from any file of this import is recorded.") from exc
 
@@ -269,7 +272,7 @@ def _held_to(answers_file: Path, document: dict, said: str, row: Row) -> None:
             f"for {row.orcid}. Nothing from it is recorded."
         )
     given = document.get("approves")
-    if given and fingerprint_of(given["document_sha256"], given["front_sha256"]) != row.approves:
+    if given and fingerprint_of(given["of"]) != row.approves:
         what = ("the approval in it is of another version than that page showed" if row.approves
                 else "it holds an approval of the paper, which that page did not ask for")
         raise Refused(

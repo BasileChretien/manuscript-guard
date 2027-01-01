@@ -99,9 +99,6 @@ def standing(project: Project, *, given: Path | None = None) -> dict[str, Any]:
 
 def check_pack(project: Project, stage: str) -> Report:
     """`pack-stale` where a pack is there and any part of it is of an earlier version."""
-    from manuscript_guard.build.submission import submission_named
-    from manuscript_guard.policy import SUBMISSION
-
     path = project.path("build") / "submission" / MANIFEST
     if not path.is_file():
         return Report()
@@ -214,15 +211,16 @@ def _files_held_to(project: Project, held: dict[str, Any]) -> Held:
     now, gone or new. The documents are the text's, which is held above. A kind that cannot be
     read now is passed over: the gate that reads it says why, and `submit` stops at it."""
     then = _listed(held.get("files"))
-    found = Held([], [])
-    for part, is_one, packed_now in ((FIGURES, _is_figure, _figures),
-                                     (RECORDS, _is_record, _records),
-                                     (ANSWERS, RESPONSE.__eq__, _answers),
-                                     (LETTER, COVERING.__eq__, _covering)) if then else ():  # fmt: skip
-        found = _differ(found, part, {name: its for name, its in then.items() if is_one(name)},
-                        _read(packed_now, project))  # fmt: skip
-    if not then:  # no pack is empty: one without does not say what it holds
-        found.untold.append(FILES)
+    if then:
+        found = Held([], [])
+        for part, is_one, packed_now in ((FIGURES, _is_figure, _figures),
+                                         (RECORDS, _is_record, _records),
+                                         (ANSWERS, RESPONSE.__eq__, _answers),
+                                         (LETTER, COVERING.__eq__, _covering)):  # fmt: skip
+            listed = {name: its for name, its in then.items() if is_one(name)}
+            found = _differ(found, part, listed, _read(packed_now, project))
+    else:
+        found = Held([], [FILES])  # no pack is empty: one without does not say what it holds
     pictures = _listed(held["pictures"]) if "pictures" in held else None
     return _differ(found, PICTURES, pictures, _read(_drawn, project))
 

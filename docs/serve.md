@@ -747,7 +747,8 @@ yes with the fingerprint of what they were shown.
    ([`approve.schema.json`](../src/manuscript_guard/contracts/schemas/approve.schema.json)). It says
    what `submit` says once it has made the pack. `documents` says of each built document which
    version it was made from: show an author one that is `current`, and build again where none is,
-   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. Show
+   since `fingerprint` is of the paper's files and cannot tell that a page showed an old one. One that
+   the paper no longer makes, as a supplement taken out of it, is not listed. Show
    `front` with it: the title page, who did what and the declarations, as `submit` prints them. An
    approval is of those too, and a document stays `current` where only the title has changed.
    `approve` with `{"as_": "<author>", "agreed": "<fingerprint>"}` then writes the approval.
@@ -763,7 +764,8 @@ yes with the fingerprint of what they were shown.
    say that nothing is left to sign without it.
 
 Give `as_` the person's `as`, which names them and nobody else; where it is null, authors.yaml does
-not tell them from another author, and they cannot approve or sign before it does. `note` is what
+not tell them from another author, and they cannot approve or sign before it does. An address that two
+authors give names neither, and each approval has a file of its own. `note` is what
 they say with it. Both are an `act` without `json`: only the person's own click starts them. They
 exit 2 with nothing written where what was shown has changed since: show it again and ask again. For
 `sign`, that is so too where somebody else signed meanwhile. Without `agreed` they write what stands
@@ -898,6 +900,9 @@ the stage: the capabilities document gives all three.
 - `earlier_pack`: where this run made none, the folder of the pack an earlier run left. It is still
   there, and is not what was asked for. It is `null` too where the project could not be read, since
   nothing then says where its packs are.
+- `emptied`: whether this run took the earlier pack away and then made none, as where the title page
+  cannot be written. What is left in the folder is a part of a pack: say that the earlier one is gone.
+  Where a document of it is open in Word, `submit` stops before that (`held-open`).
 - `not_packed`: what a pack holds and this one does not, each with why. Something the project does
   not have, such as answers to reviewers before there are any, is not listed.
 - `before_sending`: all that is left for a person, and nothing here stopped the pack: an author who
@@ -911,11 +916,57 @@ the stage: the capabilities document gives all three.
   given to pack, since nothing says how its citations are written.
 - `findings`: what the checks found and what was found of the documents, the approvals and the
   co-authors' answers among them. What the checks found of the pack that this one replaced is left
-  out.
+  out, and so is a Word document of an earlier version that this run writes again. One it does not
+  write, as another program's in the build folder, still stops it.
 
 Once the paper changes, the pack is of an earlier version. `check` says so by the finding
 `pack-stale`, which names what changed: a warning at `submission`, and a note at an earlier stage or
-once a revision is opened, when the pack is the one the journal has.
+once a revision is opened, when the pack is the one the journal has. To show a pack without making
+one, ask for it with `made`.
+
+## What `submit --made` prints
+
+`submit` with `{"made": true, "json": true}` makes nothing. It says which pack is in the build folder
+now, whoever made it and when. A program that shows a pack asks this each time it shows it: its own
+last run cannot tell that the folder was deleted since, or the pack made again at a terminal without
+its checks. It exits 0 whatever is there, and its schema is
+[`submit-made.schema.json`](../src/manuscript_guard/contracts/schemas/submit-made.schema.json).
+
+```json
+{"schema": "manuscript-guard/submit-made/1", "tool_version": "0.2.584",
+ "folder": "/papers/a/build/submission", "state": "made",
+ "pack": {"made_on": "2027-01-04", "checked": true, "journal": "thorax",
+          "this_submission": true, "version": "earlier", "changed": ["the manuscript's text"],
+          "not_compared": [],
+          "files": [{"name": "manuscript.docx", "path": "/papers/a/build/submission/manuscript.docx",
+                     "kind": "manuscript", "since": "changed"},
+                    {"name": "MANIFEST.yaml", "path": "/papers/a/build/submission/MANIFEST.yaml",
+                     "kind": "manifest", "since": "as-made"}],
+          "again": {"says": "`manuscript-guard submit` makes it again", "values": {}}},
+ "unlisted": [], "findings": []}
+```
+
+- `state`: `none` where nothing is there; `part` where files are there and no list of them, since
+  `submit` takes the list away first and writes it last; `unread` where the list is not one that
+  `submit` writes. `pack` is `null` in all three, and there is nothing to send.
+- `checked`: whether the checks passed as it was made. **A pack is one to send only where it is
+  `true`.**
+- `version`: `current` where nothing of the paper has changed since, `earlier` where something has,
+  which `changed` names, and `unknown` where something could not be compared, which `not_compared`
+  names, and nothing else has changed. Do not show `unknown` as current.
+- `this_submission`: false once a revision is opened after it. The pack is then the one the journal
+  has, and that the paper has changed since is as it should be.
+- `files`: what the pack was made with, and what became of each (`since`). A document saved in Word
+  once its citations are refreshed is `changed`, which is no fault, and one that another program holds
+  open may be `unreadable`. `kind` is `null` in a pack made before the list said it.
+- `unlisted`: files in the folder that no list names. Making a pack empties the folder: ask before
+  these go.
+- `again`: the values to give `submit` for a pack of the same kind, beside those the program chooses,
+  or `null` where `submit` alone would make another, and `says` what to do first.
+- `findings`: what `check` finds of this pack at submission, `pack-stale` and `main-document-format`.
+
+It goes without the options that make a pack, and exits 2 with one. It writes nothing and sends
+nothing, and the submission guard lets an agent ask it while the paper fails its checks.
 
 ## What `covering-letter` prints
 

@@ -1036,7 +1036,27 @@ CONTINUED_PAST_A_HELP = [
 ]
 
 
-@pytest.mark.parametrize("command", ONLY_ITS_HELP)
+#: The look at the pack that is there, which makes none (`submit --made`), and what is not only
+#: that: as with a help, it is let through in its exact shape alone.
+ONLY_LOOKS = [
+    "manuscript-guard submit --made",
+    "mguard submit --made --json",
+    "manuscript-guard.exe submit --made",
+]
+NOT_ONLY_LOOKS = [
+    "manuscript-guard submit --made --offline",
+    "manuscript-guard submit --json",
+    "manuscript-guard submit --made; manuscript-guard submit",
+    "manuscript-guard submit --made\nmanuscript-guard submit",
+    "manuscript-guard submit --made && scp build/manuscript.docx host:",
+    "manuscript-guard submit --made $(manuscript-guard submit)",
+    "manuscript-guard submit --madeup",
+    "manuscript-guard submit paper --made",
+    "manuscript-guard build --stage submission --made",
+]
+
+
+@pytest.mark.parametrize("command", [*ONLY_ITS_HELP, *ONLY_LOOKS])
 def test_a_submission_asked_only_for_its_help_is_let_through(
     command: str, project: Path, capsys
 ) -> None:
@@ -1045,7 +1065,7 @@ def test_a_submission_asked_only_for_its_help_is_let_through(
     assert run("guard-submission", event, capsys) is None, command
 
 
-@pytest.mark.parametrize("command", NOT_ONLY_ITS_HELP)
+@pytest.mark.parametrize("command", [*NOT_ONLY_ITS_HELP, *NOT_ONLY_LOOKS])
 def test_a_submission_beside_a_help_is_still_refused(command: str, project: Path, capsys) -> None:
     """The corruption: a help in the line must not carry the submission beside it through."""
     _without_a_review(project)

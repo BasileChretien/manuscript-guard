@@ -3058,9 +3058,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `sign --json`, which write nothing. An approval that cannot be parsed stops
   `submit` after the pack is written, and one that breaks the schema is printed as a
   failure and not acted on. Approvals are not guarded against `cp` or `rm` from a shell.
-  Two authors of one name with neither ORCID nor e-mail share a file, an e-mail differing
-  only in characters outside `[\w.@-]` folds into another, a duplicate ORCID is not
-  flagged, and a very long name or a device name (`Con`, `Nul`) can make no file. The
+  Two authors of one name with neither ORCID nor e-mail share a file, a duplicate ORCID is
+  not flagged, and a very long name or a device name (`Con`, `Nul`) can make no file. The
   unsigned checklist in the pack does not say whether a sign-off was void or never made.
   Pinned by `tests/test_corruption.py::test_one_authorisation_is_given_per_provider`,
   `tests/test_corruption.py::test_a_model_no_sign_off_stands_for_is_refused_by_the_backstop`,

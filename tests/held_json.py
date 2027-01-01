@@ -161,6 +161,7 @@ def submit_tells_the_same(said: Any, printed: str, *, raised: bool = False) -> N
     from manuscript_guard import submit_told
 
     pack, folded = said["pack"], " ".join(printed.split())
+    assert said["emptied"] == (submit_told.EMPTIED in printed), printed
     assert (pack is not None) == ("submission pack: " in printed), printed
     for one in [*said["not_packed"], *said["before_sending"]]:
         says = " ".join(one["says"].removeprefix(submit_told.DECLARE).split())
@@ -371,6 +372,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
         findings,
         import_told,
         journal_told,
+        pack_told,
         package_told,
         sign_offs_told,
         submit_told,
@@ -427,6 +429,7 @@ def hold(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(figures_told, "as_json", holding("figures", figures_told.as_json))
     patch.setattr(approvals_told, "as_json", holding("approve", approvals_told.as_json))
     patch.setattr(sign_offs_told, "as_json", holding("sign", sign_offs_told.as_json))
+    patch.setattr(pack_told, "as_json", holding("submit-made", pack_told.as_json))
     patch.setattr(covering_told, "as_json", holding("covering-letter", covering_told.as_json))
     # `journal --json`: the rules of the target journal's profile.
     patch.setattr(journal_told, "as_json", holding("journal-rules", journal_told.as_json))

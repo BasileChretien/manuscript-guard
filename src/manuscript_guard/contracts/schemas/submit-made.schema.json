@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/submit-made/1",
+  "title": "manuscript-guard submit --made --json",
+  "description": "What `manuscript-guard submit --made --json` prints, on every exit but a command line or a project it could not read, or a folder marked as somebody else's paper: which submission pack stands in the build folder, whoever made it and when, and whether it is of the paper as it is. It makes none and writes nothing. A field added keeps the schema's number; a field renamed or removed, or a value added to a fixed list, raises it.",
+  "$defs": {
+    "file": {
+      "description": "A file the pack was made with.",
+      "type": "object",
+      "required": [
+        "name",
+        "path",
+        "kind",
+        "since"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Its name in the pack's folder, with `/` before each part of it on every system.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "path": {
+          "description": "Its whole path, as the system writes it.",
+          "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+        },
+        "kind": {
+          "description": "What it is, as submit.schema.json names and describes each kind. Null where the pack was made before its list said it.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "manuscript",
+                "supplement",
+                "box",
+                "marked-up",
+                "latex-source",
+                "title-page",
+                "credit-statement",
+                "declarations",
+                "response-letter",
+                "covering-letter",
+                "abstract",
+                "journal-checklist",
+                "alternative-text",
+                "coauthor-verification",
+                "reporting",
+                "figure",
+                "manifest"
+              ]
+            }
+          ]
+        },
+        "since": {
+          "description": "What became of it since the pack was made. as-made: it is the same file, to the byte. changed: another program saved it since, as Word does once its citations are refreshed. missing: it is no longer there. unreadable: it is there and could not be read, as where another program holds it open, so nothing says whether it changed.",
+          "enum": [
+            "as-made",
+            "changed",
+            "missing",
+            "unreadable"
+          ]
+        }
+      }
+    },
+    "pack": {
+      "description": "The pack, as its own list gives it, held to the paper as it is.",
+      "type": "object",
+      "required": [
+        "made_on",
+        "checked",
+        "journal",
+        "this_submission",
+        "version",
+        "changed",
+        "not_compared",
+        "files",
+        "again"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "made_on": {
+          "description": "The day it was made, or null where its list does not say.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            }
+          ]
+        },
+        "checked": {
+          "description": "Whether the checks passed as it was made. False where `--skip-checks` had it made all the same: it is not one to send. Null where its list does not say.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "journal": {
+          "description": "The journal it was made for, as `target_journal` in paper.yaml named it then, or null where it named none.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            }
+          ]
+        },
+        "this_submission": {
+          "description": "Whether it is for the submission a pack made now would be for. False once a revision is opened after it: it is then the one the journal has, and the paper is to change.",
+          "type": "boolean"
+        },
+        "version": {
+          "description": "current: nothing of the paper has changed since the pack was made. earlier: something has, which `changed` names. unknown: nothing that could be compared has changed, and `not_compared` names what could not. It is of the paper's own files, and not of what became of the pack's (`since`).",
+          "enum": [
+            "current",
+            "earlier",
+            "unknown"
+          ]
+        },
+        "changed": {
+          "description": "Each part of the paper that a pack made now would hold otherwise, in the words of `pack-stale`.",
+          "type": "array",
+          "items": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+          }
+        },
+        "not_compared": {
+          "description": "Each part that nothing can be said of: the pack's list does not give it, as one made by an earlier version of the engine, or what holds it cannot be read now.",
+          "type": "array",
+          "items": {
+            "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+          }
+        },
+        "files": {
+          "description": "Each file it was made with, the list itself last.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        "again": {
+          "description": "How a pack of this kind is made again, in the place of this one.",
+          "type": "object",
+          "required": [
+            "says",
+            "values"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "says": {
+              "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+            },
+            "values": {
+              "description": "The values of the arguments of `submit` that make one of this kind, by the names the capabilities document gives them, beside those a program chooses itself. Empty where it needs none. Null where `submit` alone would make another: `says` is then what to do first.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "boolean",
+                  "string",
+                  "integer"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "folder",
+    "state",
+    "pack",
+    "unlisted",
+    "findings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "manuscript-guard/submit-made/1"
+    },
+    "tool_version": {
+      "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+    },
+    "folder": {
+      "description": "The whole path of the folder a pack is made in, whether it is there or not.",
+      "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+    },
+    "state": {
+      "description": "none: nothing is there. part: files are there and no list of them, which `submit` takes away first and writes last, so it was stopped while it filled the folder. unread: the list is there and is not one `submit` writes, so nothing says what the pack is. made: a pack is there.",
+      "enum": [
+        "none",
+        "part",
+        "unread",
+        "made"
+      ]
+    },
+    "pack": {
+      "description": "Null unless `state` is made.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/pack"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unlisted": {
+      "description": "Each file that is there and no list names, by its name in the folder: all of a part of a pack, or what somebody put beside one. A new pack takes the place of the whole folder, and of these with it.",
+      "type": "array",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/text"
+      }
+    },
+    "findings": {
+      "description": "What `check` finds of this pack at the submission stage.",
+      "type": "array",
+      "items": {
+        "$ref": "https://manuscript-guard.org/schemas/check/1#/$defs/finding"
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "state"
+    ],
+    "properties": {
+      "state": {
+        "const": "made"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "pack": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "pack": {
+        "type": "null"
+      }
+    }
+  }
+}

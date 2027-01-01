@@ -10172,10 +10172,10 @@ def test_two_authors_named_alike_are_approved_apart(project: Path) -> None:
 
 def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "Sign-offs and approvals"): two authors of one name
-    with neither ORCID nor e-mail share a file, an e-mail differing only in characters
-    outside `[\\w.@-]` folds into another, a device name is a file name as it is, and a very
-    long name makes no file."""
-    from manuscript_guard.approvals import approve, authors_of, slug_of
+    with neither ORCID nor e-mail share a file, a device name is a file name as it is, and a
+    very long name makes no file. An e-mail differing only in characters outside `[\\w.@-]` folds
+    into another, and the two are then kept apart by their names."""
+    from manuscript_guard.approvals import approve, authors_of, path_of, slug_of
 
     # Two authors named Wei Zhang, with neither an ORCID nor an e-mail.
     authors = project / "authors.yaml"
@@ -10196,6 +10196,13 @@ def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Pa
     wei = {"given": "Wei", "family": "Zhang"}
     assert slug_of({**wei, "email": "a+b@x.org"}) == slug_of({**wei, "email": "a-b@x.org"}) == (
         "a-b@x.org")
+    first, second = document["authors"]
+    first.update(given="Ada", email="a+b@x.org")
+    second.update(given="Blaise", email="a-b@x.org")
+    authors.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+    folded = load_project(project)[0]
+    assert [path_of(folded, author).name for author in authors_of(folded)] == [
+        "a-b@x.org-ada-zhang.yaml", "a-b@x.org-blaise-zhang.yaml"]  # fmt: skip
     # The other side of the fold: characters inside `[\w.@-]` are kept.
     assert slug_of({**wei, "email": "a.b@x.org"}) == "a.b@x.org"
     assert [slug_of({"given": "", "family": name}) for name in ("Con", "Nul")] == ["con", "nul"]
@@ -10206,8 +10213,7 @@ def test_an_approval_s_file_is_named_by_a_fold_two_authors_can_share(project: Pa
 
 def test_an_orcid_two_authors_give_is_not_flagged(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "Sign-offs and approvals"): a duplicate ORCID is
-    not flagged; the two authors share one approval's file, and nothing says the iD is given
-    twice."""
+    not flagged, and nothing says the iD is given twice. Each author's approval is their own."""
     from manuscript_guard.cli import main
 
     authors = project / "authors.yaml"
@@ -10216,17 +10222,35 @@ def test_an_orcid_two_authors_give_is_not_flagged(project: Path) -> None:
     authors.write_text(text.replace("0000-0001-5109-3700", "0000-0002-1825-0097"), "utf-8")
     assert main(["approve", str(project), "--as", "Ada Example"]) == 0
     assert sorted(p.name for p in (project / "approvals").iterdir()) == [
-        "0000-0002-1825-0097.yaml"]  # fmt: skip
+        "0000-0002-1825-0097-ada-example.yaml"]  # fmt: skip
     project_, report = load_project(project)
     found = [*report.findings, *gate_report(project).findings]
     from manuscript_guard.approvals import check_approvals
 
     found += check_approvals(project_).findings
-    # What names the iD says only that the shared file is the other author's.
-    assert [(f.code, f.message) for f in found if "0000-0002-1825-0097" in f.message
-            or "ORCID" in f.message] == [("approval-missing", "Blaise Sample has not approved "
-                                          "the manuscript: 0000-0002-1825-0097.yaml is Ada "
-                                          "Example's")]  # fmt: skip
+    assert [f.code for f in found if "0000-0002-1825-0097" in f.message
+            or "ORCID" in f.message] == []  # fmt: skip
+    assert [(f.code, f.message) for f in check_approvals(project_).findings] == [
+        ("approval-missing", "Blaise Sample has not approved the manuscript")]
+
+
+def test_an_approval_of_one_author_does_not_stand_for_another_of_their_address(
+    project: Path,
+) -> None:
+    """Corruption for `path_of`: one author approves, and the other, who gives the same address,
+    has approved nothing. Then the other approves, and the first one's word is still theirs."""
+    from manuscript_guard.cli import main
+
+    authors = project / "authors.yaml"
+    document = yaml.safe_load(authors.read_text(encoding="utf-8"))
+    for author in document["authors"]:
+        author.update(email="statistics@example.org")
+        author.pop("orcid", None)
+    authors.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), "utf-8")
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    assert _approvals_said(project) == [("approval-missing", "Blaise Sample")]
+    assert main(["approve", str(project), "--as", "Blaise Sample"]) == 0
+    assert _approvals_said(project) == []
 
 
 def test_an_approval_covers_the_title_page_the_authors_put_their_names_to(

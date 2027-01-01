@@ -77,6 +77,8 @@ STEPS = ("check", "write", "supplement", "marked-up", "look-over", "pack")
 
 TO_SEE_IT = build_told.Instead("Use --skip-checks only to see what the pack would contain.",
                                {"skip_checks": True})  # fmt: skip
+#: Said where a run took the earlier pack away and made none in its place.
+EMPTIED = "The pack of an earlier run was taken away before this stopped. Whatever is in"
 #: What the outputs to declare are said with, one at a time.
 DECLARE = ("Declare in the covering letter, as an earlier output this paper overlaps with "
            "(ICMJE): ")  # fmt: skip
@@ -100,6 +102,8 @@ class Told:
     #: Where the pack goes, once the project is read.
     folder: Path | None = None
     pack: Pack | None = None
+    #: Whether the pack an earlier run left in that folder was taken away, for this one's.
+    emptied: bool = False
     not_packed: dict[tuple[str, str], None] = field(default_factory=dict)
     before: dict[tuple[str, str], None] = field(default_factory=dict)
     #: The exit status, once it has ended.
@@ -125,6 +129,18 @@ def into(folder: Path) -> None:
     """The folder the pack is to be made in."""
     if (told := _NOW.get()) is not None:
         told.folder = folder
+
+
+def emptying() -> None:
+    """The pack of an earlier run is being taken away: from here on there is none, or a part."""
+    if (told := _NOW.get()) is not None:
+        told.emptied = True
+
+
+def emptied() -> bool:
+    """Whether one was, in the `submit` that runs, and none has been made in its place since."""
+    told = _NOW.get()
+    return told is not None and told.emptied and told.pack is None
 
 
 def packed(pack: Pack) -> None:
@@ -186,6 +202,7 @@ def document(told: Told) -> dict[str, Any]:
             "files": _files(told.pack),
         },
         "earlier_pack": _earlier(told),
+        "emptied": told.emptied and told.pack is None,
         "not_packed": [{"kind": kind, "says": lines_withheld(says)}
                        for kind, says in told.not_packed],
         "before_sending": [{"code": code, "says": lines_withheld(says)} for code, says in before],

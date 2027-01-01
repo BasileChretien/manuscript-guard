@@ -169,14 +169,19 @@ _INVOCATION_END = re.compile(r"[;&|\n]|" + _TOOL + r"[A-Za-z]", re.IGNORECASE)
 #: a way past a broader reading, through a line continued in one shell only, an expression
 #: PowerShell evaluates in an argument, and a quote PowerShell 5.1 hands on unescaped (#513).
 _ONLY_HELP = re.compile(r"(?:manuscript-guard|mguard)(?:\.exe)?(?: [a-z][a-z-]*)? (?:-h|--help)")
+#: And the look at the pack that is there, which makes none, read as narrowly.
+_ONLY_LOOKS = re.compile(r"(?:manuscript-guard|mguard)(?:\.exe)? submit --made(?: --json)?")
 
 
 def _submission_shaped(command: str) -> bool:
     """Whether the command looks like a submission (`SUBMISSION_MARKERS`) and is not exactly the
     tool asked for its help (`_ONLY_HELP`): `manuscript-guard submit --help` prints the options
-    of `submit` and exits, and it was refused while the submission check failed."""
+    of `submit` and exits, and it was refused while the submission check failed. Nor the tool asked
+    which pack is there (`_ONLY_LOOKS`)."""
     markers = hooks_base.SUBMISSION_MARKERS  # read here, so that a test may replace it
-    return _ONLY_HELP.fullmatch(command) is None and markers.search(command) is not None
+    if _ONLY_HELP.fullmatch(command) or _ONLY_LOOKS.fullmatch(command):
+        return False
+    return markers.search(command) is not None
 
 
 #: A `review` in quotes, `mguard "review"`, runs as one. Only a bare one makes the quotes around

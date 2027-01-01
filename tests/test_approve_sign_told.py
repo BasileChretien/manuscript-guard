@@ -226,6 +226,97 @@ def test_an_author_nothing_tells_from_another_has_no_name_to_approve_as(
     assert [author["as"] for author in said["authors"]] == [ADA, None]
 
 
+SHARED = "Statistics@example.org"
+
+
+def one_address(root: Path, *names: str) -> None:
+    """Authors of these names, who give their laboratory's address and no ORCID iD."""
+    def shared(document: dict) -> None:
+        there = document["authors"]
+        document["authors"] = [
+            {**there[index % len(there)], "given": name.split(maxsplit=1)[0],
+             "family": name.split(maxsplit=1)[-1], "email": SHARED}
+            for index, name in enumerate(names)]  # fmt: skip
+        for author in document["authors"]:
+            author.pop("orcid", None)
+
+    document_of(root / "authors.yaml", shared)
+
+
+def test_two_authors_of_one_address_each_keep_their_approval(project: Path, capsys) -> None:
+    """They had one file: the second approval took the first one's place, and the paper then had
+    the approval of one of them (2027-01-01)."""
+    one_address(project, "Ada Example", "Blaise Sample")
+    assert [one["as"] for one in told(capsys, "approve", project)["authors"]] == [
+        "Ada Example", "Blaise Sample"]  # fmt: skip
+    for name in ("Ada Example", "Blaise Sample"):
+        assert main(["approve", str(project), "--as", name, "--note", f"{name} agrees"]) == 0
+    said = told(capsys, "approve", project)
+    assert states(said) == {"Ada Example": "approved", "Blaise Sample": "approved"}
+    assert [one["file"] for one in said["authors"]] == [
+        "approvals/statistics@example.org-ada-example.yaml",
+        "approvals/statistics@example.org-blaise-sample.yaml"]  # fmt: skip
+    assert [one["note"] for one in said["authors"]] == ["Ada Example agrees",
+                                                        "Blaise Sample agrees"]  # fmt: skip
+    assert not check_approvals(load_project(project)[0]).findings
+
+
+def test_an_address_two_authors_give_names_neither(project: Path, capsys) -> None:
+    """It was taken for the first author's, whoever gave it. So was an ORCID iD given twice."""
+    one_address(project, "Ada Example", "Blaise Sample")
+    said = refused(capsys, project, "approve", "--as", SHARED.lower())
+    assert "is given for 2 authors; give the full name" in said
+
+    def one_id(document: dict) -> None:
+        for author in document["authors"]:
+            author["orcid"] = ADA
+
+    document_of(project / "authors.yaml", one_id)
+    assert "is given for 2 authors" in refused(capsys, project, "approve", "--as", ADA)
+    # One author listed twice is one person, and the address is theirs.
+    one_address(project, "Ada Example", "Ada Example")
+    assert main(["approve", str(project), "--as", SHARED]) == 0
+
+
+def test_an_approval_from_before_the_address_was_shared_still_stands(
+    project: Path, capsys
+) -> None:
+    """It is in the file the address alone names, and is read there and renewed there: a second
+    file would leave two approvals of one author."""
+    one_address(project, "Ada Example")
+    assert main(["approve", str(project), "--as", "Ada Example"]) == 0
+    alone = "approvals/statistics@example.org.yaml"
+    assert told(capsys, "approve", project)["authors"][0]["file"] == alone
+    one_address(project, "Ada Example", "Blaise Sample")
+
+    def files() -> list[str]:
+        return [one["file"] for one in told(capsys, "approve", project)["authors"]]
+
+    assert files() == [alone, "approvals/statistics@example.org-blaise-sample.yaml"]
+    # The title page has another author now, so it is of an earlier version, and not missing.
+    assert states(told(capsys, "approve", project)) == {"Ada Example": "earlier",
+                                                        "Blaise Sample": "none"}  # fmt: skip
+    for name in ("Blaise Sample", "Ada Example"):
+        assert main(["approve", str(project), "--as", name]) == 0
+    assert files() == [alone, "approvals/statistics@example.org-blaise-sample.yaml"]
+    assert not check_approvals(load_project(project)[0]).findings
+
+
+def test_names_a_file_cannot_tell_apart_are_kept_apart_all_the_same(
+    project: Path, capsys
+) -> None:
+    one_address(project, "Li Wei", "Li-Wei Li Wei", "Li Wei-Li Wei")
+    names = [one["name"] for one in told(capsys, "approve", project)["authors"]]
+    assert names == ["Li Wei", "Li-Wei Li Wei", "Li Wei-Li Wei"]
+    for name in names:
+        assert main(["approve", str(project), "--as", name]) == 0
+    said = told(capsys, "approve", project)
+    assert set(states(said).values()) == {"approved"}
+    files = [one["file"] for one in said["authors"]]
+    assert len(set(files)) == 3 and files[0].endswith("-li-wei.yaml")
+    assert all(re.search(r"-li-wei-li-wei-[0-9a-f]{8}\.yaml$", one) for one in files[1:])
+
+
 def test_a_file_that_is_another_author_s_or_cannot_be_read_is_said(project: Path, capsys) -> None:
     for name in ("Example", "Sample"):
         assert main(["approve", str(project), "--as", name]) == 0
@@ -282,6 +373,31 @@ def test_a_document_says_which_version_it_was_built_from(project: Path, capsys) 
                           "build/manuscript.pdf": "unknown"}  # fmt: skip
     a_sentence_more(project)
     assert versions()["build/manuscript.docx"] == "earlier"
+
+
+def test_a_document_no_build_makes_is_not_one_to_read_before_approving(
+    project: Path, capsys
+) -> None:
+    """A supplement taken out of the paper leaves its document, of an `earlier` version for good,
+    and a program that asks the author to read the newest waited for one that never came."""
+    from test_audit import make_docx, para
+
+    build = project / "build"
+    shutil.rmtree(build, ignore_errors=True)
+    build.mkdir()
+    for name in ("manuscript.docx", "supplementary.docx"):
+        make_docx(build / name, para("The paper."))
+
+    def listed() -> list[str]:
+        return [one["file"] for one in told(capsys, "approve", project)["documents"]]
+
+    assert listed() == ["build/manuscript.docx", "build/supplementary.docx"]
+    shutil.rmtree(project / "manuscript" / "supplementary")
+    assert listed() == ["build/manuscript.docx"]
+    # A file of another kind in the folder is no supplement: no build makes one from it.
+    (project / "manuscript" / "supplementary").mkdir()
+    (project / "manuscript" / "supplementary" / "notes.txt").write_text("mine", "utf-8")
+    assert listed() == ["build/manuscript.docx"]
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")

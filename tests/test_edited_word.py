@@ -275,10 +275,19 @@ def test_no_pack_is_made_where_the_supplement_does_not_build(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`submit --skip-checks` said that the supplement did not build, as where it is open in Word,
-    and packed the one the build before made, of another text, with exit 0. With the checks,
-    `submit` finds that the file is of another text, and packs nothing either."""
+    and packed the one the build before made, of another text, with exit 0. With the checks it
+    packs nothing either: that the file is of another text is set aside, since this is to write
+    it again, and it is not written."""
+    from manuscript_guard.build.document import SOURCE_STAMP
+
     build(project)
     supplement = project / "build" / "supplementary.docx"
+    supplement.with_name(supplement.name + SOURCE_STAMP).write_text("0" * 64 + "\n", "utf-8")
+    with monkeypatch.context() as held:
+        build_runs._held_open(supplement.name)(project, held)
+        code, said = run("submit", str(project), "--offline")
+    assert code == 2 and "the supplement did not build" in said, said
+    assert not (project / "build" / "submission").exists()
     was = supplement.read_bytes()
     build_runs.add(build_runs._supplement(project), "A sentence added since.")
     build_runs._held_open(supplement.name)(project, monkeypatch)
@@ -287,8 +296,6 @@ def test_no_pack_is_made_where_the_supplement_does_not_build(
     assert "probably open in Word" in said and "The pack is not assembled." in said, said
     assert "an earlier run" not in said and "submission pack:" not in said, said
     assert not (project / "build" / "submission").exists() and supplement.read_bytes() == was
-    code, said = run("submit", str(project), "--offline")
-    assert code == 1 and f"{supplement.name} was built from a different manuscript" in said, said
 
 
 def test_an_earlier_pack_is_said_to_be_one_where_the_supplement_does_not_build(

@@ -18,6 +18,7 @@ rather than asking you to write it twice.
 ```bash
 manuscript-guard check --stage submission    # everything outstanding, in one list
 manuscript-guard submit --offline            # assembles build/submission/
+manuscript-guard submit --made               # makes none: says which pack is there, and if it is current
 ```
 
 The pack will not assemble while the submission check fails. That is the point of having

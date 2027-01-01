@@ -21,6 +21,7 @@ the check.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -861,7 +862,8 @@ def assemble_pack(
     later nobody can tell, and the manifest's whole purpose is to be the thing you can tell
     from.
     """
-    from manuscript_guard.gates.numbers import is_supplementary, source_files
+    from manuscript_guard.build.document import refuse_held_open
+    from manuscript_guard.gates.numbers import has_supplement
 
     # Before the old pack is taken away: a pandoc that fails here leaves it as it was.
     abstract, left_out = abstract_text(project)
@@ -874,6 +876,18 @@ def assemble_pack(
             "elsewhere and pass that path"
         )
     if directory.exists():
+        # Word has the pack's document open while its citations are refreshed, and Windows takes
+        # no such file away: the pack was left with its other files gone (2027-01-01). One that is
+        # read-only, as a document given may be, cannot be written either, and nobody has it open.
+        for one in sorted(directory.rglob("*")):
+            if one.suffix.lower() in (".docx", ".pdf") and os.access(one, os.W_OK):
+                refuse_held_open(one)
+        # The list of what is in it first: files without one are a part of a pack, whatever stops
+        # this before it is written again.
+        of_before = directory / "MANIFEST.yaml"
+        if of_before.is_file():
+            of_before.unlink()
+            submit_told.emptying()
         shutil.rmtree(directory)
     directory.mkdir(parents=True)
 
@@ -934,11 +948,8 @@ def assemble_pack(
     # otherwise be sent to a journal with nothing in the project to check it against.
     if supplements is None:
         supplement = supplement_for(project, document)
-        has_supplement = any(
-            is_supplementary(project.path("manuscript"), p)
-            for p in source_files(project.path("manuscript"))
-        )
-        supplements = [supplement] if has_supplement and supplement != document else []
+        has_one = has_supplement(project.path("manuscript"))
+        supplements = [supplement] if has_one and supplement != document else []
     for supplement in supplements:
         if supplement.exists():
             target = directory / supplement.name
@@ -974,7 +985,7 @@ def assemble_pack(
         shutil.copy2(path, target)
         files[target] = submit_told.FIGURE
 
-    manifest = _write_manifest(project, directory, [*files], checked=checked,
+    manifest = _write_manifest(project, directory, files, checked=checked,
                                main_document=main_document, of=of)  # fmt: skip
     noted = [Note(submit_told.ABSTRACT, left_out, not_packed=True)] if left_out else []
     noted += [Note(submit_told.MAIN_DOCUMENT, wrong_format)] if wrong_format else []
@@ -1076,18 +1087,20 @@ def submission_named(project: Project) -> str:
 
 
 def _write_manifest(
-    project: Project, directory: Path, files: list[Path], *, checked: bool = True,
+    project: Project, directory: Path, files: dict[Path, str], *, checked: bool = True,
     main_document: dict | None = None, of: dict[str, Any] | None = None,
 ) -> Path:
     from manuscript_guard.gates.pack import NO_JOURNAL, standing
     from manuscript_guard.gates.review import overrides
 
     entries = []
-    for path in files:
+    for path, kind in files.items():
         data = path.read_bytes()
         entries.append(
             {
                 "file": str(path.relative_to(directory)).replace("\\", "/"),
+                # What it is, for `submit --made`, which says it once this run has ended.
+                "kind": kind,
                 "bytes": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
             }

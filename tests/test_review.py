@@ -458,6 +458,86 @@ def test_editing_the_bibliography_makes_the_built_document_stale(project: Path) 
     assert document_digest(projekt) != before
 
 
+ATTESTED_ENTRY = """\
+  - key: {key}
+    value: {value}
+    source: "A report on paper"
+    locator: "p. 1"
+    statement: "Read in the library."
+    attested_on: 2026-08-03
+"""
+
+
+def _attested(root: Path, *entries: str) -> str:
+    """The digest of what decides the built document, `attested.yaml` holding `entries`."""
+    from manuscript_guard.gates.review import document_digest
+
+    (root / "literature" / "attested.yaml").write_text(
+        "schema: manuscript-guard/attested/1\nentries:" + ("\n" + "".join(entries) or " []\n"),
+        encoding="utf-8")  # fmt: skip
+    return document_digest(load_project(root)[0])
+
+
+def test_an_attested_value_is_in_the_digest_as_it_prints(project: Path) -> None:
+    """Each value by its key and as the paper prints it, in whatever order the file has them:
+    what says who read it, where and in what words prints nowhere."""
+    one = ATTESTED_ENTRY.format(key="agency.exposed", value=41200)
+    other = ATTESTED_ENTRY.format(key="agency.sites", value=12)
+    before = _attested(project, one, other)
+    for same in ((other, one), (one + '    attested_by: "Ada Example"\n', other),
+                 (one + '    note: "p. 1, second column"\n    unit: "patients"\n', other),
+                 (one.replace("on paper", "in print"), "# seen\n" + other),
+                 (one + '    display: "41200"\n', other)):  # fmt: skip
+        assert _attested(project, *same) == before, same
+    for changed in ((one.replace("41200", "41201"), other), (one,), (other,),
+                    (one + '    display: "41 200"\n', other),
+                    (one.replace("exposed", "treated"), other),
+                    (one.replace("41200", "12"), other.replace("12", "41200"))):  # fmt: skip
+        assert _attested(project, *changed) != before, changed
+
+
+def test_a_project_with_no_attested_value_keeps_the_digest_it_had(project: Path) -> None:
+    """No document and no approval of such a project becomes stale by the file being read: not
+    where it is not there, holds no entry, as `init` writes it, or cannot be read."""
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.scaffold import ATTESTED
+
+    path = project / "literature" / "attested.yaml"
+    with_one = document_digest(load_project(project)[0])
+    path.unlink()
+    without = document_digest(load_project(project)[0])
+    assert with_one != without
+    for text in (ATTESTED, "schema: manuscript-guard/attested/1\nentries: []\n", "",
+                 "entries: 3\n", "- a list\n", "entries: [\n"):  # fmt: skip
+        path.write_text(text, encoding="utf-8")
+        assert document_digest(load_project(project)[0]) == without, text
+
+
+def test_a_stamp_from_before_the_attested_values_were_held_to_holds_for_the_rest(
+    project: Path,
+) -> None:
+    """Round 1 of #1389: the file a journal or a co-author has keeps the stamp it was sent
+    with, and one made before says nothing of the attested values. It is of the manuscript as
+    it stands as far as it can say, until anything else of it changes."""
+    from manuscript_guard.gates.review import document_digest, stamp_holds
+
+    loaded = load_project(project)[0]
+    now, before = document_digest(loaded), document_digest(loaded, attested=False)
+    assert now != before
+    assert stamp_holds(loaded, now) and stamp_holds(loaded, before)
+    assert not stamp_holds(loaded, None) and not stamp_holds(loaded, "0" * 64)
+    path = project / "literature" / "attested.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('display: "41 200"', 'display: "41,200"'), encoding="utf-8")
+    assert document_digest(load_project(project)[0]) != now
+    assert not stamp_holds(load_project(project)[0], now)
+    assert stamp_holds(load_project(project)[0], before)
+    path.write_text(text, encoding="utf-8")
+    revise(project)
+    assert not stamp_holds(load_project(project)[0], now)
+    assert not stamp_holds(load_project(project)[0], before)
+
+
 # ------------------------------------------------ after a revision: a later round supersedes
 
 

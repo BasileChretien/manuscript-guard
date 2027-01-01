@@ -3,11 +3,12 @@
 "All authors approved the final manuscript" is a sentence of the covering letter, and
 true or not. So an author's approval is recorded where it can be held to something:
 `manuscript-guard approve --as <author>` writes `approvals/<author>.yaml`, one file per
-author, with the digest of what decides the built document, the prose and the results, as
-`check` reads it to say a build is current (`gates.review.document_digest`), and the digest of
-what `submit` prints in the authors' names, the title page, the CRediT statement and the
-declarations (`front_digest`). An approval is a person's statement, so the hooks put to the
-person an agent's attempt to write one.
+author, with the digest of what decides the built document, the prose, the results and the
+values taken from the literature, as `check` reads it to say a build is current
+(`gates.review.document_digest`), and the digest of what `submit` prints in the authors'
+names, the title page, the CRediT statement and the declarations (`front_digest`). An
+approval is a person's statement, so the hooks put to the person an agent's attempt to write
+one.
 
 `submit` then says which authors have not approved, and which approved a manuscript that has
 changed since. It warns and does not refuse: whether to send without an approval is the

@@ -168,11 +168,13 @@ SAID: dict[str, str] = {
     "checker status": "", "checker build": "", "checker import a.yaml": "act",
     "checker import --answers a.json --dry-run": "",
     "checker import --answers a.json --agreed 0": "act",
-    "import a.docx": "sends",
+    "import a.docx": "sends", "import a.docx --apply --agreed 0": "sends",
     "journal": "", "journal --begin a --name x --url https://example.invalid": "",
     "journal --confirm limits.tables --as Ada": "act",
     "journal --confirm --as Ada": "act terminal",
     "journal --no-rule limits.tables --as Ada": "act", "journal --take-out limits.tables": "act",
+    "journal --propose --model openai/x --article-type y": "sends",
+    "journal --propose --model openai/x --article-type y --dry-run": "",
     "approve --as Ada": "act", "approve --json": "", "approve --as Ada --agreed 0": "act",
     "sign --json": "", "sign --json --finding x": "", "sign --as Ada --finding x": "act",
     "declare ai-use --as Ada --none": "act",
@@ -716,6 +718,7 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
     assert _doors("input", ".stdin", "getpass") == {
         "cli_confidential.py", "cli_confidential_read.py", "cli_editor.py",
         "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",
+        "cli_journal_propose.py",
         "vault/person.py",
         "hooks_base.py", "editor/spare.py",  # an agent's hook and an editor, no command here
         "gates/declarations.py",  # a file that is an input, by that name

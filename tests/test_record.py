@@ -256,9 +256,10 @@ def test_a_figure_that_does_not_exist_says_which_ones_do(unreviewed: Path) -> No
         write_figure_review(loaded(unreviewed), "funnel", verdict="pass", reviewed_by="me")
 
 
-def test_an_existing_figure_review_is_not_overwritten(unreviewed: Path) -> None:
+def test_a_figure_review_begun_and_not_finished_is_not_overwritten(unreviewed: Path) -> None:
+    """One that is finished is kept beside the new one (`test_earlier_readings.py`)."""
     write_figure_review(loaded(unreviewed), "forest", verdict="pass", reviewed_by="me")
-    with pytest.raises(RecordError, match="already exists"):
+    with pytest.raises(RecordError, match="was begun and is not finished"):
         write_figure_review(loaded(unreviewed), "forest", verdict="concerns", reviewed_by="me")
 
 

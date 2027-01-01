@@ -236,6 +236,8 @@ hand: run it after adding an entry, closing one or changing a title.
 ## Open, recorded as each change landed
 
 - A figure review does not survive a change of plotting library.
+- A figure's reading stands when its legend changes.
+- Of a figure read more than once, `check` goes by the newest reading alone.
 - Raster figures cannot be inspected for numeric text.
 - G10 verifies that a review happened, not that it was right.
 - Changing the digest algorithm invalidates every stored review.
@@ -259,6 +261,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A journal profile's quotes prove words are on the stored page, and no more.
 - A page `journal --store` keeps holds what its hidden elements say
 - A rule left out of a journal profile entirely is not seen.
+- A model's proposal is held to the page's words, and its statements to English ones.
 - No real journal profile is distributed
 - One licence is all-rights-reserved: TRIPOD.
 - The gates read English text.
@@ -694,6 +697,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An appraisal of a similar study's method is judgement, not a guarantee.
 - A signature is told from a model's by the words beside the name, not by who wrote it
 - `review --suggestions --json` places an edit by the text as it is typed.
+- A wording that is taken as `serve` is killed can be in the text with its finding open.
 - A suggested edit is placed only where it can be written exactly.
 - What was decided in Word is read from the bookmark and the comment.
 - What round 1 of #367's review recorded and left.
@@ -993,3 +997,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A journal's letter is divided by what its lines begin with, and some letters begin theirs otherwise.
 - `respond --divided` and `letter/enter` take the divided letter as it was put right.
 - A covering letter is held to its numbers and its record, and to nothing it argues.
+- An approval on a checker page is of what the page carried, and by whoever held it.

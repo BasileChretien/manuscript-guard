@@ -167,9 +167,9 @@ so that none is dropped without a trace. `check` then:
 
 **Leave each rule unconfirmed.** Its words can be another article type's, which no check sees.
 Only a person says that a rule is this paper's: never write `confirmed:` or `no_rule:`, and
-never run `journal --confirm`, `--no-rule` or `--take-out`. Say which rules you are least sure
-of, then give the author `manuscript-guard journal --confirm --as "<their name>"`, which asks
-about each at a terminal. `check` names those left (`journal-rule-unconfirmed`).
+never run `journal --confirm`, `--no-rule`, `--take-out` or `--propose`. Say which you are least
+sure of, then give the author `manuscript-guard journal --confirm --as "<their name>"`, which
+asks about each. `check` names those left (`journal-rule-unconfirmed`).
 
 **A profile written before rules were quoted** gets `journal-rule-unquoted` for each rule.
 Where a comment beside it holds the page's words, move them under `quotes:`, keyed by the

@@ -65,7 +65,7 @@ def unlisted(said: Any) -> list[str]:
 def validator(name: str) -> Draft202012Validator:
     # `build`'s refers to `check`'s for a finding, by its address, and `respond`'s to both.
     held = [Resource.from_contents(load_schema(one))
-            for one in (*NAMES, "build", "respond", "review-rounds",
+            for one in (*NAMES, "build", "respond", "review-rounds", "review-suggestions",
                         "assistant-proposal")]  # fmt: skip
     return Draft202012Validator(load_schema(name), registry=held @ Registry())
 
@@ -336,6 +336,15 @@ def checker_tells_the_same(verb: str, said: Any, printed: str) -> None:
                     assert (f"in the place of their [{counted['status']}] of "
                             f"{unbroken(counted['at'] or 'no date')}: {unbroken(answer['title'])}"
                             ) in printed, (answer, printed)  # fmt: skip
+            if (given := one["approval"]) is not None:
+                line = next(line for line in printed.splitlines()
+                            if f"their approval of {given['at']} " in line
+                            and unbroken(given["why"] or "") in line)  # fmt: skip
+                wrote = given["became"] in ("approves", "earlier")
+                assert wrote == (given["why"] is None), given
+                assert (" not recorded: " in line) == (given["became"] == "not-recorded"), line
+                assert ("of an earlier version" in line) == (given["became"] == "earlier"), line
+                assert not wrote or Path(given["file"]).name in line, (given, line)
         assert said["written"] == ("this was a look" not in printed), printed
     elif verb == "status" and not refused:
         assert (f"{said['counts']['items']} item(s); {said['counts']['outstanding']} nobody has "
@@ -491,5 +500,10 @@ def hold(patch: pytest.MonkeyPatch) -> None:
 
     patch.setattr(suggestions_told, "as_json",
                   holding("review-suggestions", suggestions_told.as_json))  # fmt: skip
-    # `journal --json`: the rules of the target journal's profile.
-    patch.setattr(journal_told, "as_json", holding("journal-rules", journal_told.as_json))
+    # `journal --json`: the rules of the target journal's profile, or with `--propose --dry-run`
+    # what would be sent of its pages.
+    of_a_journal = {name: holding(name, journal_told.as_json)
+                    for name in ("journal-rules", "journal-sending")}  # fmt: skip
+    patch.setattr(journal_told, "as_json", lambda told: of_a_journal[
+        "journal-sending" if told.says is not None and told.status == 0 else "journal-rules"
+    ](told))  # fmt: skip

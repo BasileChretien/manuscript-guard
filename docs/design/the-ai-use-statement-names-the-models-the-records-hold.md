@@ -11,7 +11,7 @@ asks for no statement, model use with none is a note (D6.3). He chose four more 
 2026-11-07, from the options this design put to him: a reader written `provider/model` is a
 model (D6.4); the statement names every model on record and every tool the authors declare
 (D6.5); the authors' list is a block of `authors.yaml` (D6.6); and every kind of record
-that can hold a model's work counts (D6.7).
+that can hold a model's work counts (D6.7), but for one since 2027-01-01, below.
 
 ## What the records show
 
@@ -29,8 +29,16 @@ put to Basile named the first four; round 1 of #579 found the other three, which
 | the terms of a recorded literature search | `literature/currency/searches/` | `terms_by` |
 | an appraisal of a similar study's method against a published standard | `design/methods_review.yaml` | each appraisal's `proposed_by` |
 | a conversation with the app's writing assistant (2026-12-28) | `ai-use/<day>-<name>.yaml` | `provider` and `model` |
+| a reading of the journal's pages for its rules (2027-01-01), which the statement does not need | `profiles/journals/readings/<journal>/` | `provenance`, else `reader` |
 
-Each is use of a model in making the paper, and a journal that asks asks about all of it. A
+**The one exception to D6.7** is the last row. A model that proposed the journal's rules was sent the
+journal's public page and the type of article. It saw nothing of the paper and wrote nothing in it, so
+the statement does not name it, and no gate asks for it (Basile, 2027-01-01, in [his answers on that
+design](a-journal-s-rule-is-proposed-from-its-page-and-confirmed.md#what-basile-decided)). `review
+--ai-use` lists it apart, so that an author whose journal wants it named can declare it. The exception
+is one line, `NOT_NEEDED` in `gates/ai_use.py`.
+
+Each of the others is use of a model in making the paper, and a journal that asks asks about all of it. A
 record says a model made it in one of two ways. It has a `provenance` with a `model`, and a
 `provider` where it gives one, as every reading the tool asked a provider for has; a
 `provenance` with no `model` says nothing, and the record is read by its name alone. Or the
@@ -48,10 +56,11 @@ or the name after its provider); the model as the provider named it in its answe
 its date, where it has them. Every round counts: a reading of an old draft was still a use.
 
 **A model's wording taken** is a finding of a model reading whose `resolution` begins with
-the words `import --apply` writes for an accepted suggestion, "Edited in Word as". The edit
-is the model's, the import answered the finding, and both are on file. Nothing else is read
-as taken: an edit the author copied into the source by hand, or accepted in Word and
-answered in their own words, is not. The reading still counts, so what is taken changes
+the words `import --apply` writes for an accepted suggestion, "Edited in Word as", or those
+of one taken in the desktop app, "Edited in the text as". The edit
+is the model's, what took it answered the finding, and both are on file. Nothing else is read
+as taken: an edit the author copied into the source by hand, or accepted in Word or in the
+app and answered in their own words, is not. The reading still counts, so what is taken changes
 what the statement should say and not whether G4 passes.
 
 A refused reply (`review/round-<n>/refused/`) is not read. The model was sent the

@@ -171,6 +171,9 @@ def incoming(project: Project, files: Iterable[Incoming], register: dict[str, Ro
                 "status": counted.status, "note": counted.note, "at": counted.when or None},
         } for outcome in one.outcomes],
         "comments": [_filing(project, filing) for filing in one.filings],
+        "approval": None if (given := one.approval) is None else {
+            "at": given.at, "became": given.became, "why": given.why or None,
+            "file": given.path and given.path.relative_to(project.root).as_posix()},
         "screened": _screened(one),
     } for one in files]  # fmt: skip
 

@@ -2,10 +2,12 @@
 
 It gives the journal, its pages as they are stored, each rule with its state, its value, its words
 and where they stand on the page with the page's text around them (`journal_rules`), and the rules
-under `manual:`, which no check reads. `contracts/schemas/journal-rules.schema.json` describes it.
+under `manual:`, which no check reads, with what models proposed from the pages
+(`journal_proposals`). `contracts/schemas/journal-rules.schema.json` describes it.
 
-`journal --begin`, `--add`, `--store`, `--confirm`, `--no-rule` and `--take-out` print the same
-object with `--json`, as it is once they are done, with what they wrote or why they wrote nothing.
+`journal --begin`, `--add`, `--store`, `--confirm`, `--no-rule`, `--take-out` and `--propose` print
+the same object with `--json`, as it is once they are done, with what they wrote or why they wrote
+nothing. Only `--propose --dry-run` has an object of its own, of what would be sent (`Told.says`).
 `Told` keeps the two. What G4 finds of the profile is not in it: `check` says that.
 """
 
@@ -18,7 +20,7 @@ from argparse import Namespace
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
@@ -26,7 +28,10 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import lines_withheld
 from manuscript_guard.gates.journal import available_profiles, profile_path
 from manuscript_guard.gates.journal_quotes import Page, page_digest
-from manuscript_guard.journal_rules import Place, Read, Rule, read
+from manuscript_guard.journal_rules import Place, Proposed, Read, Rule, read
+
+if TYPE_CHECKING:
+    from manuscript_guard.journal_proposals import Reading
 
 SCHEMA = "manuscript-guard/journal-rules/1"
 
@@ -43,8 +48,11 @@ NOT_WRITTEN = "not-written"
 UNEXPECTED = "unexpected"
 #: What of a rule that a person confirms is wrong (`journal_confirm`).
 RULE, VALUE, WORDS, PERSON, CHANGED = "rule", "value", "quote", "person", "changed"
+#: Why a model was not asked about the pages, or why its answer was not kept (`panel/journal.py`).
+MODEL, ARTICLE, NOT_SENT, NO_ANSWER = "model", "article-type", "not-sent", "no-answer"
 ERRORS = (NO_PROJECT, OPTIONS, NO_JOURNAL, PROFILE, PAGE, ALREADY, ANOTHER, REFUSED, NOT_WRITTEN,
-          UNEXPECTED, RULE, VALUE, WORDS, PERSON, CHANGED)  # fmt: skip
+          UNEXPECTED, RULE, VALUE, WORDS, PERSON, CHANGED, MODEL, ARTICLE, NOT_SENT,
+          NO_ANSWER)  # fmt: skip
 
 INSTRUCTIONS, FURTHER, OWN = "instructions", "further", "own"
 
@@ -56,9 +64,11 @@ class Told:
     project: Project | None = None
     #: The journal the answer is about: the target, or the one just begun.
     slug: str | None = None
-    #: What was written, a `profile` or a `page`, and where.
+    #: What was written, a `profile`, a `page` or a `reading`, and where.
     wrote: list[tuple[str, Path]] = field(default_factory=list)
     error: tuple[str, str] | None = None
+    #: An object that `--json` prints in the place of the rules.
+    says: dict[str, Any] | None = None
     #: The exit status, once it has ended.
     status: int | None = None
 
@@ -139,6 +149,8 @@ def document(told: Told) -> dict[str, Any]:
         "pages": [_page(project, page, text) for page, text in found.pages],
         "rules": [_rule(project, one) for one in found.rules],
         "manual": [{"rule": one.key, **_words(project, one)} for one in found.manual],
+        "readings": [_reading(project, one) for one in found.readings],
+        "proposed_manual": [_proposed(project, one) for one in found.for_manual],
         "wrote": [{"what": what, "path": _where(project, path)} for what, path in told.wrote],
         "error": None if told.error is None
         else {"code": told.error[0], "says": lines_withheld(told.error[1])},
@@ -184,6 +196,35 @@ def _rule(project: Project | None, rule: Rule) -> dict[str, Any]:
         **_words(project, rule),
         "person": None if word is None
         else {"says": word.says, "by": word.by, "on": word.on, "stands": word.stands},
+        "proposals": [_proposed(project, one) for one in rule.proposals],
+    }  # fmt: skip
+
+
+def _proposed(project: Project | None, one: Proposed) -> dict[str, Any]:
+    held = one.proposal.held
+    return {
+        "value": held.value,
+        "sha256": held.digest,
+        "quote": held.quote,
+        "places": [_place(project, place) for place in one.places],
+        "times": one.times,
+        "readings": [_where(project, reading.path) for reading in one.proposal.readings],
+    }
+
+
+def _reading(project: Project | None, one: Reading) -> dict[str, Any]:
+    from manuscript_guard.journal_proposals import REASONS
+
+    return {
+        "path": _where(project, one.path),
+        "why_unread": lines_withheld(one.why) if one.why else None,
+        "reader": one.reader,
+        "read_on": one.on,
+        "article_type": one.article_type,
+        "old": one.old,
+        "proposals": len(one.holds),
+        "refused": [{"why": why, "says": REASONS[why], "times": times}
+                    for why, times in one.refused],
     }  # fmt: skip
 
 
@@ -206,4 +247,5 @@ def _where(project: Project | None, path: Path) -> str:
 
 def as_json(told: Told) -> str:
     """What `journal --json` prints. In ASCII, for the reason `Report.to_json` gives."""
-    return json.dumps(document(told), indent=2, ensure_ascii=True)
+    said = told.says if told.says is not None and told.status == 0 else document(told)
+    return json.dumps(said, indent=2, ensure_ascii=True)

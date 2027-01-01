@@ -154,6 +154,7 @@ def _questions(command: str, payload: dict, found: tuple[str | None, ...]) -> st
         lambda: _approves(command),
         lambda: _places_again(command, payload),
         lambda: _opens_report(command),
+        lambda: _asks_of_a_journal(command),
         lambda: _moves_stage_back(command, payload),
         lambda: _reads_in_confidence(command),
         lambda: _runs_a_package(command, payload),
@@ -411,7 +412,8 @@ def _approves(command: str) -> str | None:
     if _imports_answers(joined):
         said.append(
             "`manuscript-guard checker import` records a co-author's answers under their name "
-            "in checks/decisions.csv. Which file is taken as a person's word is the author's "
+            "in checks/decisions.csv, and their approval of the paper where the file holds one. "
+            "Which file is taken as a person's word is the author's "
             "decision: run it yourself, with the files they sent you."
         )
     if _COMMUNICATE_APPROVE.search(joined):
@@ -571,6 +573,24 @@ def _opens_report(command: str) -> str | None:
 
     Read as `_posts` reads `--post`, in shell words (`_gives`)."""
     return _OPENS if _gives(command, "report-issue", "open") else None
+
+
+def _asks_of_a_journal(command: str) -> str | None:
+    """Why a `journal --propose` with its yes is put to the person. Without one it asks at a
+    terminal, which an agent has none of, and with `--dry-run` it sends nothing."""
+    joined = re.sub(r"[\\`]\r?\n", " ", command)
+    # As of a person's word on a rule: an apostrophe in a comment hides neither option.
+    if not (
+        (_gives(command, "journal", "propose") and _gives(command, "journal", "yes", "agreed"))
+        or (_PROPOSES.search(joined) and _WITH_A_YES.search(joined))
+    ):
+        return None
+    return (
+        "`manuscript-guard journal --propose --yes` sends the text of the journal's stored pages "
+        "and the type of article to the model it names, without asking, and a provider may charge "
+        "for it. Nothing of the paper goes. The yes is the author's: the same with `--dry-run` in "
+        "place of `--yes` shows what would go to which host."
+    )
 
 
 def _gives(command: str, subcommand: str, *options: str) -> bool:
@@ -739,6 +759,13 @@ _LEAVES = re.compile(
 _SAYS_OF_A_RULE = re.compile(
     _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--(?:confirm|no-rule|take-out)(?![\w-])",
     re.IGNORECASE,
+)
+#: `journal` with `--propose`, and with the yes of it, in the same invocation.
+_PROPOSES = re.compile(
+    _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--propose(?![\w-])", re.IGNORECASE
+)
+_WITH_A_YES = re.compile(
+    _TOOL + r"journal\b" + _SAME_COMMAND + r"(?<![\w-])--(?:yes|agreed)(?![\w-])", re.IGNORECASE
 )
 #: `references` with `--says refuses` in the same invocation: an assessment of a reply in
 #: Word that answers a proposed change.

@@ -14,6 +14,10 @@ the profile states goes with it, since nobody can say both.
 Any person who gives a name may say either (Basile, 2027-01-01), and a model's name is refused, as
 for every signature (`signatures`). A program that showed the person a rule gives the digest it had
 (`agreed`), and nothing is confirmed in its place where the rule has changed since.
+
+A rule that a model proposed (`journal_proposals`) is confirmed by that digest too, or by its name
+where the profile states none and one value alone is proposed. Its value and its words then go into
+the profile as the person's own.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from manuscript_guard import journal_pages, journal_write, paper_edit
 from manuscript_guard.contracts._schema import load_schema, read_structured, validate
@@ -51,6 +56,7 @@ from manuscript_guard.journal_rules import (
     Word,
     _stated,
     pages_digest,
+    read,
     rule_digest,
 )
 from manuscript_guard.journal_told import CHANGED, PERSON, PROFILE, REFUSED, RULE, VALUE, WORDS
@@ -58,6 +64,9 @@ from manuscript_guard.journal_write import MANUAL
 from manuscript_guard.literature.sources import _letters_to_a_word
 from manuscript_guard.signatures import names_a_model
 from manuscript_guard.text_files import TextFiles
+
+if TYPE_CHECKING:
+    from manuscript_guard.journal_proposals import Held
 
 #: The fewest words of the page a rule is confirmed with.
 FEWEST = 3
@@ -71,6 +80,9 @@ NUMBERED = {"numbered": True, "not-numbered": False}
 #: The entry whose words G4 reads for the models on record (`gates/ai_use.py`).
 _AI_USE = "use-of-ai"
 
+#: What is wrong with words that `held` refuses.
+TOO_FEW, NOT_THERE, NO_NUMBER, NO_FORMAT = "few-words", "not-on-page", "number", "format"
+
 Pages = tuple[tuple[Page, "str | None"], ...]
 
 
@@ -78,9 +90,11 @@ class NotSaid(journal_pages.Refused):
     """Nothing was written: `code` says what of the rule is wrong (`journal_told`), for a program to
     put the message beside it."""
 
-    def __init__(self, code: str, says: str) -> None:
+    def __init__(self, code: str, says: str, why: str | None = None) -> None:
         super().__init__(says)
         self.code = code
+        #: Of words that are refused (`held`), what is wrong with them, in one word.
+        self.why = why
 
 
 @dataclass(frozen=True)
@@ -143,13 +157,20 @@ def confirm(project: Project, slug: str, key: str, person: str, values: Sequence
     _asked(key)
     name, profile = a_person(person), _profile(project, slug)
     was, had = profile.value(key), profile.quote(key)
+    offered = None
     if agreed is not None and (was is None or agreed != rule_digest(key, was, had)):
-        raise NotSaid(CHANGED, f"{key} is not what it was when it was shown; read it again before "
-                               "you confirm it")  # fmt: skip
-    value = _value(key, values, profile) if values else was
+        offered = next((one for one in _offered(project, slug, profile, key)
+                        if one.digest == agreed), None)  # fmt: skip
+        if offered is None:
+            raise NotSaid(CHANGED, f"{key} is not what it was when it was shown; read it again "
+                                   "before you confirm it")  # fmt: skip
+    elif agreed is None and was is None and not values and quote is None:
+        offered = _the_one(key, _offered(project, slug, profile, key))
+    as_it_is = (offered.value, offered.quote) if offered is not None else (was, had)
+    value = value_of(key, values, rules_of(profile.held).get(key)) if values else as_it_is[0]
     if value is None:
         raise NotSaid(VALUE, f"the profile states no {key}: give what the page says with --value")
-    said = _one_line(quote if quote is not None else had or "")
+    said = _one_line(quote if quote is not None else as_it_is[1] or "")
     if not said:
         raise NotSaid(WORDS, f"{key} has no words of the page: give the sentence that states it "
                              "with --quote")  # fmt: skip
@@ -166,6 +187,20 @@ def confirm(project: Project, slug: str, key: str, person: str, values: Sequence
         confirmed={"by": name, "read_on": day, "sha256": digest}))  # fmt: skip
     return Said(profile.path, key, CONFIRMED, value, said, Word(CONFIRMED, name, day, True), True,
                 was if was != value else None)  # fmt: skip
+
+
+def _offered(project: Project, slug: str, profile: _Profile, key: str) -> list[Held]:
+    """What models propose of the rule, as it is shown: nothing of one that a person settled."""
+    rules = read(project, slug, profile.held).rules
+    return [one.proposal.held for rule in rules if rule.key == key for one in rule.proposals]
+
+
+def _the_one(key: str, offered: Sequence[Held]) -> Held | None:
+    if len(offered) > 1:
+        raise NotSaid(VALUE, f"{len(offered)} different rules are proposed for {key}: give the one "
+                             "that you read on the page, with --value and --quote, or its sha256 "
+                             "from --json, with --agreed")  # fmt: skip
+    return offered[0] if offered else None
 
 
 def none(project: Project, slug: str, key: str, person: str, quote: str | None = None) -> Said:
@@ -283,26 +318,31 @@ def _one_line(typed: str, code: str = VALUE) -> str:
 
 
 def _held(profile: _Profile, key: str, value: object, said: str) -> None:
+    held(profile.pages, profile.path, key, value, said)
+
+
+def held(pages: Pages, path: Path, key: str, value: object, said: str) -> None:
     """Refuse words that are too few, that are on no page they would be held to, or that do not say
-    the number or the format of `value`."""
+    the number or the format of `value`. `path` is the profile's, which the message of one names."""
     count = _count(said)
     if count < FEWEST:
         raise NotSaid(WORDS, f'"{said}" is {count} word(s), which stand on a page wherever they '
                              f"are used: give the words around them too, {FEWEST} at the "
-                             "least")  # fmt: skip
-    pages = [(page, text) for page, text in profile.pages if page.holds(key)]
-    if not any(text is not None and _on_page(text, said) for _page, text in pages):
-        absent = sum(text is None for _page, text in pages)
+                             "least", TOO_FEW)  # fmt: skip
+    looked = [(page, text) for page, text in pages if page.holds(key)]
+    if not any(text is not None and _on_page(text, said) for _page, text in looked):
+        absent = sum(text is None for _page, text in looked)
         raise NotSaid(WORDS, f'"{said}" is on none of the stored pages of the journal'
                       + (f", and {absent} of its pages cannot be read here: store it again with "
                          "--store" if absent else ": copy the words as the page writes "
-                         "them"))  # fmt: skip
+                         "them"), NOT_THERE)  # fmt: skip
     for named, number in _numbers_of(key, value):
         if not _states(said, number):
             raise NotSaid(WORDS, f'{named} is {number}, and "{said}" does not say {number}: give '
-                                 "the words that state it, or the number they state")  # fmt: skip
-    for finding in _formats_unnamed({key: said}, {key: value}, profile.path):
-        raise NotSaid(WORDS, str(finding.message))
+                                 "the words that state it, or the number they state",
+                          NO_NUMBER)  # fmt: skip
+    for finding in _formats_unnamed({key: said}, {key: value}, path):
+        raise NotSaid(WORDS, str(finding.message), NO_FORMAT)
 
 
 def _count(said: str) -> int:
@@ -319,14 +359,15 @@ def _count(said: str) -> int:
 # ---------------------------------------------------------------------- a value as typed
 
 
-def _value(key: str, typed: Sequence[str], profile: _Profile) -> object:
-    """What `--value` gives the rule, once for each entry of a list."""
+def value_of(key: str, typed: Sequence[str], was: object = None) -> object:
+    """What `--value` gives the rule, once for each entry of a list. `was` is the rule as the
+    profile states it: a statement keeps its own fields, and a style whether it numbers."""
     given = [one for one in map(_one_line, typed) if one]
     if not given:
         raise NotSaid(VALUE, f"{key} is given no value")
     block, _dot, name = key.partition(".")
     if key == REFERENCES:
-        return _style(given, profile.value(key))
+        return _style(given, _stated(key, was))
     if block == "submission" or key in ("reporting_guidelines", "structure.required_sections",
                                         "structure.abstract_headings"):  # fmt: skip
         return _list(key, given)
@@ -340,7 +381,7 @@ def _value(key: str, typed: Sequence[str], profile: _Profile) -> object:
             raise NotSaid(VALUE, f"{key} is yes or no, and not {one!r}")
         return _YES[one.casefold()]
     if block == "required_statements":
-        return _statement(name, one, rules_of(profile.held).get(key))
+        return _statement(name, one, was)
     if key in ("english_variant", "blinding"):
         return _one_of(key, one, load_schema("journal")["properties"][key]["enum"])
     return one
@@ -380,11 +421,18 @@ def _style(typed: Sequence[str], was: object) -> dict[str, object]:
     if len(said) > 1 or len(names) > 1:
         raise NotSaid(VALUE, "references takes the style's name, once, and whether it numbers, "
                              f"{' or '.join(NUMBERED)}")  # fmt: skip
+    style: dict[str, object] = {**({"style_name": names[0]} if names else {}),
+                                **({"numbered": NUMBERED[said[0].casefold()]} if said else {})}
+    return style_over(style, was)  # fmt: skip
+
+
+def style_over(said: dict[str, object], was: object) -> dict[str, object]:
+    """What is said of the style, with what the profile has of the same style beside it."""
     had = dict(was) if isinstance(was, dict) else {}
-    if names and str(had.get("style_name") or names[0]).casefold() != names[0].casefold():
+    name = said.get("style_name")
+    if name and str(had.get("style_name") or name).casefold() != str(name).casefold():
         had = {}
-    return {**had, **({"style_name": names[0]} if names else {}),
-            **({"numbered": NUMBERED[said[0].casefold()]} if said else {})}  # fmt: skip
+    return {**had, **said}
 
 
 def _statement(name: str, typed: str, was: object) -> dict[str, str]:
@@ -401,4 +449,4 @@ def _names(project: Project, pages: Sequence[Page]) -> str:
 
 
 __all__ = ["FEWEST", "MANUAL", "NUMBERED", "NotSaid", "Said", "a_person", "add_manual",
-           "confirm", "drop_manual", "none", "take_out"]  # fmt: skip
+           "confirm", "drop_manual", "none", "style_over", "take_out"]  # fmt: skip

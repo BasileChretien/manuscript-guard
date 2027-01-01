@@ -161,7 +161,7 @@ def cmd_journal(args: argparse.Namespace) -> int:
 
 
 def _journal(args: argparse.Namespace, told) -> int:
-    from manuscript_guard import cli_journal, cli_journal_confirm, journal_told
+    from manuscript_guard import cli_journal, cli_journal_confirm, cli_journal_propose, journal_told
     from manuscript_guard.gates.journal import available_profiles
     from manuscript_guard.paths import SHIPPED_JOURNALS
 
@@ -185,6 +185,8 @@ def _journal(args: argparse.Namespace, told) -> int:
         return cli_journal.begin(project, args, told)
     if args.add:
         return cli_journal.add(project, args, told)
+    if args.propose:
+        return cli_journal_propose.act(project, args, told)
     if cli_journal_confirm.asked(args):
         return cli_journal_confirm.act(project, args, told)
     if args.store and not args.template:
@@ -1018,15 +1020,46 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
     journal.add_argument(
         "--agreed",
         metavar="DIGEST",
-        help="with --confirm: the sha256 that --json gave of the rule; nothing is written where "
-        "the rule is no longer that one",
+        help="with --confirm: the sha256 that --json gave of the rule, or of what a model proposes "
+        "for it; nothing is written where it is no longer that. With --propose --yes: the "
+        "fingerprint that --dry-run --json gave; nothing is sent where it would be something else",
+    )
+    journal.add_argument(
+        "--propose",
+        action="store_true",
+        help="have a model read the journal's stored pages and propose its rules for one "
+        "--article-type, each with the words of the page, for a person to confirm. Nothing of the "
+        "paper is sent, and nothing at all without a yes, typed or given as --yes",
+    )
+    journal.add_argument(
+        "--model",
+        metavar="PROVIDER/MODEL",
+        help="with --propose: the model that reads the pages, this once; `review --providers` "
+        "lists the providers",
+    )
+    journal.add_argument(
+        "--article-type",
+        metavar="WORDS",
+        help="with --propose: the type of article, in the words of the page",
+    )
+    journal.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="with --propose: say what would be sent, to whom and on what terms, write it in the "
+        "build folder to be read, and send nothing",
+    )
+    journal.add_argument(
+        "--yes",
+        action="store_true",
+        help="with --propose: send without asking. A person's own yes: an agent never gives it",
     )
     journal.add_argument(
         "--json",
         action="store_true",
         help="print the target journal, its pages, and each rule with who confirmed it, its value, "
         "its words and where they stand on the page, for a program to read; with --begin, --add, "
-        "--store, --confirm, --no-rule or --take-out, once that is done",
+        "--store, --confirm, --no-rule, --take-out or --propose, once that is done; with "
+        "--propose --dry-run, what would be sent",
     )
     journal.set_defaults(func=_cli().cmd_journal)
 

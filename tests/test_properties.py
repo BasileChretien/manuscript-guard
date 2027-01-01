@@ -25643,7 +25643,7 @@ def _a_number_is_the_rule_s_whatever_its_unit(patch: pytest.MonkeyPatch) -> None
 
 
 def _a_part_of_an_inch_is_a_number_of_its_own(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(journal_quotes_gate, "_PART", re.compile(r"(?!)"))
+    patch.setattr(journal_quotes_gate, "with_parts", lambda text: text)
 
 
 def _thousands_set_off_are_a_part_of_one(patch: pytest.MonkeyPatch) -> None:

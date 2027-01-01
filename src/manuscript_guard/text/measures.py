@@ -13,6 +13,7 @@ where they do not, and who asks decides whether that will do.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 
 from manuscript_guard.literature.sources import normalise
@@ -52,9 +53,12 @@ _COUNTS = [
     "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
     "nineteen", "twenty",
 ]  # fmt: skip
-#: A space that keeps a number together is one of its thousands. A plain one may stand between the
-#: cells of a table, "300 500".
-_KEPT_TOGETHER = re.compile("(?<=[0-9])[\u00a0\u2009\u202f](?=[0-9]{3}(?![0-9]))")
+#: A space that sets off a number's thousands: "10 000 KB". Two cells of a table read as one number
+#: then, "300 500 dpi", which is no value of a rule: better than the 300 of "2 300 pixels". A longer
+#: row of them stays one of cells: "300 500 1000 dpi".
+_KEPT_TOGETHER = re.compile("(?<![0-9.,])(?<![0-9] )"
+                            "([1-9][0-9]{0,2})[ \u00a0\u2009\u202f]([0-9]{3})"
+                            "(?:[ \u00a0\u2009\u202f]([0-9]{3}))?(?![0-9]|[., ][0-9])")  # fmt: skip
 _NUMBER = re.compile(
     r"(?<![a-z0-9.,])(?:(?P<thousands>[0-9]{1,3}(?:,[0-9]{3})+)"
     r"|(?P<digits>[0-9]+(?:\.[0-9]{1,3}|,[0-9]{1,2})?)"
@@ -67,7 +71,8 @@ _RATIO = re.compile(r"[0-9.]+ ?: ?[0-9.]+(?! ?[a-z])")
 #: Each unit as it is written, with how many of its own one of it is. "Key points" are items, and
 #: "points" alone the size of a letter.
 _UNITS: tuple[tuple[str, str, float], ...] = (
-    (DPI, r"d\.?p\.?i|p\.?p\.?i|(?:dots|pixels) per inch", 1),
+    (DPI, r"d\.?p\.?i|p\.?p\.?i|(?:dots|pixels) ?(?:per|/) ?inch", 1),
+    (DPI, r"(?:dots|pixels) ?(?:per|/) ?(?:cm|centimet(?:re|er))", 2.54),
     (ITEMS, r"(?:bullet(?:ed)?|key|main|short|take-?home)[ -](?:points?|messages?|sentences?)"
             r"|bullets?|highlights?|items?|statements?|sentences?|messages?", 1),
     (CHARACTERS, r"characters?|chars?", 1),
@@ -78,10 +83,13 @@ _UNITS: tuple[tuple[str, str, float], ...] = (
     (MM, r"mm|millimet(?:re|er)s?", 1),
     (MM, r"cm|centimet(?:re|er)s?", 10),
     (MM, r"inch(?:es)?|(?<=[0-9])in|in(?= (?:wide|high|tall|deep|or|and|x|by)\b| ?[),;.]|$)", 25.4),
+    (MM, r"picas?", 25.4 / 6),
     (MB, r"mb|megabytes?", 1),
     (MB, r"kb|kilobytes?", 0.001),
     (MB, r"gb|gigabytes?", 1000),
 )
+#: Those that a page gives to a tenth, and a profile as a whole number of its own.
+_ROUNDED = (25.4, 25.4 / 6, 2.54)
 _UNIT = re.compile("|".join(
     rf"(?P<u{at}>(?<![a-z])(?:{form})(?![a-z]))" for at, (_unit, form, _each) in enumerate(_UNITS)
 ))  # fmt: skip
@@ -126,9 +134,30 @@ _HIGH_FIRST = re.compile(r"\bh(?:eight|igh)? ?(?:x|by) ?w(?:idth|ide)?\b")
 _PART = re.compile(r",|\band\b")
 
 
+#: A part of an inch as a page writes one: "3 1/2", "3\u00bd", "3-1/2".
+_PART_OF_ONE = re.compile(r"(?<![0-9/.,])(?:([0-9]{1,3})[ \u00a0\u2009\u202f-]?)?"
+                          r"(?:([\u00bc-\u00be\u2153-\u215e])"
+                          r"|(?<![0-9])([1-9][0-9]?)/(2|3|4|8|16))(?![0-9/])")  # fmt: skip
+
+
+def with_parts(text: str) -> str:
+    """The text with each number that has a part of one as a decimal: "3 1/2" is "3.5"."""
+    return _PART_OF_ONE.sub(_as_a_decimal, text)
+
+
+def _as_a_decimal(found: re.Match[str]) -> str:
+    part = unicodedata.numeric(found[2]) if found[2] else int(found[3]) / int(found[4])
+    return f"{int(found[1] or 0) + part:.3f}".rstrip("0").rstrip(".")
+
+
+def _with_commas(found: re.Match[str]) -> str:
+    return ",".join(group for group in found.groups() if group)
+
+
 def measures(words: str) -> tuple[Measure, ...]:
     """The measures of `words`, in their order."""
-    text = normalise(_KEPT_TOGETHER.sub(",", words)).lower().replace("\u00d7", "x")
+    whole = _KEPT_TOGETHER.sub(_with_commas, with_parts(words))
+    text = normalise(whole).lower().replace("\u00d7", "x")
     ratios = [one.span() for one in _RATIO.finditer(text)]
     numbers = [one for one in _NUMBER.finditer(text)
                if not any(start <= one.start() < end for start, end in ratios)
@@ -166,7 +195,7 @@ def _measure(text: str, one: re.Match[str], start: int, stop: int | None,
     rest = _STOP.search(text, one.end())
     return Measure(
         _value(one) * each, name, side, _axis(before, "" if joined else after, start > 0),
-        0.5 if each == 25.4 else 1e-6, before, after, text[opens : one.start()],
+        0.5 if each in _ROUNDED else 1e-6, before, after, text[opens : one.start()],
         text[one.end() : rest.start() if rest else None], one.start(), one.end())  # fmt: skip
 
 
@@ -275,4 +304,4 @@ def _in_a_row(found: list[Measure], text: str) -> list[Measure]:
 
 
 __all__ = ["CHARACTERS", "DPI", "HEIGHT", "ITEMS", "LABELS", "LEAST", "MB", "MM", "MOST", "PIXELS",
-           "POINTS", "WIDTH", "WORDS", "Measure", "measures"]  # fmt: skip
+           "POINTS", "WIDTH", "WORDS", "Measure", "measures", "with_parts"]  # fmt: skip

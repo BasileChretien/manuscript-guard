@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from manuscript_guard.gates.journal_quotes import says_number
 from manuscript_guard.text.measures import (
     CHARACTERS,
     DPI,
@@ -48,6 +49,10 @@ from manuscript_guard.text.measures import (
         ("Line illustrations: 1000 dpi", [(1000, DPI, None, None)]),
         ("300 dpi or greater", [(300, DPI, LEAST, None)]),
         ("≥350 ppi", [(350, DPI, LEAST, None)]),
+        ("no larger than 10 000 KB", [(10, MB, MOST, None)]),
+        ("at least 2 300 pixels wide", [(2300, PIXELS, LEAST, WIDTH)]),
+        ("300 dots per inch", [(300, DPI, None, None)]),
+        ("300 dots/inch", [(300, DPI, None, None)]),
         ("<10 MB", [(10, MB, MOST, None)]),
         ("10 MB or less", [(10, MB, MOST, None)]),
         ("789 – 2250 pixels", [(789, PIXELS, LEAST, None), (2250, PIXELS, MOST, None)]),
@@ -140,3 +145,21 @@ def test_an_inch_is_near_the_millimetres_a_journal_gives_for_it() -> None:
     assert one.is_(89) and not one.is_(90)
     (other,) = measures("a figure is 89 mm wide")
     assert other.is_(89) and not other.is_(88.9)
+
+
+@pytest.mark.parametrize(
+    ("words", "width"),
+    [("3 1/2 inches", 89), ("3-1/2 inches", 89), ("3\u00bd inches", 89), ("39 picas", 165),
+     ("21 picas", 89), ("8.9 cm", 89)],
+)  # fmt: skip
+def test_what_a_model_proposes_and_what_a_person_quotes_are_read_alike(words, width) -> None:
+    (one,) = measures(f"Figures are {words} wide")
+    assert one.unit == MM and one.is_(width) and not one.is_(width + 1)
+    for value in (width, width + 1):
+        said = says_number("figures.single_column_mm", f"Figures are {words} wide", value)
+        assert said is one.is_(value)
+
+
+def test_dots_to_a_centimetre_are_dots_to_an_inch() -> None:
+    (one,) = measures("120 dots per cm")
+    assert one.unit == DPI and one.is_(305) and not one.is_(300)

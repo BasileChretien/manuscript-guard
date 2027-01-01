@@ -211,17 +211,33 @@ the words do not say the other thing. Where it is not, the question shows it as 
 place of.
 
 **Of a box, the graphical abstract and the figures' files**, a page gives many numbers close together,
-and a model takes one for another. So four more things are asked of the words:
+and a model takes one for another. So more is asked of the words:
 
 - they are about that block. They name it, or they name no other and it is what the page named last
-  before them. "Three to five bullet points" alone may be of the highlights or of the key points;
+  before them. "Three to five bullet points" alone may be of the highlights or of the key points. The
+  page's next heading ends a box, whatever it names: "no more than 50 words" under "Running title" is
+  no limit of the highlights above it. The figures have headings of their own, so there only the
+  heading of another part does;
 - a number is theirs in the rule's unit, on its side and along its axis (`text/measures.py`). "3 to 5
   highlights of at most 85 characters" gives 3 as the least, 5 as the most, and 85 to the characters
   of one. "At least 1,200 x 600 pixels" gives a least width and a least height, and no width;
-- and it is of the block. In "the highlights stand after an abstract of no more than 250 words", what
+- it is of the block. In "the highlights stand after an abstract of no more than 250 words", what
   is named last before the number is the abstract, so the highlights get no limit from it. Nor do
   they from "papers have up to 5,000 words", which names no block and stands below them on the page;
-- of numbers that are each for a kind of figure, or for letters and for lines, each goes with its own.
+- of numbers that are each for a kind of figure, or for letters and for lines, each goes with its own;
+- what an item has is not what the box has: "bullet points of no more than 20 words" gives the words
+  of one, and "each highlight has at most two sentences" no number of items;
+- and a resolution is one the page asks for, by a verb ("supply", "must", "are required") or as a line
+  of a list ("Photographs: 300 dpi"). A screen's, a program's own and one that is too low stand in the
+  same words, so what does not ask is not taken.
+
+Whether a box is required is read the same way round. The words have to require the box itself, and
+not its title, its caption or a permission for it, and no "not", "nobody" or "without" may be left in
+them once "encouraged but not required" is taken out.
+
+A length is read here as it is in a person's quote, by the same lines: "3 1/2 inches" is 89 mm, "39
+picas" are 165, and "10 000 KB" is 10 MB. Two cells of a table with a space between them read as one
+number then, which fits no rule, and the rule stays open.
 
 What is no number is looked for in closed lists, as above. Where the words say both of two, they say
 neither. Of kinds of file, the value has every one that the words take, since a list that leaves one

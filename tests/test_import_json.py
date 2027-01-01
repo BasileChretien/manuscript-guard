@@ -346,7 +346,8 @@ def test_nothing_is_written_where_it_would_do_anything_else(
 
 @needs_pandoc
 @pytest.mark.parametrize(("what", "when"), [
-    ("the text", "_import"), ("the text", "plan_import"), ("the document", "_import")])
+    ("the text", "_import"), ("the text", "plan_import"),
+    ("the document", "_import"), ("the document", "plan_import")])
 def test_a_file_saved_between_the_last_look_and_the_writing_stops_it(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str], what: str, when: str,
@@ -371,6 +372,44 @@ def test_a_file_saved_between_the_last_look_and_the_writing_stops_it(
     name = MAIN if what == "the text" else back.name
     assert printed.out == "" and f"{name} changed while the command ran" in printed.err
     assert "period" not in path.read_text(encoding="utf-8") and records(project) == {}
+
+
+@needs_pandoc
+@pytest.mark.parametrize("older", [False, True])
+def test_a_comment_alone_is_not_filed_where_the_text_was_saved_meanwhile(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], older: bool,
+) -> None:  # fmt: skip
+    """No text is written for it, so the writing of one does not find out: a paragraph put in above
+    would give the comment the identifier of another."""
+    from test_filed_comments import commented, records
+    from test_text_files import first
+
+    from manuscript_guard import cli_review
+
+    path = _sent(project, "# Methods", ALPHA, BRAVO)
+    back = commented(_back(project, tmp_path, lambda xml: xml), tmp_path / "noted.docx", [
+        {"on": "Alpha paragraph", "text": "Which one?", "author": "Ann Coauthor"}])  # fmt: skip
+    if older:
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("cohort", "group"), encoding="utf-8")
+    _status, said = _said(capsys, back, project)
+    assert len(said["comments"]) == 1
+
+    def put_in_above() -> None:
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("# Methods\n", "# Methods\n\nOne more paragraph.\n", 1),
+                        encoding="utf-8")  # fmt: skip
+
+    # The first time is the look's, and the second that of the one that writes.
+    each = iter([lambda: None, put_in_above])
+    first(cli_review, "_threads", lambda: next(each)(), monkeypatch)
+    capsys.readouterr()
+    assert main(["import", str(back), str(project), "--json", "--apply",
+                 "--agreed", said["fingerprint"]]) == 2  # fmt: skip
+    printed = capsys.readouterr()
+    assert printed.out == "" and f"{MAIN} changed while the command ran" in printed.err
+    assert "One more paragraph." in path.read_text(encoding="utf-8") and records(project) == {}
 
 
 @needs_pandoc

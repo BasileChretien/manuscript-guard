@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from manuscript_guard.checking import told
 
 if TYPE_CHECKING:
+    from manuscript_guard.checking.approving import Approval
     from manuscript_guard.checking.incoming import Incoming
     from manuscript_guard.checking.items import Items
     from manuscript_guard.contracts.project import Project
@@ -61,7 +62,7 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
     from manuscript_guard.checking import incoming
     from manuscript_guard.checking.answers import NoOnePerson, Refused
     from manuscript_guard.checking.register import read_register
-    from manuscript_guard.checking.store import COUNTS, DECISIONS, AnswersError, read_answers
+    from manuscript_guard.checking.store import DECISIONS, AnswersError, read_answers
     from manuscript_guard.text.shown import unbroken
 
     if not args.answers:
@@ -121,7 +122,7 @@ def bring(project: Project, items: Items, args: argparse.Namespace) -> int:
         print("G11 reports each note until it is answered in its record: what was done in "
               "`resolution`, or why it is left in `overridden`.")  # fmt: skip
     # As before: nothing that counts came in, and something was wrong with what did.
-    counted = filed or any(one.became(COUNTS) for one in files)
+    counted = any(one.counts for one in files)
     return 1 if any(one.troubled for one in files) and not counted else 0
 
 
@@ -188,3 +189,19 @@ def _say(project: Project, one: Incoming, *, dry_run: bool) -> None:
         for identifier in filing.reworded:
             under(f"{identifier} reads differently in {answers.path.name}; the record keeps "
                   f"the words it was filed with.")  # fmt: skip
+    if one.approval is not None:
+        under(_approval(one.approval, recorded))
+
+
+def _approval(one: Approval, recorded: str) -> str:
+    """What becomes of the approval of the paper a file holds, in a sentence."""
+    from manuscript_guard.checking.approving import APPROVES, EARLIER, NOT_RECORDED
+
+    given = f"their approval of {one.at}"
+    if one.became == APPROVES:
+        return f"{given} {recorded}: they approve the paper as it is ({one.path.name})"
+    if one.became == EARLIER:
+        return (f"{given} {recorded}, of an earlier version ({one.path.name}): the paper, or what "
+                "is printed in the authors' names, has changed since, and `submit` says so until "
+                "they approve it as it is")  # fmt: skip
+    return f"{given} not {'recorded' if one.became == NOT_RECORDED else 'written'}: {one.why}"

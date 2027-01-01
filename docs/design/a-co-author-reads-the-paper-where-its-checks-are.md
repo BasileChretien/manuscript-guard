@@ -153,10 +153,11 @@ paragraph added or removed elsewhere. A note it can follow is filed with its fil
 paragraph's digest, by which G11 places it; one on a paragraph changed since is filed as not
 matched, with the words it was made on. A note made on an earlier page, which the later one could
 not place, keeps that page's build and is filed in that build's record, with no paragraph.
-A page is not written again for what its paper does not show, such as results written again
-with the same values, which the build's digest covers byte for byte; it keeps the build it was
-written from, and its notes are filed under it, which can be an earlier build than the Word
-copy's. A note on a block the build does not tag (a heading, a caption, a reference) is filed with its
+A page is written again for what its paper does not show too, such as results written again with
+the same values, which the build's digest covers byte for byte. It was not, until an approval of
+that build could be given on it ("A co-author approves the paper on their page"). The notes of the
+page a co-author has are filed under the build it was written from, which can be an earlier one
+than the Word copy's. A note on a block the build does not tag (a heading, a caption, a reference) is filed with its
 kind and words, as a Word comment on one is; and as a Word comment, only a note on a paragraph
 is placed by an identifier.
 
@@ -196,7 +197,8 @@ it was taken from is deleted here too, and one the page of another earlier key t
 is not taken from a third (Basile, 2026-12-18, round 1 of #1180). A key taken away whole, as a
 page of #1179 moved the notes, deletes nothing. The
 answers file is `checking-answers/3`, which adds the notes, the build and the record of the
-paragraphs to what `/2` wrote; `/1` and `/2` are still read.
+paragraphs to what `/2` wrote; `/1` and `/2` are still read. It is `/4` since an approval can be
+in it ("A co-author approves the paper on their page").
 
 ## What the file carries, and what it lets through
 

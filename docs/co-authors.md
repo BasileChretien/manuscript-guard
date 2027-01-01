@@ -70,7 +70,8 @@ writes each answer into the finding's record. The accepting and refusing are the
 `approve --as <author>` records an author's approval of the manuscript as it stands, title
 page included; `submit` says who has not approved, or who approved a manuscript that has
 changed since. It is the author's own act, and the plugin's hook puts it to you before an
-agent runs it.
+agent runs it. A co-author with nothing installed approves [on their checker
+page](#a-co-author-approves-on-their-page).
 
 A revision round opened with `respond --open` keeps the document the journal received, and
 the text of the paper as it was sent, which each revision the letter claims is checked
@@ -223,6 +224,29 @@ cited works' pages, which are drawn in what is left; where the page could not ho
 is written without it. So the file holds the whole unpublished paper: the page says so, and
 asks that it be neither posted nor forwarded.
 
+### A co-author approves on their page
+
+Under the paper, an author's page shows what the journal is given in the authors' names: the title
+page, who did what, and the declarations. Then it says how many of its questions have no answer
+yet and how many they answered by saying that something needs changing, and offers one button: "I
+have read this version, and it may be sent". They can approve with questions open; what is open
+stays open, and `submit` goes on saying it. The approval goes in the answers file they send back.
+They can take it back on the page, and no file they save after that holds it. Where they had saved
+one that does, the name of the next ends in `-no-approval.json`. If they have sent you the one
+that does, they write to you: delete their file under `approvals/`, and that answers file, which
+would bring the approval back if you imported it again.
+
+`checker import` records it in `approvals/`, as `approve` would, with the page it came by. If the
+paper or the title page has changed since that page was made, it is recorded as an approval of the
+version they read, and the import and `submit` both say that they have yet to approve the paper as
+it is. An approval of an earlier version never takes the place of a later one of theirs. One in a
+file that comes from no page made here is not recorded, since the name in it is only what the file
+says: send them a page made here, or run `approve --as` once they have told you.
+
+Only the page of an author in `authors.yaml` that carries the paper asks for it. Such a page is
+written again whenever the paper, its results or the title page change, results written again
+with the same values included, because an approval is of exactly those files.
+
 A co-author can write a note on any paragraph, heading, list item, caption, table, quotation
 or reference: "+ Note" stands in the margin beside each, shown where it is pointed at or
 reached by the keyboard. Words selected in the block first are what the note is on; with none,
@@ -234,10 +258,11 @@ were made on; they are still sent.
 
 **To see what a file says before it is recorded**, add `--dry-run` to `checker import`. It prints
 whose the file is, whether it comes from a page made here or only says so, each answer that says
-something is wrong, each that would take the place of an answer they gave before, and what would be
-recorded and filed; and it writes nothing. The line it ends on gives a fingerprint: with `--agreed`
-and it, the import records exactly what you saw, or nothing where the file, the paper or the record
-changed in between so that it would do anything else.
+something is wrong, each that would take the place of an answer they gave before, what would
+become of their approval, and what would be recorded and filed; and it writes nothing. The line
+it ends on gives a fingerprint: with `--agreed` and it, the import records exactly what you saw,
+or nothing where the file, the paper or the record changed in between so that it would do
+anything else.
 
 `checker import` files each note with that person's comments from Word on the same build
 (`review/comments/manuscript-<build>/<person>.yaml`), as a comment from Word is filed, and says

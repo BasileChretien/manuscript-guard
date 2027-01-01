@@ -18176,6 +18176,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the first letter is then the one read.
     Pinned by `tests/test_covering_letter.py::test_a_revision_for_the_journal_has_a_letter_of_its_own`.
   - A letter edited in Word does not come back: `import` reads the paper alone. Accepted.
+- **An approval on a checker page is of what the page carried, and by whoever held it.** The limits
+  below are those of a file that is sent and comes back. Accepted.
+  - The page can be forwarded, and whoever has it can press its button: the token shows which page
+    a file was saved from, not who sat before it, as for the answers. Accepted.
+  - An approval taken back after a file was saved with it is in no later file of theirs, and the one
+    already sent still holds it. The import does not know that it was withdrawn. The author deletes
+    the file under `approvals/`, and that answers file with it: imported again, it approves again.
+    Accepted.
+  - When it was given is the clock of the co-author's computer, and of two approvals of earlier
+    versions the later is known by it. Accepted.
+  - A figure the page could not carry is named above the button, and the approval is of its number
+    and its alternative text, as every approval is, and not of its picture. So one given and not yet
+    sent when a figure is drawn again with the same values is still there on the page written since.
+    Accepted.
+  - An approval typed with `approve` stands before one of another earlier version given on a page the
+    same day, whichever was first: `approve` keeps the day alone. Pinned by
+    `tests/test_approval_by_page.py::test_one_typed_on_the_same_day_stands`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

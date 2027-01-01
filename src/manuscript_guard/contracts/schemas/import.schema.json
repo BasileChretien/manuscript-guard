@@ -326,7 +326,7 @@
         "additionalProperties": false,
         "properties": {
           "kind": {
-            "description": "reworded: the new words cannot be written without losing or changing a number, a citation or markup. deleted: a paragraph deleted in Word. moved-and-reworded: a paragraph gone from its place, whose words are elsewhere in other words. joined: paragraphs that came back as one. moved-to-another-section. moved-beside-new-text: moved in a section that also has new text. moved-where-lost: moved where the next build would not find a paragraph again: the one moved, then that one where it is another. moved-other: a heading or other text, a table, a figure or an equation in another place. not-found: a table, a figure or an equation that is not in the document. other-text: text without an identifier that is new, gone, changed or in another order. not-compared: paragraphs whose identifier no longer names the text it named. not-returned: such paragraphs, or a paragraph that is only a value, that did not come back.",
+            "description": "reworded: the new words cannot be written without losing or changing a number, a citation or markup. deleted: a paragraph deleted in Word. moved-and-reworded: a paragraph gone from its place, whose words are elsewhere in other words. joined: paragraphs that came back as one. moved-to-another-section. moved-beside-new-text: moved in a section that also has new text. moved-where-lost: moved where the next build would not find a paragraph again: the one moved, then that one where it is another. moved-other: a heading or other text, a table, a figure or an equation in another place. not-found: a table, a figure or an equation that is not in the document. other-text: text without an identifier that is new, gone, changed or in another order. not-compared: paragraphs whose identifier no longer names the text it named. not-returned: such paragraphs, or a paragraph that is only a value, that did not come back. formatting: words that came back in bold, italics or the like, or without it, each as the source would write it.",
             "enum": [
               "reworded",
               "deleted",
@@ -339,7 +339,8 @@
               "not-found",
               "other-text",
               "not-compared",
-              "not-returned"
+              "not-returned",
+              "formatting"
             ]
           },
           "why": {

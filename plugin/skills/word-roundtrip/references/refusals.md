@@ -70,6 +70,10 @@ dry run shows a merge you do not want, port the whole import by hand instead.
 
 Some things still need care:
 
+- Words a co-author put in italics, bold, a subscript or the like, or took out of it, are listed
+  as the source would write them (`- E. coli`, `+ *E. coli*`) and are not applied. Set them so in
+  the `.md` where the author agrees; a species or a gene name is often right. In a table or a
+  footnote, or with `--force`, they are not looked at.
 - A paragraph moved where Word recorded no move - Track Changes off, a document built
   before Word could record moves, or move tracking turned off in Word - is reported as
   `moved in Word` and left where it was. Move it in the `.md` and port any rewording from

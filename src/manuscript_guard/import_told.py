@@ -28,6 +28,7 @@ from manuscript_guard.findings import lines_withheld
 if TYPE_CHECKING:
     from manuscript_guard.hidden.screen import Reading
     from manuscript_guard.text_files import TextFiles
+    from manuscript_guard.word_marks import Place
 
 SCHEMA = "manuscript-guard/import/1"
 
@@ -53,8 +54,9 @@ NOT_FOUND = "not-found"
 OTHER_TEXT = "other-text"
 NOT_COMPARED = "not-compared"
 NOT_RETURNED = "not-returned"
+FORMATTING = "formatting"
 LEFT = (REWORDED, DELETED, COPIED, JOINED, SECTION, BESIDE_NEW, UNSAFE, ELSEWHERE, NOT_FOUND,
-        OTHER_TEXT, NOT_COMPARED, NOT_RETURNED)  # fmt: skip
+        OTHER_TEXT, NOT_COMPARED, NOT_RETURNED, FORMATTING)  # fmt: skip
 
 #: What stands at a place that changed.
 PARAGRAPH, TEXT = "paragraph", "text"
@@ -114,6 +116,10 @@ WHY = {
         "delete it in the .md yourself if that was intended. If it was moved instead, "
         "move it in the .md: retyped from Word's copy, its numbers and citations would "
         "come back as typed text."
+    ),
+    FORMATTING: (
+        "Not applied: import takes words from Word, and not how they are set. Where you "
+        "agree, set them so in the .md."
     ),
 }
 
@@ -252,10 +258,11 @@ def whose(names: Iterable[str]) -> None:
 
 def planned(project, known: Mapping[str, tuple], plan, *, found, sent: Mapping[str, str],
             followed: Iterable[str] = (), stranded: Mapping[str, str] | None = None,
+            set_otherwise: Sequence[Place] = (),
             ) -> None:  # fmt: skip
     """What the plan writes and what it leaves, taken before it is written: a place is one of
     the text as it stood. `found` is that text's files; `sent` is each paragraph as the document
-    that was sent printed it."""
+    that was sent printed it; `set_otherwise` is the words that came back in italics or the like."""
     if (told := _NOW.get()) is None:
         return
     from manuscript_guard.merge import rewritten
@@ -265,6 +272,9 @@ def planned(project, known: Mapping[str, tuple], plan, *, found, sent: Mapping[s
     told.files = found.told(rewritten(known, plan))
     told.changes = _changes(known, plan, places)
     told.left += _left(plan, places, set(followed), stranded or {})
+    if set_otherwise:
+        told.left.append(_group(FORMATTING, [places.words(one) for one in set_otherwise],
+                                WHY[FORMATTING]))  # fmt: skip
 
 
 def not_compared(strangers: Mapping[str, str], missing: Sequence[tuple[Sequence[str], str]],
@@ -423,6 +433,17 @@ class _Places:
         if was is None and name in self.known:
             was = self.known[name][1]
         return _item(name, file=file, line=line, was=was, now=now)
+
+    def words(self, one: Place) -> dict[str, Any]:
+        """Words of a paragraph that are set otherwise."""
+        file, line = (None, None) if one.paragraph is None else self.of(one.paragraph)
+        return _item(one.paragraph, what=TEXT, file=file, line=line, was=one.was, now=one.now)
+
+
+def place_of(project, known: Mapping[str, tuple], name: str | None) -> str:
+    """Where a paragraph stands, as `file:line`; nothing for one with no identifier."""
+    file, line = (None, None) if name is None else _Places(project, known, {}).of(name)
+    return "" if file is None else f"{file}:{line}"
 
 
 def _item(name: str | None = None, *, what: str = PARAGRAPH, file: str | None = None,

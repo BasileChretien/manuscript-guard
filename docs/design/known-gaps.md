@@ -8279,6 +8279,24 @@ Open, recorded as each change landed:
   and so is any binding in a keyword.
   Pinned by `tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`
   and `tests/test_corruption.py::test_a_title_s_number_and_binding_are_held_as_the_text_s`.
+- **Two imports of one paper started together can read each other's build.** Each builds the
+  document again as it was sent, and both go through `build/reference.md`. Seen once: the paper
+  and its supplement were imported at the same moment, and the supplement was compared with the
+  paper and the paper's headings said to be gone. One after the other, each is right. Accepted.
+- **`import` does not say everywhere that words came back in bold, italics or the like.** It tells
+  each such place of a paragraph, a heading or a list item, tracked or not (`word_marks.py`), and
+  applies none. Accepted.
+  - *Not in a table, a footnote or an equation, nor in a new paragraph.* A table is the
+    analysis's, and `import` compares nothing in one; a note is not read for it; a new paragraph
+    is listed by its words. Accepted.
+  - *Not with `--force`.* The text has changed since the document was built, and its author may have
+    set the words so: the import says that it did not look.
+    Pinned by `tests/test_import_marks.py::test_a_text_that_changed_since_says_it_was_not_looked_at`.
+  - *New words that lost the bold around them.* Typed over a bold word and not bold themselves, they
+    are not told, since whether the source keeps the bold there depends on where the edit falls.
+    Pinned by `tests/test_import_marks.py::test_which_words_are_said_to_be_set_otherwise`.
+  - *Colour, size and font, and a paragraph given another style*, are not told: Markdown writes
+    none of them in a sentence. Accepted.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost

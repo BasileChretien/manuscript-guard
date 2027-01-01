@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -244,12 +245,15 @@ def _size(size: int) -> str:
 
 
 def _gone(seen: Look, left: list[Left]) -> list[str]:
+    from manuscript_guard.confidential import MARK
+
     if [one.path for one in left] == ["."]:
         return [f"{_many(seen)} deleted for good. The folder {seen.folder} is empty, and stays: "
                 f"{left[0].why}"]  # fmt: skip
     if left:
-        return [f"{seen.folder} is not all deleted, and what is left is still marked. Close what "
-                "has it open, and delete it again:",
+        what = ("still marked. Close what has it open, and delete it again"
+                if os.path.lexists(seen.folder / MARK) else "no longer marked. Delete it by hand")
+        return [f"{seen.folder} is not all deleted, and what is left is {what}:",
                 *(f"  {one.path}: {one.why}" for one in left)]  # fmt: skip
     return [f"{seen.folder} is deleted, {_many(seen)}.", _BEYOND, *_beyond(seen)]
 

@@ -38,7 +38,7 @@ import tempfile
 import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
@@ -68,15 +68,19 @@ from generated import (
     FOLDED,
     G8_ASKED,
     G8_WARNED,
+    HARD_BREAK,
     HELD,
     INCH_MARK,
     INPUTS,
     LOOKALIKES,
     LOWERED,
+    NOT_PROSE,
     NOTATED,
     OPENER_LOOKALIKES,
+    PARAGRAPH_WORDS,
     PLACEHOLDERS,
     PREVIEWED,
+    PRINTED_TOGETHER,
     PROOF_ABBREVIATED,
     PROOF_CORRECTIONS,
     PROOF_EDIT,
@@ -85,6 +89,7 @@ from generated import (
     QUOTABLE_ABOVE,
     RELAID,
     RELAID_IN_LATEX,
+    RENDERED,
     REPRINTED,
     RESIDUE,
     RESIDUE_LOOKALIKES,
@@ -109,6 +114,7 @@ from generated import (
     abstract_trees,
     adjusted_papers,
     alt_texts,
+    answered_checklists,
     answered_papers,
     answered_records,
     beside_edited,
@@ -16520,6 +16526,99 @@ def test_the_chain_over_the_record_moves_with_every_row(rows: list[dict[str, str
             assert recap.chain(swapped)[-1] != heads[-1], ("swapped", at, rows)
 
 
+# ------------------------------------------------ a co-author's files, looked at before a yes
+
+from generated import RETURNED, returned_files  # noqa: E402
+
+
+@holds(12, returned_files())
+def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -> None:
+    """`checker import --dry-run` writes nothing, and says of each answer and each note what
+    the import then does with it: what it is known to be here, an answer or a note of both files
+    recorded with the first and there already for the second, and an answer given anew with the
+    one whose place it takes, and no other with one. The import does what the look said,
+    and leaves the same files as an import of each file by itself, one after the other."""
+    import shutil
+    import tempfile
+
+    from manuscript_guard.checking import incoming, told
+    from manuscript_guard.checking.answers import Answers
+    from manuscript_guard.checking.items import Items
+    from manuscript_guard.checking.store import read_decisions
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.hidden.word import Reading
+    from manuscript_guard.roundtrip import paragraph_record, tagged_paragraphs
+
+    asked, answers, notes = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        root, one_by_one = Path(folder) / "paper", Path(folder) / "one-by-one"
+        (root / "manuscript").mkdir(parents=True)
+        (root / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+        (root / "manuscript" / "main.md").write_text(
+            "# Results\n\n" + "\n\n".join(f"Paragraph {word} of it." for word in "abc") + "\n",
+            encoding="utf-8")  # fmt: skip
+        project = load_project(root)[0]
+        items = Items(root / "checks", "", ({"id": "g", "title": "G"},), tuple(asked))
+        names, record = list(tagged_paragraphs(project)), paragraph_record(project)
+        files, build = [], "0123456789abcdef" * 4
+        for number, (given, said) in enumerate(zip(answers, notes, strict=True)):
+            document = {
+                "by": "Ada", "built_from": build, "paragraphs": record,
+                "answers": [answer for _kind, answer in given],
+                "notes": [{"id": ident, "where": names[at], "block": "paragraph",
+                           "document": "manuscript", "text": words, "anchored": "Paragraph",
+                           "at": "2026-10-28T09:00:00+09:00", "built_from": build}
+                          for _kind, (ident, at, words) in said],
+            }  # fmt: skip
+            path = Path(folder) / f"back-{number}.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            files.append((Answers(path, document, "Ada", True, False, "b"), Reading(path)))
+
+        def files_in(where: Path) -> dict[str, bytes]:
+            return {path.relative_to(where).as_posix(): path.read_bytes()
+                    for path in where.rglob("*") if path.is_file()}  # fmt: skip
+
+        for one in incoming.write(project, incoming.plan(project, items, files[:1])):
+            assert not any(filing.refused for filing in one.filings)
+        shutil.copytree(root, one_by_one)
+        before, rows = files_in(root), len(read_decisions(root))
+
+        planned = incoming.plan(project, items, files[1:])
+        look = told.incoming(project, planned, {}, items)
+        assert files_in(root) == before, "a look wrote something"
+        first = {answer["id"]: answer for _kind, answer in answers[0]}
+        for number, one in enumerate(look):
+            again = {"both files have it"} if number else set()
+            assert [answer["became"] for answer in one["answers"]] == [
+                "already" if kind in again else RETURNED[kind]
+                for kind, _answer in answers[number + 1]
+            ], drawn  # fmt: skip
+            assert [answer["replaces"] for answer in one["answers"]] == [
+                {name: given[name] for name in ("status", "note", "at")}
+                if kind == "it answers anew" else None
+                for kind, answer in answers[number + 1]
+                for given in [first.get(answer["id"], {})]
+            ], drawn  # fmt: skip
+            assert not any(filing["refused"] for filing in one["comments"]), one
+            fresh = [words for kind, (_id, _at, words) in notes[number + 1]
+                     if kind == "new" or (kind == "both files have it" and not again)]
+            assert [filed["text"] for filing in one["comments"]
+                    for filed in filing["filed"]] == fresh, drawn  # fmt: skip
+            assert sum(filing["already"] for filing in one["comments"]) == len(
+                notes[number + 1]) - len(fresh), drawn  # fmt: skip
+
+        done = list(incoming.write(project, planned))
+        assert told.incoming(project, done, {}, items) == look, "it did not do what it said"
+        assert [(row.id, row.status, row.note) for row in read_decisions(root)[rows:]] == [
+            (answer["id"], answer["status"], answer["note"]) for one in look
+            for answer in one["answers"] if answer["became"] in ("counts", "changed", "gone")
+        ], drawn  # fmt: skip
+        apart = load_project(one_by_one)[0]
+        for one in files[1:]:
+            list(incoming.write(apart, incoming.plan(apart, items, [one])))
+        assert files_in(one_by_one) == files_in(root), drawn
+
+
 # ------------------------------------------------------------------- a reply to a reviewer
 
 #: Bindings whose keys hold digits, each of the two kinds a reply may use.
@@ -25375,6 +25474,265 @@ def _a_line_break_between_an_edit_s_words_is_no_space(patch: pytest.MonkeyPatch)
     patch.setattr(suggestions, "_SPACE", "[ \\t\\u00a0]+")
 
 
+#: Few words, so that those a wording changes and those it asks for run into one another.
+_WORDING_RUNS = st.lists(st.sampled_from(("kado", "lume", "miro")), min_size=1, max_size=3)
+
+
+@holds(60, st.lists(st.sampled_from(("kado", "lume", "miro")), min_size=1, max_size=9),
+       st.lists(st.tuples(_WORDING_RUNS, _WORDING_RUNS), min_size=8, max_size=8),
+       st.booleans())  # fmt: skip
+def test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones(
+    words: list[str], asked: list[tuple[list[str], list[str]]], in_a_comment: bool
+) -> None:
+    """`review --suggestions --json` says where a wording can be put in the text. Counted here
+    word by word: its old words stand there, but for those inside the new ones, where the text
+    reads so already. Once is its place, more is none, and in a comment they are not the text's."""
+    from manuscript_guard.suggestions import Edit
+    from manuscript_guard.suggestions_told import Text, placed
+
+    path = Path("main.md")
+    before = f"<!-- {' '.join(words)} -->\n\n" if in_a_comment else ""
+    text = Text({path: before + " ".join(words)})
+
+    def runs(of: list[str]) -> list[tuple[int, int]]:
+        return [(at, at + len(of)) for at in range(len(words)) if words[at : at + len(of)] == of]
+
+    def span(run: tuple[int, int]) -> tuple[int, int]:
+        return (len(before) + len(" ".join([*words[: run[0]], ""])),
+                len(before) + len(" ".join(words[: run[1]])))  # fmt: skip
+
+    for old, new in asked:
+        edit = Edit(1, "r", None, path, "f", "minor", "", 1, 1, " ".join(old), " ".join(new), "r")
+        found = placed(text, edit)
+        there = runs(new)
+        left = [(a, b) for a, b in runs(old) if not any(c <= a and b <= d for c, d in there)]
+        so = len(there) == 1 or (there and runs(old))
+        state = ("no-place" if old == new or len(left) > 1 else "stands" if left
+                 else "reads-so" if so else "no-place")  # fmt: skip
+        assert found.state == state, (words, old, new, found)
+        if old != new:
+            at = left or (there if state == "reads-so" else [])
+            assert [(one.start, one.end) for one in found.places] == [span(run) for run in at]
+
+
+#: Words to put for others: some that say how strongly a sentence claims, some that say nothing of
+#: it, and a number, which no wording may bring.
+_ASKED_FOR = ("words", "may have caused", "clearly caused", "not", "12 of them", "was only")
+
+
+@holds(12, suggestion_paragraphs(), st.permutations(_ASKED_FOR), st.booleans())
+def test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording(
+    paragraph: dict[str, Any], asked: list[str], again: bool
+) -> None:
+    """The paragraph is compared first, and the whole text only where that shows more than how
+    strongly it claims. The whole text, compared each time, says the same: whether the wording may
+    be put in, and each finding, at its line of the file."""
+    from manuscript_guard.suggestions_told import Place, Text, _compared, _of_facts, _put_in
+
+    source, _printed, words, *_rest = laid_out(paragraph)
+    path = Path("main.md")
+    # Its values, a second time in the file: how often a thing stands is counted in all of it.
+    raw = f"# Methods\n\nBefore it.\n\n{source}\n\n" + (f"## More\n\n{source}\n" if again else "")
+    text, start = Text({path: raw}), raw.index(source)
+    # The first word of each stretch: one of every kind.
+    firsts = {stretch: span for _word, kind, stretch, span, *_more in reversed(words)
+              if kind != "comment"}  # fmt: skip
+    for at, (first, last) in enumerate(firsts.values()):
+        new, first, last = asked[at % len(asked)], start + first, start + last
+        whole = _compared(path, raw, raw[:first] + new + raw[last:])
+        facts, report = _put_in(text, Place(path, first, last), new)
+        assert bool(facts) == bool(_of_facts(whole)), (raw[first:last], new, facts, whole)
+        assert report.findings == whole.findings, (raw[first:last], new)
+
+
+def _wording_in(raw: str, old: str, new: str, values: Mapping[str, str]) -> Any:
+    from manuscript_guard.suggestions import Edit
+    from manuscript_guard.suggestions_told import Text, placed
+
+    path = Path("main.md")
+    return placed(Text({path: raw}, lambda: values),
+                  Edit(1, "r", None, path, "f", "minor", "", 1, 1, old, new, "r"))  # fmt: skip
+
+
+@holds(12, suggestion_paragraphs())
+def test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_while_they_print(
+    paragraph: dict[str, Any],
+) -> None:
+    """Every two words that print one after the other are asked for, a value that prints between
+    them with them, as a reader of what was printed gives them. They have a place where nothing but
+    a space or the end of a line stands between them, and in no code, link or hard line break: there
+    is no comment, mark, value or citation that the words put in would take away. And while they
+    print, the text does not read so, though the new words are in it."""
+    source, _printed, words, tokens, renderings = laid_out(paragraph)
+    new = "words from elsewhere"
+    raw = f"# Methods\n\n{source}\n\n## More\n\nThe {new} stand here.\n"
+    start = raw.index(source)
+    values = {f"results.value_{letter}": shown
+              for letter, shown in zip("abcde", RENDERED, strict=True)}  # fmt: skip
+    seen = [(word, kind, typed, shown) for word, kind, _at, typed, shown, *_more in words if shown]
+    for (one, kind, at, print_at), (other, next_kind, then, next_print) in itertools.pairwise(seen):
+        between = source[at[1] : then[0]]
+        numbers = [rendering for (first, _last), rendering in zip(tokens, renderings, strict=True)
+                   if print_at[1] <= first < next_print[0] and rendering in RENDERED]  # fmt: skip
+        found = _wording_in(raw, " ".join([one, *numbers, other]), new, values)
+        alone = (not between.strip() and HARD_BREAK not in between
+                 and not {kind, next_kind} & {"code", "link"})  # fmt: skip
+        said = (one, between, other, found)
+        assert found.state == ("stands" if alone else "no-place"), said
+        if alone:
+            place, = found.places
+            assert (place.start, place.end) == (start + at[0], start + then[1]), said
+
+
+@holds(12, st.permutations(sorted(NOT_PROSE)), st.permutations(PARAGRAPH_WORDS),
+       st.tuples(st.integers(2, 29), st.integers(2, 29)).filter(lambda two: two[0] != two[1]))
+def test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number(
+    kinds: list[str], words: list[str], numbers: tuple[int, int]
+) -> None:
+    """Each kind of thing a word can stand in is in the sentence, with a word of the text before
+    it: the first has no place, the second has, as a picture's caption has. And two words with a
+    comment between them have none, which would be deleted, nor has one in an equation that is an
+    environment of TeX."""
+    beside, inside = words[: len(kinds)], words[len(kinds) : 2 * len(kinds)]
+    before, remark, after, caption, set_apart = words[-5:]
+    sentence = " ".join(
+        f"{word} {NOT_PROSE[kind].format(held)}"
+        for word, kind, held in zip(beside, kinds, inside, strict=True)
+    )
+    one, other = numbers
+    groups = "{} of 30 treated and {} of 31 controls"
+    raw = (f"# Methods\n\nWe say {sentence} here.\n\nWe {before} <!-- {remark} --> {after} it.\n\n"
+           f"\\begin{{equation}}\nx = {set_apart}\n\\end{{equation}}\n\n"
+           f"![We {caption} it.](figure.png)\n\n"
+           f"In all {groups.format(one, other)} died.\n")  # fmt: skip
+    assert _wording_in(raw, f"{before} {after}", "other words", {}).state == "no-place", raw
+    assert _wording_in(raw, set_apart, "other words", {}).state == "no-place", raw
+    assert _wording_in(raw, caption, "other words", {}).state == "stands", raw
+    for word, kind, held in zip(beside, kinds, inside, strict=True):
+        assert _wording_in(raw, held, "other words", {}).state == "no-place", (kind, raw)
+        assert _wording_in(raw, word, "other words", {}).state == "stands", (kind, word, raw)
+    swapped = _wording_in(raw, groups.format(one, other), groups.format(other, one), {})
+    assert swapped.state == "no-place", (numbers, swapped)
+
+
+@holds(12, st.permutations(sorted(PRINTED_TOGETHER)), st.permutations(PARAGRAPH_WORDS))
+def test_two_words_that_print_side_by_side_are_not_said_to_be_gone(
+    kinds: list[str], words: list[str]
+) -> None:
+    """Each way that two words can print side by side without being typed so, each with words of its
+    own. The new words are in the text, and it does not read so. Asked for in the other order, the
+    two print nowhere, and it does."""
+    new, deck = "words from elsewhere", itertools.product(words[:20], words[20:])
+    drawn = [(kind, *(f"{one}{other}" for one, other in itertools.islice(deck, 3)))
+             for kind in kinds]  # fmt: skip
+    typed = "\n\n".join(PRINTED_TOGETHER[kind].format(*three) for kind, *three in drawn)
+    raw = f"# Methods\n\n{typed}\n\nThe {new} stand here.\n"
+    for kind, one, other, _apart in drawn:
+        assert _wording_in(raw, f"{one} {other}", new, {}).state == "no-place", (kind, raw)
+        assert _wording_in(raw, f"{other} {one}", new, {}).state == "reads-so", (kind, raw)
+
+
+def _only_what_is_typed_side_by_side_prints_so(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_words_of", lambda text: text)
+
+
+def _a_note_prints_in_its_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_kept", lambda found, _notes: found[2])
+
+
+def _a_note_s_words_print_nowhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    real = still_printed._kept
+    patch.setattr(still_printed, "_kept", lambda found, _notes: real(found, []))
+
+
+def _words_that_name_a_work_are_its_citation(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_LINKED", re.compile(r"(?!)"))
+
+
+def _two_signs_are_a_tag(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import still_printed
+
+    patch.setattr(still_printed, "_NO_WORD", re.compile(
+        r"</?[A-Za-z][^<>]*>|" + still_printed._NO_WORD.pattern))  # fmt: skip
+
+
+def _a_caption_is_no_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_CAPTION", re.compile(r"(?!)"))
+
+
+def _an_environment_of_tex_is_a_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_in_an_environment", lambda _text, _at: False)
+
+
+def _a_comment_between_a_wording_s_words_is_written_over(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.suggestions_told import Text
+
+    real = Text.in_the_way
+    patch.setattr(Text, "in_the_way", lambda text, place: (
+        "" if "a comment" in (said := real(text, place)) else said))  # fmt: skip
+
+
+def _a_wording_goes_in_what_is_no_prose(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_in_the_way", lambda *_given: "")
+
+
+def _a_wording_may_move_a_number(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_of_facts", lambda report: report.failures)
+
+
+def _words_that_print_otherwise_than_typed_are_gone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.suggestions_told import Text
+
+    patch.setattr(Text, "prints", lambda *_given: None)
+
+
+def _what_a_paragraph_shows_is_the_answer(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_claims_alone", lambda _report: True)
+
+
+def _a_line_is_counted_from_its_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_down", lambda report, _lines: report)
+
+
+def _old_words_inside_the_new_are_a_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_within", lambda _one, _other: False)
+
+
+def _the_first_of_several_places_is_the_one_meant(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    real = suggestions_told.found_in
+    patch.setattr(suggestions_told, "found_in", lambda text, words: real(text, words)[:1])
+
+
+def _words_in_a_comment_are_a_wording_s_place(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import suggestions_told
+
+    patch.setattr(suggestions_told, "_searchable", lambda raw: raw)
+
+
 #: The kinds of stretch the merge refuses to rebuild from Word's text once edited: a link's
 #: address, a hard line break and a comment are not in Word's text.
 _NOT_MERGED = frozenset({"link", "lines", "comment"})
@@ -33684,6 +34042,58 @@ def _a_chain_passes_over_a_row_with_no_id(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(recap, "chain", lambda rows: real([row for row in rows if row.get("id")]))
 
 
+def _a_look_plans_each_file_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda root, answers, items, after=(): real(root, answers, items))
+
+
+def _a_look_plans_each_files_notes_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import notes
+
+    real = notes.plan
+    patch.setattr(notes, "plan", lambda project, answers, today=None, pending=None:
+                  real(project, answers, today))  # fmt: skip
+
+
+def _a_look_passes_over_what_is_not_recorded(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        one for one in real(*args) if one.became != store.NOT_RECORDED))  # fmt: skip
+
+
+def _a_look_says_a_changed_items_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    patch.setattr(store, "CHANGED", store.COUNTS)
+
+
+def _a_look_does_not_say_what_it_replaces(patch: pytest.MonkeyPatch) -> None:
+    import dataclasses
+
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        dataclasses.replace(one, replaces=None) for one in real(*args)))  # fmt: skip
+
+
+def _a_look_records_the_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+
+    def plan(root, *args):
+        outcomes = real(root, *args)
+        store.write(root, outcomes)
+        return outcomes
+
+    patch.setattr(store, "plan", plan)
+
+
 def _a_held_back_cell_is_read_as_its_bound(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.harvest import read as harvest_read
 
@@ -40272,14 +40682,16 @@ def _before_a_line(lines: list[tuple], one: tuple, opens: str) -> bool:
 @holds(40, edited_rounds())
 def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`respond --point` writes what was asked of one point. Every other line of the round's
-    file stays as it was typed and where it was, the authors' remarks among them; so do the
-    remarks in the point itself, but where it is taken out. A file that ends on no line end
-    is given one, which a block of words that ends it may hold."""
+    file stays as it was typed and where it was, the authors' remarks among them. Where one
+    would go with what is taken out, the edit is refused and its line named; once it is out of
+    the file, the edit is made. A file that ends on no line end is given one, which a block of
+    words that ends it may hold."""
     from manuscript_guard.answering.points import Edit, PointRefusedError, edited
 
-    text, lines = drawn["text"], drawn["lines"]
-    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    ends = "\r\n" if "\r\n" in drawn["text"] else "\n"
+    before = yaml.safe_load(drawn["text"] if drawn["text"].endswith("\n") else f"{drawn['text']}\n")
     for one in drawn["edits"]:
+        text, lines = drawn["text"], drawn["lines"]
         who, name, kind = one["reviewer"], one["point"], one["kind"].split()[0]
         held = {by["id"]: {point["id"]: point for point in by["points"]}
                 for by in before["reviewers"]}  # fmt: skip
@@ -40287,6 +40699,24 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         without = [number for number in one["without"] if number <= len(claimed)]
         edit = Edit(name, who, one["words"], tuple(one["claims"]), tuple(without),
                     kind == "remove")  # fmt: skip
+        alone = kind == "remove" and list(held[who]) == [name]
+        # With no claim left, what is remarked among them would be read into the words above.
+        emptied = bool(claimed) and len(without) == len(claimed) and not one["claims"]
+        goes = [(whose, line) for whose, line in lines if line.lstrip().startswith("# remark") and (
+            kind == "remove" and (whose == (who, name) or alone and whose == (who,))
+            or emptied and whose == (who, name)
+            and _before_a_line(lines, (whose, line), "- kind: text"))]  # fmt: skip
+        if goes:
+            try:
+                named = f"nothing was refused: {edited(text, edit)}"
+            except PointRefusedError as refused:
+                named = str(refused)
+            line = re.search(r"a comment on line (\d+) of the file", named)
+            assert line, (named, one, text)
+            assert text.split(ends)[int(line[1]) - 1] in [of for _whose, of in goes], (one, text)
+            last = text[len(ends.join(of for _whose, of in lines)) :]
+            lines = [of for of in lines if of not in goes]
+            text = ends.join(of for _whose, of in lines) + last
         try:
             said = edited(text, edit)
         except PointRefusedError as refused:
@@ -40310,21 +40740,86 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
             for key in ("comment", "response", "rebutted"):
                 assert (point.get(key) or "") == (one["words"].get(key, old.get(key)) or ""), (
                     one, said)  # fmt: skip
-        alone = kind == "remove" and list(held[who]) == [name]
-        # What is remarked among claims that all go, with none in their place, goes with them.
-        emptied = bool(claimed) and len(without) == len(claimed) and not one["claims"]
-        between = "- kind: text" if emptied else None
-        stays = [line for whose, line in lines
-                 if whose != (who, name) and not (alone and whose == (who,))
-                 or kind != "remove" and line.lstrip().startswith("# remark")
-                 and not (emptied and whose == (who, name)
-                          and _before_a_line(lines, (whose, line), between))]  # fmt: skip
-        ends = "\r\n" if "\r\n" in text else "\n"
+        stays = [line for whose, line in lines if line.lstrip().startswith("# remark")
+                 or whose != (who, name) and not (alone and whose == (who,))]  # fmt: skip
         written = iter(said.split(ends))
         assert all(line in written for line in stays), (one, said)
         # And no line of spaces is left where a key or a claim was taken out.
         blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, said)]
         assert blank[1] <= blank[0], (one, said)
+
+
+@holds(20, answered_checklists())
+def test_one_item_of_a_checklist_is_answered_and_every_other_line_stays(
+    drawn: dict[str, Any],
+) -> None:
+    """`checklist --item` writes the answer to the item named: its row has that answer and no part
+    of another, its note and every other row are as they were, and so is each line that is no part
+    of an answer to it. An item the file has no row of is given one, after the others. A remark
+    beside a key of an answer, or under it, stays, or the answer is not taken out with it."""
+    from manuscript_guard import checklist_answer
+    from manuscript_guard.gates.reporting import UNANSWERED, Item
+
+    def said(row: dict[str, str]) -> dict[str, str]:
+        return {key: row[key].strip() for key in keys if row.get(key, "").strip()}
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines, keys = drawn["text"], drawn["lines"], CHECKLIST_ROWS["both"]
+    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    for at, fields in drawn["answers"]:
+        item = Item({"id": str(at + 1), "topic": "Bias: a, b"}, None, UNANSWERED, ())
+        try:
+            new = checklist_answer._with(text, item, fields)
+        except checklist_answer.PointRefusedError as refused:
+            raise AssertionError((str(refused), at, fields, text)) from refused
+        after = yaml.safe_load(new if new.endswith("\n") else f"{new}\n")
+        ends = "\r\n" if "\r\n" in text else "\n"
+        assert new.count("\n") == new.count(ends), (at, fields, new)
+        if at == len(before["items"]):
+            assert after["items"].pop() == {"id": str(at + 1), **fields, "note": "Bias: a, b"}
+        else:
+            held = before["items"][at]
+            if said(held) == said(fields):
+                assert new == text, (at, fields, new)
+                continue
+            own = {key: value for key, value in held.items() if key not in keys}
+            assert after["items"][at] == {**own, **fields}, (at, fields, new)
+            after["items"][at] = held
+        assert after == before, (at, fields, new)
+        written = iter(new.split(ends))
+        # A row that opens on its answer has its dash moved to the line that is first then.
+        stays = [(of == at, line) for of, key, line in lines if of != at or key not in keys]
+        assert all(any(line == one or own and undashed(line) == undashed(one) for one in written)
+                   for own, line in stays), (at, fields, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (at, fields, new)
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]) * (key in keys):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            if not _is_a_remark(remarked, before):
+                continue
+            for to, fields in drawn["answers"]:
+                if to != at or said(before["items"][at]) == said(fields):
+                    continue
+                item = Item({"id": str(at + 1), "topic": "Bias"}, None, UNANSWERED, ())
+                try:
+                    new = checklist_answer._with(remarked, item, fields)
+                except checklist_answer.PointRefusedError as refused:
+                    assert "a comment on line" in str(refused), (refused, at, fields, remarked)
+                    goes_on = [one[:2] for one in lines[number + 1 : number + 2]] == [(at, key)]
+                    assert key not in fields or goes_on, (at, key, fields, remarked)
+                else:
+                    assert with_it[-1][with_it[-1].rindex("#"):] in new, (at, key, fields, new)
+
+
+def _is_a_remark(remarked: str, before: dict[str, Any]) -> bool:
+    """Whether what was put beside or under a line changes nothing of what the file holds: within
+    words laid out over several lines it is a part of them, or no YAML."""
+    try:
+        return yaml.safe_load(remarked) == before
+    except yaml.YAMLError:
+        return False
 
 
 @holds(40, typed_panels())
@@ -40527,6 +41022,37 @@ def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _checklist_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`checklist_answer.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import checklist_answer
+        from manuscript_guard.answering import points
+
+        patch.setattr(checklist_answer, name, broken(checklist_answer, points))
+
+    return break_it
+
+
+def _row_by_the_library(typed: str, item: Any, fields: dict[str, str]) -> str:
+    """The checklist's file loaded, answered and dumped, which drops what the authors remarked."""
+    kept = yaml.safe_load(typed)
+    (row,) = [one for one in kept["items"] if one["id"] == item.published["id"]] or [{}]
+    row.update(fields)
+    return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
+
+
+def _no_remark_in_the_point(points: Any) -> Any:
+    def refuse(text: str, root: Any, document: dict, edit: Any) -> None:
+        found = points._found(document, edit)
+        if found is not None and (edit.remove or edit.without or edit.words):
+            of = points._value(points._value(root, "reviewers").value[found[0]], "points")
+            points._holds_no_remark(text, points._dash(text, of.value[found[1]]),
+                                    of.value[found[1]])  # fmt: skip
+
+    return refuse
+
+
 def _answers_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/finding.py` with one of its rules replaced."""
 
@@ -40603,7 +41129,7 @@ def _by_the_library(text: str, edit: Any) -> str:
     from manuscript_guard.answering import points
 
     root, wanted = points._read(text)
-    for one in points._steps(wanted, edit):
+    for one in points._steps(root, wanted, edit):
         points._change(text, root, wanted, one)
     return yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True)
 
@@ -40613,8 +41139,8 @@ def _claims_counted_as_they_go(points: Any) -> Any:
     whose number is then past the last left where it is."""
     kept = points._steps
 
-    def broken(document: dict, edit: Any) -> Any:
-        steps = list(kept(document, edit))
+    def broken(root: Any, document: dict, edit: Any) -> Any:
+        steps = list(kept(root, document, edit))
         left = sum(len(point.get("changed") or []) for by in document["reviewers"]
                    for point in by["points"]
                    if (by["id"], point["id"]) == (edit.reviewer, edit.point))  # fmt: skip
@@ -40644,6 +41170,7 @@ def _the_next_key_takes_its_place(points: Any) -> Any:
 
 
 from generated import (  # noqa: E402
+    CHECKLIST_ROWS,
     LETTER_DOUBTS,
     LETTER_MARK,
     LETTER_NAME,
@@ -41123,6 +41650,10 @@ BROKEN = {
             lambda points: lambda text, item: text.rindex("-", 0, item.start_mark.index)),
            ("the claims that go are counted as each goes", "_steps",
             lambda points: _claims_counted_as_they_go(points)),
+           ("a remark goes with what is taken out", "_no_remark_goes",
+            lambda points: lambda *_given: None),
+           ("a remark is refused wherever it stands in the point", "_no_remark_goes",
+            lambda points: _no_remark_in_the_point(points)),
        )},
     **{case: (_panel_with(name, broken),
               test_one_reviewer_of_a_panel_changes_and_every_other_line_stays)
@@ -44761,6 +45292,30 @@ BROKEN = {
     "the record's chain hashes a cell's CRLF as it was read": (
         _a_chain_keeps_a_cells_crlf,
         test_the_chain_over_the_record_moves_with_every_row,
+    ),
+    "a look counts an answer of both files twice": (
+        _a_look_plans_each_file_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look files a note of both files twice": (
+        _a_look_plans_each_files_notes_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look leaves out an answer it would not record": (
+        _a_look_passes_over_what_is_not_recorded,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look says that an answer about an old text counts": (
+        _a_look_says_a_changed_items_answer_counts,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look does not say whose place an answer takes": (
+        _a_look_does_not_say_what_it_replaces,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look at a co-author's file records its answers": (
+        _a_look_records_the_answers,
+        test_a_look_at_returned_files_says_what_their_import_records,
     ),
     "the record's chain passes over a row with no id": (
         _a_chain_passes_over_a_row_with_no_id,
@@ -51043,6 +51598,70 @@ BROKEN = {
         _a_line_break_between_an_edit_s_words_is_no_space,
         test_an_edit_s_words_are_found_where_they_stand_typed_or_printed_and_nowhere_else,
     ),
+    "a wording's old words inside its new ones are a place for it": (
+        _old_words_inside_the_new_are_a_place,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "the first place of a wording that stands in several is the one meant": (
+        _the_first_of_several_places_is_the_one_meant,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "what a paragraph shows of a wording is the answer": (
+        _what_a_paragraph_shows_is_the_answer,
+        test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording,
+    ),
+    "a claim's line is counted from its paragraph": (
+        _a_line_is_counted_from_its_paragraph,
+        test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording,
+    ),
+    "a wording's words in a comment are a place for it": (
+        _words_in_a_comment_are_a_wording_s_place,
+        test_a_wording_has_a_place_where_its_old_words_stand_once_and_not_inside_its_new_ones,
+    ),
+    "a comment between a wording's words is written over": (
+        _a_comment_between_a_wording_s_words_is_written_over,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "words that print otherwise than they are typed are gone": (
+        _words_that_print_otherwise_than_typed_are_gone,
+        test_a_wording_goes_where_its_words_stand_alone_and_is_not_said_to_be_taken_while_they_print,
+    ),
+    "only words typed side by side print so": (
+        _only_what_is_typed_side_by_side_prints_so,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a note prints in its sentence": (
+        _a_note_prints_in_its_sentence,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a note's words print nowhere": (
+        _a_note_s_words_print_nowhere,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "words that name a work are its citation": (
+        _words_that_name_a_work_are_its_citation,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "two signs are a tag": (
+        _two_signs_are_a_tag,
+        test_two_words_that_print_side_by_side_are_not_said_to_be_gone,
+    ),
+    "a wording has no place in a caption": (
+        _a_caption_is_no_place,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "a wording has a place in an environment of TeX": (
+        _an_environment_of_tex_is_a_place,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "a wording goes in what is no prose": (
+        _a_wording_goes_in_what_is_no_prose,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
+    "a wording may move a number": (
+        _a_wording_may_move_a_number,
+        test_a_wording_changes_nothing_that_is_no_prose_and_moves_no_number,
+    ),
     "a value is not moved along by the words written before it": (
         _a_value_is_not_moved_along_by_the_words_written_before_it,
         test_a_suggestion_is_written_where_its_words_are_and_nothing_else_changes,
@@ -54113,6 +54732,20 @@ BROKEN = {
            ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (_checklist_with(name, broken),
+              test_one_item_of_a_checklist_is_answered_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a checklist is written again by the library", "_with",
+            lambda checklist, points: _row_by_the_library),
+           ("an item keeps the answer it had beside the new one", "_line_out",
+            lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
+           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
+            lambda checklist, points: lambda *_given: None),
+           ("an item's reason is no part of its answer", "KEYS",
+            lambda checklist, points: ("where", "quote")),
+           ("an item's first line taken out takes the remark after it", "_line_out",
+            lambda checklist, points: _the_next_key_takes_its_place(points)),
        )},
     **{case: (_html_with_words_is(broken),
               test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them)

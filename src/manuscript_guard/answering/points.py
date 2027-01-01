@@ -76,7 +76,9 @@ def edited(typed: str, edit: Edit) -> str:
     root, before = _read(typed.replace("\r\n", "\n"))
     wanted = copy.deepcopy(before)
     try:
-        for one in _steps(before, edit):
+        steps = list(_steps(root, before, edit))
+        _no_remark_goes(typed.replace("\r\n", "\n"), root, before, edit)
+        for one in steps:
             text = typed.replace("\r\n", "\n")
             splice = _change(text, yaml.compose(text, Loader=yaml.SafeLoader), wanted, one)
             typed = _spliced(typed, splice, ends) if splice is not None else typed
@@ -132,10 +134,11 @@ def added(typed: str, reviewers: list[dict[str, Any]]) -> str:
     return typed
 
 
-def _steps(document: dict, edit: Edit) -> Iterator[Edit]:
+def _steps(root: yaml.MappingNode, document: dict, edit: Edit) -> Iterator[Edit]:
     """`edit` as changes that each touch one place of the file. The claims it adds come first,
     after those the point makes, so that the numbers of those that go still say which; those go
-    from the last, for the same reason."""
+    from the last, for the same reason. Out of a list in brackets, which is written again whole,
+    they go at once: one by one, a remark beside it went with the last one left."""
     at = _found(document, edit)
     if at is None or edit.remove:
         yield edit
@@ -150,10 +153,50 @@ def _steps(document: dict, edit: Edit) -> Iterator[Edit]:
     alone = replace(edit, words={}, claims=(), without=())
     if edit.claims:
         yield replace(alone, claims=edit.claims)
-    for number in sorted(set(edit.without), reverse=True):
+    gone = sorted(set(edit.without), reverse=True)
+    if gone and not edit.claims and _value(_point(root, *at), "changed").flow_style:
+        yield replace(alone, without=tuple(gone))
+        gone = []
+    for number in gone:
         yield replace(alone, without=(number,))
     for key, words in edit.words.items():
         yield replace(alone, words={key: words})
+
+
+def _no_remark_goes(text: str, root: yaml.MappingNode, document: dict, edit: Edit) -> None:
+    """Refuses where a remark of the authors' would go with the words `edit` replaces or takes out,
+    and nothing would say so. Asked before anything is changed, so that the line it names is the
+    file's."""
+    at = _found(document, edit)
+    if at is None:
+        return
+    (by, which), reviewers = at, _value(root, "reviewers")
+    points = _value(reviewers.value[by], "points")
+    node, point = points.value[which], document["reviewers"][by]["points"][which]
+    if edit.remove:
+        gone = node if len(points.value) > 1 else reviewers.value[by]
+        if gone is node or len(reviewers.value) > 1:  # the round's only point stays: `_removed`
+            _takes_no_remark(text, _dash(text, gone), gone, _without(text, gone))
+        return
+    if node.flow_style:
+        return  # `_change` says so
+    pairs = {name.value: (name, value) for name, value in node.value}
+    for key, words in edit.words.items():
+        if key not in pairs or key == "comment" and not words.strip():
+            continue  # a comment is never left empty: `_worded` says so
+        name, value = pairs[key]
+        if not words and key != "response":  # taken out, where it is empty already too
+            _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, key))
+        elif point.get(key) != words:
+            _holds_no_remark(text, name.end_mark.index, value)
+    if not edit.without:
+        return
+    name, value = pairs["changed"]
+    if len(set(edit.without)) == len(value.value) and not edit.claims:
+        _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, "changed"))
+    elif not value.flow_style:
+        for claim in (value.value[number - 1] for number in sorted(set(edit.without))):
+            _takes_no_remark(text, _dash(text, claim), claim, _without(text, claim))
 
 
 def _spliced(typed: str, one: _Splice, ends: str) -> str:
@@ -302,7 +345,8 @@ def _worded(
 
 
 def _claimed(text: str, node: yaml.MappingNode, point: dict, edit: Edit) -> _Splice:
-    """The claims of `edit` added after those the point makes, or the one it names taken out."""
+    """The claims of `edit` added after those the point makes, or the one it names taken out, or
+    those, of a list in brackets."""
     held = point.get("changed") or []
     pairs = {name.value: (name, value) for name, value in node.value}
     value = pairs["changed"][1] if "changed" in pairs else None
@@ -323,6 +367,10 @@ def _claimed(text: str, node: yaml.MappingNode, point: dict, edit: Edit) -> _Spl
 
 def _value(node: yaml.Node, key: str) -> Any:
     return next(value for name, value in node.value if name.value == key)
+
+
+def _point(root: yaml.MappingNode, by: int, which: int) -> yaml.MappingNode:
+    return _value(_value(root, "reviewers").value[by], "points").value[which]
 
 
 def _line_end(text: str, at: int) -> int:
@@ -430,6 +478,18 @@ def _holds_no_remark(text: str, start: int, node: yaml.Node) -> None:
                 "would go with them; move it above them first",
                 line=text.count("\n", 0, found) + 1))  # fmt: skip
         at = max(at, until)
+
+
+def _takes_no_remark(text: str, start: int, node: yaml.Node, splice: _Splice) -> None:
+    """Refuses where a comment would go with `node`, which stands from `start` on and which `splice`
+    takes out: one among its words, beside them or under them."""
+    _holds_no_remark(text, start, node)
+    found = text.find("#", _end(text, node), splice.end)
+    if found >= 0:
+        raise PointRefusedError(say(
+            "a comment on line {line} of the file stands with the words to take out, and would go "
+            "with them; move it above them first",
+            line=text.count("\n", 0, found) + 1))  # fmt: skip
 
 
 def _whole_lines(text: str, start: int, end: int) -> _Splice:

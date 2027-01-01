@@ -6882,9 +6882,8 @@ Open, recorded as each change landed:
     Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
   - *`respond --point` knows a comment of the authors by its place, and not what it is of.* A
     claim is added right after the last one, so a comment typed on a line under that one then
-    stands under the new claim; and a comment on the line of a claim that is taken out goes with
-    it. An answer of two paragraphs is refused where a comment stands deeper than an empty
-    `response: ''` above it, and the file is left as it is (review of #1338).
+    stands under the new claim. An answer of two paragraphs is refused where a comment stands
+    deeper than an empty `response: ''` above it, and the file is left as it is (review of #1338).
     Pinned by `tests/test_respond_point.py::test_a_comment_is_of_the_line_it_stands_on`.
   - *`respond --point --reads` knows the front matter of the main text alone.* Words of a
     supplement's title are quoted with their key, `title: "Extra tables"`.
@@ -7918,6 +7917,12 @@ Open, recorded as each change landed:
   heading, whatever case: a quote under the supplement's methods answers `where: Methods`,
   and a not-found finding lists both headings as searched.
   Pinned by `tests/test_compliance.py::test_a_quote_under_another_heading_says_which`.
+- **`checklist --item` writes no answer for words before the first heading, nor into a row it
+  could not change alone.** An answer names a heading, a caption or the title, and words above
+  the first heading stand under none. A row written between braces, one with an anchor, one
+  whose key is written twice, and one with a remark between a key and its words are left as
+  they are, with why: the answer is written in the file by hand.
+  Pinned by `tests/test_checklist_answer.py::test_words_before_the_first_heading_have_no_place_an_answer_can_name` and `tests/test_checklist_answer.py::test_a_row_laid_out_so_that_an_edit_could_lose_something_is_left_alone`.
 - **A quote copied across a printed citation, or a printed cross-reference, is not found.**
   The build prints `[@key]` as "(1)" or "(Smith, 2020)" and `{{ref.table.x}}` as "Table 1";
   a quote is read against the source as written and against it with each value binding's
@@ -11650,6 +11655,19 @@ Open, recorded as each change landed:
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by
     `tests/test_signatures.py::test_a_model_the_list_does_not_know_passes`.
 
+- **`review --suggestions --json` places an edit by the text as it is typed.** What the build
+  would print is not made, so: Accepted.
+  - *Words across markup have no place.* "P value", quoting `*P* value`, is said not to be in the
+    text as typed. A reader is sent the text as printed and cannot see the markup.
+    Pinned by `tests/test_suggestions_told.py::test_words_across_markup_are_not_in_the_text_as_typed`.
+  - *A wording that was taken can read as one without a place.* The letters of its old words may
+    stand somewhere else in the text with other signs among them: "cases, controls" was taken, and
+    another sentence has "cases; controls". They may be the old words, typed another way.
+    Pinned by `tests/test_still_printed.py::test_letters_that_stand_elsewhere_with_other_signs_may_be_the_words`.
+  - *A link by its label alone.* In `[the register]`, with `[the register]: https://...` further on
+    in the file, other words for "the register" take the link away, and the edit is given a place.
+    `reworded` does not see it either.
+    Pinned by `tests/test_suggestions_told.py::test_other_words_for_a_link_s_own_label_have_a_place`.
 - **A suggested edit is placed only where it can be written exactly.** `review
   --suggestions` writes an edit only where its words are found once and, written into the
   source where they are, the paragraph reads as Word shows it (see "An accepted suggestion

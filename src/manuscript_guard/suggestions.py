@@ -50,6 +50,9 @@ PER_READING = 10
 #: link, a binding or a citation.
 _MARKUP = re.compile(r"[*_`\[\]{}<>\\$^~@#|&]")
 
+#: Why a reading's edits are left out: it is not sealed, or not as it was sealed.
+NOT_SEALED, ALTERED = "not-sealed", "altered"
+
 #: Pandoc's smart typesetting, as a pattern for each thing typed: what `old` says as typed
 #: finds the same in the source and what pandoc printed of it in Word.
 _TYPESET = (
@@ -83,6 +86,10 @@ class Edit:
     old: str
     new: str
     author: str
+    #: Which of its reading's findings its own is, from 1: two may have one id. And whether
+    #: that has its answer.
+    place: int = 1
+    answered: bool = False
 
     @property
     def comment(self) -> str:
@@ -125,6 +132,8 @@ class Found:
 
     edits: list[Edit] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    #: The records `notes` is about, each with `NOT_SEALED` or `ALTERED`.
+    left_out: list[tuple[Path, str]] = field(default_factory=list)
 
 
 def short_digest(text: str) -> str:
@@ -146,7 +155,12 @@ def edits_of(project, number: int) -> Found:
     """Every edit suggested by a reading of round `number` that the gate counts, in the
     order of the panel and of each reading's findings. A reading that is not sealed, or no
     longer reads as it was sealed, has its edits left out and is named in `notes`."""
-    from manuscript_guard.gates.review import filed_readings, reading_digest, reading_word
+    from manuscript_guard.gates.review import (
+        _answered,
+        filed_readings,
+        reading_digest,
+        reading_word,
+    )
 
     found = Found()
     for reviewer, reader, path, document in filed_readings(project, number):
@@ -155,6 +169,7 @@ def edits_of(project, number: int) -> Found:
             continue
         sealed = document.get("reading_sha256")
         if not sealed:
+            found.left_out.append((path, NOT_SEALED))
             found.notes.append(
                 f"{path.name}: not sealed, so its edits are not written; seal what the reader "
                 f"wrote with `manuscript-guard review --seal {reviewer} --round {number}"
@@ -163,13 +178,14 @@ def edits_of(project, number: int) -> Found:
             )
             continue
         if sealed != reading_digest(document):
+            found.left_out.append((path, ALTERED))
             found.notes.append(
                 f"{path.name}: what the reader wrote has changed since it was sealed "
                 "(reading-altered), so its edits are not written"
             )
             continue
         author = author_of(reviewer, reader, str(document.get("reviewed_by") or ""))
-        for finding in findings:
+        for place, finding in enumerate(findings, start=1):
             edits = finding.get("edits") or []
             for index, edit in enumerate(edits, start=1):
                 found.edits.append(
@@ -186,6 +202,8 @@ def edits_of(project, number: int) -> Found:
                         old=str(edit["old"]),
                         new=str(edit["new"]),
                         author=author,
+                        place=place,
+                        answered=_answered(finding),
                     )
                 )
     return found
@@ -1019,9 +1037,11 @@ def _answer(group: Sequence[Decision], record: dict, today) -> tuple[dict | None
 
 __all__ = [
     "ACCEPTED",
+    "ALTERED",
     "CHANGED",
     "FOLDER",
     "GONE",
+    "NOT_SEALED",
     "PER_READING",
     "REFUSED",
     "Answer",

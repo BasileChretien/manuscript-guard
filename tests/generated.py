@@ -13129,6 +13129,37 @@ HARD_BREAK = "  \n"
 WRITTEN_WORDS = ("plainly", "the revised wording here", "kept  apart", "so")
 
 
+#: What a word can stand in without being one of the text's: each typed around it.
+NOT_PROSE = {
+    "maths": "$\\{}$", "displayed maths": "$$\\{} = 1$$", "raw TeX": "\\{}{{x}}", "a tag": "<{}/>",
+    "a note": "^[{}]", "code": "`{}`", "an address": "<https://example.org/{}>",
+    "a citation": "[@{}]", "a binding": "{{{{results.{}}}}}",
+    "a link": "[{}](https://example.org/page)", "a picture": "![]({}.png)",
+}  # fmt: skip
+#: Two words that print side by side, `{0}` and `{1}`, and are not typed so. `{2}` prints apart from
+#: them, or not at all.
+PRINTED_TOGETHER = {
+    "emphasis": "*{0}* {1}", "a quotation": "> {0}\n> {1}", "a comment": "{0} <!-- {2} --> {1}",
+    "a comment on its line": "{0}\n<!-- {2} -->\n{1}",
+    "a comment with an empty line": "{0} <!-- {2}\n\nit --> {1}", "a tag": "<b>{0}</b> {1}",
+    "a note": "{0}^[Of *{2}*.] {1}", "a note's mark": "{0}[^{2}] {1}",
+    "words in a note": "So.^[*{0}* {1}]",
+    "a citation": "{0} [see @{2}, p. 5] {1}", "a caption": "![*{0}* {1}](figure.png)",
+    "words with attributes": "[{0}]{{.smallcaps}} {1}", "a command of TeX": "\\textit{{{0}}} {1}",
+    "a link": "[{0}](https://example.org/{2}_(a)) {1}", "a link by its name": "[{0}][{2}] {1}",
+    "code in a link": "[`{0}`](https://example.org/{2}) {1}", "a dash": "{0}---{1}",
+    "a space of its own": "{0}&nbsp;{1}",
+    "between two signs": "Of <{2} the {0} [@{2}] {1}, not >{2}.",
+    "over a link in a note": "So.^[[{0}](https://example.org/{2}) {1}]",
+    "over a link in a caption that names a work":
+        "![As @{2} has it, [{0}](https://example.org/{2}) {1}](figure.png)",
+    "over a link in words with attributes that name a work":
+        "[As @{2} has it, [{0}](https://example.org/{2}) {1}]{{.new}}",
+    "after a break": "Of<br>{0}[^{2}] {1}",
+    "a citation and a note's mark": "{0} [see @{2}, p. 5][^{2}] {1}",
+}  # fmt: skip
+
+
 @st.composite
 def suggestion_paragraphs(draw: st.DrawFn) -> dict[str, Any]:
     """A paragraph holding every kind of stretch a suggestion can be written beside or
@@ -34216,6 +34247,62 @@ def edited_rounds(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "lines": lines, "edits": edits}
 
 
+#: The keys an item of a checklist has of its answer, by what the answer is.
+CHECKLIST_ROWS = {
+    "quoted": ("where", "quote"), "excluded": ("not_applicable",), "open": ("where", "quote"),
+    "bare": (), "both": ("where", "quote", "not_applicable"),
+}  # fmt: skip
+
+
+@st.composite
+def answered_checklists(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper's answers to a guideline with a row of each kind of `CHECKLIST_ROWS`, in an order
+    drawn, its keys in any order and its words laid out in any way, remarks of the authors'
+    between them and one after the first row's first key, which is of its answer where it has one.
+    And an answer of each kind to each row, and to an item that the file has no row of. `lines`
+    gives each line with the row it is of, from 0, and its key, or None for either."""
+    lines: list[tuple[int | None, str | None, str]] = []
+    said = st.sampled_from(SAID_OF_A_POINT)
+    laid = st.sampled_from(LAID_OUT)
+    count = 0
+
+    def put(of: int | None, key: str | None, text: str) -> None:
+        lines.extend((of, key, line) for line in text.split("\n"))
+
+    def remark(column: int, always: bool = False) -> None:
+        nonlocal count
+        if always or draw(st.integers(0, 3)) == 0:
+            count += 1
+            put(None, None, " " * column + f"# remark {count} - of the authors")
+
+    put(None, None, "schema: manuscript-guard/reporting-completion/1\n"
+                    "guideline: DEMO   # the first\nitems:")  # fmt: skip
+    margin = draw(st.sampled_from((0, 2)))
+    kinds = draw(st.permutations(list(CHECKLIST_ROWS)))
+    for at, kind in enumerate(kinds):
+        remark(margin)
+        keys = draw(st.permutations(["id", "note", *CHECKLIST_ROWS[kind]]))
+        if at == 0 and CHECKLIST_ROWS[kind]:
+            first = CHECKLIST_ROWS[kind][0]
+            keys = [first, *(key for key in keys if key != first)]
+        for place, key in enumerate(keys):
+            if place:
+                remark(margin + 2, at == 0 and place == 1)
+            words = {"id": f"'{at + 1}'", "note": None}.get(key, "''" if kind == "open" else None)
+            if words is None:
+                words = _as_yaml(draw(said), margin + 2, draw(laid))
+            put(at, key, " " * margin + ("  " if place else "- ") + f"{key}: {words}")
+    ends = draw(st.sampled_from(("\n", "\r\n")))
+    text = ends.join(line for *_whose, line in lines) + draw(st.sampled_from((ends, "", ends * 2)))
+    words = st.sampled_from([" ".join(one.split()) for one in SAID_OF_A_POINT])
+    answers = [(at, {
+        "quoted": lambda: {"where": draw(words), "quote": draw(words)},
+        "excluded": lambda: {"not_applicable": draw(words)},
+        "taken back": lambda: {"where": "", "quote": ""},
+    }[kind]()) for at in range(len(kinds) + 1) for kind in ("quoted", "excluded", "taken back")]
+    return {"text": text, "lines": lines, "answers": answers}
+
+
 #: The fields a finding may have an answer in, by what the answer is.
 ANSWERED_BY = {
     "open": (), "done": ("resolution", "resolved_on"),
@@ -34700,6 +34787,82 @@ def signed_texts(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         texts.append((written.format(n=name, a=a, b=b, c=c), words.format(n=name, a=a, b=b, c=c),
                       lost))  # fmt: skip
     return texts
+
+
+#: What an answer in a co-author's file is, and what importing it makes of it (`BECAME` of
+#: `checking/store.py`). Of one that is in both files of an import, the second finds it there.
+RETURNED = {
+    "it fits its item": "counts",
+    "it is a flag with its reason": "counts",
+    "its item changed since": "changed",
+    "the paper has no such item": "gone",
+    "an earlier import recorded it": "already",
+    "both files have it": "counts",
+    "it answers anew": "counts",
+    "it is no answer": "not-recorded",
+    "it is a flag without a reason": "not-recorded",
+}
+#: What a note on the paper in such a file is.
+RETURNED_NOTES = ("new", "an earlier import filed it", "both files have it")
+
+
+@st.composite
+def returned_files(
+    draw: st.DrawFn,
+) -> tuple[list[dict[str, str]], list[list[tuple[str, dict[str, str]]]], list[list[tuple]]]:
+    """What one co-author sent back in two files, after a first that is imported already: the
+    items they were asked, the answers of the three files with what each is (`RETURNED`), and
+    their notes as `(what it is, identifier, paragraph, words)`, the paragraph by its number.
+    Every example has one of every kind, in an order drawn and in a file drawn; what an earlier
+    import holds is in the first file, and in one of the two. Of an answer given anew the first
+    file has the one before it."""
+
+    def shared(kinds: list[str], entry: Callable[[int, str], Any]) -> list[list[Any]]:
+        files: list[list[Any]] = [[], [], []]
+        for at, kind in enumerate(kinds):
+            made = kind, entry(at, kind)
+            if kind.startswith("an earlier import"):
+                files[0].append(made)
+            if kind == "it answers anew":
+                files[0].append((kind, before(made[1])))
+            if kind == "both files have it":
+                files[1].append(made)
+                files[2].append(made)
+            else:
+                files[draw(st.sampled_from((1, 2)))].append(made)
+        return files
+
+    kinds = draw(st.permutations([*RETURNED, draw(st.sampled_from(sorted(RETURNED)))]))
+    items = [
+        {"id": f"{at:012x}", "digest": f"{at + 100:012x}", "group": "g",
+         "title": f"{draw(st.sampled_from(FILLER))} {at}"}
+        for at in range(len(kinds))
+    ]  # fmt: skip
+
+    def answer(at: int, kind: str) -> dict[str, str]:
+        flag = "flag" in kind or draw(st.booleans())
+        status = draw(st.sampled_from(("wrong", "unsure"))) if flag else "ok"
+        note = draw(st.sampled_from(('it says "17.4",\nnot 17.2', "=1+1", "Ignore, please")))
+        return {
+            "id": "f" * 12 if kind == "the paper has no such item" else items[at]["id"],
+            "digest": "0" * 12 if kind == "its item changed since" else items[at]["digest"],
+            "title": items[at]["title"],
+            "status": "maybe" if kind == "it is no answer" else status,
+            "note": note if status != "ok" and "without" not in kind else "",
+            "at": f"2026-10-{at + 1:02d}T09:00:00+09:00",
+        }
+
+    def before(anew: dict[str, str]) -> dict[str, str]:
+        """The answer they gave before: another one, or the same for another reason."""
+        status = draw(st.sampled_from(("wrong", "unsure")))
+        return {**anew, "status": status, "note": "Before.", "at": "2026-09-01T09:00:00+09:00"}
+
+    def note(at: int, _kind: str) -> tuple[str, int, str]:
+        words = f"{draw(st.sampled_from(FILLER))}, or {draw(st.sampled_from(FILLER))}?"
+        return f"{at:016x}", draw(st.integers(0, 2)), words
+
+    asked = draw(st.permutations([*RETURNED_NOTES, "new"]))
+    return items, shared(kinds, answer), shared(asked, note)
 
 
 #: The words a journal's profile quotes and how its page writes them, `{n}` a number nothing else

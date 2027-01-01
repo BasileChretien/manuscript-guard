@@ -23,11 +23,11 @@ import yaml
 from manuscript_guard.answering.change import Written, rewritten
 from manuscript_guard.answering.points import (
     PointRefusedError,
-    _end,
     _holds_no_remark,
     _line_out,
     _read,
     _spliced,
+    _takes_no_remark,
     _value,
     _written,
 )
@@ -185,7 +185,13 @@ def _answered(
     wanted = copy.deepcopy(before)
     wanted["findings"][at] = {
         **{key: value for key, value in held.items() if key not in KEYS}, **fields}  # fmt: skip
-    _no_remark_goes(typed.replace("\r\n", "\n"), at, finding, fields)
+    text = typed.replace("\r\n", "\n")
+    node = _node(text, at)
+    if node.flow_style:
+        raise PointRefusedError(say(
+            "{finding} is written between braces; write it one `key: value` to a line",
+            finding=finding))  # fmt: skip
+    _no_remark_goes(text, node, fields, KEYS)
     for key in KEYS:
         if key not in fields and key not in held:
             continue
@@ -213,27 +219,20 @@ def _node(text: str, at: int) -> yaml.MappingNode:
     return _value(yaml.compose(text, Loader=yaml.SafeLoader), "findings").value[at]
 
 
-def _no_remark_goes(text: str, at: int, finding: str, fields: dict[str, Any]) -> None:
+def _no_remark_goes(
+    text: str, node: yaml.MappingNode, fields: dict[str, Any], keys: tuple[str, ...]
+) -> None:
     """Refuses where a remark of the authors' would go with the answer that `fields` takes the
     place of, and nothing would say so: one among its words, and, of a field that is taken out, one
-    beside them or under them. Asked before anything is changed, so that the line is the file's."""
-    node = _node(text, at)
-    if node.flow_style:
-        raise PointRefusedError(say(
-            "{finding} is written between braces; write it one `key: value` to a line",
-            finding=finding))  # fmt: skip
+    beside them or under them. `keys` are those of an answer. Asked before anything is changed, so
+    that the line is the file's."""
     for name, value in node.value:
-        if name.value not in KEYS:
+        if name.value not in keys:
             continue
-        _holds_no_remark(text, name.end_mark.index, value)
         if name.value in fields:
-            continue
-        found = text.find("#", _end(text, value), _line_out(text, node, name.value).end)
-        if found >= 0:
-            raise PointRefusedError(say(
-                "a comment on line {line} of the file stands with the answer to take out, and "
-                "would go with it; move it above the answer first",
-                line=text.count("\n", 0, found) + 1))  # fmt: skip
+            _holds_no_remark(text, name.end_mark.index, value)
+        else:
+            _takes_no_remark(text, name.end_mark.index, value, _line_out(text, node, name.value))
 
 
 def _place(document: dict, said: Answer) -> int:

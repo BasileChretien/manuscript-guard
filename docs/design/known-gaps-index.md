@@ -581,6 +581,8 @@ hand: run it after adding an entry, closing one or changing a title.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.
 - A study period, a risk window and a censoring horizon must be emitted like any other number.
+- Two imports of one paper started together can read each other's build.
+- `import` does not say everywhere that words came back in bold, italics or the like.
 - A merged edit can lose the inline formatting it meets.
 - Merging a reworded paragraph refuses, rather than drops, what Word does not show as its text.
 - Two protected tokens with nothing between them cannot be aligned.

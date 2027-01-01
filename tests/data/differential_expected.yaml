@@ -501,9 +501,10 @@ expected:
       link, is spent
   - reading: import
     why: >-
-      under "would merge into" and "NOT merged into" the import prints each changed
-      stretch, as it was (`-`) and as it is (`+`), with a few words either side, where it
-      printed the paragraph's first 150 characters
+      with --force, the working tree says that it did not look whether words were put in bold,
+      italics or the like, since the text changed after the document was built; the base says
+      nothing of it, and nothing at all where such a change was the only one. The entry it
+      replaces, of how a changed stretch is printed, is spent
   - reading: word merged
     why: >-
       a sign or comparison set before a value in Word with a space between, "– 3.84", and a

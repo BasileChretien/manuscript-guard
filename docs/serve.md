@@ -1065,8 +1065,10 @@ error. With `word` it writes the response letter, and `letter` says what became 
 `point` adds or changes one point, and leaves every other line of the round's file as it is:
 `reviewer`, `comment`, `response` and `rebutted` are its words, `reads` some of the new words of
 the text, whose whole sentences it then claims, with `at` for where they are, and `without` the
-place of a claim to take out. `digest`, the one `respond --json` gave, refuses a file that was
-saved since. What was refused is one sentence on standard error, with exit status 2.
+place of a claim to take out. A remark that somebody typed in the file is never taken out with the
+words it stands with: that is refused, and the sentence names its line. `digest`, the one `respond
+--json` gave, refuses a file that was saved since. What was refused is one sentence on standard
+error, with exit status 2.
 
 ```json
 {"schema": "manuscript-guard/respond/1", "ok": true, "submission": false, "complete": false,

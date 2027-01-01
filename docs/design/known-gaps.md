@@ -6869,9 +6869,8 @@ Open, recorded as each change landed:
     Pinned by `tests/test_corruption.py::test_where_a_quoted_sentence_ends_is_told_by_rule`.
   - *`respond --point` knows a comment of the authors by its place, and not what it is of.* A
     claim is added right after the last one, so a comment typed on a line under that one then
-    stands under the new claim; and a comment on the line of a claim that is taken out goes with
-    it. An answer of two paragraphs is refused where a comment stands deeper than an empty
-    `response: ''` above it, and the file is left as it is (review of #1338).
+    stands under the new claim. An answer of two paragraphs is refused where a comment stands
+    deeper than an empty `response: ''` above it, and the file is left as it is (review of #1338).
     Pinned by `tests/test_respond_point.py::test_a_comment_is_of_the_line_it_stands_on`.
   - *`respond --point --reads` knows the front matter of the main text alone.* Words of a
     supplement's title are quoted with their key, `title: "Extra tables"`.

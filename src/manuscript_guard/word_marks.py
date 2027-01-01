@@ -17,11 +17,18 @@ import difflib
 import itertools
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from manuscript_guard.docxtext import _SPACES, _UNSEEN, DocumentUnreadable, W, paragraphs_of
+from manuscript_guard.docxtext import (
+    _SPACES,
+    _UNSEEN,
+    DocumentUnreadable,
+    FieldReading,
+    W,
+    paragraphs_of,
+)
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_part
 
 BOLD, ITALIC, STRIKE, SMALL_CAPS = "bold", "italic", "strike", "small caps"
@@ -64,6 +71,9 @@ class Text:
     """A paragraph, each character with how it is set."""
 
     chars: tuple[tuple[str, Marks], ...]
+    #: What it says, a citation that is a field read as the source writes it: by this a paragraph
+    #: with no identifier is found, since its words pass such a citation over.
+    said: str = ""
 
     @property
     def words(self) -> list[tuple[int, int]]:
@@ -166,17 +176,18 @@ def _runs(numbers: Iterable[int]) -> list[tuple[int, int]]:
     return runs
 
 
-def texts(document: Path) -> list[tuple[tuple[str, ...], Text]]:
-    """Each paragraph outside a table, with its identifiers, in order. One whose paragraph mark
-    was deleted is left out: what becomes of it is said as a join or a deletion."""
+def texts(document: Path, fields: FieldReading | None = None) -> list[tuple[tuple[str, ...], Text]]:
+    """Each paragraph outside a table, with its identifiers, in order; `fields` reads a citation
+    that is a field, as it does for the document's text. One whose paragraph mark was deleted is
+    left out: what becomes of it is said as a join or a deletion."""
     try:
         with open_archive(document) as archive:
             styles = _styles(archive, document.name)
     except UnsafeDocument as exc:
         raise DocumentUnreadable(str(exc)) from exc
     return [
-        (one.names, _read(one.element, styles))
-        for one in paragraphs_of(document)
+        (one.names, replace(_read(one.element, styles), said=" ".join(one.text.split())))
+        for one in paragraphs_of(document, fields=fields)
         if not one.table and not one.runs_on and one.element is not None
     ]
 
@@ -202,7 +213,7 @@ def compared(
         if name is not None:
             was = ours.get(name) if name in vouched else None
         else:
-            was = loose[text.plain].pop(0) if not names and text.plain in others else None
+            was = loose[text.said].pop(0) if not names and text.said in others else None
         if was is not None:
             places += [Place(name, one.was, one.now) for one in differences(was, text)]
     return places
@@ -212,8 +223,8 @@ def _by_words(paragraphs: Iterable[tuple[tuple[str, ...], Text]]) -> dict[str, l
     """The paragraphs with no identifier, by what they say."""
     found: dict[str, list[Text]] = {}
     for names, text in paragraphs:
-        if not names and text.plain:
-            found.setdefault(text.plain, []).append(text)
+        if not names and text.said:
+            found.setdefault(text.said, []).append(text)
     return found
 
 

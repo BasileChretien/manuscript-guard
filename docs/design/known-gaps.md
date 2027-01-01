@@ -8301,15 +8301,19 @@ Open, recorded as each change landed:
   applies none. Accepted.
   - *Not in a table, a footnote or an equation, nor in a new paragraph.* A table is the
     analysis's, and `import` compares nothing in one; a note is not read for it; a new paragraph
-    is listed by its words. Accepted.
-  - *Not with `--force`.* The text has changed since the document was built, and its author may have
-    set the words so: the import says that it did not look.
+    is listed by its words, and so is a heading or a list item that was reworded as well. Accepted.
+  - *Not with `--force` where the text has changed.* Its author may have set the words so since the
+    document was built: the import says that it did not look.
     Pinned by `tests/test_import_marks.py::test_a_text_that_changed_since_says_it_was_not_looked_at`.
   - *New words that lost the bold around them.* Typed over a bold word and not bold themselves, they
     are not told, since whether the source keeps the bold there depends on where the edit falls.
     Pinned by `tests/test_import_marks.py::test_which_words_are_said_to_be_set_otherwise`.
-  - *Colour, size and font, and a paragraph given another style*, are not told: Markdown writes
-    none of them in a sentence. Accepted.
+  - *Colour, size and font, and what a paragraph's own style gives its words*, are not told: the
+    first three Markdown does not write in a sentence, and a style is not read. Accepted.
+  - *What is shown is for the author to set, not to paste.* A word set in two ways is closed and
+    opened between them (`**CO****~2~**`), and a bound value is shown as it prints. Accepted.
+  - *One of two equal words, side by side, was deleted.* Where the one left is set otherwise than
+    the first, it may be told as changed. Accepted.
 - **A merged edit can lose the inline formatting it meets.** Word text is read as plain
   `<w:t>` runs, because the bookmark that identifies the paragraph is discarded by pandoc's
   markdown writer. Only the words the co-author changed are written, so formatting is lost

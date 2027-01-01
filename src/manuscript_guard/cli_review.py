@@ -1017,6 +1017,7 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     mode, style, narrative = OFFLINE, None, None
+    as_cited = None  # How a live citation's field is read; None where there is none.
     if cited == LIVE_CITATIONS:
         # Each citation as the source writes it, on both sides: in the build compared with,
         # and in the returned document, each field read by what it cites.
@@ -1032,7 +1033,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
             ))  # fmt: skip
         else:
             try:
-                returned = read_blocks(edited, fields=recorded_citations(fields))
+                as_cited = recorded_citations(fields)
+                returned = read_blocks(edited, fields=as_cited)
             except RoundTripError as exc:
                 print(f"manuscript-guard: {exc}", file=sys.stderr)
                 return 2
@@ -1236,16 +1238,21 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     threads = threads or []
     # Where the text changed since the document was sent, its author may have set words otherwise,
     # and a co-author would be said to have.
+    # Nor is a paragraph that is gone compared with the one its identifier slid onto.
     set_otherwise = [] if stale else word_marks.compared(
-        sent_as_set, word_marks.texts(edited), named=now_named, known=known)  # fmt: skip
+        sent_as_set, word_marks.texts(edited, as_cited), named=now_named,
+        known=set(known) - set(plan.gone))  # fmt: skip
+    not_looked = import_told.note(
+        f"Whether words of {edited.name} were put in bold, italics or the like was not looked "
+        f"at, since the text has changed since it was built.") if stale else ""  # fmt: skip
     if args.apply:
         still()
     nothing = plan.empty and not set_otherwise
     if nothing and not threads and not strangers and not unaccounted and not unread:
         what = "supplement" if supplementary else "manuscript"
         print(f"nothing came back: the document matches the {what} on disk.")
-        if unexamined:
-            print(f"  {unexamined}")
+        for part in filter(None, (unexamined, not_looked)):
+            print(f"  {part}")
         _answer_suggestions(project, decided, {}, applying=args.apply, named=now_named)
         return 0
 
@@ -1272,10 +1279,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
         sent=as_sent,
     )
     _report_set_otherwise(project, known, set_otherwise)
-    if stale:
-        print("\n" + import_told.note(
-            f"Whether words of {edited.name} were put in bold, italics or the like was not looked "
-            f"at, since the text has changed since it was built."))  # fmt: skip
+    if not_looked:
+        print(f"\n{not_looked}")
     if not records_moves(edited):
         print(import_told.note(
             f"\n{edited.name} was built before manuscript-guard let Word record moves: its "

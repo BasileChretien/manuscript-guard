@@ -131,8 +131,8 @@ def test_a_heading_and_a_list_item_are_told_without_a_place(
 def test_what_another_program_writes_of_the_same_look_is_no_change(
     project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Each property written out as off, a run cut in two, bold on a space, and bold as the style
-    "Strong": a reader sees what was sent."""
+    """Each property written out as off, a run cut in two, bold on a space, and bold said for both
+    kinds of script: a reader sees what was sent."""
     _sent(project, "# Methods", LEAD, ALPHA, BRAVO)
     off = ('<w:b w:val="0"/><w:i w:val="false"/><w:strike w:val="0"/><w:u w:val="none"/>'
            '<w:vertAlign w:val="baseline"/><w:highlight w:val="none"/>')  # fmt: skip
@@ -162,6 +162,100 @@ def test_a_text_that_changed_since_says_it_was_not_looked_at(
     _status, said = _said(capsys, back, project, "--force")
     assert _told(said) == []
     assert any("bold, italics" in one and "not looked at" in one for one in said["notes"])
+
+
+@needs_pandoc
+def test_with_force_italics_alone_are_not_said_to_be_nothing(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It is enough that another file of the build changed, and then no text is different."""
+    _sent(project, "# Methods", ALPHA, BRAVO)
+    back = _back(project, tmp_path, lambda xml: _set(xml, "cohort", "<w:i/>"))
+    works = project / "literature" / "references.bib"
+    works.write_text(works.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    _status, said = _said(capsys, back, project, "--force")
+    assert any("bold, italics" in one and "not looked at" in one for one in said["notes"])
+    main(["import", str(back), str(project), "--force"])
+    printed = capsys.readouterr().out
+    assert "nothing came back" in printed and "not looked at" in printed
+
+
+@needs_pandoc
+@pytest.mark.parametrize("item", ["- **Exposure.** Any dispensing.", "- Any dispensing of it."])
+def test_a_paragraph_deleted_before_a_list_says_nothing_of_how_its_item_is_set(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], item: str
+) -> None:
+    """With Track Changes off the identifier of the paragraph slides onto the item after it."""
+    from test_corruption import _word_paragraph
+    from test_roundtrip import _word_delete
+
+    _sent(project, "# Methods", ALPHA, "Three terms were used in this study.", item, BRAVO)
+    back = _back(project, tmp_path, lambda xml: _word_delete(
+        xml, _word_paragraph(xml, "Three terms")))  # fmt: skip
+    _status, said = _said(capsys, back, project)
+    assert _told(said) == [], said["left"]
+
+
+@needs_pandoc
+@pytest.mark.parametrize("cited", ["", " [@fictionalClassSignal2019]"], ids=["plain", "cited"])
+def test_a_list_item_with_a_live_citation_is_told_too(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], cited: str,
+) -> None:  # fmt: skip
+    """It has no identifier and is found by its words, where the citation is a field on one side
+    and as the source writes it on the other."""
+    import zipfile
+
+    from test_roundtrip import _built_live, edit_docx
+
+    path = project / MAIN
+    text = path.read_text(encoding="utf-8")
+    at = text.index("\n\n", text.index("[@fictionalClassSignal2019]"))
+    path.write_text(text[:at] + f"\n\n- Seen in mice before{cited}\n- And in rats" + text[at:],
+                    encoding="utf-8")  # fmt: skip
+    built = _built_live(project, tmp_path, monkeypatch, capsys)
+    with zipfile.ZipFile(built) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8")
+    changed = _set(xml, "Seen in mice before", "<w:i/>")
+    # `edit_docx` takes the paragraph as it was and as it is.
+    start = next(at for at, (a, b) in enumerate(zip(xml, changed, strict=False)) if a != b)
+    begin = xml.rindex("<w:p>", 0, start)
+    was, now = (one[begin : one.index("</w:p>", start)] for one in (xml, changed))
+    back = edit_docx(built, tmp_path / "back.docx", {was: now})
+    _status, said = _said(capsys, back, project)
+    (told,) = _told(said)
+    assert "*Seen in mice before*" in (told[1] or "")
+
+
+@needs_pandoc
+def test_bold_as_a_style_is_bold_and_a_link_is_no_underlining(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Word's own "Strong", one made after it, and the style it gives a link somebody puts in."""
+    import zipfile
+
+    _sent(project, "# Methods", ALPHA, BRAVO)
+    styles = {
+        "Ours": '<w:name w:val="Ours"/><w:basedOn w:val="OurBase"/>',
+        "OurBase": '<w:name w:val="Our base"/><w:rPr><w:b/></w:rPr>',
+        "OurLink": '<w:name w:val="Followed Hyperlink"/><w:rPr><w:u w:val="single"/></w:rPr>',
+    }
+
+    def change(xml: str) -> str:
+        xml = _set(xml, "cohort", '<w:rStyle w:val="Ours"/>')
+        return _set(xml, "window", '<w:rStyle w:val="OurLink"/>')
+
+    back, styled = _back(project, tmp_path, change), tmp_path / "styled.docx"
+    with zipfile.ZipFile(back) as archive, zipfile.ZipFile(styled, "w") as out:
+        for name in archive.namelist():
+            held = archive.read(name)
+            if name == "word/styles.xml":
+                held = held.replace(b"</w:styles>", "".join(
+                    f'<w:style w:type="character" w:styleId="{one}">{of}</w:style>'
+                    for one, of in styles.items()).encode() + b"</w:styles>")  # fmt: skip
+            out.writestr(name, held)
+    _status, said = _said(capsys, styled, project)
+    assert _told(said) == [("cohort", "**cohort**")]
 
 
 @pytest.mark.parametrize(

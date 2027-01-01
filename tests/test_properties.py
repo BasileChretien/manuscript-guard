@@ -25298,9 +25298,9 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
 # ------------------------------------------------------ a journal's pages, and its rules' words
 
 
-from generated import journal_profiles, quoted_pages  # noqa: E402
+from generated import journal_profiles, quoted_pages, ruled_profiles  # noqa: E402
 
-from manuscript_guard import journal_pages, journal_rules  # noqa: E402
+from manuscript_guard import journal_pages, journal_rules, journal_write  # noqa: E402
 
 
 @holds(40, quoted_pages())
@@ -25405,6 +25405,98 @@ def _a_page_goes_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
 
 def _a_page_is_listed_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(paper_edit, "_line_break", lambda text: "\n")
+
+
+def _what_a_profile_says(text: str) -> dict[tuple[str, ...], Any]:
+    """Each thing a journal's profile says, by where it stands; a block with nothing in it says
+    nothing."""
+    import yaml
+
+    said: dict[tuple[str, ...], Any] = {}
+    for block, held in journal_pages._plain(yaml.safe_load(text)).items():
+        if block == "required_statements":
+            said |= {(block, one["id"]): one for one in held}
+        elif isinstance(held, dict):
+            said |= {(block, one): value for one, value in held.items()}
+        else:
+            said[(block,)] = held
+    return said
+
+
+def _ruled(text: str, key: str, wanted: dict[str, Any], act: str) -> str:
+    try:
+        return journal_write.with_rule(text, key, **wanted)
+    except paper_edit.Refused as exc:
+        raise AssertionError(f"{act}, of {key}: {exc}\n{text}") from exc
+
+
+@holds(8, ruled_profiles())
+def test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line(
+    files: list[dict[str, Any]],
+) -> None:
+    """`journal --confirm`, `--no-rule` and `--take-out`, one after the other in an order drawn, on
+    a profile with a rule of every kind in every form: after each the profile says of the rule what
+    was asked and of everything else what it said, every line of another rule's stands as it was
+    and in its order, every comment of the author's is there once, and the file ends its lines in
+    one way."""
+    for file in files:
+        text, key, kind = file["text"], file["key"], file["kind"]
+        first, comments = _what_a_profile_says(text), re.findall(r"# c\d+", text)
+        words = first.get(("quotes", key))
+        ends = "\r\n" if "\r\n" in text else "\n"
+        for act in file["acts"]:
+            person = {"by": "Ada: Example", "read_on": "2027-01-09"}
+            wanted: dict[str, Any] = {}
+            if act in ("confirmed", "another"):
+                wanted = {"value": file["values"][act == "another"], "quote": f"Up to # {act}: 1.",
+                          "confirmed": {**person, "sha256": "1e" * 32}}  # fmt: skip
+            elif act != "open":
+                own = {"quote": "No limit: none."} if "says" in act else {}
+                wanted = {"no_rule": {**person, "page_sha256": "2" * 64, **own}}
+            text = _ruled(text, key, wanted, act)
+            places = journal_write.places_of(key, wanted.get("value"))
+            style = {place for place in first if place[0] == "references"} - places.keys()
+            places |= {("confirmed", key): wanted.get("confirmed"),
+                       ("no_rule", key): wanted.get("no_rule")}  # fmt: skip
+            # Of a style that has its file or its heading still, the words stay.
+            stay = kind == "the style" and style and not wanted.get("quote")
+            places[("quotes", key)] = words if stay else wanted.get("quote")
+            told = _what_a_profile_says(text)
+            words = told.get(("quotes", key))
+            assert {place: told.get(place) for place in places} == places, (kind, act)
+            assert {place: one for place, one in told.items() if place not in places} == {
+                place: one for place, one in first.items() if place not in places}, (kind, act)
+            assert text.count("\n") == text.count(ends), kind
+            assert sorted(re.findall(r"# c\d+", text)) == sorted(comments), (kind, act)
+            left = iter(re.sub(r"^(\w+:) (?:\{\}|\[\])", r"\1", line) for line in text.split(ends))
+            for line in file["lines"]:
+                line = re.sub(r"^(\w+:) (?:\{\}|\[\])", r"\1", line)
+                assert any(line == one for one in left), (kind, act, line)
+            assert _ruled(text, key, wanted, act) == text, (kind, act)
+
+
+def _a_rule_goes_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
+    def careless(text: str, found: Any) -> int:
+        at = found[1].end_mark.index
+        return at - len(text[:at]) + len(text[:at].rstrip("\r\n"))
+
+    patch.setattr(journal_write, "_last_line_end", careless)
+
+
+def _a_comment_beside_a_rule_goes_with_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_write, "comments_in", lambda *_given: [])
+
+
+def _a_rule_is_written_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(paper_edit, "_line_break", lambda text: "\n")
+
+
+def _a_profile_is_written_again_for_one_rule(patch: pytest.MonkeyPatch) -> None:
+    import yaml
+
+    real = journal_write.with_rule
+    patch.setattr(journal_write, "with_rule", lambda text, key, **wanted: yaml.safe_dump(
+        yaml.safe_load(real(text, key, **wanted)), sort_keys=False))  # fmt: skip
 
 
 # ------------------------------------------------------------------- a suggested edit
@@ -44047,6 +44139,17 @@ BROKEN = {
             _a_page_goes_where_the_next_key_starts),
            ("a journal's page is listed with the endings of this computer",
             _a_page_is_listed_with_the_endings_of_this_computer),
+       )},
+    **{case: (broken, test_a_person_s_word_on_a_rule_changes_that_rule_and_no_other_line)
+       for case, broken in (
+           ("a journal's rule goes where the next key starts",
+            _a_rule_goes_where_the_next_key_starts),
+           ("a comment beside a journal's rule goes with it",
+            _a_comment_beside_a_rule_goes_with_it),
+           ("a journal's rule is written with the endings of this computer",
+            _a_rule_is_written_with_the_endings_of_this_computer),
+           ("a journal's profile is written again for one rule",
+            _a_profile_is_written_again_for_one_rule),
        )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
        for case, broken in _SIGNATURES_BROKEN.items()},

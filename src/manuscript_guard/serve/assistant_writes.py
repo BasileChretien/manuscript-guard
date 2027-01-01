@@ -32,7 +32,7 @@ from manuscript_guard.ai_use_record import PURPOSES, AssistantRecordError
 from manuscript_guard.panel.assistant.asking import Failed
 from manuscript_guard.panel.assistant.streaming import StreamTransport
 from manuscript_guard.panel.providers import Model
-from manuscript_guard.serve import jobs
+from manuscript_guard.serve import jobs, suggested
 from manuscript_guard.serve.proposals import Proposal, Proposals
 from manuscript_guard.serve.threads import in_thread
 
@@ -117,6 +117,7 @@ class Written:
     def __init__(self, writes: Writes) -> None:
         self._writes = writes
         self._proposals = Proposals()
+        self._turned_down: suggested.TurnedDown = {}
 
     def propose(self, root: Path, record: Recorded, given: Mapping[str, Any]) -> Proposal:
         """What a model gave the tool, on its turn's thread. `changes.NotMade` where it may not."""
@@ -145,8 +146,29 @@ class Written:
             return await _done(work)
 
     async def refuse(self, params: Any) -> None:
-        name = _string(_object(params, REFUSE), REFUSE, "proposal")
-        await _done(partial(self._proposals.refuse, name))
+        params = _object(params, REFUSE)
+        name, why, by = _string(params, REFUSE, "proposal"), params.get("why"), params.get("by")
+        if not all(one is None or isinstance(one, str) for one in (why, by)):
+            raise JsonRpcInvalidParams(f"{REFUSE} takes `why` and `by`, each a text or null")
+        work = partial(self._proposals.refuse, name, why=why, by=by)
+        held = self._proposals.held.get(name)
+        if not isinstance(held, suggested.Suggested):
+            return await _done(work)
+        async with self._writes(held.folder):  # its reason goes in the reading's record
+            await _done(work)
+
+    async def suggestions(self, params: Any) -> dict[str, Any]:
+        """The wordings a round of the panel asks for, each that can be put in held for the
+        person's answer, in place of those held before."""
+        params = _object(params, suggested.OFFER)
+        number = params.get("round")
+        if number is not None and (not isinstance(number, int) or isinstance(number, bool)):
+            raise JsonRpcInvalidParams("`round` is a number, or null for the last round")
+        paper = (await jobs.found(jobs.folder_of(params.get("folder")))).paper
+        said, found = await in_thread(
+            partial(suggested.offered, paper, number, self._turned_down))  # fmt: skip
+        self._proposals.offer(paper, suggested.Suggested, found)
+        return said
 
     async def unfinished(self, params: Any) -> dict[str, Any]:
         params = _object(params, UNFINISHED)

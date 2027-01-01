@@ -538,7 +538,8 @@ def test_the_document_says_what_the_assistant_is(served: Serve) -> None:
     assert assistant["requests"] == ["assistant/ask", "assistant/ask-letter", "assistant/begin",
                                      "assistant/turn", "assistant/stop", "assistant/end",
                                      "assistant/accept", "assistant/refuse",
-                                     "assistant/unfinished", "assistant/settle"]
+                                     "assistant/unfinished", "assistant/settle",
+                                     "review/suggestions"]
     assert assistant["event"] == EVENT and assistant["steps"] == STEPS
     effect, takes = assistant["effects"]
     assert takes["kind"] == "act" and "Only that person" in takes["says"]
@@ -550,7 +551,7 @@ def test_the_document_says_what_the_assistant_is(served: Serve) -> None:
             assert not listed[tool["name"]]["writes"]
     own = [one["name"] for one in assistant["tools"] if one["name"] not in listed]
     assert own == ["read_guide", "propose_edit"]
-    assert len(assistant["schemas"]) == 7
+    assert len(assistant["schemas"]) == 8
     assert set(assistant["schemas"]) <= set(said["output_schemas"])
 
 

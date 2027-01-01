@@ -112,8 +112,7 @@ The answers are outside the seal, so the reading stays sealed.
 **A program that has the text is told where each wording stands in it.** The desktop app shows a
 suggested wording at its place, and needs no Word document for that. `review --suggestions --json`
 (`suggestions_told.py`) gives each edit of a round's sealed readings with the one place where its
-words stand today, or the reason there is none, and builds and writes nothing. It is the first
-part of what app 0.3 asks for; taking or refusing one there is the second.
+words stand today, or the reason there is none, and builds and writes nothing.
 
 The rule is the text's own and not Word's. A tracked change has to be in a paragraph that comes
 back from Word, once in the document as printed, and ten of a reading are written. None of that
@@ -154,6 +153,31 @@ on a paper of 47,000 characters and takes two seconds so. What the paragraph sho
 only where it is no more than how strongly a sentence claims; anything else is read again in the
 whole text. A generated property holds the two to one answer
 (`test_a_paragraph_and_the_whole_text_say_the_same_of_a_wording`).
+
+**There it is taken or refused as the assistant's changes are.** `review/suggestions`
+(`serve/suggested.py`) holds a change for each edit that has a place, and `assistant/accept` and
+`assistant/refuse` answer it: one way to show a change, one rule for what may be taken, and no
+tool of a model's that takes one. Accepting is the answer, as in Word: the finding's `resolution`
+says "Edited in the text as ... suggested", with the words the person took, and the statement on
+how AI was used counts it by those first words (`answering/taken.py`). An answer in which every
+wording is the author's own begins "Edited in the text after what ... suggested" and is not counted:
+no words of the reader's were taken. Refusing answers only with a reason and the author who gives
+it, which is Basile's rule for a refused edit (2026-10-20).
+
+The passage is looked for in the text to the letter, as the assistant's is, and then held to the
+place the reader's words have there today: its sentence may have gone into a comment since the
+list was made, and the finding would have had an answer for words the paper does not print.
+
+The text and the record are put in place one after the other, the text first, and the first is put
+back where the second cannot be written. The assistant's changes go the other way, the record first
+with a mark that an engine killed in between leaves. Here none is needed: killed in between, the
+wording is in the text and its finding open, the list says `reads-so`, and the person answers the
+finding. A record that says a wording was taken which is in no file would be worse.
+
+A finding with several edits is answered by the first that is taken. The rest can still be
+decided, and are added to that one answer. `import` refuses a Word document with an edit undecided,
+since there they come all at once. Rejected: a field of the record for each edit's own state. It
+would put the same thing in two places, in every record's schema.
 
 Rejected: to give a place for each of several occurrences and let the reader's words be put in the
 first. Rejected as well: to say of a reading that is not sealed what it asks for, with a warning

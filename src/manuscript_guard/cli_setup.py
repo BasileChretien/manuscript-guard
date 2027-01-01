@@ -161,7 +161,7 @@ def cmd_journal(args: argparse.Namespace) -> int:
 
 
 def _journal(args: argparse.Namespace, told) -> int:
-    from manuscript_guard import cli_journal, journal_told
+    from manuscript_guard import cli_journal, cli_journal_confirm, journal_told
     from manuscript_guard.gates.journal import available_profiles
     from manuscript_guard.paths import SHIPPED_JOURNALS
 
@@ -185,6 +185,8 @@ def _journal(args: argparse.Namespace, told) -> int:
         return cli_journal.begin(project, args, told)
     if args.add:
         return cli_journal.add(project, args, told)
+    if cli_journal_confirm.asked(args):
+        return cli_journal_confirm.act(project, args, told)
     if args.store and not args.template:
         return _store(project, args, told)
 
@@ -973,11 +975,58 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
         "again in place of, or stored as; without it, the instructions page",
     )
     journal.add_argument(
+        "--confirm",
+        metavar="RULE",
+        nargs="?",
+        const="each",  # `cli_journal_confirm.EACH`
+        help="write in the target journal's profile that a rule is the journal's for this paper, "
+        "with --as, who says so; as the profile has it, or with the --value and the --quote given. "
+        "RULE is one that `journal` lists, such as limits.abstract_words, or manual for one no "
+        "check reads. Without RULE, at a terminal, it asks about each that nobody has confirmed. "
+        "A person's own act: an agent never confirms a rule",
+    )
+    journal.add_argument(
+        "--no-rule",
+        metavar="RULE",
+        help="write that the journal's pages have no such rule, with --as, who looked, and with "
+        "--quote where a page says so itself; the rule the profile states is taken out",
+    )
+    journal.add_argument(
+        "--take-out",
+        metavar="RULE",
+        help="take a rule out of the profile, with its words and what anybody said of it; with "
+        "manual, the one --value names",
+    )
+    journal.add_argument(
+        "--value",
+        metavar="VALUE",
+        action="append",
+        default=[],
+        help="with --confirm: what the page says, once for each entry of a list: a number, yes or "
+        "no, a name; the heading a statement is asked for under; for references the style's name, "
+        "and numbered or not-numbered; for manual, the rule in your words",
+    )
+    journal.add_argument(
+        "--quote",
+        metavar="WORDS",
+        help="with --confirm or --no-rule: the words of the page that say so, copied from it",
+    )
+    journal.add_argument(
+        "--as", dest="as_", metavar="NAME",
+        help="with --confirm or --no-rule: the person who read the page, an author or not",
+    )  # fmt: skip
+    journal.add_argument(
+        "--agreed",
+        metavar="DIGEST",
+        help="with --confirm: the sha256 that --json gave of the rule; nothing is written where "
+        "the rule is no longer that one",
+    )
+    journal.add_argument(
         "--json",
         action="store_true",
         help="print the target journal, its pages, and each rule with who confirmed it, its value, "
-        "its words and where they stand on the page, for a program to read; with --begin, --add or "
-        "--store, once that is done",
+        "its words and where they stand on the page, for a program to read; with --begin, --add, "
+        "--store, --confirm, --no-rule or --take-out, once that is done",
     )
     journal.set_defaults(func=_cli().cmd_journal)
 

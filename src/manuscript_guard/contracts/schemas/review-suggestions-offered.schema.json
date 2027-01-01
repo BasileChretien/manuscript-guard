@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/review-suggestions-offered/1",
+  "title": "The wordings a round of the panel asks for, each that can be taken held for an answer",
+  "description": "What `manuscript-guard serve` answers to `review/suggestions`. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "type": "object",
+  "required": [
+    "suggestions",
+    "proposals"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "suggestions": {
+      "description": "Every wording, as `review --suggestions --json` prints it.",
+      "$ref": "https://manuscript-guard.org/schemas/review-suggestions/1"
+    },
+    "proposals": {
+      "description": "A change for each wording that can be put in and is not decided yet. `assistant/accept` and `assistant/refuse` answer it by its `proposal`. They take the place of those given before.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "suggestion",
+          "change"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "suggestion": {
+            "description": "Which of the `suggestions` it is, counted from 1.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "change": {
+            "description": "The change. `why` is what the finding says, and `passage` may have words around the reader's own, where those are in the file twice.",
+            "$ref": "https://manuscript-guard.org/schemas/assistant-proposal/1"
+          }
+        }
+      }
+    }
+  }
+}

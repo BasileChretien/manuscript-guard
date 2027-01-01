@@ -52,6 +52,15 @@ reads:
       72-character token: exponential, far past any budget, not a slide from linear.
     headroom: 0.75 to 1.42 ms against 0.5 s, about 350x.
 
+  - where: tests/test_journal_blocks.py::test_a_long_row_of_numbers_is_read_in_no_time
+    kind: budget
+    budget: 5
+    why: >-
+      Four fixed rows of 200 groups of numbers, as a table of sizes copied from a page. The
+      regression was a run of thousands with no end to it, 11.6 s for a row, not a slide from
+      linear.
+    headroom: 9 to 68 ms against 5 s, 70x or more.
+
   - where: tests/test_serve_text.py::test_a_long_file_of_two_endings_is_saved_in_a_moment
     kind: budget
     budget: 30

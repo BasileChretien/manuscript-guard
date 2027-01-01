@@ -114,6 +114,7 @@ comment or a test, is to the page of that title below.
 - [A paper read by its editor or a referee](docs/design/a-paper-read-by-its-editor-or-a-referee.md)
 - [A revision read beside the version before it](docs/design/a-revision-read-beside-the-version-before-it.md)
 - [Somebody else's paper is in a folder that says so](docs/design/somebody-else-s-paper-is-in-a-folder-that-says-so.md)
+- [One reading of somebody else's paper by a model that runs here](docs/design/one-reading-of-somebody-else-s-paper-by-a-model-that-runs-here.md)
 - [A paper written in Word is brought in through pandoc's tree](docs/design/a-paper-written-in-word-is-brought-in-through-pandoc-s-tree.md)
 - [What an adversarial review found, 2026-08-03](docs/design/what-an-adversarial-review-found-2026-08-03.md)
 - [Round two, 2026-08-03](docs/design/round-two-2026-08-03.md)

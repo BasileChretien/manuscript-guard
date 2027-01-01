@@ -31,6 +31,7 @@ comment's are. G11 then holds it until the author answers it in the record.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 
@@ -93,7 +94,7 @@ UNREAD = ("it cannot be read as a comments record, and it names a note of this f
 
 
 def _filed_under(
-    project, commenter: str, ids: set[str]
+    project, commenter: str, ids: set[str], pending: Mapping[Path, dict]
 ) -> tuple[list[Path], dict[str, tuple[Path, str, str]]]:
     """The records that cannot be read and whose text names one of the notes `ids`, whatever
     the record's name or person: whether the note is filed there cannot be told (Basile,
@@ -109,9 +110,9 @@ def _filed_under(
     named = [identifier.encode("utf-8") for identifier in ids if identifier]
     unread: list[Path] = []
     found: dict[str, tuple[Path, str, str]] = {}
-    for path in records(project):
+    for path in sorted({*records(project), *pending}):
         try:
-            record = read_structured(path)
+            record = pending[path] if path in pending else read_structured(path)
         except (ContractError, OSError, ValueError, RecursionError):
             record = None
         if not isinstance(record, dict) or not isinstance(record.get("findings"), list):
@@ -132,15 +133,18 @@ def _filed_under(
     return unread, found
 
 
-def plan(project, answers: Answers, today: str | None = None) -> list[Filing]:
+def plan(project, answers: Answers, today: str | None = None,
+         pending: Mapping[Path, dict] | None = None) -> list[Filing]:  # fmt: skip
     """What filing the notes of one answers file would do: one `Filing` per document they are
     filed in, and one per record holding notes filed already. Nothing is written:
-    `filed_comments.write_filing` writes one."""
+    `filed_comments.write_filing` writes one. `pending` are the records the files before it in
+    one import would write, each as it would then be."""
+    pending = pending or {}
     made = threads(project, answers)
     if not made:
         return []
     ids = {str(note.get("id") or "") for note in answers.document.get("notes") or []}
-    unread, filed = _filed_under(project, answers.by, ids)
+    unread, filed = _filed_under(project, answers.by, ids, pending)
     if unread:
         return [Filing(path, answers.by, refused=UNREAD) for path in unread]
     out: list[Filing] = []
@@ -155,7 +159,8 @@ def plan(project, answers: Answers, today: str | None = None) -> list[Filing]:
                 known[path] = (kept + 1, reworded + ((identifier,) if words != thread.text else ()))
         if new:
             out += plan_filing(project, new, stamp=stamp, printed=None, supplementary=supplementary,
-                               today=today or date.today().isoformat())  # fmt: skip
+                               today=today or date.today().isoformat(),
+                               pending=pending)  # fmt: skip
     out += [Filing(path, answers.by, kept=kept, reworded=reworded)
             for path, (kept, reworded) in known.items()]  # fmt: skip
     return out

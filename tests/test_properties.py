@@ -109,6 +109,7 @@ from generated import (
     abstract_trees,
     adjusted_papers,
     alt_texts,
+    answered_checklists,
     answered_papers,
     answered_records,
     beside_edited,
@@ -16520,6 +16521,99 @@ def test_the_chain_over_the_record_moves_with_every_row(rows: list[dict[str, str
             assert recap.chain(swapped)[-1] != heads[-1], ("swapped", at, rows)
 
 
+# ------------------------------------------------ a co-author's files, looked at before a yes
+
+from generated import RETURNED, returned_files  # noqa: E402
+
+
+@holds(12, returned_files())
+def test_a_look_at_returned_files_says_what_their_import_records(drawn: tuple) -> None:
+    """`checker import --dry-run` writes nothing, and says of each answer and each note what
+    the import then does with it: what it is known to be here, an answer or a note of both files
+    recorded with the first and there already for the second, and an answer given anew with the
+    one whose place it takes, and no other with one. The import does what the look said,
+    and leaves the same files as an import of each file by itself, one after the other."""
+    import shutil
+    import tempfile
+
+    from manuscript_guard.checking import incoming, told
+    from manuscript_guard.checking.answers import Answers
+    from manuscript_guard.checking.items import Items
+    from manuscript_guard.checking.store import read_decisions
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.hidden.word import Reading
+    from manuscript_guard.roundtrip import paragraph_record, tagged_paragraphs
+
+    asked, answers, notes = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        root, one_by_one = Path(folder) / "paper", Path(folder) / "one-by-one"
+        (root / "manuscript").mkdir(parents=True)
+        (root / "paper.yaml").write_text("title: A paper\nstage: drafting\n", encoding="utf-8")
+        (root / "manuscript" / "main.md").write_text(
+            "# Results\n\n" + "\n\n".join(f"Paragraph {word} of it." for word in "abc") + "\n",
+            encoding="utf-8")  # fmt: skip
+        project = load_project(root)[0]
+        items = Items(root / "checks", "", ({"id": "g", "title": "G"},), tuple(asked))
+        names, record = list(tagged_paragraphs(project)), paragraph_record(project)
+        files, build = [], "0123456789abcdef" * 4
+        for number, (given, said) in enumerate(zip(answers, notes, strict=True)):
+            document = {
+                "by": "Ada", "built_from": build, "paragraphs": record,
+                "answers": [answer for _kind, answer in given],
+                "notes": [{"id": ident, "where": names[at], "block": "paragraph",
+                           "document": "manuscript", "text": words, "anchored": "Paragraph",
+                           "at": "2026-10-28T09:00:00+09:00", "built_from": build}
+                          for _kind, (ident, at, words) in said],
+            }  # fmt: skip
+            path = Path(folder) / f"back-{number}.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            files.append((Answers(path, document, "Ada", True, False, "b"), Reading(path)))
+
+        def files_in(where: Path) -> dict[str, bytes]:
+            return {path.relative_to(where).as_posix(): path.read_bytes()
+                    for path in where.rglob("*") if path.is_file()}  # fmt: skip
+
+        for one in incoming.write(project, incoming.plan(project, items, files[:1])):
+            assert not any(filing.refused for filing in one.filings)
+        shutil.copytree(root, one_by_one)
+        before, rows = files_in(root), len(read_decisions(root))
+
+        planned = incoming.plan(project, items, files[1:])
+        look = told.incoming(project, planned, {}, items)
+        assert files_in(root) == before, "a look wrote something"
+        first = {answer["id"]: answer for _kind, answer in answers[0]}
+        for number, one in enumerate(look):
+            again = {"both files have it"} if number else set()
+            assert [answer["became"] for answer in one["answers"]] == [
+                "already" if kind in again else RETURNED[kind]
+                for kind, _answer in answers[number + 1]
+            ], drawn  # fmt: skip
+            assert [answer["replaces"] for answer in one["answers"]] == [
+                {name: given[name] for name in ("status", "note", "at")}
+                if kind == "it answers anew" else None
+                for kind, answer in answers[number + 1]
+                for given in [first.get(answer["id"], {})]
+            ], drawn  # fmt: skip
+            assert not any(filing["refused"] for filing in one["comments"]), one
+            fresh = [words for kind, (_id, _at, words) in notes[number + 1]
+                     if kind == "new" or (kind == "both files have it" and not again)]
+            assert [filed["text"] for filing in one["comments"]
+                    for filed in filing["filed"]] == fresh, drawn  # fmt: skip
+            assert sum(filing["already"] for filing in one["comments"]) == len(
+                notes[number + 1]) - len(fresh), drawn  # fmt: skip
+
+        done = list(incoming.write(project, planned))
+        assert told.incoming(project, done, {}, items) == look, "it did not do what it said"
+        assert [(row.id, row.status, row.note) for row in read_decisions(root)[rows:]] == [
+            (answer["id"], answer["status"], answer["note"]) for one in look
+            for answer in one["answers"] if answer["became"] in ("counts", "changed", "gone")
+        ], drawn  # fmt: skip
+        apart = load_project(one_by_one)[0]
+        for one in files[1:]:
+            list(incoming.write(apart, incoming.plan(apart, items, [one])))
+        assert files_in(one_by_one) == files_in(root), drawn
+
+
 # ------------------------------------------------------------------- a reply to a reviewer
 
 #: Bindings whose keys hold digits, each of the two kinds a reply may use.
@@ -25196,6 +25290,118 @@ def _the_declaration_ends_where_the_next_key_starts(patch: pytest.MonkeyPatch) -
     patch.setattr(ai_use_declared, "_last_line_end", careless)
 
 
+# ------------------------------------------------------ a journal's pages, and its rules' words
+
+
+from generated import journal_profiles, quoted_pages  # noqa: E402
+
+from manuscript_guard import journal_pages, journal_rules  # noqa: E402
+
+
+@holds(40, quoted_pages())
+def test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else(
+    drawn: tuple[str, list[tuple[str, str, list[tuple[int, int]]]]],
+) -> None:
+    """`journal --json` gives each place a rule's words stand, with the line and the text around
+    them, and gives one exactly where G4 finds the quote on the page: over lines and cells, in
+    other marks, letters and digits, and never inside a longer number or word."""
+    text, quotes = drawn
+    page = journal_rules._Folded(text)
+    for kind, quote, where in quotes:
+        assert journal_quotes_gate._on_page(text, quote) == bool(where), kind
+        found = page.places(None, quote)
+        assert [(one.line, one.last_line, one.words) for one in found] == [
+            (text.count("\n", 0, start) + 1, text.count("\n", 0, end) + 1, text[start:end])
+            for start, end in sorted(where)], kind  # fmt: skip
+        for one, (start, end) in zip(found, sorted(where), strict=True):
+            assert text[:start].endswith(one.before) and text[end:].startswith(one.after), kind
+            lines = text[:start].split("\n")[-1 - journal_rules.AROUND_LINES :]
+            assert one.before == "\n".join(lines)[-journal_rules.AROUND_CHARS :], kind
+            lines = text[end:].split("\n")[: 1 + journal_rules.AROUND_LINES]
+            assert one.after == "\n".join(lines)[: journal_rules.AROUND_CHARS], kind
+
+
+def _a_rule_s_words_are_looked_for_as_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_FOLD", {})
+
+
+def _a_rule_s_words_are_found_in_a_longer_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "standing", lambda page, words: [
+        found.start() for found in re.finditer(re.escape(words), page)])  # fmt: skip
+
+
+def _a_rule_s_line_is_counted_in_the_folded_page(patch: pytest.MonkeyPatch) -> None:
+    folded = journal_rules._Folded.__init__
+
+    def careless(self: Any, text: str) -> None:
+        folded(self, text)
+        self.at = list(range(len(self.at)))
+
+    patch.setattr(journal_rules._Folded, "__init__", careless)
+
+
+def _a_page_is_made_small_a_letter_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(journal_rules, "_small", lambda text: (letter.lower() for letter in text))
+
+
+@holds(8, journal_profiles())
+def test_a_page_is_added_to_a_profile_and_every_other_line_stays(
+    files: list[dict[str, Any]],
+) -> None:
+    """`journal --add`, on a profile whose `pages:` is in every form it can be in: the file is as it
+    was with the new entry's lines put in, its endings the file's, and reads back as it did with
+    one page more; and again for a second page. The entry stands right under the page before it. The
+    line of an empty list is the one line that changes, and keeps its comment."""
+    import yaml
+
+    for file in files:
+        text = file["text"]
+        for number in range(file["had"] + 1, file["had"] + 3):
+            entry = {"page_file": f"profiles/journals/sources/a-{number}.txt",
+                     "source_url": f"https://a.invalid/?p={number}#x: y", "retrieved_on":
+                     "2026-12-31", "page_sha256": f"{number}" * 64}  # fmt: skip
+            done, was = journal_pages.with_entry(text, entry), yaml.safe_load(text)
+            read_back = journal_pages._plain(yaml.safe_load(done))
+            assert read_back == {**journal_pages._plain(was), "pages": [
+                *journal_pages._plain(was.get("pages") or []), entry]}, file["form"]  # fmt: skip
+            ends = "\r\n" if "\r\n" in text else "\n"
+            assert done.count("\n") == done.count(ends), file["form"]
+            old, new = text.split(ends), done.split(ends)
+            if "pages: []" in text:
+                (at,) = [at for at, line in enumerate(old) if line.startswith("pages: []")]
+                assert new[at].replace("pages:", "pages: []", 1) == old[at], file["form"]
+                new[at] = old[at]
+            start = next((at for at, (one, other) in enumerate(zip(old, new, strict=False))
+                          if one != other), min(len(old), len(new)))  # fmt: skip
+            added = len(new) - len(old)
+            assert old[start:] == new[start + added :], file["form"]
+            assert [line for line in new[start : start + added] if "# c" in line] == []
+            if was.get("pages"):
+                # Under the last page's own last line, and not under what the author wrote below.
+                assert new[start - 1].strip() and new[start - 1].lstrip()[0] != "#", file["form"]
+            text = done
+
+
+def _the_profile_is_written_again_by_the_library(patch: pytest.MonkeyPatch) -> None:
+    import yaml
+
+    patch.setattr(journal_pages, "with_entry", lambda text, entry: yaml.safe_dump(
+        {**(was := yaml.safe_load(text)), "pages": [*(was.get("pages") or ()), dict(entry)]},
+        sort_keys=False))  # fmt: skip
+
+
+def _a_page_goes_where_the_next_key_starts(patch: pytest.MonkeyPatch) -> None:
+    def careless(text: str, found: Any) -> int:
+        at = found[1].end_mark.index
+        return at - len(text[:at]) + len(text[:at].rstrip("\r\n"))
+
+    patch.setattr(journal_pages, "_last_line_end", careless)
+
+
+def _a_page_is_listed_with_the_endings_of_this_computer(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(paper_edit, "_line_break", lambda text: "\n")
+
+
 # ------------------------------------------------------------------- a suggested edit
 
 
@@ -33572,6 +33778,58 @@ def _a_chain_passes_over_a_row_with_no_id(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(recap, "chain", lambda rows: real([row for row in rows if row.get("id")]))
 
 
+def _a_look_plans_each_file_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda root, answers, items, after=(): real(root, answers, items))
+
+
+def _a_look_plans_each_files_notes_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import notes
+
+    real = notes.plan
+    patch.setattr(notes, "plan", lambda project, answers, today=None, pending=None:
+                  real(project, answers, today))  # fmt: skip
+
+
+def _a_look_passes_over_what_is_not_recorded(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        one for one in real(*args) if one.became != store.NOT_RECORDED))  # fmt: skip
+
+
+def _a_look_says_a_changed_items_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    patch.setattr(store, "CHANGED", store.COUNTS)
+
+
+def _a_look_does_not_say_what_it_replaces(patch: pytest.MonkeyPatch) -> None:
+    import dataclasses
+
+    from manuscript_guard.checking import store
+
+    real = store.plan
+    patch.setattr(store, "plan", lambda *args: tuple(
+        dataclasses.replace(one, replaces=None) for one in real(*args)))  # fmt: skip
+
+
+def _a_look_records_the_answers(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.checking import store
+
+    real = store.plan
+
+    def plan(root, *args):
+        outcomes = real(root, *args)
+        store.write(root, outcomes)
+        return outcomes
+
+    patch.setattr(store, "plan", plan)
+
+
 def _a_held_back_cell_is_read_as_its_bound(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.harvest import read as harvest_read
 
@@ -40215,6 +40473,79 @@ def test_one_point_of_a_round_changes_and_every_other_line_stays(drawn: dict[str
         assert blank[1] <= blank[0], (one, said)
 
 
+@holds(20, answered_checklists())
+def test_one_item_of_a_checklist_is_answered_and_every_other_line_stays(
+    drawn: dict[str, Any],
+) -> None:
+    """`checklist --item` writes the answer to the item named: its row has that answer and no part
+    of another, its note and every other row are as they were, and so is each line that is no part
+    of an answer to it. An item the file has no row of is given one, after the others. A remark
+    beside a key of an answer, or under it, stays, or the answer is not taken out with it."""
+    from manuscript_guard import checklist_answer
+    from manuscript_guard.gates.reporting import UNANSWERED, Item
+
+    def said(row: dict[str, str]) -> dict[str, str]:
+        return {key: row[key].strip() for key in keys if row.get(key, "").strip()}
+
+    undashed = partial(re.sub, r"^ *(?:- )?", "", count=1)
+    text, lines, keys = drawn["text"], drawn["lines"], CHECKLIST_ROWS["both"]
+    before = yaml.safe_load(text if text.endswith("\n") else f"{text}\n")
+    for at, fields in drawn["answers"]:
+        item = Item({"id": str(at + 1), "topic": "Bias: a, b"}, None, UNANSWERED, ())
+        try:
+            new = checklist_answer._with(text, item, fields)
+        except checklist_answer.PointRefusedError as refused:
+            raise AssertionError((str(refused), at, fields, text)) from refused
+        after = yaml.safe_load(new if new.endswith("\n") else f"{new}\n")
+        ends = "\r\n" if "\r\n" in text else "\n"
+        assert new.count("\n") == new.count(ends), (at, fields, new)
+        if at == len(before["items"]):
+            assert after["items"].pop() == {"id": str(at + 1), **fields, "note": "Bias: a, b"}
+        else:
+            held = before["items"][at]
+            if said(held) == said(fields):
+                assert new == text, (at, fields, new)
+                continue
+            own = {key: value for key, value in held.items() if key not in keys}
+            assert after["items"][at] == {**own, **fields}, (at, fields, new)
+            after["items"][at] = held
+        assert after == before, (at, fields, new)
+        written = iter(new.split(ends))
+        # A row that opens on its answer has its dash moved to the line that is first then.
+        stays = [(of == at, line) for of, key, line in lines if of != at or key not in keys]
+        assert all(any(line == one or own and undashed(line) == undashed(one) for one in written)
+                   for own, line in stays), (at, fields, new)  # fmt: skip
+        blank = [sum(line.isspace() for line in file.split(ends)) for file in (text, new)]
+        assert blank[1] <= blank[0], (at, fields, new)
+    ends, typed = "\r\n" if "\r\n" in text else "\n", [line for *_whose, line in lines]
+    for number, (at, key, line) in enumerate(lines):
+        for with_it in ([f"{line}   # beside it"], [line, " " * 9 + "# under it"]) * (key in keys):
+            remarked = ends.join([*typed[:number], *with_it, *typed[number + 1 :], ""])
+            if not _is_a_remark(remarked, before):
+                continue
+            for to, fields in drawn["answers"]:
+                if to != at or said(before["items"][at]) == said(fields):
+                    continue
+                item = Item({"id": str(at + 1), "topic": "Bias"}, None, UNANSWERED, ())
+                try:
+                    new = checklist_answer._with(remarked, item, fields)
+                except checklist_answer.PointRefusedError as refused:
+                    assert "a comment on line" in str(refused), (refused, at, fields, remarked)
+                    goes_on = [one[:2] for one in lines[number + 1 : number + 2]] == [(at, key)]
+                    assert key not in fields or goes_on, (at, key, fields, remarked)
+                else:
+                    assert with_it[-1][with_it[-1].rindex("#"):] in new, (at, key, fields, new)
+
+
+def _is_a_remark(remarked: str, before: dict[str, Any]) -> bool:
+    """Whether what was put beside or under a line changes nothing of what the file holds: within
+    words laid out over several lines it is a part of them, or no YAML."""
+    try:
+        return yaml.safe_load(remarked) == before
+    except yaml.YAMLError:
+        return False
+
+
 @holds(40, typed_panels())
 def test_one_reviewer_of_a_panel_changes_and_every_other_line_stays(drawn: dict[str, Any]) -> None:
     """`review --panel` changes one reviewer of a round, adds one or takes one out, or says why the
@@ -40415,6 +40746,26 @@ def _points_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]
     return break_it
 
 
+def _checklist_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`checklist_answer.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import checklist_answer
+        from manuscript_guard.answering import points
+
+        patch.setattr(checklist_answer, name, broken(checklist_answer, points))
+
+    return break_it
+
+
+def _row_by_the_library(typed: str, item: Any, fields: dict[str, str]) -> str:
+    """The checklist's file loaded, answered and dumped, which drops what the authors remarked."""
+    kept = yaml.safe_load(typed)
+    (row,) = [one for one in kept["items"] if one["id"] == item.published["id"]] or [{}]
+    row.update(fields)
+    return yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
+
+
 def _answers_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`answering/finding.py` with one of its rules replaced."""
 
@@ -40532,6 +40883,7 @@ def _the_next_key_takes_its_place(points: Any) -> Any:
 
 
 from generated import (  # noqa: E402
+    CHECKLIST_ROWS,
     LETTER_DOUBTS,
     LETTER_MARK,
     LETTER_NAME,
@@ -40946,6 +41298,24 @@ BROKEN = {
            ("a word in a bracket is an address's", "_SHORT", re.compile("")),
            ("so many of so many is two groups", "_OF_SO_MANY", re.compile("(?!)")),
            ("a count that is so many by telephone is one", "_MINE", re.compile("")),
+           ("a telephone is the letter writer's own alone", "_SOMEBODYS", re.compile("(?!)")),
+           ("a telephone is somebody's wherever they are named", "_SOMEBODYS", re.compile(
+               r"\w['\N{RIGHT SINGLE QUOTATION MARK}]s?\s(?:\w+\s)?\Z")),
+           ("how many were reached is a telephone number", "_HOW_MANY", re.compile("(?!)")),
+           ("what is said after how many there were is a count too", "_HOW_MANY",
+            re.compile(r"\bThe number of [^.]*\Z")),
+           ("a number of ways is a count wherever it stands", "_HOW_MANY",
+            re.compile(r"\bnumber of [a-z]+ [^.,\N{EN DASH}]*\Z")),
+           ("a series begins with no 0", "_COUNTS", re.compile(
+               _telephones._COUNTS.pattern.replace("|" + _telephones._NOUGHT, ""))),
+           ("nine figures follow the 1 of a country", "_ONE_OR_SEVEN", re.compile("(?!)")),
+           ("a month in figures is two groups", "_DATE", re.compile(
+               _telephones._DATE.pattern.replace(rf"{_telephones._DAY}\.", "(?!)"))),
+           ("a change has four decimals", "_CHANGE", re.compile("(?!)")),
+           ("the name of a page was counted", "_COUNTED", re.compile(
+               _telephones._COUNTED.pattern.replace("org|com", "(?!)"))),
+           ("a unit with a point in it is the name of a page", "_COUNTED", re.compile(
+               _telephones._COUNTED.pattern.replace("(?:org|com|net|edu|gov|eu)", "[a-z]{2}"))),
            ("the end of a line hides what was counted", "_IN_THE_SENTENCE", re.compile(
                _telephones._IN_THE_SENTENCE.pattern.replace(r"\n", "(?!)"))),
            ("a word that goes on with the sentence was counted", "_IN_THE_SENTENCE", re.compile(
@@ -43367,6 +43737,26 @@ BROKEN = {
         _a_split_list_loses_its_items_after_a_title,
         test_a_paragraph_that_names_a_section_alone_is_made_a_heading,
     ),
+    **{case: (broken, test_a_rule_s_words_are_shown_where_they_stand_on_the_page_and_nowhere_else)
+       for case, broken in (
+           ("a journal's rule is looked for as it is typed",
+            _a_rule_s_words_are_looked_for_as_typed),
+           ("a journal's rule is found in a longer number",
+            _a_rule_s_words_are_found_in_a_longer_number),
+           ("the line of a journal's rule is counted in the folded page",
+            _a_rule_s_line_is_counted_in_the_folded_page),
+           ("a journal's page is made small a letter at a time",
+            _a_page_is_made_small_a_letter_at_a_time),
+       )},
+    **{case: (broken, test_a_page_is_added_to_a_profile_and_every_other_line_stays)
+       for case, broken in (
+           ("a journal's profile is written again by the library",
+            _the_profile_is_written_again_by_the_library),
+           ("a journal's page is added where the next key starts",
+            _a_page_goes_where_the_next_key_starts),
+           ("a journal's page is listed with the endings of this computer",
+            _a_page_is_listed_with_the_endings_of_this_computer),
+       )},
     **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
        for case, broken in _SIGNATURES_BROKEN.items()},
     "a model is named whatever its version": (
@@ -44611,6 +45001,30 @@ BROKEN = {
     "the record's chain hashes a cell's CRLF as it was read": (
         _a_chain_keeps_a_cells_crlf,
         test_the_chain_over_the_record_moves_with_every_row,
+    ),
+    "a look counts an answer of both files twice": (
+        _a_look_plans_each_file_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look files a note of both files twice": (
+        _a_look_plans_each_files_notes_alone,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look leaves out an answer it would not record": (
+        _a_look_passes_over_what_is_not_recorded,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look says that an answer about an old text counts": (
+        _a_look_says_a_changed_items_answer_counts,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look does not say whose place an answer takes": (
+        _a_look_does_not_say_what_it_replaces,
+        test_a_look_at_returned_files_says_what_their_import_records,
+    ),
+    "a look at a co-author's file records its answers": (
+        _a_look_records_the_answers,
+        test_a_look_at_returned_files_says_what_their_import_records,
     ),
     "the record's chain passes over a row with no id": (
         _a_chain_passes_over_a_row_with_no_id,
@@ -53963,6 +54377,20 @@ BROKEN = {
            ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (_checklist_with(name, broken),
+              test_one_item_of_a_checklist_is_answered_and_every_other_line_stays)
+       for case, name, broken in (
+           ("a checklist is written again by the library", "_with",
+            lambda checklist, points: _row_by_the_library),
+           ("an item keeps the answer it had beside the new one", "_line_out",
+            lambda checklist, points: lambda text, node, key: points._Splice(0, 0)),
+           ("a remark goes with an item's answer that is taken out", "_no_remark_goes",
+            lambda checklist, points: lambda *_given: None),
+           ("an item's reason is no part of its answer", "KEYS",
+            lambda checklist, points: ("where", "quote")),
+           ("an item's first line taken out takes the remark after it", "_line_out",
+            lambda checklist, points: _the_next_key_takes_its_place(points)),
        )},
     **{case: (_html_with_words_is(broken),
               test_words_pandoc_reads_as_html_are_named_exactly_where_the_document_lacks_them)

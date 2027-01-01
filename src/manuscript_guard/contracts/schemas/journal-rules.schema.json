@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/journal-rules/1",
+  "title": "manuscript-guard journal --json",
+  "description": "What `manuscript-guard journal --json` prints, on every exit but a command line it could not read: the target journal, the pages of its instructions as they are stored, and each rule with what is known of it, its value, its words and where they stand on the page. With --begin, --add or --store it is the same, once that is done, with what was written or why nothing was. It holds no finding: `check` says what is wrong with a profile. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "maybe": { "type": ["string", "null"] },
+    "count": { "type": "integer", "minimum": 0 },
+    "line": { "type": "integer", "minimum": 1 },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "page": {
+      "description": "A page the rules' words are held to.",
+      "type": "object",
+      "required": ["path", "kind", "blocks", "source_url", "retrieved_on", "sha256", "lines", "as_recorded"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "description": "Where its text is stored, from the project's root.", "$ref": "#/$defs/text" },
+        "kind": { "description": "instructions: the journal's page of instructions. further: another page of them, listed under `pages`. own: a page that a block of the profile names for itself, such as a sharing policy.", "enum": ["instructions", "further", "own"] },
+        "blocks": {
+          "description": "The blocks whose words are held to this page alone.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/text" }
+        },
+        "source_url": { "description": "Its address, null where the profile gives none.", "$ref": "#/$defs/maybe" },
+        "retrieved_on": { "description": "The day it was read, null where the profile gives none.", "$ref": "#/$defs/maybe" },
+        "sha256": { "description": "The digest of its text as stored, null where it is not stored.", "anyOf": [
+          { "$ref": "#/$defs/digest" },
+          { "type": "null" }
+        ] },
+        "lines": { "description": "How many lines its text has, null where it is not stored.", "anyOf": [
+          { "$ref": "#/$defs/count" },
+          { "type": "null" }
+        ] },
+        "as_recorded": { "description": "Whether its text is the one the profile records the digest of; null where it is not stored.", "type": ["boolean", "null"] }
+      }
+    },
+    "place": {
+      "description": "A place where the words stand.",
+      "type": "object",
+      "required": ["page", "line", "last_line", "before", "words", "after"],
+      "additionalProperties": false,
+      "properties": {
+        "page": { "description": "The page's `path`.", "$ref": "#/$defs/text" },
+        "line": { "description": "The line they begin on, from 1.", "$ref": "#/$defs/line" },
+        "last_line": { "description": "The line they end on.", "$ref": "#/$defs/line" },
+        "before": { "description": "The page's text before them, with its line breaks: up to six lines and 600 characters. An API key in it is said as `[key withheld]`.", "type": "string" },
+        "words": { "description": "The words as the page writes them, which may differ from `quote` in their quotation marks, dashes, white space and capitals.", "$ref": "#/$defs/text" },
+        "after": { "description": "The page's text after them, as `before`.", "type": "string" }
+      }
+    },
+    "places": {
+      "description": "The first five places where the words stand on the pages they are held to; none where they stand on none, or where there are no words.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/place" }
+    },
+    "times": { "description": "How many times they stand there.", "$ref": "#/$defs/count" },
+    "rule": {
+      "description": "A rule: each one a person is asked about, stated or not, then each other that the profile states.",
+      "type": "object",
+      "required": ["rule", "asked", "state", "value", "quote", "places", "times", "person"],
+      "additionalProperties": false,
+      "properties": {
+        "rule": { "description": "Its key, as in the profile's `quotes`.", "$ref": "#/$defs/text" },
+        "asked": { "description": "Whether it is one of the closed list a person is asked about. False for a box, a rule on the figures' files, a statement of another name and the like, which are in the profile and are filled there.", "type": "boolean" },
+        "state": { "description": "confirmed: it is in the profile, and a named person confirmed this value with these words. unconfirmed: it is in the profile, and nobody did, or it was changed since. none: a named person says that the pages have no such rule. open: nobody has said anything of it, or the pages were changed since. Null for a rule that is not asked about.", "enum": ["confirmed", "unconfirmed", "none", "open", null] },
+        "value": { "description": "What the profile says, as it writes it: a number, a text, a list, a statement with its `id` and `pattern`, or the style's `style_name` and `numbered`. Null where it does not state the rule." },
+        "quote": { "description": "The words of the page it was read from; where a person says that there is no such rule, the sentence that says so, if they gave one. Null for none.", "$ref": "#/$defs/maybe" },
+        "places": { "$ref": "#/$defs/places" },
+        "times": { "$ref": "#/$defs/times" },
+        "person": {
+          "description": "What a named person said of it, null where nobody did.",
+          "type": ["object", "null"],
+          "required": ["says", "by", "on", "stands"],
+          "additionalProperties": false,
+          "properties": {
+            "says": { "description": "confirmed: this value, with these words. none: the pages have no such rule.", "enum": ["confirmed", "none"] },
+            "by": { "$ref": "#/$defs/text" },
+            "on": { "description": "The day, as YYYY-MM-DD.", "$ref": "#/$defs/text" },
+            "stands": { "description": "False once the value, the words or, for `none`, the pages were changed.", "type": "boolean" }
+          }
+        }
+      }
+    },
+    "manual": {
+      "description": "A rule of the page that no check reads, in the words it is kept in.",
+      "type": "object",
+      "required": ["rule", "quote", "places", "times"],
+      "additionalProperties": false,
+      "properties": {
+        "rule": { "$ref": "#/$defs/text" },
+        "quote": { "$ref": "#/$defs/text" },
+        "places": { "$ref": "#/$defs/places" },
+        "times": { "$ref": "#/$defs/times" }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["schema", "ok", "target_journal", "available", "profile", "pages", "rules", "manual", "wrote", "error"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/journal-rules/1" },
+    "ok": { "description": "Whether the command did what it was asked: its exit status is 0.", "type": "boolean" },
+    "target_journal": { "description": "The journal paper.yaml names, null for none.", "$ref": "#/$defs/maybe" },
+    "available": {
+      "description": "The profiles the project has.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "profile": {
+      "description": "The profile all the rest is about: the target journal's, or the one --begin wrote or found there. Null where there is none.",
+      "type": ["object", "null"],
+      "required": ["slug", "path", "why_unread", "name", "publisher", "article_type", "source_url", "retrieved_on"],
+      "additionalProperties": false,
+      "properties": {
+        "slug": { "$ref": "#/$defs/text" },
+        "path": { "description": "Its file, from the project's root.", "$ref": "#/$defs/text" },
+        "why_unread": { "description": "What is wrong with the file where its rules cannot be read, which are then not given; null where they are.", "$ref": "#/$defs/maybe" },
+        "name": { "$ref": "#/$defs/maybe" },
+        "publisher": { "$ref": "#/$defs/maybe" },
+        "article_type": { "$ref": "#/$defs/maybe" },
+        "source_url": { "$ref": "#/$defs/maybe" },
+        "retrieved_on": { "$ref": "#/$defs/maybe" }
+      }
+    },
+    "pages": {
+      "description": "The instructions page, its further pages, then each block's own.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/page" }
+    },
+    "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
+    "manual": { "type": "array", "items": { "$ref": "#/$defs/manual" } },
+    "wrote": {
+      "description": "Each file this run wrote.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "path"],
+        "additionalProperties": false,
+        "properties": { "what": { "enum": ["profile", "page"] }, "path": { "description": "From the project's root.", "$ref": "#/$defs/text" } }
+      }
+    },
+    "error": {
+      "description": "Why the command stopped, null where it did not. Nothing was written then.",
+      "type": ["object", "null"],
+      "required": ["code", "says"],
+      "additionalProperties": false,
+      "properties": { "code": { "description": "project: the project cannot be read. options: the options do not go together. no-journal: paper.yaml names no journal. profile: the profile cannot be read, or is not valid. page: the file given cannot be stored as a page. already-there: the journal has a profile, or the profile has this page. another-page: another page is stored where this one would go, and `replace` puts this one in its place. refused: a name, an address or a profile that cannot be written as asked. not-written: a file could not be written. unexpected: a fault of the engine's.", "enum": ["project", "options", "no-journal", "profile", "page", "already-there", "another-page", "refused", "not-written", "unexpected"] }, "says": { "description": "The same as the command says it, for a person to read.", "$ref": "#/$defs/text" } }
+    }
+  }
+}

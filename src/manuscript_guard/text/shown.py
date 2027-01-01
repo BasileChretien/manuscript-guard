@@ -27,7 +27,13 @@ def printable(text: str) -> str:
     )
 
 
+def unbroken(text: str) -> str:
+    """`text` as `printable` shows it, whole and on one line: what somebody else wrote cannot
+    then begin a line that reads as the tool's own."""
+    return " ".join(printable(text).split())
+
+
 def one_line(text: str, limit: int) -> str:
-    """`text` as `printable` shows it, on one line, cut at `limit` characters."""
-    shown = " ".join(printable(text).split())
+    """`text` as `unbroken` shows it, cut at `limit` characters."""
+    shown = unbroken(text)
     return shown if len(shown) <= limit else cut(shown, limit) + " [...]"

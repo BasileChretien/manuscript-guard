@@ -5,29 +5,35 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from manuscript_guard.confidential_delete import Left, Look
     from manuscript_guard.confidential_folder import Added, Kept, Started
 
 TOLD = "manuscript-guard/confidential-told/1"
+DELETION = "manuscript-guard/confidential-deletion/1"
 
 
 def cmd_confidential(args: argparse.Namespace) -> int:
-    """Make the folder of somebody else's paper, add to one, or show what one holds."""
+    """Make the folder of somebody else's paper, add to one, show what one holds, or delete it."""
     from datetime import date
 
     from manuscript_guard import confidential_folder as folder
     from manuscript_guard.contracts import ContractError
-    from manuscript_guard.text.shown import printable
 
-    adds = [f"--{name}" for name in ("version", "letter", "comments") if getattr(args, name)]
-    if adds and args.verb != "add":
-        raise ContractError(f"{adds[0]} goes with add")
+    for verb, names in _OPTIONS.items():
+        given = [name for name in names if getattr(args, name) not in (None, False)]
+        if given and args.verb != verb:
+            raise ContractError(f"--{given[0].replace('_', '-')} goes with {verb}")
     if args.paper and args.verb != "start":
-        raise ContractError(f"{args.verb} takes the folder alone" if args.verb == "show" else
-                            "add takes the next version's files after --version")  # fmt: skip
+        raise ContractError("add takes the next version's files after --version"
+                            if args.verb == "add" else
+                            f"{args.verb} takes the folder alone")  # fmt: skip
+    if args.verb == "delete":
+        return _delete(args)
     if args.verb == "start":
         started = folder.start(args.folder, args.paper, date.today())
         told, lines = _started_json(started), _started(started)
@@ -37,12 +43,58 @@ def cmd_confidential(args: argparse.Namespace) -> int:
     else:
         kept = folder.show(args.folder)
         told, lines = _kept_json(kept), _kept(kept)
-    if args.json:
-        print(json.dumps(told, indent=2, ensure_ascii=False))
-    else:
-        for line in lines:
-            print(printable(line))
+    _print(args, told, lines)
     return 0
+
+
+_OPTIONS = {"add": ("version", "letter", "comments"), "delete": ("dry_run", "agreed")}
+
+
+def _print(args: argparse.Namespace, told: dict[str, Any], lines: list[str]) -> None:
+    from manuscript_guard.text.shown import printable
+
+    if args.json:
+        print(json.dumps(told, indent=2, ensure_ascii=True))
+        return
+    for line in lines:  # on Linux a file's name may be no text, which no terminal takes
+        print(printable(line.encode("utf-8", "replace").decode()))
+
+
+def _delete(args: argparse.Namespace) -> int:
+    """Exit 0 where the folder is gone, or was shown; 1 where the person did not say yes or
+    something is left of it; 2 where nothing was asked, or it is not what was shown."""
+    from manuscript_guard import confidential_delete as deleting
+    from manuscript_guard.contracts import ContractError
+
+    if args.dry_run and args.agreed is not None:
+        raise ContractError("--dry-run deletes nothing, and --agreed deletes: give one of them")
+    if args.agreed is not None:
+        seen, left = deleting.delete(args.folder, args.agreed)
+    else:
+        seen = deleting.look(args.folder)
+        if args.dry_run:
+            _print(args, _look_json(seen), [*_look(seen), "Nothing was deleted."])
+            return 0
+        if args.json or sys.stdin is None or not sys.stdin.isatty():
+            raise ContractError("delete asks you to type yes, at a terminal. Without one, look at "
+                                "what `--dry-run --json` gives, and give its fingerprint to "
+                                "--agreed. Nothing was deleted")  # fmt: skip
+        _print(args, {}, _look(seen))
+        if not _says_yes():
+            print("Nothing was deleted.")
+            return 1
+        seen, left = deleting.delete(args.folder, seen.fingerprint)
+    _print(args, _look_json(seen, deleted=not left, left=left), _gone(seen, left))
+    return 1 if left else 0
+
+
+def _says_yes() -> bool:
+    try:
+        answer = input("Type yes to delete all of it for good, anything else to stop: ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return answer.strip().lower() == "yes"
 
 
 # ------------------------------------------------------------------------------- for a front end
@@ -68,6 +120,19 @@ def _added_json(added: Added) -> dict[str, Any]:
     return {**_kept_json(added.kept), "added": {
         "version": added.version,
         "copied_from": [str(path) for path in added.copied_from]}}  # fmt: skip
+
+
+def _look_json(seen: Look, *, deleted: bool = False, left: list[Left] | None = None) -> dict:
+    from manuscript_guard.confidential_delete import FOLDER, LINK
+
+    return {"schema": DELETION, "folder": str(seen.folder),
+            "files": [{"path": one.path, "size": one.size, "link": one.kind == LINK}
+                      for one in seen.files],
+            "folders": sorted(one.path for one in seen.entries if one.kind == FOLDER),
+            "bytes": sum(one.size for one in seen.files),
+            "repository": str(seen.repository) if seen.repository else None,
+            "fingerprint": seen.fingerprint, "deleted": deleted,
+            "left": [{"path": one.path, "why": one.why} for one in left or ()]}  # fmt: skip
 
 
 # ----------------------------------------------------------------------------------- in words
@@ -122,6 +187,49 @@ def _added(added: Added) -> list[str]:
     return [*_kept(added.kept), *_copied(added.copied_from)]
 
 
+def _look(seen: Look) -> list[str]:
+    from manuscript_guard.confidential_delete import LINK
+
+    return [f"{seen.folder}: {_many(seen)}, with everything else it holds:",
+            *(f"  {one.path} ({'a link' if one.kind == LINK else _size(one.size)})"
+              for one in seen.files),
+            _BEYOND, *_in_a_repository(seen)]  # fmt: skip
+
+
+_BEYOND = ("It is deleted for good, and not to the bin. What that does not reach: the file you "
+           "copied in, a copy made elsewhere, the history of a cloud drive, a backup.")  # fmt: skip
+
+
+def _in_a_repository(seen: Look) -> list[str]:
+    if seen.repository is None:
+        return []
+    return [f"Nor does it reach the git repository {seen.repository}, where a commit may hold it."]
+
+
+def _many(seen: Look) -> str:
+    files = "1 file" if len(seen.files) == 1 else f"{len(seen.files)} files"
+    return f"{files}, {_size(sum(one.size for one in seen.files))}"
+
+
+def _size(size: int) -> str:
+    for unit in ("bytes", "KB", "MB"):
+        if size < 1000:
+            return f"{size:.0f} {unit}"
+        size /= 1000
+    return f"{size:.1f} GB"
+
+
+def _gone(seen: Look, left: list[Left]) -> list[str]:
+    if [one.path for one in left] == ["."]:
+        return [f"{_many(seen)} deleted for good. The folder {seen.folder} is empty, and stays: "
+                f"{left[0].why}"]  # fmt: skip
+    if left:
+        return [f"{seen.folder} is not all deleted, and what is left is still marked. Close what "
+                "has it open, and delete it again:",
+                *(f"  {one.path}: {one.why}" for one in left)]  # fmt: skip
+    return [f"{seen.folder} is deleted, {_many(seen)}.", _BEYOND, *_in_a_repository(seen)]
+
+
 def add_confidential(sub: argparse._SubParsersAction) -> None:
     """Add `confidential`."""
     parser = sub.add_parser(
@@ -129,17 +237,18 @@ def add_confidential(sub: argparse._SubParsersAction) -> None:
         help="keep a paper a journal sent you to review in a folder of its own, marked so that "
         "it is kept from models",
         description="`start` makes the folder, marks it and copies the paper in; `add` adds the "
-        "next version, the authors' letter or your comments; `show` says what one holds. While the "
+        "next version, the authors' letter or your comments; `show` says what one holds; `delete` "
+        "lists all that is in it and, once you have typed yes, deletes it for good. While the "
         "mark, confidential-paper.yaml, is in the folder, no review panel, no assistant of the app "
         "and no agent that is recognised (Claude Code, and Codex where its sandbox has no network) "
         "is given anything of it, whatever a setting says. `audit`, `compare` and `screen` read it "
         "for you on this computer: given the folder, `audit` its newest version and `compare` the "
         "last two. Another agent that runs one of them is taken for you.",
     )
-    parser.add_argument("verb", choices=["start", "add", "show"], help="what to do")
+    parser.add_argument("verb", choices=["start", "add", "show", "delete"], help="what to do")
     parser.add_argument(
         "folder", type=Path, metavar="FOLDER",
-        help="start: a new folder, outside any project; add and show: a marked one",
+        help="start: a new folder, outside any project; add, show and delete: a marked one",
     )  # fmt: skip
     parser.add_argument("paper", nargs="*", type=Path, metavar="PAPER",
                         help="start: the paper's file, and those that came with it")  # fmt: skip
@@ -156,5 +265,13 @@ def add_confidential(sub: argparse._SubParsersAction) -> None:
         help="add: your own comments on the newest version, or, with --version, on the one before "
         "it",
     )  # fmt: skip
-    parser.add_argument("--json", action="store_true", help="print what was made or found as JSON")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="delete: list what would go, and delete nothing")  # fmt: skip
+    parser.add_argument(
+        "--agreed", metavar="FINGERPRINT",
+        help="delete: the fingerprint that --dry-run --json gave of the list the person said yes "
+        "to, in place of the question; where what is there is no longer that, nothing is deleted",
+    )  # fmt: skip
+    parser.add_argument("--json", action="store_true",
+                        help="print what was made, found or deleted as JSON")  # fmt: skip
     parser.set_defaults(func=cmd_confidential)

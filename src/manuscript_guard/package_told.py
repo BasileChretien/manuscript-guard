@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 #: Why no package was written, or none could be planned.
 NO_PROJECT = "project"
+IN_CONFIDENCE = "in-confidence"
 CHECKS = "checks-failing"
 REFUSED = "refused"
 NO_RESULTS = "no-results"
@@ -34,8 +35,8 @@ NO_PANDOC = "pandoc-missing"
 NOT_WRITTEN = "not-written"
 PACKAGE = "package"
 UNEXPECTED = "unexpected"
-ERRORS = (NO_PROJECT, CHECKS, REFUSED, NO_RESULTS, NO_PANDOC, NOT_WRITTEN, PACKAGE,
-          UNEXPECTED)  # fmt: skip
+ERRORS = (NO_PROJECT, IN_CONFIDENCE, CHECKS, REFUSED, NO_RESULTS, NO_PANDOC, NOT_WRITTEN,
+          PACKAGE, UNEXPECTED)  # fmt: skip
 
 #: What makes a package although the checks fail.
 TO_SEE_IT = Instead("Use --skip-checks only to see what it would hold; MANIFEST.yaml says so.",
@@ -80,6 +81,8 @@ class Told:
 def answered(args: Namespace, command: Callable[[Namespace, Told], int]) -> int:
     """Run `command`, and with `--json` print what it told as one object, on every exit but a
     command line it could not read. Its sentences then go to standard error."""
+    from manuscript_guard.confidential import Confidential
+
     told = Told(dry_run=bool(args.dry_run))
     as_asked = getattr(args, "json", False)
     aside = contextlib.redirect_stdout(sys.stderr) if as_asked else contextlib.nullcontext()
@@ -88,7 +91,7 @@ def answered(args: Namespace, command: Callable[[Namespace, Told], int]) -> int:
             told.status = command(args, told)
     except BrokenPipeError:
         raise
-    except Exception as exc:
+    except (Exception, Confidential) as exc:
         # `cli.main` says it, and ends with 2.
         told.status = told.stopped(2, *_why(exc))
         if as_asked:
@@ -99,10 +102,13 @@ def answered(args: Namespace, command: Callable[[Namespace, Told], int]) -> int:
     return told.status
 
 
-def _why(exc: Exception) -> tuple[str, str]:
+def _why(exc: BaseException) -> tuple[str, str]:
+    from manuscript_guard.confidential import Confidential
     from manuscript_guard.contracts import ContractError
     from manuscript_guard.diagnostics import crashes
 
+    if isinstance(exc, Confidential):
+        return IN_CONFIDENCE, str(exc)
     if isinstance(exc, ContractError):
         return NO_PROJECT, str(exc)
     if isinstance(exc, OSError):

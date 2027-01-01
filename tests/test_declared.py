@@ -160,7 +160,7 @@ SAID: dict[str, str] = {
     "review --run --dry-run": "",
     "review --report-check a.md": "", "review --report-check a.md --lookup": "sends",
     "review --report-check a.md --lookup --dry-run": "",
-    "review --suggestions": "",
+    "review --suggestions": "", "review --figures": "", "review --figures --json": "",
     "review --answer r1 --in a.yaml --done x": "", "review --answer r1 --in a.yaml --take-back": "",
     "review --answer r1 --in a.yaml --leave x --as Ada": "act",
     "review --panel": "", "review --panel --start": "",
@@ -499,6 +499,7 @@ WATCHED: dict[str, list[list[str]]] = {
     "the rest": [
         ["review", "--run", "--round", "2"], ["review", "--run", "--round", "2", "--yes"],
         ["review", "--run", "--round", "2", "--dry-run"], ["review", "--providers"], ["review"],
+        ["review", "--figures"],
         ["doctor"], ["report-issue", "--title", "x"], ["report-issue", "--title", "x", "--open"],
         ["verify"], ["lsp"], ["serve"], ["mcp"],
         ["check", "{small}"], ["next", "{small}"], ["render", "{small}"], ["methods", "{small}"],

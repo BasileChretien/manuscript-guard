@@ -1238,9 +1238,12 @@ function keepApproval() {
     APPROVAL_KEPT = true;
   } catch (e) {
     APPROVAL_KEPT = false;
-    // What is kept is of before this change: an approval taken back must not be there when the page is
-    // opened again.
-    if (APPROVAL.back) { try { localStorage.removeItem(APPROVED_KEY); } catch (e) { /* as it was */ } }
+    // What is kept is of before this change. Where it is an approval since taken back, it must not be
+    // there when the page is opened again; one taken back before says still that a file holds it.
+    try {
+      const kept = JSON.parse(localStorage.getItem(APPROVED_KEY));
+      if (APPROVAL.back && kept && !kept.back) localStorage.removeItem(APPROVED_KEY);
+    } catch (e) { /* It can be neither read nor removed. */ }
   }
 }
 function approvalSaved() {

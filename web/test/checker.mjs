@@ -537,8 +537,8 @@ try {
       await signing.page.click("#approve");
       const again = (await saved(signing.page)).approves || {};
       check(again.at >= given.at, `given again: ${JSON.stringify(again)}`);
-      // The page open twice: what one does, the other knows before it saves. Every other order of
-      // what the two can do is walked below.
+      // The page open twice: what one does, the other knows before it saves. The other orders of
+      // what the two can do are walked below.
       const second = await signing.context.newPage();
       await second.goto(origin + "/", { waitUntil: "load" });
       await signing.page.bringToFront();
@@ -584,12 +584,12 @@ try {
       check(named.includes("-no-approval.json"), `the first tab forgot that a file holds one: ${named}`);
       check(!cleared.errors.length, `the script failed once the data were cleared: ${cleared.errors.join("; ")}`);
       await cleared.context.close();
-      const orders = await open("every order of an approval", null, "/", true);
+      const orders = await open("the orders of an approval", null, "/", true);
       const walked = await orders.page.evaluate(everyOrder);
       check(!walked.wrong.length,
         `${walked.wrong.length} orders go wrong, such as: ${walked.wrong.slice(0, 5).join("\n  ")}`);
-      check(walked.states > 60 && walked.unkept > 60, `the walk met few states: ${JSON.stringify(walked)}`);
-      console.log(`every order of an approval: ${walked.states} states of two tabs, ${walked.unkept} of one whose browser may stop keeping it`);
+      check(walked.states > 200 && walked.unkept > 120, `the walk met few states: ${JSON.stringify(walked)}`);
+      console.log(`the orders of an approval: ${walked.states} states of two tabs, ${walked.unkept} of one whose browser may stop keeping it`);
       check(!orders.errors.length, `the walk's script failed: ${orders.errors.join("; ")}`);
       await orders.context.close();
     }

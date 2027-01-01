@@ -597,17 +597,16 @@ def _checking(page: Page) -> list[str]:
 
 
 def _approvals(page: Page) -> list[str]:
-    from manuscript_guard.approvals import DIRECTORY, authors_of, check_approvals, name_of, slug_of
+    from manuscript_guard.approvals import authors_of, check_approvals, name_of, path_of
     from manuscript_guard.contracts._schema import ContractError, read_structured
 
     by_path = {Path(f.path).name: f.code for f in check_approvals(page.project).findings
                if f.path is not None}  # fmt: skip
     out = ["<h3>The authors' approval of the manuscript</h3>", "<ul>"]
     for author in authors_of(page.project):
-        name = f"{slug_of(author)}.yaml"
-        code = by_path.get(name)
+        path = path_of(page.project, author)
+        code = by_path.get(path.name)
         try:
-            path = page.project.root / DIRECTORY / name
             record = read_structured(path) if path.is_file() else None
         except ContractError:
             record = None

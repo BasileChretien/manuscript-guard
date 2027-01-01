@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,13 @@ REFERENCES = say("the works it cites, as references.bib has them")
 ALT = say("the figures' alternative texts")
 FRONT = say("the title page, the CRediT statement or the declarations")
 JOURNAL = say("the target journal")
+#: What is packed from files of its own, named here only where it cannot be compared at all.
+FIGURES = say("the figures")
+RECORDS = say("the reporting checklists")
+ANSWERS = say("the answers to the reviewers")
+LETTER = say("the covering letter")
+PICTURES = say("the pictures its documents hold")
+FILES = say("the files it holds")
 
 #: Where the manifest says what a document given to `submit` was built from, by the document's
 #: own stamp, which is not what there is to build it from now.
@@ -101,46 +109,71 @@ def check_pack(project: Project, stage: str) -> Report:
         held = read_structured(path)
     except (ContractError, OSError):
         return Report()  # it says nothing of what the pack is of
-    changed = _changed(project, held) if isinstance(held, dict) else []
+    if not isinstance(held, dict):
+        return Report()
+    return said_stale(project, held, held_to(project, held).changed, stage)
+
+
+def for_this_submission(project: Project, held: dict[str, Any]) -> bool:
+    """Whether the pack `held` is the manifest of was made for the submission a pack made now
+    would be for, and not for one before it, which the journal has."""
+    from manuscript_guard.build.submission import submission_named
+
+    named = submission_named(project)
+    return held.get("submission", named) == named
+
+
+def said_stale(project: Project, held: dict[str, Any], changed: list[str], stage: str) -> Report:
+    """What is said where a pack is not of the paper as it is, `changed` being the parts."""
+    from manuscript_guard.policy import SUBMISSION
+
     if not changed:
         return Report()
-    this_one = held.get("submission", submission_named(project)) == submission_named(project)
     return Report((
         Finding(
             gate=GATE,
             code=CODE,
-            severity=WARN if stage == SUBMISSION and this_one else INFO,
+            severity=WARN if stage == SUBMISSION and for_this_submission(project, held) else INFO,
             message=say(
                 "the submission pack is of an earlier version of the paper: what has changed "
                 "since is {changed}",
                 changed=changed,
             ),
-            path=path,
-            hint=_hint(project, held),
+            path=project.path("build") / "submission" / MANIFEST,
+            hint=made_again(project, held)[0],
         ),
     ))  # fmt: skip
 
 
-def _hint(project: Project, held: dict[str, Any]) -> str:
-    """The command that makes this pack again. A plain `submit` puts a Word pack in the place of
-    a Markdown paper's LaTeX one, and builds a document without what a co-author wrote in the
-    one that was given."""
+def made_again(project: Project, held: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """The command that makes this pack again, and the values of its arguments, None where no
+    `submit` alone does. A plain `submit` puts a Word pack in the place of a Markdown paper's
+    LaTeX one, and builds a document without what a co-author wrote in the one that was given."""
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     if BUILT_FROM in held:
         return say("`manuscript-guard import` takes the edits of the document that was packed into "
                    "the manuscript, and `manuscript-guard submit` then makes the pack again, in "
-                   "place of this one: keep a copy first if this is the one the journal has")
+                   "place of this one: keep a copy first if this is the one the journal has"), None
     latex = any(name.startswith("latex/") for name in _listed(held.get("files")))
     if latex and manuscript_format(project.path("manuscript")) != LATEX:
         return say("`manuscript-guard submit --latex` makes it again, in place of this one: keep a "
-                   "copy first if this is the one the journal has")
+                   "copy first if this is the one the journal has"), {"latex": True}
     return say("`manuscript-guard submit` makes it again, in place of this one: keep a copy first "
-               "if this is the one the journal has")
+               "if this is the one the journal has"), {}
 
 
-def _changed(project: Project, held: dict[str, Any]) -> list[str]:
-    """The parts of the pack `held` is the manifest of that would be packed otherwise now."""
+@dataclass(frozen=True)
+class Held:
+    """A pack held to the paper as it is: the parts that would be packed otherwise now, and those
+    nothing can be said of, since its manifest does not give them, or they cannot be read now."""
+
+    changed: list[str]
+    untold: list[str]
+
+
+def held_to(project: Project, held: dict[str, Any]) -> Held:
+    """The pack `held` is the manifest of, held to what would be packed now."""
     from manuscript_guard.approvals import front_digest
     from manuscript_guard.gates.review import document_digest, manuscript_digest
 
@@ -153,16 +186,19 @@ def _changed(project: Project, held: dict[str, Any]) -> list[str]:
         # A pack made before its manifest had more has the text's digest alone.
         text = [] if TEXT_OF in held else [
             (TEXT, held.get("manuscript_sha256"), manuscript_digest(project))]  # fmt: skip
-        text += [(part, held[name], _read(digest, project))
-                 for name, part, digest in _PRINTED if name in held]  # fmt: skip
+        text += [(part, held.get(name), _read(digest, project) if name in held else None)
+                 for name, part, digest in _PRINTED if name != TEXT_OF or name in held]  # fmt: skip
     parts = (
         *text,
         (FRONT, held.get("front_sha256"), front_digest(project)),
         (JOURNAL, held.get("journal"), project.target_journal or NO_JOURNAL),
     )
-    return [part for part, then, today in parts if None not in (then, today) and then != today] + (
-        _changed_files(project, held)
-    )
+    files = _files_held_to(project, held)
+    return Held(
+        [*(part for part, then, today in parts if None not in (then, today) and then != today),
+         *files.changed],
+        [*(part for part, then, today in parts if None in (then, today)), *files.untold],
+    )  # fmt: skip
 
 
 def _listed(entries: object) -> dict[str, Any]:
@@ -173,27 +209,33 @@ def _listed(entries: object) -> dict[str, Any]:
             if isinstance(one, dict) and "file" in one}  # fmt: skip
 
 
-def _changed_files(project: Project, held: dict[str, Any]) -> list[str]:
+def _files_held_to(project: Project, held: dict[str, Any]) -> Held:
     """Of the files a pack holds as they are, on their own or in its documents, what is another
     now, gone or new. The documents are the text's, which is held above. A kind that cannot be
     read now is passed over: the gate that reads it says why, and `submit` stops at it."""
     then = _listed(held.get("files"))
-    found: list[str] = []
-    if then:  # no pack is empty: one without does not say what it holds
-        for is_one, packed_now in ((_is_figure, _figures), (_is_record, _records),
-                                   (RESPONSE.__eq__, _answers),
-                                   (COVERING.__eq__, _covering)):  # fmt: skip
-            found += _differ({name: its for name, its in then.items() if is_one(name)},
-                             _read(packed_now, project))  # fmt: skip
-    if "pictures" in held:
-        found += _differ(_listed(held["pictures"]), _read(_drawn, project))
-    return found
+    found = Held([], [])
+    for part, is_one, packed_now in ((FIGURES, _is_figure, _figures),
+                                     (RECORDS, _is_record, _records),
+                                     (ANSWERS, RESPONSE.__eq__, _answers),
+                                     (LETTER, COVERING.__eq__, _covering)) if then else ():  # fmt: skip
+        found = _differ(found, part, {name: its for name, its in then.items() if is_one(name)},
+                        _read(packed_now, project))  # fmt: skip
+    if not then:  # no pack is empty: one without does not say what it holds
+        found.untold.append(FILES)
+    pictures = _listed(held["pictures"]) if "pictures" in held else None
+    return _differ(found, PICTURES, pictures, _read(_drawn, project))
 
 
-def _differ(then: dict[str, Any], today: dict[str, str] | None) -> list[str]:
-    if today is None:
-        return []
-    return sorted(name for name in {*then, *today} if then.get(name) != today.get(name))
+def _differ(found: Held, part: str, then: dict[str, Any] | None,
+            today: dict[str, str] | None) -> Held:  # fmt: skip
+    """`found`, and each file of this part that is another now, gone or new; or the part itself,
+    where there is nothing to compare."""
+    if then is None or today is None:
+        return Held(found.changed, [*found.untold, part])
+    return Held([*found.changed, *sorted(name for name in {*then, *today}
+                                         if then.get(name) != today.get(name))],
+                found.untold)  # fmt: skip
 
 
 def _read(part: Callable[[Project], Any], project: Project) -> Any:

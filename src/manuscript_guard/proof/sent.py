@@ -228,7 +228,7 @@ def _in_pack(project: Project, document: Path) -> str:
 
 
 def _approved(project: Project, stamp: str | None) -> str:
-    from manuscript_guard.approvals import DIRECTORY, authors_of, name_of, slug_of
+    from manuscript_guard.approvals import authors_of, name_of, path_of
 
     authors = authors_of(project)
     if not authors:
@@ -237,7 +237,7 @@ def _approved(project: Project, stamp: str | None) -> str:
         return "It carries no build stamp that can be read, so no approval can be matched to it."
     missing, other = [], []
     for author in authors:
-        path = project.root / DIRECTORY / f"{slug_of(author)}.yaml"
+        path = path_of(project, author)
         try:
             record = yaml.safe_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):

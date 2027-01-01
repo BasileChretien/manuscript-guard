@@ -126,20 +126,19 @@ def _checker(project: Project) -> dict:
 def _approvals(project: Project) -> list[dict]:
     from pathlib import Path
 
-    from manuscript_guard.approvals import DIRECTORY, authors_of, check_approvals, name_of, slug_of
+    from manuscript_guard.approvals import authors_of, check_approvals, name_of, path_of
 
     codes = {Path(f.path).name: f.code for f in check_approvals(project).findings
              if f.path is not None}  # fmt: skip
     out = []
     for author in authors_of(project):
-        name = f"{slug_of(author)}.yaml"
-        path = project.root / DIRECTORY / name
+        path = path_of(project, author)
         try:
             record = read_structured(path) if path.is_file() else None
         except ContractError:
             record = None
         when = record.get("approved_on") if isinstance(record, dict) else None
-        code = codes.get(name)
+        code = codes.get(path.name)
         state = ("missing" if code == "approval-missing" else "stale" if code == "approval-stale"
                  else "unreadable" if code is not None or not when else "current")  # fmt: skip
         out.append({"author": name_of(author), "state": state,

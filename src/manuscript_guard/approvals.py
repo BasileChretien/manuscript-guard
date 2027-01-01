@@ -30,7 +30,7 @@ from pathlib import Path
 
 import yaml
 
-from manuscript_guard.contracts._schema import read_structured, validate
+from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.said import say
@@ -129,14 +129,19 @@ def name_of(author: dict) -> str:
 
 
 def slug_of(author: dict) -> str:
-    """The file an author's approval is kept in: by the ORCID iD where there is one, then the
-    e-mail address, then the name with its own letters kept. Two authors named alike, or two
-    names an ASCII fold empties, shared one file before (round 1 of #284)."""
+    """What the file of an author's approval is named by: the ORCID iD where there is one, then
+    the e-mail address, then the name with its own letters kept. Two authors named alike, or two
+    names an ASCII fold empties, shared one file before (round 1 of #284). Two may still share
+    this: `path_of` keeps them apart."""
     for field in ("orcid", "email"):
         value = str(author.get(field) or "").strip()
         if value:
             return re.sub(r"[^\w.@-]+", "-", value.lower()).strip("-")
-    named = unicodedata.normalize("NFKC", name_of(author)).casefold()
+    return _name_slug(name_of(author))
+
+
+def _name_slug(name: str) -> str:
+    named = unicodedata.normalize("NFKC", name).casefold()
     return re.sub(r"[^\w]+", "-", named).strip("-") or "author"
 
 
@@ -155,6 +160,9 @@ def find_author(project: Project, said: str) -> dict:
     authors = authors_of(project)
     for field in ("orcid", "email"):
         found = [a for a in authors if str(a.get(field) or "").casefold() == wanted]
+        # An address two of them share was the first one's alone (2027-01-01).
+        if len({name_of(a) for a in found}) > 1:
+            raise AmbiguousAuthor(f"{said!r} is given for {len(found)} authors; give the full name")
         if found:
             return found[0]
     for test in (
@@ -171,8 +179,29 @@ def find_author(project: Project, said: str) -> dict:
 
 
 def path_of(project: Project, author: dict) -> Path:
-    """The file an author's approval is kept in."""
-    return project.root / DIRECTORY / f"{slug_of(author)}.yaml"
+    """The file an author's approval is kept in. Two authors who give one e-mail address, as a
+    laboratory's, and no ORCID iD had one file, and the second approval took the first one's place
+    without a word (2027-01-01): each has a file of their own, named by the address and their
+    name. An approval given before the address was shared, or before this, is where it was."""
+    folder, name, slug = project.root / DIRECTORY, name_of(author), slug_of(author)
+    others = {name_of(one) for one in authors_of(project) if slug_of(one) == slug} - {name}
+    alone = folder / f"{slug}.yaml"
+    if not others:
+        return alone
+    named = _name_slug(name)
+    if named in map(_name_slug, others):  # "Li Wei" and "Li-Wei"
+        named += f"-{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()[:8]}"
+    apart = folder / f"{slug}-{named}.yaml"
+    return alone if not apart.is_file() and _holds(alone, author) else apart
+
+
+def _holds(path: Path, author: dict) -> bool:
+    """Whether the file is there and its approval is this author's."""
+    try:
+        document = read_structured(path) if path.is_file() else None
+    except ContractError:
+        return False
+    return isinstance(document, dict) and _names(document, author)
 
 
 def approve(project: Project, author: dict, note: str | None = None,

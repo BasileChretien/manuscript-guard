@@ -1412,8 +1412,8 @@ a fix".
 - **`submit --document` with `--skip-checks` packs the supplement last built, whatever its
   text.** It builds nothing: it takes the supplement beside the document given, or else the
   one in `build/`. That the one in `build/` is of an older text is what the checks say
-  (`document-stale`), and they were skipped; the pack's manifest says that they were, and not
-  which document is old.
+  (`document-stale`), and they were skipped; the pack's manifest says that they were, and which
+  document is old, as `pack-stale` and `submit --made` do.
   Pinned by `tests/test_edited_word.py::test_a_pack_of_a_document_given_takes_the_supplement_last_built`.
 - **What is said of a pack of an earlier version leaves some changes out, and says some that show
   nothing.** `pack-stale` holds the pack to the manuscript's text, the values, the cited works and the
@@ -1446,6 +1446,10 @@ a fix".
   - A document given with `--document` that does not say what it was built from is taken by `check` to
     be of the text there is when it is packed. `submit --made` says that nobody knows.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_that_does_not_say_what_it_was_built_from`.
+  - So is a supplement beside it that does not say, and each box the journal takes as a file of its
+    own, once it is copied out of `build/` without the record beside it: a box's document says nothing
+    of its source itself. `submit --made` says that nobody knows.
+    Pinned by `tests/test_submit_made.py::test_a_box_is_held_to_the_record_beside_it`.
   - Of a document given that was built from other sources, which part of it is older is not said, and
     the sources may differ in what prints nothing, such as the time an analysis ran.
     Pinned by `tests/test_pack_stale.py::test_a_document_given_from_before_the_analysis_ran_again`.

@@ -950,17 +950,18 @@ def assemble_pack(
         supplement = supplement_for(project, document)
         has_one = has_supplement(project.path("manuscript"))
         supplements = [supplement] if has_one and supplement != document else []
+    supplements = [one for one in supplements if one.exists()]
     for supplement in supplements:
-        if supplement.exists():
-            target = directory / supplement.name
-            shutil.copy2(supplement, target)
-            files[target] = submit_told.SUPPLEMENT
+        target = directory / supplement.name
+        shutil.copy2(supplement, target)
+        files[target] = submit_told.SUPPLEMENT
 
     # Each box the journal takes as a file of its own, which the build left out of the
     # manuscript and wrote beside it.
     from manuscript_guard.build.apart import boxes_for
 
-    for box in boxes_for(project, document):
+    boxes = boxes_for(project, document)
+    for box in boxes:
         target = directory / box.name
         shutil.copy2(box, target)
         files[target] = submit_told.BOX
@@ -985,8 +986,12 @@ def assemble_pack(
         shutil.copy2(path, target)
         files[target] = submit_told.FIGURE
 
+    from manuscript_guard.gates.pack import beside, standing
+
+    of = of or standing(project)
     manifest = _write_manifest(project, directory, files, checked=checked,
-                               main_document=main_document, of=of)  # fmt: skip
+                               main_document=main_document,
+                               of={**of, **beside(project, of, supplements, boxes)})  # fmt: skip
     noted = [Note(submit_told.ABSTRACT, left_out, not_packed=True)] if left_out else []
     noted += [Note(submit_told.MAIN_DOCUMENT, wrong_format)] if wrong_format else []
     return Pack(directory, tuple(files), manifest, tuple(files.values()),

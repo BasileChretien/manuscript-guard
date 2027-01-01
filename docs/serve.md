@@ -1027,12 +1027,13 @@ its checks. It exits 0 whatever is there, and its schema is
 - `checked`: whether the checks passed as it was made. **A pack is one to send only where it is
   `true`.**
 - `version`: `current` where nothing of the paper has changed since, `earlier` where something has,
-  which `changed` names, and `unknown` where something could not be compared, which `not_compared`
-  names, and nothing else has changed. Do not show `unknown` as current. A document that was given to
-  `submit` with no record of what it was built from is `unknown`, and so is each pack made before the
-  list said whether its document was given. A few things a pack prints are not held to the paper, and
-  a pack is `current` though they have changed: see "What is said of a pack of an earlier version" in
-  [Known gaps](design/known-gaps.md).
+  or where a document in the pack was built from an earlier version, as a supplement can be that lies
+  beside one that was given. `changed` names each. And `unknown` where something could not be
+  compared, which `not_compared` names, and nothing else has changed. Do not show `unknown` as
+  current. A document that was given to `submit` with no record of what it was built from is
+  `unknown`, and so is each pack made before the list said whether its document was given. A few
+  things a pack prints are not held to the paper, and a pack is `current` though they have changed:
+  see "What is said of a pack of an earlier version" in [Known gaps](design/known-gaps.md).
 - `this_submission`: false once a revision is opened after it. The pack is then the one the journal
   has, and that the paper has changed since is as it should be.
 - `files`: what the pack was made with, and what became of each (`since`). A document saved in Word

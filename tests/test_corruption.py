@@ -55001,6 +55001,26 @@ def test_a_pack_of_an_earlier_text_is_said_at_submission(project: Path) -> None:
         assert said() == [("G1", "warn", part)], path
 
 
+def test_an_old_supplement_in_a_pack_is_said_at_submission(project: Path, tmp_path: Path) -> None:
+    """`submit --document` packs the supplement that lies beside the document. One of an earlier
+    text went with a document of the text there is, and the pack was said to be current (#1394)."""
+    from test_pack_stale import _word_file
+
+    from manuscript_guard.build import assemble_pack
+    from manuscript_guard.gates.pack import check_pack, standing
+    from manuscript_guard.gates.review import document_digest
+
+    now = load_project(project)[0]
+    _word_file(tmp_path / "manuscript.docx", stamp=document_digest(now))
+    for stamp, said in ((document_digest(now), []), ("0" * 64, ["supplementary.docx"])):
+        _word_file(tmp_path / "supplementary.docx", stamp=stamp)
+        given = tmp_path / "manuscript.docx"
+        assemble_pack(now, given, of=standing(now, given=given))
+        found = check_pack(now, "submission").findings
+        assert [(one.code, one.severity) for one in found] == [("pack-stale", "warn")] * len(said)
+        assert [name for name in said if name not in str(found[0].message)] == []
+
+
 def test_a_document_held_open_is_named_before_pandoc_runs(project: Path, monkeypatch,
                                                           capsys) -> None:  # fmt: skip
     """Drug_Japan D31: with `build/manuscript.docx` open in Word, the build failed with

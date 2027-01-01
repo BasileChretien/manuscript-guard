@@ -116,7 +116,7 @@ def look(project: Project) -> Stands:
         folder, MADE, held, files, tuple(one for one in there if one not in listed),
         tuple(map(str, now.changed)), tuple(map(str, now.untold)),
         for_this_submission(project, held),
-        made_again(project, held, changed=bool(now.changed)),
+        made_again(project, held, now.changed),
         apply_stage(said, SUBMISSION)[0],
     )  # fmt: skip
 
@@ -161,6 +161,8 @@ def _files(folder: Path, held: dict[str, Any]) -> tuple[File, ...] | None:
 
 
 def _inside(folder: Path, name: str) -> bool:
+    if "\0" in name:  # no file has it, and Python 3.13 on Windows resolves it all the same
+        return False
     try:
         return (folder / name).resolve().is_relative_to(folder.resolve())
     except (OSError, ValueError):  # a name no file can have
@@ -260,7 +262,8 @@ def _of(stands: Stands) -> str:
     if stands.version == CURRENT:
         return "Nothing of the paper has changed since."
     if stands.version == EARLIER:
-        return f"The paper has changed since: {', '.join(stands.changed)}."
+        return ("It is of an earlier version of the paper: what has changed since is "
+                f"{', '.join(stands.changed)}.")  # fmt: skip
     return ("Nothing says whether the paper has changed since, in "
             f"{', '.join(stands.untold)}.")  # fmt: skip
 

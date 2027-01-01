@@ -326,7 +326,7 @@ def test_a_pack_of_a_document_given_takes_the_supplement_last_built(project: Pat
     pack = project / "build" / "submission"
     assert code == 0 and (pack / supplement.name).read_bytes() == was, said
     manifest = (pack / "MANIFEST.yaml").read_text(encoding="utf-8")
-    assert "checks: SKIPPED" in manifest and "stale" not in manifest
+    assert "checks: SKIPPED" in manifest and "beside:\n- file: supplementary.docx" in manifest
     code, said = run("submit", str(project), "--offline", "--document", str(given))
     assert code == 1 and f"{supplement.name} was built from a different manuscript" in said, said
 

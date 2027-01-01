@@ -104,6 +104,13 @@ the stamp held the values of `attested.yaml` is held to the rest (`stamp_holds`)
 was of other sources where nothing had changed, and again each time it was packed (round 2 of #1389).
 The stamp says nothing of a picture, and Known gaps has it.
 
+The supplement and the boxes beside that document are packed with it, and each may be of another
+build. An old supplement went with a document of the paper as it is, and the pack was said to be
+current (the review of #1394). So each Word document packed beside the main one is held to its own
+record, and the manifest lists those that what it says of the paper is not true of (`beside`), with
+what each was built from. Where that alone is wrong, what to do is to put the one `build` makes in its
+place, and not to take the document's edits into the manuscript.
+
 A warning at submission, not a failure: `submit` refuses while a check fails, and it is what makes the
 pack again. A note at an earlier stage, and once a revision is opened: the pack is then the one the
 journal has, and the paper is to change.

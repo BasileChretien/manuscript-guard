@@ -113,7 +113,7 @@
           "type": "boolean"
         },
         "version": {
-          "description": "current: nothing of the paper has changed since the pack was made. earlier: something has, which `changed` names. unknown: nothing that could be compared has changed, and `not_compared` names what could not. It is of the paper's own files, and not of what became of the pack's (`since`).",
+          "description": "current: nothing of the paper has changed since the pack was made. earlier: something has, or a document in the pack was built from an earlier version, and `changed` names each. unknown: nothing that could be compared has changed, and `not_compared` names what could not. It is of the paper's own files, and not of what became of the pack's (`since`).",
           "enum": [
             "current",
             "earlier",

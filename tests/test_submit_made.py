@@ -109,7 +109,7 @@ def test_a_pack_of_an_earlier_version_names_what_changed(
     # What became of the pack's own files is another thing: none of them changed.
     assert {one["since"] for one in said["pack"]["files"]} == {"as-made"}
     printed = _said(project, capsys)
-    assert "The paper has changed since: the manuscript's text." in printed
+    assert "what has changed since is the manuscript's text." in printed
     assert "`manuscript-guard submit` makes it again" in printed
 
 
@@ -188,7 +188,7 @@ def _submit(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[s
 
 @pandoc
 def test_a_box_that_no_build_writes_again_stops_the_pack_while_it_is_old(
-    project: Path, capsys
+    project: Path, look: Look, capsys
 ) -> None:
     """Its staleness is set aside as each box's is, and the pack takes each box that is there. What
     the build takes away is what its record names, which a cache that was cleared has lost (round 1
@@ -210,6 +210,9 @@ def test_a_box_that_no_build_writes_again_stops_the_pack_while_it_is_old(
     capsys.readouterr()
     assert main(["submit", str(project), "--offline", "--skip-checks"]) == 0
     assert "SKIPPED" in (_folder(project) / "MANIFEST.yaml").read_text(encoding="utf-8")
+    pack = look()["pack"]
+    assert (pack["version"], pack["changed"], pack["checked"]) == (
+        "earlier", ["what highlights.docx was built from"], False)  # fmt: skip
     for one in (box, record):
         one.unlink()
     code, said, err = _submit(project, capsys)
@@ -461,6 +464,148 @@ def test_a_document_that_was_given_is_not_taken_for_one_that_was_built(
     pack = look()["pack"]
     assert (pack["version"], pack["not_compared"]) == ("current", [])
     assert pack["again"]["values"] is None and "--document" in pack["again"]["says"]
+
+
+def _stamp(root: Path, **options: bool) -> str:
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.review import document_digest
+
+    return document_digest(load_project(root)[0], **options)
+
+
+SUPPLEMENT = "what supplementary.docx was built from"
+
+
+@pandoc
+def test_an_old_supplement_beside_a_document_that_was_given_is_named(
+    project: Path, look: Look, tmp_path: Path, capsys
+) -> None:
+    """Both were built and copied out, the supplement was written on and both built again, and the
+    manuscript alone was copied out anew. The pack held the old supplement and was called current
+    (the full review of #1394)."""
+    build = ["build", str(project), "--offline"]
+    final, text = tmp_path / "final", project / "manuscript" / "supplementary" / "S2_controls.md"
+    final.mkdir()
+    assert main(build) == 0
+    shutil.copy2(project / "build" / "supplementary.docx", final)
+    text.write_bytes(text.read_bytes() + b"\nA sentence that was added later.\n")
+    assert main(build) == 0
+    document = Path(shutil.copy2(project / "build" / "manuscript.docx", final))
+    _given(project, document)
+    pack = look()["pack"]
+    assert (pack["version"], pack["changed"], pack["not_compared"]) == ("earlier", [SUPPLEMENT], [])
+    assert SUPPLEMENT in _said(project, capsys)
+    (finding,) = look()["findings"]
+    assert finding["code"] == "pack-stale" and finding["hint"] == pack["again"]["says"]
+    # What it says to do is what makes the pack one of the paper as it is.
+    assert pack["again"]["values"] is None
+    assert "supplementary.docx" in pack["again"]["says"]
+    assert "`manuscript-guard submit --document`" in pack["again"]["says"]
+    shutil.copy2(project / "build" / "supplementary.docx", final)
+    _given(project, document)
+    pack = look()["pack"]
+    assert (pack["version"], pack["changed"], pack["not_compared"]) == ("current", [], [])
+    assert look()["findings"] == []
+
+
+@pytest.mark.parametrize(("stamp", "version", "changed", "untold"), [
+    (_stamp, "current", [], []),
+    (lambda _root: "0" * 64, "earlier", [SUPPLEMENT], []),
+    (lambda _root: None, "unknown", [], [SUPPLEMENT]),
+    # As each one built before the values a person attests were in it.
+    (lambda root: _stamp(root, attested=False), "current", [], [])])  # fmt: skip
+def test_a_supplement_packed_with_a_document_is_held_to_what_it_was_built_from(
+    project: Path, look: Look, tmp_path: Path, stamp, version: str, changed: list[str],
+    untold: list[str],
+) -> None:  # fmt: skip
+    assert _stamp(project) != _stamp(project, attested=False)
+    _word_file(tmp_path / "supplementary.docx", stamp(project))
+    _given(project, _word_file(tmp_path / "edited.docx", _stamp(project)))
+    pack = look()["pack"]
+    assert (pack["version"], pack["changed"], pack["not_compared"]) == (version, changed, untold)
+    assert "`manuscript-guard submit --document`" in pack["again"]["says"]
+    # Where the paper has changed since, putting another supplement beside the document is not
+    # enough, and it is not what is said.
+    _word_changed(project)
+    pack = look()["pack"]
+    assert pack["version"] == "earlier" and "the manuscript's text" in pack["changed"]
+    assert "--document" not in pack["again"]["says"]
+
+
+@pytest.mark.parametrize("attested", [True, False])
+def test_each_document_is_of_its_own_text(
+    project: Path, look: Look, tmp_path: Path, attested: bool
+) -> None:
+    """The document given is of the text before, and the supplement beside it of the text there is:
+    the text put back makes the first one right and the second one wrong."""
+    main_text = project / "manuscript" / "main.md"
+    before, stamp = main_text.read_bytes(), _stamp(project)
+    edited = _word_file(tmp_path / "edited.docx", stamp)
+    _word_changed(project)
+    _word_file(tmp_path / "supplementary.docx", _stamp(project, attested=attested))
+    _given(project, edited)
+    assert look()["pack"]["changed"] == ["what edited.docx was built from"]
+    main_text.write_bytes(before)
+    assert look()["pack"]["changed"] == [SUPPLEMENT]
+    # Both of the text before: both are named, and with the text put back neither is.
+    _word_changed(project)
+    _word_file(tmp_path / "supplementary.docx", stamp)
+    _given(project, edited)
+    pack = look()["pack"]
+    assert pack["changed"] == ["what edited.docx was built from", SUPPLEMENT]
+    assert "into the manuscript" in pack["again"]["says"]
+    main_text.write_bytes(before)
+    pack = look()["pack"]
+    assert pack["changed"] == [] and "--document" in pack["again"]["says"]
+
+
+def test_a_box_no_build_wrote_again_is_to_be_moved_out(project: Path, look: Look) -> None:
+    """In a pack whose document was built, with no document of anybody's to put it beside."""
+    from test_journal_boxes import HIGHLIGHTS, _asks
+
+    from manuscript_guard.build.document import SOURCE_STAMP
+
+    _asks(project, boxes=[{**HIGHLIGHTS, "required": False, "file": "separate"}])
+    (project / "build").mkdir(exist_ok=True)
+    box = _word_file(project / "build" / "highlights.docx", None)
+    box.with_name(box.name + SOURCE_STAMP).write_text("0" * 64, encoding="utf-8")
+    _pack(project)
+    again = look()["pack"]["again"]
+    assert again["values"] is None and "out of the build folder" in again["says"]
+
+
+def test_a_pdf_made_as_the_pack_is_needs_no_record(project: Path, look: Look) -> None:
+    """LaTeX's compile makes it, and a PDF has no place for one."""
+    supplement = project / "build" / "supplementary.pdf"
+    supplement.parent.mkdir(exist_ok=True)
+    supplement.write_bytes(b"%PDF-1.7")
+    _pack(project, supplements=[supplement])
+    assert (look()["pack"]["version"], look()["pack"]["not_compared"]) == ("current", [])
+
+
+@pytest.mark.parametrize(("record", "version"), [
+    (_stamp, "current"), (lambda _root: "0" * 64, "earlier"), (lambda _root: "", "unknown"),
+    (None, "unknown")])  # fmt: skip
+def test_a_box_is_held_to_the_record_beside_it(
+    project: Path, look: Look, tmp_path: Path, record, version: str
+) -> None:
+    """A box's document says nothing of its source itself: the build writes it in a file beside."""
+    from test_journal_boxes import HIGHLIGHTS, _asks
+
+    from manuscript_guard.build.document import SOURCE_STAMP
+
+    _asks(project, boxes=[{**HIGHLIGHTS, "required": False, "file": "separate"}])
+    _word_file(tmp_path / "supplementary.docx", _stamp(project))
+    box = _word_file(tmp_path / "highlights.docx", None)
+    if record is not None:
+        said = f"{record(project)}  {box.name}\n" if record(project) else ""
+        box.with_name(box.name + SOURCE_STAMP).write_text(said, encoding="utf-8")
+    _given(project, _word_file(tmp_path / "edited.docx", _stamp(project)))
+    pack = look()["pack"]
+    assert pack["version"] == version
+    named = ["what highlights.docx was built from"]
+    assert pack["changed"] == (named if version == "earlier" else [])
+    assert pack["not_compared"] == (named if version == "unknown" else [])
 
 
 def test_a_list_that_does_not_say_whether_its_document_was_given_is_not_called_current(

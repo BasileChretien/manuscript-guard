@@ -352,10 +352,13 @@ def test_the_page_fills_a_figure_only_from_its_own_data_and_opens_links_apart() 
 
 
 @needs_pandoc
-def test_a_change_the_paper_does_not_show_writes_no_page_again(project: Path, capsys) -> None:
-    """The build a co-author's notes are filed by digests the ledger and the results byte for
-    byte, which a run giving the same values changes; the paper shows none of it, and no page
-    is written again for it (round 1 of #1176)."""
+def test_a_change_the_paper_does_not_show_writes_again_the_pages_that_ask_for_an_approval(
+    project: Path, capsys
+) -> None:
+    """An approval is of the ledger and the results byte for byte, which a run giving the same
+    values changes. The paper shows none of it, and each author's page is written again all the
+    same, since an approval given on it would be of an earlier version. A page without the paper
+    asks for none and is kept (round 1 of #1176), as tests/test_approval_by_page.py holds."""
     write_pages(project)
     before = {page: payload(page) for page in pages(project)}
     ledger = project / "literature" / "ledger.yaml"
@@ -363,8 +366,10 @@ def test_a_change_the_paper_does_not_show_writes_no_page_again(project: Path, ca
                       encoding="utf-8")  # fmt: skip
     capsys.readouterr()
     write_pages(project)
+    assert "it shows the same" in " ".join(capsys.readouterr().out.split())
+    assert all(payload(page)["token"] != was["token"] for page, was in before.items())
+    write_pages(project)
     assert "checker pages are as they were" in capsys.readouterr().out
-    assert all(payload(page)["token"] == was["token"] for page, was in before.items())
 
 
 @needs_pandoc

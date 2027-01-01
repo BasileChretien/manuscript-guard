@@ -15,8 +15,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from manuscript_guard.checking import notes, store
+from manuscript_guard.checking import approving, notes, store
 from manuscript_guard.checking.answers import Answers
+from manuscript_guard.checking.approving import Approval
 from manuscript_guard.checking.items import Items
 from manuscript_guard.checking.store import Outcome
 from manuscript_guard.contracts.project import Project
@@ -36,6 +37,8 @@ class Incoming:
     outcomes: tuple[Outcome, ...]
     #: Where the notes it holds on the paper are filed.
     filings: tuple[Filing, ...]
+    #: What becomes of the approval of the paper it holds; None where it holds none.
+    approval: Approval | None = None
 
     def became(self, what: str) -> list[Outcome]:
         return [outcome for outcome in self.outcomes if outcome.became == what]
@@ -45,7 +48,17 @@ class Incoming:
         """Whether something in it is not recorded, or counts for nothing."""
         return (any(outcome.became not in (store.COUNTS, store.ALREADY)
                     for outcome in self.outcomes)
-                or any(filing.refused for filing in self.filings))  # fmt: skip
+                or any(filing.refused for filing in self.filings)
+                or (self.approval is not None
+                    and self.approval.became in (approving.EARLIER, approving.NOT_RECORDED))
+                )  # fmt: skip
+
+    @property
+    def counts(self) -> bool:
+        """Whether something in it is recorded, and counts."""
+        return (bool(self.became(store.COUNTS)) or any(filing.added for filing in self.filings)
+                or (self.approval is not None
+                    and self.approval.became == approving.APPROVES))  # fmt: skip
 
 
 def plan(project: Project, items: Items,
@@ -55,14 +68,27 @@ def plan(project: Project, items: Items,
     out: list[Incoming] = []
     before: list[Outcome] = []
     records: dict[Path, dict] = {}
+    approved: dict[Path, dict] = {}
     for answers, screened in files:
+        digest = hashlib.sha256(answers.path.read_bytes()).hexdigest()
         outcomes = store.plan(project.root, answers, items, before)
         filings = [_as_written(one) for one in notes.plan(project, answers, pending=records)]
         before += outcomes
         records |= {one.path: one.document for one in filings if one.document is not None}
-        out.append(Incoming(answers, hashlib.sha256(answers.path.read_bytes()).hexdigest(),
-                            screened, outcomes, tuple(filings)))  # fmt: skip
+        approval = _approval(project, answers, digest, approved)
+        if approval is not None and approval.record is not None:
+            approved[approval.path] = approval.record
+        out.append(Incoming(answers, digest, screened, outcomes, tuple(filings), approval))
     return tuple(out)
+
+
+def _approval(project: Project, answers: Answers, digest: str,
+              pending: dict[Path, dict]) -> Approval | None:  # fmt: skip
+    from manuscript_guard.approvals import version_of
+
+    if not answers.document.get("approves"):
+        return None
+    return approving.plan(project, answers, digest, version_of(project), pending)
 
 
 def _as_written(filing: Filing) -> Filing:
@@ -79,11 +105,19 @@ def write(project: Project, files: Iterable[Incoming]) -> Iterator[Incoming]:
     """Record the files of one import in their order, each as it was planned. Gives each back as
     it was written, once it is: a record of notes that could not be is refused, with why."""
     unfiled: dict[Path, str] = {}
+    unwritten: set[Path] = set()
     for one in files:
         store.write(project.root, one.outcomes)
         filings = [_written(filing) for filing in _left(project, one, unfiled)]
         unfiled |= {filing.path: filing.refused for filing in filings if filing.refused}
-        yield replace(one, filings=tuple(filings))
+        approval = one.approval
+        if approval is not None and approval.path in unwritten:
+            # Planned on one that a file before it was to write, and could not.
+            approval = _approval(project, one.answers, one.digest, {})
+        written_one = approving.write(approval) if approval is not None else None
+        if written_one is not approval:
+            unwritten.add(approval.path)
+        yield replace(one, filings=tuple(filings), approval=written_one)
 
 
 def _written(filing: Filing) -> Filing:

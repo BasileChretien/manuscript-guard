@@ -20,6 +20,7 @@ import io
 import re
 import shutil
 import sys
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from types import ModuleType
@@ -864,6 +865,13 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     except OSError:
         as_read = ""  # What reads it next says why.
     import_told.asked(as_read, *(["--force"] if args.force else ()))
+
+    def still() -> None:
+        """Held once more right before the first record or text is written: the builds lie between
+        that and the document's opening, and a file saved meanwhile is not what was agreed to."""
+        if look is not None:
+            look.holds(hashlib.sha256(edited.read_bytes()).hexdigest())
+
     if look is not None:
         look.holds(as_read)
     import_told.hides(_cli()._screened_first(edited))
@@ -932,7 +940,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     if numbered.refusal:
         print(import_told.refused(
             import_told.NUMBERING, numbering_refusal(edited.name, numbered.refusal)))  # fmt: skip
-        _comments_all_the_same(project, edited, carried, numbered, ours, applying=args.apply)
+        _comments_all_the_same(project, edited, carried, numbered, ours,
+                               applying=args.apply, still=still)  # fmt: skip
         return 1
     if stale and not args.force:
         print(import_told.refused(
@@ -945,7 +954,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
             f"made in reads as it did at the build, and every hunk still has to be read.",
             force=True,
         ))  # fmt: skip
-        _comments_all_the_same(project, edited, carried, numbered, ours, applying=args.apply)
+        _comments_all_the_same(project, edited, carried, numbered, ours,
+                               applying=args.apply, still=still)  # fmt: skip
         return 1
 
     try:
@@ -1224,6 +1234,8 @@ def _import(args: argparse.Namespace, look: import_told.Told | None = None) -> i
     # and a co-author would be said to have.
     set_otherwise = [] if stale else word_marks.compared(
         sent_as_set, word_marks.texts(edited), named=now_named, known=known)  # fmt: skip
+    if args.apply:
+        still()
     nothing = plan.empty and not set_otherwise
     if nothing and not threads and not strangers and not unaccounted and not unread:
         what = "supplement" if supplementary else "manuscript"
@@ -1465,8 +1477,9 @@ def _threads(project, edited: Path, vouched: dict[str, str], offered) -> list | 
 
 
 def _comments_all_the_same(
-    project, edited: Path, stamp: str, numbered, offered, *, applying: bool
-) -> None:
+    project, edited: Path, stamp: str, numbered, offered, *, applying: bool,
+    still: Callable[[], None],
+) -> None:  # fmt: skip
     """File the comments of a document whose edits were refused whole: a comment nobody
     transcribed is lost to the checks, whatever became of the edits. Only where the
     identifiers say which document it is, and anchored only to a paragraph whose identifier
@@ -1492,6 +1505,8 @@ def _comments_all_the_same(
             f"The comments are not filed: each is filed with the document it was made in, "
             f"and there is no telling which one {edited.name} is."))  # fmt: skip
         return
+    if applying:
+        still()
     if _file_comments(project, edited, threads, stamp=stamp, supplementary=supplementary,
                       applying=applying) and applying:  # fmt: skip
         print("The edits were not imported; the comments are filed all the same.")

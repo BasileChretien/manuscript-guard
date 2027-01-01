@@ -2,8 +2,10 @@
 
 `checks/bundles.csv` gets one row for every page `checker build` writes: when, for whom (the
 name and the ORCID iD the page carries), the page's identifier, the SHA-256 of the random
-token written into it, the digest of the items it carries, how many, and the file. The token
-itself is not kept: the page holds it, and so does the answers file the page writes.
+token written into it, the digest of the items it carries, how many, the file, and what an
+approval given on it is of (`approvals.fingerprint_of`), where it lets its author approve the
+paper. The token itself is not kept: the page holds it, and so does the answers file the page
+writes. A register begun before there was that last column is given it with the next page.
 
 So an answers file that names a page in the register is held to it. Its token must hash to the
 one recorded, and the name and ORCID iD in it must be the ones the page was built for, or
@@ -25,15 +27,18 @@ editor out of it.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import hashlib
 import json
+import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
 REGISTER = "checks/bundles.csv"
-FIELDS = ["built_on", "person", "orcid", "bundle", "token_sha256", "state", "items", "file"]
+FIELDS = ["built_on", "person", "orcid", "bundle", "token_sha256", "state", "items", "file",
+          "approves"]  # fmt: skip
 #: 128 bits: more than anyone will guess, short enough to read in a JSON file.
 TOKEN_BYTES = 16
 
@@ -62,6 +67,7 @@ class Row:
     state: str
     items: str
     file: str
+    approves: str = ""
 
 
 def register_path(project_root: Path) -> Path:
@@ -87,8 +93,31 @@ def append_row(project_root: Path, row: Row) -> None:
     path = register_path(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists()
+    if not new:
+        _with_its_last_column(path)
     with path.open("a", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
         if new:
             writer.writeheader()
         writer.writerow(row.__dict__)
+
+
+def _with_its_last_column(path: Path) -> None:
+    """Name the last column in the first line of a register begun before there was one, and leave
+    every row as it is: a row of this release under the older line would lose what it holds
+    there. The line is kept as a spreadsheet may have saved it: its mark before it, its quotes and
+    its own ending. A first line that is another is left, as it always was."""
+    held = path.read_bytes()
+    mark = codecs.BOM_UTF8 if held.startswith(codecs.BOM_UTF8) else b""
+    held = held.removeprefix(mark)
+    first, end, rows = held.partition(b"\n")
+    first, ending = first.removesuffix(b"\r"), b"\r\n" if first.endswith(b"\r") else b"\n"
+    if next(csv.reader([first.decode("utf-8", "replace")]), None) != FIELDS[:-1]:
+        return
+    beside = path.with_name(path.name + ".part")
+    try:
+        beside.write_bytes(mark + first + f",{FIELDS[-1]}".encode() + ending
+                           + (rows if end else b""))  # fmt: skip
+        os.replace(beside, path)
+    finally:
+        beside.unlink(missing_ok=True)

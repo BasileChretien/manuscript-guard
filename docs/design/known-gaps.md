@@ -3555,8 +3555,10 @@ Open, recorded as each change landed:
   size given as "minimum width 1,200 pixels, height 600 pixels" gives the least width alone, and a
   column's width is in a table's cells. The rule is open then, and the person gives it from the page.
   A wrong one can pass where a page names a block only to point at it, as "see the graphical abstract"
-  does before a sentence on the figures that names none. Pinned by
-  `tests/test_journal_block_words.py::test_a_block_s_value_said_in_other_words_is_not_proposed` and
+  does before a sentence on the figures that names none. "Highlights have up to 400 characters" is
+  taken as the limit of each, which a page also writes for all of them. Pinned by
+  `tests/test_journal_block_words.py::test_a_block_s_value_said_in_other_words_is_not_proposed`,
+  `tests/test_journal_block_words.py::test_characters_with_no_each_are_an_items` and
   `tests/test_journal_block_words.py::test_words_after_another_block_is_pointed_at_are_taken_as_its`.
 - **No real journal profile is distributed**, and no transcribed checklist text. Recipes for
   thirteen checklists are, so a user needs only the official document. Journals get a

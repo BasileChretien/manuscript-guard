@@ -200,13 +200,17 @@ def hold(entry: object, pages: Pages, path: Path) -> Held:
 
 
 def _before(pages: Pages, rule: str, said: str) -> Iterable[str]:
-    """What each page has before each place the words stand on it, for the rule's own pages."""
+    """What each page has before each place the words stand on it, for the rule's own pages, with
+    its lines, by which a heading is known."""
     words = normalise(said).lower()
     for page, text in pages:
         if text is not None and page.holds(rule):
-            folded = normalise(text).lower()
-            for at in standing(folded, words):
-                yield folded[:at]
+            folded = normalise(text)
+            lines = "\n".join(one for one in map(normalise, text.splitlines()) if one)
+            if lines.replace("\n", " ") != folded:  # no heading is known then
+                lines = folded
+            for at in standing(folded.lower(), words):
+                yield lines[:at]
 
 
 def over(one: Held, was: object) -> Held:

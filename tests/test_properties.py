@@ -25418,6 +25418,12 @@ _PROPOSALS_BROKEN = {
         journal_block_words, "_resolution", lambda kind, value, text: True),
     "a model's line is a letter": _proposals_with(
         journal_block_words, "_nearest", lambda one, own, other: True),
+    "a box goes on under the next heading": _proposals_with(
+        journal_block_words, "_under_another_heading", lambda own, before, at: False),
+    "a model's resolution is any that is told of": _proposals_with(
+        journal_block_words, "_asked_for", lambda one: True),
+    "a model's number of an item is the box's": _proposals_with(
+        journal_block_words, "_of_the_rule", lambda name, one, text: True),
 }  # fmt: skip
 
 

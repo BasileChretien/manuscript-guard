@@ -34936,6 +34936,12 @@ PAGE_SAYS = {
     "letters": "In a figure letters are of {size} points or more, and lines of {line} points or "
     "more",
     "beside": "Key points stand after an abstract of no more than {chars} words",
+    "section": "Highlights go in a file of their own.\nA running title\nNo more than {chars} words "
+    "in it",
+    "screen": "Pictures are shown at {chars} dpi on a screen",
+    "sentences": "Each highlight has at most {least} sentences",
+    "waived": "Highlights are not required for a comment",
+    "described": "Authors must provide alt text for the graphical abstract",
 }
 PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "this type's limit": (("limits.abstract_words", ["{a}"], "abstract"), None),
@@ -35003,6 +35009,14 @@ PAGE_ANSWERS: dict[str, tuple[Any, str | None]] = {
     "the lines for the letters": (("figures.min_text_pt", ["{line}"], "letters"), "not-said"),
     "the abstract's words for a box": (("boxes.key-points", ["max_words={chars}"], "beside"),
                                        "not-said"),
+    "the words of the next section": (("boxes.highlights", ["max_words={chars}"],
+                                       "No more than {chars} words in it"), "not-said"),
+    "a screen's resolution": (("figures.min_dpi", ["halftone={chars}"], "screen"), "not-said"),
+    "the sentences of an item": (("boxes.highlights", ["items_max={least}"], "sentences"),
+                                 "not-said"),
+    "what is not required": (("boxes.highlights", ["required=yes"], "waived"), "not-said"),
+    "what another thing is required for": (("graphical_abstract.required", ["yes"], "described"),
+                                           "not-said"),
 }  # fmt: skip
 _HEADINGS = ("Purpose", "Findings", "Outcome", "Setting", "Meaning", "Evidence")
 _STYLES = ("Vancouver", "Harvard", "Chicago", "a house")

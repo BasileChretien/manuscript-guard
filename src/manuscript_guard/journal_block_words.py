@@ -85,6 +85,26 @@ _THE_PAPER = (r"\b(?:papers?|articles?|manuscripts?|submissions?|reports?|review
               r"|stud(?:y|ies))\b")
 _BY_THE_WAY = _re(r"\b(?:of|for|with|in|to|from|by|beside|after|before) (?:[a-z-]+ ){0,3}?"
                   rf"(?:{_THE_PAPER})")
+#: The parts of a paper whose heading ends what a page says of a box. "A summary of the article" is
+#: what a graphical abstract is, and "beside the abstract" says where one stands.
+_PARTS = _re(
+    r"(?<!graphical )(?<!visual )(?<!lay )\babstracts?\b"
+    r"|(?<!graphical )(?<!visual )(?<!lay )(?<!language )(?<!english )(?<!\ba )(?<!short )"
+    r"(?<!brief )"
+    r"\bsummary\b(?! of\b)"
+    r"|\b(?:main|body|full) text\b|\btitle page\b|\bcover(?:ing)? letter\b|\bkey ?words\b"
+    r"|\breferences\b|\bstatements?\b(?! (?:of|that)\b)"
+)
+#: The same of what stands beside the figures.
+_BESIDE_FIGURES = _re(rf"{_PARTS.pattern}|\btables?\b|\bvideos?\b|\baudio\b|\bmulti-?media\b"
+                      r"|\bsupplement(?:s|al|ary)?\b|\bsupporting information\b|\bequations?\b"
+                      r"|\bdata\b|\bappendi(?:x|ces)\b")  # fmt: skip
+#: The most words of a line that is a heading, and what none has in it.
+_HEADING_WORDS = 7
+_NO_HEADING = re.compile(r"[0-9.;:,!?\u2022*]")
+_PLACED = _re(r"\b(?:of|for|with|in|to|from|by|beside|after|before|and|or|than)"
+              r" (?:(?:the|an?|your|its|their) )?"
+              rf"(?:[a-z-]+ )?(?:{_PARTS.pattern})")
 _ALT_TEXT = r"\balt(?:ernative)?[ -]texts?\b"
 #: Of the size of letters in a figure, and of the words in a box or a graphical abstract, what goes
 #: with it and is not in it.
@@ -124,6 +144,14 @@ _SIDE_NAMED = frozenset({"min_width_px", "min_height_px", "max_dpi"})
 _OF = {"alt_text_max_chars": _re(_ALT_TEXT), "legend_words": _re(r"\b(?:legends?|captions?)\b")}
 _EACH = _re(r"\b(?:each|per|every)\b"
             r"|(?<!of )(?<!in )\ban? (?:sentence|statement|point|bullet|item|highlight|message)\b")
+#: An item that has the number that follows: "bullet points of no more than 20 words", "bullets must
+#: not exceed 20 words". After a comma the number may be of them all.
+_ITEM_OF = _re(r"(?:\bbullets?|(?<!key )\bpoints?|\bstatements?|\bmessages?|\bsentences?|\bitems?)"
+               r" (?:of|with|having|containing|have|has|contain|must|should|may|can|need|is|are)\b"
+               r"[^,;:]*$")
+_ONE_ITEM = _re(r"\b(?:each|every|per|an?) (?:[a-z-]+ )?(?:bullet|point|item|highlight|statement"
+                r"|message|one)\b|\bsentences? each\b")
+_SENTENCES = _re(r"^\W*(?:[a-z]+ )?sentences?\b")
 _ALL = _re(r"\b(?:in total|in all|altogether|together|overall|total)\b")
 _LETTERS = _re(r"\b(?:text|fonts?|letter(?:s|ing)?|type ?(?:size|face)?|characters?|labels?)\b")
 _LINES = _re(r"\b(?:lines?|rules?|strokes?)\b(?![ -](?:art|drawings?|illustrations?))")
@@ -133,6 +161,29 @@ _KINDS = {
     "line_art": r"\bline[ -](?:art|drawings?|illustrations?|work)\b|\blineart\b",
 }
 _KIND = re.compile("|".join(f"(?P<{kind}>{way})" for kind, way in _KINDS.items()), re.IGNORECASE)
+_SCREEN = _re(r"\b(?:screens?|monitors?|displays?|displayed|viewed|readable|legible)\b")
+#: What takes back what a sentence says of what is required or asked for. "No more than" does not.
+_AGAINST = _re(r"\b(?:not(?! exceed)"
+               r"|no(?! (?:more|less|fewer|longer|larger|greater|higher|wider|taller)"
+               r" than\b)|never|nor|neither|none|nobody|no-one|without|hardly|rarely|seldom|avoid"
+               r"|cannot|except|other than|may have|might)\b|n't\b")
+#: How a page asks for a resolution: a verb before the number, or "are required" after it.
+_ASKS_FOR = _re(r"\b(?:must|should|needs?|requires?|required|minimum|recommend(?:s|ed)?"
+                r"|resolution is|supply|submit|provide|send|save|use|prepare|scan|export|upload"
+                r"|(?:is|are) (?:sent|supplied|submitted|provided|saved|prepared|scanned))\b")
+_IS_ASKED = _re(r"\b(?:is|are) (?:required|needed|necessary|recommended|preferred|mandatory)\b")
+_TOO_LOW = _re(r"\b(?:too (?:low|small|coarse)|insufficient|inadequate|unacceptable|unsuitable"
+               r"|rejected|refused|returned|replaced)\b")
+#: The words of a line that gives a resolution and says nothing else: "Photographs: 300 dpi".
+_ITS_LINE = frozenset(re.findall(
+    "[a-z]+",
+    "figure figures image images picture pictures artwork illustration illustrations resolution "
+    "resolutions halftone halftones half tone tones photo photos photograph photographs "
+    "photographic continuous combination combinations combined mixed line lineart art drawing "
+    "drawings work color colour gray grey grayscale greyscale scale black white graphical visual "
+    "abstract abstracts file files format formats tif tiff jpg jpeg eps pdf png dpi ppi and or for "
+    "of at in with to the a an all each both other respectively print size final is are",
+))  # fmt: skip
 _IN_ORDER = _re(r"\brespectively\b")
 
 _MUST = r"(?:required|mandatory|compulsory|obligatory)"
@@ -141,27 +192,34 @@ _GIVE = r"(?:submit|provide|include|supply|upload|send|have|contain|add|prepare|
 #: What makes a rule of some authors alone. Nobody can tell from the words whether it is this one's.
 _ONLY = _re(r"\b(?:only|if|unless|on request)\b")
 _GIVEN = r"(?:submitted|provided|included|supplied|uploaded|sent|given|added)"
-#: Up to five words between a verb and what it is about: "provide three to five highlights".
-_FEW = r"(?: [^ .;:!?]+){0,5}? "
+#: Up to five words between a verb and what it is about: "provide three to five highlights", and not
+#: "provide alt text for the graphical abstract".
+_FEW = (r"(?: (?!(?:for|in|of|on|by|with|as|from|beside|after|before|describing)\b)"
+        r"[^ .;:!?]+){0,5}? ")
+#: A word before "required" that leaves it what it says.
+_HOW = r"(?:(?!(?:not|never|no|rarely|seldom|hardly|nor)\b)\w+ )?"
 #: The same between an adjective and its noun, "a required graphical abstract". What is "required
 #: for the graphical abstract" is something else.
 _ITS = r"(?: (?!(?:for|in|of|on|by|with|to)\b)[^ .;:!?]+){0,3}? "
 #: How a page says that it requires NAME, and that it only asks for it.
 _REQUIRES = (
-    rf"(?:NAME|\b(?:they|these|it|this)) (?:is|are|will be) (?:\w+ )?{_MUST}\b(?! (?:that|to)\b)"
+    rf"(?:NAME|\b(?:they|these|it|this)) (?:is|are|will be) {_HOW}{_MUST}\b(?! (?:that|to)\b)"
     rf"|NAME(?: for [^.;]{{1,60}}?)? must (?:also )?be {_GIVEN}\b"
     rf"|NAME ?[(:,-]+ ?{_MUST}\b|\b{_MUST} ?[:,-]?{_ITS}NAME"
-    rf"|\b(?:must|needs? to|ha(?:s|ve) to) (?:also )?{_GIVE}{_FEW}NAME"
+    rf"|(?<!no longer )\b(?:must|needs? to|ha(?:s|ve) to) (?:also )?{_GIVE}{_FEW}NAME"
     rf"|\b(?:requires?|must have){_FEW}NAME"
 )
 _ASKS = (
-    rf"(?:NAME|\b(?:they|these|it|this)) (?:is|are) (?:[a-z]+ )?{_MAY}\b"
+    rf"(?:NAME|\b(?:they|these|it|this)) (?:is|are) {_HOW}{_MAY}\b"
     rf"|(?:NAME|\b(?:they|these|it|this)) (?:is|are) not (?:\w+ )?(?:{_MUST}|necessary|needed)\b"
     rf"(?! (?:that|to|for)\b)"
     rf"|NAME ?[(:,-]+ ?{_MAY}\b|\b{_MAY} ?[:,-]?{_ITS}NAME"
     rf"|\b(?:may|can|could|encouraged to|invited to|welcome to|wish to) (?:also )?{_GIVE}{_FEW}NAME"
     rf"|\b(?:encourages?|invites?|welcomes?|recommends?){_FEW}NAME"
 )
+#: What goes on with what is asked for: "are encouraged but not required".
+_BUT_NOT_REQUIRED = _re(rf"\b(?:but|and|though) (?:(?:is|are) )?not (?:\w+ )?"
+                        rf"(?:{_MUST}|necessary|needed)\b(?! (?:that|to|for)\b)")
 _FORMATS = {
     "tiff": r"\btiffs?\b|\btif\b",
     "eps": r"\beps\b|\bencapsulated postscript\b",
@@ -209,7 +267,7 @@ def says(rule: str, value: object, words: str, before: str = "") -> bool:
     text = normalise(words)
     block, _dot, name = rule.partition(".")
     own = rule if block == BOXES else block
-    if not _about(own, text, normalise(before[-AROUND:])):
+    if not _about(own, text, _by_lines(before)[-AROUND:]):
         return False
     if block == BOXES and isinstance(value, Mapping):
         return all(_field(own, field, held, text) for field, held in value.items()
@@ -233,13 +291,46 @@ def _about(own: str, text: str, before: str) -> bool:
         return False
     if _NAMED[own].search(text):
         return True
-    return _last_named(before) in ((own, None) if own == ARTWORK else (own,))
+    flat = before.replace("\n", " ")
+    at, last = _last_named(flat)
+    if last is not None and _under_another_heading(own, before, at):
+        return False
+    if own == ARTWORK:
+        return last in (own, None)
+    placed = _PLACED.sub(lambda found: " " * len(found[0]), flat)
+    return last == own and not _PARTS.search(placed, at)
 
 
-def _last_named(before: str) -> str | None:
+def _by_lines(text: str) -> str:
+    """The text with each line's white space folded, and no empty line. Where its last line ends,
+    what comes next is on a line of its own."""
+    lines = [line for line in map(normalise, text.splitlines()) if line]
+    return "\n".join(lines) + ("\n" if lines and re.search(r"\n\s*\Z", text) else "")
+
+
+def _under_another_heading(own: str, before: str, at: int) -> bool:
+    """Whether a heading stands after the line on which the block was named last, at `at`. Any ends
+    a box. Under the figures a page has headings of their own, "Resolution", and there only that of
+    another part of the paper does."""
+    line = before.find("\n", at)
+    if line < 0:
+        return False
+    return any(_is_heading(one) and (own != ARTWORK or _BESIDE_FIGURES.search(one))
+               for one in before[line + 1 :].split("\n")[:-1])  # fmt: skip
+
+
+def _is_heading(line: str) -> bool:
+    """Whether a line is a few words with a capital first, no number and no stop. "Three to five
+    bullet points" is a line of a list."""
+    return (line[:1].isupper() and len(line.split()) <= _HEADING_WORDS
+            and _NO_HEADING.search(line) is None and not measures(line))  # fmt: skip
+
+
+def _last_named(before: str) -> tuple[int, str | None]:
+    """The block that is named last, and where its name ends."""
     named = [(found.end(), name) for name, way in _NAMED.items()
              for found in way.finditer(before)]  # fmt: skip
-    return max(named)[1] if named else None
+    return max(named) if named else (0, None)
 
 
 def _field(own: str, name: str, value: object, text: str) -> bool:
@@ -271,10 +362,11 @@ def _each_of(value: object) -> Iterable[float]:
 def _asked(name: str, text: str) -> bool | None:
     """Whether the words require what `name` finds, or only ask for it; None where they say
     neither, or both."""
-    asks, requires = (_re(way.replace("NAME", f"(?:{name})")) for way in (_ASKS, _REQUIRES))
-    no = asks.search(text) is not None
-    yes = _said(requires, asks.sub(" ", text))
-    return None if yes == no or (yes and _ONLY.search(text)) else yes
+    itself = rf"(?:{name})(?!')(?! (?:titles?|captions?|legends?|sources?)\b)"
+    asks, requires = (_re(way.replace("NAME", itself)) for way in (_ASKS, _REQUIRES))
+    rest = _BUT_NOT_REQUIRED.sub(" ", asks.sub(" ", text))
+    no, yes = asks.search(text) is not None, _said(requires, rest)
+    return None if yes == no or _AGAINST.search(rest) or (yes and _ONLY.search(text)) else yes
 
 
 def _taken(text: str) -> set[str]:
@@ -312,16 +404,37 @@ def _along(name: str, one: Measure, axis: str | None) -> bool:
 def _of_the_rule(name: str, one: Measure, text: str) -> bool:
     """Whether the number is of what the rule counts, where its unit can be of two things."""
     beside = f"{one.before} {one.after}"
+    of_an_item = _ITEM_OF.search(one.before) is not None and _ALL.search(one.after) is None
+    if name in ("items_min", "items_max"):  # "no more than two sentences" of each
+        return _SENTENCES.match(one.after) is None or not (
+            of_an_item or _ITEM_OF.search(one.opening) or _ONE_ITEM.search(beside))
     if name == "item_max_words":
-        return _EACH.search(beside) is not None
+        return of_an_item or _EACH.search(beside) is not None
     if name == "max_words":  # "four or five words per label": the four as well
-        return _EACH.search(f"{one.before} {re.split('[,:]', one.closing)[0]}") is None
+        return not of_an_item and (
+            _EACH.search(f"{one.before} {re.split('[,:]', one.closing)[0]}") is None)
     if name in ("item_max_chars", "max_file_mb"):
         return _ALL.search(beside) is None
+    if name == "min_dpi":
+        return _asked_for(one)
     if name in ("min_text_pt", "min_line_pt"):
         own, other = (_LETTERS, _LINES) if name == "min_text_pt" else (_LINES, _LETTERS)
         return _nearest(one, own, other) if other.search(text) else own.search(text) is not None
     return True
+
+
+def _asked_for(one: Measure) -> bool:
+    """Whether a resolution is one the page asks for, by its words or as a line of a list. A
+    screen's, a program's own and one that is too low are told of in the same way but for that."""
+    if _SCREEN.search(f"{one.opening} {one.after}"):
+        return False
+    if one.side is not None:
+        return True
+    sentence = f"{one.opening} {one.closing}"
+    if _AGAINST.search(sentence) or _TOO_LOW.search(one.closing):
+        return False
+    return (_ASKS_FOR.search(one.opening) is not None or _IS_ASKED.search(one.closing) is not None
+            or _ITS_LINE.issuperset(re.findall("[a-z]+", sentence.lower())))  # fmt: skip
 
 
 def _of_the_block(own: str, name: str, one: Measure) -> bool:
@@ -353,7 +466,8 @@ def _resolution(kind: str, value: object, text: str) -> bool:
     """Whether the words give this kind of figure its resolution. They name the kinds before their
     numbers or after them, the same way for each; where they name none it is for all, and "300 and
     1,000 dpi respectively" gives each in its turn."""
-    there = [one for one in measures(text) if one.unit == DPI and one.side != MOST]
+    there = [one for one in measures(text) if one.unit == DPI and one.side != MOST
+             and _asked_for(one)]  # fmt: skip
     kinds = list(dict.fromkeys(str(one.lastgroup) for one in _KIND.finditer(text)))
     if not kinds or not there:
         return any(one.value == value for one in there)

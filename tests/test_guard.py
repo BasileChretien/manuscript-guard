@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_serve_text import _linked  # noqa: E402
 
-from manuscript_guard import guard, guard_rules, hooks_confidential  # noqa: E402
+from manuscript_guard import guard, guard_journal, guard_rules, hooks_confidential  # noqa: E402
 from manuscript_guard.diagnostics import crashes  # noqa: E402
 from manuscript_guard.guard import (  # noqa: E402
     ALLOWED,
@@ -37,7 +37,7 @@ from manuscript_guard.hooks import dispatch  # noqa: E402
 RULES = {**dict.fromkeys((
     "_refusal", "_baseline", "_records_the_assistant", "_attests", "_excepts", "_judges",
     "_decides", "_answers", "_drops", "_an_approval", "_reserves", "_declares",
-), guard_rules), "edited": hooks_confidential}  # fmt: skip
+), guard_rules), "edited": hooks_confidential, "confirms": guard_journal}  # fmt: skip
 
 
 @pytest.fixture

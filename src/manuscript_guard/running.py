@@ -99,6 +99,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.formats import check_format, not_read_in_latex
     from manuscript_guard.gates.gathered import check_gathered
     from manuscript_guard.gates.held_out import check_held_out, check_held_out_reads
+    from manuscript_guard.gates.journal_confirmed import check_rules_confirmed
     from manuscript_guard.gates.methods_review import check_method_passages, check_methods_review
     from manuscript_guard.gates.placed_figures import check_placed
     from manuscript_guard.gates.registration import check_registration
@@ -184,6 +185,7 @@ else:
             "manuscript_guard.gates.formats": ("check_format", "not_read_in_latex"),
             "manuscript_guard.gates.gathered": ("check_gathered",),
             "manuscript_guard.gates.held_out": ("check_held_out", "check_held_out_reads"),
+            "manuscript_guard.gates.journal_confirmed": ("check_rules_confirmed",),
             "manuscript_guard.gates.methods_review": (
                 "check_method_passages",
                 "check_methods_review",
@@ -311,6 +313,7 @@ def gate_run(
             # The pack's main document in a format the journal takes, as the last pack's manifest
             # records it, or as `submit` will pack it.
             ("G4", lambda: check_main_document(project, chosen)),
+            ("G4", lambda: check_rules_confirmed(project, chosen)),
             ("G4", lambda: check_covering_letter(project, namespace, literature.refused)),
             ("G4", lambda: check_shortlist(project)),
             ("G4", lambda: check_package_doi(project, submission=at_submission)),

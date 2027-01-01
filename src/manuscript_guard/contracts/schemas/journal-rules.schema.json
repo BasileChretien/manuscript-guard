@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/journal-rules/1",
   "title": "manuscript-guard journal --json",
-  "description": "What `manuscript-guard journal --json` prints, on every exit but a command line it could not read: the target journal, the pages of its instructions as they are stored, and each rule with what is known of it, its value, its words and where they stand on the page. With --begin, --add or --store it is the same, once that is done, with what was written or why nothing was. It holds no finding: `check` says what is wrong with a profile. A field added keeps the schema's number; a field renamed or removed raises it.",
+  "description": "What `manuscript-guard journal --json` prints, on every exit but a command line it could not read: the target journal, the pages of its instructions as they are stored, and each rule with what is known of it, its value, its words and where they stand on the page. With --begin, --add, --store, --confirm, --no-rule or --take-out it is the same, once that is done, with what was written or why nothing was. It holds no finding: `check` says what is wrong with a profile. A field added keeps the schema's number; a field renamed or removed raises it.",
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
     "maybe": { "type": ["string", "null"] },
@@ -59,13 +59,17 @@
     "rule": {
       "description": "A rule: each one a person is asked about, stated or not, then each other that the profile states.",
       "type": "object",
-      "required": ["rule", "asked", "state", "value", "quote", "places", "times", "person"],
+      "required": ["rule", "asked", "state", "value", "sha256", "quote", "places", "times", "person"],
       "additionalProperties": false,
       "properties": {
         "rule": { "description": "Its key, as in the profile's `quotes`.", "$ref": "#/$defs/text" },
         "asked": { "description": "Whether it is one of the closed list a person is asked about. False for a box, a rule on the figures' files, a statement of another name and the like, which are in the profile and are filled there.", "type": "boolean" },
         "state": { "description": "confirmed: it is in the profile, and a named person confirmed this value with these words. unconfirmed: it is in the profile, and nobody did, or it was changed since. none: a named person says that the pages have no such rule. open: nobody has said anything of it, or the pages were changed since. Null for a rule that is not asked about.", "enum": ["confirmed", "unconfirmed", "none", "open", null] },
         "value": { "description": "What the profile says, as it writes it: a number, a text, a list, a statement with its `id` and `pattern`, or the style's `style_name` and `numbered`. Null where it does not state the rule." },
+        "sha256": { "description": "The digest of its value and its words, null where the profile does not state it. Given back as `agreed`, it confirms the rule that was shown and no other.", "anyOf": [
+          { "$ref": "#/$defs/digest" },
+          { "type": "null" }
+        ] },
         "quote": { "description": "The words of the page it was read from; where a person says that there is no such rule, the sentence that says so, if they gave one. Null for none.", "$ref": "#/$defs/maybe" },
         "places": { "$ref": "#/$defs/places" },
         "times": { "$ref": "#/$defs/times" },
@@ -146,7 +150,7 @@
       "type": ["object", "null"],
       "required": ["code", "says"],
       "additionalProperties": false,
-      "properties": { "code": { "description": "project: the project cannot be read. options: the options do not go together. no-journal: paper.yaml names no journal. profile: the profile cannot be read, or is not valid. page: the file given cannot be stored as a page. already-there: the journal has a profile, or the profile has this page. another-page: another page is stored where this one would go, and `replace` puts this one in its place. refused: a name, an address or a profile that cannot be written as asked. not-written: a file could not be written. unexpected: a fault of the engine's.", "enum": ["project", "options", "no-journal", "profile", "page", "already-there", "another-page", "refused", "not-written", "unexpected"] }, "says": { "description": "The same as the command says it, for a person to read.", "$ref": "#/$defs/text" } }
+      "properties": { "code": { "description": "project: the project cannot be read. options: the options do not go together. no-journal: paper.yaml names no journal. profile: the profile cannot be read, or is not valid. page: the file given cannot be stored as a page. already-there: the journal has a profile, or the profile has this page. another-page: another page is stored where this one would go, and `replace` puts this one in its place. refused: a name, an address or a profile that cannot be written as asked. not-written: a file could not be written. unexpected: a fault of the engine's. Of a rule that a person confirms: rule: it is not one this writes. value: the value is not one it takes. quote: the words are too few, are on no stored page, or do not say the number or the format. person: the name given is nobody's, or a model's. changed: the rule is not the one `agreed` was the digest of.", "enum": ["project", "options", "no-journal", "profile", "page", "already-there", "another-page", "refused", "not-written", "unexpected", "rule", "value", "quote", "person", "changed"] }, "says": { "description": "The same as the command says it, for a person to read.", "$ref": "#/$defs/text" } }
     }
   }
 }

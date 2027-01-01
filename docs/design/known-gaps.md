@@ -3515,7 +3515,9 @@ Open, recorded as each change landed:
   them. A rule read from the right words in the wrong way (a limit for letters given to an
   original article) passes. Where the instructions stand on several pages (`pages:`), a quote
   may be on any of them. Who confirmed a rule, under `confirmed:`, is what the profile says: its
-  digest shows that the rule was not changed since, and not who wrote the name. A limit's number
+  digest shows that the rule was not changed since, and not who wrote the name, nor that they read
+  the page. `journal --confirm` holds the words it is given to at least three, which is no proof that
+  they are enough to know the rule by: "up to 250 words" may be another article's. A limit's number
   is found as digits, with or without a separator of thousands, or as a word up to twenty:
   "three hundred words" fails its limit's check until the quote holds the digits. A limit of
   none or one is not held to its quote's number at all, only its quote to the page: "may not

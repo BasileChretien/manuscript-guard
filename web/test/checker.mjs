@@ -13,7 +13,7 @@
 // sentence an item asks about opens that item beside it, by a click or by Enter, answered there
 // by its buttons and by no key, and the item goes back to the second view with it. Under the
 // paper an author approves it: the page says what is open first, the file saved holds when and of
-// which version, and it can be taken back until then. The page asks no host for anything.
+// which version, and it can be taken back at any time. The page asks no host for anything.
 //
 //   node web/test/checker.mjs <page.html> chrome|firefox [executable]
 //
@@ -521,6 +521,11 @@ try {
         /^You took your approval back\. .*still holds it: write to /.test(told.said),
         `taken back once it is saved: ${JSON.stringify(told)}`);
       check((await saved(signing.page)).approves === null, "a file saved after an approval was taken back holds it");
+      // The browser may have numbered it after the first file, which holds one: it has a name of its
+      // own (round 3 of #1393).
+      const what = await signing.page.$eval("#sentwhat", (p) => p.textContent);
+      check(what.includes("does not hold your approval") && what.includes("-no-approval.json"),
+        `the dialog of a file saved after that: ${what}`);
       told = await shown(signing.page);
       check(/^You took your approval back\. /.test(told.said), `and after that file: ${JSON.stringify(told)}`);
       // Given again and taken back before it is saved: the first file still holds one.
@@ -531,6 +536,23 @@ try {
       await signing.page.click("#approve");
       const again = (await saved(signing.page)).approves || {};
       check(again.at >= given.at, `given again: ${JSON.stringify(again)}`);
+      // The page open twice: what one does, the other knows before it saves or takes one back.
+      const second = await signing.context.newPage();
+      await second.goto(origin + "/", { waitUntil: "load" });
+      await signing.page.bringToFront();
+      await signing.page.click("#approve");
+      await second.bringToFront();
+      check((await saved(second)).approves === null, "a second tab saves an approval taken back in the first");
+      await second.click("#approve");
+      await signing.page.bringToFront();
+      check(((await saved(signing.page)).approves || {}).at, "an approval given in a second tab is not in the first's file");
+      await second.bringToFront();
+      await second.click("#approve");
+      told = await shown(second);
+      check(told.said.includes("still holds it"), `taken back in a second tab: ${JSON.stringify(told)}`);
+      await second.close();
+      await signing.page.bringToFront();
+      await signing.page.click("#approve");
       await signing.page.evaluate(() => localStorage.setItem(APPROVED_KEY, JSON.stringify(
         { ...JSON.parse(localStorage.getItem(APPROVED_KEY)), version: "another" })));
       await signing.page.reload({ waitUntil: "load" });

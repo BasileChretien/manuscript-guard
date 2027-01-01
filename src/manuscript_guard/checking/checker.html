@@ -543,20 +543,30 @@ function answersFile() {
   }, null, 1);
 }
 
+// What the file says of their approval, and its name. Saved after an approval was taken back it has
+// another name than the one that holds it, which a browser would only have numbered.
+function ofApproval() {
+  return approved() ? "It holds your approval of this version of the paper."
+    : APPROVAL ? "It does not hold your approval, which you took back: send this one, and none you saved before it." : "";
+}
+function filename() {
+  return APPROVAL && !approved() ? BUNDLE.filename.replace(/\.json$/, "-no-approval.json") : BUNDLE.filename;
+}
 function save() {
+  freshApproval();
   const text = answersFile();
   const done = Object.keys(S.answers).length;
   const notes = sentNotes().length;
   $("sentwhat").textContent = `${done} of ${BUNDLE.items.length} answered` +
     (notes ? `, and ${plural(notes, "note")} on the paper` : "") +
-    (approved() ? ". It holds your approval of this version of the paper" : "") + `. The file is called ` +
-    `${BUNDLE.filename}; send it back to ${BUNDLE.to || "the corresponding author"}.`;
+    `. ${ofApproval()}`.trimEnd() + ` The file is called ${filename()}; send it back to ` +
+    `${BUNDLE.to || "the corresponding author"}.`;
   $("blob").value = text;
   approvalSaved();
   try {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
-    a.href = url; a.download = BUNDLE.filename; a.click();
+    a.href = url; a.download = filename(); a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   } catch (e) { /* the dialog's text is the fallback */ }
   $("sent").showModal();
@@ -566,9 +576,9 @@ $("prev").onclick = pressed(() => { S.pos = Math.max(0, S.pos - 1); render(); })
 $("next").onclick = pressed(() => { S.pos = Math.min(S.list.length - 1, S.pos + 1); render(); });
 $("save").onclick = save;
 $("copy").onclick = () => {
+  freshApproval();
   $("blob").value = answersFile();
-  $("sentwhat").textContent = "Copy everything in the box and paste it into an email." +
-    (approved() ? " It holds your approval of this version of the paper." : "");
+  $("sentwhat").textContent = `Copy everything in the box and paste it into an email. ${ofApproval()}`.trimEnd();
   approvalSaved();
   $("sent").showModal();
   $("blob").select();
@@ -1186,36 +1196,49 @@ function showNotes(one, picked, editing) {
 }
 
 // An author's approval of the paper (approving.py): under it, what is printed in the authors' names,
-// how much of what the page asks is still open, and the button. It is kept in the browser with the
+// how much of what the page asks is still open, and the button. It is kept in the browser for the
 // version it is of, so a page of another version has none, and goes in every answers file saved
 // until it is taken back (`back`). `saved` is that a file holds this one, and `filed` that a file
 // holds one of this version, this or one taken back before: the page cannot know what was sent, and
 // says who can remove it.
 const APPROVES = PAPER.html && BUNDLE.approves ? BUNDLE.approves : null;
-const APPROVED_KEY = "mg-approves-" + (BUNDLE.notes || BUNDLE.bundle);
 const VERSION = APPROVES ? JSON.stringify(APPROVES.of) : "";
+const APPROVED_KEY = ["mg-approves", BUNDLE.notes || BUNDLE.bundle,
+  ...Object.values(APPROVES ? APPROVES.of : {}).map((digest) => digest.slice(0, 12))].join("-");
 const PARTS = { title_page: "The title page", credit: "Who did what",
   declarations: "The declarations" };
 const APPROVE = "I have read this version, and it may be sent";
 let APPROVAL = null;
-if (APPROVES) {
-  const kept = readStored(APPROVED_KEY, "null");
-  if (kept && kept.version === VERSION && typeof kept.at === "string") {
-    APPROVAL = { version: VERSION, at: kept.at, saved: kept.saved === true,
-      back: kept.back === true, filed: kept.filed === true };
-  }
+// Whether the browser kept it, and so another tab of this page may have changed it since: it is read
+// again before anything goes by it. Where nothing is kept, this page's own stands while it is open.
+let APPROVAL_KEPT = true;
+function freshApproval() {
+  if (!APPROVES || !APPROVAL_KEPT) return;
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(APPROVED_KEY) || "null"); } catch (e) { return; }
+  APPROVAL = kept && kept.version === VERSION && typeof kept.at === "string"
+    ? { version: VERSION, at: kept.at, saved: kept.saved === true, back: kept.back === true,
+        filed: kept.filed === true } : null;
 }
+freshApproval();
+window.addEventListener("storage", (e) => {
+  if (e.key !== APPROVED_KEY && e.key !== null) return;
+  freshApproval();
+  showApproval();
+});
 function approved() { return !!APPROVAL && !APPROVAL.back; }
 function keepApproval() {
   try {
     if (APPROVAL) localStorage.setItem(APPROVED_KEY, JSON.stringify(APPROVAL));
     else localStorage.removeItem(APPROVED_KEY);
-  } catch (e) { /* kept while the page is open */ }
+    APPROVAL_KEPT = true;
+  } catch (e) { APPROVAL_KEPT = false; }
 }
 function approvalSaved() {
-  if (!approved() || APPROVAL.saved) return;
-  APPROVAL.saved = APPROVAL.filed = true;
-  keepApproval();
+  if (approved() && !APPROVAL.saved) {
+    APPROVAL.saved = APPROVAL.filed = true;
+    keepApproval();
+  }
   showApproval();
 }
 function showApproval() {
@@ -1238,8 +1261,8 @@ function showApproval() {
   const to = BUNDLE.to || "the corresponding author";
   $("approve").textContent = approved() ? "Take my approval back" : APPROVE;
   $("approvesaid").textContent = !APPROVAL ? "" : APPROVAL.back
-    ? `You took your approval back. No file you save from now on holds it. The one you saved before ` +
-      `still holds it: write to ${to}, if you sent it.`
+    ? `You took your approval back. No file you save from now on holds it. Any you saved while it was ` +
+      `given still holds it: write to ${to}, if you sent one.`
     : APPROVAL.saved
     ? `You approved this version on ${spoken(APPROVAL.at)}, and the answers you saved say so.`
     : `You approved this version on ${spoken(APPROVAL.at)}. It goes with your answers: press ` +
@@ -1258,7 +1281,11 @@ function renderApproval() {
     if (/^(https?:|mailto:)/i.test(a.getAttribute("href"))) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
   });
   $("approve").onclick = pressed(() => {
-    APPROVAL = !approved() ? { version: VERSION, at: stamp(), saved: false, back: false,
+    // What the button said is what is done: where another tab did it already, nothing is.
+    const giving = !approved();
+    freshApproval();
+    if (giving === approved()) { showApproval(); return; }
+    APPROVAL = giving ? { version: VERSION, at: stamp(), saved: false, back: false,
       filed: !!APPROVAL && APPROVAL.filed } : APPROVAL.filed ? { ...APPROVAL, back: true } : null;
     keepApproval();
     showApproval();

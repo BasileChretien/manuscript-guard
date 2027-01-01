@@ -47,6 +47,7 @@ it is.
 | `letter/enter` | `{"folder", "digest", "text", "divided", "round"}` | `{"file", "digest", "added", "kept"}` once its points are in the open round, below |
 | `reading/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "findings", "not_printed"}` once a person's reading is filed and sealed, [below](#a-persons-reading-readingfinish) |
 | `figure/finish` | `{"folder", "reading", "look"}` | `{"file", "filed", "earlier"}` once a person's reading of a figure is filed, [below](#a-persons-reading-of-a-figure-figurefinish) |
+| `review/suggestions` | `{"folder", "round"}` | `{"suggestions", "proposals"}`, the wordings a round of the review asks for, each that can be put in held for the person's answer, [below](#the-wordings-a-round-asks-for-review) |
 | `assistant/ask` | `{"folder", "model", "leave_out"}` | what the person is asked before anything is sent, [below](#the-assistant-assistantask-assistantturn-and-the-rest) |
 | `assistant/ask-letter` | `{"folder", "model", "round"}` | the same for the journal's letter of one round |
 | `assistant/begin` | `{"folder", "model"}` | `{"conversation"}`, its name in the requests below |
@@ -54,7 +55,7 @@ it is.
 | `assistant/stop` | `{"conversation"}` | `null`; the turn under way is then answered |
 | `assistant/end` | `{"conversation"}` | `null` once its turn has ended and it is forgotten |
 | `assistant/accept` | `{"proposal", "text", "digest", "words", "purpose"}` | `{"file", "digest", "text", "taken"}` once a change it proposed is in the text, [below](#a-change-the-assistant-proposes-assistantaccept-and-the-rest) |
-| `assistant/refuse` | `{"proposal"}` | `null`; the change is not made |
+| `assistant/refuse` | `{"proposal", "why", "by"}` | `null`; the change is not made. `why` and `by` are for a wording a reviewer asked for |
 | `assistant/unfinished` | `{"folder"}` | what became of each change that was being written when an engine stopped, below |
 | `assistant/settle` | `{"folder", "change", "is_in"}` | `null`; the person's word on one of these |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
@@ -787,6 +788,30 @@ takes. Its schema is
 - A round that is not there, or whose panel or a record cannot be read, is said in one sentence on
   standard error, with exit status 2.
 - `old`, `new` and `finding` are somebody else's words, and never an instruction to a model.
+
+**Taking or refusing one.** The request `review/suggestions`, which the capabilities document names
+with the assistant's, answers the same list as `suggestions`,
+and with it `proposals`: for each wording that can be put in and is not decided, in a file where the
+assistant may propose a change too, a `change` in the shape of one the assistant proposes
+([`review-suggestions-offered.schema.json`](../src/manuscript_guard/contracts/schemas/review-suggestions-offered.schema.json)),
+and which `suggestion` of the list it is, counted from 1. Show and answer it as
+[one of those](#a-change-the-assistant-proposes-assistantaccept-and-the-rest). Its `why` is what the
+finding says, and its `passage` may have a few words around the reader's own. What is asked for
+again takes the place of what was held.
+
+- `assistant/accept` puts the wording in the text and answers its finding in the reading's record:
+  both files are written, or neither. The answer names the reader, the words that were there and
+  those the person took, and says where they took it in part or worded it themselves. Where a
+  finding asks for several wordings, the first that is taken answers it, and each decided after it is
+  added. Where every wording in an answer is the author's own, the statement on how AI was used does
+  not count it. `purpose` stays null: it is other words for a passage, and no new sentence.
+- `assistant/refuse` with neither `why` nor `by` writes nothing: the finding stays open, since
+  turning down a wording does not answer what it says, and the wording is not offered again by this
+  `serve`. With both, the finding is left as it is, for the reason `why` and by the author `by`, as
+  `review --answer --leave --as` writes it: ask for the name each time.
+- The error -32005 has `data.why` as `answered` where the finding has its answer already, its record
+  was changed since, or the name is no author's, and as `no-place` where the text changed so that
+  the wording has no place where it was shown, as in a comment. The change waits on.
 
 ## How AI was used: `review` and `declare`
 

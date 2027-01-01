@@ -253,7 +253,8 @@ seal still holds.
 
 `review --suggestions --json` writes no document. It prints each edit with the file and the line
 where its words stand today, or why it cannot be put in, for a program that shows it in the text
-([serve.md](serve.md#the-wordings-a-round-asks-for-review)).
+([serve.md](serve.md#the-wordings-a-round-asks-for-review)). Taken there, it answers its finding as
+one accepted in Word does.
 
 ## What a provider keeps
 

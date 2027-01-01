@@ -82,7 +82,7 @@ def test_every_kind_of_record_is_listed_those_with_none_too(paper: Path, capsys)
     """A page that lists the kinds takes them from here, so that a kind added is on it."""
     said = told(paper, capsys)
     assert [one["kind"] for one in said["kinds"]] == [kind.name for kind in KINDS]
-    assert len(said["kinds"]) == 8
+    assert len(said["kinds"]) == 9
     assert all(one["title"] and one["did"] and one["records"] == [] for one in said["kinds"])
 
 

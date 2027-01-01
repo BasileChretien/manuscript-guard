@@ -44,6 +44,7 @@ from manuscript_guard.panel.providers import (
     Model,
     Provider,
     in_context_window,
+    of_ollama,
     usable_key,
 )
 from manuscript_guard.panel.reply import SCHEMA, sent_schema
@@ -136,7 +137,13 @@ class Reply:
 
 
 def build_body(
-    model: Model, system: str, user: str, *, max_output_tokens: int | None = None
+    model: Model,
+    system: str,
+    user: str,
+    *,
+    max_output_tokens: int | None = None,
+    reply: tuple[str, dict] | None = None,
+    reasons: bool = True,
 ) -> bytes:
     """The request body, as the bytes that are sent. It never holds the key.
 
@@ -146,8 +153,13 @@ def build_body(
     its server to hold the reply to (Drug_Japan D43); one that takes only JSON mode is asked
     for a JSON object. Either way the reply is
     validated when it comes back, and refused if it does not fit.
+
+    `reply` is the name and the schema of another answer than a review's. Without `reasons`, a
+    model of Ollama's is asked to answer at once: one that reasons filled its context window
+    and answered nothing (R11). Another provider's has no such switch they all take.
     """
     provider = model.provider
+    named, schema = reply if reply is not None else (SCHEMA, sent_schema())
     if provider.api == ANTHROPIC:
         body: dict = {
             "model": model.name,
@@ -166,12 +178,14 @@ def build_body(
         if provider.json_schema:
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": SCHEMA, "schema": sent_schema(), "strict": False},
+                "json_schema": {"name": named, "schema": schema, "strict": False},
             }
         elif provider.json_mode:
             body["response_format"] = {"type": "json_object"}
         if max_output_tokens and provider.max_tokens_field:
             body[provider.max_tokens_field] = max_output_tokens
+        if not reasons and of_ollama(model):
+            body["reasoning_effort"] = "none"
     return json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
 
 
@@ -357,7 +371,7 @@ def refuse_status(model: Model, response: HttpResponse, key: str | None) -> Call
         return CallFailed(
             "rejected",
             f"{provider.host} answered with a redirect (HTTP {status}), which is not "
-            "followed: it would carry the key and the manuscript to another host",
+            "followed: it would carry the key and what was sent to another host",
         )
     said = scrub(words_of_error(response), key)
     return CallFailed("rejected", f"{provider.name} answered HTTP {status}: {said}")
@@ -604,7 +618,7 @@ def call(
                 raise CallFailed(
                     "timeout",
                     f"{where}: {scrub(str(exc), key)}. Not asked again: a model this machine "
-                    "runs may need longer for a whole manuscript, and review.timeout_seconds in "
+                    "runs may need longer for a long text, and review.timeout_seconds in "
                     "paper.yaml sets how long a call is waited for",
                 ) from None
             if exc.kind == "timeout":

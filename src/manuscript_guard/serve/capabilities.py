@@ -42,7 +42,7 @@ OUTPUTS: dict[str, tuple[str, ...]] = {
     "confidential": ("confidential", "confidential-deletion"),
     "covering-letter": ("covering-letter", "check"),
     "doctor": ("doctor",), "impact": (), "import": ("import",),
-    "journal": ("journal-rules",), "next": ("next",),
+    "journal": ("journal-rules", "journal-sending"), "next": ("next",),
     "package": ("packaging", "check"), "palettes": (), "passages": (),
     "proof": ("proof",), "read": (), "references": (), "related": (),
     "respond": ("respond", "check", "build", "letter"),

@@ -41,6 +41,7 @@ import errno
 import hashlib
 import posixpath
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
@@ -414,14 +415,17 @@ def _inside(path: Path, directory: Path) -> bool:
     return True
 
 
-def leads_out(project: Project) -> tuple[str, str] | None:
+def leads_out(project: Project, among: Collection[str] | None = None) -> tuple[str, str] | None:
     """The first of the paper's folders that is not under its own, by its key in `paths` and as it
-    is written, or None. One that `paper.yaml` does not name can still be a link.
+    is written, or None. One that `paper.yaml` does not name can still be a link. `among` are the
+    keys to ask of, each where it is None.
 
     The names are asked before the disk is, on either system's rules: on Windows, looking whether
     `//computer/share` is there signs in to that computer.
     """
-    folders = {**DEFAULT_PATHS, **project.paper.get("paths", {})}
+    folders = {which: folder for which, folder
+               in {**DEFAULT_PATHS, **project.paper.get("paths", {})}.items()
+               if among is None or which in among}  # fmt: skip
     for which, folder in folders.items():
         written = PureWindowsPath(folder)
         steps = posixpath.normpath(written.as_posix()).split("/")

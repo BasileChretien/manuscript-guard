@@ -1,8 +1,8 @@
 # A journal's rule is proposed from its page and confirmed by a person
 
-Designed 2026-12-31. The first two of its [four pull requests](#in-four-pull-requests) are built: what
-is known of each rule, a profile with no rule in it and its further pages, and a rule that a person
-confirms. A model does not read the page yet.
+Designed 2026-12-31. The first three of its [four pull requests](#in-four-pull-requests) are built: what
+is known of each rule, a profile with no rule in it and its further pages, a rule that a person
+confirms, and a model that reads the page and proposes.
 
 The desktop app's release 0.3 has a page where a
 person saves their journal's instructions, a model proposes each rule it finds there, and the
@@ -68,7 +68,7 @@ does, and then it has its sentence too. Neither is a rule, and `check` holds the
 
 `journal --json` gives them all: the journal, its pages, each rule with its state, its value, its
 words and where they stand on the page, by line, with the lines around them (`journal_rules.py`).
-`proposed` is not in what it gives until a command can propose a rule. A cell of a table is
+What a model proposed stands beside each, with the readings that say it (`journal_proposals.py`). A cell of a table is
 a line of its own in the stored text, so "250 characters" says nothing without the line before it.
 A rule of the profile that is not on the list, a box or an artwork rule, is given as well and marked
 as one this command does not write. `manual:`, the rules no check can read, is a list apart.
@@ -156,10 +156,16 @@ proposals down.
 
 **Each proposal is held before it is given**, by the rules of G4 and some of its own:
 
-- its words are on a page, at least three of them, and its number is in them;
+- its words are on a page, at least three of them, and its number is in them. A limit of 0 or 1 has
+  to be said of what it counts too, "no more than one table" or "no figures", though a person's own
+  word is not held to that;
+- the name of a style is in the words, and the words say whether it numbers, how the review is
+  blinded, which spelling it is, or whether the abstract is structured. Each is a closed list of
+  ways to say it, in English, and a value with a "not" or its like before it in its sentence, or one
+  after it that turns it down, is not said by them;
 - each heading of a list is in the words, and "Abstract" is no heading of an abstract;
 - a statement's words name it: a sentence that asks for a funding statement says something of
-  funding, a grant or support;
+  funding, a grant or support. The words looked for are English ones (Known gaps);
 - a kind of file is named in the words;
 - the rule is one of the list. Anything else the page asks for is proposed for `manual`.
 
@@ -169,9 +175,30 @@ limits were lost that way in the try that asked for every type, and none in the 
 A person finds such a sentence on the page in a moment, while a rule matched by likeness would carry
 words that nobody wrote.
 
+In doubt nothing is proposed. A right sentence with a "not" about something else in it is refused, and
+costs the person a look at the page. That is the cheaper of the two mistakes: a wrong value beside
+real words of the page looks borne out by them.
+
+What the profile has already is laid beside a proposal only where it is of the same style, and where
+the words do not say the other thing. Where it is not, the question shows it as what a yes takes the
+place of.
+
 **The reading is kept**, in `profiles/journals/readings/`: the model, the day, the digests of the
 pages and of the request, the tokens, each proposal, and each one refused with its reason. So nobody
-pays twice for the same pages. A reading of pages that have since changed is said to be old.
+pays twice for the same pages. A reading of pages that have since changed is said to be old. Each is
+held to the pages again whenever it is read, so one changed by hand, or whose sentence has left the
+page, proposes nothing.
+
+**What the profile has beside a proposal stays.** A model that gives a style's name says nothing of
+whether it numbers. So where the profile has more of the same style, or a statement with a heading of
+its own, the proposal is laid over it. The person sees and confirms the two together, and its digest
+is that of the two. Where another style or heading is proposed, what it would take the place of is
+shown under it.
+
+**A proposal is confirmed as it stands.** `--confirm <rule> --as <person>` takes the one value that is
+proposed where the profile states none, and `--agreed` with a proposal's digest takes that one. Where
+two are proposed, neither is chosen for the person. Once somebody has settled a rule, what was proposed
+of it is shown no more.
 
 ## What `check` says
 
@@ -211,11 +238,12 @@ are now, since that they were read right and that the paper follows them are two
 
 1. The states and `journal --json`, `--begin`, the further pages: built.
 2. `--confirm`, `--no-rule`, `--take-out`, the finding, the hook and the skill: built.
-3. `--propose`, and the readings.
+3. `--propose`, the readings, and the exception in the statement on the use of AI: built.
 4. The boxes, the graphical abstract and the artwork guide, for both.
 
 The app's page can be built on the first two, for a person who has no model. The third adds the
-proposals to it.
+proposals to it. A run keeps to one request: a page longer than the model's window is the provider's
+to refuse, and it is not cut or sent in parts.
 
 ## What Basile decided
 
@@ -234,9 +262,9 @@ was recommended here, and each can still be turned round.
    picks theirs from a longer and less reliable list.
 3. **A model that read the journal's page is not named in the statement on the use of AI.** It saw
    nothing of the paper and wrote nothing in it. This is the first exception, and the only one, to his
-   rule of November 2026 that every record of a model's work counts for the statement. It is to be made
-   in one place, where the statement gathers the records, so that turning it round is one line. `review
-   --ai-use` is to list such a reading apart, as one the statement does not need.
+   rule of November 2026 that every record of a model's work counts for the statement. It is made in one
+   place, `NOT_NEEDED` in `gates/ai_use.py`: with nothing in it, the model is named like any other.
+   `review --ai-use` lists such a reading apart, as one the statement does not need.
 4. **Any person who gives their name may confirm a rule**, and not only an author. It says that a page
    was read right, which an assistant or a librarian can do. The other way is one of the authors only,
    as for an answer to a finding.

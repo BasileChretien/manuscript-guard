@@ -38,6 +38,7 @@
           "kind",
           "title",
           "did",
+          "in_statement",
           "records"
         ],
         "additionalProperties": false,
@@ -53,6 +54,10 @@
           "did": {
             "type": "string",
             "description": "What the model did, as the statement says it after the model's name: `read the manuscript`."
+          },
+          "in_statement": {
+            "type": "boolean",
+            "description": "Whether the statement names the models of these records. false: they read nothing of the paper, as a model that read the journal's page alone. Show them apart."
           },
           "records": {
             "type": "array",

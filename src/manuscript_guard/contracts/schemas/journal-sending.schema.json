@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/journal-sending/1",
+  "title": "manuscript-guard journal --propose --dry-run --json",
+  "description": "What `manuscript-guard journal --propose --dry-run --json` prints: the one request that would be sent, to whom, how much and on what terms. It sends nothing. It holds the text of the journal's stored pages, the type of article and our instructions, and nothing of the paper. A field added keeps the schema at /1; a field renamed or removed, or a value added to a fixed list, makes it /2.",
+  "$defs": {
+    "goes": {
+      "enum": ["third-party", "this-machine", "passed-on", "not-known"],
+      "description": "third-party: to somebody else's server. this-machine: to a server on this machine: one that paper.yaml adds may pass it on without this tool knowing, and of a model of Ollama's, Ollama said that it runs here. passed-on: to a server on this machine that is known to send it on, as Ollama does for its cloud models, whatever their name. not-known: to the Ollama on this machine, which has not said whether it sends it on: it did not answer, or does not list the model. Never show it as staying on this machine."
+    },
+    "terms": {
+      "type": ["object", "null"],
+      "description": "What the provider's own pages said of an account with a key and no agreement beyond the standard terms. null where nothing is recorded: a provider paper.yaml adds, whose terms only the author knows, or a server that is not Ollama's and that the Ollama on this machine passes a call on to.",
+      "required": ["who", "read", "trains", "trained", "kept", "nothing_kept", "mind", "pages"],
+      "additionalProperties": false,
+      "properties": {
+        "who": { "type": "string", "description": "The provider as a person knows it." },
+        "read": { "type": "string", "format": "date", "description": "The day the pages were read. They change." },
+        "trains": {
+          "enum": ["no", "depends", "yes"],
+          "description": "Whether what is sent is used to train models. no: not unless the person opts in. depends: on their plan, a setting or whom the request is passed to. yes: the provider says so, and its pages name no setting that refuses it for the API."
+        },
+        "trained": { "type": "string", "description": "The same in words." },
+        "kept": { "type": "string", "description": "How long a request is kept, and where." },
+        "nothing_kept": { "type": "string", "description": "Whether the provider can be asked to keep nothing." },
+        "mind": { "type": ["string", "null"], "description": "What is easy to miss, null where there is nothing." },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["title", "url"],
+            "additionalProperties": false,
+            "properties": { "title": { "type": "string" }, "url": { "type": "string" } }
+          },
+          "description": "The provider's own pages that were read."
+        }
+      }
+    },
+    "key": {
+      "type": ["object", "null"],
+      "description": "null where the provider takes no key. The key is never here.",
+      "required": ["variable", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "variable": {
+          "type": "string",
+          "description": "The environment variable the key is read from at a terminal, and its name in `keys` of `serve`'s `run`."
+        },
+        "state": {
+          "enum": ["set", "unset", "unusable"],
+          "description": "Whether this process has it. unusable: it is set, to something that is not a key. A front end that gives keys itself sees unset."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "tool_version",
+    "project",
+    "journal",
+    "article_type",
+    "model",
+    "pages",
+    "sends",
+    "to",
+    "size",
+    "reply",
+    "request",
+    "on_file",
+    "custodian",
+    "stops",
+    "fingerprint"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/journal-sending/1" },
+    "tool_version": { "type": "string" },
+    "project": { "type": "string", "description": "The project's folder." },
+    "journal": { "type": "string", "description": "The target journal's profile, by its name." },
+    "article_type": { "type": "string", "description": "The type of article that is asked about. Its words are on one of the pages." },
+    "model": { "type": "string", "description": "provider/model. It is chosen for this one run, and no setting is written." },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The stored pages whose whole text is sent.",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256", "bytes"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string", "description": "From the project's root." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The digest of its text, as the profile records one." },
+          "bytes": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "sends": {
+      "type": "object",
+      "required": ["what", "not_sent"],
+      "additionalProperties": false,
+      "properties": {
+        "what": { "type": "array", "items": { "type": "string" }, "description": "What the request holds, in words." },
+        "not_sent": { "type": "array", "items": { "type": "string" }, "description": "What is not in it, in words." }
+      }
+    },
+    "to": {
+      "type": "object",
+      "required": ["provider", "builtin", "host", "base_url", "goes", "where", "key", "terms"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "type": "string" },
+        "builtin": { "type": "boolean", "description": "false: paper.yaml adds it, at an address of its author's choice." },
+        "host": { "type": "string", "description": "The host, with its port, as the person is asked about it." },
+        "base_url": { "type": "string", "description": "The whole address. A key is given to a provider at this address and no other." },
+        "goes": { "$ref": "#/$defs/goes" },
+        "where": { "type": "string", "description": "Where the request goes, in words." },
+        "key": { "$ref": "#/$defs/key" },
+        "terms": { "$ref": "#/$defs/terms" }
+      }
+    },
+    "size": {
+      "type": "object",
+      "required": ["bytes", "tokens"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 0 },
+        "tokens": { "type": "integer", "minimum": 0, "description": "At four characters a token: an estimate. No price is built in." }
+      }
+    },
+    "reply": {
+      "type": "object",
+      "required": ["cap_tokens", "wait_seconds", "said"],
+      "additionalProperties": false,
+      "properties": {
+        "cap_tokens": {
+          "type": ["integer", "null"],
+          "description": "The most tokens the answer may have, null where the provider documents no way to set one."
+        },
+        "wait_seconds": { "type": "integer", "minimum": 1, "description": "How long the answer is waited for." },
+        "said": { "type": "array", "items": { "type": "string" }, "description": "Both in words." }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["sha256", "file", "as_text"],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Of the request's body, which `file` holds." },
+        "file": { "type": "string", "description": "Where the request's body was written for the person to read, in the project." },
+        "as_text": { "type": "string", "description": "The same laid out for reading." }
+      }
+    },
+    "on_file": {
+      "type": ["string", "null"],
+      "description": "The reading that answers this very request already, which is then not sent again; null where there is none."
+    },
+    "custodian": {
+      "type": "boolean",
+      "description": "Whether paper.yaml says that the data's custodian restricts sending. It does not stop this request, which holds no data and nothing computed from them: say so to the person."
+    },
+    "stops": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Why a run would send nothing as things stand. A key that is not set is not here: `to` says it."
+    },
+    "fingerprint": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Stands for the request and where it goes. Given back as `agreed` with `yes`, it sends this and nothing else. null where there is nothing to agree to."
+    }
+  }
+}

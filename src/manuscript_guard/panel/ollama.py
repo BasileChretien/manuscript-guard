@@ -40,9 +40,10 @@ from manuscript_guard.panel.providers import (
     plain_host,
 )
 
-#: How long the question may take in all, in seconds. Where nothing listens at the address,
-#: Windows takes about four to say so, two for each of the two addresses of `localhost`.
-PATIENCE = 5.0
+#: How long a question may take in all, in seconds. Where nothing listens at the address the system
+#: says so, on Windows in about four, so this is for an Ollama that is there and slow: one took 31
+#: to say what a model holds whose file nothing had opened that day.
+PATIENCE = 60.0
 #: Set to anything but an empty string, Ollama is not asked, as if it were off. For a run that
 #: must not depend on the machine it is on: the test suite sets it.
 NO_OLLAMA = "MANUSCRIPT_GUARD_NO_OLLAMA"

@@ -120,13 +120,27 @@ _ENDS = (r"(?:(?:rejection|acceptance)(?!\s+(?:of|rates?|by|among|in|criteri))"
          r"|(?:major|minor|substantial|extensive)\s+revisions?(?!\s+of)"
          r"|publication(?!\s+(?:bias|dates?|years?|types?|status|of\s+(?!(?:the|this)\s+paper)))"
          r"|to\s+(?:reject|accept|publish|decline))")  # fmt: skip
+_MUST_BE = (r"(?:should|must|can(?:not)?|could|may|ought\s+to|deserves\s+to|needs?\s+to|has\s+to)"
+            r"\s+(?:not\s+|never\s+)?be\s+(?:\w+ly\s+)?")  # fmt: skip
+#: What a review says in the words of a verdict, and is none: when a thing is to be done, what
+#: becomes of a hypothesis, that the code or the data are to be published, and what is granted.
+_NONE = re.compile("|".join((
+    r"\b(?:before|until|after|prior\s+to|upon)\s+(?:(?:its|the|final|full)\s+){0,2}"
+    r"(?:publication|acceptance)\b",
+    r"\b(?:null|hypothes[ie]s)\b(?:[^.;]|\.(?=\d)){0,80}?"
+    rf"\b(?:it|they)\s+{_MUST_BE}(?:rejected|accepted)\b",
+    r"\bto\s+(?:reject|accept|publish)\s+(?:(?:an?|all|any|both|the|this|that|these|their|its|of"
+    r"|full|raw|analysis|study)\s+){0,3}"
+    r"(?:null|hypothes[ie]s|codes?|data(?:sets?)?|protocols?|plans?|scripts?)\b",
+    r"\b(?:codes?|data(?:sets?)?|protocols?|plans?|scripts?)\s+(?:\w+\s+){0,2}?(?:of|from|in|behind"
+    rf"|for|with)\s+(?:the|this|that|their|your)\s+{_WORK}\s+{_MUST_BE}published\b",
+    rf"\bit\s+{_MUST_BE}accepted\s+that\b",
+)), re.IGNORECASE)  # fmt: skip
 #: How a verdict is said, in English. Whole phrases: a paper is about what is accepted, rejected
 #: and published as often as a review is.
 _VERDICTS = re.compile("|".join((
     rf"\b(?:recommend|suggest|advis|propos|support|favou?r|endors)\w*\b[^.;]{{0,40}}?\b{_ENDS}",
-    rf"\b{_WORK}(?:,[^,.;]{{1,60}},)?\s+(?:should|must|can(?:not)?|could|may|ought\s+to|deserves\s+to"
-    r"|needs?\s+to|has\s+to)\s+(?:not\s+|never\s+)?be\s+(?:\w+ly\s+)?"
-    r"(?:rejected|accepted|published|declined)\b",
+    rf"\b{_WORK}(?:,[^,.;]{{1,60}},)?\s+{_MUST_BE}(?:rejected|accepted|published|declined)\b",
     r"\b(?:un)?(?:suitable|acceptable|ready|fit|appropriate)\s+for\s+"
     r"(?:publication|acceptance|publishing|(?:this|the)\s+journal)\b",
     r"\b(?:un)?publishable\b",
@@ -138,4 +152,5 @@ _VERDICTS = re.compile("|".join((
 
 def says_a_verdict(text: str) -> bool:
     """Whether a text says what should become of the paper, in one of the ways above."""
-    return _VERDICTS.search(" ".join(text.split())) is not None
+    left = _NONE.sub(lambda found: "_" * len(found[0]), " ".join(text.split()))
+    return _VERDICTS.search(left) is not None

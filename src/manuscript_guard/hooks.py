@@ -825,42 +825,50 @@ _WORD_OR_END = re.compile(
     r"(?P<flow>[\d&*]?[<>]{1,3}&?[ \t]*[^\s\[\](),;&|<>]*)|[\n;&|]|@\(|[^\s\[\](),;&|<>]+"
 )
 _DELETE = re.compile(r"delete(?![\w-])")
-_READ = re.compile(r"\s*read(?![\w-])", re.IGNORECASE)
+_READ = re.compile(r"read(?![\w-])")
 #: A word in which a shell or Python puts another.
 _FILLED_IN = re.compile(r"[^/]*(?:\$|\{|%\w|@[\w(])")
+#: More words than a command has.
+_MANY = 1 << 30
 
 
 def _acts_on_theirs(command: str) -> str | None:
     """`delete` or `read` where this command may run that verb of `confidential`, whatever the
     folder: one that is named in full is refused before this (`hooks_confidential`), and one in a
     variable is not seen. The first word after `confidential` that is a verb tells: `start
-    reviews/delete` deletes nothing. A word that is filled in may be one where the verb stands,
-    after the options, and nowhere else; it is taken for `delete`, unless `read` comes next. `read`
-    too counts there alone: a message may have the word."""
+    reviews/delete` deletes nothing. A word that is filled in may be one where the verb stands, at
+    once or after an option, and nowhere else; it is taken for `delete`, unless `read` comes after
+    it. `read` too counts there alone: a message may have the word. An option may take several
+    words, `--file` any number of them and another a name with spaces, so after one the verb may be
+    any word that follows."""
     for between in (" ", ""):  # a line that goes on, between two words or inside one
         text = _LISTED.sub(lambda found: f" $ confidential{'' if found[1] else ' $'}",
                            re.sub(r"[\\`]\r?\n", between, command))  # fmt: skip
         text = re.sub(r",\s*", " ", re.sub("[`'\"]", "", _QUOTED.sub(r"\2 .", text)))
         if not _NAMES_TOOL.search(text):
             continue
-        before, follows, within = "", False, 0  # the verb is within so many words
+        before, follows, within, filled = "", False, 0, False  # the verb is within so many words
         for found in _WORD_OR_END.finditer(text):
             word = found[0].replace("\\", "").casefold()
             if follows and found["flow"]:
                 continue
             if word in ("\n", ";", "&", "|") or follows and word in ("start", "add", "show"):
+                if filled:
+                    return "delete"
                 follows = False
             elif follows and _DELETE.match(word):
                 return "delete"
             elif follows and within > 0 and _FILLED_IN.match(word):
-                return "read" if _READ.match(text, found.end()) else "delete"
+                filled = True
             elif follows and within > 0 and _READ.match(word):
                 return "read"
             elif word == "confidential" and _RUN_BY.search(f"{before} "):
                 follows, within = True, 1
-            elif follows:  # an option may have a value, and then comes the verb
-                within = 2 if within > 0 and word.startswith("-") else within - 1
+            elif follows:
+                within = _MANY if within > 0 and word.startswith("-") else within - 1
             before = found[0]
+        if filled:
+            return "delete"
     return None
 
 

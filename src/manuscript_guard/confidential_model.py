@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from manuscript_guard.confidential import marked
 from manuscript_guard.confidential_folder import READINGS
 from manuscript_guard.confidential_points import Held, Section, Text, asked_for, held, parsed
-from manuscript_guard.confidential_reading import Version, is_a_paper, is_an_input, versions_in
+from manuscript_guard.confidential_reading import Version, is_a_paper, versions_in
 from manuscript_guard.contracts import ContractError
 from manuscript_guard.digests import sha256_of
 
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 KEPT = "manuscript-guard/confidential-reading/1"
 UNREADABLE, NOT_KEPT = "unreadable", "not-kept"
+_MATHS = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 
 _ASKED = """\
 You are helping a scientist who was asked by a journal to review a paper. The paper follows, all of
@@ -115,22 +116,24 @@ def gather(folder: Path, files: Sequence[Path]) -> Paper:
         raise ContractError(f"{found}. Nothing was read")
     root = found.folder
     listed = versions_in(root) if not files else _versions_or_none(root)
-    chosen = [_of(root, file) for file in files] or [
+    chosen = list(dict.fromkeys(_of(root, file) for file in files)) or [
         file for file in listed[-1].files if is_a_paper(file)]  # fmt: skip
     if not chosen:
         raise ContractError(f"version {listed[-1].number} in {root} has no file whose text can be "
                             "read (.docx, .md, .txt, .tex or .pdf). Nothing was read")  # fmt: skip
     version = next((one for one in reversed(listed) if set(chosen) <= set(one.files)), None)
     texts, notes, to_a_model = [], [], 0
-    digests = tuple(File(file.relative_to(root).as_posix(), sha256_of(file)) for file in chosen)
-    for file, digest in zip(chosen, digests, strict=True):
+    inputs = [one for file in chosen for one in _inputs(file) if one not in chosen]
+    digests = tuple(File(Path(os.path.relpath(file, root)).as_posix(), sha256_of(file))
+                    for file in dict.fromkeys([*chosen, *inputs]))  # fmt: skip
+    for file, digest in zip(chosen, digests, strict=False):  # what they input comes after them
         text, said = _text(file)
         count, unread = _to_a_model(file, text)
         texts.append(text)
         notes += [f"{digest.path}: {one}" for one in (*said, *unread)]
         to_a_model += count
     return Paper(root, version.number if version else None, listed[-1].number if listed else None,
-                 digests, tuple(texts), tuple(_left(version, chosen)),
+                 digests, tuple(texts), tuple(_left(version, [*chosen, *inputs])),
                  ("No figure is read.", *notes), to_a_model)  # fmt: skip
 
 
@@ -157,13 +160,20 @@ def _of(root: Path, given: Path) -> Path:
     return file
 
 
-def _left(version: Version | None, chosen: Sequence[Path]) -> Iterator[str]:
-    """What the version has that is not read. A `.tex` that starts no document is read where the
-    paper inputs it."""
+def _inputs(file: Path) -> list[Path]:
+    """The files that a paper in LaTeX is read with."""
+    from manuscript_guard.auditing.latex import read_latex
+
+    if file.suffix.lower() != ".tex":
+        return []
+    return [path for tree in read_latex([file]).trees for path, _source in tree.files]
+
+
+def _left(version: Version | None, read: Sequence[Path]) -> Iterator[str]:
+    """What the version has that is not read."""
     if version is not None:
         beside = [one for one in (version.letter, version.comments) if one is not None]
-        yield from (version.named(file) for file in (*version.files, *beside)
-                    if file not in chosen and not is_an_input(file))  # fmt: skip
+        yield from (version.named(file) for file in (*version.files, *beside) if file not in read)
 
 
 def _text(file: Path) -> tuple[Text, list[str]]:
@@ -178,9 +188,23 @@ def _text(file: Path) -> tuple[Text, list[str]]:
             said = [*absent, *unreadable]
         elif version.kind == "PDF":
             said = ["its tables are read as lines of text, and not as cells"]
+        elif version.kind == "Word" and (count := _equations(file)):
+            said = [f"{count} {'equation' if count == 1 else 'equations'} made in Word, which the "
+                    "text passes over without a sign"]  # fmt: skip
     except Unreadable as error:
         raise ContractError(f"{error}. Nothing was read") from None
     return Text(whole, tuple(Section(one.title, one.body) for one in version.sections)), said
+
+
+def _equations(file: Path) -> int:
+    """How many equations a Word file has that were made as such, which its reader passes over."""
+    from manuscript_guard.safexml import open_archive, read_part
+    from manuscript_guard.text.docx import PARTS
+
+    with open_archive(file) as archive:
+        there = set(archive.namelist())
+        return sum(any(text.text for text in one.iter(f"{_MATHS}t")) for part in PARTS
+                   if part in there for one in read_part(archive, part).iter(f"{_MATHS}oMath"))
 
 
 def _to_a_model(file: Path, text: Text) -> tuple[int, list[str]]:

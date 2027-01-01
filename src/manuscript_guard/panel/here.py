@@ -186,11 +186,16 @@ def ask(model: Chosen, system: str, text: str, *, schema: Mapping[str, Any], wor
     size = min(model.holds, _guess(system + text) + ANSWER)
     while True:
         response = _sent(_request(model, system, text, schema, size), minutes)
-        if response.status != 400 or size >= model.holds:
+        full = _no_room(response)
+        if size >= model.holds or not (full or response.status == 400):
             break
-        size = min(model.holds, size * 2)
+        size = min(model.holds, size * 2)  # it held the text and an answer apart: now both
     if response.status != 200:
         raise _refused(model, response)
+    if full:
+        raise Failed(TOO_LONG, f"the text leaves too little of the {model.holds} tokens that "
+                     f"{model.name} holds for its answer. Name a model that holds more, or the "
+                     "paper's file alone with --file")  # fmt: skip
     return _written(model, response, words)
 
 
@@ -255,16 +260,34 @@ def _refused(model: Chosen, response: HttpResponse) -> Failed:
     return Failed(FAILED, f"Ollama answered {response.status}: {said}")
 
 
-def _written(model: Chosen, response: HttpResponse, words: int) -> str:
+def _no_room(response: HttpResponse) -> bool:
+    """Whether the window ended the answer before it was as long as one may be: the text had left it
+    too little. Not where Ollama says that it passed the text on: that is not sent again."""
+    said = _said(response) if response.status == 200 else {}
+    wrote = _count(said, "eval_count")
+    return (said.get("done_reason") == "length" and wrote is not None and wrote < ANSWER
+            and not _passed_on(said))  # fmt: skip
+
+
+def _said(response: HttpResponse) -> dict:
     try:
         said = json.loads(response.body)
     except (ValueError, RecursionError):
         said = None
-    message = said.get("message") if isinstance(said, dict) else None
+    return said if isinstance(said, dict) else {}
+
+
+def _passed_on(said: dict) -> bool:
+    return bool(said.get("remote_host") or said.get("remote_model"))
+
+
+def _written(model: Chosen, response: HttpResponse, words: int) -> str:
+    said = _said(response)
+    message = said.get("message")
     text = message.get("content") if isinstance(message, dict) else None
-    if not isinstance(said, dict) or not isinstance(text, str):
+    if not isinstance(text, str):
         raise Failed(FAILED, "what came back is not an answer of Ollama's")
-    if said.get("remote_host") or said.get("remote_model"):
+    if _passed_on(said):
         host = scrub(str(said.get("remote_host") or "another computer"), None)
         raise Failed(WENT_ON, f"Ollama says that it passed the text on, to {host}, though it had "
                      f"said that {model.name} runs here. The answer was not kept, and the text was "

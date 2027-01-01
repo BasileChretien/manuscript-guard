@@ -3832,6 +3832,94 @@ def test_the_publishers_copy_leaves_out_the_notes_and_is_checked_the_same_way(
     assert main(["checker", "recap", str(project), "--check", str(project / "none.md")]) == 2
 
 
+_ATTESTED_HELD = "the ledger, the attested values and the references, as `approve`"
+
+
+def _as_made_before(text: str, project: Path) -> str:
+    """The recap `text` as it was written before the attested values were in the digest: the
+    other sentence, the digest without them, and the root digest over that one."""
+    from manuscript_guard.checking import recap
+    from manuscript_guard.cli import _checking_items, load_project
+    from manuscript_guard.gates.review import document_digest
+
+    loaded = load_project(project)[0]
+    made = recap.make(loaded, _checking_items(loaded, None), earlier=recap.earlier_in(text),
+                      publisher=text.startswith(recap.PUBLISHER_TITLE), attested=False)
+    old = document_digest(loaded, attested=False)
+    now = document_digest(loaded)
+    roots = [re.search(r"^- Root digest: `([0-9a-f]{64})`", one, re.MULTILINE)[1]
+             for one in (text, made.text)]
+    expected = (text.replace(now, old).replace(roots[0], roots[1])
+                .replace(_ATTESTED_HELD, "the ledger and the references, as `approve`"))
+    assert made.text == expected and roots[0] != roots[1]
+    return expected
+
+
+@pytest.mark.parametrize("publisher", [False, True], ids=["the authors'", "the publisher's"])
+def test_a_recap_from_before_the_attested_values_were_held_to_is_still_checked(
+    project: Path, capsys: pytest.CaptureFixture[str], publisher: bool
+) -> None:
+    """Round 1 of #1389: the footer's sentence was reworded, and a recap already in a journal's
+    pack is compared byte for byte, so none could be checked again. One that says its digest is
+    without the attested values is made again without them, and what that leaves out is said. A
+    line of it edited by hand is still found, and so is an attested value corrected since, by
+    the answers about it."""
+    from manuscript_guard.checking.recap import earlier_for, make
+    from manuscript_guard.cli import _checking_items, load_project, main
+
+    _round(project)
+    loaded = load_project(project)[0]
+    text = make(loaded, _checking_items(loaded, None), earlier=earlier_for(loaded),
+                publisher=publisher).text  # fmt: skip
+    assert _ATTESTED_HELD in text
+    sent = project / "sent.md"
+    before = _as_made_before(text, project)
+    sent.write_text(before, encoding="utf-8")
+    capsys.readouterr()
+    assert main(["checker", "recap", str(project), "--check", str(sent)]) == 0
+    assert "holds no value of literature/attested.yaml" in capsys.readouterr().out
+    sent.write_text(text, encoding="utf-8")
+    assert main(["checker", "recap", str(project), "--check", str(sent)]) == 0
+    assert "attested.yaml" not in capsys.readouterr().out
+    # The one sentence in place of the other is an edit by hand, either way.
+    held, without = _ATTESTED_HELD, "the ledger and the references, as `approve`"
+    for swapped in (text.replace(held, without), before.replace(without, held)):
+        sent.write_text(swapped, encoding="utf-8")
+        assert main(["checker", "recap", str(project), "--check", str(sent)]) == 1
+    sent.write_text(before.replace("| Ada Example | 5 |", "| Ada Example | 6 |"), "utf-8")
+    assert main(["checker", "recap", str(project), "--check", str(sent)]) == 1
+    capsys.readouterr()
+    attested = project / "literature" / "attested.yaml"
+    attested.write_text(attested.read_text(encoding="utf-8").replace(
+        'value: 41200\n    display: "41 200"', 'value: 14200\n    display: "14 200"'),
+        encoding="utf-8")  # fmt: skip
+    sent.write_text(before, encoding="utf-8")
+    assert main(["checker", "recap", str(project), "--check", str(sent)]) == 1
+    at = int(re.search(r"line (\d+) differs", capsys.readouterr().out)[1])
+    assert at < before.split("\n").index("## The record this was made from")
+
+
+def test_the_recap_of_a_paper_with_no_attested_value_reads_as_it_did(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 1 of #1389: nothing was added to its digest, and its words say so. The sentence
+    here is the one every recap had, letter for letter."""
+    from manuscript_guard.cli import main
+
+    source = project / "manuscript" / "main.md"
+    text = source.read_text(encoding="utf-8")
+    source.write_text(text.replace("{{lit.agency.withdrawn_estimate}}", "an unknown number of"),
+                      encoding="utf-8")  # fmt: skip
+    (project / "literature" / "attested.yaml").unlink()
+    _round(project)
+    assert main(["checker", "recap", str(project)]) == 0
+    assert ("` (the prose, the results, the ledger and the references, as `approve` and `build` "
+            "digest them)\n") in _recap(project)
+    capsys.readouterr()
+    assert main(["checker", "recap", str(project), "--check"]) == 0
+    assert "attested" not in capsys.readouterr().out
+
+
 # --------------------------------------------------------------- round 1 of #465, the recap
 
 

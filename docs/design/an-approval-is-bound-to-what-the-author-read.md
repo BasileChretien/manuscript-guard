@@ -19,10 +19,14 @@ file: the person who read it may sign the entry after a co-author has approved, 
 or a note there prints nowhere (2026-12-30: the file was in no digest, and a value corrected in it
 left every approval standing and the document in `build/` current). An approval given before then,
 of a paper with such a value, is said once to be of an earlier version: its digest does not say
-which values it was of. An approval written before the title page was held to has no
-`front_sha256` and is judged by the manuscript alone. The author is found by ORCID iD, e-mail
-address, full name or family name in `authors.yaml`. `submit` warns where an author has no
-approval (`approval-missing`) or approved a manuscript that has changed since (`approval-stale`).
+which values it was of. So is a document in `build/`. A file that someone else has keeps the stamp
+it was sent with, and is held to what that stamp can say (`gates.review.stamp_holds`, round 1 of
+#1389): the pack that `respond --open` keeps as the one the journal received, a co-author's
+document brought back, the document a proof is compared with. An approval written before the title
+page was held to has no `front_sha256` and is judged by the manuscript alone. The author is found
+by ORCID iD, e-mail address, full name or family name in `authors.yaml`. `submit` warns where an
+author has no approval (`approval-missing`) or approved a manuscript that has changed since
+(`approval-stale`).
 It warns and does not refuse: whether to send without one is the corresponding author's decision,
 and an approval given by e-mail is still one. An approval is a person's statement, so the hooks
 put to the person an agent's `approve` and an agent's edit of a file under `approvals/`, and

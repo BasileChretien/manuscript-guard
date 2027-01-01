@@ -513,6 +513,31 @@ def test_a_project_with_no_attested_value_keeps_the_digest_it_had(project: Path)
         assert document_digest(load_project(project)[0]) == without, text
 
 
+def test_a_stamp_from_before_the_attested_values_were_held_to_holds_for_the_rest(
+    project: Path,
+) -> None:
+    """Round 1 of #1389: the file a journal or a co-author has keeps the stamp it was sent
+    with, and one made before says nothing of the attested values. It is of the manuscript as
+    it stands as far as it can say, until anything else of it changes."""
+    from manuscript_guard.gates.review import document_digest, stamp_holds
+
+    loaded = load_project(project)[0]
+    now, before = document_digest(loaded), document_digest(loaded, attested=False)
+    assert now != before
+    assert stamp_holds(loaded, now) and stamp_holds(loaded, before)
+    assert not stamp_holds(loaded, None) and not stamp_holds(loaded, "0" * 64)
+    path = project / "literature" / "attested.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('display: "41 200"', 'display: "41,200"'), encoding="utf-8")
+    assert document_digest(load_project(project)[0]) != now
+    assert not stamp_holds(load_project(project)[0], now)
+    assert stamp_holds(load_project(project)[0], before)
+    path.write_text(text, encoding="utf-8")
+    revise(project)
+    assert not stamp_holds(load_project(project)[0], now)
+    assert not stamp_holds(load_project(project)[0], before)
+
+
 # ------------------------------------------------ after a revision: a later round supersedes
 
 

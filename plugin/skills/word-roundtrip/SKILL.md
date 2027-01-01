@@ -65,12 +65,12 @@ manuscript-guard build --offline
   stamp and no paragraph identifiers, so nothing in it can come back. It is for someone who
   needs to see where each number came from.
 - While the document is out, change nothing it was built from: the manuscript, the
-  results, the ledger or `references.bib`. Any change makes `import` refuse the returned
-  copy without `--force`, and with it every paragraph you changed is listed as not
-  compared, its co-author edit to port by hand. Below a paragraph you added or removed, a
-  paragraph is still compared where the text around it reads as at the build (step 6), but
-  the one directly below your change is not. Keep new wording aside and apply it after the
-  import.
+  results, the ledger, `attested.yaml` or `references.bib`. Any change makes `import`
+  refuse the returned copy without `--force`, and with it every paragraph you changed is
+  listed as not compared, its co-author edit to port by hand. Below a paragraph you added
+  or removed, a paragraph is still compared where the text around it reads as at the build
+  (step 6), but the one directly below your change is not. Keep new wording aside and apply
+  it after the import.
 
 Tell the co-author, in these words or better ones:
 

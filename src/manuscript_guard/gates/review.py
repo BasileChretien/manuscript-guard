@@ -106,7 +106,7 @@ def stale_files(recorded: dict, project: Project) -> list[str]:
     )
 
 
-def document_digest(project: Project) -> str:
+def document_digest(project: Project, *, attested: bool = True) -> str:
     """Everything that decides what a built document says: the prose *and* the results.
 
     `manuscript_digest` covers `manuscript/*.md`, which is what a reviewer read — and it is
@@ -119,6 +119,9 @@ def document_digest(project: Project) -> str:
 
     Cheap enough to recompute on every `check`: the fragments are already loaded, and their
     sidecars are 64 bytes each.
+
+    Without `attested`, the digest as it was before it held the values a person attests, which
+    is what a file made before then carries (`stamp_holds`).
     """
     digest = hashlib.sha256()
     digest.update(manuscript_digest(project).encode("ascii"))
@@ -147,10 +150,10 @@ def document_digest(project: Project) -> str:
     # project without keeps the stamps and the approvals it had.
     from manuscript_guard.contracts.literature import attested_as_printed
 
-    attested = attested_as_printed(project.path("literature"))
-    if attested:
+    values = attested_as_printed(project.path("literature")) if attested else []
+    if values:
         digest.update(b"attested:")
-        digest.update(hashlib.sha256(json.dumps(attested).encode("ascii")).hexdigest()
+        digest.update(hashlib.sha256(json.dumps(values).encode("ascii")).hexdigest()
                       .encode("ascii"))  # fmt: skip
 
     # Each bound figure's alternative text, which the build writes into its picture from the
@@ -180,6 +183,16 @@ def document_digest(project: Project) -> str:
         digest.update(b"statement:")
         digest.update(hashlib.sha256(said.encode("utf-8")).hexdigest().encode("ascii"))
     return digest.hexdigest()
+
+
+def stamp_holds(project: Project, stamp: str | None) -> bool:
+    """Whether a document stamped `stamp` was built from the manuscript as it stands, as far as
+    the stamp can say. One from before the values of `attested.yaml` were in the digest says
+    nothing of them and is held to the rest: it is for the file a journal or a co-author has,
+    which keeps the stamp it was sent with (round 1 of #1389). A document in `build/` and an
+    approval are held to the whole digest: either can be made again."""
+    return stamp is not None and (
+        stamp == document_digest(project) or stamp == document_digest(project, attested=False))
 
 
 #: The fields of a finding that are the reader's, with its `ask` where it has one, which is

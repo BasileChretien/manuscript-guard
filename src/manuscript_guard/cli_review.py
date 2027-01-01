@@ -752,7 +752,7 @@ def _import(args: argparse.Namespace) -> int:
     from dataclasses import replace
 
     from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
-    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.gates.review import stamp_holds
     from manuscript_guard.merge import apply_plan, plan_import
     from manuscript_guard.roundtrip import (
         LIVE_CITATIONS,
@@ -826,7 +826,7 @@ def _import(args: argparse.Namespace) -> int:
     found = TextFiles.of(project)
     # Before the digest, and past --force: under other numbering an edit has no hunk to
     # check by hand, only a paragraph that is not the one it was made in.
-    stale = carried != document_digest(project)
+    stale = not stamp_holds(project, carried)
     try:
         numbered = numbering(project, edited, stale=stale)
     except RoundTripError as exc:
@@ -1866,7 +1866,7 @@ def _respond(args: argparse.Namespace) -> int:
             # document built from text that has since changed records a baseline describing
             # two different manuscripts - one command called that dangerous while the other
             # baked it into the revision record without a word.
-            from manuscript_guard.gates.review import document_digest
+            from manuscript_guard.gates.review import stamp_holds
             from manuscript_guard.roundtrip import (
                 RoundTripError,
                 numbering,
@@ -1894,10 +1894,9 @@ def _respond(args: argparse.Namespace) -> int:
                     f"the points into the round file."
                 )
                 return 1
+            stale = not stamp_holds(sent, carried)
             try:
-                numbered = numbering(
-                    sent, args.source, stale=carried != document_digest(sent)
-                )
+                numbered = numbering(sent, args.source, stale=stale)
             except RoundTripError as exc:
                 print(f"manuscript-guard: {exc}", file=sys.stderr)
                 return 2
@@ -1914,7 +1913,7 @@ def _respond(args: argparse.Namespace) -> int:
                 except RoundTripError as exc:
                     print(f"manuscript-guard: {exc}", file=sys.stderr)
                     return 2
-            if carried != document_digest(sent) and not args.force:
+            if stale and not args.force:
                 print(
                     f"{args.source.name} was not built from the manuscript as it now stands, "
                     f"so the paragraphs its comments point at are not the paragraphs on disk."

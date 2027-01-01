@@ -390,6 +390,7 @@
 "journal-profile-stale": ["G4"],
 "journal-quote-names-no-rule": ["G4"],
 "journal-quote-not-on-page": ["G4"],
+"journal-rule-unconfirmed": ["G4"],
 "journal-rule-unquoted": ["G4"],
 "journal-style-changed": ["G4"],
 "journal-style-format": ["G4"],

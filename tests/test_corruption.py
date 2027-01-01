@@ -13838,6 +13838,40 @@ _NAMING = [
 ]
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # The limit of another type of article, from the same page: every other check passes it.
+        ("  figures: 4\n", "  figures: 6\n"),
+        ('  limits.figures: "Include no more than four figures"\n',
+         '  limits.figures: "no more than four figures"\n'),
+        # Who confirmed it, taken away.
+        ("confirmed:\n  limits.figures: {", "confirmed:\n  limits.tables: {"),
+    ],
+)  # fmt: skip
+def test_a_rule_changed_since_a_person_confirmed_it_is_named_again(
+    project: Path, old: str, new: str
+) -> None:
+    """A person says of each rule that it is this paper's, and of the rule as it was then. A rule
+    changed afterwards is one that nobody has said it of (`journal-rule-unconfirmed`)."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.gates.journal_confirmed import check_rules_confirmed
+
+    said = ["journal", str(project), "--as", "Ada Example", "--confirm"]
+    assert main([*said, "limits.figures"]) == 0
+
+    def rules() -> list[str]:
+        report = check_rules_confirmed(load_project(project)[0], "submission")
+        return [str(one.message) for one in report.findings]
+
+    assert "limits.figures" not in rules()[0] and "limits.tables" in rules()[0]
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    text = profile.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    profile.write_text(text.replace(old, new), encoding="utf-8")
+    assert "limits.figures" in rules()[0]
+
+
 def _main_document_codes(root: Path, formats: list[str] | None, stage: str, *,
                          quoted: bool = True, packed: list[str] | None = None,
                          quote: str = _MAIN_QUOTE) -> list[tuple[str, str]]:  # fmt: skip
@@ -20639,6 +20673,8 @@ _NOT_THE_MANUSCRIPT = (
     # G4's main document: it reads the profile and the pack's MANIFEST.yaml, or predicts the
     # pack from the manuscript's format, a LaTeX one's PDF and source among them (#724).
     "check_main_document",
+    # G4's rules nobody confirmed: it reads the journal's profile.
+    "check_rules_confirmed",
     # G1's of the vault: it reads the results, design/vault.yaml and the release records.
     "check_vault_results",
     # G1's of the submission pack: it holds the digests in the pack's MANIFEST.yaml to those of

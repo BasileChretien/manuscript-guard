@@ -58,3 +58,6 @@ Of the built documents, only those the paper as it is makes are listed. A supple
 paper leaves its document in the build folder, which no build renews: it was of an `earlier` version
 for good, and a program waited for the newest of it before it asked an author. G1 finds that document
 stale as before, and says now that it is to be moved out, where it said to build again.
+
+A co-author who has nothing installed approves on their checker page, and `checker import` writes
+the same record, with the page it came by ("A co-author approves the paper on their page").

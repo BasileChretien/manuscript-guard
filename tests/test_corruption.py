@@ -10486,6 +10486,61 @@ def test_an_answers_file_with_a_forged_token_is_refused(project: Path, capsys, m
     assert "Ada Example (from the page built for them)" in capsys.readouterr().out
 
 
+@pytest.mark.paper_view
+def test_a_file_approves_no_version_its_page_did_not_show(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """R10: a co-author approves the paper on their page and the approval comes back in a file,
+    which anybody can edit. With the page's own token, a file made to approve the paper as it is
+    now, which its page never showed; the approval of another author's page; one from a page that
+    showed no paper; and one that names no page made here: none of them is an author's approval."""
+    from manuscript_guard import cli
+    from manuscript_guard.approvals import version_of
+    from manuscript_guard.contracts import load_project
+
+    monkeypatch.delenv("CI", raising=False)
+    assert cli.main(["checker", "build", str(project), "--all"]) == 0
+
+    def sent(name: str) -> dict:
+        page = (project / "checks" / f"check-{name}.html").read_text(encoding="utf-8")
+        start = page.index("const BUNDLE = ") + len("const BUNDLE = ")
+        page = json.loads(page[start : page.index(chr(10), start)].rstrip().rstrip(";"))
+        shown = page.get("approves") or {}
+        return {"schema": "manuscript-guard/checking-answers/4", "bundle": page["bundle"],
+                "by": page["by"], "orcid": page["person"]["orcid"], "token": page["token"],
+                "answers": [], "approves": {
+                    "at": "2027-01-01T10:00:00+09:00", "of": shown.get("of")}}  # fmt: skip
+
+    def imported(document: dict) -> tuple[int, str]:
+        answers = project / "answers.json"
+        answers.write_text(json.dumps(document), encoding="utf-8")
+        capsys.readouterr()
+        status = cli.main(["checker", "import", str(project), "--answers", str(answers)])
+        return status, " ".join("".join(capsys.readouterr()).split())
+
+    ada, blaise = sent("ada-example"), sent("blaise-sample")
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        "is a common reason", "is the only reason"), encoding="utf-8")  # fmt: skip
+    now = version_of(load_project(project)[0])
+    current = ada["approves"] | {"of": now.digests}
+    status, said = imported(ada | {"approves": current})
+    assert status == 2 and "of another version than that page showed" in said, said
+    status, said = imported(blaise | {"by": "Ada Example", "orcid": ada["orcid"]})
+    assert status == 2 and "Nothing from it is recorded" in said, said
+    status, said = imported(ada | {"bundle": "of-no-page-here", "approves": current})
+    assert "comes from no page made here" in said, said
+    monkeypatch.setattr(cli, "_paper_for_pages", lambda project, items=(): (None, []))
+    assert cli.main(["checker", "build", str(project), "--for", "Ada Example"]) == 0
+    status, said = imported(sent("ada-example") | {"approves": current})
+    assert status == 2 and "which that page did not ask for" in said, said
+    assert not list(project.glob("approvals/*")), "one of them was recorded"
+    # The file as the page wrote it is hers, of the version she read, which has changed since.
+    status, said = imported(ada)
+    assert "of an earlier version" in said, said
+    assert ("approval-stale", "Ada Example") in _approvals_said(project)
+
+
 def test_a_methods_sentence_edited_after_a_co_authors_ok_is_current_no_more(
     project: Path, capsys
 ) -> None:

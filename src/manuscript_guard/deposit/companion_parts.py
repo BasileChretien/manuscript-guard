@@ -597,7 +597,13 @@ def _checking(page: Page) -> list[str]:
 
 
 def _approvals(page: Page) -> list[str]:
-    from manuscript_guard.approvals import authors_of, check_approvals, name_of, path_of
+    from manuscript_guard.approvals import (
+        authors_of,
+        by_page,
+        check_approvals,
+        name_of,
+        path_of,
+    )
     from manuscript_guard.contracts._schema import ContractError, read_structured
 
     by_path = {Path(f.path).name: f.code for f in check_approvals(page.project).findings
@@ -614,11 +620,11 @@ def _approvals(page: Page) -> list[str]:
         if code == "approval-missing":
             said = "has not approved it"
         elif code == "approval-stale":
-            said = f"approved it on {when}, and it has changed since"
+            said = f"approved it on {when}{by_page(record)}, and it has changed since"
         elif code is not None or not when:
             said = "an approval that cannot be read"
         else:
-            said = f"approved it on {when}, as it stands"
+            said = f"approved it on {when}{by_page(record)}, as it stands"
         out.append(f"<li>{esc(name_of(author))}: {esc(said)}</li>")
     return [*out, "</ul>"]
 

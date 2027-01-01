@@ -63,6 +63,7 @@ def told(project: Project) -> dict[str, Any]:
             "state": one.state,
             "approved_on": _field(one, "approved_on"),
             "note": _field(one, "note"),
+            "came_by": (one.record or {}).get("came_by"),
             "file": one.path.relative_to(project.root).as_posix(),
             "findings": said,
         } for author, one, said in zip(authors, stands, findings, strict=True)],
